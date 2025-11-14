@@ -2,7 +2,25 @@
 
 **Intelligent audio auto-tagging for your music library using state-of-the-art machine learning.**
 
-Nomarr analyzes your music files with Essentia's pre-trained ML models and writes rich metadata tags directly into MP3/M4A files. Perfect for organizing large libraries, discovering moods, and enriching metadata for music servers like Navidrome and Plex.
+Nomarr is a WIP PRE-ALPHA PROGRAM that analyzes your music files with Essentia's pre-trained ML models and writes rich metadata tags directly into MP3/M4A files. Perfect for organizing large libraries, discovering moods, and enriching metadata for music servers like Navidrome and Plex.
+
+## WARNING
+
+This is PRE-ALPHA program that is HEAVILY made with assistance of AI. I make no gaurentee it is functional, useful, or even worth installing yet. The codebase changes DAILY in rather large ways, and I'm not done staging things at all yet. Github hosting is mainly to get CI tooling and a working image to test with.
+
+That said, I will take PR and feature requests, and do gaurentee that every line of code will be human-reviewed (and honestly... probably refactored into a much better shape than the current AI slop) Prior to releasing as a version 1.
+
+Do also note (WITH A BIG CAPITAL WARNING) that the EFFNET embedder (so any EFFNET HEADS used) REQUIRES 9 GB of VRAM to run on GPU. and you want it on GPU, it's the difference between a 40s per song tagging job, and a 2 second per song tagging job. The embedder is cached in VRAM, to prevent spin up time
+each song, and will remain resident on VRAM for some time after the last song is tagged (this is kinda legacy from API logic, where I'm expecting songs to trickle in)
+
+## Roadmap
+
+Currently, The program was designed with lidarr autotagging in mind, and a deep desire to "have ML inference that works without needing understanding and configuration of Tensorflow and Essentia" on music.
+
+That evolved into the current shape, where the WEB UI is the first class citizen, and API takes a backseat.
+
+Nomarr is currently in the process of being refactored into a ML tagging music library assistant, that will take a music library, tag using whatever essentia tf models are provided, monitor the library for changes, verify tags, calibrate heads to match in scale, and provide the user with
+Tags that are ONLY high quality, playlists that work in navidrome, and analytics about their library's tags. So, you set the library path, scan, and get high quality ML tags in like... a day ish (based on my NAS share 18k song library I've built up... your time may be lower or higher).
 
 ![Web UI Dashboard](docs/images/placeholder-dashboard.png)
 _Screenshot: Web UI dashboard - coming soon_
@@ -28,11 +46,14 @@ All tags are written as native metadata (ID3v2 for MP3, iTunes atoms for M4A) - 
 
 ## ✨ Key Features
 
+- **🌐 Modern Web UI** - Browser interface for processing, monitoring, analytics, and configuration
 - **🔌 Lidarr Integration** - Drop-in Docker sidecar that auto-tags imports via webhooks
-- **🌐 Web UI** - Modern browser interface for monitoring, queue management, and batch processing
-- **⚡ GPU Accelerated** - NVIDIA CUDA support for ~10x faster processing
-- **🎨 Rich Metadata** - Writes probabilities, tiers, and aggregated mood tags
-- **📊 Queue System** - Background processing with pause/resume, status tracking, and cleanup
+- **📚 Library Scanner** - Automatic background scanning of your music library with tag analytics
+- **📊 Calibration System** - Normalize model outputs with min-max scaling for consistent scoring
+- **⚡ GPU Accelerated** - NVIDIA CUDA support for fast ML inference
+- **🎨 Rich Metadata** - Writes probabilities, tiers, and aggregated mood tags in native format (ID3v2/MP4)
+- **📊 Queue System** - Background processing with pause/resume, status tracking, and error recovery
+- **🎵 Navidrome Integration** - Smart playlist generation and config export
 - **🔐 Secure** - API key authentication for automation, session-based auth for web UI
 - **🐳 Docker Native** - Single container with NVIDIA GPU passthrough
 
@@ -86,41 +107,73 @@ All tags are written as native metadata (ID3v2 for MP3, iTunes atoms for M4A) - 
    docker compose up -d
    ```
 
-3. **Get your API key:**
+3. **Get your admin password:**
+
+   Check container logs for the auto-generated password:
 
    ```bash
-   docker compose exec nomarr python3 -m nomarr.manage_key --show
+   docker compose logs nomarr | grep "Admin password"
    ```
 
 4. **Access the Web UI:**
+
    - Navigate to `http://localhost:8356/`
-   - Login with auto-generated admin password (check logs: `docker compose logs nomarr | grep "Admin password"`)
+   - Login with the admin password from step 3
+   - Use the Process Files tab to tag your music!
+
+5. **(Optional) For Lidarr Integration:**
+
+   The API key is auto-generated and stored in the database. To retrieve it, query the database:
+
+   ```bash
+   docker compose exec nomarr sqlite3 /app/config/db/essentia.sqlite \
+     "SELECT value FROM meta WHERE key='api_key';"
+   ```
 
 ---
 
 ## 📚 Usage
 
-### Web UI
+### Web UI (Recommended)
 
-The easiest way to use Nomarr - point and click interface for processing files, managing the queue, and monitoring system status.
+The easiest way to use Nomarr - modern browser interface for:
+
+- **Processing files** - Single file or batch upload with real-time progress
+- **Queue management** - Monitor jobs, pause/resume workers, clear errors
+- **Library scanning** - Automatic tag scanning and analytics
+- **Navidrome integration** - Smart playlist generation and config export
+- **Calibration** - Generate and apply calibration to normalize model outputs
+- **Tag analytics** - Mood distributions, correlations, and co-occurrences
+
+Access at `http://localhost:8356/` (login with auto-generated admin password)
 
 ### CLI
 
-Process files directly from the command line:
+Administrative commands for queue and system management:
 
 ```bash
-# Process a single file
-docker exec nomarr nom run /music/Album/Track.mp3
+# Remove jobs from queue
+docker exec nomarr nom remove <job_id>          # Remove specific job
+docker exec nomarr nom remove --all             # Remove all non-running jobs
+docker exec nomarr nom remove --status error    # Remove failed jobs
 
-# Process entire directory
-docker exec nomarr nom run /music/Album --recursive
+# Clean up old completed jobs
+docker exec nomarr nom cleanup --hours 168      # Remove jobs older than 7 days
 
-# Check queue status
-docker exec nomarr nom list
+# Reset stuck or failed jobs
+docker exec nomarr nom admin-reset --stuck      # Reset jobs stuck in 'running' state
+docker exec nomarr nom admin-reset --errors     # Reset all failed jobs to retry
 
-# View tags in file
-docker exec nomarr nom show-tags /music/Track.mp3
+# Model cache management
+docker exec nomarr nom cache-refresh            # Rebuild cache after adding models
+
+# Admin password management
+docker exec nomarr nom manage-password show     # Display password hash
+docker exec nomarr nom manage-password verify   # Test a password
+docker exec nomarr nom manage-password reset    # Change admin password
 ```
+
+**Note:** For processing files, use the Web UI (`/`) which provides real-time progress and SSE streaming. The CLI focuses on administrative operations.
 
 ### Lidarr Integration
 
@@ -158,8 +211,10 @@ essentia:voice_instrumental = 0.2341
 ## 📖 Documentation
 
 - **[API Reference](docs/API_REFERENCE.md)** - Complete endpoint documentation and Lidarr integration examples
+- **[Calibration System](docs/CALIBRATION.md)** - ML model calibration with drift tracking (dev feature)
 - **[Deployment Guide](docs/DEPLOYMENT.md)** - Docker setup, configuration, and troubleshooting
 - **[Model Information](docs/modelsinfo.md)** - Details about Essentia ML models
+- **[Navidrome Integration](docs/NAVIDROME_INTEGRATION.md)** - Smart playlist generation and config export
 - **[Configuration Guide](docs/README.md)** - Advanced configuration and architecture overview
 
 ---

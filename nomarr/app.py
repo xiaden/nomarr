@@ -169,7 +169,7 @@ class Application:
 
         # Start processing coordinator
         logging.info(f"[Application] Starting ProcessingCoordinator with {WORKER_COUNT} workers...")
-        self.coordinator = ProcessingCoordinator(num_workers=WORKER_COUNT, event_broker=self.event_broker)
+        self.coordinator = ProcessingCoordinator(worker_count=WORKER_COUNT, event_broker=self.event_broker)
         self.coordinator.start()
 
         # Initialize services
@@ -209,6 +209,8 @@ class Application:
                 library_path=LIBRARY_PATH,
                 namespace=cfg.get("namespace", "essentia"),
                 poll_interval=LIBRARY_SCAN_POLL_INTERVAL,
+                auto_tag=cfg.get("library_auto_tag", False),
+                ignore_patterns=cfg.get("library_ignore_patterns", ""),
             )
             self.library_scan_worker.start()
 
@@ -230,6 +232,7 @@ class Application:
             models_dir=cfg.get("models_dir", "/app/models"),
             namespace=cfg.get("namespace", "essentia"),
             poll_interval=2,
+            calibrate_heads=cfg.get("calibrate_heads", False),
         )
         self.recalibration_worker.start()
 
