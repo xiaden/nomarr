@@ -340,6 +340,125 @@ Enable the background worker (resumes queue processing).
 
 ---
 
+### POST /admin/calibration/run
+
+Generate calibration from all library files with drift tracking. Requires `calibrate_heads: true` in config (returns 403 otherwise).
+
+**Request:** Empty body
+
+**Response:**
+
+```json
+{
+  "status": "ok",
+  "calibration": {
+    "version": 3,
+    "library_size": 3500,
+    "heads": {
+      "effnet/mood_happy": {
+        "model_name": "effnet",
+        "head_name": "mood_happy",
+        "labels": {
+          "happy": {"p5": 0.1, "p95": 0.9, "method": "minmax"}
+        },
+        "drift_metrics": {
+          "apd_p5": 0.023,
+          "apd_p95": 0.015,
+          "srd": 0.067,
+          "jsd": 0.142,
+          "median_drift": 0.031,
+          "iqr_drift": 0.089,
+          "is_stable": false,
+          "failed_metrics": ["apd_p5", "jsd"]
+        },
+        "is_stable": false,
+        "reference_version": 2
+      }
+    },
+    "saved_files": {
+      "effnet/mood_happy": "/app/models/effnet/heads/mood_happy-calibration-v3.json"
+    },
+    "reference_updates": {
+      "effnet/mood_happy": "updated"
+    },
+    "summary": {
+      "total_heads": 17,
+      "stable_heads": 12,
+      "unstable_heads": 5
+    }
+  }
+}
+```
+
+See [CALIBRATION.md](CALIBRATION.md) for drift metrics interpretation.
+
+---
+
+### GET /admin/calibration/history
+
+Query calibration run history. Requires `calibrate_heads: true`.
+
+**Query Parameters:**
+
+- `model`: Filter by model name (optional)
+- `head`: Filter by head name (optional)
+- `limit`: Max results (default: 50)
+
+**Example:** `GET /admin/calibration/history?model=effnet&head=mood_happy&limit=10`
+
+**Response:**
+
+```json
+{
+  "status": "ok",
+  "count": 1,
+  "runs": [
+    {
+      "id": 42,
+      "model_name": "effnet",
+      "head_name": "mood_happy",
+      "version": 3,
+      "file_count": 3500,
+      "timestamp": 1704067200000,
+      "p5": 0.12,
+      "p95": 0.89,
+      "range": 0.77,
+      "reference_version": 2,
+      "apd_p5": 0.023,
+      "apd_p95": 0.015,
+      "srd": 0.067,
+      "jsd": 0.142,
+      "median_drift": 0.031,
+      "iqr_drift": 0.089,
+      "is_stable": 0
+    }
+  ]
+}
+```
+
+Note: `is_stable` is 0 (false) or 1 (true) in SQLite. `timestamp` is Unix milliseconds.
+
+---
+
+### POST /admin/calibration/retag-all
+
+Bulk enqueue all tagged files for re-tagging with final stable calibration. Requires `calibrate_heads: true`.
+
+**Request:** Empty body
+
+**Response:**
+
+```json
+{
+  "enqueued": 8423,
+  "message": "Enqueued 8423 tagged files for re-tagging"
+}
+```
+
+**Use case:** After iterative calibration refinement, use this to apply final stable calibration to entire library.
+
+---
+
 ## Unified Schema Summary
 
 All endpoints now return consistent structures matching the CLI output:
