@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from nomarr.data.db import Database
+    from nomarr.persistence.db import Database
     from nomarr.services.workers.scanner import LibraryScanWorker
 
 
@@ -85,10 +85,10 @@ class LibraryService:
             return scan_id
         else:
             # CLI mode: run scan synchronously
-            from nomarr.core.library_scanner import scan_library
+            from nomarr.workflows.scan_library import scan_library_workflow
 
             logging.info("[LibraryService] Starting synchronous library scan")
-            stats = scan_library(
+            stats = scan_library_workflow(
                 db=self.db,
                 library_path=self.library_path,
                 namespace=namespace if namespace is not None else "essentia",
@@ -232,5 +232,5 @@ class LibraryService:
             True if a scan is in 'running' status
         """
         cur = self.db.conn.execute("SELECT COUNT(*) FROM library_queue WHERE status='running'")
-        count = cur.fetchone()[0]
+        count: int = cur.fetchone()[0]
         return count > 0
