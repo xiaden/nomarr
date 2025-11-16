@@ -1,308 +1,499 @@
-## Nomarr — Copilot Instructions
+# Copilot Instructions for Nomarr
 
-This file captures concise, actionable knowledge for coding agents to be productive in this repository.
+These instructions tell you how to write code that fits Nomarr’s architecture and does not fight the project’s direction.
 
-- Quick entry points:
+Nomarr is **pre-alpha** but already public and fully functional. That means:
 
-  - `readme.md` — canonical overview, Docker/Lidarr setup, cache semantics, CLI vs API behavior, and links to deeper docs.
-  - `docs/NAMING_STANDARDS.md` — **CRITICAL**: Naming conventions for variables, functions, database columns, API fields. Review before adding new code.
-  - `docs/API_REFERENCE.md` — endpoint details, schemas, and Lidarr integration examples.
-  - `docs/NAVIDROME_INTEGRATION.md` — Navidrome custom tags config, Smart Playlist syntax, integration workflow. Reference when building playlist/tag export features.
-  - `nomarr/interfaces/api/app.py` — FastAPI app + lifecycle, shared TaggerWorker, auth, endpoints.
-  - `nomarr/interfaces/cli/main.py` — CLI command dispatcher.
-  - `nomarr/core/processor.py` — Core audio processing pipeline (domain logic).
-  - `nomarr/services/` — Business operations (ProcessingService, QueueService, LibraryService, WorkerService, HealthMonitor, analytics, Navidrome integration).
-  - `nomarr/data/` — `db.py` (SQLite), `queue.py` (JobQueue + TaggerWorker).
-  - `nomarr/ml/models/` — `discovery.py`, `embed.py`, `heads.py`, `writers.py` (ML model interfaces).
-  - `nomarr/ml/` — `inference.py` (ML inference), `cache.py` (model cache).
-  - `nomarr/tagging/` — `aggregation.py` (tag processing rules).
-  - `config/config.yaml` — runtime config; container-mounted at `/app/config/config.yaml` and loaded by `compose()`.
-  - `models/` — sidecars (`.json`) + graphs (`.pb`); both required.
-  - `scripts/generate_inits.py` — auto-generate `__init__.py` files with proper `__all__` exports (run after adding/removing public classes/functions).
+- There is **no backward compatibility guarantee**.
+- It is acceptable to **break schemas and APIs** while the design is still stabilizing.
+- Do **not** introduce migrations, legacy shims, or compatibility layers yet.
+- The priority is **clean architecture and predictability**, not preserving old data.
 
-- Development tools:
-
-  - `ruff` — linter and formatter (**RUN AFTER MAJOR CHANGES**: `ruff check .` then `ruff check --fix .`)
-  - `scripts/discover_api.py` — **MANDATORY before writing tests**: Shows actual module API (classes, methods, signatures)
-  - `scripts/check_naming.py` — detect naming convention violations (optional)
-  - `scripts/generate_inits.py` — auto-generate `__init__.py` files; run with `python scripts/generate_inits.py` after adding/removing/renaming public exports
-
-- Codebase structure (semantic layered architecture):
-
-  ```
-  nomarr/
-  ├── interfaces/          # Presentation layer (all user-facing code)
-  │   ├── api/            # FastAPI HTTP (public + internal + web endpoints, auth, models, helpers, coordinator, event_broker, state)
-  │   ├── cli/            # Terminal CLI (commands, main.py dispatcher, ui.py with Rich components, utils)
-  │   └── web/            # Browser-based web UI (HTML/CSS/JS, session-based auth)
-  ├── services/           # Business operations & orchestration
-  │   ├── processing.py   # ProcessingService (wraps ProcessingCoordinator, enforces fail-fast)
-  │   ├── queue.py        # QueueService (job queue operations)
-  │   ├── library.py      # LibraryService (library file queries, tag operations)
-  │   ├── worker.py       # WorkerService (worker state management)
-  │   ├── health.py       # HealthMonitor (worker health tracking)
-  │   ├── analytics.py    # Tag analysis functions (frequencies, correlations, mood distributions)
-  │   ├── workers/        # Worker implementations
-  │   │   └── scanner.py  # LibraryScanWorker (background library scanning)
-  │   └── navidrome/      # Navidrome integration (config + playlist generation)
-  ├── core/               # Core domain logic (essential processing pipeline)
-  │   ├── processor.py    # process_file() - main audio processing orchestration
-  │   └── library_scanner.py  # scan_library(), update_library_file_from_tags()
-  ├── ml/                 # Machine learning (isolated namespace)
-  │   ├── inference.py    # ML model inference engine
-  │   ├── cache.py        # Model cache management
-  │   └── models/         # ML model interfaces
-  │       ├── discovery.py    # Model discovery and metadata
-  │       ├── embed.py        # Embedding models
-  │       ├── heads.py        # Classification head models
-  │       └── writers.py      # Model-to-tag writers
-  ├── tagging/            # Tag processing rules
-  │   └── aggregation.py  # aggregate_mood_tiers(), mood aggregation logic
-  ├── data/               # Persistence layer
-  │   ├── db.py           # Database (SQLite schema, queries)
-  │   └── queue.py        # JobQueue, TaggerWorker (queue worker)
-  ├── helpers/            # Shared utilities
-  │   └── (various helpers)
-  └── (root modules)      # config.py, rules.py, start.py
-  ```
-
-- High-level architecture (how pieces communicate):
-
-  - **Single unified API** (0.0.0.0:8356) serves public endpoints (for Lidarr), and web endpoints (for browser UI).
-  - **Two-layer authentication**:
-    - Public endpoints (`/api/v1/tag`, `/api/v1/queue`, etc.) use `api_key` authentication (for Lidarr/webhooks)
-    - Web endpoints (`/web/*`, `/web/api/*`) use session tokens from admin password login (for browser UI)
-  - Admin password: auto-generated on first run, stored as salted SHA-256 hash in DB, managed via `manage_password.py` CLI
-  - Sessions: write-through cache (in-memory for performance, DB for persistence), 24-hour expiry, survives container restarts
-  - API + TaggerWorker + LibraryScanWorker share a single SQLite DB (`config/db/essentia.sqlite`). The DB stores queue rows, library files, library scans, meta (api_key, admin_password_hash, worker_enabled, averages), results, session tokens.
-  - API starts on container boot via `start.py`. Model cache is **lazy-loaded** (models cached on first use, not at startup).
-  - **TaggerWorker**: Polls DB for pending tag jobs and calls `core/processor.py:process_file()`; DB mutations are under `queue.lock`. Long-running work happens outside the lock.
-  - **LibraryScanWorker**: Background thread (in `services/workers/scanner.py`) that scans music library directory, reads all tags from audio files, and updates `library_files` table. Configured via `library_path` in config.yaml. Runs independently from tagging operations.
-  - **CLI accesses services directly**: Uses `app.application.services` directly (no HTTP, runs in same process as API server).
-  - **Web UI** requires API to be running. Uses `/web/api/*` endpoints that access Application services.
-  - **Multi-worker parallelism**: ProcessingCoordinator (in `interfaces/api/coordinator.py`) uses ProcessPoolExecutor with configurable worker_count (default 1). Each worker process loads independent model cache (~400MB per worker). Note: Multiple workers can overwhelm consumer GPUs; adjust carefully.
-  - **GPU concurrency**: TensorFlow configured via environment variables (`TF_FORCE_GPU_ALLOW_GROWTH=true`, `TF_GPU_THREAD_MODE=gpu_private`) to enable multiple worker processes to use GPU simultaneously without pre-allocating all VRAM.
-  - **Service layer**: All business operations go through services (ProcessingService, QueueService, LibraryService, WorkerService, HealthMonitor). Services provide fail-fast behavior and proper error handling.
-
-- Important repository-specific conventions and patterns:
-
-  - Tag namespace: all tags are written under `essentia:<key>` (config `namespace`).
-  - Emit-all scores: multilabel/multiclass heads write base probabilities for all labels; tiers only for selected labels.
-  - Mood aggregation: `mood-strict`, `mood-regular`, `mood-loose` are native multi-value tags derived from `*_tier` tags. Mood terms come from head names (spaces or underscores handled). Per-model probabilities are available via individual label keys.
-  - DB concurrency: use `queue.lock` for DB mutations; do not hold the lock during file processing.
-  - Worker state via DB meta `worker_enabled` (and `config.yaml` defaults). Admin endpoints toggle the worker.
-  - API auth: API key in DB meta; enforced by `HTTPBearer`.
-  - Blocking: `blocking_mode`/`blocking_timeout` control `/tag` behavior. Defaults: blocking with a single timeout.
-  - Poll interval: prefer `poll_interval` (worker). Deprecated aliases are still accepted but may warn.
-  - **CLI commands**: Available commands are `run`, `queue`, `list`, `remove`, `info`, `show-tags`, `cleanup`, `cache-refresh`, `admin-reset`, `watch`. The `admin-reset` command has `--stuck` and `--errors` flags to target specific job states.
-
-- Data shapes and contracts (quick reference):
-
-  - POST /api/v1/tag: { path: string, force?: boolean } (public API, queues job)
-  - GET /api/v1/list?limit=50&offset=0&status=pending: list jobs with pagination and filtering (recommended)
-  - GET /api/v1/queue?limit=5: legacy job listing (use /list instead)
-  - POST /internal/process_direct: { path: string, force?: boolean } (internal API, synchronous)
-  - POST /internal/process_stream: { path: string, force?: boolean } (internal API, SSE streaming with real-time progress)
-  - POST /internal/batch_process: { paths: string[], force?: boolean } (internal API, multiple files)
-  - POST /web/auth/login: { password: string } (web API, returns session token)
-  - POST /web/auth/logout: (web API, invalidates session)
-  - POST /web/api/process: { path: string, force?: boolean } (web API proxy, SSE streaming)
-  - POST /web/api/batch-process: { paths: string[], force?: boolean } (web API proxy)
-  - GET /web/api/list?limit=50&offset=0&status=pending: (web API proxy for job listing)
-  - POST /web/api/queue/remove: { job_id: number } (web API proxy)
-  - POST /web/api/admin/worker/pause: (web API proxy)
-  - Job lifecycle: `pending` → `running` → `done|error`
-  - Queue/admin: `/list`, `/queue`, `/status/{id}`, `/admin/queue/*`, `/admin/cache/refresh`
-  - Errors: 404 (missing files), 403 (auth), 409 (invalid ops), 503 (no workers available)
-  - SSE events: `progress` (head updates), `complete` (result), `error`, `done` (stream end)
-
-- Integration and operational notes (useful for fixes/features):
-
-  - Models live under `/app/models`; ensure both `.json` and `.pb` exist for each head/embedding.
-  - API keys: `python3 -m nomarr.manage_key --show` (public key). Internal key is auto-generated and stored in DB.
-  - Admin password: `python3 -m nomarr.manage_password --show` (view), `--verify` (check), `--reset` (change). Auto-generated on first run and logged to container output.
-  - Quick smoke test: `python3 -m nomarr.interfaces.cli.main run /music/TestSong.mp3` (requires internal API running).
-  - Web UI access: Navigate to `http://<server>:8356/` and log in with admin password.
-  - Temporarily pause worker: `/admin/worker/pause`; resume: `/admin/worker/resume`.
-  - Refresh model cache after adding/removing models: `/admin/cache/refresh` or CLI `cache-refresh` command.
-  - All endpoints (public + internal + web) are on port 8356; different auth per layer.
-
-- Small decisions to respect when changing behavior:
-
-  - Never process audio while holding the DB lock.
-  - Maintain backward-compatible config keys (flat + legacy nested aliases).
-  - Preserve tag format and namespace; do not change key naming schemes lightly.
-  - Do not create additional worker loops; the single `TaggerWorker` is authoritative.
-  - GPU environment variables (`TF_FORCE_GPU_ALLOW_GROWTH`, `TF_GPU_THREAD_MODE`) are set in Dockerfile and inherited by spawned worker processes (multiprocessing uses OS environment).
-  - Worker slot cleanup must happen in `finally` blocks to prevent stuck "No workers available" errors.
-  - SSE streaming endpoints must poll event queues while futures run (not after completion) for real-time updates.
-  - After adding/removing/renaming public classes or functions, run `python scripts/generate_inits.py` to update `__init__.py` files.
-  - Services enforce fail-fast: ProcessingService raises RuntimeError if ProcessingCoordinator unavailable (no silent fallbacks).
-
-- Useful files to open for context when implementing a change:
-  - `nomarr/interfaces/api/app.py` — unified API (public + internal + web endpoints), worker lifecycle
-  - `nomarr/interfaces/api/auth.py` — authentication logic (API keys, admin password hashing, session management)
-  - `nomarr/interfaces/api/endpoints/web.py` — web UI endpoints (login/logout, proxy endpoints)
-  - `nomarr/interfaces/web/` — browser UI files (app.js, index.html, styles.css)
-  - `nomarr/start.py` — Application launcher (starts Application, then API server)
-  - `nomarr/manage_password.py` — admin password CLI tool
-  - `nomarr/interfaces/cli/main.py` — internal API client with local fallback
-  - `nomarr/core/processor.py` — orchestration of model inference and tag writing
-  - `nomarr/services/processing.py` — ProcessingService (wraps coordinator, fail-fast)
-  - `nomarr/services/queue.py` — QueueService (job queue operations)
-  - `nomarr/services/library.py` — LibraryService (library file queries)
-  - `nomarr/services/worker.py` — WorkerService (worker state)
-  - `nomarr/services/health.py` — HealthMonitor (worker health)
-  - `nomarr/services/analytics.py` — tag analysis functions
-  - `nomarr/services/navidrome/` — Navidrome integration
-  - `nomarr/ml/inference.py` — ML model inference engine
-  - `nomarr/ml/cache.py` — model cache management
-  - `nomarr/ml/models/` — ML model interfaces (discovery, embed, heads, writers)
-  - `nomarr/tagging/aggregation.py` — mood aggregation logic
-  - `nomarr/data/queue.py` / `nomarr/data/db.py` — queue locking and DB schema
-  - `readme.md` — deployment, Docker Compose example and workflows
-
-If anything here is unclear or you want the instructions to include run/debug commands for Windows devs or unit-test notes, tell me which details to add and I will iterate.
+You are here to help maintain that architecture, not invent a new one.
 
 ---
 
-Development & Deployment Architecture
+## 0. Hard Rules (Read These First)
 
-- **Development**: Code is developed on Windows (PowerShell environment).
-- **Deployment**: Docker container is built and run on a separate Ubuntu server.
-- **Workflow**: Make changes locally on Windows, commit/push, then rebuild container on Ubuntu server.
-- **Testing**: Cannot use `docker compose build` locally during development - container must be rebuilt on deployment server.
+**Never:**
 
----
+- import `essentia` or `essentia_tensorflow` anywhere except `ml/backend_essentia.py`
+- read config files or environment variables at module import time
+- create or mutate global state (except very narrow, explicitly approved cases)
+- make functions > ~60 lines unless there is a clear, structural reason
+- make modules > ~300 lines without strong justification
+- let workflows import `nomarr.services` or `nomarr.interfaces`
+- let persistence or ml import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
+- let helpers import any `nomarr.*` modules
 
-Docker & Lidarr sideloading (Ubuntu server notes)
+**Always:**
 
-- Purpose: this project is intended to run as a Docker sidecar alongside Lidarr so imported files (on shared volumes) can be tagged in-place.
-
-- Networking & compose:
-
-  - Prefer a Docker Compose service in the same Docker network as Lidarr. Example service name `nomarr` is reachable by `http://nomarr:8356` from Lidarr when both are in the same compose network.
-  - Keep the default container port internal; no host port needs to be exposed when accessed from the same Docker network.
-
-- Volumes and permissions (critical):
-
-  - Mount your music library into the container at the same absolute path Lidarr uses (e.g., `/music`). Use a consistent mapping: host:/music -> container:/music.
-  - The container must be able to write audio files and the SQLite DB file. Ensure UID/GID used by the container matches or has write permission to the host-mounted paths. The existing `docker-compose` snippet uses `user: "1000:1000"` for this reason.
-  - The SQLite DB should be persisted on a volume: e.g., host `./config` -> container `/app/config` so `config/db/essentia.sqlite` survives restarts.
-
-- Lidarr integration (post-import):
-
-  - Use a post-import script (Lidarr's custom script or webhook) to call the tagger. Example cURL (from Lidarr server or from an entrypoint container on same network):
-
-    curl -X POST \
-     -H "Authorization: Bearer <API_KEY>" \
-     -H "Content-Type: application/json" \
-     -d '{"path":"/music/Album/Track.mp3"}' \
-     http://nomarr:8356/api/v1/tag
-
-  - If Lidarr runs on the host (not in the same docker network), call the container using the host IP and an exposed port, or create a docker network that both services join.
-
-- API key & testing inside container:
-
-  - The API key is persisted in DB meta. To show or regenerate it inside the container:
-
-    python3 -m nomarr.manage_key --show
-    python3 -m nomarr.manage_key --generate
-
-  - Quick smoke test inside the running container:
-
-    python3 -m nomarr.interfaces.cli.main run /music/TestSong.mp3
-
-- Common deployment checklist for Ubuntu servers:
-
-  1. Install Docker + Docker Compose (compose V2 CLI recommended).
-  2. Ensure host directories exist and are owned/writable by the container user (or use `user:` in compose to match host UID/GID).
-  3. Place models under `./models` and config under `./config` (which contains `db/essentia.sqlite`).
-  4. Start the service with `docker compose up -d` and confirm logs with `docker compose logs -f nomarr`.
-
-- Troubleshooting & recovery tips:
-  - If files are not being written, check file-system permissions first (container can read but not write).
-  - Check `docker compose logs nomarr` for exceptions from `core/processor.py` or worker messages in `interfaces/api/app.py`.
-  - To temporarily stop automatic processing: set `worker_enabled: false` in `config/config.yaml` (or `/admin/worker/pause`) and use CLI `run` for debugging.
-  - To remove stuck jobs: Use CLI `remove --all` or `remove --status error`. Admin endpoints also support removal by job ID.
-  - If CLI warnings/errors aren't visible, ensure the ProgressDisplay logging bridge remains attached during runs (see `interfaces/cli/ui.py`).
-  - **GPU utilization issues**: Low GPU usage (~3%) with multiple workers suggests sequential processing. GPU environment variables are set in Dockerfile and inherited by all worker processes. Check `nvidia-smi` for multiple processes using GPU. Sequential model loading is normal (disk I/O bottleneck on first file per worker).
-  - **"No workers available" errors**: Worker slots are released when processing completes or on client disconnect. If slots don't release, check API logs for `Released worker X` messages. Use CLI `admin-reset --stuck` to reset jobs stuck in "running" state.
-  - **Ctrl+C behavior**: Canceling CLI commands closes the stream but lets background processing complete (prevents file corruption). Worker slots release when API detects closed connection. Re-running immediately should work.
-  - **ProcessingService errors**: If you see "ProcessingCoordinator is not available", the API may not have initialized properly. Check API startup logs for coordinator initialization errors. Services fail-fast rather than degrading silently.
+- follow the layering rules and directory placement below
+- use dependency injection (receive `db`, config, ML backends, etc. as parameters or constructor deps)
+- keep imports local when they are optional or heavy (Essentia, ML backends, etc.)
+- write mypy-friendly, fully type-annotated Python
+- write code that passes `ruff`, `mypy`, and `pytest` without needing huge repairs
 
 ---
 
-## MANDATORY Development Workflows (For AI Agents)
+## 1. Project Philosophy
 
-### Before Writing Tests or Using Any Module
+Nomarr is structured around:
 
-**ALWAYS run API discovery first** to see what actually exists:
+- **Separation of concerns**
+- **Dependency injection (DI)** instead of global singletons
+- **Deterministic, explicit behavior**
+- **Testable building blocks**
 
-```bash
-# Discover module API before writing tests or using functions
-python scripts/discover_api.py nomarr.data.db
-python scripts/discover_api.py nomarr.data.queue
-python scripts/discover_api.py nomarr.interfaces.api.auth
+Responsibilities:
 
-# Quick summary (just class/function names)
-python scripts/discover_api.py nomarr.data.queue --summary
+- **Interfaces** expose Nomarr to the outside world.
+- **Services** own runtime wiring and long-lived resources (config, DB, queues, workers).
+- **Workflows** implement core use cases ("what Nomarr does").
+- **Analytics** provides tag statistics, correlations, and co-occurrence analysis.
+- **Tagging** converts model outputs into tags.
+- **ML** is model/embedding/inference code.
+- **Persistence** is the DB/queue access layer.
+- **Helpers** are pure utilities and shared data types.
+
+---
+
+## 2. Architecture & Dependencies
+
+### 2.1 High-Level Flow
+
+For any non-trivial operation:
+
+```text
+interfaces  →  services  →  workflows  →  (analytics / tagging / ml / persistence / helpers)
 ```
 
-**DO NOT:**
+### 2.2 Allowed Dependencies (Direction)
 
-- ❌ Guess at function names (`add_job` vs `add`, `get_job` vs `get`)
-- ❌ Assume class structures (`SessionManager` when it's just functions)
-- ❌ Write tests without discovering actual signatures first
+- `interfaces`:
 
-**DO:**
+  - ✅ may import `nomarr.services`
+  - ✅ may import `nomarr.helpers`
+  - ❌ must NOT import `nomarr.workflows`, `nomarr.persistence`, `nomarr.ml`, `nomarr.tagging`, or `nomarr.analytics`
 
-- ✅ Run `discover_api.py` to see actual method names and signatures
-- ✅ Copy exact signatures from discovery output
-- ✅ Verify parameter names match before using
+- `services`:
 
-### After Major Changes or at Checkpoints
+  - ✅ may import `nomarr.workflows`
+  - ✅ may import `nomarr.persistence`
+  - ✅ may import `nomarr.tagging`, `nomarr.ml`, and `nomarr.analytics` (through proper facades/caches)
+  - ✅ may import `nomarr.helpers`
+  - ❌ must NOT import `nomarr.interfaces`
 
-**ALWAYS run linters** to check code quality:
+- `workflows`:
+
+  - ✅ may import `nomarr.persistence`
+  - ✅ may import `nomarr.tagging`
+  - ✅ may import `nomarr.ml`
+  - ✅ may import `nomarr.analytics`
+  - ✅ may import `nomarr.helpers`
+  - ❌ must NOT import `nomarr.services` or `nomarr.interfaces`
+
+- `persistence`:
+
+  - ✅ may import `nomarr.helpers`
+  - ❌ must NOT import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
+
+- `ml`:
+
+  - ✅ may import `nomarr.helpers`
+  - ❌ must NOT import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
+
+- `analytics`:
+
+  - ✅ may import `nomarr.persistence` and `nomarr.helpers`
+  - ❌ must NOT import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
+
+- `tagging`:
+
+  - ✅ may import `nomarr.ml`, `nomarr.helpers`, and `nomarr.persistence`
+  - ❌ must NOT import `nomarr.interfaces` or `nomarr.services`
+
+- `helpers`:
+
+  - ❌ must NOT import any `nomarr.*` modules
+  - ✅ may import stdlib and third-party libraries only
+
+Use this rule of thumb:
+
+> Interfaces call **services**.
+> Services own **wiring and long-lived resources** and call **workflows**.
+> Workflows implement **use cases** and call **analytics / tagging / ml / persistence / helpers**.
+> Analytics, ML & persistence never know about higher layers.
+> Helpers never know about `nomarr.*`.
+
+Import-linter enforces this; follow it rather than fighting it.
+
+---
+
+## 3. Directory Placement Rules (Where Code Should Live)
+
+### Quick Decision Guide
+
+When adding new code, ask:
+
+- **Does it handle HTTP, CLI, or UI?** → `interfaces/`
+- **Does it manage config, DB, queues, workers, or background jobs?** → `services/`
+- **Does it implement a use case ("scan library", "process track", "recalibrate tags")?** → `workflows/`
+- **Does it compute tag statistics, correlations, or co-occurrences?** → `analytics/`
+- **Does it convert model outputs into tags, or aggregate/resolve tags?** → `tagging/`
+- **Does it compute embeddings, heads, or apply ML models?** → `ml/`
+- **Does it read/write DB tables or queues?** → `persistence/`
+- **Is it a stateless utility or shared data type used in many layers?** → `helpers/`
+
+### 3.1 `interfaces/` — How Nomarr is Exposed
+
+- HTTP routes (FastAPI), CLI commands, web handlers.
+- Thin: validate inputs, call a service, serialize outputs.
+- They must not know about DB schema, ML details, or tagging rules.
+
+**Example:**
+`interfaces/api/coordinator.py` → receives HTTP request, calls a service like `QueueService` or `ProcessingService`.
+
+### 3.2 `services/` — Runtime Wiring & Long-Lived Stuff
+
+- Owns:
+
+  - `ConfigService`
+  - `Database` construction (from `nomarr.persistence.db`)
+  - queues and queue abstractions (`QueueService`, `ProcessingQueue`)
+  - background workers and schedulers
+
+- Exposes methods like:
+
+  - `QueueService.enqueue_track(...)`
+  - `ProcessingService.process_file(...)`
+
+- These methods:
+
+  - gather dependencies (config, db, ML backends, tag writers, cache)
+  - call **workflows** to perform the actual work
+
+Services **should not** contain complicated business rules; push logic down into workflows when it grows.
+
+### 3.3 `workflows/` — Use Cases (What Nomarr Does)
+
+- Implements operations like:
+
+  - `process_file(...)`
+  - `scan_library(...)`
+  - `run_recalibration(...)`
+
+- Functions accept all dependencies as parameters:
+
+  - `ProcessorConfig` (from helpers/dataclasses)
+  - `Database` or narrower persistence objects
+  - ML predictor/embeddings interfaces
+  - tag writers / calibration helpers
+
+- No global config reading. No `ConfigService` imports.
+
+Workflows are where most "interesting logic" lives.
+
+### 3.4 `analytics/` — Tag Statistics & Correlations
+
+- Computes tag statistics, correlations, and co-occurrence analysis:
+
+  - tag frequency counts
+  - mood distribution analysis
+  - tag correlation matrices
+  - co-occurrence patterns
+
+- Operates on database queries via persistence layer.
+- Returns structured data for presentation layers.
+
+No HTTP, no services, no workflows imports.
+
+### 3.5 `tagging/` — Tags & Label Logic
+
+- Takes model outputs and produces tags:
+
+  - tiering (loose/medium/strict)
+  - conflict resolution (happy vs sad, etc.)
+  - aggregation across runs
+
+- Writes tags into files or DB via persistence.
+
+No HTTP, no services, no workers.
+
+### 3.6 `ml/` — Models, Embeddings, Inference
+
+- Encapsulate model loading, prediction, and calibration logic.
+- Examples:
+
+  - embedding extraction
+  - model confidence outputs
+  - calibration utilities
+
+- Only `ml/backend_essentia.py` is allowed to import Essentia.
+
+No knowledge of services, workflows, or interfaces.
+
+### 3.7 `persistence/` — Database & Queue Access
+
+Structure:
+
+```text
+nomarr/persistence/
+  db.py              # Database façade / connection owner
+  database/
+    queue.py         # QueueOperations for tag_queue table
+    library.py       # LibraryOperations
+    tags.py          # TagOperations
+    meta.py          # MetaOperations
+    sessions.py      # SessionOperations
+    calibration.py   # CalibrationOperations
+```
+
+- `nomarr.persistence.database.*`:
+
+  - each file defines one `*Operations` class per table or cohesive group of tables
+  - each class owns **all SQL** for that table/group
+
+- `nomarr.persistence.db.Database`:
+
+  - opens the DB connection
+  - ensures schema
+  - instantiates operations and hangs them as attributes:
+
+    ```python
+    self.meta = MetaOperations(self.conn)
+    self.queue = QueueOperations(self.conn)
+    self.library = LibraryOperations(self.conn)
+    self.tags = TagOperations(self.conn)
+    self.sessions = SessionOperations(self.conn)
+    self.calibration = CalibrationOperations(self.conn)
+    ```
+
+- All higher layers should access the DB as:
+
+  ```python
+  db.queue.enqueue(...)
+  db.tags.get_track_tags(...)
+  db.library.list_files(...)
+  db.meta.get_meta(...)
+  ```
+
+No external code should import `nomarr.persistence.database.*` directly. Only `nomarr.persistence.db` does that.
+
+### 3.8 `helpers/` — Pure Utilities & Shared Dataclasses
+
+- Pure utility functions (string helpers, path helpers, small math, etc.).
+- Shared dataclasses that are imported from multiple top-level packages go in `helpers/dataclasses.py`.
+
+Rules for `helpers/dataclasses.py`:
+
+- Only include dataclasses that are imported from more than one top-level package (e.g., `services` and `workflows`).
+- Must not import any `nomarr.*` modules.
+- Only import `dataclasses`, `typing`, and stdlib.
+- No methods with behavior beyond trivial `__str__` / formatting.
+
+If a dataclass is only used in one layer, keep it local to that layer’s module.
+
+---
+
+## 4. Configuration & DI
+
+### 4.1 No `nomarr.config` Globals
+
+- Do **not** add new usages of `nomarr.config`.
+- Do **not** read config files or env vars at module import time.
+- Config should be loaded once by a **service** (e.g., `ConfigService`) and then passed into other structures via DI.
+
+### 4.2 How Configuration Should Flow
+
+- `ConfigService` (in `services/config.py`):
+
+  - loads and validates config (Pydantic or similar)
+  - exposes typed config objects
+
+- Services that need config receive it via constructor or method parameters.
+- Workflows that need config receive **typed config objects** as function parameters (e.g., `ProcessorConfig` from `helpers/dataclasses.py`).
+- No one re-reads raw config files in deeper layers.
+
+---
+
+## 5. Essentia & ML Backends
+
+Essentia is an optional dependency and must be isolated.
+
+- Only `ml/backend_essentia.py` may contain:
+
+  ```python
+  try:
+      import essentia_tensorflow as essentia_tf
+  except ImportError:  # pragma: no cover
+      essentia_tf = None
+  ```
+
+- All other code calls functions or classes in `ml/backend_essentia.py` and must not import Essentia directly.
+
+- If Essentia is missing, ML-related paths should raise **clear runtime errors** _only when those paths are executed_, not at app startup.
+
+---
+
+## 6. Code Style & Quality
+
+### 6.1 Python
+
+- Fully type-annotated
+- Follow `ruff` formatting and linting
+- Aim for:
+
+  - < 60 lines per function
+  - < 300 lines per module
+
+- Prefer:
+
+  - pure, testable functions
+  - explicit rather than clever
+  - clear naming (`error_message`, not `err_msg`)
+
+### 6.2 Error Handling
+
+- No bare `except:`; always catch specific exceptions.
+- Provide helpful messages on runtime errors (especially for missing dependencies like Essentia or bad config).
+
+---
+
+## 7. Tooling & QC
+
+Nomarr uses several tools. You should write code that works _with_ them, not against them.
+
+### 7.1 Core Tools (Run Often)
 
 ```bash
-# Python: Check for issues
 ruff check .
-
-# Python: Auto-fix what's possible
 ruff check --fix .
-
-# Python: Format code
 ruff format .
-
-# JavaScript: Check web UI code
-npm run lint
-
-# JavaScript: Auto-fix formatting
-npm run lint:fix
+pytest
+mypy .
 ```
 
-**Run linters after:**
+Your code should be consistent with what these tools expect.
 
-- Creating new files
-- Major refactors (like error_text → error_message)
-- Adding multiple functions/classes
-- Before committing changes
-- When you see linter warnings
+### 7.2 Deeper Analysis (Run Periodically)
 
-### Development Cycle (Standard Flow)
+```bash
+bandit .
+vulture .
+radon cc -s nomarr
+radon mi -s nomarr
+flake8
+import-linter
+wily build
+```
 
-1. **Discover API** → `python scripts/discover_api.py <module>`
-2. **Write/modify code** using discovered API
-3. **Check quality** → `ruff check .`
-4. **Fix issues** → `ruff check --fix .`
-5. **Run tests** → `pytest tests/`
-6. **Check naming** → `python scripts/check_naming.py` (optional)
+If these tools report issues, consider them **real signals**, not noise.
 
-This prevents the cycle of:
+---
 
-- Guess API → Write test → Test fails → Fix test → Repeat 10 times ❌
+## 8. Development Scripts (`scripts/`)
 
-Instead:
+The `scripts/` directory contains helpers that you (and Copilot) should use instead of guessing.
 
-- Discover API → Write correct test → Test passes → Done ✅
+### 8.1 Purpose
+
+Use these scripts to:
+
+- discover real APIs instead of inventing functions
+- enforce naming and structure conventions
+- generate boilerplate in a consistent style
+- identify complexity hotspots and refactor targets
+
+### 8.2 Before Writing or Modifying Code
+
+```bash
+# Inspect real module APIs, attributes, and callables
+python scripts/discover_api.py nomarr.workflows.processor
+python scripts/discover_api.py nomarr.persistence.db --summary
+```
+
+> **Copilot rule:** Always use `discover_api.py` to verify APIs before calling them. Never guess function names, parameters, or return types.
+
+### 8.3 During Development
+
+```bash
+# Enforce naming rules across the project
+python scripts/check_naming.py
+
+# Generate __init__.py exports to match actual module APIs
+python scripts/generate_inits.py
+
+# Create test scaffolds from current module structure
+python scripts/generate_tests.py nomarr.services.queue --output tests/unit/services/test_queue.py
+```
+
+### 8.4 Targeted Quality & Refactor Triage
+
+```bash
+# Find complexity hotspots, architecture violations, and refactor opportunities
+python scripts/detect_slop.py nomarr/workflows/processor.py
+```
+
+Use `detect_slop.py` on **one file or one package at a time**:
+
+- summarize the report,
+- propose a small, focused refactor,
+- apply changes iteratively.
+
+Do **not** try to “fix the whole codebase” from one giant report.
+
+---
+
+## 9. Pre-Alpha Policy (Important)
+
+Nomarr is **pre-alpha**. That means:
+
+- It is okay to:
+
+  - break schemas
+  - change APIs
+  - require users to rebuild their database or rescan their library
+
+- It is **not** okay to:
+
+  - build migration frameworks
+  - introduce versioned compatibility layers
+  - pile up “legacy” code paths to support old formats
+
+Prefer clean, forward-looking changes over preserving old structures.
+
+---
+
+## 10. Summary for Copilot
+
+1. **Follow the layering:**
+   `interfaces → services → workflows → (tagging / ml / persistence / helpers)`
+   Never let lower layers import higher ones.
+
+2. **Interfaces call services only.**
+   They never touch workflows, persistence, tagging, or ml directly.
+
+3. **Services own wiring and long-lived resources.**
+   They construct config, DB, queues, workers, and call workflows.
+
+4. **Workflows implement use cases.**
+   They accept dependencies as parameters and call tagging/ml/persistence/helpers.
+
+5. **Persistence & ML are leaf layers.**
+   They never import workflows, services, or interfaces. All DB access goes through `persistence.db.Database` and its `*Operations` classes.
+
+6. **Helpers are pure.**
+   They never import `nomarr.*` and contain only utilities and truly shared dataclasses.
+
+7. **Do not introduce migrations, legacy shims, or backward-compat code paths.**
+   Pre-alpha means breaking changes are allowed.
+
+8. **Use `discover_api.py` instead of guessing.**
+   Never assume a function exists; check first.
+
+Your job is to write code that respects this architecture, passes the existing tools, and does not invent new patterns unless explicitly asked.
+
+---
+
+End of instructions.
