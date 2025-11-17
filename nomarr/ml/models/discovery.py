@@ -7,6 +7,7 @@ Structure: models/<backbone>/embeddings/*.pb and models/<backbone>/heads/<type>/
 import glob
 import json
 import os
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -90,10 +91,37 @@ class Sidecar:
             return None
 
 
+@dataclass
+class HeadOutput:
+    """
+    In-memory representation of a head's output with tier information.
+
+    Tier is computed using calibration (if available) but never persisted
+    as a *_tier tag. It's only used for mood aggregation and conflict resolution.
+
+    Attributes:
+        head: The HeadInfo that produced this output
+        model_key: Versioned tag key (no calibration suffix)
+        label: Label name (e.g., "happy", "mainstream")
+        value: Numeric score (post-calibration if applied)
+        tier: Tier level ("low", "medium", "high", etc.) - internal only
+        calibration_id: Which calibration was applied (e.g., "none_0", "platt_1")
+    """
+
+    head: "HeadInfo"
+    model_key: str
+    label: str
+    value: float
+    tier: str | None = None
+    calibration_id: str | None = None
+
+
 class HeadInfo:
     """
     Container for a head model with its associated embedding model info.
     Derived purely from folder structure.
+
+    Structured metadata eliminates fragile substring matching in tag keys.
     """
 
     def __init__(
@@ -103,16 +131,40 @@ class HeadInfo:
         head_type: str,
         embedding_graph: str,
         embedding_sidecar: Sidecar | None = None,
+        is_mood_source: bool = False,
+        is_regression_mood_source: bool = False,
     ):
         self.sidecar = sidecar
         self.backbone = backbone
         self.head_type = head_type
         self.embedding_graph = embedding_graph
         self.embedding_sidecar = embedding_sidecar
+        # Structured metadata for tagging/aggregation logic
+        self.is_mood_source = is_mood_source  # Contributes to mood-* tags
+        self.is_regression_mood_source = is_regression_mood_source  # Regression head for mood tiers
 
     @property
     def name(self) -> str:
         return self.sidecar.name
+
+    @property
+    def kind(self) -> str:
+        """Return head kind: 'regression', 'multilabel', 'multiclass', or 'embedding'."""
+        # Derive from head_type (folder name: classification, multilabel, regression, etc.)
+        head_type_lower = self.head_type.lower()
+        if "regression" in head_type_lower:
+            return "regression"
+        if "multilabel" in head_type_lower:
+            return "multilabel"
+        if "multiclass" in head_type_lower or "classification" in head_type_lower:
+            return "multiclass"
+        # Default to multiclass for backward compatibility
+        return "multiclass"
+
+    @property
+    def labels(self) -> list[str]:
+        """Return labels from sidecar."""
+        return self.sidecar.labels
 
     def build_versioned_tag_key(
         self,
@@ -120,12 +172,17 @@ class HeadInfo:
         framework_version: str,
         calib_method: str = "none",
         calib_version: int = 0,
-    ) -> str:
+    ) -> tuple[str, str]:
         """
         Build versioned tag key from model metadata and runtime framework version.
 
-        Format: {label}_{framework}{version}_{embedder}{date}_{head}{date}_{calib}_{version}
-        Example: happy_essentia21b6dev1389_yamnet20210604_happy20220825_platt_1
+        NEW FORMAT (calibration separate):
+        - model_key: {label}_{framework}{version}_{embedder}{date}_{head}{date}
+        - calibration_id: {calib_method}_{calib_version}
+
+        Example:
+        - model_key: "happy_essentia21b6dev1389_yamnet20210604_happy20220825"
+        - calibration_id: "platt_1"
 
         Args:
             label: Friendly label (e.g., "happy", "approachable")
@@ -134,7 +191,7 @@ class HeadInfo:
             calib_version: Calibration version number
 
         Returns:
-            Versioned tag key (without namespace prefix)
+            Tuple of (model_tag_key, calibration_id)
         """
         # Convert framework version to compact form: "2.1b6.dev1389" -> "21b6dev1389"
         # Keep full version including dev/patch suffixes (TF version changes matter)
@@ -158,10 +215,13 @@ class HeadInfo:
         # Build head name (label + date)
         head_part = f"{label}{head_date}"
 
-        # Build calibration suffix
-        calib_part = f"{calib_method}_{calib_version}"
+        # Build model key WITHOUT calibration suffix
+        model_key = f"{label}_{framework_part}_{embedder_part}_{head_part}"
 
-        return f"{label}_{framework_part}_{embedder_part}_{head_part}_{calib_part}"
+        # Build calibration ID separately
+        calibration_id = f"{calib_method}_{calib_version}"
+
+        return (model_key, calibration_id)
 
 
 def get_embedding_output_node(backbone: str) -> str:
@@ -203,19 +263,28 @@ def discover_heads(models_dir: str) -> list[HeadInfo]:
     Discover all classification/regression heads using folder structure.
 
     Structure expected:
-        models/<backbone>/embeddings/*.pb
+        models/<backbone>/embeddings/*.pb  (or embedding/*.pb for musicnn)
         models/<backbone>/heads/<type>/*.json
 
     Returns HeadInfo objects with backbone, head_type, and embedding graph resolved.
+    Sets is_mood_source and is_regression_mood_source flags based on sidecar metadata.
     """
     heads: list[HeadInfo] = []
+
+    # Known regression heads that feed mood tiers
+    REGRESSION_MOOD_HEADS = {"approachability_regression", "engagement_regression"}
 
     for backbone_dir in glob.glob(os.path.join(models_dir, "*")):
         if not os.path.isdir(backbone_dir):
             continue
 
         backbone = os.path.basename(backbone_dir)
+
+        # Try both "embeddings" (plural) and "embedding" (singular) for compatibility
         embeddings_dir = os.path.join(backbone_dir, "embeddings")
+        if not os.path.isdir(embeddings_dir):
+            embeddings_dir = os.path.join(backbone_dir, "embedding")
+
         heads_dir = os.path.join(backbone_dir, "heads")
 
         if not os.path.isdir(embeddings_dir) or not os.path.isdir(heads_dir):
@@ -254,12 +323,24 @@ def discover_heads(models_dir: str) -> list[HeadInfo]:
                         continue
 
                     sidecar = Sidecar(json_path, data)
+                    head_name = sidecar.name
+
+                    # Determine if this head contributes to mood-* tags
+                    # Centralized logic: check for "mood_" in name (case-insensitive)
+                    name_normalized = head_name.replace(" ", "_").lower()
+                    is_mood_source = "mood_" in name_normalized
+
+                    # Check if this is a regression head that feeds mood tiers
+                    is_regression_mood_source = head_name in REGRESSION_MOOD_HEADS
+
                     head_info = HeadInfo(
                         sidecar=sidecar,
                         backbone=backbone,
                         head_type=head_type,
                         embedding_graph=embedding_graph,
                         embedding_sidecar=embedding_sidecar,
+                        is_mood_source=is_mood_source,
+                        is_regression_mood_source=is_regression_mood_source,
                     )
                     heads.append(head_info)
 

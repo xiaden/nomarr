@@ -7,9 +7,12 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from nomarr.ml.models.discovery import HeadOutput
 
 
 def load_calibrations(models_dir: str, calibrate_heads: bool = False) -> dict[str, dict[str, Any]]:
@@ -118,35 +121,47 @@ def simplify_label(base_key: str) -> str:
     return s.replace("_", " ")
 
 
-def add_regression_mood_tiers(tags: dict[str, Any], predictions: dict[str, list[float]]) -> None:
+def add_regression_mood_tiers(
+    regression_heads: list[tuple[Any, list[float]]],  # List of (HeadInfo, segment_values)
+    framework_version: str,
+) -> list[Any]:  # Returns list[HeadOutput]
     """
-    Convert regression head predictions (approachability, engagement) into mood tier tags.
+    Convert regression head predictions (approachability, engagement) into HeadOutput objects.
+
+    Uses versioned tag keys from HeadInfo.build_versioned_tag_key() instead of hardcoded prefixes.
 
     Regression heads output INTENSITY values (0-1), not probabilities:
     - High values (>0.7) indicate STRONG presence of the attribute
     - Low values (<0.3) indicate STRONG presence of the opposite attribute
     - Middle values (0.3-0.7) are neutral/ambiguous
 
-    ALWAYS writes the base tag with the mean value (clamped to [0, 1]).
+    ALWAYS creates a HeadOutput with the mean value (clamped to [0, 1]).
     Variance only affects TIER assignment:
     - High variance → no tier (unreliable measurement)
     - Low variance + extreme value → tier assigned based on confidence
 
-    Modifies tags dict in-place by adding synthetic <prefix>_<term> and <prefix>_<term>_tier tags.
+    Args:
+        regression_heads: List of (HeadInfo, segment_values) tuples for regression heads
+        framework_version: Runtime Essentia version (e.g., "2.1b6.dev1389")
+
+    Returns:
+        List of HeadOutput objects with tier information
     """
-    if not predictions:
-        return
+    if not regression_heads:
+        return []
+
+    from nomarr.ml.models.discovery import HeadOutput  # Late import to avoid circular dependency
 
     # Intensity thresholds (mean value indicates strength, not probability)
     STRONG_THRESHOLD = 0.7  # Strongly mainstream/engaging
     WEAK_THRESHOLD = 0.3  # Strongly fringe/mellow
-    # Values between 0.3-0.7 are neutral → still write tag, but may not assign tier
+    # Values between 0.3-0.7 are neutral → still create HeadOutput, but may not assign tier
 
     # Variance thresholds (std deviation indicates measurement reliability)
     VERY_STABLE = 0.08  # Extremely consistent → high tier if value is extreme
     STABLE = 0.15  # Consistent → medium tier if value is strong
     ACCEPTABLE = 0.25  # Moderately consistent → low tier if value qualifies
-    # std >= 0.25 → too inconsistent, don't assign tier (but still write base tag)
+    # std >= 0.25 → too inconsistent, don't assign tier (but still create HeadOutput)
 
     # Map head names to mood terms (positive/negative pairs)
     mood_mapping = {
@@ -154,7 +169,11 @@ def add_regression_mood_tiers(tags: dict[str, Any], predictions: dict[str, list[
         "engagement_regression": ("engaging", "mellow"),  # high/low
     }
 
-    for head_name, segment_values in predictions.items():
+    outputs: list[HeadOutput] = []
+
+    for head_info, segment_values in regression_heads:
+        head_name = head_info.name
+
         if not segment_values or head_name not in mood_mapping:
             continue
 
@@ -171,143 +190,164 @@ def add_regression_mood_tiers(tags: dict[str, Any], predictions: dict[str, list[
         is_high = mean_val >= STRONG_THRESHOLD
         is_low = mean_val <= WEAK_THRESHOLD
 
-        # ALWAYS write the base tag (even if neutral or high variance)
+        # ALWAYS create HeadOutput (even if neutral or high variance)
         if is_high:
             mood_term = high_term
         elif is_low:
             mood_term = low_term
         else:
-            # Neutral value - write both terms with the value
+            # Neutral value - create both terms with the value
             # This preserves the raw data even when we can't confidently assign a direction
-            tag_base_high = f"effnet_{high_term}"
-            tag_base_low = f"effnet_{low_term}"
-            tags[tag_base_high] = mean_val
-            tags[tag_base_low] = 1.0 - mean_val  # Inverse for the opposite
+            model_key_high, calib_id_high = head_info.build_versioned_tag_key(
+                high_term, framework_version=framework_version, calib_method="none", calib_version=0
+            )
+            model_key_low, calib_id_low = head_info.build_versioned_tag_key(
+                low_term, framework_version=framework_version, calib_method="none", calib_version=0
+            )
+            outputs.append(
+                HeadOutput(
+                    head=head_info,
+                    model_key=model_key_high,
+                    label=high_term,
+                    value=mean_val,
+                    tier=None,  # Neutral, no tier
+                    calibration_id=calib_id_high,
+                )
+            )
+            outputs.append(
+                HeadOutput(
+                    head=head_info,
+                    model_key=model_key_low,
+                    label=low_term,
+                    value=1.0 - mean_val,
+                    tier=None,  # Neutral, no tier
+                    calibration_id=calib_id_low,
+                )
+            )
             logging.debug(
                 f"[aggregation] Regression neutral: {head_name} → both {high_term}/{low_term} "
                 f"(mean={mean_val:.3f}, std={std_val:.3f})"
             )
             continue
 
-        # Write base tag with clamped mean value
-        tag_base = f"effnet_{mood_term}"
-        tags[tag_base] = mean_val
+        # Create HeadOutput with clamped mean value using versioned key
+        model_key, calibration_id = head_info.build_versioned_tag_key(
+            mood_term, framework_version=framework_version, calib_method="none", calib_version=0
+        )
 
         # Only assign tier if variance is acceptable AND value is non-neutral
+        tier: str | None = None
         if std_val >= ACCEPTABLE:
             logging.debug(
                 f"[aggregation] Regression no tier: {head_name} → {mood_term} "
                 f"(mean={mean_val:.3f}, std={std_val:.3f} - high variance)"
             )
-            continue
-
-        # Determine tier based on BOTH variance (stability) AND intensity (extremeness)
-        # More extreme values + lower variance → higher tier (more confident)
-        intensity = abs(mean_val - 0.5) * 2  # Normalize distance from neutral (0-1 scale)
-
-        if std_val < VERY_STABLE and intensity >= 0.8:
-            # Very stable AND very extreme → strict tier
-            tier = "high"
-        elif std_val < STABLE and intensity >= 0.6:
-            # Stable AND strong → regular tier
-            tier = "medium"
         else:
-            # Acceptable variance OR moderate intensity → loose tier
-            tier = "low"
+            # Determine tier based on BOTH variance (stability) AND intensity (extremeness)
+            # More extreme values + lower variance → higher tier (more confident)
+            intensity = abs(mean_val - 0.5) * 2  # Normalize distance from neutral (0-1 scale)
 
-        tags[f"{tag_base}_tier"] = tier  # Tier for aggregation
+            if std_val < VERY_STABLE and intensity >= 0.8:
+                # Very stable AND very extreme → strict tier
+                tier = "high"
+            elif std_val < STABLE and intensity >= 0.6:
+                # Stable AND strong → regular tier
+                tier = "medium"
+            else:
+                # Acceptable variance OR moderate intensity → loose tier
+                tier = "low"
 
-        logging.info(
-            f"[aggregation] Regression mood: {head_name} → {mood_term} "
-            f"(mean={mean_val:.3f}, std={std_val:.3f}, intensity={intensity:.2f}, tier={tier})"
+            logging.info(
+                f"[aggregation] Regression mood: {head_name} → {mood_term} "
+                f"(mean={mean_val:.3f}, std={std_val:.3f}, intensity={intensity:.2f}, tier={tier})"
+            )
+
+        outputs.append(
+            HeadOutput(
+                head=head_info,
+                model_key=model_key,
+                label=mood_term,
+                value=mean_val,
+                tier=tier,
+                calibration_id=calibration_id,
+            )
         )
 
+    return outputs
 
-def aggregate_mood_tiers(
-    tags: dict[str, Any], mood_terms: set[str] | None = None, calibrations: dict[str, dict[str, Any]] | None = None
-) -> None:
+
+# Opposing mood pairs with improved human-readable labels
+# Format: (pos_key_pattern, neg_key_pattern, pos_label, neg_label)
+LABEL_PAIRS = [
+    ("happy", "sad", "peppy", "sombre"),
+    ("aggressive", "relaxed", "aggressive", "relaxed"),
+    ("electronic", "acoustic", "synth-like", "acoustic-like"),
+    ("party", "not_party", "party-like", "not party-like"),
+    ("danceable", "not_danceable", "easy to dance to", "hard to dance to"),
+    ("bright", "dark", "bright timbre", "dark timbre"),
+    ("male", "female", "low-pitch vocal", "high-pitch vocal"),
+    ("tonal", "atonal", "tonal", "atonal"),
+    ("instrumental", "voice", "instrumental only", "has vocals"),
+]
+
+
+def _build_tier_map(
+    head_outputs: list[Any],
+    calibrations: dict[str, dict[str, Any]] | None,
+) -> dict[str, tuple[str, float]]:
     """
-    Aggregate mood-tier tags into mood-strict, mood-regular, mood-loose collections.
-
-    Optionally applies calibration to raw scores before tier assignment. If calibrations
-    are provided, raw scores are normalized using min-max scaling to make different models
-    comparable. If no calibration exists for a tag, the raw score is used unchanged.
-
-    Applies pair conflict suppression: if both sides of a pair (e.g., happy/sad,
-    aggressive/relaxed) have the same tier, neither is emitted to avoid contradictory tags.
-
-    Also applies label improvements for better human readability.
-
-    Modifies tags dict in-place.
+    Build tier map from HeadOutput objects, applying calibration when available.
 
     Args:
-        tags: Dictionary of tag keys to values
-        mood_terms: Optional set of mood terms to filter
+        head_outputs: List of HeadOutput objects
         calibrations: Optional calibration data (tag_key -> {p5, p95, method})
+
+    Returns:
+        Dictionary mapping model_key -> (tier, value)
     """
-    logging.debug(
-        f"[aggregation] aggregate_mood_tiers called with mood_terms={mood_terms}, calibrations={calibrations is not None}"
-    )
+    # Filter to only mood-source heads with tiers
+    mood_outputs = [ho for ho in head_outputs if ho.head.is_mood_source and ho.tier is not None]
+    logging.debug(f"[aggregation] {len(mood_outputs)} mood outputs with tiers")
 
-    # Collect all tier tags with their probabilities
-    tier_map: dict[str, tuple[str, float]] = {}  # base_key -> (tier, prob)
+    if not mood_outputs:
+        logging.info("[aggregation] No mood outputs with tiers, returning empty mood tags")
+        return {}
 
-    for k, v in list(tags.items()):
-        if not isinstance(k, str) or not k.endswith("_tier"):
-            continue
+    # Build tier map: model_key -> (tier, value)
+    tier_map: dict[str, tuple[str, float]] = {}
 
-        base_key = k[: -len("_tier")]
-        tier = str(v).lower()
+    for ho in mood_outputs:
+        value = ho.value
 
-        # Select only mood-related keys if mood_terms provided; else require 'mood' substring
-        if mood_terms is not None:
-            base_l = base_key.lower()
-            if not any(term in base_l for term in mood_terms):
-                logging.debug(f"[aggregation] Skipping non-mood tier tag: {k} (base={base_key})")
-                continue
-        else:
-            if "mood" not in base_key.lower():
-                continue
-
-        p_val = tags.get(base_key)
-        try:
-            p = float(p_val) if p_val is not None else None
-        except Exception:
-            p = None
-
-        if p is None:
-            logging.warning(f"[aggregation] No probability value found for {base_key} (tier tag {k})")
-            continue
-
-        # Apply calibration if available (conditional)
-        if calibrations and base_key in calibrations:
+        # Apply calibration if available
+        if calibrations and ho.model_key in calibrations:
             from nomarr.ml.calibration import apply_minmax_calibration
 
-            raw_p = p
-            p = apply_minmax_calibration(p, calibrations[base_key])
-            logging.debug(f"[aggregation] Applied calibration to {base_key}: {raw_p:.3f} → {p:.3f}")
+            raw_value = value
+            value = apply_minmax_calibration(value, calibrations[ho.model_key])
+            logging.debug(f"[aggregation] Applied calibration to {ho.model_key}: {raw_value:.3f} → {value:.3f}")
 
-        tier_map[base_key] = (tier, p)
+        tier_map[ho.model_key] = (ho.tier, value)
 
-    logging.info(f"[aggregation] Tier map has {len(tier_map)} entries: {list(tier_map.keys())}")
+    logging.info(f"[aggregation] Tier map has {len(tier_map)} entries")
 
-    # Define opposing pairs with improved labels
-    # Format: (pos_key_pattern, neg_key_pattern, pos_label, neg_label)
-    # NOTE: These patterns match ONLY the positive/unnegated forms to detect cross-model conflicts
-    # e.g., "happy" matches mood_happy but NOT non_happy (which supports sad, not conflicts with it)
-    label_pairs = [
-        ("happy", "sad", "peppy", "sombre"),
-        ("aggressive", "relaxed", "aggressive", "relaxed"),
-        ("electronic", "acoustic", "electronic production", "acoustic production"),
-        ("party", "not_party", "bass-forward", "bass-light"),
-        ("danceable", "not_danceable", "easy to dance to", "hard to dance to"),
-        ("bright", "dark", "majorish", "minorish"),
-        ("male", "female", "male vocal lead", "female vocal lead"),
-        ("tonal", "atonal", "tonal", "atonal"),
-        ("instrumental", "voice", "instrumental heavy", "vocal heavy"),
-    ]
+    return tier_map
 
-    # Track which keys to suppress due to conflicts
+
+def _compute_suppressed_keys(
+    tier_map: dict[str, tuple[str, float]],
+    label_pairs: list[tuple[str, str, str, str]],
+) -> set[str]:
+    """
+    Identify conflicting mood pairs and return keys to suppress.
+
+    Args:
+        tier_map: Dictionary mapping model_key -> (tier, value)
+        label_pairs: List of opposing mood pairs
+
+    Returns:
+        Set of model keys to suppress due to conflicts
+    """
     suppressed_keys: set[str] = set()
 
     # Check each pair for conflicts
@@ -325,7 +365,7 @@ def aggregate_mood_tiers(
             if neg_pat in k.lower() and f"non_{neg_pat}" not in k.lower() and f"not_{neg_pat}" not in k.lower()
         ]
 
-        logging.info(
+        logging.debug(
             f"[aggregation] Checking pair ({pos_pat}, {neg_pat}): found pos={len(pos_keys)} neg={len(neg_keys)}"
         )
 
@@ -352,45 +392,74 @@ def aggregate_mood_tiers(
             pos_tier, _ = tier_map[pos_key]
             neg_tier, _ = tier_map[neg_key]
 
-            # Suppress both if EITHER side has ANY tier (conflict between models)
-            # This catches models that disagree and avoids writing contradictory tags
+            # Suppress both if conflict exists
             suppressed_keys.add(pos_key)
             suppressed_keys.add(neg_key)
             logging.info(
                 f"[aggregation] Suppressing conflicting pair: {pos_key} ({pos_tier}) vs {neg_key} ({neg_tier})"
             )
 
-    # Build tier sets with improved labels, excluding suppressed keys
-    strict_terms: set[str] = set()
-    regular_terms: set[str] = set()
-    loose_terms: set[str] = set()
+    return suppressed_keys
 
-    # Build label_map using simplified keys for both positive and negated forms
+
+def _build_label_map(
+    tier_map: dict[str, tuple[str, float]],
+    label_pairs: list[tuple[str, str, str, str]],
+) -> dict[str, str]:
+    """
+    Build label map for improved human-readable mood terms.
+
+    Args:
+        tier_map: Dictionary mapping model_key -> (tier, value)
+        label_pairs: List of opposing mood pairs with improved labels
+
+    Returns:
+        Dictionary mapping simplified keys to human-readable labels
+    """
     label_map = {}
     for pos_pat, neg_pat, pos_label, neg_label in label_pairs:
         for k in tier_map:
             simplified = simplify_label(k)
-            # Map positive forms
             if simplified == pos_pat:
                 label_map[simplified] = pos_label
-            # Map negated forms ("not happy" etc.)
             if simplified == f"not {pos_pat}":
                 label_map[simplified] = f"not {pos_label}"
-            # Also allow mapping for negative patterns
             if simplified == neg_pat:
                 label_map[simplified] = neg_label
             if simplified == f"not {neg_pat}":
                 label_map[simplified] = f"not {neg_label}"
 
-    for base_key, (tier, prob) in tier_map.items():
-        if base_key in suppressed_keys:
+    return label_map
+
+
+def _build_tier_term_sets(
+    tier_map: dict[str, tuple[str, float]],
+    suppressed_keys: set[str],
+    label_map: dict[str, str],
+) -> tuple[set[str], set[str], set[str]]:
+    """
+    Build strict, regular, and loose term sets from tier map.
+
+    Args:
+        tier_map: Dictionary mapping model_key -> (tier, value)
+        suppressed_keys: Set of keys to skip due to conflicts
+        label_map: Dictionary mapping simplified keys to human-readable labels
+
+    Returns:
+        Tuple of (strict_terms, regular_terms, loose_terms)
+    """
+    strict_terms: set[str] = set()
+    regular_terms: set[str] = set()
+    loose_terms: set[str] = set()
+
+    for model_key, (tier, value) in tier_map.items():
+        if model_key in suppressed_keys:
             continue
 
-        simplified = simplify_label(base_key)
-        # Use improved label if available, otherwise simplified
+        simplified = simplify_label(model_key)
         term = label_map.get(simplified, simplified)
 
-        logging.debug(f"[aggregation] Adding {base_key}={prob} ({term}) to tier '{tier}'")
+        logging.debug(f"[aggregation] Adding {model_key}={value:.3f} ({term}) to tier '{tier}'")
         if tier in ("high", "strict"):
             strict_terms.add(term)
         elif tier in ("medium", "norm", "normal"):
@@ -402,6 +471,27 @@ def aggregate_mood_tiers(
         f"[aggregation] Mood aggregation: strict={len(strict_terms)}, regular={len(regular_terms)}, loose={len(loose_terms)}"
     )
 
+    return strict_terms, regular_terms, loose_terms
+
+
+def _make_inclusive_mood_tags(
+    strict_terms: set[str],
+    regular_terms: set[str],
+    loose_terms: set[str],
+) -> dict[str, Any]:
+    """
+    Build final mood tag dictionary with inclusive tier expansion.
+
+    Implements: strict ⊂ regular ⊂ loose
+
+    Args:
+        strict_terms: Set of strict tier terms
+        regular_terms: Set of regular tier terms
+        loose_terms: Set of loose tier terms
+
+    Returns:
+        Dictionary containing mood-strict, mood-regular, mood-loose tags
+    """
     # Inclusive mood sets: strict ⊂ regular ⊂ loose
     if strict_terms:
         regular_terms |= strict_terms
@@ -409,10 +499,61 @@ def aggregate_mood_tiers(
     if regular_terms:
         loose_terms |= regular_terms
 
-    # Write human-friendly multi-value tags for playlisting
+    # Build mood tags dict
+    result: dict[str, Any] = {}
     if strict_terms:
-        tags["mood-strict"] = sorted(strict_terms)
+        result["mood-strict"] = sorted(strict_terms)
     if regular_terms:
-        tags["mood-regular"] = sorted(regular_terms)
+        result["mood-regular"] = sorted(regular_terms)
     if loose_terms:
-        tags["mood-loose"] = sorted(loose_terms)
+        result["mood-loose"] = sorted(loose_terms)
+
+    return result
+
+
+def aggregate_mood_tiers(
+    head_outputs: list[Any],  # List of HeadOutput objects
+    calibrations: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """
+    Aggregate HeadOutput objects into mood-strict, mood-regular, mood-loose collections.
+
+    Uses HeadOutput.tier to determine confidence level instead of parsing *_tier tags.
+
+    Optionally applies calibration to raw scores before tier assignment. If calibrations
+    are provided, raw scores are normalized using min-max scaling to make different models
+    comparable. If no calibration exists for a tag, the raw score is used unchanged.
+
+    Applies pair conflict suppression: if both sides of a pair (e.g., happy/sad,
+    aggressive/relaxed) have tiers, neither is emitted to avoid contradictory tags.
+
+    Also applies label improvements for better human readability.
+
+    Args:
+        head_outputs: List of HeadOutput objects with tier information
+        calibrations: Optional calibration data (tag_key -> {p5, p95, method})
+
+    Returns:
+        Dictionary containing mood-strict, mood-regular, mood-loose tags
+    """
+    logging.debug(
+        f"[aggregation] aggregate_mood_tiers called with {len(head_outputs)} HeadOutput objects, "
+        f"calibrations={calibrations is not None}"
+    )
+
+    # Build tier map with calibration applied
+    tier_map = _build_tier_map(head_outputs, calibrations)
+    if not tier_map:
+        return {}
+
+    # Compute conflicting pairs and suppress both sides
+    suppressed_keys = _compute_suppressed_keys(tier_map, LABEL_PAIRS)
+
+    # Build label map for improved human-readable terms
+    label_map = _build_label_map(tier_map, LABEL_PAIRS)
+
+    # Build tier term sets, excluding suppressed keys
+    strict_terms, regular_terms, loose_terms = _build_tier_term_sets(tier_map, suppressed_keys, label_map)
+
+    # Build final mood tags with inclusive expansion
+    return _make_inclusive_mood_tags(strict_terms, regular_terms, loose_terms)
