@@ -27,7 +27,7 @@ The `db` parameter must provide these methods:
 USAGE:
     from nomarr.workflows.scan_library import scan_library_workflow
 
-    stats = scan_library(
+    stats = scan_library_workflow(
         db=database_instance,
         library_path="/path/to/music",
         namespace="nom",
@@ -97,7 +97,7 @@ def _matches_ignore_pattern(file_path: str, patterns: str) -> bool:
 def scan_library_workflow(
     db: Database,
     library_path: str,
-    namespace: str = "essentia",
+    namespace: str,
     progress_callback: Callable[[int, int], None] | None = None,
     scan_id: int | None = None,
     auto_tag: bool = False,
@@ -116,7 +116,7 @@ def scan_library_workflow(
     Args:
         db: Database instance (must provide library, tags, and queue accessors)
         library_path: Root path to scan for audio files
-        namespace: Tag namespace for essentia/nom tags (default: "essentia")
+        namespace: Tag namespace for tag extraction and database tracking (must be provided by service)
         progress_callback: Optional callback(current, total) for progress updates
         scan_id: Optional existing scan record ID (if None, creates new record)
         auto_tag: Whether to automatically enqueue untagged files for tagging
@@ -259,7 +259,11 @@ def scan_library_workflow(
 
 
 def update_library_file_from_tags(
-    db: Database, file_path: str, namespace: str, tagged_version: str | None = None
+    db: Database,
+    file_path: str,
+    namespace: str,
+    tagged_version: str | None = None,
+    calibration: dict[str, str] | None = None,
 ) -> None:
     """
     Update library database with current file metadata and tags.
@@ -273,6 +277,7 @@ def update_library_file_from_tags(
     3. Upserts to library_files table
     4. Populates library_tags table with parsed tag values
     5. Optionally marks file as tagged with tagger version
+    6. Stores calibration metadata (model_key -> calibration_id mapping)
 
     Args:
         db: Database instance (must provide library and tags accessors)
@@ -280,6 +285,7 @@ def update_library_file_from_tags(
         namespace: Tag namespace (e.g., "nom" or "essentia")
         tagged_version: Optional tagger version to mark file as tagged
                        (only set when called from processor after tagging)
+        calibration: Optional calibration metadata dict (model_key -> calibration_id)
 
     Returns:
         None (updates database in-place)
@@ -296,6 +302,9 @@ def update_library_file_from_tags(
         # Extract metadata from file
         metadata = _extract_metadata(file_path, namespace)
 
+        # Serialize calibration metadata to JSON
+        calibration_json = json.dumps(calibration) if calibration else None
+
         # Upsert to library database
         db.library.upsert_library_file(
             path=file_path,
@@ -310,6 +319,7 @@ def update_library_file_from_tags(
             track_number=metadata.get("track_number"),
             tags_json=json.dumps(metadata.get("all_tags", {})),
             nom_tags=json.dumps(metadata.get("nom_tags", {})),
+            calibration=calibration_json,
         )
 
         # Get file ID and populate library_tags table
@@ -322,13 +332,7 @@ def update_library_file_from_tags(
 
         # Mark file as tagged if tagger version provided (called from processor)
         if tagged_version and file_record:
-            from nomarr.persistence.db import now_ms
-
-            db.conn.execute(
-                "UPDATE library_files SET tagged=1, tagged_version=?, last_tagged_at=? WHERE path=?",
-                (tagged_version, now_ms(), file_path),
-            )
-            db.conn.commit()
+            db.library.mark_file_tagged(file_path, tagged_version)
 
         logging.debug(f"[library_scanner] Updated library for {file_path}")
     except Exception as e:
