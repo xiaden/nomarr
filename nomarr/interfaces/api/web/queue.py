@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.web.dependencies import get_event_broker, get_queue_service
+from nomarr.interfaces.api.web.dependencies import get_event_broker, get_ml_service, get_queue_service
 from nomarr.services.queue import QueueService
 
 router = APIRouter(prefix="/api", tags=["Queue"])
@@ -164,25 +164,14 @@ async def web_admin_cleanup(
 
 
 @router.post("/admin/cache-refresh", dependencies=[Depends(verify_session)])
-async def web_admin_cache_refresh() -> dict[str, str]:
+async def web_admin_cache_refresh(
+    ml_service: Any = Depends(get_ml_service),
+) -> dict[str, str]:
     """Refresh model cache (web UI proxy)."""
-    from nomarr.app import application
-    from nomarr.ml.cache import warmup_predictor_cache
-
     try:
-        config_service = application.services["config"]
-        cfg = config_service.get_config()
+        count = ml_service.warmup_cache()
 
-        models_dir = str(cfg["models_dir"])
-        cache_idle_timeout = int(cfg.get("cache_idle_timeout", 300))
-        cache_auto_evict = bool(cfg.get("cache_auto_evict", True))
-
-        warmup_predictor_cache(
-            models_dir=models_dir,
-            cache_idle_timeout=cache_idle_timeout,
-            cache_auto_evict=cache_auto_evict,
-        )
-        return {"status": "ok", "message": "Model cache refreshed successfully"}
+        return {"status": "ok", "message": f"Model cache refreshed successfully ({count} predictors)"}
     except Exception as e:
         logging.exception("[Web API] Cache refresh failed")
         raise HTTPException(status_code=500, detail=f"Cache refresh failed: {e}") from e
