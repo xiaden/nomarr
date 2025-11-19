@@ -15,7 +15,6 @@ Architecture Notes:
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import secrets
 import time
@@ -57,20 +56,17 @@ class KeyManagementService:
     # Public API Key Management
     # ----------------------------------------------------------------------
 
-    def get_api_key(self) -> str:
+    def get_api_key(self) -> str | None:
         """
-        Get the public API key (raises if not found).
+        Get the public API key (returns None if not found).
 
         Returns:
-            API key string
+            API key string if it exists, None otherwise
 
-        Raises:
-            RuntimeError: If API key not found in database
+        Note:
+            Use this for validation. Use get_or_create_api_key() during initialization.
         """
-        key = self._db.meta.get("api_key")
-        if not key:
-            raise RuntimeError("API key not found in DB. Key should be generated during initialization.")
-        return key
+        return self._db.meta.get("api_key")
 
     def get_or_create_api_key(self) -> str:
         """
@@ -111,35 +107,41 @@ class KeyManagementService:
     @staticmethod
     def hash_password(password: str) -> str:
         """
-        Hash a password using SHA-256 with salt.
+        Hash a password using bcrypt (secure password hashing).
 
         Args:
             password: Plaintext password
 
         Returns:
-            Hashed password in format "salt:hash"
+            Bcrypt password hash
         """
-        salt = secrets.token_hex(16)
-        pwd_hash = hashlib.sha256((password + salt).encode()).hexdigest()
-        return f"{salt}:{pwd_hash}"
+        import bcrypt
+
+        # bcrypt handles salt generation internally
+        pwd_bytes = password.encode("utf-8")
+        salt = bcrypt.gensalt(rounds=12)  # 2^12 iterations
+        pwd_hash = bcrypt.hashpw(pwd_bytes, salt)
+        return str(pwd_hash.decode("utf-8"))
 
     @staticmethod
     def verify_password(password: str, password_hash: str) -> bool:
         """
-        Verify a password against a stored hash.
+        Verify a password against a stored bcrypt hash.
 
         Args:
             password: Plaintext password to verify
-            password_hash: Stored hash in format "salt:hash"
+            password_hash: Stored bcrypt hash
 
         Returns:
             True if password matches, False otherwise
         """
         try:
-            salt, pwd_hash = password_hash.split(":", 1)
-            computed = hashlib.sha256((password + salt).encode()).hexdigest()
-            return computed == pwd_hash
-        except (ValueError, AttributeError):
+            import bcrypt
+
+            pwd_bytes = password.encode("utf-8")
+            hash_bytes = password_hash.encode("utf-8")
+            return bool(bcrypt.checkpw(pwd_bytes, hash_bytes))
+        except (ValueError, AttributeError, ImportError):
             return False
 
     def get_admin_password_hash(self) -> str:
