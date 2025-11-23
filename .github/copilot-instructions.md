@@ -25,6 +25,7 @@ You are here to help maintain that architecture, not invent a new one.
 - let workflows import `nomarr.services` or `nomarr.interfaces`
 - let persistence or ml import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
 - let helpers import any `nomarr.*` modules
+- invent modules, imports, attributes, or function names (use `scripts/discover_api.py` to confirm real APIs)
 
 **Always:**
 
@@ -33,6 +34,7 @@ You are here to help maintain that architecture, not invent a new one.
 - keep imports local when they are optional or heavy (Essentia, ML backends, etc.)
 - write mypy-friendly, fully type-annotated Python
 - write code that passes `ruff`, `mypy`, and `pytest` without needing huge repairs
+- prefer minimal diffs unless explicitly instructed otherwise
 
 ---
 
@@ -50,14 +52,11 @@ Responsibilities:
 - **Interfaces** expose Nomarr to the outside world.
 - **Services** own runtime wiring and long-lived resources (config, DB, queues, workers).
 - **Workflows** implement core use cases ("what Nomarr does").
-- **Analytics** provides tag statistics, correlations, and co-occurrence analysis.
-- **Tagging** converts model outputs into tags.
-- **ML** is model/embedding/inference code.
+- **Components** contain heavy, domain-specific logic (analytics, tagging, ML).
 - **Persistence** is the DB/queue access layer.
 - **Helpers** are pure utilities and shared data types.
 
 ---
-
 ## 2. Architecture & Dependencies
 
 ### 2.1 High-Level Flow
@@ -65,66 +64,59 @@ Responsibilities:
 For any non-trivial operation:
 
 ```text
-interfaces  →  services  →  workflows  →  (analytics / tagging / ml / persistence / helpers)
+interfaces  →  services  →  workflows  →  components  →  (persistence / helpers)
+                                            ├─ analytics
+                                            ├─ tagging
+                                            └─ ml
 ```
 
 ### 2.2 Allowed Dependencies (Direction)
 
 - `interfaces`:
 
-  - ✅ may import `nomarr.services`
-  - ✅ may import `nomarr.helpers`
-  - ❌ must NOT import `nomarr.workflows`, `nomarr.persistence`, `nomarr.ml`, `nomarr.tagging`, or `nomarr.analytics`
+  - Allowed: may import `nomarr.services`
+  - Allowed: may import `nomarr.helpers`
+  - Do not: import `nomarr.workflows`, `nomarr.components`, or `nomarr.persistence`
 
 - `services`:
 
-  - ✅ may import `nomarr.workflows`
-  - ✅ may import `nomarr.persistence`
-  - ✅ may import `nomarr.tagging`, `nomarr.ml`, and `nomarr.analytics` (through proper facades/caches)
-  - ✅ may import `nomarr.helpers`
-  - ❌ must NOT import `nomarr.interfaces`
+  - Allowed: may import `nomarr.workflows`
+  - Allowed: may import `nomarr.persistence`
+  - Allowed: may import `nomarr.components.*` (analytics, tagging, ml)
+  - Allowed: may import `nomarr.helpers`
+  - Do not: import `nomarr.interfaces`
 
 - `workflows`:
 
-  - ✅ may import `nomarr.persistence`
-  - ✅ may import `nomarr.tagging`
-  - ✅ may import `nomarr.ml`
-  - ✅ may import `nomarr.analytics`
-  - ✅ may import `nomarr.helpers`
-  - ❌ must NOT import `nomarr.services` or `nomarr.interfaces`
+  - Allowed: may import `nomarr.persistence`
+  - Allowed: may import `nomarr.components.*` (analytics, tagging, ml)
+  - Allowed: may import `nomarr.helpers`
+  - Do not: import `nomarr.services` or `nomarr.interfaces`
+
+- `components/*` (analytics, tagging, ml):
+
+  - Allowed: may import `nomarr.persistence`
+  - Allowed: may import `nomarr.helpers`
+  - Allowed: may import other `nomarr.components.*` modules
+  - Do not: import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
 
 - `persistence`:
 
-  - ✅ may import `nomarr.helpers`
-  - ❌ must NOT import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
-
-- `ml`:
-
-  - ✅ may import `nomarr.helpers`
-  - ❌ must NOT import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
-
-- `analytics`:
-
-  - ✅ may import `nomarr.persistence` and `nomarr.helpers`
-  - ❌ must NOT import `nomarr.workflows`, `nomarr.services`, or `nomarr.interfaces`
-
-- `tagging`:
-
-  - ✅ may import `nomarr.ml`, `nomarr.helpers`, and `nomarr.persistence`
-  - ❌ must NOT import `nomarr.interfaces` or `nomarr.services`
+  - Allowed: may import `nomarr.helpers`
+  - Do not: import `nomarr.workflows`, `nomarr.components`, `nomarr.services`, or `nomarr.interfaces`
 
 - `helpers`:
 
-  - ❌ must NOT import any `nomarr.*` modules
-  - ✅ may import stdlib and third-party libraries only
+  - Do not: import any `nomarr.*` modules
+  - Allowed: may import stdlib and third-party libraries only
 
 Use this rule of thumb:
 
 > Interfaces call **services**.
 > Services own **wiring and long-lived resources** and call **workflows**.
-> Workflows implement **use cases** and call **analytics / tagging / ml / persistence / helpers**.
-> Analytics, ML & persistence never know about higher layers.
-> Helpers never know about `nomarr.*`.
+> Workflows implement **use cases** and call **components** (analytics / tagging / ml).
+> Components contain **heavy domain logic** and call **persistence / helpers**.
+> Persistence & helpers never know about higher layers.
 
 Import-linter enforces this; follow it rather than fighting it.
 
@@ -139,160 +131,67 @@ When adding new code, ask:
 - **Does it handle HTTP, CLI, or UI?** → `interfaces/`
 - **Does it manage config, DB, queues, workers, or background jobs?** → `services/`
 - **Does it implement a use case ("scan library", "process track", "recalibrate tags")?** → `workflows/`
-- **Does it compute tag statistics, correlations, or co-occurrences?** → `analytics/`
-- **Does it convert model outputs into tags, or aggregate/resolve tags?** → `tagging/`
-- **Does it compute embeddings, heads, or apply ML models?** → `ml/`
+- **Does it compute tag statistics, correlations, or co-occurrences?** → `components/analytics/`
+- **Does it convert model outputs into tags, or aggregate/resolve tags?** → `components/tagging/`
+- **Does it compute embeddings, heads, or apply ML models?** → `components/ml/`
 - **Does it read/write DB tables or queues?** → `persistence/`
 - **Is it a stateless utility or shared data type used in many layers?** → `helpers/`
 
-### 3.1 `interfaces/` — How Nomarr is Exposed
+### 3.1 `interfaces/` — API, CLI, and Web UI
 
-- HTTP routes (FastAPI), CLI commands, web handlers.
-- Thin: validate inputs, call a service, serialize outputs.
-- They must not know about DB schema, ML details, or tagging rules.
+Contains: `api/`, `cli/`, `web/`
 
-**Example:**
-`interfaces/api/coordinator.py` → receives HTTP request, calls a service like `QueueService` or `ProcessingService`.
+- HTTP routes (FastAPI), CLI commands, web handlers
+- Thin: validate inputs, call a service, serialize outputs
+- Must not know about DB schema, ML details, or tagging rules
 
-### 3.2 `services/` — Runtime Wiring & Long-Lived Stuff
+### 3.2 `services/` — Runtime Wiring & Long-Lived Resources
 
-- Owns:
+Contains: `*_service.py` files (e.g., `config_service.py`, `processing_service.py`, `queue_service.py`, `worker_service.py`)
 
-  - `ConfigService`
-  - `Database` construction (from `nomarr.persistence.db`)
-  - queues and queue abstractions (`QueueService`, `ProcessingQueue`)
-  - background workers and schedulers
+- Own `ConfigService`, `Database` construction, queues, background workers
+- Gather dependencies (config, db, ML backends, tag writers) and call workflows
+- Should not contain complicated business rules; push logic to workflows
 
-- Exposes methods like:
+### 3.3 `workflows/` — Use Cases
 
-  - `QueueService.enqueue_track(...)`
-  - `ProcessingService.process_file(...)`
+Contains: workflow modules organized by domain (e.g., `processing/`, `library/`, `calibration/`, `queue/`, `navidrome/`)
 
-- These methods:
+- Implement operations like `process_file()`, `scan_library()`, `run_recalibration()`
+- Accept all dependencies as parameters (no global config reading)
+- Call components and persistence to perform work
+- This is where most "interesting logic" lives
 
-  - gather dependencies (config, db, ML backends, tag writers, cache)
-  - call **workflows** to perform the actual work
+### 3.4 `components/` — Domain Logic
 
-Services **should not** contain complicated business rules; push logic down into workflows when it grows.
+Contains: `analytics/`, `ml/`, `tagging/`
 
-### 3.3 `workflows/` — Use Cases (What Nomarr Does)
+- **`analytics/`**: Compute tag statistics, correlations, co-occurrence analysis
+- **`ml/`**: Model loading, embeddings, inference, calibration. Only `ml/backend_essentia.py` may import Essentia
+- **`tagging/`**: Convert model outputs to tags, tiering, conflict resolution, aggregation
 
-- Implements operations like:
+All components:
+- Operate on data via persistence layer
+- Must not import services, workflows, or interfaces
 
-  - `process_file(...)`
-  - `scan_library(...)`
-  - `run_recalibration(...)`
+### 3.5 `persistence/` — Database & Queue Access
 
-- Functions accept all dependencies as parameters:
+Contains: `db.py`, `queue.py`, `analytics_queries.py`, `database/` (with `*Operations` classes)
 
-  - `ProcessorConfig` (from helpers/dataclasses)
-  - `Database` or narrower persistence objects
-  - ML predictor/embeddings interfaces
-  - tag writers / calibration helpers
+- `db.py` owns `Database` class (connection owner)
+- `database/` contains one `*Operations` class per table or related group
+- Each `*Operations` class owns all SQL for that table
+- Access pattern: `db.queue.enqueue()`, `db.tags.get_track_tags()`, etc.
+- External code must not import `persistence.database.*` directly
 
-- No global config reading. No `ConfigService` imports.
+### 3.6 `helpers/` — Pure Utilities
 
-Workflows are where most "interesting logic" lives.
+Contains: `audio.py`, `files.py`, `dataclasses.py`, `logging.py`, `navidrome_templates.py`, etc.
 
-### 3.4 `analytics/` — Tag Statistics & Correlations
-
-- Computes tag statistics, correlations, and co-occurrence analysis:
-
-  - tag frequency counts
-  - mood distribution analysis
-  - tag correlation matrices
-  - co-occurrence patterns
-
-- Operates on database queries via persistence layer.
-- Returns structured data for presentation layers.
-
-No HTTP, no services, no workflows imports.
-
-### 3.5 `tagging/` — Tags & Label Logic
-
-- Takes model outputs and produces tags:
-
-  - tiering (loose/medium/strict)
-  - conflict resolution (happy vs sad, etc.)
-  - aggregation across runs
-
-- Writes tags into files or DB via persistence.
-
-No HTTP, no services, no workers.
-
-### 3.6 `ml/` — Models, Embeddings, Inference
-
-- Encapsulate model loading, prediction, and calibration logic.
-- Examples:
-
-  - embedding extraction
-  - model confidence outputs
-  - calibration utilities
-
-- Only `ml/backend_essentia.py` is allowed to import Essentia.
-
-No knowledge of services, workflows, or interfaces.
-
-### 3.7 `persistence/` — Database & Queue Access
-
-Structure:
-
-```text
-nomarr/persistence/
-  db.py              # Database façade / connection owner
-  database/
-    queue.py         # QueueOperations for tag_queue table
-    library.py       # LibraryOperations
-    tags.py          # TagOperations
-    meta.py          # MetaOperations
-    sessions.py      # SessionOperations
-    calibration.py   # CalibrationOperations
-```
-
-- `nomarr.persistence.database.*`:
-
-  - each file defines one `*Operations` class per table or cohesive group of tables
-  - each class owns **all SQL** for that table/group
-
-- `nomarr.persistence.db.Database`:
-
-  - opens the DB connection
-  - ensures schema
-  - instantiates operations and hangs them as attributes:
-
-    ```python
-    self.meta = MetaOperations(self.conn)
-    self.queue = QueueOperations(self.conn)
-    self.library = LibraryOperations(self.conn)
-    self.tags = TagOperations(self.conn)
-    self.sessions = SessionOperations(self.conn)
-    self.calibration = CalibrationOperations(self.conn)
-    ```
-
-- All higher layers should access the DB as:
-
-  ```python
-  db.queue.enqueue(...)
-  db.tags.get_track_tags(...)
-  db.library.list_files(...)
-  db.meta.get_meta(...)
-  ```
-
-No external code should import `nomarr.persistence.database.*` directly. Only `nomarr.persistence.db` does that.
-
-### 3.8 `helpers/` — Pure Utilities & Shared Dataclasses
-
-- Pure utility functions (string helpers, path helpers, small math, etc.).
-- Shared dataclasses that are imported from multiple top-level packages go in `helpers/dataclasses.py`.
-
-Rules for `helpers/dataclasses.py`:
-
-- Only include dataclasses that are imported from more than one top-level package (e.g., `services` and `workflows`).
-- Must not import any `nomarr.*` modules.
-- Only import `dataclasses`, `typing`, and stdlib.
-- No methods with behavior beyond trivial `__str__` / formatting.
-
-If a dataclass is only used in one layer, keep it local to that layer’s module.
+- Pure utility functions (audio helpers, path helpers, file validation, etc.)
+- `dataclasses.py` contains dataclasses used by multiple top-level packages
+- Must not import any `nomarr.*` modules (only stdlib and third-party)
+- No business logic; just reusable utilities
 
 ---
 
@@ -342,6 +241,7 @@ Essentia is an optional dependency and must be isolated.
 
 - Fully type-annotated
 - Follow `ruff` formatting and linting
+- Follow ruff's import sorting: stdlib imports first, then third-party packages, then local `nomarr.*` imports. Do not merge unrelated imports into single lines.
 - Aim for:
 
   - < 60 lines per function
@@ -357,6 +257,14 @@ Essentia is an optional dependency and must be isolated.
 
 - No bare `except:`; always catch specific exceptions.
 - Provide helpful messages on runtime errors (especially for missing dependencies like Essentia or bad config).
+
+### 6.3 Testing Guidelines
+
+- Unit tests live in `tests/unit/` mirroring module structure.
+- Integration tests live in `tests/integration/`.
+- Prefer testing through public services or workflows rather than deep internals.
+- Mock heavy dependencies (DB, Essentia, ML predictors, queues).
+- Use pytest fixtures for DI patterns.
 
 ---
 
@@ -405,26 +313,22 @@ Use these scripts to:
 - generate boilerplate in a consistent style
 - identify complexity hotspots and refactor targets
 
+When modifying or creating scripts, ensure they output ASCII-only text and support `--format=text` and `--format=json`.
+
 ### 8.2 Before Writing or Modifying Code
 
 ```bash
 # Inspect real module APIs, attributes, and callables
 python scripts/discover_api.py nomarr.workflows.processor
 python scripts/discover_api.py nomarr.persistence.db
+
+# Use JSON format for machine-readable output
+python scripts/discover_api.py nomarr.ml.inference --format=json
 ```
 
 > **Copilot rule:** Always use `discover_api.py` to verify APIs before calling them. Never guess function names, parameters, or return types.
-> **note** `--summary` is currently useless, it will only give results like:
 
-```bash
- python scripts/discover_api.py nomarr.ml.inference --summary
-
-nomarr.ml.inference:
-  Functions: compute_embeddings_for_backbone, make_head_only_predictor_batched, make_predictor_uncached
-  Constants: HAVE_TF, TYPE_CHECKING
-```
-
-while the full script will give:
+Example text output:
 
 ```bash
 python scripts/discover_api.py nomarr.ml.inference
@@ -433,7 +337,7 @@ python scripts/discover_api.py nomarr.ml.inference
 Module: nomarr.ml.inference
 ================================================================================
 
-🔧 FUNCTIONS:
+FUNCTIONS:
 
   def compute_embeddings_for_backbone(backbone: 'str', emb_graph: 'str', target_sr: 'int', segment_s: 'float', hop_s: 'float', path: 'str', min_duration_s: 'int', allow_short: 'bool') -> 'tuple[np.ndarray, float]':
       Compute embeddings for an audio file using a specific backbo
@@ -444,7 +348,7 @@ Module: nomarr.ml.inference
   def make_predictor_uncached(head_info: 'HeadInfo') -> 'Callable[[np.ndarray, int], np.ndarray]':
       Build full two-stage predictor (waveform -> embedding -> hea
 
-📌 CONSTANTS:
+CONSTANTS:
 
   HAVE_TF = True
   TYPE_CHECKING = False
@@ -506,25 +410,16 @@ Prefer clean, forward-looking changes over preserving old structures.
    `interfaces → services → workflows → (tagging / ml / persistence / helpers)`
    Never let lower layers import higher ones.
 
-2. **Interfaces call services only.**
-   They never touch workflows, persistence, tagging, or ml directly.
-
-3. **Services own wiring and long-lived resources.**
+2. **Services own wiring and long-lived resources.**
    They construct config, DB, queues, workers, and call workflows.
 
-4. **Workflows implement use cases.**
+3. **Workflows implement use cases.**
    They accept dependencies as parameters and call tagging/ml/persistence/helpers.
 
-5. **Persistence & ML are leaf layers.**
-   They never import workflows, services, or interfaces. All DB access goes through `persistence.db.Database` and its `*Operations` classes.
-
-6. **Helpers are pure.**
-   They never import `nomarr.*` and contain only utilities and truly shared dataclasses.
-
-7. **Do not introduce migrations, legacy shims, or backward-compat code paths.**
+4. **Do not introduce migrations, legacy shims, or backward-compat code paths.**
    Pre-alpha means breaking changes are allowed.
 
-8. **Use `discover_api.py` instead of guessing.**
+5. **Use `discover_api.py` instead of guessing.**
    Never assume a function exists; check first.
 
 Your job is to write code that respects this architecture, passes the existing tools, and does not invent new patterns unless explicitly asked.

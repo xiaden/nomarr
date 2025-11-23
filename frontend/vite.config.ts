@@ -4,5 +4,26 @@ import { defineConfig } from "vite";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: "/static/2.0/",
+  base: "/",
+  build: {
+    outDir: "../nomarr/public_html",
+    emptyOutDir: true,
+  },
+  server: {
+    proxy: {
+      // Proxy all /web/* and /api/* requests to backend during dev
+      "/web": {
+        target: "http://localhost:8356",
+        changeOrigin: true,
+      },
+      "/api": {
+        target: "http://localhost:8356",
+        changeOrigin: true,
+      },
+      "/admin": {
+        target: "http://localhost:8356",
+        changeOrigin: true,
+      },
+    },
+  },
 });
