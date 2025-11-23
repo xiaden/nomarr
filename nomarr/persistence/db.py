@@ -2,13 +2,16 @@ import os
 import sqlite3
 import time
 
-# Import operation classes
-from nomarr.persistence.database.calibration import CalibrationOperations
-from nomarr.persistence.database.library import LibraryOperations
-from nomarr.persistence.database.meta import MetaOperations
-from nomarr.persistence.database.queue import QueueOperations
-from nomarr.persistence.database.sessions import SessionOperations
-from nomarr.persistence.database.tags import TagOperations
+# Import table-specific operation classes
+from nomarr.persistence.database.calibration_queue_table import CalibrationQueueOperations
+from nomarr.persistence.database.calibration_runs_table import CalibrationRunsOperations
+from nomarr.persistence.database.file_tags_table import FileTagOperations
+from nomarr.persistence.database.libraries_table import LibrariesOperations
+from nomarr.persistence.database.library_files_table import LibraryFilesOperations
+from nomarr.persistence.database.library_queue_table import LibraryQueueOperations
+from nomarr.persistence.database.meta_table import MetaOperations
+from nomarr.persistence.database.sessions_table import SessionOperations
+from nomarr.persistence.database.tag_queue_table import QueueOperations
 
 # Re-export SQLite utility functions
 from nomarr.persistence.database.utils import (
@@ -63,11 +66,28 @@ SCHEMA = [
         value TEXT
     );
     """,
-    # Library files - tracks music library with metadata and tags
+    # Libraries - defines multiple library roots that can be scanned independently
+    """
+    CREATE TABLE IF NOT EXISTS libraries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        root_path TEXT NOT NULL,
+        is_enabled INTEGER DEFAULT 1 NOT NULL,
+        is_default INTEGER DEFAULT 0 NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    """,
+    # Index for fast library queries
+    """
+    CREATE INDEX IF NOT EXISTS idx_libraries_default ON libraries(is_default);
+    """,
+    # Library files - tracks music library with metadata
     """
     CREATE TABLE IF NOT EXISTS library_files (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         path TEXT UNIQUE NOT NULL,
+        library_id INTEGER NOT NULL,
         file_size INTEGER,
         modified_time INTEGER,
         duration_seconds REAL,
@@ -77,35 +97,41 @@ SCHEMA = [
         genre TEXT,
         year INTEGER,
         track_number INTEGER,
-        tags_json TEXT,
-        nom_tags TEXT,
         calibration TEXT,
         scanned_at INTEGER,
         last_tagged_at INTEGER,
         tagged INTEGER DEFAULT 0,
         tagged_version TEXT,
-        skip_auto_tag INTEGER DEFAULT 0
+        skip_auto_tag INTEGER DEFAULT 0,
+        FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE
     );
     """,
+    # Index for fast library file queries by library
+    """
+    CREATE INDEX IF NOT EXISTS idx_library_files_library_id ON library_files(library_id);
+    """,
     # Library scan queue - tracks library scanning jobs (read existing tags from files)
+    # Each row represents ONE file to scan
     """
     CREATE TABLE IF NOT EXISTS library_queue (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        status TEXT DEFAULT 'pending',
+        force INTEGER DEFAULT 0,
         started_at INTEGER,
-        finished_at INTEGER,
-        files_scanned INTEGER DEFAULT 0,
-        files_added INTEGER DEFAULT 0,
-        files_updated INTEGER DEFAULT 0,
-        files_removed INTEGER DEFAULT 0,
-        status TEXT DEFAULT 'running',
+        completed_at INTEGER,
         error_message TEXT
     );
+    """,
+    # Index for fast library queue queries
+    """
+    CREATE INDEX IF NOT EXISTS idx_library_queue_status ON library_queue(status);
     """,
     # Calibration queue - tracks recalibration jobs (apply calibration to existing tags)
     """
     CREATE TABLE IF NOT EXISTS calibration_queue (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        file_path TEXT NOT NULL,
+        path TEXT NOT NULL,
         status TEXT DEFAULT 'pending',
         started_at INTEGER,
         completed_at INTEGER,
@@ -116,26 +142,30 @@ SCHEMA = [
     """
     CREATE INDEX IF NOT EXISTS idx_calibration_queue_status ON calibration_queue(status);
     """,
-    # Library tags - normalized tag storage for fast queries
+    # File tags - normalized tag storage for fast queries
     """
-    CREATE TABLE IF NOT EXISTS library_tags (
+    CREATE TABLE IF NOT EXISTS file_tags (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         file_id INTEGER NOT NULL,
         tag_key TEXT NOT NULL,
         tag_value TEXT,
         tag_type TEXT DEFAULT 'string',
+        is_nomarr_tag INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (file_id) REFERENCES library_files(id) ON DELETE CASCADE
     );
     """,
     # Indexes for fast tag queries
     """
-    CREATE INDEX IF NOT EXISTS idx_library_tags_file_id ON library_tags(file_id);
+    CREATE INDEX IF NOT EXISTS idx_file_tags_file_id ON file_tags(file_id);
     """,
     """
-    CREATE INDEX IF NOT EXISTS idx_library_tags_key ON library_tags(tag_key);
+    CREATE INDEX IF NOT EXISTS idx_file_tags_key ON file_tags(tag_key);
     """,
     """
-    CREATE INDEX IF NOT EXISTS idx_library_tags_key_value ON library_tags(tag_key, tag_value);
+    CREATE INDEX IF NOT EXISTS idx_file_tags_key_value ON file_tags(tag_key, tag_value);
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_file_tags_nomarr ON file_tags(is_nomarr_tag);
     """,
     # Sessions - persistent session storage for web UI
     """
@@ -182,7 +212,6 @@ SCHEMA = [
 ]
 
 # Schema version (pre-alpha, no migrations yet - just initial schema)
-# Version 2: Added calibration column to library_files
 SCHEMA_VERSION = 1
 
 
@@ -220,13 +249,21 @@ class Database:
             self.conn.execute(ddl)
         self.conn.commit()
 
-        # Initialize operation classes
+        # Initialize operation classes - one per table (exact table names)
         self.meta = MetaOperations(self.conn)
-        self.queue = QueueOperations(self.conn)
-        self.library = LibraryOperations(self.conn)
-        self.tags = TagOperations(self.conn)
+        self.libraries = LibrariesOperations(self.conn)
+        self.tag_queue = QueueOperations(self.conn)
+        self.library_files = LibraryFilesOperations(self.conn)
+        self.library_queue = LibraryQueueOperations(self.conn)
+        self.file_tags = FileTagOperations(self.conn)
         self.sessions = SessionOperations(self.conn)
-        self.calibration = CalibrationOperations(self.conn)
+        self.calibration_queue = CalibrationQueueOperations(self.conn)
+        self.calibration_runs = CalibrationRunsOperations(self.conn)
+
+        # Lazy import to avoid circular dependency (joined_queries imports from workflows)
+        from nomarr.persistence.database.joined_queries import JoinedQueryOperations
+
+        self.joined_queries = JoinedQueryOperations(self.conn)
 
         # Store schema version for reference (pre-alpha: no migrations, just delete DB on schema changes)
         current_version = self.meta.get("schema_version")

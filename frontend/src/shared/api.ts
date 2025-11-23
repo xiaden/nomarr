@@ -2,14 +2,22 @@
  * API client for Nomarr backend.
  *
  * Provides typed methods for all backend endpoints under:
- * - /web/auth/* (authentication)
- * - /web/api/* (queue, library, workers, etc.)
+ * - /api/web/* (web UI endpoints: auth, queue, library, analytics, etc.)
  */
 
 import { clearSessionToken, getSessionToken, setSessionToken } from "./auth";
-import type { QueueJob, QueueSummary } from "./types";
+import type { Library, QueueJob, QueueSummary, ScanResult } from "./types";
 
-export const API_BASE_URL = "http://localhost:8356";
+/**
+ * API base URL.
+ *
+ * In production build (served from Docker/same origin), use relative path.
+ * In dev server (npm run dev), Vite's dev mode allows localhost backend calls.
+ *
+ * Since we always build for production (committed build), this is always empty string.
+ * Dev server uses Vite's proxy or CORS to talk to localhost:8356 backend.
+ */
+export const API_BASE_URL = "";
 
 // ──────────────────────────────────────────────────────────────────────
 // HTTP Helper
@@ -91,7 +99,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 /**
  * Login with admin password.
  *
- * Sends credentials to /web/auth/login and stores the returned session token.
+ * Sends credentials to /api/web/auth/login and stores the returned session token.
  *
  * @param password - Admin password
  * @throws Error if login fails or response is invalid
@@ -102,7 +110,7 @@ export async function login(password: string): Promise<void> {
     expires_in: number;
   }
 
-  const response = await request<LoginResponse>("/web/auth/login", {
+  const response = await request<LoginResponse>("/api/web/auth/login", {
     method: "POST",
     body: JSON.stringify({ password }),
   });
@@ -121,7 +129,7 @@ export async function login(password: string): Promise<void> {
  */
 export async function logout(): Promise<void> {
   try {
-    await request("/web/auth/logout", {
+    await request("/api/web/auth/logout", {
       method: "POST",
     });
   } catch (error) {
@@ -165,7 +173,7 @@ export const queue = {
     if (params?.offset) queryParams.append("offset", params.offset.toString());
 
     const query = queryParams.toString();
-    const path = query ? `/web/api/list?${query}` : "/web/api/list";
+    const path = query ? `/api/web/queue/list?${query}` : "/api/web/queue/list";
 
     return request(path);
   },
@@ -174,14 +182,14 @@ export const queue = {
    * Get queue statistics (counts by status).
    */
   getStatus: async (): Promise<QueueSummary> => {
-    return request<QueueSummary>("/web/api/queue-depth");
+    return request<QueueSummary>("/api/web/queue/queue-depth");
   },
 
   /**
    * Get a specific job by ID.
    */
   getJob: async (jobId: number): Promise<QueueJob> => {
-    return request<QueueJob>(`/web/api/status/${jobId}`);
+    return request<QueueJob>(`/api/web/queue/status/${jobId}`);
   },
 
   /**
@@ -194,7 +202,7 @@ export const queue = {
     status?: string;
     all?: boolean;
   }): Promise<{ removed: number; status: string }> => {
-    return request("/web/api/admin/remove", {
+    return request("/api/web/queue/admin/remove", {
       method: "POST",
       body: JSON.stringify(options),
     });
@@ -209,7 +217,7 @@ export const queue = {
     errors: number;
     status: string;
   }> => {
-    return request("/web/api/admin/flush", {
+    return request("/api/web/queue/admin/flush", {
       method: "POST",
     });
   },
@@ -218,7 +226,7 @@ export const queue = {
    * Clear all jobs (except running).
    */
   clearAll: async (): Promise<{ removed: number; status: string }> => {
-    return request("/web/api/admin/queue/clear-all", {
+    return request("/api/web/queue/admin/clear-all", {
       method: "POST",
     });
   },
@@ -227,7 +235,7 @@ export const queue = {
    * Clear only completed jobs.
    */
   clearCompleted: async (): Promise<{ removed: number; status: string }> => {
-    return request("/web/api/admin/queue/clear-completed", {
+    return request("/api/web/queue/admin/clear-completed", {
       method: "POST",
     });
   },
@@ -236,7 +244,7 @@ export const queue = {
    * Clear only error jobs.
    */
   clearErrors: async (): Promise<{ removed: number; status: string }> => {
-    return request("/web/api/admin/queue/clear-errors", {
+    return request("/api/web/queue/admin/clear-errors", {
       method: "POST",
     });
   },
@@ -248,7 +256,7 @@ export const queue = {
     stuck?: boolean;
     errors?: boolean;
   }): Promise<{ status: string; message: string; reset: number }> => {
-    return request("/web/api/admin/reset", {
+    return request("/api/web/queue/admin/reset", {
       method: "POST",
       body: JSON.stringify(options),
     });
@@ -269,7 +277,224 @@ export const library = {
     unique_albums: number;
     total_duration_seconds: number;
   }> => {
-    return request("/web/api/library/stats");
+    return request("/api/web/libraries/stats");
+  },
+
+  /**
+   * List all libraries.
+   */
+  list: async (enabledOnly = false): Promise<Library[]> => {
+    const query = enabledOnly ? "?enabled_only=true" : "";
+    const response = await request<
+      Array<{
+        id: number;
+        name: string;
+        root_path: string;
+        is_enabled: boolean;
+        is_default: boolean;
+        created_at?: string;
+        updated_at?: string;
+      }>
+    >(`/api/web/libraries${query}`);
+
+    // Convert snake_case to camelCase
+    return response.map((lib) => ({
+      id: lib.id,
+      name: lib.name,
+      rootPath: lib.root_path,
+      isEnabled: lib.is_enabled,
+      isDefault: lib.is_default,
+      createdAt: lib.created_at,
+      updatedAt: lib.updated_at,
+    }));
+  },
+
+  /**
+   * Get a specific library by ID.
+   */
+  get: async (id: number): Promise<Library> => {
+    const response = await request<{
+      id: number;
+      name: string;
+      root_path: string;
+      is_enabled: boolean;
+      is_default: boolean;
+      created_at?: string;
+      updated_at?: string;
+    }>(`/api/web/libraries/${id}`);
+
+    return {
+      id: response.id,
+      name: response.name,
+      rootPath: response.root_path,
+      isEnabled: response.is_enabled,
+      isDefault: response.is_default,
+      createdAt: response.created_at,
+      updatedAt: response.updated_at,
+    };
+  },
+
+  /**
+   * Get the default library.
+   */
+  getDefault: async (): Promise<Library | null> => {
+    try {
+      const response = await request<{
+        id: number;
+        name: string;
+        root_path: string;
+        is_enabled: boolean;
+        is_default: boolean;
+        created_at?: string;
+        updated_at?: string;
+      }>("/api/web/libraries/default");
+
+      return {
+        id: response.id,
+        name: response.name,
+        rootPath: response.root_path,
+        isEnabled: response.is_enabled,
+        isDefault: response.is_default,
+        createdAt: response.created_at,
+        updatedAt: response.updated_at,
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Create a new library.
+   */
+  create: async (payload: {
+    name: string;
+    rootPath: string;
+    isEnabled?: boolean;
+    isDefault?: boolean;
+  }): Promise<Library> => {
+    const response = await request<{
+      id: number;
+      name: string;
+      root_path: string;
+      is_enabled: boolean;
+      is_default: boolean;
+      created_at?: string;
+      updated_at?: string;
+    }>("/api/web/libraries", {
+      method: "POST",
+      body: JSON.stringify({
+        name: payload.name,
+        root_path: payload.rootPath,
+        is_enabled: payload.isEnabled ?? true,
+        is_default: payload.isDefault ?? false,
+      }),
+    });
+
+    return {
+      id: response.id,
+      name: response.name,
+      rootPath: response.root_path,
+      isEnabled: response.is_enabled,
+      isDefault: response.is_default,
+      createdAt: response.created_at,
+      updatedAt: response.updated_at,
+    };
+  },
+
+  /**
+   * Update a library's properties.
+   */
+  update: async (
+    id: number,
+    payload: {
+      name?: string;
+      rootPath?: string;
+      isEnabled?: boolean;
+      isDefault?: boolean;
+    }
+  ): Promise<Library> => {
+    const body: Record<string, unknown> = {};
+    if (payload.name !== undefined) body.name = payload.name;
+    if (payload.rootPath !== undefined) body.root_path = payload.rootPath;
+    if (payload.isEnabled !== undefined) body.is_enabled = payload.isEnabled;
+    if (payload.isDefault !== undefined) body.is_default = payload.isDefault;
+
+    const response = await request<{
+      id: number;
+      name: string;
+      root_path: string;
+      is_enabled: boolean;
+      is_default: boolean;
+      created_at?: string;
+      updated_at?: string;
+    }>(`/api/web/libraries/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+
+    return {
+      id: response.id,
+      name: response.name,
+      rootPath: response.root_path,
+      isEnabled: response.is_enabled,
+      isDefault: response.is_default,
+      createdAt: response.created_at,
+      updatedAt: response.updated_at,
+    };
+  },
+
+  /**
+   * Set a library as the default.
+   */
+  setDefault: async (id: number): Promise<Library> => {
+    const response = await request<{
+      id: number;
+      name: string;
+      root_path: string;
+      is_enabled: boolean;
+      is_default: boolean;
+      created_at?: string;
+      updated_at?: string;
+    }>(`/api/web/libraries/${id}/set-default`, {
+      method: "POST",
+    });
+
+    return {
+      id: response.id,
+      name: response.name,
+      rootPath: response.root_path,
+      isEnabled: response.is_enabled,
+      isDefault: response.is_default,
+      createdAt: response.created_at,
+      updatedAt: response.updated_at,
+    };
+  },
+
+  /**
+   * Scan a specific library.
+   */
+  scan: async (
+    id: number,
+    options?: {
+      paths?: string[];
+      recursive?: boolean;
+      force?: boolean;
+      cleanMissing?: boolean;
+    }
+  ): Promise<ScanResult> => {
+    const body: Record<string, unknown> = {
+      recursive: options?.recursive ?? true,
+      force: options?.force ?? false,
+      clean_missing: options?.cleanMissing ?? true,
+    };
+    if (options?.paths) {
+      body.paths = options.paths;
+    }
+
+    return request<ScanResult>(`/api/web/libraries/${id}/scan`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 };
 
@@ -290,7 +515,7 @@ export const analytics = {
       unique_values: number;
     }>;
   }> => {
-    return request(`/web/api/analytics/tag-frequencies?limit=${limit}`);
+    return request(`/api/web/analytics/tag-frequencies?limit=${limit}`);
   },
 
   /**
@@ -303,14 +528,14 @@ export const analytics = {
       percentage: number;
     }>;
   }> => {
-    return request("/web/api/analytics/mood-distribution");
+    return request("/api/web/analytics/mood-distribution");
   },
 
   /**
    * Get tag correlations matrix.
    */
   getTagCorrelations: async (topN = 20): Promise<Record<string, unknown>> => {
-    return request(`/web/api/analytics/tag-correlations?top_n=${topN}`);
+    return request(`/api/web/analytics/tag-correlations?top_n=${topN}`);
   },
 
   /**
@@ -340,7 +565,7 @@ export const analytics = {
     limit: number;
   }> => {
     return request(
-      `/web/api/analytics/tag-co-occurrences/${encodeURIComponent(
+      `/api/web/analytics/tag-co-occurrences/${encodeURIComponent(
         tag
       )}?limit=${limit}`
     );
@@ -362,7 +587,7 @@ export const calibration = {
     data: Record<string, unknown>;
     saved_files: unknown;
   }> => {
-    return request("/web/api/calibration/generate", {
+    return request("/api/web/calibration/generate", {
       method: "POST",
       body: JSON.stringify({ save_sidecars: saveSidecars }),
     });
@@ -372,7 +597,7 @@ export const calibration = {
    * Apply calibration to entire library (queue recalibration jobs).
    */
   apply: async (): Promise<{ queued: number; message: string }> => {
-    return request("/web/api/calibration/apply", {
+    return request("/api/web/calibration/apply", {
       method: "POST",
     });
   },
@@ -388,14 +613,14 @@ export const calibration = {
     worker_alive: boolean;
     worker_busy: boolean;
   }> => {
-    return request("/web/api/calibration/status");
+    return request("/api/web/calibration/status");
   },
 
   /**
    * Clear calibration queue.
    */
   clear: async (): Promise<{ cleared: number; message: string }> => {
-    return request("/web/api/calibration/clear", {
+    return request("/api/web/calibration/clear", {
       method: "POST",
     });
   },
@@ -410,7 +635,7 @@ export const admin = {
    * Pause the worker.
    */
   pauseWorker: async (): Promise<{ status: string; message: string }> => {
-    return request("/web/api/admin/worker/pause", {
+    return request("/api/web/worker/pause", {
       method: "POST",
     });
   },
@@ -419,7 +644,7 @@ export const admin = {
    * Resume the worker.
    */
   resumeWorker: async (): Promise<{ status: string; message: string }> => {
-    return request("/web/api/admin/worker/resume", {
+    return request("/api/web/worker/resume", {
       method: "POST",
     });
   },
@@ -428,7 +653,7 @@ export const admin = {
    * Restart the API server.
    */
   restart: async (): Promise<{ status: string; message: string }> => {
-    return request("/web/api/admin/restart", {
+    return request("/api/web/worker/restart", {
       method: "POST",
     });
   },
@@ -443,7 +668,7 @@ export const config = {
    * Get current configuration.
    */
   get: async (): Promise<Record<string, unknown>> => {
-    return request("/web/api/config");
+    return request("/api/web/config");
   },
 
   /**
@@ -453,7 +678,7 @@ export const config = {
     key: string,
     value: string
   ): Promise<{ success: boolean; message: string }> => {
-    return request("/web/api/config", {
+    return request("/api/web/config", {
       method: "POST",
       body: JSON.stringify({ key, value }),
     });
@@ -479,7 +704,7 @@ export const navidrome = {
       total_count: number;
     }>;
   }> => {
-    return request("/web/api/navidrome/preview");
+    return request("/api/web/navidrome/preview");
   },
 
   /**
@@ -489,7 +714,7 @@ export const navidrome = {
     namespace: string;
     config: string;
   }> => {
-    return request("/web/api/navidrome/config");
+    return request("/api/web/navidrome/config");
   },
 
   /**
@@ -499,7 +724,7 @@ export const navidrome = {
     query: string,
     previewLimit = 10
   ): Promise<Record<string, unknown>> => {
-    return request("/web/api/navidrome/playlists/preview", {
+    return request("/api/web/navidrome/playlists/preview", {
       method: "POST",
       body: JSON.stringify({ query, preview_limit: previewLimit }),
     });
@@ -519,9 +744,43 @@ export const navidrome = {
     query: string;
     content: string;
   }> => {
-    return request("/web/api/navidrome/playlists/generate", {
+    return request("/api/web/navidrome/playlists/generate", {
       method: "POST",
       body: JSON.stringify(params),
+    });
+  },
+
+  /**
+   * Get list of all available playlist templates.
+   */
+  getTemplates: async (): Promise<{
+    templates: Array<{
+      id: string;
+      name: string;
+      description: string;
+      query: string;
+      category?: string;
+    }>;
+    total_count: number;
+  }> => {
+    return request("/api/web/navidrome/templates");
+  },
+
+  /**
+   * Generate all playlist templates as a batch.
+   */
+  generateTemplates: async (): Promise<{
+    templates: Array<{
+      id: string;
+      name: string;
+      filename: string;
+      success: boolean;
+      error?: string;
+    }>;
+    total_count: number;
+  }> => {
+    return request("/api/web/navidrome/templates", {
+      method: "POST",
     });
   },
 };
@@ -542,7 +801,7 @@ export const tags = {
     tags: Record<string, unknown>;
     count: number;
   }> => {
-    return request(`/web/api/show-tags?path=${encodeURIComponent(path)}`);
+    return request(`/api/web/tags/show-tags?path=${encodeURIComponent(path)}`);
   },
 };
 
@@ -570,7 +829,7 @@ export const fs = {
     }
 
     const query = queryParams.toString();
-    const endpoint = query ? `/web/api/fs/list?${query}` : "/web/api/fs/list";
+    const endpoint = query ? `/api/web/fs/list?${query}` : "/api/web/fs/list";
 
     return request(endpoint);
   },

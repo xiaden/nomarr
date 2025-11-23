@@ -10,9 +10,9 @@ from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_config_service, get_worker_service
 
 if TYPE_CHECKING:
-    from nomarr.services.config import ConfigService
+    from nomarr.services.config_service import ConfigService
 
-router = APIRouter(prefix="/api/config", tags=["Config"])
+router = APIRouter(prefix="/config", tags=["Config"])
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -40,28 +40,19 @@ def get_config(
 ) -> dict[str, Any]:
     """Get current configuration values (user-editable subset)."""
     try:
-        from nomarr.services.config import (
-            INTERNAL_ALLOW_SHORT,
-            INTERNAL_BLOCKING_MODE,
-            INTERNAL_BLOCKING_TIMEOUT,
-            INTERNAL_LIBRARY_SCAN_POLL_INTERVAL,
-            INTERNAL_MIN_DURATION_S,
-            INTERNAL_NAMESPACE,
-            INTERNAL_POLL_INTERVAL,
-            INTERNAL_VERSION_TAG,
-            INTERNAL_WORKER_ENABLED,
-        )
+        # Get internal constants from service
+        internal_info = config_service.get_internal_info()
 
         config = config_service.get_config()
 
         # User-editable config from DB or config dict
-        worker_enabled = worker_service.is_enabled() if worker_service else INTERNAL_WORKER_ENABLED
+        worker_enabled = worker_service.is_enabled() if worker_service else internal_info["worker_enabled"]
 
         return {
             # User-configurable settings
             "models_dir": config.get("models_dir", "/app/models"),
             "db_path": config.get("db_path", ""),
-            "library_path": config.get("library_path", ""),
+            "library_root": config.get("library_root", ""),
             "library_auto_tag": config.get("library_auto_tag", True),
             "library_ignore_patterns": config.get("library_ignore_patterns", ""),
             "file_write_mode": config.get("file_write_mode", "minimal"),
@@ -72,15 +63,15 @@ def get_config(
             "calibrate_heads": config.get("calibrate_heads", False),
             "calibration_repo": config.get("calibration_repo", "https://github.com/xiaden/nom-cal"),
             # Internal constants (read-only, displayed for info)
-            "namespace": INTERNAL_NAMESPACE,
-            "version_tag": INTERNAL_VERSION_TAG,
-            "min_duration_s": INTERNAL_MIN_DURATION_S,
-            "allow_short": INTERNAL_ALLOW_SHORT,
+            "namespace": internal_info["namespace"],
+            "version_tag": internal_info["version_tag"],
+            "min_duration_s": internal_info["min_duration_s"],
+            "allow_short": internal_info["allow_short"],
             "worker_enabled": worker_enabled,
-            "poll_interval": INTERNAL_POLL_INTERVAL,
-            "blocking_mode": INTERNAL_BLOCKING_MODE,
-            "blocking_timeout": INTERNAL_BLOCKING_TIMEOUT,
-            "library_scan_poll_interval": INTERNAL_LIBRARY_SCAN_POLL_INTERVAL,
+            "poll_interval": internal_info["poll_interval"],
+            "blocking_mode": internal_info["blocking_mode"],
+            "blocking_timeout": internal_info["blocking_timeout"],
+            "library_scan_poll_interval": internal_info["library_scan_poll_interval"],
         }
 
     except Exception as e:
@@ -92,23 +83,24 @@ def get_config(
 def update_config(
     request: ConfigUpdateRequest,
     _session: dict = Depends(verify_session),
-    config_service: ConfigService = Depends(get_config_service),
+    config_service: "ConfigService" = Depends(get_config_service),
 ) -> dict[str, Any]:
     """
     Update a configuration value in the database.
 
     Changes are stored in the DB meta table and will override YAML/env config on restart.
-    Only the 12 user-configurable keys can be updated.
+    Only user-configurable keys can be updated.
+    Note: library_root is infrastructure-level config, use /api/library/libraries endpoints instead.
     """
     try:
         key = request.key
         value = request.value
 
         # Whitelist of user-editable keys (matches config surface)
+        # Note: library_root excluded - use libraries API for multi-library management
         editable_keys = {
             "models_dir",
             "db_path",
-            "library_path",
             "library_auto_tag",
             "library_ignore_patterns",
             "file_write_mode",
