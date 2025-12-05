@@ -1,15 +1,26 @@
 """
 Services package.
+
+Organized into domain (business logic) and infrastructure (runtime plumbing) services.
 """
 
-from .analytics_service import AnalyticsConfig, AnalyticsService
-from .calibration_download_service import check_missing_calibrations, download_calibrations, ensure_calibrations_exist
-from .calibration_service import CalibrationConfig, CalibrationService
-from .config_service import (
+# Domain services
+from .domain import (
+    AnalyticsConfig,
+    AnalyticsService,
+    CalibrationConfig,
+    CalibrationService,
+    LibraryRootConfig,
+    LibraryService,
+    NavidromeConfig,
+    NavidromeService,
+    RecalibrationService,
+)
+
+# Infrastructure services
+from .infrastructure import (
     INTERNAL_ALLOW_SHORT,
     INTERNAL_BATCH_SIZE,
-    INTERNAL_BLOCKING_MODE,
-    INTERNAL_BLOCKING_TIMEOUT,
     INTERNAL_CALIBRATION_APD_THRESHOLD,
     INTERNAL_CALIBRATION_AUTO_RUN,
     INTERNAL_CALIBRATION_CHECK_INTERVAL,
@@ -27,24 +38,24 @@ from .config_service import (
     INTERNAL_PORT,
     INTERNAL_VERSION_TAG,
     INTERNAL_WORKER_ENABLED,
+    SESSION_TIMEOUT_SECONDS,
     ConfigService,
+    HealthMonitorConfig,
+    HealthMonitorService,
+    InfoService,
+    KeyManagementService,
+    MLConfig,
+    MLService,
+    QueueService,
+    WorkerSystemService,
+    check_missing_calibrations,
+    download_calibrations,
+    ensure_calibrations_exist,
 )
-from .coordinator_service import CoordinatorConfig, CoordinatorService, process_file_wrapper
-from .health_monitor_service import HealthMonitorConfig, HealthMonitorService
-from .keys_service import SESSION_TIMEOUT_SECONDS, KeyManagementService
-from .library_service import LibraryRootConfig, LibraryService
-from .ml_service import MLConfig, MLService
-from .navidrome_service import NavidromeConfig, NavidromeService
-from .processing_service import ProcessingService
-from .queue_service import BaseQueue, Job, ProcessingQueue, QueueService, RecalibrationQueue, ScanQueue
-from .recalibration_service import RecalibrationService
-from .worker_service import WorkerConfig, WorkerService
 
 __all__ = [
     "INTERNAL_ALLOW_SHORT",
     "INTERNAL_BATCH_SIZE",
-    "INTERNAL_BLOCKING_MODE",
-    "INTERNAL_BLOCKING_TIMEOUT",
     "INTERNAL_CALIBRATION_APD_THRESHOLD",
     "INTERNAL_CALIBRATION_AUTO_RUN",
     "INTERNAL_CALIBRATION_CHECK_INTERVAL",
@@ -65,15 +76,12 @@ __all__ = [
     "SESSION_TIMEOUT_SECONDS",
     "AnalyticsConfig",
     "AnalyticsService",
-    "BaseQueue",
     "CalibrationConfig",
     "CalibrationService",
     "ConfigService",
-    "CoordinatorConfig",
-    "CoordinatorService",
     "HealthMonitorConfig",
     "HealthMonitorService",
-    "Job",
+    "InfoService",
     "KeyManagementService",
     "LibraryRootConfig",
     "LibraryService",
@@ -81,16 +89,10 @@ __all__ = [
     "MLService",
     "NavidromeConfig",
     "NavidromeService",
-    "ProcessingQueue",
-    "ProcessingService",
     "QueueService",
-    "RecalibrationQueue",
     "RecalibrationService",
-    "ScanQueue",
-    "WorkerConfig",
-    "WorkerService",
+    "WorkerSystemService",
     "check_missing_calibrations",
     "download_calibrations",
     "ensure_calibrations_exist",
-    "process_file_wrapper",
 ]

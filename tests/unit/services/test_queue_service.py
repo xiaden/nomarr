@@ -8,17 +8,20 @@ import pytest
 
 
 class TestQueueServiceAddFiles:
-    """Test QueueService.add_files() operations."""
+    """Test QueueService.enqueue_files_for_tagging() operations."""
 
     def test_add_files_success(self, real_queue_service, temp_audio_file):
-        """Should successfully add files."""
+        """Should successfully enqueue files for tagging."""
         # Arrange
+        from nomarr.helpers.dto.queue_dto import EnqueueFilesResult
 
         # Act
-        result = real_queue_service.add_files(paths=[str(temp_audio_file)])
+        result = real_queue_service.enqueue_files_for_tagging(paths=[str(temp_audio_file)])
 
         # Assert
-        assert isinstance(result, dict)
+        assert isinstance(result, EnqueueFilesResult)
+        assert result.files_queued == 1
+        assert len(result.job_ids) == 1
         # Verify item was added
         # TODO: Check item can be retrieved
         # TODO: Verify count/depth increased
@@ -29,14 +32,17 @@ class TestQueueServiceAddFiles:
 
         # Act & Assert
         with pytest.raises(FileNotFoundError):
-            real_queue_service.add_files(paths=["/nonexistent.mp3"], force=True, recursive=True)
+            real_queue_service.enqueue_files_for_tagging(paths=["/nonexistent.mp3"], force=True, recursive=True)
 
 
 class TestQueueServiceCleanupOldJobs:
     """Test QueueService.cleanup_old_jobs() operations."""
 
     def test_cleanup_old_jobs_success(self, real_queue_service):
-        """Should successfully cleanup old jobs."""
+        """Should successfully cleanup old jobs.
+
+        NOTE: Returns -1 for tag queue (operation succeeded but count unavailable).
+        """
         # Arrange
 
         # Act
@@ -44,7 +50,7 @@ class TestQueueServiceCleanupOldJobs:
 
         # Assert
         assert isinstance(result, int)
-        assert result >= 0  # Non-negative count
+        assert result >= -1  # -1 means succeeded but count unavailable, >= 0 means count returned
 
 
 class TestQueueServiceGetStatus:
@@ -58,12 +64,12 @@ class TestQueueServiceGetStatus:
         result = real_queue_service.get_status()
 
         # Assert
-        assert isinstance(result, dict)
-        assert "depth" in result
-        assert "counts" in result
-        assert isinstance(result["depth"], int)
-        assert result["depth"] >= 0  # Non-negative count
-        assert isinstance(result["counts"], dict)
+        from nomarr.services.infrastructure.queue_svc import QueueStatus
+
+        assert isinstance(result, QueueStatus)
+        assert isinstance(result.depth, int)
+        assert result.depth >= 0  # Non-negative count
+        assert isinstance(result.counts, dict)
 
 
 class TestQueueServiceGetJob:
@@ -72,17 +78,19 @@ class TestQueueServiceGetJob:
     def test_get_job_success(self, real_queue_service, temp_audio_file):
         """Should successfully get job."""
         # Arrange - add a job first
-        add_result = real_queue_service.add_files(paths=[str(temp_audio_file)])
-        job_id = add_result["job_ids"][0]  # Get first job ID from list
+        add_result = real_queue_service.enqueue_files_for_tagging(paths=[str(temp_audio_file)])
+        job_id = add_result.job_ids[0]  # Get first job ID from list
 
         # Act
         result = real_queue_service.get_job(job_id=job_id)
 
         # Assert
-        assert isinstance(result, dict)
-        assert result["id"] == job_id
-        assert "status" in result
-        assert "path" in result
+        from nomarr.helpers.dto.queue_dto import Job
+
+        assert isinstance(result, Job)
+        assert result.id == job_id
+        assert result.status is not None
+        assert result.path is not None
 
     def test_get_job_not_found(self, real_queue_service):
         """Should return None when item not found."""
@@ -102,8 +110,8 @@ class TestQueueServiceListJobs:
         """Should successfully publish queue update."""
         # Arrange
 
-        # Act
-        real_queue_service.publish_queue_update(event_broker=None)
+        # Act - method is now private and uses instance's event_broker
+        real_queue_service._publish_queue_update()
 
         # Assert
         # Method returns None - verify it completes without exception
@@ -141,20 +149,4 @@ class TestQueueServiceResetJobs:
         assert result >= 0  # Non-negative count
         # TODO: Verify state changed
         # TODO: Verify get() reflects new state
-
-
-class TestQueueServiceWaitForJobCompletion:
-    """Test QueueService.wait_for_job_completion() operations."""
-
-    @pytest.mark.skip(reason="Async method - needs async test setup")
-    def test_wait_for_job_completion_success(self, real_queue_service):
-        """Should successfully wait for job completion."""
-        # TODO: Convert to async test with pytest-asyncio
-        # Arrange
-
-        # Act
-        # result = await real_queue_service.wait_for_job_completion(job_id=1, timeout=30)
-
-        # Assert
-        # assert isinstance(result, dict)
         pass

@@ -262,8 +262,6 @@ def mock_config() -> dict:
         "namespace": "essentia",
         "worker_enabled": False,  # Disabled for tests
         "poll_interval": 2,
-        "blocking_mode": True,
-        "blocking_timeout": 300,
         "cache_idle_timeout": 300,
         "cache_auto_evict": True,
         "library_path": "/music",
@@ -389,32 +387,20 @@ def mock_tag_writer():
 def real_queue_service(test_db):
     """Provide a real QueueService instance for testing.
 
-    This uses a real Database and ProcessingQueue - not mocked.
+    This uses a real Database - not mocked.
     Use for service layer and integration tests.
     """
-    from nomarr.services.queue_service import ProcessingQueue, QueueService
+    from nomarr.services.infrastructure.queue_svc import QueueService
 
-    queue = ProcessingQueue(test_db)
-    return QueueService(queue)
-
-
-@pytest.fixture
-def real_processing_service(test_db):
-    """Provide a real ProcessingService instance for testing.
-
-    Note: This service requires ProcessingCoordinator which may not be
-    available in all test contexts. Tests using this should handle
-    coordinator unavailability gracefully.
-    """
-    from nomarr.services.processing_service import ProcessingService
-
-    return ProcessingService()
+    config = {}  # Empty config dict for tests
+    event_broker = None  # Optional for tests
+    return QueueService(test_db, config, event_broker=event_broker)
 
 
 @pytest.fixture
 def real_library_service(test_db, temp_music_library):
     """Provide a real LibraryService instance for testing with temp library root."""
-    from nomarr.services.library_service import LibraryRootConfig, LibraryService
+    from nomarr.services.domain.library_svc import LibraryRootConfig, LibraryService
 
     cfg = LibraryRootConfig(namespace="nom", library_root=str(temp_music_library))
     return LibraryService(test_db, cfg)
@@ -422,20 +408,36 @@ def real_library_service(test_db, temp_music_library):
 
 @pytest.fixture
 def real_worker_service(test_db):
-    """Provide a real WorkerService instance for testing."""
-    from nomarr.services.queue_service import ProcessingQueue
-    from nomarr.services.worker_service import WorkerConfig, WorkerService
+    """Provide a real WorkerSystemService instance for testing."""
 
-    queue = ProcessingQueue(test_db)
-    # Disable workers by default for tests (avoids event_broker requirement)
-    cfg = WorkerConfig(default_enabled=False, worker_count=1, poll_interval=1)
-    return WorkerService(test_db, queue, cfg)
+    from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
+
+    # Mock backends for testing
+    def mock_tagger_backend(path: str, force: bool):
+        return {"status": "success", "path": path}
+
+    def mock_scanner_backend(path: str, force: bool):
+        return {"status": "success", "path": path}
+
+    def mock_recalibration_backend(path: str, force: bool):
+        return {"status": "success", "path": path}
+
+    return WorkerSystemService(
+        db=test_db,
+        tagger_backend=mock_tagger_backend,
+        scanner_backend=mock_scanner_backend,
+        recalibration_backend=mock_recalibration_backend,
+        event_broker=None,
+        tagger_count=1,
+        scanner_count=1,
+        recalibration_count=1,
+    )
 
 
 @pytest.fixture
 def real_health_monitor(test_db):
     """Provide a real HealthMonitorService instance for testing."""
-    from nomarr.services.health_monitor_service import HealthMonitorConfig, HealthMonitorService
+    from nomarr.services.infrastructure.health_monitor_svc import HealthMonitorConfig, HealthMonitorService
 
     cfg = HealthMonitorConfig(check_interval=1)
     return HealthMonitorService(cfg)
@@ -447,7 +449,7 @@ def real_key_service(test_db):
 
     This is a real service instance for integration testing.
     """
-    from nomarr.services.keys_service import KeyManagementService
+    from nomarr.services.infrastructure.keys_svc import KeyManagementService
 
     # Create and return service directly - tests should use this fixture
     service = KeyManagementService(test_db)
@@ -460,7 +462,7 @@ def mock_job_queue(test_db):
 
     This is a real queue for integration testing - uses actual database operations.
     """
-    from nomarr.services.queue_service import ProcessingQueue
+    from nomarr.services.infrastructure.queue_svc import ProcessingQueue
 
     return ProcessingQueue(test_db)
 
@@ -560,7 +562,7 @@ def reset_cache():
     yield
     # Clear cache after each test
     try:
-        from nomarr.components.ml.cache import clear_predictor_cache
+        from nomarr.components.ml.ml_cache_comp import clear_predictor_cache
 
         clear_predictor_cache()
     except Exception:
