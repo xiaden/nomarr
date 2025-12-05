@@ -15,14 +15,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from nomarr.services.analytics_service import AnalyticsService
-    from nomarr.services.calibration_service import CalibrationService
-    from nomarr.services.config_service import ConfigService
-    from nomarr.services.coordinator_service import CoordinatorService
-    from nomarr.services.library_service import LibraryService
-    from nomarr.services.navidrome_service import NavidromeService
-    from nomarr.services.queue_service import QueueService
-    from nomarr.services.worker_service import WorkerService
+    from nomarr.services.domain.analytics_svc import AnalyticsService
+    from nomarr.services.domain.calibration_svc import CalibrationService
+    from nomarr.services.domain.library_svc import LibraryService
+    from nomarr.services.domain.navidrome_svc import NavidromeService
+    from nomarr.services.infrastructure.config_svc import ConfigService
+    from nomarr.services.infrastructure.queue_svc import QueueService
+    from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
 
 
 def get_config() -> dict[str, Any]:
@@ -45,23 +44,16 @@ def get_queue_service() -> QueueService:
     return service  # type: ignore[no-any-return]
 
 
-def get_worker_service() -> WorkerService:
-    """Get WorkerService instance."""
+def get_workers_coordinator() -> WorkerSystemService:
+    """Get WorkerSystemService instance."""
     from fastapi import HTTPException
 
     from nomarr.app import application
 
-    service = application.services.get("worker")
-    if service is None:
-        raise HTTPException(status_code=503, detail="Worker service not available")
+    service = application.services.get("workers")
+    if not service:
+        raise HTTPException(status_code=503, detail="Worker system not available")
     return service  # type: ignore[no-any-return]
-
-
-def get_processor_coordinator() -> CoordinatorService | None:
-    """Get CoordinatorService instance (may be None)."""
-    from nomarr.app import application
-
-    return application.coordinator
 
 
 def get_event_broker() -> Any | None:
@@ -69,13 +61,6 @@ def get_event_broker() -> Any | None:
     from nomarr.app import application
 
     return application.event_broker
-
-
-def get_worker_pool() -> list[Any]:
-    """Get worker pool list."""
-    from nomarr.app import application
-
-    return application.workers
 
 
 def get_library_service() -> LibraryService:
@@ -159,4 +144,16 @@ def get_recalibration_service() -> Any:
     service = application.services.get("recalibration")
     if not service:
         raise HTTPException(status_code=503, detail="Recalibration service not available")
+    return service
+
+
+def get_info_service() -> Any:
+    """Get info service instance."""
+    from fastapi import HTTPException
+
+    from nomarr.app import application
+
+    service = application.services.get("info")
+    if not service:
+        raise HTTPException(status_code=503, detail="Info service not available")
     return service

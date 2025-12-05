@@ -66,6 +66,8 @@ qc_reports/
 .import_linter_cache/
 radon_reports/
 radon
+classification_results.json
+scripts/outputs/
 
 # Temp files
 *.tmp

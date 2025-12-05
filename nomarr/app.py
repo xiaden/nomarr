@@ -18,26 +18,28 @@ The singleton instance is available as `application` at module level.
 from __future__ import annotations
 
 import logging
+import os
+import threading
+import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from nomarr.interfaces.api.event_broker import StateBroker
+    from nomarr.components.events.event_broker_comp import StateBroker
 from nomarr.persistence.db import Database
-from nomarr.services.analytics_service import AnalyticsService
-from nomarr.services.calibration_service import CalibrationService
-from nomarr.services.config_service import ConfigService
-from nomarr.services.coordinator_service import CoordinatorService
-from nomarr.services.health_monitor_service import HealthMonitorService
-from nomarr.services.keys_service import KeyManagementService
-from nomarr.services.library_service import LibraryRootConfig, LibraryService
-from nomarr.services.navidrome_service import NavidromeService
-from nomarr.services.processing_service import ProcessingService
-from nomarr.services.queue_service import ProcessingQueue, QueueService, RecalibrationQueue
-from nomarr.services.recalibration_service import RecalibrationService
-from nomarr.services.worker_service import WorkerService
-from nomarr.services.workers.base import BaseWorker
-from nomarr.services.workers.recalibration import RecalibrationWorker
-from nomarr.services.workers.scanner import LibraryScanWorker
+from nomarr.services.domain.analytics_svc import AnalyticsService
+from nomarr.services.domain.calibration_svc import CalibrationService
+from nomarr.services.domain.library_svc import LibraryRootConfig, LibraryService
+from nomarr.services.domain.navidrome_svc import NavidromeService
+from nomarr.services.domain.recalibration_svc import RecalibrationService
+from nomarr.services.infrastructure.config_svc import ConfigService
+
+# DELETED: from nomarr.services.coordinator_svc import CoordinatorService
+from nomarr.services.infrastructure.health_monitor_svc import HealthMonitorService
+from nomarr.services.infrastructure.keys_svc import KeyManagementService
+from nomarr.services.infrastructure.queue_svc import QueueService
+from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
+
+# DELETED: from nomarr.services.worker_pool_svc import WorkerPoolConfig, WorkerPoolService
 
 
 # ----------------------------------------------------------------------
@@ -79,12 +81,10 @@ class Application:
         """
         # Load configuration (private - external access via ConfigService)
         config_service = ConfigService()
-        self._config = config_service.get_config()
+        self._config = config_service.get_config().config
 
         # Import internal constants
-        from nomarr.services.config_service import (
-            INTERNAL_BLOCKING_MODE,
-            INTERNAL_BLOCKING_TIMEOUT,
+        from nomarr.services.infrastructure.config_svc import (
             INTERNAL_HOST,
             INTERNAL_LIBRARY_SCAN_POLL_INTERVAL,
             INTERNAL_NAMESPACE,
@@ -110,8 +110,6 @@ class Application:
         self.api_host: str = INTERNAL_HOST
         self.api_port: int = INTERNAL_PORT
         self.worker_enabled_default: bool = INTERNAL_WORKER_ENABLED
-        self.blocking_mode: bool = INTERNAL_BLOCKING_MODE
-        self.blocking_timeout: int = INTERNAL_BLOCKING_TIMEOUT
         self.worker_poll_interval: int = INTERNAL_POLL_INTERVAL
         self.library_scan_poll_interval: int = INTERNAL_LIBRARY_SCAN_POLL_INTERVAL
         self.namespace: str = INTERNAL_NAMESPACE
@@ -119,7 +117,6 @@ class Application:
 
         # Core dependencies (owned by Application)
         self.db = Database(self.db_path)
-        self.queue = ProcessingQueue(self.db)
 
         # Config service for registration
         self._config_service = config_service
@@ -127,15 +124,13 @@ class Application:
         # Services container (DI registry)
         self.services: dict[str, Any] = {}
 
-        # Workers and processing
-        self.coordinator: CoordinatorService | None = None
-        self.workers: list = [Any]
-        self.library_scan_worker: LibraryScanWorker | None = None
-        self.recalibration_worker: BaseWorker | None = None
+        # Workers and processing (Phase 4: multiprocessing with health monitoring)
+        self.worker_system: WorkerSystemService | None = None
 
         # Infrastructure
         self.event_broker: StateBroker | None = None
         self.health_monitor: HealthMonitorService | None = None
+        self._heartbeat_thread: threading.Thread | None = None
 
         # Auth/keys
         self.api_key: str | None = None
@@ -171,6 +166,25 @@ class Application:
             raise KeyError(f"Service '{name}' not found. Available services: {list(self.services.keys())}")
         return self.services[name]
 
+    def _start_app_heartbeat(self) -> None:
+        """Start background thread to write app heartbeat (Phase 3: DB-based IPC)."""
+
+        def heartbeat_loop():
+            while self._running:
+                try:
+                    # Periodic heartbeat update (status="healthy" by default)
+                    self.db.health.update_heartbeat(
+                        component="app",
+                        status="healthy",
+                    )
+                except Exception as e:
+                    logging.error(f"[Application] Heartbeat error: {e}")
+                time.sleep(5)
+
+        self._heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True, name="AppHeartbeat")
+        self._heartbeat_thread.start()
+        logging.info("[Application] App heartbeat started")
+
     def start(self):
         """
         Start the application - initialize all services, workers, and background tasks.
@@ -191,13 +205,17 @@ class Application:
 
         logging.info("[Application] Starting...")
 
-        # Cleanup orphaned jobs from previous sessions
-        logging.info("[Application] Checking for orphaned jobs...")
-        reset_count = self.queue.reset_stuck_jobs()
-        if reset_count > 0:
-            logging.info(f"[Application] Reset {reset_count} orphaned job(s) from 'running' to 'pending'")
+        # Clean ephemeral state from previous runs (Phase 3: health monitoring)
+        logging.info("[Application] Cleaning ephemeral runtime state...")
+        self.db.health.clean_all()
+        # Delete worker/job meta keys using meta operations
+        self.db.conn.execute("DELETE FROM meta WHERE key LIKE 'worker:%' OR key LIKE 'job:%'")
+        self.db.conn.commit()
 
-        # Reset stuck library scans
+        # Mark app as starting
+        self.db.health.mark_starting(component="app", pid=os.getpid())
+
+        # Cleanup orphaned jobs from previous sessions
         logging.info("[Application] Checking for stuck library scans...")
         scan_reset_count = self.db.library_queue.reset_running_library_scans()
         if scan_reset_count > 0:
@@ -212,45 +230,21 @@ class Application:
         self.register_service("keys", key_service)
         self.register_service("config", self._config_service)
 
-        # Initialize event broker (lazy import to avoid circular dependency)
+        # Initialize event broker (Phase 3.6: DB polling for multiprocessing IPC)
         logging.info("[Application] Initializing event broker...")
-        from nomarr.interfaces.api.event_broker import StateBroker
+        from nomarr.components.events.event_broker_comp import StateBroker
 
-        self.event_broker = StateBroker()
-
-        # Start processing coordinator (DI: inject worker count and event broker)
-        logging.info(f"[Application] Starting CoordinatorService with {self.worker_count} workers...")
-        from nomarr.services.coordinator_service import CoordinatorConfig
-
-        coordinator_cfg = CoordinatorConfig(
-            worker_count=self.worker_count,
-            event_broker=self.event_broker,
-        )
-        self.coordinator = CoordinatorService(cfg=coordinator_cfg)
-        self.coordinator.start()
+        self.event_broker = StateBroker(db=self.db, poll_interval=0.5)
 
         # Initialize services (DI: inject dependencies)
         logging.info("[Application] Initializing services...")
-        self.register_service("processing", ProcessingService(coordinator=self.coordinator))
-        self.register_service("queue", QueueService(self.queue))
 
-        from nomarr.services.worker_service import WorkerConfig
-
-        worker_cfg = WorkerConfig(
-            default_enabled=self.worker_enabled_default,
-            worker_count=self.worker_count,
-            poll_interval=self.worker_poll_interval,
-        )
-        worker_service = WorkerService(
-            db=self.db,
-            queue=self.queue,
-            cfg=worker_cfg,
-            processor_coord=self.coordinator,
-        )
-        self.register_service("worker", worker_service)
+        # QueueService - TODO: Phase 4 - needs new signature
+        queue_service = QueueService(self.db, self._config, event_broker=self.event_broker)
+        self.register_service("queue", queue_service)
 
         # Register ML service
-        from nomarr.services.ml_service import MLConfig, MLService
+        from nomarr.services.infrastructure.ml_svc import MLConfig, MLService
 
         ml_cfg = MLConfig(
             models_dir=str(self.models_dir),
@@ -269,7 +263,7 @@ class Application:
 
         # Register Analytics service (DI: inject db, namespace)
         logging.info("[Application] Initializing AnalyticsService...")
-        from nomarr.services.analytics_service import AnalyticsConfig
+        from nomarr.services.domain.analytics_svc import AnalyticsConfig
 
         analytics_cfg = AnalyticsConfig(namespace=self.namespace)
         analytics_service = AnalyticsService(db=self.db, cfg=analytics_cfg)
@@ -277,7 +271,7 @@ class Application:
 
         # Register Calibration service (DI: inject db, models_dir, namespace)
         logging.info("[Application] Initializing CalibrationService...")
-        from nomarr.services.calibration_service import CalibrationConfig
+        from nomarr.services.domain.calibration_svc import CalibrationConfig
 
         calibration_cfg = CalibrationConfig(
             models_dir=str(self.models_dir),
@@ -288,99 +282,137 @@ class Application:
 
         # Register Navidrome service (DI: inject db, namespace)
         logging.info("[Application] Initializing NavidromeService...")
-        from nomarr.services.navidrome_service import NavidromeConfig
+        from nomarr.services.domain.navidrome_svc import NavidromeConfig
 
         navidrome_cfg = NavidromeConfig(namespace=self.namespace)
         navidrome_service = NavidromeService(db=self.db, cfg=navidrome_cfg)
         self.register_service("navidrome", navidrome_service)
 
-        # Start workers if enabled
-        if worker_service.is_enabled():
-            self.workers = worker_service.start_workers(event_broker=self.event_broker)
-        else:
-            logging.info("[Application] Workers not started (worker_enabled=false)")
+        # Register Info service - TODO: Phase 4 - needs coordinators
+        # Mock minimal version for now
+        from nomarr.services.infrastructure.info_svc import InfoConfig, InfoService
 
-        # Start library scan worker if configured (DI: inject db and config)
+        info_cfg = InfoConfig(
+            version="1.2",
+            namespace=self.namespace,
+            models_dir=str(self.models_dir),
+            db_path=self.db_path,
+            api_host=self.api_host,
+            api_port=self.api_port,
+            worker_enabled_default=self.worker_enabled_default,
+            worker_count=self.worker_count,
+            poll_interval=float(self.worker_poll_interval),
+        )
+        info_service = InfoService(
+            cfg=info_cfg,
+            workers_coordinator=self.worker_system,  # Phase 4: WorkerSystemService
+            queue_service=queue_service,
+            ml_service=ml_service,
+        )
+        self.register_service("info", info_service)
+
+        # Register library service if library_root is configured
         if self.library_root:
-            logging.info(f"[Application] Starting LibraryScanWorker with namespace={self.namespace}")
-            self.library_scan_worker = LibraryScanWorker(
-                db=self.db,
-                event_broker=self.event_broker,
-                namespace=self.namespace,
-                interval=self.library_scan_poll_interval,
-                auto_tag=self.library_auto_tag,
-                ignore_patterns=self.library_ignore_patterns,
-            )
-            self.library_scan_worker.start()
-
+            logging.info(f"[Application] Registering LibraryService with namespace={self.namespace}")
             library_cfg = LibraryRootConfig(
                 namespace=self.namespace,
                 library_root=self.library_root,
             )
-            library_service = LibraryService(
-                db=self.db,
-                cfg=library_cfg,
-                worker=self.library_scan_worker,
-            )
-            # Ensure at least one library exists (migrate from single library_root config)
+            library_service = LibraryService(db=self.db, cfg=library_cfg)
             library_service.ensure_default_library_exists()
             self.register_service("library", library_service)
         else:
             logging.info("[Application] LibraryScanWorker not started (no library_root)")
 
-        # Start recalibration worker (DI: inject db, queue, and config)
-        logging.info("[Application] Starting RecalibrationWorker...")
-        recalibration_queue = RecalibrationQueue(self.db)
-        self.recalibration_worker = RecalibrationWorker(
-            db=self.db,
-            queue=recalibration_queue,
-            event_broker=self.event_broker,
-            models_dir=self.models_dir,
-            namespace=self.namespace,
-            version_tag_key=self.version_tag_key,
-            interval=2,
-            worker_id=0,
-            calibrate_heads=self.calibrate_heads,
-        )
-        self.recalibration_worker.start()
-
+        # Register recalibration service
         self.register_service(
             "recalibration",
             RecalibrationService(
                 database=self.db,
-                worker=self.recalibration_worker,
+                library_service=self.services.get("library"),
             ),
         )
 
-        # Start health monitor
-        logging.info("[Application] Starting health monitor...")
-        from nomarr.services.health_monitor_service import HealthMonitorConfig
+        # Initialize WorkerSystemService (Phase 4: multiprocessing with health monitoring)
+        logging.info("[Application] Initializing worker system...")
 
-        health_monitor_cfg = HealthMonitorConfig(check_interval=10)
-        self.health_monitor = HealthMonitorService(cfg=health_monitor_cfg)
+        # Create processing backend functions (callable wrappers around workflows)
+        def tagger_backend(path: str, force: bool):
+            """Backend for TaggerWorker - runs process_file_workflow in worker process."""
+            from nomarr.helpers.dto.processing_dto import ProcessorConfig
+            from nomarr.workflows.processing.process_file_wf import process_file_workflow
 
-        # Register tagger workers
-        def cleanup_orphaned_jobs():
-            if "worker" in self.services:
-                self.services["worker"].cleanup_orphaned_jobs()
+            config = ProcessorConfig(
+                models_dir=self.models_dir,
+                namespace=self.namespace,
+                calibrate_heads=self.calibrate_heads,
+                overwrite_tags=force,
+                min_duration_s=10,
+                allow_short=False,
+                batch_size=11,
+                version_tag_key=self.version_tag_key,
+                tagger_version="1.2",
+            )
+            return process_file_workflow(path=path, config=config, db=None)
 
-        for worker in self.workers:
-            self.health_monitor.register_worker(worker, on_death=cleanup_orphaned_jobs)
+        def scanner_backend(path: str, force: bool):
+            """Backend for LibraryScanWorker - scans library for new/changed files."""
+            from nomarr.helpers.dto.library_dto import ScanSingleFileWorkflowParams
+            from nomarr.workflows.library.scan_single_file_wf import scan_single_file_workflow
 
-        # Register library scan worker
-        if self.library_scan_worker:
-            self.health_monitor.register_worker(self.library_scan_worker, name="LibraryScanWorker")
+            params = ScanSingleFileWorkflowParams(
+                file_path=path,
+                namespace=self.namespace,
+                force=force,
+                auto_tag=True,  # Auto-enqueue discovered files for tagging
+                ignore_patterns="",
+                library_id=None,
+            )
+            return scan_single_file_workflow(db=self.db, params=params)
 
-        # Register recalibration worker
-        if self.recalibration_worker:
-            self.health_monitor.register_worker(self.recalibration_worker, name="RecalibrationWorker")
+        def recalibration_backend(path: str, force: bool):
+            """Backend for RecalibrationWorker - applies recalibration to existing tags."""
+            from nomarr.helpers.dto.calibration_dto import RecalibrateFileWorkflowParams
+            from nomarr.workflows.calibration.recalibrate_file_wf import recalibrate_file_workflow
 
-        self.health_monitor.start()
+            params = RecalibrateFileWorkflowParams(
+                file_path=path,
+                models_dir=self.models_dir,
+                namespace=self.namespace,
+                version_tag_key=self.version_tag_key,
+                calibrate_heads=self.calibrate_heads,
+            )
+            recalibrate_file_workflow(db=self.db, params=params)
+            return {"status": "success", "path": path}
 
+        # Create WorkerSystemService with backends
+        self.worker_system = WorkerSystemService(
+            db=self.db,
+            tagger_backend=tagger_backend,
+            scanner_backend=scanner_backend if self.library_root else None,
+            recalibration_backend=recalibration_backend,
+            event_broker=self.event_broker,
+            tagger_count=min(2, self.worker_count),  # ML heavy, max 2
+            scanner_count=min(10, self.worker_count * 5),  # I/O bound, more workers
+            recalibration_count=min(5, self.worker_count * 2),  # CPU light
+            default_enabled=self.worker_enabled_default,
+        )
+
+        # Start all worker processes
+        logging.info("[Application] Starting worker processes...")
+        self.worker_system.start_all_workers()
+        logging.info("[Application] Worker processes started")
+
+        # Start app heartbeat thread (Phase 3: DB-based IPC)
         self._running = True
-        logging.info("[Application] Started successfully")
+        self._start_app_heartbeat()
 
-    def stop(self):
+        # Mark app as fully healthy after all services/workers started
+        self.db.health.mark_healthy(component="app", pid=os.getpid())
+
+        logging.info("[Application] Started successfully - all workers operational")
+
+    def stop(self) -> None:
         """
         Stop the application - clean shutdown of all services and workers.
 
@@ -391,33 +423,33 @@ class Application:
 
         logging.info("[Application] Shutting down...")
 
+        # Stop worker processes (Phase 4: WorkerSystemService)
+        if self.worker_system:
+            logging.info("[Application] Stopping worker processes...")
+            self.worker_system.stop_all_workers()
+            logging.info("[Application] Worker processes stopped")
+
+        # Stop event broker polling thread (Phase 3.6: DB polling)
+        if self.event_broker:
+            logging.info("[Application] Stopping event broker...")
+            self.event_broker.stop()
+
         # Stop health monitor
-        if self.health_monitor:
+        if hasattr(self, "health_monitor") and self.health_monitor:
             logging.info("[Application] Stopping health monitor...")
             self.health_monitor.stop()
 
-        # Stop library scan worker
-        if self.library_scan_worker:
-            logging.info("[Application] Stopping library scan worker...")
-            self.library_scan_worker.stop()
+        # Mark app as stopping
+        self.db.health.mark_stopping(component="app", exit_code=0)
 
-        # Stop recalibration worker
-        if self.recalibration_worker:
-            logging.info("[Application] Stopping recalibration worker...")
-            self.recalibration_worker.stop()
-
-        # Stop tagger workers
-        if "worker" in self.services:
-            logging.info("[Application] Stopping tagger workers...")
-            self.services["worker"].stop_all_workers()
-
-        # Stop coordinator
-        if self.coordinator:
-            logging.info("[Application] Stopping processing coordinator...")
-            self.coordinator.stop()
+        # Clean ephemeral state (Phase 3: health monitoring)
+        logging.info("[Application] Cleaning ephemeral runtime state...")
+        self.db.health.clean_all()
+        self.db.conn.execute("DELETE FROM meta WHERE key LIKE 'worker:%' OR key LIKE 'job:%'")
+        self.db.conn.commit()
 
         self._running = False
-        logging.info("[Application] Shutdown complete")
+        logging.info("[Application] Shutdown complete - all workers stopped")
 
     def is_running(self) -> bool:
         """Check if application is running."""

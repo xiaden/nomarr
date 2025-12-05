@@ -1,0 +1,61 @@
+{
+  "project_root": "..",
+  "search_paths": ["nomarr"],
+
+  "layer_map": {
+    "nomarr.interfaces": "interfaces",
+    "nomarr.services": "services",
+    "nomarr.app": "services",
+    "nomarr.workflows": "workflows",
+    "nomarr.components": "components",
+    "nomarr.persistence": "persistence",
+    "nomarr.helpers": "helpers",
+    "tests": "tests"
+  },
+
+  "ignore_prefixes": [
+    "tests",
+    "scripts",
+    "nomarr.app"
+  ],
+
+  "domain_map": {
+    "nomarr.services.worker_svc": "processing",
+    "nomarr.services.coordinator_svc": "processing",
+    "nomarr.services.workers": "processing",
+
+    "nomarr.services.health_monitor_svc": "health_monitor",
+
+    "nomarr.services.keys_svc": "auth",
+    "nomarr.interfaces.api.auth": "auth",
+    "nomarr.persistence.database.sessions_sql": "auth",
+
+    "nomarr.services.cli_bootstrap_svc": "cli",
+
+    "nomarr.interfaces.api.web.worker": "workers",
+    "nomarr.interfaces.api.web.info": "info",
+    "nomarr.interfaces.api.web.fs": "fs",
+    "nomarr.interfaces.api.web.sse": "sse",
+
+    "nomarr.persistence.database.joined_queries": "persistence",
+    "nomarr.persistence.database.meta_sql": "persistence",
+    "nomarr.persistence.database.utils": "persistence"
+  },
+
+  "allowed_imports": [
+    ["interfaces", "services"],
+    ["interfaces", "helpers"],
+    ["services", "workflows"],
+    ["services", "components"],
+    ["services", "persistence"],
+    ["services", "helpers"],
+    ["workflows", "components"],
+    ["workflows", "persistence"],
+    ["workflows", "helpers"],
+    ["components", "persistence"],
+    ["components", "helpers"],
+    ["persistence", "helpers"],
+    ["components", "components"],
+    ["helpers", "helpers"]
+  ]
+}
