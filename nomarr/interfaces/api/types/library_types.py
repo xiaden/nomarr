@@ -53,14 +53,28 @@ class LibraryResponse(BaseModel):
         Returns:
             API response model
         """
+        # Convert timestamps: if int (ms), convert to ISO format; if already string, pass through
+        created_at = library.created_at
+        updated_at = library.updated_at
+
+        if isinstance(created_at, int):
+            from datetime import datetime, timezone
+
+            created_at = datetime.fromtimestamp(created_at / 1000, tz=timezone.utc).isoformat()
+
+        if isinstance(updated_at, int):
+            from datetime import datetime, timezone
+
+            updated_at = datetime.fromtimestamp(updated_at / 1000, tz=timezone.utc).isoformat()
+
         return cls(
             id=library.id,
             name=library.name,
             root_path=library.root_path,
             is_enabled=library.is_enabled,
             is_default=library.is_default,
-            created_at=library.created_at,
-            updated_at=library.updated_at,
+            created_at=created_at,
+            updated_at=updated_at,
         )
 
 
@@ -201,3 +215,109 @@ class ListLibrariesResponse(BaseModel):
     def from_dto(cls, libraries: list[LibraryDict]) -> ListLibrariesResponse:
         """Convert list of LibraryDict DTOs to response model."""
         return cls(libraries=[LibraryResponse.from_dto(lib) for lib in libraries])
+
+
+# ──────────────────────────────────────────────────────────────────────
+# File Search Response Types (DTO → Pydantic mappings)
+# ──────────────────────────────────────────────────────────────────────
+
+
+class FileTagResponse(BaseModel):
+    """Single tag on a file."""
+
+    key: str
+    value: str
+    type: str
+    is_nomarr: bool
+
+
+class LibraryFileWithTagsResponse(BaseModel):
+    """Single library file with its tags."""
+
+    id: int
+    path: str
+    library_id: int
+    file_size: int | None
+    modified_time: int | None
+    duration_seconds: float | None
+    artist: str | None
+    album: str | None
+    title: str | None
+    genre: str | None
+    year: int | None
+    track_number: int | None
+    calibration: str | None
+    scanned_at: int | None
+    last_tagged_at: int | None
+    tagged: int
+    tagged_version: str | None
+    skip_auto_tag: int
+    created_at: str | None
+    updated_at: str | None
+    tags: list[FileTagResponse]
+
+
+class SearchFilesResponse(BaseModel):
+    """Response for library file search."""
+
+    files: list[LibraryFileWithTagsResponse]
+    total: int
+    limit: int
+    offset: int
+
+    @classmethod
+    def from_dto(cls, result) -> SearchFilesResponse:
+        """Transform SearchFilesResult DTO to API response."""
+        from nomarr.helpers.dto.library_dto import SearchFilesResult
+
+        assert isinstance(result, SearchFilesResult)
+
+        return cls(
+            files=[
+                LibraryFileWithTagsResponse(
+                    id=f.id,
+                    path=f.path,
+                    library_id=f.library_id,
+                    file_size=f.file_size,
+                    modified_time=f.modified_time,
+                    duration_seconds=f.duration_seconds,
+                    artist=f.artist,
+                    album=f.album,
+                    title=f.title,
+                    genre=f.genre,
+                    year=f.year,
+                    track_number=f.track_number,
+                    calibration=f.calibration,
+                    scanned_at=f.scanned_at,
+                    last_tagged_at=f.last_tagged_at,
+                    tagged=f.tagged,
+                    tagged_version=f.tagged_version,
+                    skip_auto_tag=f.skip_auto_tag,
+                    created_at=f.created_at,
+                    updated_at=f.updated_at,
+                    tags=[
+                        FileTagResponse(key=t.key, value=t.value, type=t.type, is_nomarr=t.is_nomarr) for t in f.tags
+                    ],
+                )
+                for f in result.files
+            ],
+            total=result.total,
+            limit=result.limit,
+            offset=result.offset,
+        )
+
+
+class UniqueTagKeysResponse(BaseModel):
+    """Response for unique tag keys endpoint."""
+
+    tag_keys: list[str]
+    count: int
+
+    @classmethod
+    def from_dto(cls, result) -> UniqueTagKeysResponse:
+        """Transform UniqueTagKeysResult DTO to API response."""
+        from nomarr.helpers.dto.library_dto import UniqueTagKeysResult
+
+        assert isinstance(result, UniqueTagKeysResult)
+
+        return cls(tag_keys=result.tag_keys, count=result.count)

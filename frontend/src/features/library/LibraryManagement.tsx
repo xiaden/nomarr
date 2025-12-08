@@ -22,6 +22,7 @@ export function LibraryManagement() {
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [scanningId, setScanningId] = useState<number | null>(null);
+  const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
 
   // Create/edit form state
   const [formName, setFormName] = useState("");
@@ -29,6 +30,8 @@ export function LibraryManagement() {
   const [formIsEnabled, setFormIsEnabled] = useState(true);
   const [formIsDefault, setFormIsDefault] = useState(false);
   const [showPathPicker, setShowPathPicker] = useState(false);
+  const [previewCount, setPreviewCount] = useState<number | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const loadLibraries = async () => {
     try {
@@ -46,9 +49,27 @@ export function LibraryManagement() {
     }
   };
 
+  const loadConfig = async () => {
+    try {
+      const config = await api.config.get();
+      setLibraryRoot(config.library_root as string || null);
+    } catch (err) {
+      console.error("[LibraryManagement] Failed to load config:", err);
+    }
+  };
+
   useEffect(() => {
     loadLibraries();
+    loadConfig();
   }, []);
+
+  const isOutsideLibraryRoot = (path: string): boolean => {
+    if (!libraryRoot) return false;
+    // Normalize paths for comparison (handle trailing slashes)
+    const normalizedRoot = libraryRoot.replace(/\/+$/, "");
+    const normalizedPath = path.replace(/\/+$/, "");
+    return !normalizedPath.startsWith(normalizedRoot);
+  };
 
   const resetForm = () => {
     setFormName("");
@@ -56,6 +77,8 @@ export function LibraryManagement() {
     setFormIsEnabled(true);
     setFormIsDefault(false);
     setShowPathPicker(false);
+    setPreviewCount(null);
+    setPreviewLoading(false);
     setIsCreating(false);
     setEditingId(null);
   };
@@ -72,6 +95,38 @@ export function LibraryManagement() {
     setFormIsDefault(library.isDefault);
     setEditingId(library.id);
     setIsCreating(false);
+    setPreviewCount(null);
+    setPreviewLoading(false);
+  };
+
+  const handlePreview = async () => {
+    if (!formRootPath.trim()) {
+      setError("Path is required for preview");
+      return;
+    }
+
+    // Need library ID for preview - only works when editing existing library
+    if (editingId === null) {
+      // For new libraries, we can't preview until they're created
+      setError("Create the library first to preview file count");
+      return;
+    }
+
+    try {
+      setError(null);
+      setPreviewLoading(true);
+      // Don't send paths - let backend use library's root_path directly
+      const result = await api.library.preview(editingId, {
+        recursive: true,
+      });
+      setPreviewCount(result.file_count);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to preview library"
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
   };
 
   const handleCreate = async () => {
@@ -137,6 +192,21 @@ export function LibraryManagement() {
     try {
       setError(null);
       setScanningId(id);
+
+      // Get preview first
+      const preview = await api.library.preview(id, {
+        recursive: true,
+      });
+
+      const confirmed = confirm(
+        `Found ${preview.file_count.toLocaleString()} audio files. Start scan?`
+      );
+
+      if (!confirmed) {
+        setScanningId(null);
+        return;
+      }
+
       const result = await api.library.scan(id, {
         recursive: true,
         force: false,
@@ -150,6 +220,27 @@ export function LibraryManagement() {
       setError(err instanceof Error ? err.message : "Failed to scan library");
     } finally {
       setScanningId(null);
+    }
+  };
+
+  const handleDelete = async (id: number, name: string, isDefault: boolean) => {
+    if (isDefault) {
+      setError("Cannot delete the default library. Set another library as default first.");
+      return;
+    }
+
+    const confirmed = confirm(
+      `Delete library "${name}"?\n\nThis will remove the library entry but will NOT delete files on disk.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setError(null);
+      await api.library.delete(id);
+      await loadLibraries();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete library");
     }
   };
 
@@ -242,6 +333,33 @@ export function LibraryManagement() {
             </label>
           </div>
 
+          {/* Preview file count (only for existing libraries) */}
+          {editingId !== null && (
+            <div style={styles.formField}>
+              <button
+                style={styles.btnSecondary}
+                onClick={handlePreview}
+                disabled={!formRootPath.trim() || previewLoading}
+              >
+                {previewLoading ? "Checking..." : "Preview File Count"}
+              </button>
+              {previewCount !== null && (
+                <div
+                  style={{
+                    marginTop: "0.5rem",
+                    padding: "0.75rem",
+                    backgroundColor: "#1a1a1a",
+                    borderRadius: "4px",
+                    border: "1px solid #333",
+                  }}
+                >
+                  <strong>{previewCount.toLocaleString()}</strong> audio files
+                  found
+                </div>
+              )}
+            </div>
+          )}
+
           <div style={styles.formActions}>
             <button
               style={styles.btnPrimary}
@@ -276,8 +394,18 @@ export function LibraryManagement() {
                     {lib.isDefault && (
                       <span style={styles.badge}>Default</span>
                     )}
+                    {isOutsideLibraryRoot(lib.rootPath) && (
+                      <span style={{...styles.badge, backgroundColor: "#ff9800"}}>
+                        Outside library_root
+                      </span>
+                    )}
                   </h3>
                   <p style={styles.libraryPath}>{lib.rootPath}</p>
+                  {isOutsideLibraryRoot(lib.rootPath) && (
+                    <p style={{...styles.libraryPath, color: "#ff9800", fontSize: "0.85rem"}}>
+                      ⚠ This library is outside the configured library_root ({libraryRoot})
+                    </p>
+                  )}
                 </div>
                 <div style={styles.libraryStatus}>
                   <span
@@ -313,9 +441,28 @@ export function LibraryManagement() {
                     ...styles.btnScan,
                   }}
                   onClick={() => handleScan(lib.id)}
-                  disabled={!lib.isEnabled || scanningId === lib.id}
+                  disabled={
+                    !lib.isEnabled || 
+                    scanningId === lib.id || 
+                    isOutsideLibraryRoot(lib.rootPath)
+                  }
+                  title={
+                    isOutsideLibraryRoot(lib.rootPath)
+                      ? "Cannot scan: library is outside library_root"
+                      : undefined
+                  }
                 >
                   {scanningId === lib.id ? "Scanning..." : "Scan"}
+                </button>
+                <button
+                  style={{
+                    ...styles.btnSmall,
+                    backgroundColor: "#d32f2f",
+                  }}
+                  onClick={() => handleDelete(lib.id, lib.name, lib.isDefault)}
+                  disabled={scanningId === lib.id}
+                >
+                  Delete
                 </button>
               </div>
             </div>

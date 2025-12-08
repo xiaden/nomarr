@@ -77,11 +77,13 @@ from nomarr.helpers.dto.library_dto import UpdateLibraryFileFromTagsParams
 from nomarr.helpers.dto.ml_dto import ComputeEmbeddingsForBackboneParams
 from nomarr.helpers.dto.processing_dto import ProcessFileResult, ProcessorConfig
 
-# Get Essentia version for tag versioning
-ESSENTIA_VERSION = backend_essentia.get_version()
-
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
+
+
+def _get_essentia_version() -> str:
+    """Get Essentia version lazily (only when needed)."""
+    return backend_essentia.get_version()
 
 
 @dataclass
@@ -243,7 +245,7 @@ def _process_head_predictions(
             def _build_key(label: str, head: HeadInfo = head_info, calib_map: dict = calib_map) -> str:
                 model_key, calibration_id = head.build_versioned_tag_key(
                     normalize_tag_label(label),
-                    framework_version=ESSENTIA_VERSION,
+                    framework_version=_get_essentia_version(),
                     calib_method="none",
                     calib_version=0,
                 )
@@ -253,7 +255,7 @@ def _process_head_predictions(
             # Convert HeadDecision to HeadOutput objects for aggregation
             head_outputs = decision.to_head_outputs(
                 head_info=head_info,
-                framework_version=ESSENTIA_VERSION,
+                framework_version=_get_essentia_version(),
                 key_builder=_build_key,
             )
             all_head_outputs.extend(head_outputs)
@@ -332,7 +334,7 @@ def _collect_mood_outputs(
         Dict of mood-* tags
     """
     # Convert regression head predictions to HeadOutput objects with tier information
-    regression_outputs = add_regression_mood_tiers(regression_heads, framework_version=ESSENTIA_VERSION)
+    regression_outputs = add_regression_mood_tiers(regression_heads, framework_version=_get_essentia_version())
     all_head_outputs.extend(regression_outputs)
 
     logging.debug(f"[processor] Total HeadOutput objects: {len(all_head_outputs)}")
@@ -592,7 +594,12 @@ def process_file_workflow(
 
     # Initialize state
     writer = TagWriter(overwrite=config.overwrite_tags, namespace=config.namespace)
-    tags_accum: dict[str, Any] = {}
+
+    # Use a simple class to allow attribute storage (can't set attrs on built-in dict)
+    class TagAccumulator(dict):
+        pass
+
+    tags_accum = TagAccumulator()
     tags_accum._calibration_map = {}  # type: ignore
     all_head_results: dict[str, Any] = {}
     regression_heads: list[tuple[HeadInfo, list[float]]] = []
@@ -653,10 +660,9 @@ def process_file_workflow(
     # === STEP 4: Prepare tags for database and file writing ===
     db_tags, file_tags = _prepare_file_and_db_tags(tags_accum, config)
 
-    # === STEP 5: Write tags to file ===
-    _write_tags_to_file(writer, path, file_tags)
-
-    # === STEP 6: Sync database with full tags ===
+    # === STEP 5: Sync database and write tags to file ===
+    # NOTE: Database sync handles ALL file writing (writes db_tags, scans, then rewrites file_tags)
+    # No need to write file_tags before sync
     calibration_map = getattr(tags_accum, "_calibration_map", None)
     _sync_database(
         db,

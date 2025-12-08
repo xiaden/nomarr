@@ -3,7 +3,7 @@
 import logging
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.types.library_types import (
@@ -12,10 +12,12 @@ from nomarr.interfaces.api.types.library_types import (
     LibraryStatsResponse,
     ListLibrariesResponse,
     ScanLibraryRequest,
+    SearchFilesResponse,
     StartScanWithStatusResponse,
+    UniqueTagKeysResponse,
     UpdateLibraryRequest,
 )
-from nomarr.interfaces.api.web.dependencies import get_library_service
+from nomarr.interfaces.api.web.dependencies import get_config, get_library_service
 
 if TYPE_CHECKING:
     from nomarr.services.domain.library_svc import LibraryService
@@ -159,6 +161,182 @@ async def set_default_library(
     except Exception as e:
         logging.exception(f"[Web API] Error setting default library {library_id}")
         raise HTTPException(status_code=500, detail=f"Error setting default library: {e}") from e
+
+
+@router.delete("/{library_id}", dependencies=[Depends(verify_session)])
+async def delete_library(
+    library_id: int,
+    library_service: "LibraryService" = Depends(get_library_service),
+) -> dict[str, str]:
+    """
+    Delete a library.
+
+    Removes the library entry but does NOT delete files on disk.
+    Cannot delete the default library - set another as default first.
+    """
+    try:
+        deleted = library_service.delete_library(library_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Library not found")
+        return {"status": "success", "message": f"Library {library_id} deleted"}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        logging.exception(f"[Web API] Error deleting library {library_id}")
+        raise HTTPException(status_code=500, detail=f"Error deleting library: {e}") from e
+
+
+@router.post("/{library_id}/preview", dependencies=[Depends(verify_session)])
+async def preview_library_scan(
+    library_id: int,
+    request: ScanLibraryRequest,
+    library_service: "LibraryService" = Depends(get_library_service),
+    config: dict = Depends(get_config),
+) -> dict[str, int]:
+    """
+    Preview file count for a library path without scanning.
+
+    Returns:
+        Dictionary with file_count (total audio files found)
+    """
+    try:
+        from pathlib import Path
+
+        from nomarr.helpers.files_helper import collect_audio_files
+
+        # Get library to resolve root path
+        library = library_service.get_library(library_id)
+
+        # Get configured library_root for security validation
+        library_root = config.get("library_root")
+        if not library_root:
+            raise HTTPException(status_code=503, detail="Library root not configured")
+
+        # Resolve paths to scan
+        if request.paths:
+            # User specified sub-paths - validate they're within library root
+            resolved_paths = []
+            for path in request.paths:
+                resolved = library_service._resolve_path_within_library(
+                    library_root=library.root_path,
+                    user_path=path,
+                    must_exist=True,
+                    must_be_file=False,
+                )
+                resolved_paths.append(str(resolved))
+        else:
+            # No paths specified - validate library root against configured library_root
+            # Compute relative path from library_root to library.root_path to ensure it's within bounds
+            library_root_path = Path(library_root).resolve()
+            library_path = Path(library.root_path).resolve()
+
+            try:
+                # This validates the library is within library_root
+                library_path.relative_to(library_root_path)
+            except ValueError as e:
+                # Library is outside library_root - security violation
+                raise HTTPException(status_code=403, detail="Library path is outside configured library_root") from e
+
+            # Library path is valid and within library_root - use it directly
+            # (it was already validated when the library was created)
+            resolved_paths = [str(library_path)]
+
+        # Count files using helper
+        all_files = []
+        for root_path in resolved_paths:
+            files = collect_audio_files(root_path, recursive=request.recursive)
+            all_files.extend(files)
+
+        return {"file_count": len(set(all_files))}
+
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except Exception as e:
+        logging.exception(f"[Web API] Error previewing library {library_id}")
+        raise HTTPException(status_code=500, detail=f"Error previewing library: {e}") from e
+
+
+@router.get("/files/search", dependencies=[Depends(verify_session)])
+async def search_library_files(
+    q: str = Query("", description="Search query for artist/album/title"),
+    artist: str | None = Query(None, description="Filter by artist name"),
+    album: str | None = Query(None, description="Filter by album name"),
+    tag_key: str | None = Query(None, description="Filter by files with this tag key"),
+    tag_value: str | None = Query(None, description="Filter by files with tag key=value"),
+    tagged_only: bool = Query(False, description="Only show tagged files"),
+    limit: int = Query(100, ge=1, le=1000, description="Max results"),
+    offset: int = Query(0, ge=0, description="Pagination offset"),
+    library_service: "LibraryService" = Depends(get_library_service),
+) -> SearchFilesResponse:
+    """
+    Search library files with optional filtering.
+
+    Returns paginated list of files with metadata.
+    """
+    try:
+        # Call service (returns SearchFilesResult DTO)
+        result = library_service.search_files(
+            q=q,
+            artist=artist,
+            album=album,
+            tag_key=tag_key,
+            tag_value=tag_value,
+            tagged_only=tagged_only,
+            limit=limit,
+            offset=offset,
+        )
+
+        # Transform DTO to Pydantic response
+        return SearchFilesResponse.from_dto(result)
+
+    except Exception as e:
+        logging.exception("[Web API] Error searching library files")
+        raise HTTPException(status_code=500, detail=f"Error searching files: {e}") from e
+
+
+@router.get("/files/tags/unique-keys", dependencies=[Depends(verify_session)])
+async def get_unique_tag_keys(
+    nomarr_only: bool = Query(False, description="Only show Nomarr tags"),
+    library_service: "LibraryService" = Depends(get_library_service),
+) -> UniqueTagKeysResponse:
+    """
+    Get list of unique tag keys for filtering.
+
+    Returns all distinct tag keys found in the database.
+    """
+    try:
+        # Call service (returns UniqueTagKeysResult DTO)
+        result = library_service.get_unique_tag_keys(nomarr_only=nomarr_only)
+
+        # Transform DTO to Pydantic response
+        return UniqueTagKeysResponse.from_dto(result)
+
+    except Exception as e:
+        logging.exception("[Web API] Error getting unique tag keys")
+        raise HTTPException(status_code=500, detail=f"Error getting tag keys: {e}") from e
+
+
+@router.get("/files/tags/values", dependencies=[Depends(verify_session)])
+async def get_unique_tag_values(
+    tag_key: str = Query(..., description="Tag key to get values for"),
+    nomarr_only: bool = Query(True, description="Only show Nomarr tag values"),
+    library_service: "LibraryService" = Depends(get_library_service),
+) -> UniqueTagKeysResponse:
+    """
+    Get list of unique values for a specific tag key.
+
+    Returns all distinct values for the given tag key.
+    """
+    try:
+        # Call service (returns UniqueTagKeysResult DTO with values in tag_keys field)
+        result = library_service.get_unique_tag_values(tag_key=tag_key, nomarr_only=nomarr_only)
+
+        # Transform DTO to Pydantic response (reusing same structure)
+        return UniqueTagKeysResponse.from_dto(result)
+
+    except Exception as e:
+        logging.exception("[Web API] Error getting unique tag values")
+        raise HTTPException(status_code=500, detail=f"Error getting tag values: {e}") from e
 
 
 @router.post("/{library_id}/scan", dependencies=[Depends(verify_session)])

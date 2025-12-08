@@ -76,12 +76,31 @@ export function QueuePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, offset]);
 
-  // SSE updates
+  // SSE updates - update summary directly from event data
   const { connected } = useSSE({
-    onMessage: () => {
-      // Refetch on any SSE message for simplicity
-      console.log("[Queue] SSE update received, reloading...");
-      loadQueue();
+    onMessage: (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        
+        // Handle queue:status updates (summary data)
+        if (data.topic === "queue:status" && data.state) {
+          setSummary({
+            pending: data.state.pending || 0,
+            running: data.state.running || 0,
+            completed: data.state.completed || 0,
+            errors: data.state.errors || 0,
+          });
+          console.log("[Queue] SSE: Updated summary from event", data.state);
+        }
+        
+        // Handle queue:jobs updates (job state changes) - reload to refresh job list
+        if (data.topic === "queue:jobs" && !loading) {
+          console.log("[Queue] SSE: Job update, reloading job list");
+          loadQueue();
+        }
+      } catch (err) {
+        console.warn("[Queue] Failed to parse SSE message:", err);
+      }
     },
   });
 
@@ -313,8 +332,29 @@ export function QueuePage() {
       {/* Jobs table */}
       {!loading && !error && (
         <>
-          <div style={{ overflowX: "auto" }}>
-            <table style={tableStyle}>
+          {jobs.length === 0 && total === 0 ? (
+            <div
+              style={{
+                textAlign: "center",
+                padding: "60px 20px",
+                backgroundColor: "#1a1a1a",
+                borderRadius: "8px",
+                border: "1px solid #333",
+              }}
+            >
+              <p style={{ fontSize: "18px", color: "#888", marginBottom: "10px" }}>
+                No jobs in queue
+              </p>
+              <p style={{ fontSize: "14px", color: "#666" }}>
+                {statusFilter !== "all"
+                  ? `No ${statusFilter} jobs found`
+                  : "Queue is empty"}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div style={{ overflowX: "auto" }}>
+                <table style={tableStyle}>
               <thead>
                 <tr>
                   <th style={thStyle}>ID</th>
@@ -409,6 +449,8 @@ export function QueuePage() {
                 Next →
               </button>
             </div>
+          )}
+            </>
           )}
         </>
       )}
