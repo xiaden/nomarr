@@ -41,7 +41,9 @@ class InfoConfig:
     api_host: str | None = None
     api_port: int | None = None
     worker_enabled_default: bool = True
-    worker_count: int = 1
+    tagger_worker_count: int = 1
+    scanner_worker_count: int = 1
+    recalibration_worker_count: int = 1
     poll_interval: float = 1.0
 
 
@@ -203,7 +205,9 @@ class InfoService:
             api_port=self.cfg.api_port,
             worker_enabled=worker_enabled,
             worker_enabled_default=self.cfg.worker_enabled_default,
-            worker_count=self.cfg.worker_count,
+            worker_count=self.cfg.tagger_worker_count
+            + self.cfg.scanner_worker_count
+            + self.cfg.recalibration_worker_count,
             poll_interval=self.cfg.poll_interval,
         )
 

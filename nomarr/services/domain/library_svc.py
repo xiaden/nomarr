@@ -13,11 +13,15 @@ from typing import TYPE_CHECKING, Any
 from nomarr.components.queue import get_queue_depth
 from nomarr.components.queue import list_jobs as list_jobs_component
 from nomarr.helpers.dto.library_dto import (
+    FileTag,
     LibraryDict,
+    LibraryFileWithTags,
     LibraryScanStatusResult,
     LibraryStatsResult,
+    SearchFilesResult,
     StartLibraryScanWorkflowParams,
     StartScanResult,
+    UniqueTagKeysResult,
 )
 from nomarr.helpers.dto.queue_dto import Job
 from nomarr.helpers.files_helper import resolve_library_path
@@ -541,6 +545,7 @@ class LibraryService:
                 id=job["id"],
                 path=job["path"],
                 status=job["status"],
+                created_at=job.get("created_at", 0),
                 started_at=job["started_at"],
                 finished_at=job.get("completed_at"),  # Map completed_at → finished_at
                 error_message=job.get("error_message"),
@@ -853,6 +858,39 @@ class LibraryService:
             raise RuntimeError("Failed to retrieve updated library")
         return LibraryDict(**library)
 
+    def delete_library(self, library_id: int) -> bool:
+        """
+        Delete a library.
+
+        This removes the library entry but does NOT delete any files on disk.
+        Associated library_files and queue entries are cascade-deleted by DB constraints.
+
+        Args:
+            library_id: Library ID to delete
+
+        Returns:
+            True if library was deleted, False if not found
+
+        Raises:
+            ValueError: If trying to delete the default library
+        """
+        # Check if library exists
+        library = self.db.libraries.get_library(library_id)
+        if not library:
+            return False
+
+        # Prevent deleting default library
+        if library.get("is_default"):
+            raise ValueError("Cannot delete the default library. Set another library as default first.")
+
+        # Delete from database (cascade deletes library_files and queue entries)
+        deleted = self.db.libraries.delete_library(library_id)
+
+        if deleted:
+            logging.info(f"[LibraryService] Deleted library {library_id}: {library.get('name')}")
+
+        return deleted
+
     def update_library_metadata(
         self,
         library_id: int,
@@ -928,3 +966,121 @@ class LibraryService:
             logging.info(f"[LibraryService] Created default library (ID {library_id}) from config: {root_path}")
         except Exception as e:
             logging.error(f"[LibraryService] Failed to create default library: {e}")
+
+    def search_files(
+        self,
+        q: str = "",
+        artist: str | None = None,
+        album: str | None = None,
+        tag_key: str | None = None,
+        tag_value: str | None = None,
+        tagged_only: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> SearchFilesResult:
+        """Search library files with optional filters."""
+        from nomarr.components.library.search_files_comp import search_library_files
+
+        files, total = search_library_files(self.db, q, artist, album, tag_key, tag_value, tagged_only, limit, offset)
+
+        # Convert dicts to DTOs
+        files_with_tags = [
+            LibraryFileWithTags(
+                id=f["id"],
+                path=f["path"],
+                library_id=f["library_id"],
+                file_size=f.get("file_size"),
+                modified_time=f.get("modified_time"),
+                duration_seconds=f.get("duration_seconds"),
+                artist=f.get("artist"),
+                album=f.get("album"),
+                title=f.get("title"),
+                genre=f.get("genre"),
+                year=f.get("year"),
+                track_number=f.get("track_number"),
+                calibration=f.get("calibration"),
+                scanned_at=f.get("scanned_at"),
+                last_tagged_at=f.get("last_tagged_at"),
+                tagged=f["tagged"],
+                tagged_version=f.get("tagged_version"),
+                skip_auto_tag=f.get("skip_auto_tag", 0),
+                created_at=f.get("created_at"),
+                updated_at=f.get("updated_at"),
+                tags=[
+                    FileTag(
+                        key=t["key"],
+                        value=t["value"],
+                        type=t["type"],
+                        is_nomarr=t["is_nomarr"],
+                    )
+                    for t in f["tags"]
+                ],
+            )
+            for f in files
+        ]
+
+        return SearchFilesResult(files=files_with_tags, total=total, limit=limit, offset=offset)
+
+    def get_unique_tag_keys(self, nomarr_only: bool = False) -> UniqueTagKeysResult:
+        """Get all unique tag keys across the library."""
+        from nomarr.components.library.search_files_comp import get_unique_tag_keys
+
+        keys = get_unique_tag_keys(self.db, nomarr_only)
+        return UniqueTagKeysResult(tag_keys=keys, count=len(keys), calibration=None, library_id=None)
+
+    def get_unique_tag_values(self, tag_key: str, nomarr_only: bool = False) -> UniqueTagKeysResult:
+        """Get all unique values for a specific tag key."""
+        from nomarr.components.library.search_files_comp import get_unique_tag_values
+
+        values = get_unique_tag_values(self.db, tag_key, nomarr_only)
+        return UniqueTagKeysResult(tag_keys=values, count=len(values), calibration=None, library_id=None)
+
+    def read_file_tags(self, path: str) -> dict[str, Any]:
+        """
+        Read tags from an audio file.
+
+        Args:
+            path: Absolute file path (must be under library_root)
+
+        Returns:
+            Dictionary of tag_key -> value(s)
+
+        Raises:
+            ValueError: If path is outside library_root or invalid
+            RuntimeError: If file cannot be read
+        """
+        from nomarr.components.tagging.tagging_reader_comp import read_tags_from_file
+        from nomarr.helpers.files_helper import validate_library_path
+
+        # Security: validate path is under library_root
+        validated_path = validate_library_path(path, str(self._get_library_root()))
+
+        # Read tags using component
+        tags = read_tags_from_file(validated_path, self.cfg.namespace)
+
+        return tags
+
+    def remove_file_tags(self, path: str) -> int:
+        """
+        Remove all namespaced tags from an audio file.
+
+        Args:
+            path: Absolute file path (must be under library_root)
+
+        Returns:
+            Number of tags removed
+
+        Raises:
+            ValueError: If path is outside library_root or invalid
+            RuntimeError: If file cannot be modified
+        """
+        from nomarr.components.tagging.tagging_remove_comp import remove_tags_from_file
+        from nomarr.helpers.files_helper import validate_library_path
+
+        # Security: validate path is under library_root
+        validated_path = validate_library_path(path, str(self._get_library_root()))
+
+        # Remove tags using component
+        count = remove_tags_from_file(validated_path, self.cfg.namespace)
+
+        return count

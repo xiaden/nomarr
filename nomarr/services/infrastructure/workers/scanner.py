@@ -19,12 +19,56 @@ Each job processes ONE file:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from nomarr.services.infrastructure.workers.base import BaseWorker
 
 if TYPE_CHECKING:
-    from nomarr.services.processing_backends import ProcessingBackend
+    from nomarr.persistence.db import Database
+
+
+class ScannerBackend:
+    """
+    Picklable scanner backend for spawn multiprocessing.
+
+    Stores config as instance attributes instead of closure,
+    making it picklable for multiprocessing.spawn().
+    """
+
+    def __init__(self, namespace: str):
+        self.namespace = namespace
+
+    def __call__(self, db: Database, path: str, force: bool) -> dict[str, Any]:
+        """Scan single file and update library database."""
+        from nomarr.helpers.dto.library_dto import ScanSingleFileWorkflowParams
+        from nomarr.workflows.library.scan_single_file_wf import scan_single_file_workflow
+
+        params = ScanSingleFileWorkflowParams(
+            file_path=path,
+            namespace=self.namespace,
+            force=force,
+            auto_tag=True,  # Auto-enqueue discovered files for tagging
+            ignore_patterns="",
+            library_id=None,
+        )
+        return scan_single_file_workflow(db=db, params=params)
+
+
+def create_scanner_backend(namespace: str) -> ScannerBackend:
+    """
+    Create a scanner backend callable with captured config.
+
+    Returns a picklable class instance instead of a closure,
+    compatible with multiprocessing.spawn().
+
+    Args:
+        namespace: Tag namespace for scanned files
+
+    Returns:
+        ScannerBackend instance that accepts (db, path, force)
+    """
+    return ScannerBackend(namespace=namespace)
 
 
 class LibraryScanWorker(BaseWorker):
@@ -40,9 +84,8 @@ class LibraryScanWorker(BaseWorker):
     def __init__(
         self,
         db_path: str,
-        processing_backend: ProcessingBackend,
-        event_broker: Any,
-        interval: int = 5,
+        processing_backend: Callable[[Database, str, bool], dict[str, Any]],
+        interval: int = 2,
         worker_id: int = 0,
     ):
         """
@@ -51,7 +94,6 @@ class LibraryScanWorker(BaseWorker):
         Args:
             db_path: Path to database file (worker creates its own connection)
             processing_backend: Backend function for processing files
-            event_broker: Event broker for SSE state updates (required)
             interval: Polling interval in seconds (default: 5)
             worker_id: Unique worker ID (for multi-worker setups)
         """
@@ -61,7 +103,6 @@ class LibraryScanWorker(BaseWorker):
             queue_type="library",
             process_fn=processing_backend,
             db_path=db_path,
-            event_broker=event_broker,
             worker_id=worker_id,
             interval=interval,
         )

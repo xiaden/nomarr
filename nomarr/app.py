@@ -21,6 +21,7 @@ import logging
 import os
 import threading
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ class Application:
     - Raw config is PRIVATE (_config) and used only internally in Application
     - External modules MUST NOT access application._config directly
     - To access config outside app.py, use: application.get_service("config").get_config()
-    - Prefer using specific instance attributes (api_host, worker_count, etc.) over raw config
+    - Prefer using specific instance attributes (api_host, models_dir, etc.) over raw config
 
     The singleton instance is available as `application` at module level.
     """
@@ -104,7 +105,6 @@ class Application:
         self.library_auto_tag: bool = bool(self._config.get("library_auto_tag", False))
         self.library_ignore_patterns: str = str(self._config.get("library_ignore_patterns", ""))
         self.admin_password_config: str | None = self._config.get("admin_password")
-        self.worker_count: int = max(1, min(8, int(self._config.get("worker_count", 1))))
 
         # Internal constants (not user-configurable)
         self.api_host: str = INTERNAL_HOST
@@ -168,18 +168,25 @@ class Application:
 
     def _start_app_heartbeat(self) -> None:
         """Start background thread to write app heartbeat (Phase 3: DB-based IPC)."""
+        from nomarr.persistence.db import Database
 
         def heartbeat_loop():
+            # Use dedicated DB connection for this thread to avoid transaction conflicts
+            heartbeat_db = Database(self.db_path)
+
             while self._running:
                 try:
                     # Periodic heartbeat update (status="healthy" by default)
-                    self.db.health.update_heartbeat(
+                    heartbeat_db.health.update_heartbeat(
                         component="app",
                         status="healthy",
                     )
                 except Exception as e:
                     logging.error(f"[Application] Heartbeat error: {e}")
                 time.sleep(5)
+
+            # Close connection when thread exits
+            heartbeat_db.close()
 
         self._heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True, name="AppHeartbeat")
         self._heartbeat_thread.start()
@@ -253,13 +260,14 @@ class Application:
         ml_service = MLService(cfg=ml_cfg)
         self.register_service("ml", ml_service)
 
-        # Warm up predictor cache
-        logging.info("[Application] Warming up predictor cache...")
-        try:
-            ml_service.warmup_cache()
-            logging.info("[Application] Predictor cache warmed successfully")
-        except Exception as e:
-            logging.error(f"[Application] Failed to warm predictor cache: {e}")
+        # Don't warm up cache here - CUDA doesn't survive multiprocessing fork!
+        # Workers will lazy-load models on first use
+        # logging.info("[Application] Warming up predictor cache...")
+        # try:
+        #     ml_service.warmup_cache()
+        #     logging.info("[Application] Predictor cache warmed successfully")
+        # except Exception as e:
+        #     logging.error(f"[Application] Failed to warm predictor cache: {e}")
 
         # Register Analytics service (DI: inject db, namespace)
         logging.info("[Application] Initializing AnalyticsService...")
@@ -300,7 +308,9 @@ class Application:
             api_host=self.api_host,
             api_port=self.api_port,
             worker_enabled_default=self.worker_enabled_default,
-            worker_count=self.worker_count,
+            tagger_worker_count=self._config_service.get_worker_count("tagger"),
+            scanner_worker_count=self._config_service.get_worker_count("scanner"),
+            recalibration_worker_count=self._config_service.get_worker_count("recalibration"),
             poll_interval=float(self.worker_poll_interval),
         )
         info_service = InfoService(
@@ -336,54 +346,34 @@ class Application:
         # Initialize WorkerSystemService (Phase 4: multiprocessing with health monitoring)
         logging.info("[Application] Initializing worker system...")
 
-        # Create processing backend functions (callable wrappers around workflows)
-        def tagger_backend(path: str, force: bool):
-            """Backend for TaggerWorker - runs process_file_workflow in worker process."""
-            from nomarr.helpers.dto.processing_dto import ProcessorConfig
-            from nomarr.workflows.processing.process_file_wf import process_file_workflow
+        # Create processing backend functions using worker-specific factories
+        from nomarr.services.infrastructure.workers.recalibration import create_recalibration_backend
+        from nomarr.services.infrastructure.workers.scanner import create_scanner_backend
+        from nomarr.services.infrastructure.workers.tagger import create_tagger_backend
 
-            config = ProcessorConfig(
-                models_dir=self.models_dir,
-                namespace=self.namespace,
-                calibrate_heads=self.calibrate_heads,
-                overwrite_tags=force,
-                min_duration_s=10,
-                allow_short=False,
-                batch_size=11,
-                version_tag_key=self.version_tag_key,
-                tagger_version="1.2",
-            )
-            return process_file_workflow(path=path, config=config, db=None)
+        tagger_backend = create_tagger_backend(
+            models_dir=Path(self.models_dir),
+            namespace=self.namespace,
+            calibrate_heads=self.calibrate_heads,
+            version_tag_key=self.version_tag_key,
+        )
 
-        def scanner_backend(path: str, force: bool):
-            """Backend for LibraryScanWorker - scans library for new/changed files."""
-            from nomarr.helpers.dto.library_dto import ScanSingleFileWorkflowParams
-            from nomarr.workflows.library.scan_single_file_wf import scan_single_file_workflow
+        scanner_backend = create_scanner_backend(
+            namespace=self.namespace,
+        )
 
-            params = ScanSingleFileWorkflowParams(
-                file_path=path,
-                namespace=self.namespace,
-                force=force,
-                auto_tag=True,  # Auto-enqueue discovered files for tagging
-                ignore_patterns="",
-                library_id=None,
-            )
-            return scan_single_file_workflow(db=self.db, params=params)
+        recalibration_backend = create_recalibration_backend(
+            models_dir=Path(self.models_dir),
+            namespace=self.namespace,
+            version_tag_key=self.version_tag_key,
+            calibrate_heads=self.calibrate_heads,
+        )
 
-        def recalibration_backend(path: str, force: bool):
-            """Backend for RecalibrationWorker - applies recalibration to existing tags."""
-            from nomarr.helpers.dto.calibration_dto import RecalibrateFileWorkflowParams
-            from nomarr.workflows.calibration.recalibrate_file_wf import recalibrate_file_workflow
-
-            params = RecalibrateFileWorkflowParams(
-                file_path=path,
-                models_dir=self.models_dir,
-                namespace=self.namespace,
-                version_tag_key=self.version_tag_key,
-                calibrate_heads=self.calibrate_heads,
-            )
-            recalibrate_file_workflow(db=self.db, params=params)
-            return {"status": "success", "path": path}
+        # Get per-pool worker counts from config
+        config_service = self.get_service("config")
+        tagger_count = config_service.get_worker_count("tagger")
+        scanner_count = config_service.get_worker_count("scanner")
+        recalibration_count = config_service.get_worker_count("recalibration")
 
         # Create WorkerSystemService with backends
         self.worker_system = WorkerSystemService(
@@ -392,9 +382,9 @@ class Application:
             scanner_backend=scanner_backend if self.library_root else None,
             recalibration_backend=recalibration_backend,
             event_broker=self.event_broker,
-            tagger_count=min(2, self.worker_count),  # ML heavy, max 2
-            scanner_count=min(10, self.worker_count * 5),  # I/O bound, more workers
-            recalibration_count=min(5, self.worker_count * 2),  # CPU light
+            tagger_count=tagger_count,
+            scanner_count=scanner_count,
+            recalibration_count=recalibration_count,
             default_enabled=self.worker_enabled_default,
         )
 
