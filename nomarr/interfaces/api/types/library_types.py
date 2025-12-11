@@ -243,9 +243,6 @@ class LibraryFileWithTagsResponse(BaseModel):
     artist: str | None
     album: str | None
     title: str | None
-    genre: str | None
-    year: int | None
-    track_number: int | None
     calibration: str | None
     scanned_at: int | None
     last_tagged_at: int | None
@@ -284,9 +281,6 @@ class SearchFilesResponse(BaseModel):
                     artist=f.artist,
                     album=f.album,
                     title=f.title,
-                    genre=f.genre,
-                    year=f.year,
-                    track_number=f.track_number,
                     calibration=f.calibration,
                     scanned_at=f.scanned_at,
                     last_tagged_at=f.last_tagged_at,
@@ -321,3 +315,40 @@ class UniqueTagKeysResponse(BaseModel):
         assert isinstance(result, UniqueTagKeysResult)
 
         return cls(tag_keys=result.tag_keys, count=result.count)
+
+
+class TagCleanupResponse(BaseModel):
+    """Response for tag cleanup endpoint."""
+
+    orphaned_count: int
+    deleted_count: int
+
+    @classmethod
+    def from_dto(cls, result) -> TagCleanupResponse:
+        """Transform TagCleanupResult DTO to API response."""
+        from nomarr.helpers.dto.library_dto import TagCleanupResult
+
+        assert isinstance(result, TagCleanupResult)
+
+        return cls(orphaned_count=result.orphaned_count, deleted_count=result.deleted_count)
+
+
+class FileTagsResponse(BaseModel):
+    """Response for file tags endpoint."""
+
+    file_id: int
+    path: str
+    tags: list[FileTagResponse]
+
+    @classmethod
+    def from_dto(cls, result) -> FileTagsResponse:
+        """Transform FileTagsResult DTO to API response."""
+        from nomarr.helpers.dto.library_dto import FileTagsResult
+
+        assert isinstance(result, FileTagsResult)
+
+        return cls(
+            file_id=result.file_id,
+            path=result.path,
+            tags=[FileTagResponse(key=t.key, value=t.value, type=t.type, is_nomarr=t.is_nomarr) for t in result.tags],
+        )
