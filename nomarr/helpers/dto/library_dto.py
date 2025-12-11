@@ -78,6 +78,8 @@ class ScanSingleFileWorkflowParams:
     auto_tag: bool
     ignore_patterns: str  # Comma-separated patterns like "*/Audiobooks/*,*.wav"
     library_id: int | None
+    version_tag_key: str  # Key for version tag (e.g., "nomarr_version")
+    tagger_version: str  # Current tagger version (e.g., "1.2")
 
 
 @dataclass
@@ -126,9 +128,6 @@ class LibraryFileWithTags:
     artist: str | None
     album: str | None
     title: str | None
-    genre: str | None
-    year: int | None
-    track_number: int | None
     calibration: str | None
     scanned_at: int | None
     last_tagged_at: int | None
@@ -160,8 +159,26 @@ class UniqueTagKeysResult:
     library_id: int | None
 
 
+@dataclass
+class TagCleanupResult:
+    """Result from library_service.cleanup_orphaned_tags."""
+
+    orphaned_count: int
+    deleted_count: int
+
+
+@dataclass
+class FileTagsResult:
+    """Result from library_service.get_file_tags."""
+
+    file_id: int
+    path: str
+    tags: list[FileTag]
+
+
 __all__ = [
     "FileTag",
+    "FileTagsResult",
     "LibraryDict",
     "LibraryFileWithTags",
     "LibraryScanStatusResult",
@@ -171,6 +188,7 @@ __all__ = [
     "SearchFilesResult",
     "StartLibraryScanWorkflowParams",
     "StartScanResult",
+    "TagCleanupResult",
     "UniqueTagKeysResult",
     "UpdateLibraryFileFromTagsParams",
 ]
