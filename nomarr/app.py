@@ -217,9 +217,8 @@ class Application:
         # Clean ephemeral state from previous runs (Phase 3: health monitoring)
         logging.info("[Application] Cleaning ephemeral runtime state...")
         self.db.health.clean_all()
-        # Delete worker/job meta keys using meta operations
-        self.db.conn.execute("DELETE FROM meta WHERE key LIKE 'worker:%' OR key LIKE 'job:%'")
-        self.db.conn.commit()
+        # Delete worker/job meta keys from previous runs
+        self.db.meta.delete_ephemeral_runtime_keys()
 
         # Mark app as starting
         self.db.health.mark_starting(component="app", pid=os.getpid())
@@ -261,15 +260,6 @@ class Application:
         )
         ml_service = MLService(cfg=ml_cfg)
         self.register_service("ml", ml_service)
-
-        # Don't warm up cache here - CUDA doesn't survive multiprocessing fork!
-        # Workers will lazy-load models on first use
-        # logging.info("[Application] Warming up predictor cache...")
-        # try:
-        #     ml_service.warmup_cache()
-        #     logging.info("[Application] Predictor cache warmed successfully")
-        # except Exception as e:
-        #     logging.error(f"[Application] Failed to warm predictor cache: {e}")
 
         # Register Analytics service (DI: inject db, namespace)
         logging.info("[Application] Initializing AnalyticsService...")
@@ -358,6 +348,7 @@ class Application:
             namespace=self.namespace,
             calibrate_heads=self.calibrate_heads,
             version_tag_key=self.version_tag_key,
+            tagger_version=self.tagger_version,
         )
 
         scanner_backend = create_scanner_backend(
@@ -439,8 +430,7 @@ class Application:
         # Clean ephemeral state (Phase 3: health monitoring)
         logging.info("[Application] Cleaning ephemeral runtime state...")
         self.db.health.clean_all()
-        self.db.conn.execute("DELETE FROM meta WHERE key LIKE 'worker:%' OR key LIKE 'job:%'")
-        self.db.conn.commit()
+        self.db.meta.delete_ephemeral_runtime_keys()
 
         self._running = False
         logging.info("[Application] Shutdown complete - all workers stopped")
@@ -465,4 +455,9 @@ class Application:
 # ----------------------------------------------------------------------
 #  Global application instance
 # ----------------------------------------------------------------------
-application = Application()
+# Don't create singleton during test runs (pytest sets this env var)
+if os.environ.get("PYTEST_CURRENT_TEST") is None:
+    application = Application()
+else:
+    # During tests, application will be None - tests should create their own instances
+    application = None  # type: ignore[assignment]

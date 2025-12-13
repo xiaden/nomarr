@@ -6,6 +6,7 @@ Tests use REAL fixtures from conftest.py - no redundant mocks.
 
 import pytest
 
+from nomarr.helpers.dto import ValidatedPath
 from nomarr.persistence.db import (
     now_ms,
 )
@@ -108,15 +109,6 @@ class TestDatabaseDeleteLibraryFile:
         # TODO: Verify item was removed
         # TODO: Verify get() returns None after delete
 
-    @pytest.mark.skip(reason="Method doesn't validate paths - no FileNotFoundError raised")
-    def test_delete_library_file_invalid_path_raises_error(self, test_db):
-        """Should raise error for invalid file path."""
-        # Arrange
-
-        # Act & Assert
-        with pytest.raises(FileNotFoundError):
-            test_db.library_files.delete_library_file(path="/nonexistent.mp3")
-
 
 class TestDatabaseDeleteMeta:
     """Test Database.delete_meta() operations."""
@@ -155,9 +147,12 @@ class TestDatabaseEnqueue:
     def test_enqueue_success(self, test_db, temp_audio_file):
         """Should successfully enqueue."""
         # Arrange
+        from nomarr.helpers.dto import validated_path_from_string
+
+        validated = validated_path_from_string(str(temp_audio_file), library_root=None)
 
         # Act
-        result = test_db.tag_queue.enqueue(path=str(temp_audio_file))
+        result = test_db.tag_queue.enqueue(path=validated)
 
         # Assert
         assert isinstance(result, int)
@@ -165,14 +160,15 @@ class TestDatabaseEnqueue:
         # TODO: Check item can be retrieved
         # TODO: Verify count/depth increased
 
-    @pytest.mark.skip(reason="Method doesn't validate paths - no FileNotFoundError raised")
     def test_enqueue_invalid_path_raises_error(self, test_db):
         """Should raise error for invalid file path."""
         # Arrange
+        from nomarr.helpers.dto import validated_path_from_string
 
         # Act & Assert
+        # Factory function validates file exists - should raise FileNotFoundError
         with pytest.raises(FileNotFoundError):
-            test_db.tag_queue.enqueue(path="/nonexistent.mp3", force=True)
+            validated_path_from_string("/nonexistent.mp3", library_root=None)
 
 
 class TestDatabaseGetFileTags:
@@ -196,8 +192,9 @@ class TestDatabaseGetLibraryFile:
     def test_get_library_file_success(self, test_db, temp_audio_file, default_library):
         """Should successfully get library file."""
         # Arrange - create library file first
+        validated_path = ValidatedPath(path=str(temp_audio_file))
         test_db.library_files.upsert_library_file(
-            path=str(temp_audio_file), library_id=default_library, file_size=1024, modified_time=1234567890
+            path=validated_path, library_id=default_library, file_size=1024, modified_time=1234567890
         )
 
         # Act
@@ -224,7 +221,8 @@ class TestDatabaseGetLibraryScan:
     def test_get_library_scan_success(self, test_db):
         """Should successfully get library scan job."""
         # Arrange - enqueue a scan job
-        job_id = test_db.library_queue.enqueue_scan(path="/music/test.flac", force=False)
+        validated_path = ValidatedPath(path="/music/test.flac")
+        job_id = test_db.library_queue.enqueue_scan(path=validated_path, force=False)
 
         # Act
         result = test_db.library_queue.get_library_scan(scan_id=job_id)
@@ -380,7 +378,10 @@ class TestDatabaseJobStatus:
     def test_job_status_success(self, test_db, temp_audio_file):
         """Should successfully job status."""
         # Arrange - enqueue job first
-        job_id = test_db.tag_queue.enqueue(path=str(temp_audio_file))
+        from nomarr.helpers.dto import validated_path_from_string
+
+        validated = validated_path_from_string(str(temp_audio_file), library_root=None)
+        job_id = test_db.tag_queue.enqueue(path=validated)
 
         # Act
         result = test_db.tag_queue.job_status(job_id=job_id)
@@ -542,8 +543,9 @@ class TestDatabaseUpsertFileTags:
     def test_upsert_file_tags_success(self, test_db, temp_audio_file, default_library):
         """Should successfully upsert file tags."""
         # Arrange - create library file first to get file_id
+        validated_path = ValidatedPath(path=str(temp_audio_file))
         file_id = test_db.library_files.upsert_library_file(
-            path=str(temp_audio_file), library_id=default_library, file_size=1024, modified_time=1234567890
+            path=validated_path, library_id=default_library, file_size=1024, modified_time=1234567890
         )
         tags = {"mood": "happy", "genre": "rock"}
 
@@ -560,10 +562,11 @@ class TestDatabaseUpsertLibraryFile:
     def test_upsert_library_file_success(self, test_db, temp_audio_file, default_library):
         """Should successfully upsert library file."""
         # Arrange
+        validated_path = ValidatedPath(path=str(temp_audio_file))
 
         # Act
         result = test_db.library_files.upsert_library_file(
-            path=str(temp_audio_file), library_id=default_library, file_size=1024, modified_time=1
+            path=validated_path, library_id=default_library, file_size=1024, modified_time=1234567890
         )
 
         # Assert

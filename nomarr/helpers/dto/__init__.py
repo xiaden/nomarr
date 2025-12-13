@@ -60,6 +60,7 @@ from nomarr.helpers.dto.navidrome_dto import (
     SmartPlaylistFilter,
     TagCondition,
 )
+from nomarr.helpers.dto.path_dto import ValidatedPath, validated_path_from_string
 from nomarr.helpers.dto.processing_dto import (
     ProcessFileResult,
     ProcessorConfig,
@@ -82,10 +83,12 @@ __all__ = [
     "SegmentWaveformParams",
     "SmartPlaylistFilter",
     "SystemHealthState",
-    "TagCondition",
     "TagCoOccurrenceData",
+    "TagCondition",
     "TagCorrelationData",
     "TagSpec",
     "TagWriteProfile",
+    "ValidatedPath",
     "WorkerState",
+    "validated_path_from_string",
 ]
