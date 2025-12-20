@@ -1,6 +1,5 @@
 import os
 import sqlite3
-import time
 
 # Import table-specific operation classes
 from nomarr.persistence.database.calibration_queue_sql import CalibrationQueueOperations
@@ -30,7 +29,6 @@ __all__ = [
     "count_and_delete",
     "count_and_update",
     "get_queue_stats",
-    "now_ms",
     "safe_count",
 ]
 
@@ -38,8 +36,6 @@ __all__ = [
 # ----------------------------------------------------------------------
 #  Utility helpers
 # ----------------------------------------------------------------------
-def now_ms() -> int:
-    return int(time.time() * 1000)
 
 
 # ----------------------------------------------------------------------
