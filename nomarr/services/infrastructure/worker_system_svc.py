@@ -1,7 +1,7 @@
 """
 Worker System Service - Process Pool Management with Health Monitoring.
 
-Manages all worker processes (taggers, scanners, recalibration) with:
+Manages all worker processes (taggers, recalibration) with:
 - Automatic health monitoring and restart
 - Exponential backoff for failed workers
 - Per-worker process isolation
@@ -29,11 +29,10 @@ from nomarr.helpers.dto.admin_dto import WorkerOperationResult
 from nomarr.persistence.db import Database
 from nomarr.services.infrastructure.workers.base import BaseWorker
 from nomarr.services.infrastructure.workers.recalibration import RecalibrationWorker
-from nomarr.services.infrastructure.workers.scanner import LibraryScanWorker
 from nomarr.services.infrastructure.workers.tagger import TaggerWorker
 
 # Queue type literal (matches queue_svc.py)
-QueueType = Literal["tag", "library", "calibration"]
+QueueType = Literal["tag", "calibration"]
 
 # Restart and health monitoring constants
 MAX_RESTARTS_IN_WINDOW = 5  # Maximum restarts before marking as failed
@@ -95,11 +94,9 @@ class WorkerSystemService:
         self,
         db: Database,
         tagger_backend: Callable[[Database, str, bool], Any],
-        scanner_backend: Callable[[Database, str, bool], Any] | None,
         recalibration_backend: Callable[[Database, str, bool], Any],
         event_broker: Any,
         tagger_count: int = 2,
-        scanner_count: int = 10,
         recalibration_count: int = 5,
         default_enabled: bool = True,
     ):
@@ -109,30 +106,28 @@ class WorkerSystemService:
         Args:
             db: Database instance (for health monitoring and meta flags)
             tagger_backend: Processing backend for tagger workers
-            scanner_backend: Processing backend for scanner workers (None if no library_root)
             recalibration_backend: Processing backend for recalibration workers
             event_broker: Event broker for SSE updates
             tagger_count: Number of tagger worker processes (default: 2, ML heavy)
-            scanner_count: Number of scanner worker processes (default: 10, I/O bound)
             recalibration_count: Number of recalibration worker processes (default: 5, CPU light)
             default_enabled: Default worker_enabled flag if not in DB (default: True)
         """
         self.db = db
         self.tagger_backend = tagger_backend
-        self.scanner_backend = scanner_backend
         self.recalibration_backend = recalibration_backend
         self.event_broker = event_broker
         self.tagger_count = tagger_count
-        self.scanner_count = scanner_count
         self.recalibration_count = recalibration_count
         self.default_enabled = default_enabled
 
         # Centralized worker collections by queue type
         self._worker_groups: dict[QueueType, list[BaseWorker]] = {
             "tag": [],
-            "library": [],
             "calibration": [],
         }
+
+        # GPU health monitor process (independent of workers)
+        self._gpu_monitor: Any = None  # GPUHealthMonitor process
 
         # Health monitor control
         self._monitor_thread: threading.Thread | None = None
@@ -185,12 +180,11 @@ class WorkerSystemService:
         # Start tagger workers (only starts missing workers)
         self._start_tagger_workers()
 
-        # Start scanner workers (if backend configured)
-        if self.scanner_backend:
-            self._start_scanner_workers()
-
         # Start recalibration workers
         self._start_recalibration_workers()
+
+        # Start GPU health monitor (independent process)
+        self._start_gpu_monitor()
 
         # Start health monitor thread
         self._start_health_monitor()
@@ -206,7 +200,10 @@ class WorkerSystemService:
         """
         logging.info("[WorkerSystemService] Stopping all worker processes...")
 
-        # Stop health monitor first
+        # Stop GPU monitor first (independent process)
+        self._stop_gpu_monitor()
+
+        # Stop health monitor
         self._shutdown = True
         if self._monitor_thread and self._monitor_thread.is_alive():
             self._monitor_thread.join(timeout=5)
@@ -263,32 +260,6 @@ class WorkerSystemService:
             existing_workers.append(worker)
             logging.info(f"[WorkerSystemService] Started TaggerWorker-{i} (PID: {worker.pid})")
 
-    def _start_scanner_workers(self) -> None:
-        """Start N scanner worker processes (only starts missing workers)."""
-        if not self.scanner_backend:
-            return
-
-        existing_workers = self._worker_groups["library"]
-
-        # Remove dead workers from list
-        existing_workers[:] = [w for w in existing_workers if w.is_alive()]
-
-        # Start missing workers
-        for i in range(self.scanner_count):
-            # Check if worker with this ID already exists and is alive
-            if any(w.worker_id == i and w.is_alive() for w in existing_workers):
-                continue
-
-            worker = LibraryScanWorker(
-                db_path=str(self.db.path),
-                processing_backend=self.scanner_backend,
-                worker_id=i,
-                interval=5,
-            )
-            worker.start()
-            existing_workers.append(worker)
-            logging.info(f"[WorkerSystemService] Started LibraryScanWorker-{i} (PID: {worker.pid})")
-
     def _start_recalibration_workers(self) -> None:
         """Start N recalibration worker processes (only starts missing workers)."""
         existing_workers = self._worker_groups["calibration"]
@@ -311,6 +282,50 @@ class WorkerSystemService:
             worker.start()
             existing_workers.append(worker)
             logging.info(f"[WorkerSystemService] Started RecalibrationWorker-{i} (PID: {worker.pid})")
+
+    def _start_gpu_monitor(self) -> None:
+        """
+        Start GPU health monitor process (independent of workers).
+
+        This process runs nvidia-smi probes in complete isolation.
+        If nvidia-smi hangs, the monitor process may become stuck,
+        but StateBroker will detect stale data and mark GPU as UNKNOWN.
+        """
+        from nomarr.components.platform import GPUHealthMonitor
+
+        # Don't restart if already running
+        if self._gpu_monitor and self._gpu_monitor.is_alive():
+            logging.debug("[WorkerSystemService] GPU monitor already running")
+            return
+
+        try:
+            logging.info("[WorkerSystemService] Starting GPU health monitor process")
+            self._gpu_monitor = GPUHealthMonitor(db_path=self.db.path)
+            self._gpu_monitor.start()
+            logging.info("[WorkerSystemService] GPU health monitor started")
+        except Exception as e:
+            logging.error(f"[WorkerSystemService] Failed to start GPU health monitor: {e}")
+            self._gpu_monitor = None
+
+    def _stop_gpu_monitor(self) -> None:
+        """Stop GPU health monitor process."""
+        if not self._gpu_monitor:
+            return
+
+        try:
+            logging.info("[WorkerSystemService] Stopping GPU health monitor...")
+            self._gpu_monitor.stop()
+            self._gpu_monitor.join(timeout=5)
+
+            if self._gpu_monitor.is_alive():
+                logging.warning("[WorkerSystemService] GPU monitor did not stop gracefully, terminating...")
+                self._gpu_monitor.terminate()
+                self._gpu_monitor.join(timeout=2)
+
+            self._gpu_monitor = None
+            logging.info("[WorkerSystemService] GPU health monitor stopped")
+        except Exception as e:
+            logging.error(f"[WorkerSystemService] Error stopping GPU health monitor: {e}")
 
     # ---------------------------- Health Monitoring ----------------------------
 
@@ -434,7 +449,8 @@ class WorkerSystemService:
             try:
                 from typing import Literal, cast
 
-                queue_type_literal = cast(Literal["tag", "library", "calibration"], queue_type)
+                # Library queue removed, only tag and calibration supported
+                queue_type_literal = cast(Literal["tag", "calibration"], queue_type)
                 self._restart_worker(worker, queue_type_literal, component_id)
             except Exception as e:
                 logging.error(f"[WorkerSystemService] Background restart failed for {component_id}: {e}")
@@ -548,7 +564,7 @@ class WorkerSystemService:
         Create a new worker process.
 
         Args:
-            queue_type: Queue type ("tag", "library", "calibration")
+            queue_type: Queue type ("tag", "calibration")
             worker_id: Worker ID
 
         Returns:
@@ -560,15 +576,6 @@ class WorkerSystemService:
                 processing_backend=self.tagger_backend,
                 worker_id=worker_id,
                 interval=2,
-            )
-        elif queue_type == "library":
-            if not self.scanner_backend:
-                raise ValueError("Scanner backend not configured")
-            return LibraryScanWorker(
-                db_path=str(self.db.path),
-                processing_backend=self.scanner_backend,
-                worker_id=worker_id,
-                interval=5,
             )
         elif queue_type == "calibration":
             return RecalibrationWorker(
