@@ -143,7 +143,8 @@ def _compute_embeddings_for_backbone(
     first_head: HeadInfo,
     path: str,
     config: ProcessorConfig,
-) -> tuple[np.ndarray, float]:
+    db: Database | None,  # Required for LibraryPath validation
+) -> tuple[np.ndarray, float, str]:
     """
     Compute embeddings for a single backbone.
 
@@ -152,9 +153,10 @@ def _compute_embeddings_for_backbone(
         first_head: First head in the backbone group (for params)
         path: Path to audio file
         config: Processor configuration
+        db: Database instance (for LibraryPath validation)
 
     Returns:
-        Tuple of (embeddings_2d, duration)
+        Tuple of (embeddings_2d, duration, chromaprint)
 
     Raises:
         RuntimeError: If audio is too short or embedding computation fails
@@ -165,6 +167,13 @@ def _compute_embeddings_for_backbone(
 
     logging.debug(f"[processor] Computing embeddings for {backbone}: sr={target_sr}")
 
+    # Build LibraryPath at call site (security boundary)
+    from nomarr.helpers.dto.path_dto import build_library_path_from_input
+
+    library_path = build_library_path_from_input(path, db) if db else None
+    if not library_path or not library_path.is_valid():
+        raise ValueError(f"Cannot compute embeddings for invalid path: {path}")
+
     t_emb = time.time()
     params = ComputeEmbeddingsForBackboneParams(
         backbone=backbone,
@@ -172,17 +181,17 @@ def _compute_embeddings_for_backbone(
         target_sr=target_sr,
         segment_s=seg_len,
         hop_s=hop_len,
-        path=path,
+        path=library_path,
         min_duration_s=config.min_duration_s,
         allow_short=config.allow_short,
     )
-    embeddings_2d, duration = compute_embeddings_for_backbone(params=params)
+    embeddings_2d, duration, chromaprint = compute_embeddings_for_backbone(params=params)
 
     logging.debug(
         f"[processor] Embeddings for {backbone} computed in {time.time() - t_emb:.1f}s: shape={embeddings_2d.shape}"
     )
 
-    return embeddings_2d, duration
+    return embeddings_2d, duration, chromaprint
 
 
 def _process_head_predictions(
@@ -389,6 +398,7 @@ def _write_tags_to_file(
     writer: TagWriter,
     path: str,
     file_tags: dict[str, Any],
+    db: Database | None,
 ) -> None:
     """
     Write filtered tags to audio file.
@@ -397,9 +407,15 @@ def _write_tags_to_file(
         writer: TagWriter instance
         path: Path to audio file
         file_tags: Tags to write to file
+        db: Database instance (needed for path validation)
     """
     if file_tags:
-        writer.write(path, file_tags)
+        if not db:
+            raise ValueError("Database required for path validation")
+        from nomarr.helpers.dto.path_dto import build_library_path_from_input
+
+        library_path = build_library_path_from_input(path, db)
+        writer.write(library_path, file_tags)
         logging.debug(f"[processor] Wrote {len(file_tags)} tags to file")
     else:
         logging.debug("[processor] No tags written to file (file_write_mode=none or empty filter result)")
@@ -414,6 +430,7 @@ def _sync_database(
     namespace: str,
     tagger_version: str,
     file_write_mode: str,
+    chromaprint: str | None = None,
     calibration_map: dict[str, str] | None = None,
 ) -> None:
     """
@@ -428,6 +445,7 @@ def _sync_database(
         namespace: Tag namespace
         tagger_version: Tagger version string
         file_write_mode: File write mode setting
+        chromaprint: Audio fingerprint hash for move detection
         calibration_map: Optional mapping of model keys to calibration IDs
     """
     if db is None:
@@ -436,14 +454,21 @@ def _sync_database(
     try:
         from nomarr.components.library.library_update_comp import update_library_from_tags
         from nomarr.components.library.metadata_extraction_comp import extract_metadata
+        from nomarr.helpers.dto.path_dto import build_library_path_from_input
 
-        # Write FULL tags to file temporarily for DB sync
-        writer.write(path, db_tags)
+        library_path = build_library_path_from_input(path, db)
+
+        # Write tags to file first (no chromaprint in file tags)
+        writer.write(library_path, file_tags)
 
         # Extract metadata from the freshly-tagged file
-        metadata = extract_metadata(path, namespace=namespace)
+        metadata = extract_metadata(library_path, namespace=namespace)
 
-        # Update library database with extracted metadata
+        # Add chromaprint to metadata (computed during ML, stored in DB only)
+        if chromaprint:
+            metadata["chromaprint"] = chromaprint
+
+        # Update library database with extracted metadata + chromaprint
         update_library_from_tags(
             db=db,
             file_path=path,
@@ -457,7 +482,7 @@ def _sync_database(
 
         # Now rewrite file with filtered tags if mode is not "full"
         if file_write_mode != "full":
-            writer.write(path, file_tags)
+            writer.write(library_path, file_tags)
             logging.debug(f"[processor] Rewrote file with filtered tags (mode={file_write_mode})")
     except Exception as e:
         # Don't fail the entire processing if library update fails
@@ -587,10 +612,11 @@ def process_file_workflow(
         >>> print(f"Processed {result.file} in {result.elapsed}s")
     """
     from nomarr.components.ml.ml_cache_comp import check_and_evict_idle_cache, touch_cache
-    from nomarr.helpers.dto.path_dto import build_library_path_from_db
+    from nomarr.helpers.dto.path_dto import LibraryPath, build_library_path_from_db
 
     # === STEP 0: Validate path against library configuration ===
     # If db provided, validate path to handle config changes (library root moved, etc.)
+    library_path: LibraryPath | None = None
     if db is not None:
         library_path = build_library_path_from_db(
             stored_path=path,
@@ -628,10 +654,12 @@ def process_file_workflow(
     tags_accum = TagAccumulator()
     tags_accum._calibration_map = {}  # type: ignore
     all_head_results: dict[str, Any] = {}
-    regression_heads: list[tuple[HeadInfo, list[float]]] = []
+    chromaprint_from_ml: str | None = None  # Will be set by first backbone
+    duration_final: float | None = None
     all_head_outputs: list[Any] = []
+    heads_succeeded = 0
+    regression_heads: list[tuple[HeadInfo, list[float]]] = []
     total_heads_succeeded = 0
-    duration_final = None
 
     # === STEP 2: Process each backbone group (compute embeddings → run heads → release) ===
     for backbone, backbone_heads in heads_by_backbone.items():
@@ -639,9 +667,15 @@ def process_file_workflow(
 
         # Compute embeddings for this backbone
         try:
-            embeddings_2d, duration = _compute_embeddings_for_backbone(backbone, first_head, path, config)
+            embeddings_2d, duration, chromaprint_hash = _compute_embeddings_for_backbone(
+                backbone, first_head, path, config, db
+            )
             if duration_final is None:
                 duration_final = float(duration)
+            # Store chromaprint from first backbone (all backbones use same audio)
+            if chromaprint_from_ml is None:
+                chromaprint_from_ml = chromaprint_hash
+
         except RuntimeError as e:
             logging.warning(f"[processor] Skipping backbone {backbone}: {e}")
             for head in backbone_heads:
@@ -699,6 +733,7 @@ def process_file_workflow(
         config.namespace,
         config.tagger_version,
         config.file_write_mode,
+        chromaprint_from_ml,
         calibration_map,
     )
 
