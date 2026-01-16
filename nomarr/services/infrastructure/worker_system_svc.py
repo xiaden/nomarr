@@ -18,7 +18,6 @@ Architecture:
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import time
 from collections.abc import Callable
@@ -28,11 +27,10 @@ from nomarr.components.workers import requeue_crashed_job, should_restart_worker
 from nomarr.helpers.dto.admin_dto import WorkerOperationResult
 from nomarr.persistence.db import Database
 from nomarr.services.infrastructure.workers.base import BaseWorker
-from nomarr.services.infrastructure.workers.recalibration import RecalibrationWorker
 from nomarr.services.infrastructure.workers.tagger import TaggerWorker
 
 # Queue type literal (matches queue_svc.py)
-QueueType = Literal["tag", "calibration"]
+QueueType = Literal["tag"]
 
 # Restart and health monitoring constants
 MAX_RESTARTS_IN_WINDOW = 5  # Maximum restarts before marking as failed
@@ -94,10 +92,8 @@ class WorkerSystemService:
         self,
         db: Database,
         tagger_backend: Callable[[Database, str, bool], Any],
-        recalibration_backend: Callable[[Database, str, bool], Any],
         event_broker: Any,
         tagger_count: int = 2,
-        recalibration_count: int = 5,
         default_enabled: bool = True,
     ):
         """
@@ -106,24 +102,19 @@ class WorkerSystemService:
         Args:
             db: Database instance (for health monitoring and meta flags)
             tagger_backend: Processing backend for tagger workers
-            recalibration_backend: Processing backend for recalibration workers
             event_broker: Event broker for SSE updates
             tagger_count: Number of tagger worker processes (default: 2, ML heavy)
-            recalibration_count: Number of recalibration worker processes (default: 5, CPU light)
             default_enabled: Default worker_enabled flag if not in DB (default: True)
         """
         self.db = db
         self.tagger_backend = tagger_backend
-        self.recalibration_backend = recalibration_backend
         self.event_broker = event_broker
         self.tagger_count = tagger_count
-        self.recalibration_count = recalibration_count
         self.default_enabled = default_enabled
 
         # Centralized worker collections by queue type
         self._worker_groups: dict[QueueType, list[BaseWorker]] = {
             "tag": [],
-            "calibration": [],
         }
 
         # GPU health monitor process (independent of workers)
@@ -179,9 +170,6 @@ class WorkerSystemService:
 
         # Start tagger workers (only starts missing workers)
         self._start_tagger_workers()
-
-        # Start recalibration workers
-        self._start_recalibration_workers()
 
         # Start GPU health monitor (independent process)
         self._start_gpu_monitor()
@@ -251,7 +239,6 @@ class WorkerSystemService:
                 continue
 
             worker = TaggerWorker(
-                db_path=str(self.db.path),
                 processing_backend=self.tagger_backend,
                 worker_id=i,
                 interval=2,
@@ -259,29 +246,6 @@ class WorkerSystemService:
             worker.start()
             existing_workers.append(worker)
             logging.info(f"[WorkerSystemService] Started TaggerWorker-{i} (PID: {worker.pid})")
-
-    def _start_recalibration_workers(self) -> None:
-        """Start N recalibration worker processes (only starts missing workers)."""
-        existing_workers = self._worker_groups["calibration"]
-
-        # Remove dead workers from list
-        existing_workers[:] = [w for w in existing_workers if w.is_alive()]
-
-        # Start missing workers
-        for i in range(self.recalibration_count):
-            # Check if worker with this ID already exists and is alive
-            if any(w.worker_id == i and w.is_alive() for w in existing_workers):
-                continue
-
-            worker = RecalibrationWorker(
-                db_path=str(self.db.path),
-                processing_backend=self.recalibration_backend,
-                worker_id=i,
-                interval=2,
-            )
-            worker.start()
-            existing_workers.append(worker)
-            logging.info(f"[WorkerSystemService] Started RecalibrationWorker-{i} (PID: {worker.pid})")
 
     def _start_gpu_monitor(self) -> None:
         """
@@ -300,7 +264,7 @@ class WorkerSystemService:
 
         try:
             logging.info("[WorkerSystemService] Starting GPU health monitor process")
-            self._gpu_monitor = GPUHealthMonitor(db_path=self.db.path)
+            self._gpu_monitor = GPUHealthMonitor()
             self._gpu_monitor.start()
             logging.info("[WorkerSystemService] GPU health monitor started")
         except Exception as e:
@@ -373,9 +337,9 @@ class WorkerSystemService:
                                 f"[WorkerSystemService] {component_id} has invalid heartbeat, marking as crashed..."
                             )
                             self.db.health.mark_crashed(
-                                component=component_id,
+                                component_id=component_id,
                                 exit_code=EXIT_CODE_INVALID_HEARTBEAT,
-                                metadata="Invalid heartbeat timestamp",
+                                error="Invalid heartbeat timestamp",
                             )
                             self._schedule_restart(worker, queue_type, component_id)
                             continue
@@ -406,9 +370,9 @@ class WorkerSystemService:
                             )
                             # Mark as crashed due to stale heartbeat
                             self.db.health.mark_crashed(
-                                component=component_id,
+                                component_id=component_id,
                                 exit_code=EXIT_CODE_HEARTBEAT_TIMEOUT,
-                                metadata=f"Heartbeat stale for {heartbeat_age}ms (threshold={stale_threshold}ms, cache_loaded={cache_loaded})",
+                                error=f"Heartbeat stale for {heartbeat_age}ms (threshold={stale_threshold}ms, cache_loaded={cache_loaded})",
                             )
                             self._schedule_restart(worker, queue_type, component_id)
                             continue
@@ -429,9 +393,9 @@ class WorkerSystemService:
                             )
                             # Mark as crashed before restarting
                             self.db.health.mark_crashed(
-                                component=component_id,
+                                component_id=component_id,
                                 exit_code=exit_code,
-                                metadata=f"Process terminated unexpectedly with exit code {exit_code}",
+                                error=f"Process terminated unexpectedly with exit code {exit_code}",
                             )
                             self._schedule_restart(worker, queue_type, component_id)
                             continue
@@ -449,8 +413,8 @@ class WorkerSystemService:
             try:
                 from typing import Literal, cast
 
-                # Library queue removed, only tag and calibration supported
-                queue_type_literal = cast(Literal["tag", "calibration"], queue_type)
+                # Only tag queue supported for workers
+                queue_type_literal = cast(Literal["tag"], queue_type)
                 self._restart_worker(worker, queue_type_literal, component_id)
             except Exception as e:
                 logging.error(f"[WorkerSystemService] Background restart failed for {component_id}: {e}")
@@ -484,10 +448,10 @@ class WorkerSystemService:
                 return
             current_job_raw = health.get("current_job") if health else None
 
-            # Ensure current_job is int or None for type safety
-            current_job: int | None = None
-            if current_job_raw is not None and isinstance(current_job_raw, int):
-                current_job = current_job_raw
+            # Ensure current_job is str or None for type safety (IDs are strings in ArangoDB)
+            current_job: str | None = None
+            if current_job_raw is not None:
+                current_job = str(current_job_raw)
 
             # Attempt to requeue interrupted job (if any) before restart
             if current_job is not None:
@@ -514,8 +478,8 @@ class WorkerSystemService:
             if decision.action == "mark_failed":
                 logging.error(f"[WorkerSystemService] {component_id} exceeded restart limits: {decision.reason}")
                 self.db.health.mark_failed(
-                    component=component_id,
-                    metadata=decision.failure_reason or f"Failed after {restart_count} restart attempts",
+                    component_id=component_id,
+                    error=decision.failure_reason or f"Failed after {restart_count} restart attempts",
                 )
                 return
 
@@ -548,9 +512,8 @@ class WorkerSystemService:
             while new_worker.pid is None and (time.time() - wait_start) < max_wait:
                 time.sleep(PID_WAIT_POLL_MS / 1000.0)
 
-            # Mark new worker as starting with actual PID
-            worker_pid = new_worker.pid if new_worker.pid is not None else os.getpid()
-            self.db.health.mark_starting(component=component_id, pid=worker_pid)
+            # Mark new worker as starting
+            self.db.health.mark_starting(component_id=component_id, component_type="worker")
 
             logging.info(
                 f"[WorkerSystemService] Restarted {component_id} (PID: {new_worker.pid}, restart #{restart_count})"
@@ -572,15 +535,7 @@ class WorkerSystemService:
         """
         if queue_type == "tag":
             return TaggerWorker(
-                db_path=str(self.db.path),
                 processing_backend=self.tagger_backend,
-                worker_id=worker_id,
-                interval=2,
-            )
-        elif queue_type == "calibration":
-            return RecalibrationWorker(
-                db_path=str(self.db.path),
-                processing_backend=self.recalibration_backend,
                 worker_id=worker_id,
                 interval=2,
             )

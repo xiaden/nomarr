@@ -311,7 +311,7 @@ def _compute_mood_tags(
 
 def _update_db_and_file(
     db: Database,
-    file_id: int,
+    file_id: str,
     file_path: str,
     namespace: str,
     mood_tags: dict[str, Any],
@@ -333,7 +333,7 @@ def _update_db_and_file(
     logging.debug(f"[recalibration] Updated {len(mood_tags)} mood tags in DB")
 
     # Write mood-* tags to file (TagWriter handles namespace prefix for file tags)
-    from nomarr.helpers.dto.path_dto import build_library_path_from_input
+    from nomarr.components.infrastructure.path_comp import build_library_path_from_input
 
     library_path = build_library_path_from_input(file_path, db)
     writer = TagWriter(overwrite=True, namespace=namespace)
@@ -429,4 +429,4 @@ def recalibrate_file_workflow(
         return
 
     # Step 7: Update mood-* tags in database and file
-    _update_db_and_file(db, file_id, file_path, namespace, mood_tags)
+    _update_db_and_file(db, str(file_id), file_path, namespace, mood_tags)

@@ -10,12 +10,12 @@ from nomarr.components.queue import get_job, remove_job
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
-QueueType = Literal["tag", "library", "calibration"]
+QueueType = Literal["tag", "library"]
 
 logger = logging.getLogger(__name__)
 
 
-def remove_job_workflow(db: Database, job_id: int, queue_type: QueueType) -> bool:
+def remove_job_workflow(db: Database, job_id: str, queue_type: QueueType) -> bool:
     """
     Remove a specific job by ID with validation.
 
