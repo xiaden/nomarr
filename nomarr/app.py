@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from nomarr.components.events.event_broker_comp import StateBroker
+
 from nomarr.persistence.db import Database
 from nomarr.services.domain.analytics_svc import AnalyticsService
 from nomarr.services.domain.calibration_svc import CalibrationService
@@ -33,14 +35,34 @@ from nomarr.services.domain.library_svc import LibraryRootConfig, LibraryService
 from nomarr.services.domain.navidrome_svc import NavidromeService
 from nomarr.services.domain.recalibration_svc import RecalibrationService
 from nomarr.services.infrastructure.config_svc import ConfigService
-
-# DELETED: from nomarr.services.coordinator_svc import CoordinatorService
 from nomarr.services.infrastructure.health_monitor_svc import HealthMonitorService
 from nomarr.services.infrastructure.keys_svc import KeyManagementService
 from nomarr.services.infrastructure.queue_svc import QueueService
 from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
 
-# DELETED: from nomarr.services.worker_pool_svc import WorkerPoolConfig, WorkerPoolService
+
+def validate_environment() -> None:
+    """Validate required environment variables at startup.
+
+    Prevents workers from each spamming "missing ARANGO_HOST" errors.
+    Fails fast with clear message if config is incomplete.
+    """
+    required_vars = [
+        "ARANGO_HOST",
+        "ARANGO_PASSWORD",
+    ]
+
+    missing = [var for var in required_vars if not os.getenv(var)]
+
+    if missing:
+        print(f"ERROR: Missing required environment variables: {', '.join(missing)}", file=sys.stderr)
+        print("\nRequired for ArangoDB connection:", file=sys.stderr)
+        print("  ARANGO_HOST - Database server URL (e.g., http://nomarr-arangodb:8529)", file=sys.stderr)
+        print("  ARANGO_PASSWORD - App user password (NOT root password)", file=sys.stderr)
+        print("\nOptional (have defaults):", file=sys.stderr)
+        print("  ARANGO_USERNAME - Database username (default: nomarr)", file=sys.stderr)
+        print("  ARANGO_DBNAME - Database name (default: nomarr)", file=sys.stderr)
+        sys.exit(1)
 
 
 # ----------------------------------------------------------------------
@@ -80,6 +102,9 @@ class Application:
         Loads configuration and creates database and queue immediately.
         Services are initialized later during start().
         """
+        # Validate environment variables early
+        validate_environment()
+
         # Load configuration (private - external access via ConfigService)
         config_service = ConfigService()
         self._config = config_service.get_config().config
@@ -118,7 +143,7 @@ class Application:
         self.tagger_version: str = TAGGER_VERSION
 
         # Core dependencies (owned by Application)
-        self.db = Database(self.db_path)
+        self.db = Database()
 
         # Config service for registration
         self._config_service = config_service
@@ -174,13 +199,13 @@ class Application:
 
         def heartbeat_loop():
             # Use dedicated DB connection for this thread to avoid transaction conflicts
-            heartbeat_db = Database(self.db_path)
+            heartbeat_db = Database()
 
             while self._running:
                 try:
                     # Periodic heartbeat update (status="healthy" by default)
                     heartbeat_db.health.update_heartbeat(
-                        component="app",
+                        component_id="app",
                         status="healthy",
                     )
                 except Exception as e:
@@ -217,11 +242,9 @@ class Application:
         # Clean ephemeral state from previous runs (Phase 3: health monitoring)
         logging.info("[Application] Cleaning ephemeral runtime state...")
         self.db.health.clean_all()
-        # Delete worker/job meta keys from previous runs
-        self.db.meta.delete_ephemeral_runtime_keys()
 
         # Mark app as starting
-        self.db.health.mark_starting(component="app", pid=os.getpid())
+        self.db.health.mark_starting(component_id="app", component_type="app")
 
         # Library scans now use BackgroundTaskService (no queue cleanup needed)
 
@@ -332,6 +355,12 @@ class Application:
         else:
             logging.info("[Application] No library root configured, library service not started")
 
+        # Register metadata service (entity navigation for hybrid graph)
+        from nomarr.services.domain.metadata_svc import MetadataService
+
+        metadata_service = MetadataService(db=self.db)
+        self.register_service("metadata", metadata_service)
+
         # Register recalibration service
         self.register_service(
             "recalibration",
@@ -345,7 +374,6 @@ class Application:
         logging.info("[Application] Initializing worker system...")
 
         # Create processing backend functions using worker-specific factories
-        from nomarr.services.infrastructure.workers.recalibration import create_recalibration_backend
         from nomarr.services.infrastructure.workers.tagger import create_tagger_backend
 
         tagger_backend = create_tagger_backend(
@@ -356,26 +384,16 @@ class Application:
             tagger_version=self.tagger_version,
         )
 
-        recalibration_backend = create_recalibration_backend(
-            models_dir=Path(self.models_dir),
-            namespace=self.namespace,
-            version_tag_key=self.version_tag_key,
-            calibrate_heads=self.calibrate_heads,
-        )
-
         # Get per-pool worker counts from config
         config_service = self.get_service("config")
         tagger_count = config_service.get_worker_count("tagger")
-        recalibration_count = config_service.get_worker_count("recalibration")
 
         # Create WorkerSystemService with backends
         self.worker_system = WorkerSystemService(
             db=self.db,
             tagger_backend=tagger_backend,
-            recalibration_backend=recalibration_backend,
             event_broker=self.event_broker,
             tagger_count=tagger_count,
-            recalibration_count=recalibration_count,
             default_enabled=self.worker_enabled_default,
         )
 
@@ -389,7 +407,7 @@ class Application:
         self._start_app_heartbeat()
 
         # Mark app as fully healthy after all services/workers started
-        self.db.health.mark_healthy(component="app", pid=os.getpid())
+        self.db.health.mark_healthy(component_id="app")
 
         logging.info("[Application] Started successfully - all workers operational")
 
@@ -421,12 +439,11 @@ class Application:
             self.health_monitor.stop()
 
         # Mark app as stopping
-        self.db.health.mark_stopping(component="app", exit_code=0)
+        self.db.health.mark_stopping(component_id="app", exit_code=0)
 
         # Clean ephemeral state (Phase 3: health monitoring)
         logging.info("[Application] Cleaning ephemeral runtime state...")
         self.db.health.clean_all()
-        self.db.meta.delete_ephemeral_runtime_keys()
 
         self._running = False
         logging.info("[Application] Shutdown complete - all workers stopped")

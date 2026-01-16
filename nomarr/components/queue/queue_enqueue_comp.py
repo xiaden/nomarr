@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.path_dto import LibraryPath
     from nomarr.persistence.db import Database
 
-QueueType = Literal["tag", "library", "calibration"]
+QueueType = Literal["tag", "library"]
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +33,6 @@ def check_file_needs_processing(db: Database, path: LibraryPath, force: bool, qu
         True if file should be enqueued, False if can be skipped
     """
     if force:
-        return True
-
-    if queue_type == "calibration":
-        # Calibration always reprocesses existing tags
         return True
 
     # Check file modification time
@@ -72,7 +68,7 @@ def check_file_needs_processing(db: Database, path: LibraryPath, force: bool, qu
     return True
 
 
-def enqueue_file(db: Database, path: LibraryPath, force: bool, queue_type: QueueType) -> int:
+def enqueue_file(db: Database, path: LibraryPath, force: bool, queue_type: QueueType) -> str:
     """
     Enqueue a single file for processing.
 
@@ -99,13 +95,11 @@ def enqueue_file(db: Database, path: LibraryPath, force: bool, queue_type: Queue
 
     if queue_type == "tag":
         return db.tag_queue.enqueue(path, force)
-    elif queue_type == "calibration":
-        return db.calibration_queue.enqueue_calibration(path)
     else:
         raise ValueError(f"Invalid queue_type: {queue_type}")
 
 
-def enqueue_file_checked(db: Database, path: LibraryPath, force: bool, queue_type: QueueType) -> int | None:
+def enqueue_file_checked(db: Database, path: LibraryPath, force: bool, queue_type: QueueType) -> str | None:
     """
     Check if file needs processing, then enqueue if needed.
 
