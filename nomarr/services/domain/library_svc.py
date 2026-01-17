@@ -129,28 +129,24 @@ class LibraryService:
     def start_scan_for_library(
         self,
         library_id: str,
-        paths: list[str] | None = None,
-        recursive: bool = True,
-        clean_missing: bool = True,
     ) -> StartScanResult:
         """
         Start a library scan for a specific library using direct filesystem scan.
+
+        Scans the entire library root recursively and marks missing files as invalid.
 
         IMPORTANT: Libraries are used ONLY to determine which filesystem roots to scan.
         All discovered files and statistics remain GLOBAL and do NOT track library_id.
         Nomarr is an autotagger, not a multi-tenant library manager.
 
         Args:
-            library_id: ID of the library to scan (used only to determine scan root)
-            paths: Optional list of paths within the library to scan (defaults to library root)
-            recursive: Whether to scan subdirectories recursively
-            clean_missing: Whether to detect moved files and mark missing files invalid
+            library_id: ID of the library to scan
 
         Returns:
             StartScanResult DTO with scan statistics and task_id
 
         Raises:
-            ValueError: If library not found, paths are invalid, or scan already running
+            ValueError: If library not found or scan already running
         """
         from nomarr.workflows.library.start_scan_wf import start_scan_workflow
 
@@ -158,20 +154,16 @@ class LibraryService:
             db=self.db,
             background_tasks=self.background_tasks,
             library_id=library_id,
-            paths=paths,
-            recursive=recursive,
-            clean_missing=clean_missing,
         )
 
     def start_scan(
         self,
         library_id: str | None = None,
-        paths: list[str] | None = None,
-        recursive: bool = True,
-        clean_missing: bool = True,
     ) -> StartScanResult:
         """
         Start a library scan.
+
+        Scans the entire library root recursively and marks missing files as invalid.
 
         This is the main scanning entrypoint. It delegates to the workflow,
         which resolves the library (specified or default) and handles orchestration.
@@ -181,9 +173,6 @@ class LibraryService:
 
         Args:
             library_id: ID of library to scan (defaults to default library)
-            paths: List of paths to scan within the library (defaults to library root)
-            recursive: Whether to scan subdirectories recursively
-            clean_missing: Whether to detect moved files and mark missing files invalid
 
         Returns:
             StartScanResult DTO with scan statistics
@@ -197,9 +186,6 @@ class LibraryService:
             db=self.db,
             background_tasks=self.background_tasks,
             library_id=library_id,
-            paths=paths,
-            recursive=recursive,
-            clean_missing=clean_missing,
         )
 
     def cancel_scan(self, library_id: str | None = None) -> bool:
@@ -441,18 +427,7 @@ class LibraryService:
             List of LibraryDict DTOs
         """
         libraries = self.db.libraries.list_libraries(enabled_only=enabled_only)
-        return [
-            LibraryDict(
-                id=lib["id"],
-                name=lib["name"],
-                root_path=lib["root_path"],
-                is_enabled=lib["is_enabled"],
-                is_default=lib["is_default"],
-                created_at=lib["created_at"],
-                updated_at=lib["updated_at"],
-            )
-            for lib in libraries
-        ]
+        return [LibraryDict(**lib) for lib in libraries]
 
     def get_library(self, library_id: str) -> LibraryDict:
         """
@@ -470,15 +445,7 @@ class LibraryService:
         library = self.db.libraries.get_library(library_id)
         if not library:
             raise ValueError(f"Library not found: {library_id}")
-        return LibraryDict(
-            id=library["id"],
-            name=library["name"],
-            root_path=library["root_path"],
-            is_enabled=library["is_enabled"],
-            is_default=library["is_default"],
-            created_at=library["created_at"],
-            updated_at=library["updated_at"],
-        )
+        return LibraryDict(**library)
 
     def get_default_library(self) -> LibraryDict | None:
         """
@@ -491,19 +458,11 @@ class LibraryService:
         if not library_dict:
             return None
 
-        return LibraryDict(
-            id=library_dict["id"],
-            name=library_dict["name"],
-            root_path=library_dict["root_path"],
-            is_enabled=library_dict["is_enabled"],
-            is_default=library_dict["is_default"],
-            created_at=library_dict["created_at"],
-            updated_at=library_dict["updated_at"],
-        )
+        return LibraryDict(**library_dict)
 
     def create_library(
         self,
-        name: str,
+        name: str | None,
         root_path: str,
         is_enabled: bool = True,
         is_default: bool = False,
@@ -516,7 +475,7 @@ class LibraryService:
         library_files table without library_id tracking.
 
         Args:
-            name: Library name (must be unique)
+            name: Library name (optional: auto-generated from path basename if not provided)
             root_path: Absolute path to library root (must be within configured library_root)
             is_enabled: Whether library is enabled for scanning
             is_default: Whether this is the default library
@@ -527,6 +486,8 @@ class LibraryService:
         Raises:
             ValueError: If name already exists or path is invalid
         """
+        import os
+
         # Get base library root from config
         base_root = get_base_library_root(self.cfg.library_root)
 
@@ -536,10 +497,20 @@ class LibraryService:
         # Ensure no overlapping library roots
         ensure_no_overlapping_library_root(self.db, abs_path, ignore_id=None)
 
-        # Check for duplicate name
-        existing = self.db.libraries.get_library_by_name(name)
-        if existing:
-            raise ValueError(f"Library name already exists: {name}")
+        # Generate name from path basename if not provided
+        if not name or not name.strip():
+            name = os.path.basename(abs_path.rstrip(os.sep)) or "Library"
+            # If name collision, append number
+            base_name = name
+            counter = 1
+            while self.db.libraries.get_library_by_name(name):
+                counter += 1
+                name = f"{base_name} ({counter})"
+        else:
+            # Check for duplicate name
+            existing = self.db.libraries.get_library_by_name(name)
+            if existing:
+                raise ValueError(f"Library name already exists: {name}")
 
         # Create library
         try:
@@ -558,8 +529,6 @@ class LibraryService:
         library = self.db.libraries.get_library(library_id)
         if not library:
             raise RuntimeError("Failed to retrieve created library")
-        # Map _id to id for DTO
-        library["id"] = library.get("_id", library.get("id"))
         return LibraryDict(**library)
 
     def update_library_root(self, library_id: str, root_path: str) -> LibraryDict:
@@ -748,35 +717,17 @@ class LibraryService:
 
     def ensure_default_library_exists(self) -> None:
         """
-        Ensure at least one library exists, creating a default from config if needed.
+        Placeholder for backward compatibility.
 
-        This should be called on service initialization to migrate from single
-        library_path config to multi-library model.
+        Previously auto-created a default library from library_root config.
+        Now does nothing - users should explicitly create libraries via Web UI.
+
+        The library_root config is a SECURITY BOUNDARY (allowed path prefix),
+        not a library itself. Libraries are subdirectories under library_root.
         """
-        # Check if any libraries exist
-        libraries = self.db.libraries.list_libraries()
-        if len(libraries) > 0:
-            return
-
-        # No libraries exist - create default from config
-        try:
-            base = get_base_library_root(self.cfg.library_root)
-            root_path = str(base)
-        except ValueError as e:
-            logging.warning(f"[LibraryService] Cannot create default library: {e}")
-            return
-
-        # Create default library using the base root
-        try:
-            library_id = self.db.libraries.create_library(
-                name="Default Library",
-                root_path=root_path,
-                is_enabled=True,
-                is_default=True,
-            )
-            logging.info(f"[LibraryService] Created default library (ID {library_id}) from config: {root_path}")
-        except Exception as e:
-            logging.error(f"[LibraryService] Failed to create default library: {e}")
+        # No-op: Libraries should be created explicitly by users via Web UI
+        # The old behavior of creating a library at the root security boundary was wrong
+        pass
 
     def search_files(
         self,

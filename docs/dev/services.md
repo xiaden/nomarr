@@ -109,9 +109,8 @@ class ConfigService:
 # At startup
 config_service = ConfigService(config_path="/config/config.yaml")
 
-# Pass config objects to other services
-db_config = config_service.get_database_config()
-db = Database(db_config)
+# Database reads connection info from env (ARANGO_HOST) and config (arango_password)
+db = Database()
 
 proc_config = config_service.get_processing_config()
 processing_service = ProcessingService(db, proc_config)
@@ -604,8 +603,8 @@ result = navidrome_service.export_playlists("Energetic")
 ```python
 # ❌ Wrong - creates own dependencies
 class LibraryService:
-    def __init__(self, db_path: str):
-        self.db = Database(db_path)  # Creates DB
+    def __init__(self):
+        self.db = Database()  # Creates DB internally
 
 # ✅ Correct - receives dependencies
 class LibraryService:
@@ -932,26 +931,26 @@ def process_file(self, path: str):
     )
 ```
 
-### ❌ Don't: Return Raw Database Rows
+### ❌ Don't: Return Raw Database Documents
 
 ```python
-# Wrong - returns sqlite3.Row
-def get_library(self, library_id: int) -> sqlite3.Row:
+# Wrong - returns raw dict from database
+def get_library(self, library_id: str) -> dict | None:
     return self.db.libraries.get(library_id)
 ```
 
 **Instead:**
 ```python
 # Correct - returns DTO
-def get_library(self, library_id: int) -> LibraryDict | None:
-    row = self.db.libraries.get(library_id)
-    if not row:
+def get_library(self, library_id: str) -> LibraryDict | None:
+    doc = self.db.libraries.get(library_id)
+    if not doc:
         return None
     return LibraryDict(
-        id=row['id'],
-        name=row['name'],
-        path=row['path'],
-        created_at=row['created_at']
+        id=doc['_key'],
+        name=doc['name'],
+        path=doc['path'],
+        created_at=doc['created_at']
     )
 ```
 
@@ -965,9 +964,8 @@ def get_library(self, library_id: int) -> LibraryDict | None:
 # 1. Load configuration
 config_service = ConfigService("/config/config.yaml")
 
-# 2. Create database connection
-db_config = config_service.get_database_config()
-db = Database(db_config)
+# 2. Create database connection (reads password from config file)
+db = Database()  # Connects to ArangoDB using ARANGO_HOST env and arango_password from config
 
 # 3. Initialize services with dependencies
 queue_service = QueueService(db)

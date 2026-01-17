@@ -141,198 +141,125 @@ git clone https://github.com/yourusername/nomarr.git .
 
 ## Production Configuration
 
-### 1. Environment Variables
+### 1. Environment Files
 
-Create `.env` file:
+Nomarr uses two environment files:
 
+**`nomarr-arangodb.env`** (for ArangoDB container):
 ```bash
-# Nomarr version
-NOMARR_VERSION=latest
+# Root password for initial database provisioning
+ARANGO_ROOT_PASSWORD=<generate-with-openssl-rand-hex-32>
+ARANGO_NO_AUTH=0
+```
 
-# Paths
-NOMARR_CONFIG=/opt/nomarr/config/config.yaml
-NOMARR_DATA=/opt/nomarr/data
-NOMARR_MODELS=/opt/nomarr/models
-MUSIC_LIBRARY=/mnt/music
+**`nomarr.env`** (for Nomarr container):
+```bash
+# ArangoDB connection
+ARANGO_HOST=http://nomarr-arangodb:8529
 
-# Server
-NOMARR_HOST=0.0.0.0
-NOMARR_PORT=8888
-
-# Security
-SESSION_SECRET=<generate-with-openssl-rand-hex-32>
-API_KEY=<generate-with-openssl-rand-hex-32>
-
-# GPU
-NVIDIA_VISIBLE_DEVICES=all
-CUDA_VISIBLE_DEVICES=0
-
-# Logging
-LOG_LEVEL=INFO
+# Root password - must match nomarr-arangodb.env
+# Only needed for first-run provisioning
+ARANGO_ROOT_PASSWORD=<same-as-above>
 ```
 
 Generate secrets:
 ```bash
-openssl rand -hex 32  # For SESSION_SECRET
-openssl rand -hex 32  # For API_KEY
+openssl rand -hex 32  # For ARANGO_ROOT_PASSWORD
 ```
 
-### 2. Production config.yaml
+**Note:** On first run, Nomarr automatically:
+1. Provisions the ArangoDB database and user
+2. Generates a secure application password
+3. Stores the password in `config/nomarr.yaml` as `arango_password`
 
-Create `config/config.yaml`:
+### 2. Production config/nomarr.yaml
+
+Create `config/nomarr.yaml`:
 
 ```yaml
 # Production Nomarr Configuration
-database:
-  path: "/data/nomarr.db"
-  timeout: 30
-  wal_mode: true  # Write-Ahead Logging for better concurrency
+# Note: Database password is auto-generated on first run and stored here.
 
-library:
-  paths:
-    - "/music"
-  extensions:
-    - ".flac"
-    - ".mp3"
-    - ".ogg"
-    - ".m4a"
-    - ".wav"
-    - ".opus"
-    - ".aac"
-  scan_interval: 3600  # Auto-rescan every hour
+# Library root - base path for all libraries (inside container)
+library_root: "/media"
 
-processing:
-  workers: 2  # Adjust based on GPU memory
-  queue_sizes:
-    processing: 1000
-    calibration: 200
-  batch_size: 16  # Adjust based on GPU memory
-  retry_limit: 3
-  timeout: 300  # 5 minutes per job
-
-ml:
-  models_dir: "/models"
-  backends:
-    - "essentia"
-  cache_embeddings: true
-  cache_dir: "/data/embeddings"
-  gpu_memory_growth: false  # Set to true if OOM issues
-
-server:
-  host: "0.0.0.0"
-  port: 8888
-  session_secret: "${SESSION_SECRET}"  # From .env
-  session_lifetime: 86400  # 24 hours
-  cors_origins:
-    - "https://yourdomain.com"
-  trust_proxy: true  # Behind reverse proxy
-
-navidrome:
-  export_dir: "/data/playlists"
-  auto_export: true
-  export_interval: 3600  # Export every hour
-
-logging:
-  level: "INFO"  # DEBUG for troubleshooting
-  file: "/data/nomarr.log"
-  max_size: 100  # MB
-  max_backups: 5
-  format: "json"  # Structured logging for production
-
-monitoring:
-  enable_metrics: true
-  metrics_port: 9090
-  health_check_interval: 30
+# Models directory (packaged in image)
+models_dir: "/app/models"
 ```
 
-**Key production settings:**
-- `database.wal_mode`: Improves concurrent access
-- `library.scan_interval`: Automatic rescans
-- `processing.timeout`: Prevent stuck jobs
-- `server.trust_proxy`: Required behind reverse proxy
-- `server.cors_origins`: Restrict to your domain
-- `logging.format: json`: Machine-readable logs
+**Note:** Most settings have sensible defaults. Libraries are configured via the Web UI.
 
-### 3. Production docker-compose.yml
+### 3. Production compose.yaml
 
 ```yaml
-version: '3.8'
-
 services:
-  nomarr:
-    build:
-      context: .
-      dockerfile: dockerfile
-    container_name: nomarr
-    hostname: nomarr
+  nomarr-arangodb:
+    image: arangodb:3.11
+    container_name: nomarr-arangodb
+    networks:
+      - internal_network
     restart: unless-stopped
+    env_file:
+      - nomarr-arangodb.env
+    volumes:
+      - ./config/arangodb:/var/lib/arangodb3
+    healthcheck:
+      test: ["CMD-SHELL", "arangosh --server.endpoint tcp://127.0.0.1:8529 --server.username root --server.password \"$$ARANGO_ROOT_PASSWORD\" --javascript.execute-string 'db._version()' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  nomarr:
+    # Use pre-built image from GitHub Container Registry
+    image: ghcr.io/xiaden/nomarr:latest
+    # Or build locally: comment out 'image' and uncomment 'build'
+    # build: .
+    container_name: nomarr
+    user: "1000:1000"
+    networks:
+      - front_network
+      - internal_network
+    restart: unless-stopped
+    depends_on:
+      nomarr-arangodb:
+        condition: service_healthy
+    env_file:
+      - nomarr.env
     
-    ports:
-      - "127.0.0.1:8888:8888"  # Only localhost (behind proxy)
-      - "127.0.0.1:9090:9090"  # Metrics endpoint
+    # Ports exposed via reverse proxy (nginx proxy manager, traefik, etc.)
+    # Uncomment for direct access (development only)
+    # ports:
+    #   - "8356:8356"
     
     volumes:
-      - ./config:/config:ro
-      - ./models:/models:ro
-      - ${MUSIC_LIBRARY}:/music:ro
-      - nomarr-data:/data
-      - nomarr-cache:/data/embeddings
-    
-    environment:
-      - NOMARR_CONFIG=/config/config.yaml
-      - SESSION_SECRET=${SESSION_SECRET}
-      - API_KEY=${API_KEY}
-      - LOG_LEVEL=${LOG_LEVEL}
-      - NVIDIA_VISIBLE_DEVICES=all
-      - TZ=America/New_York  # Set your timezone
+      - ./config:/app/config
+      - /path/to/your/music:/media:ro  # CHANGE THIS
+      # Models are packaged in the image, no need to mount
     
     deploy:
       resources:
-        limits:
-          memory: 8G
         reservations:
-          memory: 4G
           devices:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8888/api/web/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-    
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    
-    security_opt:
-      - no-new-privileges:true
-    
-    user: "1000:1000"  # Run as non-root (adjust UID/GID)
-
-volumes:
-  nomarr-data:
-    driver: local
-  nomarr-cache:
-    driver: local
 
 networks:
-  default:
-    name: nomarr-network
+  internal_network:
+    internal: true  # Isolated network for DB (no external access)
+  front_network:
+    external: true  # Your reverse proxy network
 ```
 
 **Production features:**
-- Bind to localhost only (reverse proxy handles external access)
-- Memory limits prevent OOM killing other services
-- Health checks for automatic restart
-- Log rotation
-- Security hardening (no-new-privileges, non-root user)
-- Persistent volumes for data and cache
+- ArangoDB on isolated internal network (no external access)
+- Nomarr waits for healthy database before starting
+- Pre-built image from GitHub Container Registry
+- Models packaged in image (no separate volume needed)
+- Non-root user (1000:1000)
+- GPU reservation for CUDA acceleration
+- Reverse proxy network for external access
 
 ---
 
@@ -351,7 +278,7 @@ Create `/etc/nginx/sites-available/nomarr`:
 ```nginx
 # Nomarr reverse proxy configuration
 upstream nomarr {
-    server 127.0.0.1:8888;
+    server nomarr:8356;  # Container name on Docker network
     keepalive 32;
 }
 
@@ -511,7 +438,7 @@ nvtop
 
 If you have multiple GPUs:
 
-**docker-compose.yml:**
+**compose.yaml:**
 ```yaml
 services:
   nomarr:
@@ -575,7 +502,7 @@ docker run -d --restart=unless-stopped \
 
 **View Docker logs:**
 ```bash
-docker-compose logs -f nomarr
+docker compose logs -f nomarr
 ```
 
 **View Nomarr application logs:**
@@ -586,7 +513,7 @@ docker exec -it nomarr tail -f /data/nomarr.log
 **Export logs to external system:**
 
 ```yaml
-# docker-compose.yml
+# compose.yaml
 services:
   nomarr:
     logging:
@@ -598,9 +525,14 @@ services:
 
 ### Health Checks
 
-**Manual health check:**
+**Manual health check (from host with port exposed):**
 ```bash
-curl http://localhost:8888/api/web/health
+curl http://localhost:8356/api/web/health
+```
+
+**Or from inside Docker network:**
+```bash
+docker exec nomarr curl -s http://localhost:8356/api/web/health
 ```
 
 **Automated monitoring script** (`/opt/nomarr/monitor.sh`):
@@ -608,14 +540,14 @@ curl http://localhost:8888/api/web/health
 #!/bin/bash
 # Simple health check script
 
-HEALTH_URL="http://localhost:8888/api/web/health"
+HEALTH_URL="http://localhost:8356/api/web/health"
 LOG_FILE="/var/log/nomarr-monitor.log"
 
-response=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL")
+response=$(docker exec nomarr curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL")
 
 if [ "$response" != "200" ]; then
     echo "$(date): Health check failed (HTTP $response)" >> "$LOG_FILE"
-    docker-compose -f /opt/nomarr/docker-compose.yml restart nomarr
+    docker compose -f /opt/nomarr/compose.yaml restart nomarr
 else
     echo "$(date): Health check OK" >> "$LOG_FILE"
 fi
@@ -637,27 +569,33 @@ crontab -e
 **Automated backup script** (`/opt/nomarr/backup.sh`):
 ```bash
 #!/bin/bash
-# Nomarr database backup
+# Nomarr ArangoDB backup using arangodump
 
 BACKUP_DIR="/opt/nomarr/backups"
 DATE=$(date +%Y%m%d_%H%M%S)
-DB_PATH="/opt/nomarr/data/nomarr.db"
 
 mkdir -p "$BACKUP_DIR"
 
-# Stop container briefly for consistent backup
-docker-compose -f /opt/nomarr/docker-compose.yml stop nomarr
+# Get password from config
+PASSWORD=$(grep arango_password /opt/nomarr/config/nomarr.yaml | cut -d: -f2 | tr -d ' "')
 
-# Backup database
-cp "$DB_PATH" "$BACKUP_DIR/nomarr_$DATE.db"
+# Backup database using arangodump (hot backup, no downtime)
+docker exec nomarr-arangodb arangodump \
+  --server.username nomarr \
+  --server.password "$PASSWORD" \
+  --server.database nomarr \
+  --output-directory /tmp/backup_$DATE
 
-# Restart container
-docker-compose -f /opt/nomarr/docker-compose.yml start nomarr
+# Copy backup out of container
+docker cp nomarr-arangodb:/tmp/backup_$DATE "$BACKUP_DIR/nomarr_$DATE"
+
+# Cleanup temp backup inside container
+docker exec nomarr-arangodb rm -rf /tmp/backup_$DATE
 
 # Keep only last 7 days
-find "$BACKUP_DIR" -name "nomarr_*.db" -mtime +7 -delete
+find "$BACKUP_DIR" -name "nomarr_*" -type d -mtime +7 -exec rm -rf {} +
 
-echo "$(date): Backup completed: nomarr_$DATE.db"
+echo "$(date): Backup completed: nomarr_$DATE"
 ```
 
 **Schedule daily backups:**
@@ -667,13 +605,18 @@ crontab -e
 0 3 * * * /opt/nomarr/backup.sh >> /var/log/nomarr-backup.log 2>&1
 ```
 
-### Hot Backup (No Downtime)
+### Hot Backup (Alternative Method)
 
-Use SQLite's backup API:
+Use ArangoDB's built-in backup directly:
 
 ```bash
-docker exec nomarr sqlite3 /data/nomarr.db ".backup /data/backup_$(date +%Y%m%d).db"
-docker cp nomarr:/data/backup_$(date +%Y%m%d).db /opt/nomarr/backups/
+# Backup via arangodump
+docker compose exec nomarr-arangodb arangodump \
+  --server.database nomarr \
+  --output-directory /var/lib/arangodb3/backup_$(date +%Y%m%d)
+
+# Copy backup out of container
+docker cp nomarr-arangodb:/var/lib/arangodb3/backup_$(date +%Y%m%d) /opt/nomarr/backups/
 ```
 
 ### Configuration Backup
@@ -682,7 +625,7 @@ docker cp nomarr:/data/backup_$(date +%Y%m%d).db /opt/nomarr/backups/
 # Backup config and models list
 tar -czf /opt/nomarr/backups/config_$(date +%Y%m%d).tar.gz \
   /opt/nomarr/config \
-  /opt/nomarr/docker-compose.yml \
+  /opt/nomarr/compose.yaml \
   /opt/nomarr/.env
 ```
 
@@ -692,24 +635,18 @@ tar -czf /opt/nomarr/backups/config_$(date +%Y%m%d).tar.gz \
 
 ### Database Optimization
 
-**Enable WAL mode** (in config.yaml):
-```yaml
-database:
-  wal_mode: true
-  cache_size: 10000  # 10 MB cache
+ArangoDB handles optimization automatically. For large deployments:
+
+**Check collection statistics:**
+```bash
+docker compose exec nomarr-arangodb arangosh --server.database nomarr \
+  --javascript.execute-string 'db._collections().forEach(c => print(c.name(), c.count()))'
 ```
 
-**Manual optimization:**
+**Compact collections (rarely needed):**
 ```bash
-# Vacuum and analyze database
-docker exec nomarr sqlite3 /data/nomarr.db "VACUUM; ANALYZE;"
-```
-
-**Schedule monthly optimization:**
-```bash
-crontab -e
-# Add line (first day of month, 4 AM):
-0 4 1 * * docker exec nomarr sqlite3 /data/nomarr.db "VACUUM; ANALYZE;" >> /var/log/nomarr-optimize.log 2>&1
+docker compose exec nomarr-arangodb arangosh --server.database nomarr \
+  --javascript.execute-string 'db.queue.compact()'
 ```
 
 ### Disk I/O Optimization
@@ -743,13 +680,12 @@ vim /opt/nomarr/config/config.yaml
 
 # Change workers: 2
 # Restart
-docker-compose restart nomarr
+docker compose restart nomarr
 
 # Monitor GPU memory
 watch -n 1 nvidia-smi
 
-# Check processing rate
-docker exec nomarr nom-cli queue status
+# Check processing rate in Web UI Dashboard
 ```
 
 **Increase if:**
@@ -783,7 +719,7 @@ sudo ufw enable
 
 ### Container Security
 
-**Run as non-root** (in docker-compose.yml):
+**Run as non-root** (in compose.yaml):
 ```yaml
 services:
   nomarr:
@@ -847,33 +783,38 @@ git checkout main
 git pull origin main
 
 # Rebuild container
-docker-compose build --no-cache
+docker compose build --no-cache
 
 # Restart
-docker-compose down
-docker-compose up -d
+docker compose down
+docker compose up -d
 
 # Check logs
-docker-compose logs -f nomarr
+docker compose logs -f nomarr
 ```
 
 ### Rollback Procedure
 
 ```bash
 # Stop current version
-docker-compose down
+docker compose down
 
 # Restore previous version
 git checkout <previous-commit-hash>
 
 # Rebuild and restart
-docker-compose build --no-cache
-docker-compose up -d
+docker compose build --no-cache
+docker compose up -d
 
-# If database incompatible, restore backup
-docker-compose stop nomarr
-cp /opt/nomarr/backups/nomarr_YYYYMMDD.db /opt/nomarr/data/nomarr.db
-docker-compose start nomarr
+# If database incompatible, restore from backup using arangorestore
+PASSWORD=$(grep arango_password /opt/nomarr/config/nomarr.yaml | cut -d: -f2 | tr -d ' "')
+docker cp /opt/nomarr/backups/nomarr_YYYYMMDD nomarr-arangodb:/tmp/restore
+docker exec nomarr-arangodb arangorestore \
+  --server.username nomarr \
+  --server.password "$PASSWORD" \
+  --server.database nomarr \
+  --input-directory /tmp/restore \
+  --overwrite true
 ```
 
 ---
@@ -919,8 +860,8 @@ nvidia-smi  # GPU memory
 ### Slow Processing
 
 **Diagnose:**
+Check queue status in Web UI Dashboard, then run:
 ```bash
-docker exec nomarr nom-cli queue status
 nvidia-smi dmon  # GPU monitoring
 ```
 
@@ -938,8 +879,8 @@ nvidia-smi dmon  # GPU monitoring
 
 **Diagnose:**
 ```bash
-docker-compose ps
-curl http://localhost:8888/api/web/health
+docker compose ps
+docker exec nomarr curl -s http://localhost:8356/api/web/health
 sudo nginx -t
 ```
 
@@ -949,8 +890,8 @@ sudo nginx -t
 - Nginx misconfiguration
 
 **Solutions:**
-- Check container status: `docker-compose ps`
-- Check logs: `docker-compose logs nomarr`
+- Check container status: `docker compose ps`
+- Check logs: `docker compose logs nomarr`
 - Verify Nginx config: `sudo nginx -t`
 
 ---
@@ -980,7 +921,7 @@ sudo nginx -t
 - [ ] Worker count tuned for your GPU
 - [ ] Database optimization scheduled (monthly)
 - [ ] Container running as non-root user
-- [ ] Memory limits set in docker-compose.yml
+- [ ] Memory limits set in compose.yaml
 - [ ] Update procedure tested
 - [ ] Rollback procedure tested
 
