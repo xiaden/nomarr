@@ -11,7 +11,7 @@ on:
       - "models/**"
       - "frontend/**"
       - "dockerfile"
-      - "docker-compose.yml"
+      - "compose.yaml"
       - "requirements.txt"
       - "pytest.ini"
       - "ruff.toml"
@@ -26,7 +26,7 @@ on:
       - "models/**"
       - "frontend/**"
       - "dockerfile"
-      - "docker-compose.yml"
+      - "compose.yaml"
       - "requirements.txt"
       - "pytest.ini"
       - "ruff.toml"
@@ -45,54 +45,32 @@ on:
         default: false
 
 jobs:
-  build-test:
+  # Fast unit tests on runner (no Docker needed)
+  test:
     runs-on: ubuntu-latest
+    if: github.event.inputs.skip_tests != 'true'
     permissions:
       contents: read
-      packages: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
         with:
-          fetch-depth: 2 # Need previous commit to detect version changes
+          python-version: '3.11'
+          cache: 'pip'
 
-      - name: Extract version from code
-        id: version
+      - name: Install dependencies
         run: |
-          VERSION=$(python3 -c "exec(open('nomarr/__version__.py').read()); print(__version__)")
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Version detected: $VERSION"
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
 
-      - name: Check if version changed
-        id: version_check
-        if: github.event_name == 'push'
+      - name: Run unit tests
         run: |
-          # Manual trigger can force build
-          if [ "${{ github.event.inputs.force_build }}" == "true" ]; then
-            echo "changed=true" >> $GITHUB_OUTPUT
-            echo "Force build requested via manual trigger."
-            exit 0
-          fi
-
-          # Get version from previous commit
-          git checkout HEAD~1 -- nomarr/__version__.py 2>/dev/null || echo "First commit"
-          OLD_VERSION=$(python3 -c "exec(open('nomarr/__version__.py').read()); print(__version__)" 2>/dev/null || echo "0.0.0")
-          git checkout HEAD -- nomarr/__version__.py
-
-          echo "Previous version: $OLD_VERSION"
-          echo "Current version: ${{ steps.version.outputs.version }}"
-
-          if [ "$OLD_VERSION" != "${{ steps.version.outputs.version }}" ]; then
-            echo "changed=true" >> $GITHUB_OUTPUT
-            echo "Version changed! Will publish Docker image."
-          else
-            echo "changed=false" >> $GITHUB_OUTPUT
-            echo "Version unchanged. Skipping Docker publish."
-          fi
-
-      - name: Set up Docker Buildx
-        if: (github.event_name == 'push' && steps.version_check.outputs.changed == 'true') || github.event.inputs.force_build == 'true'
-        uses: docker/setup-buildx-action@v3
+          # Run unit tests that don't require Docker, database, or GPU
+          pytest tests/ -v -m "not container_only and not requires_database and not code_smell"
 
       - name: Verify frontend build is up-to-date
         run: |
@@ -122,40 +100,104 @@ jobs:
             echo "✅ Frontend build artifacts are up-to-date"
           fi
 
+  # Docker build and push (based on test results, force_build, or version change)
+  build-and-push:
+    needs: test
+    if: always()  # Always run this job (actual build is conditional)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # Required for attestation signing
+      attestations: write  # Required for attestation upload
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 2 # Need previous commit to detect version changes
+
+      - name: Extract version from code
+        id: version
+        run: |
+          VERSION=$(python3 -c "exec(open('nomarr/__version__.py').read()); print(__version__)")
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Version detected: $VERSION"
+
+      - name: Check if version changed
+        id: version_check
+        if: github.event_name == 'push'
+        run: |
+          # Get version from previous commit
+          git checkout HEAD~1 -- nomarr/__version__.py 2>/dev/null || echo "First commit"
+          OLD_VERSION=$(python3 -c "exec(open('nomarr/__version__.py').read()); print(__version__)" 2>/dev/null || echo "0.0.0")
+          git checkout HEAD -- nomarr/__version__.py
+
+          echo "Previous version: $OLD_VERSION"
+          echo "Current version: ${{ steps.version.outputs.version }}"
+
+          if [ "$OLD_VERSION" != "${{ steps.version.outputs.version }}" ]; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "Version changed! Will publish Docker image."
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "Version unchanged. Skipping Docker publish."
+          fi
+
+      - name: Determine if build should proceed
+        id: should_build
+        run: |
+          # Decision tree:
+          # 1. Tests must pass (unless skip_tests was true)
+          # 2. Then check: force_build OR version_changed
+          
+          TESTS_OK="false"
+          if [ "${{ github.event.inputs.skip_tests }}" == "true" ] || [ "${{ needs.test.result }}" == "success" ]; then
+            TESTS_OK="true"
+          fi
+          
+          BUILD="false"
+          if [ "$TESTS_OK" == "true" ]; then
+            if [ "${{ github.event.inputs.force_build }}" == "true" ]; then
+              BUILD="true"
+              echo "✅ Building: force_build=true"
+            elif [ "${{ github.event_name }}" == "push" ] && [ "${{ steps.version_check.outputs.changed }}" == "true" ]; then
+              BUILD="true"
+              echo "✅ Building: version changed"
+            else
+              echo "⏭️ Skipping: force_build=false and version unchanged"
+            fi
+          else
+            echo "❌ Skipping: tests failed and skip_tests=false"
+          fi
+          
+          echo "should_build=$BUILD" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        if: steps.should_build.outputs.should_build == 'true'
+        uses: docker/setup-buildx-action@v3
+
       - name: Log in to GitHub Container Registry
-        if: (github.event_name == 'push' && steps.version_check.outputs.changed == 'true') || github.event.inputs.force_build == 'true'
+        if: steps.should_build.outputs.should_build == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build Docker image
-        if: (github.event_name == 'push' && steps.version_check.outputs.changed == 'true') || github.event.inputs.force_build == 'true'
-        uses: docker/build-push-action@v5
+      - name: Build and push to GitHub Container Registry with attestation
+        if: steps.should_build.outputs.should_build == 'true'
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ./dockerfile
-          push: false
-          load: true
-          tags: nomarr:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run tests in container
-        if: ((github.event_name == 'push' && steps.version_check.outputs.changed == 'true') || github.event.inputs.force_build == 'true') && github.event.inputs.skip_tests != 'true'
-        run: |
-          # Skip container-only and code smell tests in CI
-          # container_only tests require specific hardware/environment (GPU, full Docker setup)
-          # code_smell tests are for architecture quality, not functionality
-          docker run --rm nomarr python3 -m pytest tests/ -v -m "not container_only and not code_smell"
-
-      - name: Tag and push to GitHub Container Registry
-        if: ((github.event_name == 'push' && steps.version_check.outputs.changed == 'true') || github.event.inputs.force_build == 'true') && (success() || github.event.inputs.skip_tests == 'true')
-        run: |
-          docker tag nomarr ghcr.io/${{ github.repository_owner }}/nomarr:latest
-          docker tag nomarr ghcr.io/${{ github.repository_owner }}/nomarr:v${{ steps.version.outputs.version }}
-          docker tag nomarr ghcr.io/${{ github.repository_owner }}/nomarr:${{ github.sha }}
-          docker push ghcr.io/${{ github.repository_owner }}/nomarr:latest
-          docker push ghcr.io/${{ github.repository_owner }}/nomarr:v${{ steps.version.outputs.version }}
-          docker push ghcr.io/${{ github.repository_owner }}/nomarr:${{ github.sha }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/nomarr:latest
+            ghcr.io/${{ github.repository_owner }}/nomarr:v${{ steps.version.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/nomarr:${{ github.sha }}
+          cache-from: |
+            type=registry,ref=ghcr.io/${{ github.repository_owner }}/nomarr:buildcache
+            type=registry,ref=ghcr.io/${{ github.repository_owner }}/nomarr:latest
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/nomarr:buildcache,mode=max
+          provenance: true  # Generate signed build provenance attestation
+          sbom: true  # Generate Software Bill of Materials

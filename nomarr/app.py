@@ -46,10 +46,12 @@ def validate_environment() -> None:
 
     Prevents workers from each spamming "missing ARANGO_HOST" errors.
     Fails fast with clear message if config is incomplete.
+
+    Note: ARANGO_ROOT_PASSWORD is only needed on first run (provisioning).
+    After first run, credentials are read from config file.
     """
     required_vars = [
         "ARANGO_HOST",
-        "ARANGO_PASSWORD",
     ]
 
     missing = [var for var in required_vars if not os.getenv(var)]
@@ -58,10 +60,8 @@ def validate_environment() -> None:
         print(f"ERROR: Missing required environment variables: {', '.join(missing)}", file=sys.stderr)
         print("\nRequired for ArangoDB connection:", file=sys.stderr)
         print("  ARANGO_HOST - Database server URL (e.g., http://nomarr-arangodb:8529)", file=sys.stderr)
-        print("  ARANGO_PASSWORD - App user password (NOT root password)", file=sys.stderr)
-        print("\nOptional (have defaults):", file=sys.stderr)
-        print("  ARANGO_USERNAME - Database username (default: nomarr)", file=sys.stderr)
-        print("  ARANGO_DBNAME - Database name (default: nomarr)", file=sys.stderr)
+        print("\nFirst-run only:", file=sys.stderr)
+        print("  ARANGO_ROOT_PASSWORD - Root password for initial provisioning", file=sys.stderr)
         sys.exit(1)
 
 
@@ -142,8 +142,17 @@ class Application:
         self.version_tag_key: str = INTERNAL_VERSION_TAG
         self.tagger_version: str = TAGGER_VERSION
 
+        # First-run provisioning (creates DB user and writes credentials)
+        self._ensure_database_provisioned()
+
         # Core dependencies (owned by Application)
         self.db = Database()
+
+        # Ensure schema exists (idempotent - safe on every startup)
+        from nomarr.components.platform.arango_bootstrap_comp import ensure_schema
+
+        ensure_schema(self.db.db)
+        self.db.ensure_schema_version()
 
         # Config service for registration
         self._config_service = config_service
@@ -192,6 +201,51 @@ class Application:
         if name not in self.services:
             raise KeyError(f"Service '{name}' not found. Available services: {list(self.services.keys())}")
         return self.services[name]
+
+    def _ensure_database_provisioned(self) -> None:
+        """Ensure database is provisioned before creating Database connection.
+
+        On first run:
+        1. Uses ARANGO_ROOT_PASSWORD to connect as root
+        2. Creates 'nomarr' database and user with random password
+        3. Writes generated password to config file
+
+        After first run:
+        - Config file already has credentials, this is a no-op
+        """
+        from nomarr.components.platform.arango_first_run_comp import (
+            get_root_password_from_env,
+            is_first_run,
+            provision_database_and_user,
+            write_db_config,
+        )
+
+        config_path = Path("/app/config/nomarr.yaml")
+        # Also check local dev path
+        if not config_path.exists():
+            config_path = Path.cwd() / "config" / "nomarr.yaml"
+
+        if not is_first_run(config_path):
+            logging.debug("Database already provisioned, skipping first-run setup")
+            return
+
+        logging.info("First run detected - provisioning database...")
+
+        # Get root password from environment
+        root_password = get_root_password_from_env()
+        hosts = os.getenv("ARANGO_HOST", "http://nomarr-arangodb:8529")
+
+        # Provision database and user, get generated app password
+        app_password = provision_database_and_user(hosts=hosts, root_password=root_password)
+
+        # Write password to config (uses /app/config/nomarr.yaml in Docker)
+        # Note: Host comes from ARANGO_HOST env var, not written to config
+        write_db_config(
+            config_path=Path("/app/config/nomarr.yaml"),
+            password=app_password,
+        )
+
+        logging.info("Database provisioned successfully")
 
     def _start_app_heartbeat(self) -> None:
         """Start background thread to write app heartbeat (Phase 3: DB-based IPC)."""
@@ -320,8 +374,6 @@ class Application:
             api_port=self.api_port,
             worker_enabled_default=self.worker_enabled_default,
             tagger_worker_count=self._config_service.get_worker_count("tagger"),
-            scanner_worker_count=self._config_service.get_worker_count("scanner"),
-            recalibration_worker_count=self._config_service.get_worker_count("recalibration"),
             poll_interval=float(self.worker_poll_interval),
         )
         info_service = InfoService(

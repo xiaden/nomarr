@@ -30,10 +30,12 @@ class LibraryFilesOperations:
         artist: str | None = None,
         album: str | None = None,
         title: str | None = None,
-        calibration: dict[str, Any] | None = None,
         last_tagged_at: int | None = None,
     ) -> str:
         """Insert or update a library file entry.
+
+        Note: calibration_hash field remains NULL until first recalibration.
+        Initial processing stores raw scores only.
 
         Args:
             path: LibraryPath with validated file path (must have status == "valid")
@@ -44,7 +46,6 @@ class LibraryFilesOperations:
             artist: Artist name
             album: Album name
             title: Track title
-            calibration: Calibration metadata as dict
             last_tagged_at: Last tagging timestamp
 
         Returns:
@@ -71,12 +72,12 @@ class LibraryFilesOperations:
                 artist: @artist,
                 album: @album,
                 title: @title,
-                calibration: @calibration,
                 scanned_at: @scanned_at,
                 last_tagged_at: @last_tagged_at,
                 tagged: 0,
                 tagged_version: null,
                 chromaprint: null,
+                calibration_hash: null,
                 needs_tagging: 1,
                 is_valid: 1
             }
@@ -88,7 +89,6 @@ class LibraryFilesOperations:
                 artist: @artist,
                 album: @album,
                 title: @title,
-                calibration: @calibration,
                 scanned_at: @scanned_at,
                 last_tagged_at: @last_tagged_at != null ? @last_tagged_at : OLD.last_tagged_at
             }
@@ -106,7 +106,6 @@ class LibraryFilesOperations:
                         "artist": artist,
                         "album": album,
                         "title": title,
-                        "calibration": calibration or {},
                         "scanned_at": scanned_at,
                         "last_tagged_at": last_tagged_at,
                     },
@@ -228,33 +227,39 @@ class LibraryFilesOperations:
         """
         # Build filter conditions
         filters = []
-        bind_vars: dict[str, Any] = {"limit": limit, "offset": offset}
 
         if library_id is not None:
             filters.append("file.library_id == @library_id")
-            bind_vars["library_id"] = library_id
 
         if artist:
             filters.append("file.artist == @artist")
-            bind_vars["artist"] = artist
 
         if album:
             filters.append("file.album == @album")
-            bind_vars["album"] = album
 
         filter_clause = f"FILTER {' AND '.join(filters)}" if filters else ""
 
-        # Get total count
+        # Build bind_vars for filter conditions (used by count query)
+        filter_bind_vars: dict[str, Any] = {}
+        if library_id is not None:
+            filter_bind_vars["library_id"] = library_id
+        if artist:
+            filter_bind_vars["artist"] = artist
+        if album:
+            filter_bind_vars["album"] = album
+
+        # Get total count (only needs filter bind vars)
         count_query = f"""
             FOR file IN library_files
                 {filter_clause}
                 COLLECT WITH COUNT INTO total
                 RETURN total
         """
-        count_cursor = cast(Cursor, self.db.aql.execute(count_query, bind_vars=bind_vars))
+        count_cursor = cast(Cursor, self.db.aql.execute(count_query, bind_vars=filter_bind_vars))
         total = next(count_cursor, 0)
 
-        # Get paginated results
+        # Get paginated results (needs filter + pagination bind vars)
+        paginated_bind_vars = {**filter_bind_vars, "limit": limit, "offset": offset}
         query = f"""
             FOR file IN library_files
                 {filter_clause}
@@ -262,7 +267,7 @@ class LibraryFilesOperations:
                 LIMIT @offset, @limit
                 RETURN file
         """
-        cursor = cast(Cursor, self.db.aql.execute(query, bind_vars=bind_vars))
+        cursor = cast(Cursor, self.db.aql.execute(query, bind_vars=paginated_bind_vars))
         files = list(cursor)
 
         return files, total
@@ -628,21 +633,91 @@ class LibraryFilesOperations:
             bind_vars={"file_id": file_id, "chromaprint": chromaprint},
         )
 
-    def update_calibration(self, file_id: str, calibration: dict[str, Any]) -> None:
-        """Update calibration metadata for a file.
+    def update_calibration_hash(self, file_id: str, calibration_hash: str) -> None:
+        """Update the calibration version hash for a file.
+
+        CALIBRATION_HASH SEMANTICS:
+        - NULL: File never recalibrated (initial processing with raw scores)
+        - Hash value: MD5 of all calibration_state.calibration_def_hash values
+          at the time this file's mood tags were last computed via recalibration
+
+        Used to determine if recalibration is needed by comparing against
+        meta.calibration_version (current global hash).
 
         Args:
             file_id: Document _id (e.g., "library_files/12345")
-            calibration: Calibration metadata dict
+            calibration_hash: Global calibration version hash from meta collection
         """
         self.db.aql.execute(
             """
             UPDATE PARSE_IDENTIFIER(@file_id).key WITH {
-                calibration: @calibration
+                calibration_hash: @calibration_hash
             } IN library_files
             """,
-            bind_vars={"file_id": file_id, "calibration": calibration},
+            bind_vars={"file_id": file_id, "calibration_hash": calibration_hash},
         )
+
+    def get_files_needing_recalibration(self, library_id: str, expected_hash: str) -> list[dict[str, Any]]:
+        """Get files in a library that need recalibration.
+
+        Returns files where calibration_hash is null or doesn't match expected_hash.
+
+        Args:
+            library_id: Library document _id
+            expected_hash: Expected global calibration version hash
+
+        Returns:
+            List of file documents needing recalibration
+        """
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR f IN library_files
+                    FILTER f.library_id == @library_id
+                    FILTER f.calibration_hash == null OR f.calibration_hash != @expected_hash
+                    RETURN f
+                """,
+                bind_vars=cast(
+                    dict[str, Any],
+                    {"library_id": library_id, "expected_hash": expected_hash},
+                ),
+            ),
+        )
+        return list(cursor)
+
+    def get_calibration_status_by_library(self, expected_hash: str) -> list[dict[str, Any]]:
+        """Get calibration status counts grouped by library.
+
+        Returns count of files with current calibration hash vs outdated/missing.
+
+        Args:
+            expected_hash: Expected global calibration version hash
+
+        Returns:
+            List of {library_id, total_files, current_count, outdated_count}
+        """
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR f IN library_files
+                    COLLECT lib_id = f.library_id
+                    AGGREGATE
+                        total = COUNT(1),
+                        current = SUM(f.calibration_hash == @expected_hash ? 1 : 0)
+                    LET outdated = total - current
+                    RETURN {
+                        library_id: lib_id,
+                        total_files: total,
+                        current_count: current,
+                        outdated_count: outdated
+                    }
+                """,
+                bind_vars=cast(dict[str, Any], {"expected_hash": expected_hash}),
+            ),
+        )
+        return list(cursor)
 
     def get_artist_album_frequencies(self, limit: int) -> dict[str, list[tuple[str, int]]]:
         """Get artist and album frequency data for analytics.
@@ -830,22 +905,20 @@ class LibraryFilesOperations:
 
         filter_clause = f"FILTER {' AND '.join(filters)}" if filters else ""
 
-        bind_vars: dict[str, Any] = {
-            "limit": limit,
-            "offset": offset,
-        }
+        # Build filter-only bind vars (for count query)
+        filter_bind_vars: dict[str, Any] = {}
         if tag_key:
-            bind_vars["tag_key"] = tag_key
+            filter_bind_vars["tag_key"] = tag_key
         if tag_value:
-            bind_vars["tag_value"] = tag_value
+            filter_bind_vars["tag_value"] = tag_value
         if q:
-            bind_vars["q_pattern"] = f"%{q}%"
+            filter_bind_vars["q_pattern"] = f"%{q}%"
         if artist:
-            bind_vars["artist"] = artist
+            filter_bind_vars["artist"] = artist
         if album:
-            bind_vars["album"] = album
+            filter_bind_vars["album"] = album
 
-        # Get total count
+        # Get total count (without limit/offset)
         count_cursor = cast(
             Cursor,
             self.db.aql.execute(
@@ -855,10 +928,13 @@ class LibraryFilesOperations:
                 COLLECT WITH COUNT INTO total
                 RETURN total
             """,
-                bind_vars=cast(dict[str, Any], bind_vars),
+                bind_vars=cast(dict[str, Any], filter_bind_vars),
             ),
         )
         total = next(count_cursor, 0)
+
+        # Build full bind vars (with pagination) for data query
+        bind_vars = {**filter_bind_vars, "limit": limit, "offset": offset}
 
         # Get files with tags
         cursor = cast(
