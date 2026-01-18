@@ -22,6 +22,7 @@ from nomarr.helpers.dto.library_dto import (
     ReconcileResult,
     StartScanResult,
 )
+from nomarr.interfaces.api.id_codec import encode_id
 
 # ──────────────────────────────────────────────────────────────────────
 # Library Response Types (DTO → Pydantic mappings)
@@ -40,6 +41,7 @@ class LibraryResponse(BaseModel):
     root_path: str
     is_enabled: bool
     is_default: bool
+    watch_mode: str  # 'off', 'event', or 'poll'
     created_at: str
     updated_at: str
     scan_status: str | None = None
@@ -47,6 +49,9 @@ class LibraryResponse(BaseModel):
     scan_total: int | None = None
     scanned_at: str | None = None
     scan_error: str | None = None
+    # Statistics
+    file_count: int = 0
+    folder_count: int = 0
 
     @classmethod
     def from_dto(cls, library: LibraryDict) -> Self:
@@ -84,11 +89,12 @@ class LibraryResponse(BaseModel):
             scanned_at = scanned_at_raw
 
         return cls(
-            id=library._id,
+            id=encode_id(library._id),
             name=library.name,
             root_path=library.root_path,
             is_enabled=library.is_enabled,
             is_default=library.is_default,
+            watch_mode=library.watch_mode,
             created_at=created_at,
             updated_at=updated_at,
             scan_status=library.scan_status,
@@ -96,6 +102,8 @@ class LibraryResponse(BaseModel):
             scan_total=library.scan_total,
             scanned_at=scanned_at,
             scan_error=library.scan_error,
+            file_count=library.file_count,
+            folder_count=library.folder_count,
         )
 
 
@@ -189,8 +197,8 @@ class StartScanWithStatusResponse(BaseModel):
         """
         stats = StartScanResponse.from_dto(result)
         return cls(
-            status="queued",
-            message=f"Scan started for library {library_id}: {stats.files_queued} files queued",
+            status="started",
+            message=f"Scan started for library {library_id}: {stats.files_queued} files discovered",
             stats=stats,
         )
 
@@ -207,6 +215,7 @@ class CreateLibraryRequest(BaseModel):
     root_path: str
     is_enabled: bool = True
     is_default: bool = False
+    watch_mode: str = "off"  # 'off', 'event', or 'poll' (default: 'off')
 
 
 class UpdateLibraryRequest(BaseModel):
@@ -216,14 +225,7 @@ class UpdateLibraryRequest(BaseModel):
     root_path: str | None = None
     is_enabled: bool | None = None
     is_default: bool | None = None
-
-
-class ScanLibraryRequest(BaseModel):
-    """Request body for starting a library scan."""
-
-    paths: list[str] | None = None
-    recursive: bool = True
-    clean_missing: bool = True
+    watch_mode: str | None = None  # 'off', 'event', or 'poll'
 
 
 class ListLibrariesResponse(BaseModel):
@@ -292,9 +294,9 @@ class SearchFilesResponse(BaseModel):
         return cls(
             files=[
                 LibraryFileWithTagsResponse(
-                    id=f.id,
+                    id=encode_id(f._id),
                     path=f.path,
-                    library_id=f.library_id,
+                    library_id=encode_id(f.library_id),
                     file_size=f.file_size,
                     modified_time=f.modified_time,
                     duration_seconds=f.duration_seconds,

@@ -26,8 +26,16 @@ interface LibraryResponse {
   root_path: string;
   is_enabled: boolean;
   is_default: boolean;
+  watch_mode: string;
   created_at?: string | number;
   updated_at?: string | number;
+  scanned_at?: string | null;
+  scan_status?: string | null;
+  scan_progress?: number | null;
+  scan_total?: number | null;
+  scan_error?: string | null;
+  file_count: number;
+  folder_count: number;
 }
 
 function mapLibraryResponse(lib: LibraryResponse): Library {
@@ -37,8 +45,16 @@ function mapLibraryResponse(lib: LibraryResponse): Library {
     rootPath: lib.root_path,
     isEnabled: lib.is_enabled,
     isDefault: lib.is_default,
+    watchMode: lib.watch_mode,
     createdAt: lib.created_at,
     updatedAt: lib.updated_at,
+    scannedAt: lib.scanned_at,
+    scanStatus: lib.scan_status,
+    scanProgress: lib.scan_progress,
+    scanTotal: lib.scan_total,
+    scanError: lib.scan_error,
+    fileCount: lib.file_count,
+    folderCount: lib.folder_count,
   };
 }
 
@@ -57,6 +73,7 @@ export async function list(enabledOnly = false): Promise<Library[]> {
  * Get a specific library by ID.
  */
 export async function getLibrary(id: string): Promise<Library> {
+  // ID is already HTTP-encoded (e.g., "libraries:3970")
   const response = await get<LibraryResponse>(`/api/web/libraries/${id}`);
   return mapLibraryResponse(response);
 }
@@ -78,6 +95,7 @@ export interface CreateLibraryPayload {
   rootPath: string;
   isEnabled?: boolean;
   isDefault?: boolean;
+  watchMode?: string;  // 'off', 'event', or 'poll'
 }
 
 /**
@@ -89,6 +107,7 @@ export async function create(payload: CreateLibraryPayload): Promise<Library> {
     root_path: payload.rootPath,
     is_enabled: payload.isEnabled ?? true,
     is_default: payload.isDefault ?? false,
+    watch_mode: payload.watchMode ?? "off",
   });
   return mapLibraryResponse(response);
 }
@@ -98,6 +117,7 @@ export interface UpdateLibraryPayload {
   rootPath?: string;
   isEnabled?: boolean;
   isDefault?: boolean;
+  watchMode?: string;  // 'off', 'event', or 'poll'
 }
 
 /**
@@ -112,7 +132,9 @@ export async function update(
   if (payload.rootPath !== undefined) body.root_path = payload.rootPath;
   if (payload.isEnabled !== undefined) body.is_enabled = payload.isEnabled;
   if (payload.isDefault !== undefined) body.is_default = payload.isDefault;
+  if (payload.watchMode !== undefined) body.watch_mode = payload.watchMode;
 
+  // ID is already HTTP-encoded (e.g., "libraries:3970")
   const response = await patch<LibraryResponse>(
     `/api/web/libraries/${id}`,
     body
@@ -124,6 +146,7 @@ export async function update(
  * Set a library as the default.
  */
 export async function setDefault(id: string): Promise<Library> {
+  // ID is already HTTP-encoded (e.g., "libraries:3970")
   const response = await post<LibraryResponse>(
     `/api/web/libraries/${id}/set-default`
   );
@@ -135,39 +158,18 @@ export async function setDefault(id: string): Promise<Library> {
  * Cannot delete the default library - set another as default first.
  */
 export async function deleteLibrary(id: string): Promise<void> {
+  // ID is already HTTP-encoded (e.g., "libraries:3970")
   await del(`/api/web/libraries/${id}`);
-}
-
-export interface PreviewOptions {
-  paths?: string[];
-  recursive?: boolean;
-}
-
-/**
- * Preview file count for a library path.
- */
-export async function preview(
-  id: string,
-  options?: PreviewOptions
-): Promise<{ file_count: number }> {
-  const body: Record<string, unknown> = {
-    recursive: options?.recursive ?? true,
-  };
-  if (options?.paths) {
-    body.paths = options.paths;
-  }
-
-  return post<{ file_count: number }>(
-    `/api/web/libraries/${id}/preview`,
-    body
-  );
 }
 
 /**
  * Scan a specific library.
+ * @param id - Library ID
+ * @param scanType - 'quick' (skip unchanged files) or 'full' (rescan all)
  */
-export async function scan(id: string): Promise<ScanResult> {
-  return post<ScanResult>(`/api/web/libraries/${id}/scan`, {});
+export async function scan(id: string, scanType: "quick" | "full" = "quick"): Promise<ScanResult> {
+  // ID is already HTTP-encoded (e.g., "libraries:3970")
+  return post<ScanResult>(`/api/web/libraries/${id}/scan?scan_type=${scanType}`, {});
 }
 
 export interface CleanupTagsResult {
