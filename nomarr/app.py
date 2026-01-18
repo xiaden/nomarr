@@ -26,14 +26,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from nomarr.components.events.event_broker_comp import StateBroker
+    pass
 
 from nomarr.persistence.db import Database
 from nomarr.services.domain.analytics_svc import AnalyticsService
 from nomarr.services.domain.calibration_svc import CalibrationService
-from nomarr.services.domain.library_svc import LibraryRootConfig, LibraryService
+from nomarr.services.domain.library_svc import LibraryService, LibraryServiceConfig
 from nomarr.services.domain.navidrome_svc import NavidromeService
-from nomarr.services.domain.recalibration_svc import RecalibrationService
+from nomarr.services.domain.tagging_svc import TaggingService
 from nomarr.services.infrastructure.config_svc import ConfigService
 from nomarr.services.infrastructure.health_monitor_svc import HealthMonitorService
 from nomarr.services.infrastructure.keys_svc import KeyManagementService
@@ -164,7 +164,6 @@ class Application:
         self.worker_system: WorkerSystemService | None = None
 
         # Infrastructure
-        self.event_broker: StateBroker | None = None
         self.health_monitor: HealthMonitorService | None = None
         self._heartbeat_thread: threading.Thread | None = None
 
@@ -311,17 +310,11 @@ class Application:
         self.register_service("keys", key_service)
         self.register_service("config", self._config_service)
 
-        # Initialize event broker (Phase 3.6: DB polling for multiprocessing IPC)
-        logging.info("[Application] Initializing event broker...")
-        from nomarr.components.events.event_broker_comp import StateBroker
-
-        self.event_broker = StateBroker(db=self.db, poll_interval=0.5)
-
         # Initialize services (DI: inject dependencies)
         logging.info("[Application] Initializing services...")
 
-        # QueueService - TODO: Phase 4 - needs new signature
-        queue_service = QueueService(self.db, self._config, event_broker=self.event_broker)
+        # QueueService
+        queue_service = QueueService(self.db, self._config)
         self.register_service("queue", queue_service)
 
         # Register ML service
@@ -369,6 +362,7 @@ class Application:
             version="1.2",
             namespace=self.namespace,
             models_dir=str(self.models_dir),
+            db=self.db,
             db_path=self.db_path,
             api_host=self.api_host,
             api_port=self.api_port,
@@ -393,7 +387,7 @@ class Application:
         # Register library service if library_root is configured
         if self.library_root:
             logging.info(f"[Application] Registering LibraryService with namespace={self.namespace}")
-            library_cfg = LibraryRootConfig(
+            library_cfg = LibraryServiceConfig(
                 namespace=self.namespace,
                 library_root=self.library_root,
             )
@@ -404,6 +398,45 @@ class Application:
             )
             library_service.ensure_default_library_exists()
             self.register_service("library", library_service)
+
+            # Initialize FileWatcherService for automatic incremental scanning
+            # Only start if library service is enabled (requires library_root)
+            logging.info("[Application] Initializing FileWatcherService...")
+            from nomarr.services.infrastructure.file_watcher_svc import FileWatcherService
+
+            file_watcher = FileWatcherService(
+                db=self.db,
+                library_service=library_service,
+                debounce_seconds=2.0,  # TODO: Make configurable
+            )
+            self.register_service("file_watcher", file_watcher)
+
+            # Start watching enabled libraries (only if watch_mode != 'off')
+            # Per-library watch_mode field controls automatic file watching:
+            # - 'off': No watching (default for new libraries)
+            # - 'event': Real-time watchdog observer
+            # - 'poll': Periodic polling (network-mount-safe)
+            try:
+                libraries = self.db.libraries.list_libraries(enabled_only=True)
+                for library in libraries:
+                    watch_mode = library.get("watch_mode", "off")
+                    if watch_mode == "off":
+                        logging.info(
+                            f"[Application] Skipping file watcher for library '{library['name']}': watch_mode='off'"
+                        )
+                        continue
+
+                    try:
+                        file_watcher.start_watching_library(library["_id"])
+                        logging.info(
+                            f"[Application] Started file watcher for library '{library['name']}' (mode={watch_mode})"
+                        )
+                    except Exception as e:
+                        logging.warning(
+                            f"[Application] Failed to start file watcher for library {library['name']}: {e}"
+                        )
+            except Exception as e:
+                logging.error(f"[Application] Failed to start file watchers: {e}")
         else:
             logging.info("[Application] No library root configured, library service not started")
 
@@ -413,10 +446,10 @@ class Application:
         metadata_service = MetadataService(db=self.db)
         self.register_service("metadata", metadata_service)
 
-        # Register recalibration service
+        # Register tagging service
         self.register_service(
-            "recalibration",
-            RecalibrationService(
+            "tagging",
+            TaggingService(
                 database=self.db,
                 library_service=self.services.get("library"),
             ),
@@ -444,7 +477,6 @@ class Application:
         self.worker_system = WorkerSystemService(
             db=self.db,
             tagger_backend=tagger_backend,
-            event_broker=self.event_broker,
             tagger_count=tagger_count,
             default_enabled=self.worker_enabled_default,
         )
@@ -474,16 +506,18 @@ class Application:
 
         logging.info("[Application] Shutting down...")
 
+        # Stop file watchers first (before stopping services they depend on)
+        if "file_watcher" in self.services:
+            logging.info("[Application] Stopping file watchers...")
+            file_watcher = self.services["file_watcher"]
+            file_watcher.stop_all()
+            logging.info("[Application] File watchers stopped")
+
         # Stop worker processes (Phase 4: WorkerSystemService)
         if self.worker_system:
             logging.info("[Application] Stopping worker processes...")
             self.worker_system.stop_all_workers()
             logging.info("[Application] Worker processes stopped")
-
-        # Stop event broker polling thread (Phase 3.6: DB polling)
-        if self.event_broker:
-            logging.info("[Application] Stopping event broker...")
-            self.event_broker.stop()
 
         # Stop health monitor
         if hasattr(self, "health_monitor") and self.health_monitor:

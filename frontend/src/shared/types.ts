@@ -23,7 +23,7 @@ export interface LogoutResult {
 // ──────────────────────────────────────────────────────────────────────
 
 export interface QueueJob {
-  id: string; // Arango _id
+  id: string; // HTTP-encoded Arango _id (e.g., "queue:123")
   path: string;
   status: "pending" | "running" | "done" | "error";
   created_at: number; // Unix timestamp
@@ -74,13 +74,23 @@ export interface WorkerStatusData {
 // ──────────────────────────────────────────────────────────────────────
 
 export interface Library {
-  id: string; // Arango _id
+  id: string; // HTTP-encoded Arango _id (e.g., "libraries:123")
   name: string;
   rootPath: string; // maps to backend root_path
   isEnabled: boolean;
   isDefault: boolean;
+  watchMode: string; // 'off', 'event', or 'poll'
   createdAt?: string | number; // Can be ISO string or Unix timestamp
   updatedAt?: string | number; // Can be ISO string or Unix timestamp
+  scannedAt?: string | null; // null if never scanned, ISO string if scanned
+  // Scan status (for live progress tracking)
+  scanStatus?: string | null; // "idle", "scanning", "complete", "error"
+  scanProgress?: number | null; // Files processed so far
+  scanTotal?: number | null; // Total files to process
+  scanError?: string | null; // Error message if scanStatus === "error"
+  // Statistics
+  fileCount: number;
+  folderCount: number;
 }
 
 export interface LibraryStats {
@@ -100,8 +110,8 @@ export interface ScanResult {
 }
 
 export interface LibraryFile {
-  id: string; // Arango _id
-  library_id: string; // Arango _id
+  id: string; // HTTP-encoded Arango _id (e.g., "library_files:123")
+  library_id: string; // HTTP-encoded Arango _id (e.g., "libraries:123")
   path: string;
   file_size?: number;
   modified_time?: number;

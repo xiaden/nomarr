@@ -25,6 +25,7 @@ class LibrariesOperations:
         root_path: str,
         is_enabled: bool = True,
         is_default: bool = False,
+        watch_mode: str = "off",
     ) -> str:
         """Create a new library entry.
 
@@ -33,6 +34,7 @@ class LibrariesOperations:
             root_path: Absolute path to library root
             is_enabled: Whether library is enabled for scanning
             is_default: Whether this is the default library
+            watch_mode: File watching mode ('off', 'event', or 'poll')
 
         Returns:
             Library _id (e.g., "libraries/12345")
@@ -60,6 +62,7 @@ class LibrariesOperations:
                     "root_path": root_path,
                     "is_enabled": is_enabled,
                     "is_default": is_default,
+                    "watch_mode": watch_mode,
                     "scan_status": "idle",
                     "scan_progress": 0,
                     "scan_total": 0,
@@ -74,14 +77,18 @@ class LibrariesOperations:
         return str(result["_id"])
 
     def get_library(self, library_id: str) -> dict[str, Any] | None:
-        """Get a library by _id.
+        """Get a library by _id or _key.
 
         Args:
-            library_id: Library _id (e.g., \"libraries/12345\")
+            library_id: Library _id (e.g., \"libraries/12345\") or just _key (e.g., \"12345\")
 
         Returns:
             Library dict or None if not found
         """
+        # Normalize: if not prefixed with collection name, add it
+        if not library_id.startswith("libraries/"):
+            library_id = f"libraries/{library_id}"
+
         cursor = cast(
             Cursor,
             self.db.aql.execute(
@@ -169,15 +176,17 @@ class LibrariesOperations:
         root_path: str | None = None,
         is_enabled: bool | None = None,
         is_default: bool | None = None,
+        watch_mode: str | None = None,
     ) -> None:
         """Update library fields.
 
         Args:
-            library_id: Library _id
+            library_id: Library _id (e.g., "libraries/12345")
             name: New name (optional)
             root_path: New root path (optional)
             is_enabled: New enabled status (optional)
             is_default: New default status (optional)
+            watch_mode: New watch mode ('off', 'event', 'poll') (optional)
         """
         update_fields: dict[str, Any] = {"updated_at": now_ms()}
 
@@ -199,6 +208,10 @@ class LibrariesOperations:
                     """,
                     bind_vars={"library_id": library_id},
                 )
+        if watch_mode is not None:
+            if watch_mode not in ("off", "event", "poll"):
+                raise ValueError(f"Invalid watch_mode: {watch_mode}. Must be 'off', 'event', or 'poll'")
+            update_fields["watch_mode"] = watch_mode
 
         self.db.aql.execute(
             """
@@ -211,7 +224,7 @@ class LibrariesOperations:
         """Delete a library.
 
         Args:
-            library_id: Library _id
+            library_id: Library _id (e.g., "libraries/12345")
         """
         self.db.aql.execute(
             """
@@ -235,7 +248,7 @@ class LibrariesOperations:
         """Update library scan status.
 
         Args:
-            library_id: Library _id
+            library_id: Library _id (e.g., "libraries/12345")
             status or scan_status: Status ('idle', 'scanning', 'complete', 'error')
             progress or scan_progress: Number of files scanned
             total or scan_total: Total files to scan
@@ -314,3 +327,113 @@ class LibrariesOperations:
                 continue
 
         return None
+
+    def mark_scan_started(self, library_id: str, full_scan: bool) -> None:
+        """Mark a scan as started by updating library document.
+
+        Sets last_scan_started_at to current timestamp and records scan type.
+        Used to detect interrupted scans on restart.
+
+        Args:
+            library_id: Library document _id (e.g., "libraries/12345")
+            full_scan: True if scanning entire library, False if targeted scan
+        """
+        now = now_ms()
+
+        self.db.aql.execute(
+            """
+            UPDATE PARSE_IDENTIFIER(@library_id).key WITH {
+                last_scan_started_at: @timestamp,
+                full_scan_in_progress: @full_scan
+            } IN libraries
+            """,
+            bind_vars=cast(
+                dict[str, Any],
+                {
+                    "library_id": library_id,
+                    "timestamp": now,
+                    "full_scan": full_scan,
+                },
+            ),
+        )
+
+    def mark_scan_completed(self, library_id: str) -> None:
+        """Mark a scan as completed by clearing start timestamp.
+
+        Args:
+            library_id: Library document _id (e.g., "libraries/12345")
+        """
+        now = now_ms()
+
+        self.db.aql.execute(
+            """
+            UPDATE PARSE_IDENTIFIER(@library_id).key WITH {
+                last_scan_at: @timestamp,
+                last_scan_started_at: null,
+                full_scan_in_progress: false
+            } IN libraries
+            """,
+            bind_vars=cast(
+                dict[str, Any],
+                {
+                    "library_id": library_id,
+                    "timestamp": now,
+                },
+            ),
+        )
+
+    def get_scan_state(self, library_id: str) -> dict[str, Any] | None:
+        """Get current scan state from library document.
+
+        Args:
+            library_id: Library document _id (e.g., "libraries/12345")
+
+        Returns:
+            Dict with last_scan_started_at, last_scan_at, full_scan_in_progress
+            or None if library not found
+        """
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR lib IN libraries
+                    FILTER lib._id == @library_id
+                    RETURN {
+                        last_scan_started_at: lib.last_scan_started_at,
+                        last_scan_at: lib.last_scan_at,
+                        full_scan_in_progress: lib.full_scan_in_progress
+                    }
+                """,
+                bind_vars={"library_id": library_id},
+            ),
+        )
+
+        results = list(cursor)
+        return results[0] if results else None
+
+    def check_interrupted_scan(self, library_id: str) -> tuple[bool, bool]:
+        """Check if a scan was interrupted.
+
+        Args:
+            library_id: Library document _id (e.g., \"libraries/12345\")
+
+        Returns:
+            Tuple of (was_interrupted, was_full_scan)
+
+        A scan is interrupted if:
+        - last_scan_started_at is set, AND
+        - last_scan_started_at > last_scan_at (or last_scan_at is null)
+
+        Uses integer timestamp comparison.
+        """
+        state = self.get_scan_state(library_id)
+        if not state or not state.get("last_scan_started_at"):
+            return False, False
+
+        # Interrupted if started but never completed
+        if not state.get("last_scan_at"):
+            return True, bool(state.get("full_scan_in_progress", False))
+
+        # Or if started after last completion (integer comparison)
+        interrupted = state["last_scan_started_at"] > state["last_scan_at"]
+        return interrupted, bool(state.get("full_scan_in_progress", False))

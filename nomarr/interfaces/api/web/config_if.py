@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.types.config_types import (
     ConfigResponse,
@@ -34,7 +35,7 @@ def get_config(
         result = config_service.get_config_for_web(worker_service=None)
 
         # Only return Web UI appropriate config fields (runtime settings)
-        # Infrastructure paths excluded - must be set via config.yaml or env vars
+        # Infrastructure paths and security settings excluded - must be set via config.yaml or env vars
         editable_keys = {
             "file_write_mode",
             "overwrite_tags",
@@ -44,7 +45,6 @@ def get_config(
             "cache_idle_timeout",
             "calibrate_heads",
             "calibration_repo",
-            "admin_password",
         }
 
         # Filter config dict to only editable keys
@@ -62,7 +62,7 @@ def get_config(
         return ConfigResponse.from_dto(filtered_result)
     except Exception as e:
         logging.exception("[Web API] Error getting config")
-        raise HTTPException(status_code=500, detail=f"Error getting config: {e}") from e
+        raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to get configuration")) from e
 
 
 @router.post("")
@@ -83,7 +83,7 @@ def update_config(
         value = request.value
 
         # Whitelist of Web UI editable keys (runtime settings only)
-        # Infrastructure paths excluded - must be set via config.yaml or env vars
+        # Infrastructure paths and security settings excluded - must be set via config.yaml or env vars
         editable_keys = {
             "file_write_mode",
             "overwrite_tags",
@@ -93,7 +93,6 @@ def update_config(
             "cache_idle_timeout",
             "calibrate_heads",
             "calibration_repo",
-            "admin_password",
         }
 
         if key not in editable_keys:
@@ -114,4 +113,6 @@ def update_config(
         raise
     except Exception as e:
         logging.exception("[Web API] Error updating config")
-        raise HTTPException(status_code=500, detail=f"Error updating config: {e}") from e
+        raise HTTPException(
+            status_code=500, detail=sanitize_exception_message(e, "Failed to update configuration")
+        ) from e
