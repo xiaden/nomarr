@@ -57,7 +57,7 @@ class LibraryFilesOperations:
         if not path.is_valid():
             raise ValueError(f"Cannot upsert invalid path ({path.status}): {path.reason}")
 
-        scanned_at = now_ms()
+        scanned_at = now_ms().value
         cursor = cast(
             Cursor,
             self.db.aql.execute(
@@ -134,7 +134,9 @@ class LibraryFilesOperations:
                 needs_tagging: 0
             } IN library_files
             """,
-            bind_vars=cast(dict[str, Any], {"file_id": file_id, "version": tagged_version, "timestamp": now_ms()}),
+            bind_vars=cast(
+                dict[str, Any], {"file_id": file_id, "version": tagged_version, "timestamp": now_ms().value}
+            ),
         )
 
     def get_file_by_id(self, file_id: str) -> dict[str, Any] | None:
@@ -308,11 +310,22 @@ class LibraryFilesOperations:
         return list(cursor)
 
     def delete_library_file(self, file_id: str) -> None:
-        """Remove a file from the library.
+        """Remove a file from the library and clean up entity edges.
 
         Args:
             file_id: Document _id (e.g., "library_files/12345")
         """
+        # Delete entity edges first (referential integrity)
+        self.db.aql.execute(
+            """
+            FOR edge IN song_tag_edges
+                FILTER edge._to == @file_id
+                REMOVE edge IN song_tag_edges
+            """,
+            bind_vars={"file_id": file_id},
+        )
+
+        # Then delete the file
         self.db.aql.execute(
             """
             REMOVE PARSE_IDENTIFIER(@file_id).key IN library_files
@@ -327,7 +340,8 @@ class LibraryFilesOperations:
             library_id: Optional library ID to filter
 
         Returns:
-            Dict with: total_files, total_artists, total_albums, total_duration, total_size
+            Dict with: total_files, total_artists, total_albums, total_duration, total_size,
+                       needs_tagging_count (files awaiting processing)
         """
         filter_clause = "FILTER file.library_id == @library_id" if library_id is not None else ""
         bind_vars = {"library_id": library_id} if library_id is not None else {}
@@ -343,13 +357,15 @@ class LibraryFilesOperations:
                     total_artists = COUNT_DISTINCT(file.artist),
                     total_albums = COUNT_DISTINCT(file.album),
                     total_duration = SUM(file.duration_seconds),
-                    total_size = SUM(file.file_size)
+                    total_size = SUM(file.file_size),
+                    needs_tagging_count = SUM(file.needs_tagging == 1 ? 1 : 0)
                 RETURN {{
                     total_files,
                     total_artists,
                     total_albums,
                     total_duration,
-                    total_size
+                    total_size,
+                    needs_tagging_count
                 }}
             """,
                 bind_vars=cast(dict[str, Any], bind_vars),
@@ -369,72 +385,6 @@ class LibraryFilesOperations:
         self.db.aql.execute("FOR edge IN file_tags REMOVE edge IN file_tags")
         # Delete library_files
         self.db.aql.execute("FOR file IN library_files REMOVE file IN library_files")
-
-    def batch_upsert_library_files(self, files: list[dict[str, Any]]) -> None:
-        """Insert or update multiple library files.
-
-        Args:
-            files: List of file dicts with keys:
-                - path (str)
-                - library_id (int)
-                - metadata (dict)
-                - file_size (int)
-                - modified_time (int)
-                - needs_tagging (bool)
-                - is_valid (bool)
-                - scanned_at (int)
-        """
-        for file_data in files:
-            metadata = file_data.get("metadata", {})
-            self.db.aql.execute(
-                """
-                UPSERT { library_id: @library_id, path: @path }
-                INSERT {
-                    library_id: @library_id,
-                    path: @path,
-                    file_size: @file_size,
-                    modified_time: @modified_time,
-                    duration_seconds: @duration,
-                    artist: @artist,
-                    album: @album,
-                    title: @title,
-                    needs_tagging: @needs_tagging,
-                    is_valid: @is_valid,
-                    scanned_at: @scanned_at,
-                    tagged: 0,
-                    chromaprint: null,
-                    calibration: {}
-                }
-                UPDATE {
-                    file_size: @file_size,
-                    modified_time: @modified_time,
-                    duration_seconds: @duration,
-                    artist: @artist,
-                    album: @album,
-                    title: @title,
-                    needs_tagging: @needs_tagging,
-                    is_valid: @is_valid,
-                    scanned_at: @scanned_at
-                }
-                IN library_files
-                """,
-                bind_vars=cast(
-                    dict[str, Any],
-                    {
-                        "library_id": file_data["library_id"],
-                        "path": file_data["path"],
-                        "file_size": file_data["file_size"],
-                        "modified_time": file_data["modified_time"],
-                        "duration": metadata.get("duration"),
-                        "artist": metadata.get("artist"),
-                        "album": metadata.get("album"),
-                        "title": metadata.get("title"),
-                        "needs_tagging": int(file_data["needs_tagging"]),
-                        "is_valid": int(file_data["is_valid"]),
-                        "scanned_at": file_data["scanned_at"],
-                    },
-                ),
-            )
 
     def mark_file_invalid(self, path: str) -> None:
         """Mark file as no longer existing on disk.
@@ -519,7 +469,7 @@ class LibraryFilesOperations:
                     "album": album,
                     "title": title,
                     "duration_seconds": duration_seconds,
-                    "scanned_at": now_ms(),
+                    "scanned_at": now_ms().value,
                 },
             ),
         )
@@ -584,6 +534,32 @@ class LibraryFilesOperations:
             ),
         )
         return list(cursor)
+
+    def discover_next_unprocessed_file(self) -> dict[str, Any] | None:
+        """Discover next file needing ML tagging for worker discovery.
+
+        Query optimized for discovery-based workers:
+        - Filters: needs_tagging=1, is_valid=1
+        - Deterministic ordering by _key for consistent work distribution
+        - LIMIT 1 for single-file claiming
+
+        Returns:
+            File dict or None if no work available
+        """
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR file IN library_files
+                    FILTER file.needs_tagging == 1
+                    FILTER file.is_valid == 1
+                    SORT file._key
+                    LIMIT 1
+                    RETURN file
+                """
+            ),
+        )
+        return next(iter(cursor), None)
 
     def get_files_by_chromaprint(self, chromaprint: str, library_id: int | None = None) -> list[dict[str, Any]]:
         """Get library files matching a chromaprint (for move detection).

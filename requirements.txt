@@ -14,9 +14,11 @@ requests==2.32.3
 bcrypt==4.2.1
 python-arango==7.9.0
 watchdog==6.0.0
+psutil==7.2.1
 
 # Testing dependencies
 pytest==8.3.3
+pytest-asyncio==0.24.0
 pytest-cov==5.0.0
 
 # Development/QC tools
@@ -27,9 +29,8 @@ vulture>=2.10            # Dead code detection
 pydub>=0.25.1            # Audio file generation for tests (requires ffmpeg)
 
 # Complexity & Architecture Analysis
-radon>=5.1.0,<5.2        # Cyclomatic complexity, maintainability index (constrained by wily)
+radon>=5.1.0,<5.2        # Cyclomatic complexity, maintainability index
 import-linter>=2.0       # Enforce layered architecture rules
-wily>=1.25.0             # Track complexity trends over time
 
 # Pattern Detection & Code Smells
 flake8>=7.0.0                       # Base linter
