@@ -4,27 +4,26 @@
  * Features:
  * - List all libraries with status indicators
  * - Create new libraries with path picker
- * - Edit library properties (name, path, enabled, default)
+ * - Edit library properties (name, path, enabled)
  * - Scan individual libraries
- * - Set default library
  */
 
 import {
-    Box,
-    Button,
-    Checkbox,
-    Chip,
-    FormControl,
-    FormControlLabel,
-    InputLabel,
-    MenuItem,
-    Select,
-    Stack,
-    TextField,
-    Tooltip,
-    Typography,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  FormControl,
+  FormControlLabel,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ConfirmDialog, ErrorMessage, Panel, SectionHeader } from "@shared/components/ui";
 
@@ -32,13 +31,15 @@ import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
 import { useNotification } from "../../../hooks/useNotification";
 import { getConfig } from "../../../shared/api/config";
 import {
-    create as createLibrary,
-    deleteLibrary,
-    list as listLibraries,
-    scan as scanLibrary,
-    setDefault as setDefaultLibrary,
-    update as updateLibrary,
+  create as createLibrary,
+  deleteLibrary,
+  getReconcileStatus,
+  list as listLibraries,
+  reconcileTags,
+  scan as scanLibrary,
+  update as updateLibrary,
 } from "../../../shared/api/library";
+import { getWorkStatus } from "../../../shared/api/processing";
 import { ServerFilePicker } from "../../../shared/components/ServerFilePicker";
 import type { Library } from "../../../shared/types";
 
@@ -58,11 +59,14 @@ export function LibraryManagement() {
   const [formName, setFormName] = useState("");
   const [formRootPath, setFormRootPath] = useState("");
   const [formIsEnabled, setFormIsEnabled] = useState(true);
-  const [formIsDefault, setFormIsDefault] = useState(false);
   const [formWatchMode, setFormWatchMode] = useState<string>("off");
+  const [formFileWriteMode, setFormFileWriteMode] = useState<"none" | "minimal" | "full">("full");
   const [showPathPicker, setShowPathPicker] = useState(false);
+  const [reconcilingId, setReconcilingId] = useState<string | null>(null);
+  const [reconcileStatus, setReconcileStatus] = useState<Record<string, { pending: number; inProgress: boolean }>>({});
 
-  const loadLibraries = async () => {
+  // Initial load - shows loading state
+  const loadLibraries = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -76,7 +80,75 @@ export function LibraryManagement() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Silent refresh - merges updates without loading state, only updates changed fields
+  const refreshLibraries = useCallback(async () => {
+    try {
+      const freshData = await listLibraries();
+      setLibraries(prev => {
+        // If lengths differ, full replacement needed (library added/removed)
+        if (prev.length !== freshData.length) {
+          return freshData;
+        }
+        // Build lookup for quick access
+        const freshMap = new Map(freshData.map(lib => [lib.id, lib]));
+        
+        // Check if any library actually changed
+        let hasChanges = false;
+        for (const lib of prev) {
+          const fresh = freshMap.get(lib.id);
+          if (!fresh) {
+            // Library removed
+            hasChanges = true;
+            break;
+          }
+          // Check fields that can change during scan
+          if (
+            lib.scanStatus !== fresh.scanStatus ||
+            lib.scanProgress !== fresh.scanProgress ||
+            lib.scanTotal !== fresh.scanTotal ||
+            lib.scanError !== fresh.scanError ||
+            lib.scannedAt !== fresh.scannedAt ||
+            lib.fileCount !== fresh.fileCount ||
+            lib.folderCount !== fresh.folderCount
+          ) {
+            hasChanges = true;
+            break;
+          }
+        }
+        
+        // No changes - return same reference to prevent re-render
+        if (!hasChanges) {
+          return prev;
+        }
+        
+        // Merge: keep existing objects where unchanged, update only changed libraries
+        return prev.map(lib => {
+          const fresh = freshMap.get(lib.id);
+          if (!fresh) return lib;
+          
+          // Check if this specific library changed
+          if (
+            lib.scanStatus === fresh.scanStatus &&
+            lib.scanProgress === fresh.scanProgress &&
+            lib.scanTotal === fresh.scanTotal &&
+            lib.scanError === fresh.scanError &&
+            lib.scannedAt === fresh.scannedAt &&
+            lib.fileCount === fresh.fileCount &&
+            lib.folderCount === fresh.folderCount
+          ) {
+            return lib; // Same reference - no re-render for this item
+          }
+          
+          return fresh; // New object - triggers re-render for this item only
+        });
+      });
+    } catch (err) {
+      // Silent fail during background refresh - don't disrupt UI
+      console.error("[LibraryManagement] Refresh error:", err);
+    }
+  }, []);
 
   const loadConfig = async () => {
     try {
@@ -90,19 +162,53 @@ export function LibraryManagement() {
   useEffect(() => {
     loadLibraries();
     loadConfig();
-  }, []);
+  }, [loadLibraries]);
 
-  // Poll for scan status updates when any library is scanning
+  // Poll for scan/work status updates using unified work-status endpoint
   useEffect(() => {
-    const hasScanning = libraries.some(lib => lib.scanStatus === "scanning");
-    if (!hasScanning) return;
+    // Check work status to determine if we should poll
+    let active = true;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
-    const interval = setInterval(() => {
-      loadLibraries();
-    }, 1000); // Poll every 1 second during scan
+    const checkAndPoll = async () => {
+      try {
+        const status = await getWorkStatus();
+        if (!active) return;
 
-    return () => clearInterval(interval);
-  }, [libraries]);
+        // If busy (scanning or processing), poll with silent refresh
+        if (status.is_busy) {
+          if (!interval) {
+            // Use 500ms for smoother updates during active work
+            interval = setInterval(() => {
+              refreshLibraries();
+            }, 500);
+          }
+        } else {
+          // Not busy - stop polling and do one final refresh
+          if (interval) {
+            clearInterval(interval);
+            interval = null;
+            // Final refresh to catch any last updates
+            refreshLibraries();
+          }
+        }
+      } catch (err) {
+        console.error("[LibraryManagement] Failed to check work status:", err);
+      }
+    };
+
+    // Initial check
+    checkAndPoll();
+
+    // Check work status every 5 seconds to adapt polling
+    const statusInterval = setInterval(checkAndPoll, 5000);
+
+    return () => {
+      active = false;
+      if (interval) clearInterval(interval);
+      clearInterval(statusInterval);
+    };
+  }, [refreshLibraries]);
 
   const isOutsideLibraryRoot = (path: string): boolean => {
     if (!libraryRoot) return false;
@@ -116,8 +222,8 @@ export function LibraryManagement() {
     setFormName("");
     setFormRootPath("");
     setFormIsEnabled(true);
-    setFormIsDefault(false);
     setFormWatchMode("off");
+    setFormFileWriteMode("full");
     setShowPathPicker(false);
     setIsCreating(false);
     setEditingId(null);
@@ -132,8 +238,8 @@ export function LibraryManagement() {
     setFormName(library.name);
     setFormRootPath(library.rootPath);
     setFormIsEnabled(library.isEnabled);
-    setFormIsDefault(library.isDefault);
     setFormWatchMode(library.watchMode);
+    setFormFileWriteMode(library.fileWriteMode);
     setEditingId(library.id);
     setIsCreating(false);
   };
@@ -150,8 +256,8 @@ export function LibraryManagement() {
         name: formName.trim() || null,  // Optional: backend will auto-generate from path
         rootPath: formRootPath,
         isEnabled: formIsEnabled,
-        isDefault: formIsDefault,
         watchMode: formWatchMode,
+        fileWriteMode: formFileWriteMode,
       });
       await loadLibraries();
       resetForm();
@@ -175,26 +281,14 @@ export function LibraryManagement() {
         name: formName.trim() || undefined,  // Keep existing name if empty
         rootPath: formRootPath,
         isEnabled: formIsEnabled,
-        isDefault: formIsDefault,
         watchMode: formWatchMode,
+        fileWriteMode: formFileWriteMode,
       });
       await loadLibraries();
       resetForm();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update library"
-      );
-    }
-  };
-
-  const handleSetDefault = async (id: string) => {
-    try {
-      setError(null);
-      await setDefaultLibrary(id);
-      await loadLibraries();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to set default library"
       );
     }
   };
@@ -216,12 +310,7 @@ export function LibraryManagement() {
     }
   };
 
-  const handleDelete = async (id: string, name: string, isDefault: boolean) => {
-    if (isDefault) {
-      setError("Cannot delete the default library. Set another library as default first.");
-      return;
-    }
-
+  const handleDelete = async (id: string, name: string) => {
     const confirmed = await confirm({
       title: "Delete Library?",
       message: `Delete library "${name}"?\n\nThis will remove the library entry but will NOT delete files on disk.`,
@@ -263,6 +352,55 @@ export function LibraryManagement() {
       case "event": return "success";
       case "poll": return "warning";
       default: return "default";
+    }
+  };
+
+  const getWriteModeLabel = (mode: "none" | "minimal" | "full") => {
+    switch (mode) {
+      case "none": return "None";
+      case "minimal": return "Minimal";
+      case "full": return "Full";
+    }
+  };
+
+  const getWriteModeColor = (mode: "none" | "minimal" | "full"): "default" | "primary" | "secondary" => {
+    switch (mode) {
+      case "none": return "default";
+      case "minimal": return "secondary";
+      case "full": return "primary";
+    }
+  };
+
+  const handleReconcileTags = async (libraryId: string) => {
+    try {
+      setError(null);
+      setReconcilingId(libraryId);
+      const result = await reconcileTags(libraryId);
+      showSuccess(
+        `Reconciled ${result.processed} files (${result.remaining} remaining, ${result.failed} failed)`
+      );
+      // Update reconcile status
+      const status = await getReconcileStatus(libraryId);
+      setReconcileStatus(prev => ({
+        ...prev,
+        [libraryId]: { pending: status.pending_count, inProgress: status.in_progress }
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reconcile tags");
+    } finally {
+      setReconcilingId(null);
+    }
+  };
+
+  const loadReconcileStatus = async (libraryId: string) => {
+    try {
+      const status = await getReconcileStatus(libraryId);
+      setReconcileStatus(prev => ({
+        ...prev,
+        [libraryId]: { pending: status.pending_count, inProgress: status.in_progress }
+      }));
+    } catch {
+      // Silently ignore errors for status checks
     }
   };
 
@@ -354,16 +492,6 @@ export function LibraryManagement() {
               label="Enabled"
             />
 
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={formIsDefault}
-                  onChange={(e) => setFormIsDefault(e.target.checked)}
-                />
-              }
-              label="Default Library"
-            />
-
             {/* Watch Mode Selection */}
             <Box>
               <FormControl fullWidth>
@@ -395,6 +523,44 @@ export function LibraryManagement() {
                       <Typography><strong>Poll</strong> - Periodic scanning</Typography>
                       <Typography variant="caption" color="text.secondary">
                         Slower (60s interval), network-mount-safe
+                      </Typography>
+                    </Stack>
+                  </MenuItem>
+                </Select>
+              </FormControl>
+            </Box>
+
+            {/* File Write Mode Selection */}
+            <Box>
+              <FormControl fullWidth>
+                <InputLabel id="write-mode-label">Tag Writing Mode</InputLabel>
+                <Select
+                  labelId="write-mode-label"
+                  value={formFileWriteMode}
+                  label="Tag Writing Mode"
+                  onChange={(e) => setFormFileWriteMode(e.target.value as "none" | "minimal" | "full")}
+                >
+                  <MenuItem value="none">
+                    <Stack>
+                      <Typography><strong>None</strong> - Don't write tags to files</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        DB is source of truth; clears existing nomarr tags
+                      </Typography>
+                    </Stack>
+                  </MenuItem>
+                  <MenuItem value="minimal">
+                    <Stack>
+                      <Typography><strong>Minimal</strong> - Mood tags only</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Write mood-strict, mood-regular, mood-loose
+                      </Typography>
+                    </Stack>
+                  </MenuItem>
+                  <MenuItem value="full">
+                    <Stack>
+                      <Typography><strong>Full</strong> - All tags</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Write all ML-derived tags to audio files
                       </Typography>
                     </Stack>
                   </MenuItem>
@@ -441,9 +607,6 @@ export function LibraryManagement() {
                 <Box>
                   <Stack direction="row" alignItems="center" spacing={1.25} sx={{ mb: 0.5 }}>
                     <Typography variant="h6">{lib.name}</Typography>
-                    {lib.isDefault && (
-                      <Chip label="Default" color="primary" size="small" />
-                    )}
                     {isOutsideLibraryRoot(lib.rootPath) && (
                       <Chip
                         label="Outside library_root"
@@ -527,6 +690,32 @@ export function LibraryManagement() {
                       />
                     </Tooltip>
                   </Stack>
+                  {/* Tag Write Mode Indicator */}
+                  <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 0.5 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Tag Writing:
+                    </Typography>
+                    <Tooltip title={
+                      lib.fileWriteMode === "full"
+                        ? "All ML-derived tags written to audio files"
+                        : lib.fileWriteMode === "minimal"
+                        ? "Only mood tags written to audio files"
+                        : "No tags written to audio files (DB only)"
+                    }>
+                      <Chip 
+                        label={getWriteModeLabel(lib.fileWriteMode)}
+                        color={getWriteModeColor(lib.fileWriteMode)}
+                        size="small"
+                      />
+                    </Tooltip>
+                    {reconcileStatus[lib.id]?.pending > 0 && (
+                      <Chip 
+                        label={`${reconcileStatus[lib.id].pending} pending`}
+                        color="warning"
+                        size="small"
+                      />
+                    )}
+                  </Stack>
                 </Box>
                 <Stack direction="row" alignItems="center" spacing={1}>
                   <Box
@@ -552,16 +741,6 @@ export function LibraryManagement() {
                 >
                   Edit
                 </Button>
-                {!lib.isDefault && (
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    onClick={() => handleSetDefault(lib.id)}
-                    disabled={scanningId === lib.id}
-                  >
-                    Set Default
-                  </Button>
-                )}
                 <Button
                   variant="outlined"
                   color="success"
@@ -612,10 +791,31 @@ export function LibraryManagement() {
                     : "Full Scan"}
                 </Button>
                 <Button
+                  variant="outlined"
+                  color="secondary"
+                  size="small"
+                  onClick={() => handleReconcileTags(lib.id)}
+                  disabled={
+                    !lib.isEnabled || 
+                    reconcilingId === lib.id ||
+                    lib.scanStatus === "scanning"
+                  }
+                  title={
+                    reconcilingId === lib.id
+                      ? "Reconciling tags..."
+                      : "Write tags from database to audio files"
+                  }
+                  onMouseEnter={() => loadReconcileStatus(lib.id)}
+                >
+                  {reconcilingId === lib.id
+                    ? "Reconciling..."
+                    : "Reconcile Tags"}
+                </Button>
+                <Button
                   variant="contained"
                   color="error"
                   size="small"
-                  onClick={() => handleDelete(lib.id, lib.name, lib.isDefault)}
+                  onClick={() => handleDelete(lib.id, lib.name)}
                   disabled={scanningId === lib.id}
                 >
                   Delete

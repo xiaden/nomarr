@@ -191,8 +191,8 @@ def scan_library_direct_workflow(
     # Mark scan started
     db.libraries.mark_scan_started(library_id, full_scan=is_full_scan)
 
-    # Update library status to 'scanning'
-    db.libraries.update_scan_status(library_id, status="scanning", progress=0, total=0)
+    # Note: scan_status is set to 'scanning' in start_scan_wf BEFORE this workflow runs
+    # This ensures frontend can detect the scan immediately after API returns
 
     try:
         # PHASE 1: Determine scan paths from targets
@@ -378,7 +378,7 @@ def scan_library_direct_workflow(
                         "title": metadata.get("title"),  # Title is direct metadata, not derived
                         "needs_tagging": needs_tagging,
                         "is_valid": True,
-                        "scanned_at": now_ms(),
+                        "scanned_at": now_ms().value,
                         "last_seen_scan_id": scan_id,  # Mark as seen in this scan
                     }
                     folder_batch.append(file_entry)

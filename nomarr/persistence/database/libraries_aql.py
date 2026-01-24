@@ -7,15 +7,15 @@ to extract the document key for UPDATE/REMOVE operations.
 from typing import Any, cast
 
 from arango.cursor import Cursor
-from arango.database import StandardDatabase
 
 from nomarr.helpers.time_helper import now_ms
+from nomarr.persistence.arango_client import DatabaseLike
 
 
 class LibrariesOperations:
     """Operations for the libraries collection."""
 
-    def __init__(self, db: StandardDatabase) -> None:
+    def __init__(self, db: DatabaseLike) -> None:
         self.db = db
         self.collection = db.collection("libraries")
 
@@ -24,8 +24,8 @@ class LibrariesOperations:
         name: str,
         root_path: str,
         is_enabled: bool = True,
-        is_default: bool = False,
         watch_mode: str = "off",
+        file_write_mode: str = "full",
     ) -> str:
         """Create a new library entry.
 
@@ -33,8 +33,8 @@ class LibrariesOperations:
             name: Library name (must be unique, can be auto-generated from path)
             root_path: Absolute path to library root
             is_enabled: Whether library is enabled for scanning
-            is_default: Whether this is the default library
             watch_mode: File watching mode ('off', 'event', or 'poll')
+            file_write_mode: Tag write mode ('none', 'minimal', or 'full')
 
         Returns:
             Library _id (e.g., "libraries/12345")
@@ -44,16 +44,6 @@ class LibrariesOperations:
         """
         now = now_ms().value
 
-        # If setting as default, clear other defaults first
-        if is_default:
-            self.db.aql.execute(
-                """
-                FOR lib IN libraries
-                    FILTER lib.is_default == true
-                    UPDATE lib WITH { is_default: false } IN libraries
-                """
-            )
-
         result = cast(
             dict[str, Any],
             self.collection.insert(
@@ -61,8 +51,8 @@ class LibrariesOperations:
                     "name": name,
                     "root_path": root_path,
                     "is_enabled": is_enabled,
-                    "is_default": is_default,
                     "watch_mode": watch_mode,
+                    "file_write_mode": file_write_mode,
                     "scan_status": "idle",
                     "scan_progress": 0,
                     "scan_total": 0,
@@ -149,25 +139,27 @@ class LibrariesOperations:
         )
         return list(cursor)
 
-    def get_default_library(self) -> dict[str, Any] | None:
-        """Get the default library.
+    def list_watchable_libraries(self) -> list[dict[str, Any]]:
+        """List libraries that should be watched (enabled + watch_mode != 'off').
+
+        Used by FileWatcherService to sync watchers with DB state.
 
         Returns:
-            Default library dict or None if no default set
+            List of library dicts with _id, root_path, watch_mode
         """
         cursor = cast(
             Cursor,
             self.db.aql.execute(
                 """
             FOR lib IN libraries
-                FILTER lib.is_default == true
-                SORT lib._key
-                LIMIT 1
-                RETURN lib
+                FILTER lib.is_enabled == true
+                FILTER lib.watch_mode != null AND lib.watch_mode != "off"
+                SORT lib.created_at ASC
+                RETURN { _id: lib._id, root_path: lib.root_path, watch_mode: lib.watch_mode }
             """
             ),
         )
-        return next(cursor, None)
+        return list(cursor)
 
     def update_library(
         self,
@@ -175,8 +167,8 @@ class LibrariesOperations:
         name: str | None = None,
         root_path: str | None = None,
         is_enabled: bool | None = None,
-        is_default: bool | None = None,
         watch_mode: str | None = None,
+        file_write_mode: str | None = None,
     ) -> None:
         """Update library fields.
 
@@ -185,8 +177,8 @@ class LibrariesOperations:
             name: New name (optional)
             root_path: New root path (optional)
             is_enabled: New enabled status (optional)
-            is_default: New default status (optional)
             watch_mode: New watch mode ('off', 'event', 'poll') (optional)
+            file_write_mode: New file write mode ('none', 'minimal', 'full') (optional)
         """
         update_fields: dict[str, Any] = {"updated_at": now_ms().value}
 
@@ -196,22 +188,14 @@ class LibrariesOperations:
             update_fields["root_path"] = root_path
         if is_enabled is not None:
             update_fields["is_enabled"] = is_enabled
-        if is_default is not None:
-            update_fields["is_default"] = is_default
-            # Clear other defaults if setting as default
-            if is_default:
-                self.db.aql.execute(
-                    """
-                    FOR lib IN libraries
-                        FILTER lib._id != @library_id AND lib.is_default == true
-                        UPDATE lib WITH { is_default: false } IN libraries
-                    """,
-                    bind_vars={"library_id": library_id},
-                )
         if watch_mode is not None:
             if watch_mode not in ("off", "event", "poll"):
                 raise ValueError(f"Invalid watch_mode: {watch_mode}. Must be 'off', 'event', or 'poll'")
             update_fields["watch_mode"] = watch_mode
+        if file_write_mode is not None:
+            if file_write_mode not in ("none", "minimal", "full"):
+                raise ValueError(f"Invalid file_write_mode: {file_write_mode}. Must be 'none', 'minimal', or 'full'")
+            update_fields["file_write_mode"] = file_write_mode
 
         self.db.aql.execute(
             """
@@ -247,6 +231,9 @@ class LibrariesOperations:
     ) -> None:
         """Update library scan status.
 
+        Only updates fields that are explicitly provided. Does not reset
+        scan_status when only updating progress/total.
+
         Args:
             library_id: Library _id (e.g., "libraries/12345")
             status or scan_status: Status ('idle', 'scanning', 'complete', 'error')
@@ -255,19 +242,28 @@ class LibrariesOperations:
             error or scan_error: Error message if status is 'error'
         """
         # Support both old and new parameter names
-        final_status = status or scan_status or "idle"
-        final_progress = progress if progress is not None else (scan_progress or 0)
-        final_total = total if total is not None else (scan_total or 0)
+        # IMPORTANT: Only include scan_status if explicitly provided
+        final_status = status or scan_status  # None if not provided
+        final_progress = progress if progress is not None else scan_progress
+        final_total = total if total is not None else scan_total
         final_error = error or scan_error
 
-        update_fields = {
-            "scan_status": final_status,
-            "scan_progress": final_progress,
-            "scan_total": final_total,
-            "scan_error": final_error,
-            "scanned_at": now_ms().value if final_status == "complete" else None,
-            "updated_at": now_ms().value,
-        }
+        # Build update fields dynamically - only include what was provided
+        update_fields: dict[str, Any] = {"updated_at": now_ms().value}
+
+        if final_status is not None:
+            update_fields["scan_status"] = final_status
+            if final_status == "complete":
+                update_fields["scanned_at"] = now_ms().value
+
+        if final_progress is not None:
+            update_fields["scan_progress"] = final_progress
+
+        if final_total is not None:
+            update_fields["scan_total"] = final_total
+
+        if final_error is not None:
+            update_fields["scan_error"] = final_error
 
         self.db.aql.execute(
             """
