@@ -7,16 +7,16 @@ to extract the document key for UPDATE/REMOVE operations.
 from typing import Any, Literal, cast
 
 from arango.cursor import Cursor
-from arango.database import StandardDatabase
 
 from nomarr.helpers.dto import LibraryPath
 from nomarr.helpers.time_helper import now_ms
+from nomarr.persistence.arango_client import DatabaseLike
 
 
 class LibraryFilesOperations:
     """Operations for the library_files collection."""
 
-    def __init__(self, db: StandardDatabase) -> None:
+    def __init__(self, db: DatabaseLike) -> None:
         self.db = db
         self.collection = db.collection("library_files")
 
@@ -31,6 +31,8 @@ class LibraryFilesOperations:
         album: str | None = None,
         title: str | None = None,
         last_tagged_at: int | None = None,
+        has_nomarr_namespace: bool | None = None,
+        last_written_mode: str | None = None,
     ) -> str:
         """Insert or update a library file entry.
 
@@ -47,6 +49,8 @@ class LibraryFilesOperations:
             album: Album name
             title: Track title
             last_tagged_at: Last tagging timestamp
+            has_nomarr_namespace: Whether file has nomarr tags in audio file
+            last_written_mode: Inferred write mode from existing file tags
 
         Returns:
             Document _id (e.g., "library_files/12345")
@@ -79,7 +83,14 @@ class LibraryFilesOperations:
                 chromaprint: null,
                 calibration_hash: null,
                 needs_tagging: 1,
-                is_valid: 1
+                is_valid: 1,
+                // Tag writing projection state fields
+                last_written_mode: @last_written_mode,
+                last_written_calibration_hash: null,
+                last_written_at: null,
+                has_nomarr_namespace: @has_nomarr_namespace == null ? false : @has_nomarr_namespace,
+                write_claimed_by: null,
+                write_claimed_at: null
             }
             UPDATE {
                 library_id: @library_id,
@@ -90,7 +101,9 @@ class LibraryFilesOperations:
                 album: @album,
                 title: @title,
                 scanned_at: @scanned_at,
-                last_tagged_at: @last_tagged_at != null ? @last_tagged_at : OLD.last_tagged_at
+                last_tagged_at: @last_tagged_at != null ? @last_tagged_at : OLD.last_tagged_at,
+                has_nomarr_namespace: @has_nomarr_namespace != null ? @has_nomarr_namespace : OLD.has_nomarr_namespace,
+                last_written_mode: @last_written_mode != null ? @last_written_mode : OLD.last_written_mode
             }
             IN library_files
             RETURN NEW._id
@@ -108,6 +121,8 @@ class LibraryFilesOperations:
                         "title": title,
                         "scanned_at": scanned_at,
                         "last_tagged_at": last_tagged_at,
+                        "has_nomarr_namespace": has_nomarr_namespace,
+                        "last_written_mode": last_written_mode,
                     },
                 ),
             ),
@@ -159,6 +174,180 @@ class LibraryFilesOperations:
         )
         result: dict[str, Any] = next(cursor, {})
         return result if result else None
+
+    def get_files_by_ids_with_tags(
+        self,
+        file_ids: list[str],
+    ) -> list[dict[str, Any]]:
+        """Get files by IDs with their associated tags.
+
+        Used for batch lookup of files (e.g., for browse UI).
+        Preserves order of input IDs where possible.
+
+        Args:
+            file_ids: List of document _ids to fetch
+
+        Returns:
+            List of file dicts with 'tags' array containing tag details
+        """
+        if not file_ids:
+            return []
+
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+            FOR file_id IN @file_ids
+                LET file = DOCUMENT(file_id)
+                FILTER file != null
+                LET tags = (
+                    FOR edge IN file_tags
+                        FILTER edge._from == file._id
+                        LET tag = DOCUMENT(edge._to)
+                        FILTER tag != null
+                        RETURN {
+                            key: tag.key,
+                            value: tag.value,
+                            type: tag.type,
+                            is_nomarr: tag.is_nomarr_tag
+                        }
+                )
+                RETURN MERGE(file, { tags: tags })
+            """,
+                bind_vars=cast(dict[str, Any], {"file_ids": file_ids}),
+            ),
+        )
+        return list(cursor)
+
+    def search_files_by_tag(
+        self,
+        tag_key: str,
+        target_value: float | str,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Search files by tag value with distance sorting (float) or exact match (string).
+
+        For float values: Returns files sorted by absolute distance from target value.
+        For string values: Returns files with exact match on the tag value.
+
+        Args:
+            tag_key: Tag key to search (e.g., "nom:bpm", "genre")
+            target_value: Target value (float for distance sort, string for exact match)
+            limit: Maximum number of results
+            offset: Pagination offset
+
+        Returns:
+            List of file dicts with 'tags' array, 'matched_tag', and 'distance' (for floats)
+        """
+        import json
+
+        is_float = isinstance(target_value, float | int) and not isinstance(target_value, bool)
+
+        if is_float:
+            # Float: search by distance
+            cursor = cast(
+                Cursor,
+                self.db.aql.execute(
+                    """
+                FOR tag IN library_tags
+                    FILTER tag.key == @tag_key
+                    // Parse value from JSON array
+                    LET raw_val = JSON_PARSE(tag.value)
+                    LET tag_val = IS_ARRAY(raw_val) ? raw_val[0] : raw_val
+                    FILTER IS_NUMBER(tag_val)
+                    LET distance = ABS(tag_val - @target_value)
+
+                    // Find files with this tag
+                    FOR edge IN file_tags
+                        FILTER edge._to == tag._id
+                        LET file = DOCUMENT(edge._from)
+                        FILTER file != null
+
+                        SORT distance ASC
+                        LIMIT @offset, @limit
+
+                        // Get all tags for the file
+                        LET all_tags = (
+                            FOR e2 IN file_tags
+                                FILTER e2._from == file._id
+                                LET t2 = DOCUMENT(e2._to)
+                                FILTER t2 != null
+                                RETURN {
+                                    key: t2.key,
+                                    value: t2.value,
+                                    is_nomarr: t2.is_nomarr_tag
+                                }
+                        )
+
+                        RETURN MERGE(file, {
+                            tags: all_tags,
+                            matched_tag: { key: @tag_key, value: tag_val },
+                            distance: distance
+                        })
+                """,
+                    bind_vars=cast(
+                        dict[str, Any],
+                        {
+                            "tag_key": tag_key,
+                            "target_value": float(target_value),
+                            "limit": limit,
+                            "offset": offset,
+                        },
+                    ),
+                ),
+            )
+        else:
+            # String: exact match
+            # Wrap in array and serialize for comparison
+            value_str = json.dumps([str(target_value)], ensure_ascii=False)
+            cursor = cast(
+                Cursor,
+                self.db.aql.execute(
+                    """
+                FOR tag IN library_tags
+                    FILTER tag.key == @tag_key AND tag.value == @value_str
+
+                    // Find files with this tag
+                    FOR edge IN file_tags
+                        FILTER edge._to == tag._id
+                        LET file = DOCUMENT(edge._from)
+                        FILTER file != null
+
+                        SORT file.artist, file.album, file.title
+                        LIMIT @offset, @limit
+
+                        // Get all tags for the file
+                        LET all_tags = (
+                            FOR e2 IN file_tags
+                                FILTER e2._from == file._id
+                                LET t2 = DOCUMENT(e2._to)
+                                FILTER t2 != null
+                                RETURN {
+                                    key: t2.key,
+                                    value: t2.value,
+                                    is_nomarr: t2.is_nomarr_tag
+                                }
+                        )
+
+                        RETURN MERGE(file, {
+                            tags: all_tags,
+                            matched_tag: { key: @tag_key, value: @target_value }
+                        })
+                """,
+                    bind_vars=cast(
+                        dict[str, Any],
+                        {
+                            "tag_key": tag_key,
+                            "value_str": value_str,
+                            "target_value": str(target_value),
+                            "limit": limit,
+                            "offset": offset,
+                        },
+                    ),
+                ),
+            )
+        return list(cursor)
 
     def get_library_file(self, path: str, library_id: int | None = None) -> dict[str, Any] | None:
         """Get library file by path.
@@ -1053,3 +1242,263 @@ class LibraryFilesOperations:
                 "folder_count": row["folder_count"],
             }
         return result
+
+    # ──────────────────────────────────────────────────────────────────────
+    # Tag Writing Reconciliation Methods
+    # ──────────────────────────────────────────────────────────────────────
+
+    def claim_files_for_reconciliation(
+        self,
+        library_id: str,
+        target_mode: str,
+        calibration_hash: str | None,
+        worker_id: str,
+        batch_size: int = 100,
+        lease_ms: int = 60000,
+    ) -> list[dict[str, Any]]:
+        """Atomically claim files that need tag reconciliation.
+
+        Files need reconciliation when:
+        - last_written_mode != target_mode (mode mismatch)
+        - calibration_hash mismatch for modes using mood tags (minimal, full)
+        - has_nomarr_namespace = true but never tracked (bootstrap case)
+
+        Claims are released after lease_ms expires (stale claim recovery).
+
+        Args:
+            library_id: Library document _id
+            target_mode: Desired write mode ("none", "minimal", "full")
+            calibration_hash: Current calibration hash (None if no calibration)
+            worker_id: Worker claiming the files
+            batch_size: Max files to claim
+            lease_ms: Claim lease duration in milliseconds
+
+        Returns:
+            List of claimed file documents
+        """
+        now = now_ms().value
+        lease_expiry = now - lease_ms
+
+        # Build mismatch conditions
+        # Mode mismatch: recorded mode differs from target
+        # Calibration mismatch: applies only when target uses mood tags
+        # Bootstrap: has namespace but never tracked
+        calibration_condition = ""
+        if calibration_hash and target_mode in ("minimal", "full"):
+            calibration_condition = """
+                OR (f.last_written_calibration_hash != @calibration_hash)
+            """
+
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                f"""
+                LET now = @now
+                LET lease_expiry = @lease_expiry
+
+                FOR f IN library_files
+                    FILTER f.library_id == @library_id
+                    FILTER f.is_valid == 1
+                    FILTER f.tagged == 1  // Only reconcile files with ML tags
+
+                    // Unclaimed or stale claim
+                    FILTER f.write_claimed_by == null
+                        OR f.write_claimed_at < lease_expiry
+
+                    // Mismatch conditions (needs reconciliation)
+                    FILTER (
+                        // Mode mismatch
+                        f.last_written_mode != @target_mode
+
+                        // Calibration mismatch (only for modes using mood tags)
+                        {calibration_condition}
+
+                        // Bootstrap: namespace exists but never tracked
+                        OR (f.has_nomarr_namespace == true AND f.last_written_mode == null)
+                    )
+
+                    SORT f._key
+                    LIMIT @batch_size
+
+                    // Atomically claim
+                    UPDATE f WITH {{
+                        write_claimed_by: @worker_id,
+                        write_claimed_at: now
+                    }} IN library_files
+
+                    RETURN NEW
+                """,
+                bind_vars=cast(
+                    dict[str, Any],
+                    {
+                        "library_id": library_id,
+                        "target_mode": target_mode,
+                        "calibration_hash": calibration_hash,
+                        "worker_id": worker_id,
+                        "batch_size": batch_size,
+                        "now": now,
+                        "lease_expiry": lease_expiry,
+                    },
+                ),
+            ),
+        )
+        return list(cursor)
+
+    def set_file_written(
+        self,
+        file_key: str,
+        mode: str,
+        calibration_hash: str | None,
+    ) -> None:
+        """Update file projection state after successful tag write.
+
+        Clears write claim and updates last_written_* fields.
+
+        Args:
+            file_key: Document _key or _id
+            mode: Write mode used ("none", "minimal", "full")
+            calibration_hash: Calibration hash at time of write
+        """
+        # Normalize to just _key if full _id provided
+        if file_key.startswith("library_files/"):
+            file_key = file_key.split("/")[1]
+
+        self.db.aql.execute(
+            """
+            UPDATE @file_key WITH {
+                last_written_mode: @mode,
+                last_written_calibration_hash: @calibration_hash,
+                last_written_at: @timestamp,
+                write_claimed_by: null,
+                write_claimed_at: null
+            } IN library_files
+            """,
+            bind_vars=cast(
+                dict[str, Any],
+                {
+                    "file_key": file_key,
+                    "mode": mode,
+                    "calibration_hash": calibration_hash,
+                    "timestamp": now_ms().value,
+                },
+            ),
+        )
+
+    def release_claim(self, file_key: str) -> None:
+        """Release a write claim without updating projection state.
+
+        Used when write fails - file remains mismatched for retry.
+
+        Args:
+            file_key: Document _key or _id
+        """
+        # Normalize to just _key if full _id provided
+        if file_key.startswith("library_files/"):
+            file_key = file_key.split("/")[1]
+
+        self.db.aql.execute(
+            """
+            UPDATE @file_key WITH {
+                write_claimed_by: null,
+                write_claimed_at: null
+            } IN library_files
+            """,
+            bind_vars={"file_key": file_key},
+        )
+
+    def count_files_needing_reconciliation(
+        self,
+        library_id: str,
+        target_mode: str,
+        calibration_hash: str | None,
+    ) -> int:
+        """Count files that need tag reconciliation.
+
+        Args:
+            library_id: Library document _id
+            target_mode: Desired write mode
+            calibration_hash: Current calibration hash
+
+        Returns:
+            Number of files needing reconciliation
+        """
+        calibration_condition = ""
+        if calibration_hash and target_mode in ("minimal", "full"):
+            calibration_condition = """
+                OR (f.last_written_calibration_hash != @calibration_hash)
+            """
+
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                f"""
+                FOR f IN library_files
+                    FILTER f.library_id == @library_id
+                    FILTER f.is_valid == 1
+                    FILTER f.tagged == 1
+
+                    FILTER (
+                        f.last_written_mode != @target_mode
+                        {calibration_condition}
+                        OR (f.has_nomarr_namespace == true AND f.last_written_mode == null)
+                    )
+
+                    COLLECT WITH COUNT INTO count
+                    RETURN count
+                """,
+                bind_vars=cast(
+                    dict[str, Any],
+                    {
+                        "library_id": library_id,
+                        "target_mode": target_mode,
+                        "calibration_hash": calibration_hash,
+                    },
+                ),
+            ),
+        )
+        result = next(cursor, 0)
+        return int(result) if result else 0
+
+    def update_nomarr_namespace_flag(self, file_key: str, has_namespace: bool) -> None:
+        """Update the has_nomarr_namespace flag during scanning.
+
+        Args:
+            file_key: Document _key or _id
+            has_namespace: Whether file has essentia:* namespace tags
+        """
+        if file_key.startswith("library_files/"):
+            file_key = file_key.split("/")[1]
+
+        self.db.aql.execute(
+            """
+            UPDATE @file_key WITH {
+                has_nomarr_namespace: @has_namespace
+            } IN library_files
+            """,
+            bind_vars={"file_key": file_key, "has_namespace": has_namespace},
+        )
+
+    def infer_last_written_mode(
+        self,
+        file_key: str,
+        mode: str,
+    ) -> None:
+        """Infer and set last_written_mode from on-disk tag patterns during scan.
+
+        Used during bootstrap to infer projection state from existing files.
+
+        Args:
+            file_key: Document _key or _id
+            mode: Inferred mode ("none", "minimal", "full", "unknown")
+        """
+        if file_key.startswith("library_files/"):
+            file_key = file_key.split("/")[1]
+
+        self.db.aql.execute(
+            """
+            UPDATE @file_key WITH {
+                last_written_mode: @mode
+            } IN library_files
+            """,
+            bind_vars={"file_key": file_key, "mode": mode},
+        )

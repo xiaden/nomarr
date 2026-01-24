@@ -16,7 +16,7 @@ import { get } from "./client";
  * Get counts for all entity collections.
  */
 export async function getCounts(): Promise<EntityCounts> {
-  return get("/api/v1/metadata/counts");
+  return get("/api/web/metadata/counts");
 }
 
 export interface ListEntitiesOptions {
@@ -38,7 +38,7 @@ export async function listEntities(
   if (options?.search) params.append("search", options.search);
 
   const query = params.toString();
-  return get(`/api/v1/metadata/${collection}${query ? `?${query}` : ""}`);
+  return get(`/api/web/metadata/${collection}${query ? `?${query}` : ""}`);
 }
 
 /**
@@ -49,7 +49,7 @@ export async function getEntity(
   entityId: string
 ): Promise<Entity> {
   return get(
-    `/api/v1/metadata/${collection}/${encodeURIComponent(entityId)}`
+    `/api/web/metadata/${collection}/${encodeURIComponent(entityId)}`
   );
 }
 
@@ -73,6 +73,27 @@ export async function listSongsForEntity(
   if (options?.offset) params.append("offset", options.offset.toString());
 
   return get(
-    `/api/v1/metadata/${collection}/${encodeURIComponent(entityId)}/songs?${params.toString()}`
+    `/api/web/metadata/${collection}/${encodeURIComponent(entityId)}/songs?${params.toString()}`
+  );
+}
+
+export interface Album {
+  id: string;
+  display_name: string;
+  song_count?: number;
+}
+
+/**
+ * List albums for an artist via traversal (artist→songs→albums).
+ */
+export async function listAlbumsForArtist(
+  artistId: string,
+  limit = 100
+): Promise<Album[]> {
+  const params = new URLSearchParams();
+  params.append("limit", limit.toString());
+  
+  return get(
+    `/api/web/metadata/artists/${encodeURIComponent(artistId)}/albums?${params.toString()}`
   );
 }

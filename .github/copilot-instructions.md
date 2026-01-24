@@ -4,6 +4,66 @@ These are the **always-on** hard rules. Layer-specific guidance lives in `.githu
 
 ---
 
+## MANDATORY PROCESS REQUIREMENTS
+
+**These requirements are NOT optional. Skipping them creates architectural debt and bugs.**
+
+### 1. Read Layer Skills BEFORE Editing
+
+**You MUST read the relevant skill file BEFORE editing any code in that layer.**
+
+Do not skip this step to save time. Skills contain:
+- Layer-specific conventions and patterns
+- Required validation steps
+- Common mistakes to avoid
+- File naming and structure rules
+
+| Path Pattern | Skill to Read |
+|--------------|---------------|
+| `nomarr/interfaces/` | `.github/skills/layer-interfaces/SKILL.md` |
+| `nomarr/services/` | `.github/skills/layer-services/SKILL.md` |
+| `nomarr/workflows/` | `.github/skills/layer-workflows/SKILL.md` |
+| `nomarr/components/` | `.github/skills/layer-components/SKILL.md` |
+| `nomarr/persistence/` | `.github/skills/layer-persistence/SKILL.md` |
+| `nomarr/helpers/` | `.github/skills/layer-helpers/SKILL.md` |
+| `frontend/` | `.github/skills/layer-frontend/SKILL.md` |
+
+The skill guidance is **authoritative** for naming, boundaries, and allowed imports. Do not proceed without consulting it.
+
+### 2. Use MCP `discover_api` Before Editing Modules
+
+**You MUST use the MCP `discover_api` tool to inspect module shapes before editing.**
+
+- Run `discover_api` for each module you will modify
+- Use the discovered function/class signatures as the source of truth
+- Do not guess at existing APIs — verify them
+
+```
+# Example: discover API before modifying
+mcp_nomarrdev_discover_api("nomarr.services.infrastructure.file_watcher_svc")
+```
+
+### 3. Run Layer Validation Scripts
+
+**You MUST NOT skip validation steps required by the skill.**
+
+After making changes, run the layer's naming checker:
+
+```powershell
+# Services layer
+python .github/skills/layer-services/scripts/check_naming.py
+
+# Persistence layer
+python .github/skills/layer-persistence/scripts/check_naming.py
+
+# Interfaces layer
+python .github/skills/layer-interfaces/scripts/check_naming.py
+```
+
+If the skill specifies additional checks (lint, mypy, build), run them before committing.
+
+---
+
 ## Pre-Alpha Policy
 
 Nomarr is **pre-alpha**. That means:
@@ -75,18 +135,19 @@ python scripts/detect_slop.py nomarr/workflows/some_wf.py
 
 ---
 
-## Layer-Specific Skills
+## Layer-Specific Skills Reference
 
-Detailed guidance for each layer is loaded on-demand via Agent Skills:
+Skills contain mandatory conventions, patterns, and verification steps:
 
-- `layer-interfaces/` â€” API routes, CLI commands
-- `layer-services/` â€” DI wiring, orchestration
-- `layer-workflows/` â€” Use case implementation
-- `layer-components/` â€” Heavy domain logic
-- `layer-persistence/` â€” Database access
-- `layer-helpers/` â€” Pure utilities, DTOs
-
-These load automatically when editing files in the relevant layer.
+| Skill | Purpose |
+|-------|---------|
+| `layer-interfaces/` | API routes, CLI commands |
+| `layer-services/` | DI wiring, orchestration, worker processes |
+| `layer-workflows/` | Use case implementation |
+| `layer-components/` | Heavy domain logic |
+| `layer-persistence/` | Database access |
+| `layer-helpers/` | Pure utilities, DTOs |
+| `layer-frontend/` | React + TypeScript UI |
 
 ---
 
