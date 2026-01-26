@@ -13,23 +13,19 @@ on:
       - "dockerfile"
       - "compose.yaml"
       - "requirements.txt"
-      - "pytest.ini"
-      - "ruff.toml"
+      - "pyproject.toml"
       - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
     paths:
       - "nomarr/**"
       - "tests/**"
-      - "scripts/**"
-      - "config/**"
-      - "models/**"
+      - "build_resources/**"
       - "frontend/**"
       - "dockerfile"
-      - "compose.yaml"
+      - "docker/compose.yaml"
       - "requirements.txt"
-      - "pytest.ini"
-      - "ruff.toml"
+      - "pyproject.toml"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
     inputs:

@@ -13,8 +13,10 @@ Architecture:
 
 from __future__ import annotations
 
+from datetime import UTC
+from typing import Self
+
 from pydantic import BaseModel
-from typing_extensions import Self
 
 from nomarr.helpers.dto.library_dto import (
     LibraryDict,
@@ -36,7 +38,7 @@ class LibraryResponse(BaseModel):
     Maps directly to LibraryDict DTO from helpers/dto/library_dto.py
     """
 
-    id: str  # ArangoDB _id
+    library_id: str  # ArangoDB _id
     name: str
     root_path: str
     is_enabled: bool
@@ -69,27 +71,27 @@ class LibraryResponse(BaseModel):
         updated_at = library.updated_at
 
         if isinstance(created_at, int):
-            from datetime import datetime, timezone
+            from datetime import datetime
 
-            created_at = datetime.fromtimestamp(created_at / 1000, tz=timezone.utc).isoformat()
+            created_at = datetime.fromtimestamp(created_at / 1000, tz=UTC).isoformat()
 
         if isinstance(updated_at, int):
-            from datetime import datetime, timezone
+            from datetime import datetime
 
-            updated_at = datetime.fromtimestamp(updated_at / 1000, tz=timezone.utc).isoformat()
+            updated_at = datetime.fromtimestamp(updated_at / 1000, tz=UTC).isoformat()
 
         # Convert scanned_at timestamp if present
         scanned_at_raw = library.scanned_at
         scanned_at: str | None = None
         if isinstance(scanned_at_raw, int):
-            from datetime import datetime, timezone
+            from datetime import datetime
 
-            scanned_at = datetime.fromtimestamp(scanned_at_raw / 1000, tz=timezone.utc).isoformat()
+            scanned_at = datetime.fromtimestamp(scanned_at_raw / 1000, tz=UTC).isoformat()
         elif isinstance(scanned_at_raw, str):
             scanned_at = scanned_at_raw
 
         return cls(
-            id=encode_id(library._id),
+            library_id=encode_id(library._id),
             name=library.name,
             root_path=library.root_path,
             is_enabled=library.is_enabled,
@@ -248,14 +250,14 @@ class FileTagResponse(BaseModel):
 
     key: str
     value: str
-    type: str
+    tag_type: str
     is_nomarr: bool
 
 
 class LibraryFileWithTagsResponse(BaseModel):
     """Single library file with its tags."""
 
-    id: str  # ArangoDB _id
+    file_id: str  # ArangoDB _id
     path: str
     library_id: str  # ArangoDB _id
     file_size: int | None
@@ -293,7 +295,7 @@ class SearchFilesResponse(BaseModel):
         return cls(
             files=[
                 LibraryFileWithTagsResponse(
-                    id=encode_id(f._id),
+                    file_id=encode_id(f._id),
                     path=f.path,
                     library_id=encode_id(f.library_id),
                     file_size=f.file_size,
@@ -311,7 +313,8 @@ class SearchFilesResponse(BaseModel):
                     created_at=f.created_at,
                     updated_at=f.updated_at,
                     tags=[
-                        FileTagResponse(key=t.key, value=t.value, type=t.type, is_nomarr=t.is_nomarr) for t in f.tags
+                        FileTagResponse(key=t.key, value=t.value, tag_type=t.tag_type, is_nomarr=t.is_nomarr)
+                        for t in f.tags
                     ],
                 )
                 for f in result.files
@@ -396,7 +399,10 @@ class FileTagsResponse(BaseModel):
         return cls(
             file_id=result.file_id,
             path=result.path,
-            tags=[FileTagResponse(key=t.key, value=t.value, type=t.type, is_nomarr=t.is_nomarr) for t in result.tags],
+            tags=[
+                FileTagResponse(key=t.key, value=t.value, tag_type=t.tag_type, is_nomarr=t.is_nomarr)
+                for t in result.tags
+            ],
         )
 
 

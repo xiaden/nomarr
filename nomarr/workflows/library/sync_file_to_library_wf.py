@@ -102,7 +102,7 @@ def sync_file_to_library(
 
         file_id = str(file_record["_id"])
 
-        # --- Tagging domain: parse and upsert tags ---
+        # --- Tagging domain: sync all tags via unified TagOperations ---
         all_tags = metadata.get("all_tags", {})
         nom_tags = metadata.get("nom_tags", {})
 
@@ -117,11 +117,15 @@ def sync_file_to_library(
         parsed_all_tags = parse_tag_values(all_tags) if all_tags else {}
         parsed_nom_tags = parse_tag_values(nom_tags) if nom_tags else {}
 
-        db.file_tags.upsert_file_tags_mixed(
-            file_id,
-            external_tags=parsed_all_tags,
-            nomarr_tags=parsed_nom_tags,
-        )
+        # Write external tags (non-nomarr) - parse_tag_values guarantees list values
+        for rel, values in parsed_all_tags.items():
+            db.tags.set_song_tags(file_id, rel, values)
+
+        # Write nomarr tags (rel starts with namespace prefix, e.g., "nom:")
+        for rel, values in parsed_nom_tags.items():
+            # Nomarr tags use "nom:" prefix in rel
+            nomarr_rel = f"nom:{rel}" if not rel.startswith("nom:") else rel
+            db.tags.set_song_tags(file_id, nomarr_rel, values)
 
         # --- Metadata domain: seed entities and rebuild cache ---
         try:
@@ -140,6 +144,12 @@ def sync_file_to_library(
             logging.debug(f"[sync_file_to_library] Seeded entities for {file_path}")
         except Exception as entity_error:
             logging.warning(f"[sync_file_to_library] Failed to seed entities: {entity_error}")
+
+        # Store chromaprint if present in metadata (computed during ML inference)
+        chromaprint = metadata.get("chromaprint")
+        if chromaprint:
+            db.library_files.set_chromaprint(file_id, chromaprint)
+            logging.debug(f"[sync_file_to_library] Stored chromaprint for {file_path}")
 
         # Mark file as tagged if version provided (called from processor)
         if tagged_version:

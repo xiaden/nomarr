@@ -12,7 +12,10 @@ Rules:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from nomarr.helpers.dto.tags_dto import Tags
 
 
 @dataclass
@@ -115,11 +118,11 @@ class WorkerStatusResult:
 class ProcessFileResult:
     """Result from process_file_workflow."""
 
-    file: str
+    file_path: str
     elapsed: float
     duration: float | None
     heads_processed: int
     tags_written: int
     head_results: dict[str, dict[str, Any]]
     mood_aggregations: dict[str, int] | None
-    tags: dict[str, Any]
+    tags: Tags

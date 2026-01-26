@@ -8,6 +8,7 @@ Health telemetry is sent via pipe to parent process (not DB).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import multiprocessing
@@ -114,16 +115,15 @@ class DiscoveryWorker(multiprocessing.Process):
         )
         file_handler.setLevel(logging.INFO)
         file_handler.setFormatter(logging.Formatter(log_format))
+        file_handler.addFilter(NomarrLogFilter())  # Filter must be on handler for subprocess
 
         # Console handler
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.INFO)
         console_handler.setFormatter(logging.Formatter(log_format))
+        console_handler.addFilter(NomarrLogFilter())  # Filter must be on handler for subprocess
 
-        # Install NomarrLogFilter on root logger
-        logging.root.addFilter(NomarrLogFilter())
-
-        # Configure root logger
+        # Configure root logger first (force=True clears existing config including filters)
         logging.basicConfig(
             level=logging.INFO,
             handlers=[file_handler, console_handler],
@@ -239,9 +239,11 @@ class DiscoveryWorker(multiprocessing.Process):
                         logger.info("[%s] Recovery window expired, resuming work", self.worker_id)
 
                 # Discover and claim next file
+                logger.debug("[%s] Polling for work...", self.worker_id)
                 file_id = discover_and_claim_file(db, self.worker_id)
 
                 if file_id is None:
+                    logger.debug("[%s] No work found, sleeping %.1fs", self.worker_id, IDLE_SLEEP_S)
                     # No work available - check for cache eviction (idle timeout)
                     from nomarr.components.ml.ml_cache_comp import check_and_evict_idle_cache
 
@@ -251,6 +253,8 @@ class DiscoveryWorker(multiprocessing.Process):
 
                     time.sleep(IDLE_SLEEP_S)
                     continue
+
+                logger.debug("[%s] Work found: claimed file %s", self.worker_id, file_id)
 
                 # Per-file resource check (GPU_REFACTOR_PLAN.md Section 11)
                 # Only if resource management is enabled
@@ -337,7 +341,7 @@ class DiscoveryWorker(multiprocessing.Process):
                     logger.debug(
                         "[%s] Completed %s in %.2fs (%d heads, %d tags)",
                         self.worker_id,
-                        result.file,
+                        result.file_path,
                         result.elapsed,
                         result.heads_processed,
                         result.tags_written,
@@ -369,10 +373,8 @@ class DiscoveryWorker(multiprocessing.Process):
 
             # Close health pipe (this signals EOF to parent reader)
             if self._health_pipe is not None:
-                try:
+                with contextlib.suppress(Exception):
                     self._health_pipe.close()
-                except Exception:
-                    pass
 
     def stop(self) -> None:
         """Signal worker to stop gracefully."""

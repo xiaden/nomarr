@@ -13,10 +13,9 @@ Architecture:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Self
 
 from pydantic import BaseModel
-from typing_extensions import Self
 
 from nomarr.helpers.dto.processing_dto import (
     ProcessFileResult,
@@ -34,7 +33,7 @@ class ProcessFileResponse(BaseModel):
     Maps to ProcessFileResult DTO from helpers/dto/processing_dto.py
     """
 
-    file: str
+    file_path: str
     elapsed: float
     duration: float | None
     heads_processed: int
@@ -55,14 +54,14 @@ class ProcessFileResponse(BaseModel):
             API response model
         """
         return cls(
-            file=result.file,
+            file_path=result.file_path,
             elapsed=result.elapsed,
             duration=result.duration,
             heads_processed=result.heads_processed,
             tags_written=result.tags_written,
             head_results=result.head_results,
             mood_aggregations=result.mood_aggregations,
-            tags=result.tags,
+            tags=result.tags.to_dict(),
         )
 
 
