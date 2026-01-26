@@ -21,38 +21,39 @@ from nomarr.components.ml.ml_discovery_comp import Sidecar
 # ----------------------------------------------------------------------
 # Utilities
 # ----------------------------------------------------------------------
-def _safe_get(d: dict[str, Any], *keys, default=None):
+def _safe_get(data_dict: dict[str, Any], *keys, default=None):
     """Return first matching key present in dict d (top-level), else default."""
-    for k in keys:
-        if k in d:
-            return d[k]
+    for key in keys:
+        if key in data_dict:
+            return data_dict[key]
     return default
 
 
-def _as_float_list(x: Any) -> list[float]:
-    if x is None:
+def _as_float_list(element: Any) -> list[float]:
+    if element is None:
         return []
-    if isinstance(x, list | tuple | np.ndarray):
-        return [float(v) for v in x]
-    return [float(x)]
+    if isinstance(element, list | tuple | np.ndarray):
+        return [float(vec_element) for vec_element in element]
+    return [float(element)]
 
 
-def _normalize(v: np.ndarray) -> np.ndarray:
+def _normalize(vector: np.ndarray) -> np.ndarray:
     # numerical-safe softmax-like normalization for multiclass if needed
-    vmax = np.max(v)
-    ex = np.exp(v - vmax)
-    s = np.sum(ex)
-    if s <= 0:
-        return np.zeros_like(v)
-    result: np.ndarray = ex / s
+    vmax = np.max(vector)
+    ex = np.exp(vector - vmax)
+    exp_sum = np.sum(ex)
+    if exp_sum <= 0:
+        return np.zeros_like(vector)
+    result: np.ndarray = ex / exp_sum
     return result
 
 
-def _to_prob(v: np.ndarray, already_prob: bool) -> np.ndarray:
+def _to_prob(vector: np.ndarray, already_prob: bool) -> np.ndarray:
     if already_prob:
-        return np.clip(v, 0.0, 1.0)
+        clipped: np.ndarray = np.clip(vector, 0.0, 1.0)
+        return clipped
     # If not probabilities, but look like logits, convert per-dimension sigmoid for multilabel
-    result: np.ndarray = 1.0 / (1.0 + np.exp(-v))
+    result: np.ndarray = 1.0 / (1.0 + np.exp(-vector))
     return result
 
 
@@ -236,17 +237,17 @@ def decide_multilabel(scores: np.ndarray, spec: HeadSpec) -> dict[str, Any]:
     eps = 1e-9
 
     for i, lab in enumerate(spec.labels):
-        p = float(probs[i]) if i < len(probs) else 0.0
+        prob = float(probs[i]) if i < len(probs) else 0.0
 
         # Store ALL raw probabilities regardless of thresholds
-        all_probs[lab] = p
+        all_probs[lab] = prob
 
         # Skip tier assignment if below minimum confidence or threshold
-        if p < spec.min_conf:
+        if prob < spec.min_conf:
             continue
 
         thr = spec.label_thresholds.get(lab, spec.cascade.low)
-        if p < thr:
+        if prob < thr:
             continue
 
         # Find counter-confidence using helper
@@ -254,25 +255,25 @@ def decide_multilabel(scores: np.ndarray, spec: HeadSpec) -> dict[str, Any]:
         counter_p = max(0.0, min(1.0, counter_p))
 
         # Compute ratio and gap
-        ratio = p / max(counter_p, eps)
-        gap = p - counter_p
+        ratio = prob / max(counter_p, eps)
+        gap = prob - counter_p
 
         # Determine tier using helper
-        tier = _determine_tier(p, ratio, gap, spec.cascade)
+        tier = _determine_tier(prob, ratio, gap, spec.cascade)
 
         # Debug logging for labels that don't meet thresholds
-        if tier is None and p >= 0.1:  # Only log if there's some signal
+        if tier is None and prob >= 0.1:  # Only log if there's some signal
             import logging
 
             logging.debug(
-                f"[heads] Label '{lab}' rejected: p={p:.3f} (need >={spec.cascade.low:.2f}), "
+                f"[heads] Label '{lab}' rejected: p={prob:.3f} (need >={spec.cascade.low:.2f}), "
                 f"ratio={ratio:.2f} (need >={spec.cascade.ratio_low:.2f}), "
                 f"gap={gap:.3f} (need >={spec.cascade.gap_low:.2f})"
             )
 
         # Only add to out if tier was assigned (for tier tags)
         if tier is not None:
-            out[lab] = {"p": p, "tier": tier}
+            out[lab] = {"p": prob, "tier": tier}
 
     # Return dict with both selected labels (with tiers) and all raw probabilities
     return {"selected": out, "all_probs": all_probs}
@@ -299,22 +300,22 @@ def decide_multiclass_adaptive(scores: np.ndarray, spec: HeadSpec) -> dict[str, 
         return out
     top_p = float(probs[order[0]])
     for idx in order:
-        p = float(probs[idx])
+        prob = float(probs[idx])
         # require minimum absolute confidence
-        if p < spec.min_conf:
+        if prob < spec.min_conf:
             break
         # require relative ratio to top probability to avoid writing tiny tail values
-        if p < top_p * spec.top_ratio:
+        if prob < top_p * spec.top_ratio:
             # skip but continue scanning: smaller ones won't pass this either
             continue
         lab = spec.labels[idx] if idx < len(spec.labels) else f"class_{idx}"
         # compute tier as a best-effort but multiclass tiers will not be emitted
         tier = "low"
-        if p >= spec.cascade.high:
+        if prob >= spec.cascade.high:
             tier = "high"
-        elif p >= spec.cascade.medium:
+        elif prob >= spec.cascade.medium:
             tier = "medium"
-        out[lab] = {"p": p, "tier": tier}
+        out[lab] = {"p": prob, "tier": tier}
         emitted += 1
         if emitted >= spec.max_classes:
             break
@@ -349,34 +350,34 @@ class HeadDecision:
         tags: dict[str, Any] = {}
         if head_is_regression(self.head):
             # details is {label: float}
-            for k, v in self.details.items():
-                tag_key = key_builder(k) if key_builder else f"{prefix}{k}"
-                tags[tag_key] = v
+            for key, value in self.details.items():
+                tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
+                tags[tag_key] = value
             return tags
 
         # details is {label: {"p": float, "tier": str}}
         # Emit only probability values - tier is accessed via HeadDecision.details or HeadOutput
         if head_is_multiclass(self.head):
             # Emit selected classes
-            for k, v in self.details.items():
-                tag_key = key_builder(k) if key_builder else f"{prefix}{k}"
-                tags[tag_key] = float(v.get("p", 0.0))
+            for key, value in self.details.items():
+                tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
+                tags[tag_key] = float(value.get("p", 0.0))
             # Additionally emit raw probabilities for all labels if available
-            for lab, p in (self.all_probs or {}).items():
+            for lab, prob in (self.all_probs or {}).items():
                 tag_key = key_builder(lab) if key_builder else f"{prefix}{lab}"
                 if tag_key not in tags:
-                    tags[tag_key] = float(p)
+                    tags[tag_key] = float(prob)
             return tags
 
         # Multilabel heads: emit probability values only (no *_tier tags)
-        for k, v in self.details.items():
-            tag_key = key_builder(k) if key_builder else f"{prefix}{k}"
-            tags[tag_key] = float(v.get("p", 0.0))
+        for key, value in self.details.items():
+            tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
+            tags[tag_key] = float(value.get("p", 0.0))
         # Also emit probabilities for non-selected labels if available
-        for lab, p in (self.all_probs or {}).items():
+        for lab, prob in (self.all_probs or {}).items():
             tag_key = key_builder(lab) if key_builder else f"{prefix}{lab}"
             if tag_key not in tags:
-                tags[tag_key] = float(p)
+                tags[tag_key] = float(prob)
         return tags
 
     def to_head_outputs(
@@ -511,8 +512,8 @@ def run_head_decision(
             if not spec.prob_input:
                 vmax = np.max(probs)
                 ex = np.exp(probs - vmax)
-                s = np.sum(ex)
-                probs = ex / s if s > 0 else np.zeros_like(probs)
+                exp_sum = np.sum(ex)
+                probs = ex / exp_sum if exp_sum > 0 else np.zeros_like(probs)
             all_probs = {lab: float(probs[i]) for i, lab in enumerate(spec.labels) if i < len(probs)}
         return HeadDecision(spec, details, all_probs)
     else:

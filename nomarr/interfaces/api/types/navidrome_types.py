@@ -126,7 +126,7 @@ class GeneratePlaylistResponse(BaseModel):
 class TemplateSummaryItemResponse(BaseModel):
     """Pydantic model for TemplateSummaryItem DTO."""
 
-    id: str = Field(..., description="Template ID")
+    template_id: str = Field(..., description="Template ID")
     name: str = Field(..., description="Template display name")
     description: str = Field(..., description="Template description")
 
@@ -134,7 +134,7 @@ class TemplateSummaryItemResponse(BaseModel):
     def from_dto(cls, dto: TemplateSummaryItem) -> TemplateSummaryItemResponse:
         """Convert TemplateSummaryItem DTO to Pydantic response model."""
         return cls(
-            id=dto.id,
+            template_id=dto.template_id,
             name=dto.name,
             description=dto.description,
         )

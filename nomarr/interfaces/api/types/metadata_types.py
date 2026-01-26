@@ -9,7 +9,7 @@ from nomarr.interfaces.api.id_codec import encode_id
 class EntityResponse(BaseModel):
     """Single entity response."""
 
-    id: str = Field(description="Entity _id (e.g., 'artists:v1_abc123...')")
+    entity_id: str = Field(description="Entity _id (e.g., 'artists:v1_abc123...')")
     key: str = Field(description="Entity _key")
     display_name: str = Field(description="Exact raw string for display")
     song_count: int | None = Field(None, description="Optional: count of songs for this entity")
@@ -17,7 +17,7 @@ class EntityResponse(BaseModel):
     @classmethod
     def from_dto(cls, dto: EntityDict) -> "EntityResponse":
         return cls(
-            id=encode_id(dto["_id"]),
+            entity_id=encode_id(dto["_id"]),
             key=dto["_key"],
             display_name=dto["display_name"],
             song_count=dto.get("song_count"),

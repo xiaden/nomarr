@@ -42,17 +42,34 @@ class CalibrationStateOperations:
         """
         bin_width = (hi - lo) / bins
 
+        # Convert model_key format from "backbone-date" to "backbonedate" to match tag format
+        # Tags store "yamnet20220825" but calibration uses "yamnet-20220825"
+        model_key_for_tag = model_key.replace("-", "")
+
         query = """
-            FOR ft IN file_tags
-              FILTER ft.model_key == @model_key
-              FILTER ft.head_name == @head_name
-              FILTER ft.nomarr_only == true
-              FILTER IS_NUMBER(ft.value)
+            FOR edge IN song_tag_edges
+              LET tag = DOCUMENT(edge._to)
+              // Match individual head score tags containing model_key and head_name
+              // Versioned tag format: nom:<label>_<framework>_<embedder>_<head>
+              // Example: nom:happy_essentia21b6dev1389_yamnet20220825_happy20220825
+              // model_key format in DB: <backbone><embedder_date> (e.g., "yamnet20220825")
+              // head_name: label (e.g., "happy")
+              FILTER STARTS_WITH(tag.rel, "nom:")
+              FILTER IS_NUMBER(tag.value)
+              // Check if tag contains both the model backbone/date and head label
+              // The tag rel should contain model_key parts and start with head_name
+              LET rel_without_prefix = SUBSTRING(tag.rel, 4)
+              // Extract label (first segment before first underscore)
+              LET first_underscore = POSITION(rel_without_prefix, "_")
+              LET label = first_underscore > 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
+              // Check if tag matches this head by label and contains model_key pattern
+              FILTER label == @head_name
+              FILTER CONTAINS(rel_without_prefix, @model_key_for_tag)
 
               LET lo = @lo
               LET hi = @hi
               LET bin_width = @bin_width
-              LET value = ft.value
+              LET value = tag.value
 
               // Compute integer bin index (avoid floating-point drift)
               LET bin_idx_raw = FLOOR((value - lo) / bin_width)
@@ -87,12 +104,106 @@ class CalibrationStateOperations:
             bind_vars=cast(
                 dict[str, Any],
                 {
-                    "model_key": model_key,
+                    "model_key_for_tag": model_key_for_tag,
                     "head_name": head_name,
                     "lo": lo,
                     "hi": hi,
                     "bin_width": bin_width,
                     "max_bin": bins - 1,
+                },
+            ),
+        )
+
+        return list(cursor)  # type: ignore
+
+    def get_sparse_histogram_with_limit(
+        self,
+        model_key: str,
+        head_name: str,
+        lo: float = 0.0,
+        hi: float = 1.0,
+        bins: int = 10000,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query sparse histogram with sample limiting for progressive calibration.
+
+        Args:
+            model_key: Model identifier
+            head_name: Head name
+            lo: Lower bound of calibrated range
+            hi: Upper bound of calibrated range
+            bins: Number of uniform bins
+            limit: Maximum number of samples to use (None = unlimited)
+
+        Returns:
+            List of {min_val: float, count: int, underflow_count: int, overflow_count: int}
+        """
+        if limit is None:
+            # No limit - use standard method
+            return self.get_sparse_histogram(
+                model_key=model_key,
+                head_name=head_name,
+                lo=lo,
+                hi=hi,
+                bins=bins,
+            )
+
+        bin_width = (hi - lo) / bins
+        model_key_for_tag = model_key.replace("-", "")
+
+        query = """
+            FOR edge IN song_tag_edges
+              LIMIT @limit
+              LET tag = DOCUMENT(edge._to)
+              FILTER STARTS_WITH(tag.rel, "nom:")
+              FILTER IS_NUMBER(tag.value)
+              LET rel_without_prefix = SUBSTRING(tag.rel, 4)
+              LET first_underscore = POSITION(rel_without_prefix, "_")
+              LET label = first_underscore > 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
+              FILTER label == @head_name
+              FILTER CONTAINS(rel_without_prefix, @model_key_for_tag)
+
+              LET lo = @lo
+              LET hi = @hi
+              LET bin_width = @bin_width
+              LET value = tag.value
+
+              LET bin_idx_raw = FLOOR((value - lo) / bin_width)
+              LET bin_idx = MIN(MAX(bin_idx_raw, 0), @max_bin)
+
+              LET is_underflow = value < lo
+              LET is_overflow = value > hi
+
+              COLLECT bin_index = bin_idx
+              AGGREGATE
+                count = COUNT(1),
+                underflow_count = SUM(is_underflow ? 1 : 0),
+                overflow_count = SUM(is_overflow ? 1 : 0)
+
+              LET min_val = lo + (bin_index * bin_width)
+
+              SORT min_val ASC
+
+              RETURN {
+                min_val: min_val,
+                count: count,
+                underflow_count: underflow_count,
+                overflow_count: overflow_count
+              }
+        """
+
+        cursor = self.db.aql.execute(
+            query,
+            bind_vars=cast(
+                dict[str, Any],
+                {
+                    "model_key_for_tag": model_key_for_tag,
+                    "head_name": head_name,
+                    "lo": lo,
+                    "hi": hi,
+                    "bin_width": bin_width,
+                    "max_bin": bins - 1,
+                    "limit": limit,
                 },
             ),
         )
@@ -108,7 +219,7 @@ class CalibrationStateOperations:
         histogram_spec: dict[str, Any],
         p5: float,
         p95: float,
-        n: int,
+        sample_count: int,
         underflow_count: int,
         overflow_count: int,
     ) -> None:
@@ -141,7 +252,7 @@ class CalibrationStateOperations:
             "histogram": histogram_spec,
             "p5": p5,
             "p95": p95,
-            "n": n,
+            "n": sample_count,
             "underflow_count": underflow_count,
             "overflow_count": overflow_count,
             "updated_at": now_ms,

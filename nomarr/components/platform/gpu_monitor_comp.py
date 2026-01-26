@@ -13,6 +13,7 @@ Architecture:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import multiprocessing
@@ -124,11 +125,6 @@ class GPUHealthMonitor(multiprocessing.Process):
                     # Send healthy heartbeat after successful probe + write
                     self._send_heartbeat("healthy")
 
-                    if result["gpu_available"]:
-                        logging.debug(f"[GPUHealthMonitor] GPU available ({result['duration_ms']:.1f}ms)")
-                    else:
-                        logging.warning(f"[GPUHealthMonitor] GPU unavailable: {result['error_summary']}")
-
                 except Exception as db_error:
                     logging.error(f"[GPUHealthMonitor] Failed to write GPU state to DB: {db_error}")
                     consecutive_errors += 1
@@ -152,10 +148,8 @@ class GPUHealthMonitor(multiprocessing.Process):
 
         # Close pipe on exit
         if self._health_pipe:
-            try:
+            with contextlib.suppress(Exception):
                 self._health_pipe.close()
-            except Exception:
-                pass
 
     def stop(self) -> None:
         """Signal monitor to stop gracefully."""

@@ -201,15 +201,15 @@ class LibraryFilesOperations:
                 LET file = DOCUMENT(file_id)
                 FILTER file != null
                 LET tags = (
-                    FOR edge IN file_tags
+                    FOR edge IN song_tag_edges
                         FILTER edge._from == file._id
                         LET tag = DOCUMENT(edge._to)
                         FILTER tag != null
                         RETURN {
-                            key: tag.key,
+                            key: tag.rel,
                             value: tag.value,
-                            type: tag.type,
-                            is_nomarr: tag.is_nomarr_tag
+                            type: "string",
+                            is_nomarr: STARTS_WITH(tag.rel, "nom:")
                         }
                 )
                 RETURN MERGE(file, { tags: tags })
@@ -232,7 +232,7 @@ class LibraryFilesOperations:
         For string values: Returns files with exact match on the tag value.
 
         Args:
-            tag_key: Tag key to search (e.g., "nom:bpm", "genre")
+            tag_key: Tag rel to search (e.g., "nom:bpm", "genre")
             target_value: Target value (float for distance sort, string for exact match)
             limit: Maximum number of results
             offset: Pagination offset
@@ -240,8 +240,6 @@ class LibraryFilesOperations:
         Returns:
             List of file dicts with 'tags' array, 'matched_tag', and 'distance' (for floats)
         """
-        import json
-
         is_float = isinstance(target_value, float | int) and not isinstance(target_value, bool)
 
         if is_float:
@@ -250,16 +248,13 @@ class LibraryFilesOperations:
                 Cursor,
                 self.db.aql.execute(
                     """
-                FOR tag IN library_tags
-                    FILTER tag.key == @tag_key
-                    // Parse value from JSON array
-                    LET raw_val = JSON_PARSE(tag.value)
-                    LET tag_val = IS_ARRAY(raw_val) ? raw_val[0] : raw_val
-                    FILTER IS_NUMBER(tag_val)
-                    LET distance = ABS(tag_val - @target_value)
+                FOR tag IN tags
+                    FILTER tag.rel == @tag_key
+                    FILTER IS_NUMBER(tag.value)
+                    LET distance = ABS(tag.value - @target_value)
 
                     // Find files with this tag
-                    FOR edge IN file_tags
+                    FOR edge IN song_tag_edges
                         FILTER edge._to == tag._id
                         LET file = DOCUMENT(edge._from)
                         FILTER file != null
@@ -269,20 +264,20 @@ class LibraryFilesOperations:
 
                         // Get all tags for the file
                         LET all_tags = (
-                            FOR e2 IN file_tags
+                            FOR e2 IN song_tag_edges
                                 FILTER e2._from == file._id
                                 LET t2 = DOCUMENT(e2._to)
                                 FILTER t2 != null
                                 RETURN {
-                                    key: t2.key,
+                                    key: t2.rel,
                                     value: t2.value,
-                                    is_nomarr: t2.is_nomarr_tag
+                                    is_nomarr: STARTS_WITH(t2.rel, "nom:")
                                 }
                         )
 
                         RETURN MERGE(file, {
                             tags: all_tags,
-                            matched_tag: { key: @tag_key, value: tag_val },
+                            matched_tag: { key: @tag_key, value: tag.value },
                             distance: distance
                         })
                 """,
@@ -299,17 +294,15 @@ class LibraryFilesOperations:
             )
         else:
             # String: exact match
-            # Wrap in array and serialize for comparison
-            value_str = json.dumps([str(target_value)], ensure_ascii=False)
             cursor = cast(
                 Cursor,
                 self.db.aql.execute(
                     """
-                FOR tag IN library_tags
-                    FILTER tag.key == @tag_key AND tag.value == @value_str
+                FOR tag IN tags
+                    FILTER tag.rel == @tag_key AND tag.value == @target_value
 
                     // Find files with this tag
-                    FOR edge IN file_tags
+                    FOR edge IN song_tag_edges
                         FILTER edge._to == tag._id
                         LET file = DOCUMENT(edge._from)
                         FILTER file != null
@@ -319,14 +312,14 @@ class LibraryFilesOperations:
 
                         // Get all tags for the file
                         LET all_tags = (
-                            FOR e2 IN file_tags
+                            FOR e2 IN song_tag_edges
                                 FILTER e2._from == file._id
                                 LET t2 = DOCUMENT(e2._to)
                                 FILTER t2 != null
                                 RETURN {
-                                    key: t2.key,
+                                    key: t2.rel,
                                     value: t2.value,
-                                    is_nomarr: t2.is_nomarr_tag
+                                    is_nomarr: STARTS_WITH(t2.rel, "nom:")
                                 }
                         )
 
@@ -339,7 +332,6 @@ class LibraryFilesOperations:
                         dict[str, Any],
                         {
                             "tag_key": tag_key,
-                            "value_str": value_str,
                             "target_value": str(target_value),
                             "limit": limit,
                             "offset": offset,
@@ -564,14 +556,14 @@ class LibraryFilesOperations:
         return result
 
     def clear_library_data(self) -> None:
-        """Clear all library files and file_tags.
+        """Clear all library files and song_tag_edges.
 
         WARNING: This is a cross-collection operation that deletes from:
-        - file_tags
+        - song_tag_edges
         - library_files
         """
-        # Delete file_tags first (edge collection)
-        self.db.aql.execute("FOR edge IN file_tags REMOVE edge IN file_tags")
+        # Delete song_tag_edges first (edge collection)
+        self.db.aql.execute("FOR edge IN song_tag_edges REMOVE edge IN song_tag_edges")
         # Delete library_files
         self.db.aql.execute("FOR file IN library_files REMOVE file IN library_files")
 
@@ -593,6 +585,8 @@ class LibraryFilesOperations:
     def bulk_mark_invalid(self, paths: list[str]) -> None:
         """Mark multiple files as invalid.
 
+        DEPRECATED: Use bulk_delete_files instead. Soft deletes create state explosion.
+
         Args:
             paths: List of file paths to mark invalid
         """
@@ -607,6 +601,48 @@ class LibraryFilesOperations:
             """,
             bind_vars={"paths": paths},
         )
+
+    def bulk_delete_files(self, paths: list[str]) -> int:
+        """Delete multiple files by path and clean up entity edges.
+
+        Args:
+            paths: List of file paths to delete
+
+        Returns:
+            Number of files deleted
+        """
+        if not paths:
+            return 0
+
+        # Delete edges first
+        self.db.aql.execute(
+            """
+            FOR file IN library_files
+                FILTER file.path IN @paths
+                FOR edge IN song_tag_edges
+                    FILTER edge._to == file._id
+                    REMOVE edge IN song_tag_edges
+            """,
+            bind_vars={"paths": paths},
+        )
+
+        # Delete files and count
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR file IN library_files
+                    FILTER file.path IN @paths
+                    REMOVE file IN library_files
+                    COLLECT WITH COUNT INTO deleted
+                    RETURN deleted
+                """,
+                bind_vars={"paths": paths},
+            ),
+        )
+
+        results = list(cursor)
+        return results[0] if results else 0
 
     def update_file_path(
         self,
@@ -822,35 +858,6 @@ class LibraryFilesOperations:
             bind_vars={"file_id": file_id, "calibration_hash": calibration_hash},
         )
 
-    def get_files_needing_recalibration(self, library_id: str, expected_hash: str) -> list[dict[str, Any]]:
-        """Get files in a library that need recalibration.
-
-        Returns files where calibration_hash is null or doesn't match expected_hash.
-
-        Args:
-            library_id: Library document _id
-            expected_hash: Expected global calibration version hash
-
-        Returns:
-            List of file documents needing recalibration
-        """
-        cursor = cast(
-            Cursor,
-            self.db.aql.execute(
-                """
-                FOR f IN library_files
-                    FILTER f.library_id == @library_id
-                    FILTER f.calibration_hash == null OR f.calibration_hash != @expected_hash
-                    RETURN f
-                """,
-                bind_vars=cast(
-                    dict[str, Any],
-                    {"library_id": library_id, "expected_hash": expected_hash},
-                ),
-            ),
-        )
-        return list(cursor)
-
     def get_calibration_status_by_library(self, expected_hash: str) -> list[dict[str, Any]]:
         """Get calibration status counts grouped by library.
 
@@ -993,7 +1000,7 @@ class LibraryFilesOperations:
 
     def search_library_files_with_tags(
         self,
-        q: str = "",
+        query_text: str = "",
         artist: str | None = None,
         album: str | None = None,
         tag_key: str | None = None,
@@ -1007,10 +1014,10 @@ class LibraryFilesOperations:
         Returns files WITH their tags in a single result.
 
         Args:
-            q: Text search query for artist/album/title
+            query_text: Text search query for artist/album/title
             artist: Filter by artist name
             album: Filter by album name
-            tag_key: Filter by files that have this tag key
+            tag_key: Filter by files that have this tag key (rel)
             tag_value: Filter by specific tag key=value (requires tag_key)
             tagged_only: Only return tagged files
             limit: Maximum number of results
@@ -1026,15 +1033,12 @@ class LibraryFilesOperations:
             filters.append(
                 """
             LENGTH(
-                FOR ft IN file_tags
-                    FOR lt IN library_tags
-                        FILTER ft.file_id == file._id
-                            AND ft.tag_id == lt._id
-                            AND lt.key == @tag_key
-                            AND lt.value == @tag_value
-                        SORT ft._key
-                        LIMIT 1
-                        RETURN 1
+                FOR edge IN song_tag_edges
+                    FILTER edge._from == file._id
+                    LET tag = DOCUMENT(edge._to)
+                    FILTER tag != null AND tag.rel == @tag_key AND tag.value == @tag_value
+                    LIMIT 1
+                    RETURN 1
             ) > 0
             """
             )
@@ -1042,19 +1046,17 @@ class LibraryFilesOperations:
             filters.append(
                 """
             LENGTH(
-                FOR ft IN file_tags
-                    FOR lt IN library_tags
-                        FILTER ft.file_id == file._id
-                            AND ft.tag_id == lt._id
-                            AND lt.key == @tag_key
-                        SORT ft._key
-                        LIMIT 1
-                        RETURN 1
+                FOR edge IN song_tag_edges
+                    FILTER edge._from == file._id
+                    LET tag = DOCUMENT(edge._to)
+                    FILTER tag != null AND tag.rel == @tag_key
+                    LIMIT 1
+                    RETURN 1
             ) > 0
             """
             )
 
-        if q:
+        if query_text:
             filters.append(
                 "(LIKE(file.artist, @q_pattern, true) OR "
                 "LIKE(file.album, @q_pattern, true) OR "
@@ -1078,8 +1080,8 @@ class LibraryFilesOperations:
             filter_bind_vars["tag_key"] = tag_key
         if tag_value:
             filter_bind_vars["tag_value"] = tag_value
-        if q:
-            filter_bind_vars["q_pattern"] = f"%{q}%"
+        if query_text:
+            filter_bind_vars["q_pattern"] = f"%{query_text}%"
         if artist:
             filter_bind_vars["artist"] = artist
         if album:
@@ -1103,7 +1105,7 @@ class LibraryFilesOperations:
         # Build full bind vars (with pagination) for data query
         bind_vars = {**filter_bind_vars, "limit": limit, "offset": offset}
 
-        # Get files with tags
+        # Get files with tags (using unified schema)
         cursor = cast(
             Cursor,
             self.db.aql.execute(
@@ -1113,16 +1115,16 @@ class LibraryFilesOperations:
                 SORT file.artist, file.album, file.title
                 LIMIT @offset, @limit
                 LET tags = (
-                    FOR ft IN file_tags
-                        FILTER ft.file_id == file._id
-                        FOR lt IN library_tags
-                            FILTER ft.tag_id == lt._id
-                            SORT lt.key
-                            RETURN {{
-                                key: lt.key,
-                                value: lt.value,
-                                is_nomarr: lt.is_nomarr_tag
-                            }}
+                    FOR edge IN song_tag_edges
+                        FILTER edge._from == file._id
+                        LET tag = DOCUMENT(edge._to)
+                        FILTER tag != null
+                        SORT tag.rel
+                        RETURN {{
+                            key: tag.rel,
+                            value: tag.value,
+                            is_nomarr: STARTS_WITH(tag.rel, "nom:")
+                        }}
                 )
                 RETURN MERGE(file, {{ tags: tags }})
             """,
@@ -1174,6 +1176,8 @@ class LibraryFilesOperations:
     def mark_missing_for_library(self, library_id: str, scan_id: str) -> int:
         """Mark files not seen in this scan as invalid.
 
+        DEPRECATED: Use delete_missing_for_library instead. Soft deletes create state explosion.
+
         Args:
             library_id: Library that was scanned (full scan only)
             scan_id: Identifier of this scan (timestamp or unique ID)
@@ -1195,6 +1199,57 @@ class LibraryFilesOperations:
                     UPDATE file WITH { is_valid: 0 } IN library_files
                     COLLECT WITH COUNT INTO marked
                     RETURN marked
+                """,
+                bind_vars={
+                    "library_id": library_id,
+                    "scan_id": scan_id,
+                },
+            ),
+        )
+
+        results = list(cursor)
+        return results[0] if results else 0
+
+    def delete_missing_for_library(self, library_id: str, scan_id: str) -> int:
+        """Delete files not seen in this scan.
+
+        Args:
+            library_id: Library that was scanned (full scan only)
+            scan_id: Identifier of this scan (timestamp or unique ID)
+
+        Returns:
+            Number of files deleted
+
+        Files with last_seen_scan_id != scan_id are assumed deleted.
+        Only call this for FULL library scans (not targeted scans).
+        """
+        # Delete edges first
+        self.db.aql.execute(
+            """
+            FOR file IN library_files
+                FILTER file.library_id == @library_id
+                FILTER file.last_seen_scan_id != @scan_id
+                FOR edge IN song_tag_edges
+                    FILTER edge._to == file._id
+                    REMOVE edge IN song_tag_edges
+            """,
+            bind_vars={
+                "library_id": library_id,
+                "scan_id": scan_id,
+            },
+        )
+
+        # Delete files and count
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR file IN library_files
+                    FILTER file.library_id == @library_id
+                    FILTER file.last_seen_scan_id != @scan_id
+                    REMOVE file IN library_files
+                    COLLECT WITH COUNT INTO deleted
+                    RETURN deleted
                 """,
                 bind_vars={
                     "library_id": library_id,
@@ -1458,6 +1513,33 @@ class LibraryFilesOperations:
         )
         result = next(cursor, 0)
         return int(result) if result else 0
+
+    def count_files_with_tags(self, namespace: str = "nom") -> int:
+        """Count total files with tags in the given namespace.
+
+        Args:
+            namespace: Tag namespace (default "nom")
+
+        Returns:
+            Total count of files with at least one tag in namespace
+        """
+        cursor = cast(
+            Cursor,
+            self.db.aql.execute(
+                """
+                FOR edge IN song_tag_edges
+                  LET tag = DOCUMENT(edge._to)
+                  FILTER STARTS_WITH(tag.rel, CONCAT(@namespace, ":"))
+                  COLLECT file_id = edge._from
+                  RETURN 1
+                """,
+                bind_vars=cast(dict[str, Any], {"namespace": namespace}),
+            ),
+        )
+        if cursor:
+            results: list[Any] = list(cursor)
+            return len(results)
+        return 0
 
     def update_nomarr_namespace_flag(self, file_key: str, has_namespace: bool) -> None:
         """Update the has_nomarr_namespace flag during scanning.
