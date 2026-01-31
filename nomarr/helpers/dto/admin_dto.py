@@ -1,5 +1,4 @@
-"""
-Admin domain DTOs.
+"""Admin domain DTOs.
 
 Data transfer objects for admin endpoints (job management, cache, worker operations).
 """
@@ -15,14 +14,6 @@ class JobRemovalResult:
     """Result from admin job removal operations."""
 
     removed: int
-    message: str
-
-
-@dataclass
-class CacheRefreshResult:
-    """Result from cache refresh operations."""
-
-    status: str
     message: str
 
 

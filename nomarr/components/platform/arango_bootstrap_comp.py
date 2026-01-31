@@ -27,6 +27,7 @@ def ensure_schema(db: DatabaseLike) -> None:
 
     Args:
         db: ArangoDB database handle
+
     """
     _create_collections(db)
     _create_indexes(db)
@@ -83,13 +84,7 @@ def _create_indexes(db: DatabaseLike) -> None:
 
     # library_files indexes
     _ensure_index(db, "library_files", "persistent", ["library_id"])
-    _ensure_index(
-        db,
-        "library_files",
-        "persistent",
-        ["library_id", "path"],
-        unique=True,
-    )
+    _ensure_index(db, "library_files", "persistent", ["library_id", "path"], unique=True)
     _ensure_index(
         db,
         "library_files",
@@ -123,13 +118,7 @@ def _create_indexes(db: DatabaseLike) -> None:
 
     # library_folders indexes
     _ensure_index(db, "library_folders", "persistent", ["library_id"])
-    _ensure_index(
-        db,
-        "library_folders",
-        "persistent",
-        ["library_id", "path"],
-        unique=True,
-    )
+    _ensure_index(db, "library_folders", "persistent", ["library_id", "path"], unique=True)
 
     # sessions TTL index (auto-expire based on expiry_timestamp)
     _ensure_index(
@@ -155,40 +144,12 @@ def _create_indexes(db: DatabaseLike) -> None:
     _ensure_index(db, "worker_restart_policy", "persistent", ["component_id"])
 
     # calibration_state indexes (NEW - histogram-based calibration)
-    _ensure_index(
-        db,
-        "calibration_state",
-        "persistent",
-        ["calibration_def_hash"],
-        unique=True,
-        sparse=False,
-    )
-    _ensure_index(
-        db,
-        "calibration_state",
-        "persistent",
-        ["updated_at"],
-        unique=False,
-        sparse=False,
-    )
+    _ensure_index(db, "calibration_state", "persistent", ["calibration_def_hash"], unique=True, sparse=False)
+    _ensure_index(db, "calibration_state", "persistent", ["updated_at"], unique=False, sparse=False)
 
     # calibration_history indexes (NEW - optional drift tracking)
-    _ensure_index(
-        db,
-        "calibration_history",
-        "persistent",
-        ["calibration_key"],
-        unique=False,
-        sparse=False,
-    )
-    _ensure_index(
-        db,
-        "calibration_history",
-        "persistent",
-        ["snapshot_at"],
-        unique=False,
-        sparse=False,
-    )
+    _ensure_index(db, "calibration_history", "persistent", ["calibration_key"], unique=False, sparse=False)
+    _ensure_index(db, "calibration_history", "persistent", ["snapshot_at"], unique=False, sparse=False)
 
     # ─────────────────────────────────────────────────────────────────────
     # Unified tag schema indexes (TAG_UNIFICATION_REFACTOR)
@@ -246,7 +207,7 @@ def _ensure_index(
     fields: list[str],
     unique: bool = False,
     sparse: bool = False,
-    expireAfter: int | None = None,
+    expireAfter: int | None = None,  # noqa: N803
 ) -> None:
     """Create index if it doesn't exist.
 
@@ -258,17 +219,13 @@ def _ensure_index(
         unique: Whether index is unique
         sparse: Whether to only index non-null values
         expireAfter: TTL expiration seconds (for ttl indexes)
+
     """
     try:
         coll = db.collection(collection)
 
         # Build index spec
-        spec = {
-            "type": index_type,
-            "fields": fields,
-            "unique": unique,
-            "sparse": sparse,
-        }
+        spec = {"type": index_type, "fields": fields, "unique": unique, "sparse": sparse}
 
         if index_type == "ttl" and expireAfter is not None:
             spec["expireAfter"] = expireAfter
@@ -295,7 +252,7 @@ def _create_graphs(db: DatabaseLike) -> None:
                         "edge_collection": "song_tag_edges",
                         "from_vertex_collections": ["library_files"],
                         "to_vertex_collections": ["tags"],
-                    }
+                    },
                 ],
             )
 
@@ -315,24 +272,4 @@ def _validate_no_legacy_calibration(db: DatabaseLike) -> None:
             "These are no longer used by histogram-based calibration. "
             "To remove them, run: python scripts/drop_old_calibration_collections.py",
             ", ".join(found_legacy),
-        )
-
-    # TAG_UNIFICATION_REFACTOR: Legacy tag collections
-    legacy_tag_collections = [
-        "library_tags",
-        "file_tags",
-        "artists",
-        "albums",
-        "genres",
-        "labels",
-        "years",
-    ]
-    found_legacy_tags = [name for name in legacy_tag_collections if db.has_collection(name)]
-
-    if found_legacy_tags:
-        logger.error(
-            "Legacy tag collections detected: %s. "
-            "These have been replaced by the unified 'tags' + 'song_tag_edges' schema. "
-            "Drop them manually and rescan libraries.",
-            ", ".join(found_legacy_tags),
         )

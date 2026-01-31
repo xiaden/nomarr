@@ -1,5 +1,4 @@
-"""
-Library API response types.
+"""Library API response types.
 
 External API contracts for library endpoints.
 These are Pydantic models that transform internal DTOs into API responses.
@@ -13,18 +12,22 @@ Architecture:
 
 from __future__ import annotations
 
-from datetime import UTC
-from typing import Self
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Self
 
 from pydantic import BaseModel
 
 from nomarr.helpers.dto.library_dto import (
-    LibraryDict,
-    LibraryStatsResult,
-    ReconcileResult,
-    StartScanResult,
+    FileTagsResult,
+    ReconcileTagsResult,
+    SearchFilesResult,
+    TagCleanupResult,
+    UniqueTagKeysResult,
 )
 from nomarr.interfaces.api.id_codec import encode_id
+
+if TYPE_CHECKING:
+    from nomarr.helpers.dto.library_dto import LibraryDict, LibraryStatsResult, ReconcileResult, StartScanResult
 
 # ──────────────────────────────────────────────────────────────────────
 # Library Response Types (DTO → Pydantic mappings)
@@ -32,8 +35,7 @@ from nomarr.interfaces.api.id_codec import encode_id
 
 
 class LibraryResponse(BaseModel):
-    """
-    Single library response.
+    """Single library response.
 
     Maps directly to LibraryDict DTO from helpers/dto/library_dto.py
     """
@@ -57,35 +59,29 @@ class LibraryResponse(BaseModel):
 
     @classmethod
     def from_dto(cls, library: LibraryDict) -> Self:
-        """
-        Transform internal LibraryDict DTO to external API response.
+        """Transform internal LibraryDict DTO to external API response.
 
         Args:
             library: Internal library DTO from service layer
 
         Returns:
             API response model
+
         """
         # Convert timestamps: if int (ms), convert to ISO format; if already string, pass through
         created_at = library.created_at
         updated_at = library.updated_at
 
         if isinstance(created_at, int):
-            from datetime import datetime
-
             created_at = datetime.fromtimestamp(created_at / 1000, tz=UTC).isoformat()
 
         if isinstance(updated_at, int):
-            from datetime import datetime
-
             updated_at = datetime.fromtimestamp(updated_at / 1000, tz=UTC).isoformat()
 
         # Convert scanned_at timestamp if present
         scanned_at_raw = library.scanned_at
         scanned_at: str | None = None
         if isinstance(scanned_at_raw, int):
-            from datetime import datetime
-
             scanned_at = datetime.fromtimestamp(scanned_at_raw / 1000, tz=UTC).isoformat()
         elif isinstance(scanned_at_raw, str):
             scanned_at = scanned_at_raw
@@ -110,8 +106,7 @@ class LibraryResponse(BaseModel):
 
 
 class LibraryStatsResponse(BaseModel):
-    """
-    Response for library statistics endpoint.
+    """Response for library statistics endpoint.
 
     Maps to LibraryStatsResult DTO from helpers/dto/library_dto.py.
     Field names match frontend expectations.
@@ -124,14 +119,14 @@ class LibraryStatsResponse(BaseModel):
 
     @classmethod
     def from_dto(cls, stats: LibraryStatsResult) -> Self:
-        """
-        Transform internal LibraryStatsResult DTO to external API response.
+        """Transform internal LibraryStatsResult DTO to external API response.
 
         Args:
             stats: Internal library stats from service layer
 
         Returns:
             API response model with frontend-compatible field names
+
         """
         return cls(
             total_files=stats.total_files,
@@ -142,8 +137,7 @@ class LibraryStatsResponse(BaseModel):
 
 
 class StartScanResponse(BaseModel):
-    """
-    Response for start scan operation.
+    """Response for start scan operation.
 
     Maps to StartScanResult DTO from helpers/dto/library_dto.py
     """
@@ -156,14 +150,14 @@ class StartScanResponse(BaseModel):
 
     @classmethod
     def from_dto(cls, result: StartScanResult) -> Self:
-        """
-        Transform internal StartScanResult DTO to external API response.
+        """Transform internal StartScanResult DTO to external API response.
 
         Args:
             result: Internal scan result from service layer
 
         Returns:
             API response model
+
         """
         return cls(
             files_discovered=result.files_discovered,
@@ -175,8 +169,7 @@ class StartScanResponse(BaseModel):
 
 
 class StartScanWithStatusResponse(BaseModel):
-    """
-    Response wrapper for start scan operation with status message.
+    """Response wrapper for start scan operation with status message.
 
     Used by library scan endpoint to provide contextual status information.
     """
@@ -187,8 +180,7 @@ class StartScanWithStatusResponse(BaseModel):
 
     @classmethod
     def from_dto(cls, result: StartScanResult, library_id: str) -> Self:
-        """
-        Transform internal StartScanResult DTO to wrapped API response.
+        """Transform internal StartScanResult DTO to wrapped API response.
 
         Args:
             result: Internal scan result from service layer
@@ -196,6 +188,7 @@ class StartScanWithStatusResponse(BaseModel):
 
         Returns:
             API response model with status wrapper
+
         """
         stats = StartScanResponse.from_dto(result)
         return cls(
@@ -288,8 +281,6 @@ class SearchFilesResponse(BaseModel):
     @classmethod
     def from_dto(cls, result) -> SearchFilesResponse:
         """Transform SearchFilesResult DTO to API response."""
-        from nomarr.helpers.dto.library_dto import SearchFilesResult
-
         assert isinstance(result, SearchFilesResult)
 
         return cls(
@@ -334,8 +325,6 @@ class UniqueTagKeysResponse(BaseModel):
     @classmethod
     def from_dto(cls, result) -> UniqueTagKeysResponse:
         """Transform UniqueTagKeysResult DTO to API response."""
-        from nomarr.helpers.dto.library_dto import UniqueTagKeysResult
-
         assert isinstance(result, UniqueTagKeysResult)
 
         return cls(tag_keys=result.tag_keys, count=result.count)
@@ -350,8 +339,6 @@ class TagCleanupResponse(BaseModel):
     @classmethod
     def from_dto(cls, result) -> TagCleanupResponse:
         """Transform TagCleanupResult DTO to API response."""
-        from nomarr.helpers.dto.library_dto import TagCleanupResult
-
         assert isinstance(result, TagCleanupResult)
 
         return cls(orphaned_count=result.orphaned_count, deleted_count=result.deleted_count)
@@ -392,8 +379,6 @@ class FileTagsResponse(BaseModel):
     @classmethod
     def from_dto(cls, result) -> FileTagsResponse:
         """Transform FileTagsResult DTO to API response."""
-        from nomarr.helpers.dto.library_dto import FileTagsResult
-
         assert isinstance(result, FileTagsResult)
 
         return cls(
@@ -421,14 +406,8 @@ class ReconcileTagsResponse(BaseModel):
     @classmethod
     def from_dto(cls, result) -> ReconcileTagsResponse:
         """Transform ReconcileTagsResult DTO to API response."""
-        from nomarr.helpers.dto.library_dto import ReconcileTagsResult
-
         assert isinstance(result, ReconcileTagsResult)
-        return cls(
-            processed=result.processed,
-            remaining=result.remaining,
-            failed=result.failed,
-        )
+        return cls(processed=result.processed, remaining=result.remaining, failed=result.failed)
 
 
 class ReconcileStatusResponse(BaseModel):

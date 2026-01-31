@@ -10,7 +10,10 @@ This package provides a modular LibraryService composed from focused mixins:
 
 from __future__ import annotations
 
-from nomarr.persistence.db import Database
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from nomarr.persistence.db import Database
 
 from .admin import LibraryAdminMixin
 from .config import LibraryServiceConfig
@@ -20,15 +23,8 @@ from .query import LibraryQueryMixin
 from .scan import LibraryScanMixin
 
 
-class LibraryService(
-    LibraryAdminMixin,
-    LibraryScanMixin,
-    LibraryQueryMixin,
-    LibraryFilesMixin,
-    LibraryEntitiesMixin,
-):
-    """
-    Unified library management service.
+class LibraryService(LibraryAdminMixin, LibraryScanMixin, LibraryQueryMixin, LibraryFilesMixin, LibraryEntitiesMixin):
+    """Unified library management service.
 
     This service composes functionality from multiple focused mixins:
     - Admin: Library CRUD, configuration checks, clear data
@@ -59,22 +55,17 @@ class LibraryService(
         service.cleanup_orphaned_tags()
     """
 
-    def __init__(
-        self,
-        db: Database,
-        cfg: LibraryServiceConfig,
-        background_tasks: object | None = None,
-    ) -> None:
-        """
-        Initialize LibraryService.
+    def __init__(self, cfg: LibraryServiceConfig, db: Database, background_tasks: object | None = None) -> None:
+        """Initialize LibraryService.
 
         Args:
-            db: Database instance for persistence operations
             cfg: Service configuration (namespace, library_root)
+            db: Database instance
             background_tasks: BackgroundTaskService for async scan operations
+
         """
-        self.db = db
         self.cfg = cfg
+        self.db = db
         self.background_tasks = background_tasks
 
 
