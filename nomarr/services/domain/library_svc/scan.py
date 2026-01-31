@@ -12,7 +12,10 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.helpers.dto.library_dto import LibraryScanStatusResult, ScanTarget, StartScanResult
+from nomarr.helpers.time_helper import now_ms
+from nomarr.workflows.library.start_scan_wf import start_scan_workflow
 
+logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
@@ -22,51 +25,45 @@ if TYPE_CHECKING:
 class LibraryScanMixin:
     """Mixin providing library scanning methods."""
 
-    db: Database
     cfg: LibraryServiceConfig
+    db: Database
     background_tasks: Any | None
 
     def _get_library_or_error(self, library_id: str) -> dict[str, Any]:
         """Get a library by ID or raise an error."""
-        # This method is defined in admin.py mixin, but we reference it here
-        library = self.db.libraries.get_library(library_id)
-        if not library:
-            raise ValueError(f"Library not found: {library_id}")
-        return library
+        result = self.db.libraries.get_library(library_id)
+        if result is None:
+            msg = f"Library not found: {library_id}"
+            raise ValueError(msg)
+        return result
 
     def _has_healthy_library_workers(self) -> bool:
-        """
-        Check if any library workers are healthy and available.
+        """Check if any library workers are healthy and available.
 
         Returns:
             True if at least one library worker has a recent heartbeat
+
         """
         workers = self.db.health.get_all_workers()
-
         for worker in workers:
             component = worker.get("component")
             if not isinstance(component, str) or not component.startswith("worker:library:"):
                 continue
-
-            # Check if worker is healthy (heartbeat within 30 seconds)
-            from nomarr.helpers.time_helper import now_ms
-
             health = self.db.health.get_component(component)
             if health and health.get("status") == "healthy":
                 last_heartbeat = health.get("last_heartbeat", 0)
-                if now_ms().value - last_heartbeat < 30_000:  # 30 seconds
+                if now_ms().value - last_heartbeat < 30000:
                     return True
-
         return False
 
     def _is_scan_running(self) -> bool:
-        """
-        Check if any scan is currently running.
+        """Check if any scan is currently running.
 
         Uses library.scan_status field instead of queue jobs.
 
         Returns:
             True if any library has scan_status='scanning'
+
         """
         libraries = self.db.libraries.list_libraries(enabled_only=False)
         return any(lib.get("scan_status") == "scanning" for lib in libraries)
@@ -77,8 +74,7 @@ class LibraryScanMixin:
         batch_size: int = 200,
         force_rescan: bool = False,
     ) -> StartScanResult:
-        """
-        Scan specific folders within libraries.
+        """Scan specific folders within libraries.
 
         This is the core scanning method that supports both full library scans
         and targeted/incremental scans. Use this when you want fine-grained control
@@ -99,26 +95,18 @@ class LibraryScanMixin:
             ValueError: If any library_id not found
             ValueError: If scan already running for any target library
             ValueError: If multiple targets reference the same library
+
         """
-        from nomarr.workflows.library.start_scan_wf import start_scan_workflow
-
-        # Validation: targets must not be empty
         if not targets:
-            raise ValueError("Cannot scan: targets list is empty")
-
-        # Validation: check for duplicate library_ids in targets
+            msg = "Cannot scan: targets list is empty"
+            raise ValueError(msg)
         library_ids = [t.library_id for t in targets]
         if len(library_ids) != len(set(library_ids)):
-            raise ValueError("Cannot scan: multiple targets reference the same library")
-
-        # Validation: ensure all libraries exist
+            msg = "Cannot scan: multiple targets reference the same library"
+            raise ValueError(msg)
         for target in targets:
             self._get_library_or_error(target.library_id)
-
-        # Use first target's library_id for orchestration
-        # (start_scan_workflow expects a primary library_id)
         primary_library_id = targets[0].library_id
-
         return start_scan_workflow(
             db=self.db,
             background_tasks=self.background_tasks,
@@ -129,13 +117,8 @@ class LibraryScanMixin:
             force_rescan=force_rescan,
         )
 
-    def start_scan_for_library(
-        self,
-        library_id: str,
-        force_rescan: bool = False,
-    ) -> StartScanResult:
-        """
-        Start a full library scan for a specific library.
+    def start_scan_for_library(self, library_id: str, force_rescan: bool = False) -> StartScanResult:
+        """Start a full library scan for a specific library.
 
         This is a convenience method that delegates to scan_targets()
         with a full library scan target (empty folder_path).
@@ -155,17 +138,13 @@ class LibraryScanMixin:
 
         Raises:
             ValueError: If library not found or scan already running
+
         """
-        # Delegate to scan_targets with full library scan
         target = ScanTarget(library_id=library_id, folder_path="")
         return self.scan_targets([target], force_rescan=force_rescan)
 
-    def start_scan(
-        self,
-        library_id: str,
-    ) -> StartScanResult:
-        """
-        Start a library scan.
+    def start_scan(self, library_id: str) -> StartScanResult:
+        """Start a library scan.
 
         Scans the entire library root recursively and marks missing files as invalid.
 
@@ -183,9 +162,8 @@ class LibraryScanMixin:
 
         Raises:
             ValueError: If library not found
-        """
-        from nomarr.workflows.library.start_scan_wf import start_scan_workflow
 
+        """
         return start_scan_workflow(
             db=self.db,
             background_tasks=self.background_tasks,
@@ -194,8 +172,7 @@ class LibraryScanMixin:
         )
 
     def cancel_scan(self, library_id: str | None = None) -> bool:
-        """
-        Cancel the currently running scan.
+        """Cancel the currently running scan.
 
         Note: Cancellation support not yet implemented for direct scans.
         This method is kept for API compatibility but currently returns False.
@@ -208,37 +185,33 @@ class LibraryScanMixin:
 
         Raises:
             ValueError: If library not configured
+
         """
         if not self.cfg.library_root:
-            raise ValueError("Library scanning not configured")
-
-        # TODO: Implement scan cancellation for BackgroundTaskService
-        # For now, scans run to completion
-        logging.warning("[LibraryService] Scan cancellation not yet implemented for direct scans")
+            msg = "Library scanning not configured"
+            raise ValueError(msg)
+        logger.warning("[LibraryService] Scan cancellation not yet implemented for direct scans")
         return False
 
     def get_status(self, library_id: str | None = None) -> LibraryScanStatusResult:
-        """
-        Get current library scan status.
+        """Get current library scan status.
 
         Args:
             library_id: Library ID to check scan status for
 
         Returns:
             LibraryScanStatusResult with configured, library_path, enabled, scan_status, progress, total
+
         """
         if not self.cfg.library_root:
             return LibraryScanStatusResult(
                 configured=False,
                 library_path=None,
                 enabled=False,
-                pending_jobs=0,  # Legacy field
-                running_jobs=0,  # Legacy field
+                pending_jobs=0,
+                running_jobs=0,
             )
-
-        # Get library to check scan status
         if library_id is None:
-            # No library specified - return basic status
             return LibraryScanStatusResult(
                 configured=True,
                 library_path=self.cfg.library_root,
@@ -246,25 +219,19 @@ class LibraryScanMixin:
                 pending_jobs=0,
                 running_jobs=0,
             )
-
         library = self._get_library_or_error(library_id)
-
-        # Check scan status from library record
         scan_status = library.get("scan_status", "idle")
         scan_progress = library.get("scan_progress", 0)
         scan_total = library.get("scan_total", 0)
         scanned_at = library.get("scanned_at")
         scan_error = library.get("scan_error")
-
-        # Determine if scanning is enabled (background tasks available)
         enabled = self.background_tasks is not None
-
         return LibraryScanStatusResult(
             configured=True,
             library_path=self.cfg.library_root,
             enabled=enabled,
-            pending_jobs=0,  # Legacy field (no queue)
-            running_jobs=1 if scan_status == "scanning" else 0,  # Legacy field
+            pending_jobs=0,
+            running_jobs=1 if scan_status == "scanning" else 0,
             scan_status=scan_status,
             scan_progress=scan_progress,
             scan_total=scan_total,
@@ -273,8 +240,7 @@ class LibraryScanMixin:
         )
 
     def get_scan_history(self, limit: int = 100) -> list[dict[str, Any]]:
-        """
-        Get recent library scan history from library records.
+        """Get recent library scan history from library records.
 
         Note: Queue-based job history removed in favor of library.scanned_at field.
         Returns simplified scan info from library records.
@@ -284,6 +250,7 @@ class LibraryScanMixin:
 
         Returns:
             List of scan info dicts with library_id, name, scanned_at, scan_status
+
         """
         libraries = self.db.libraries.list_libraries(enabled_only=False)
         return [

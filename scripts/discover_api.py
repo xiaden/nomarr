@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-API Discovery Tool - Quickly show the public API of a module.
+"""API Discovery Tool - Quickly show the public API of a module.
 
 This helps developers and AI agents understand what's actually available
 in a module without guessing or reading full source files.
@@ -21,8 +20,7 @@ from typing import Any
 
 
 def discover_module_api(module_name: str, *, silent: bool = False) -> dict[str, Any]:
-    """
-    Discover the public API of a module.
+    """Discover the public API of a module.
 
     Args:
         module_name: Fully qualified module name
@@ -33,6 +31,7 @@ def discover_module_api(module_name: str, *, silent: bool = False) -> dict[str, 
         - functions: list of function names and signatures
         - constants: list of module-level constants
         - error: (optional) error message if import failed
+
     """
     # Mock Docker-only dependencies for discovery
     # Only mock what's NOT available in dev environment (essentia-tensorflow)
@@ -212,17 +211,16 @@ def main():
             api = alt_api
             if output_format == "text":
                 print(f"[i] Note: Using '{alt_module}' (you typed '{args.module}')\n")
+        # Both failed - handle error based on format
+        elif output_format == "json":
+            # Combine error messages and emit JSON
+            api["error"] = f"{api['error']} (also tried {alt_module})"
+            print_json_summary(module_name, api)
+            return 1
         else:
-            # Both failed - handle error based on format
-            if output_format == "json":
-                # Combine error messages and emit JSON
-                api["error"] = f"{api['error']} (also tried {alt_module})"
-                print_json_summary(module_name, api)
-                return 1
-            else:
-                # Text mode: already printed error in discover_module_api
-                print(f"[!] Also tried '{alt_module}' but import failed")
-                return 1
+            # Text mode: already printed error in discover_module_api
+            print(f"[!] Also tried '{alt_module}' but import failed")
+            return 1
 
     # Output based on format
     if output_format == "json":

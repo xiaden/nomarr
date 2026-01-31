@@ -1,5 +1,4 @@
-"""
-Calibration generation workflow.
+"""Calibration generation workflow.
 
 This workflow generates calibrations for all model heads with drift tracking:
 - Queries library tags to compute min/max calibrations
@@ -95,8 +94,7 @@ class CalculateHeadDriftResult:
 
 
 def _calculate_apd(old_p5: float, old_p95: float, new_p5: float, new_p95: float) -> tuple[float, float]:
-    """
-    Calculate Absolute Percentile Drift (APD) for P5 and P95.
+    """Calculate Absolute Percentile Drift (APD) for P5 and P95.
 
     APD measures how much the extreme percentiles have shifted between calibrations.
     Lower values indicate stability.
@@ -115,6 +113,7 @@ def _calculate_apd(old_p5: float, old_p95: float, new_p5: float, new_p95: float)
 
     Returns:
         Tuple of (apd_p5, apd_p95)
+
     """
     apd_p5 = abs(new_p5 - old_p5)
     apd_p95 = abs(new_p95 - old_p95)
@@ -122,8 +121,7 @@ def _calculate_apd(old_p5: float, old_p95: float, new_p5: float, new_p95: float)
 
 
 def _calculate_srd(old_p5: float, old_p95: float, new_p5: float, new_p95: float) -> float:
-    """
-    Calculate Scale Range Drift (SRD).
+    """Calculate Scale Range Drift (SRD).
 
     SRD measures how much the calibrated dynamic range has changed.
     Indicates if the scale mapping is stable.
@@ -141,6 +139,7 @@ def _calculate_srd(old_p5: float, old_p95: float, new_p5: float, new_p95: float)
 
     Returns:
         Scale range drift (absolute change in range)
+
     """
     old_range = old_p95 - old_p5
     new_range = new_p95 - new_p5
@@ -148,8 +147,7 @@ def _calculate_srd(old_p5: float, old_p95: float, new_p5: float, new_p95: float)
 
 
 def _calculate_jsd(old_scores: np.ndarray, new_scores: np.ndarray, bins: int = 100) -> float:
-    """
-    Calculate Jensen-Shannon Divergence (JSD) between score distributions.
+    """Calculate Jensen-Shannon Divergence (JSD) between score distributions.
 
     JSD measures the similarity of distribution shapes. It's symmetric and
     bounded [0, 1], making it ideal for comparing calibration runs.
@@ -167,6 +165,7 @@ def _calculate_jsd(old_scores: np.ndarray, new_scores: np.ndarray, bins: int = 1
 
     Returns:
         Jensen-Shannon divergence [0, 1]
+
     """
     # Create histograms with same bin edges
     bin_edges = np.linspace(0, 1, bins + 1)
@@ -183,8 +182,7 @@ def _calculate_jsd(old_scores: np.ndarray, new_scores: np.ndarray, bins: int = 1
 
 
 def _calculate_median_iqr_drift(old_scores: np.ndarray, new_scores: np.ndarray) -> tuple[float, float]:
-    """
-    Calculate median and IQR (Interquartile Range) drift.
+    """Calculate median and IQR (Interquartile Range) drift.
 
     These provide center shift and spread shift measurements that are
     robust to outliers (unlike mean/std).
@@ -199,16 +197,17 @@ def _calculate_median_iqr_drift(old_scores: np.ndarray, new_scores: np.ndarray) 
 
     Returns:
         Tuple of (median_drift, iqr_drift)
+
     """
     old_median = np.median(old_scores)
     new_median = np.median(new_scores)
-    median_drift = abs(new_median - old_median)
+    median_drift = float(abs(new_median - old_median))
 
-    old_iqr = iqr(old_scores)
-    new_iqr = iqr(new_scores)
+    old_iqr = float(iqr(old_scores))
+    new_iqr = float(iqr(new_scores))
     iqr_drift = abs(new_iqr - old_iqr)
 
-    return float(median_drift), float(iqr_drift)
+    return median_drift, iqr_drift
 
 
 def _compare_calibrations(
@@ -218,8 +217,7 @@ def _compare_calibrations(
     new_scores: np.ndarray,
     thresholds: dict[str, float] | None = None,
 ) -> CompareCalibrationsResult:
-    """
-    Compare two calibration runs and calculate all drift metrics.
+    """Compare two calibration runs and calculate all drift metrics.
 
     Args:
         old_calibration: Previous calibration dict with 'p5' and 'p95' keys
@@ -239,22 +237,16 @@ def _compare_calibrations(
             - iqr_drift: IQR shift
             - is_stable: Boolean (True if all metrics under threshold)
             - failed_metrics: List of metric names that exceeded threshold
+
     """
     # Default thresholds (conservative)
-    default_thresholds = {
-        "apd_p5": 0.01,
-        "apd_p95": 0.01,
-        "srd": 0.05,
-        "jsd": 0.1,
-        "median": 0.05,
-        "iqr": 0.1,
-    }
+    default_thresholds = {"apd_p5": 0.01, "apd_p95": 0.01, "srd": 0.05, "jsd": 0.1, "median": 0.05, "iqr": 0.1}
     if thresholds:
         default_thresholds.update(thresholds)
 
     # Calculate all metrics
     apd_p5, apd_p95 = _calculate_apd(
-        old_calibration["p5"], old_calibration["p95"], new_calibration["p5"], new_calibration["p95"]
+        old_calibration["p5"], old_calibration["p95"], new_calibration["p5"], new_calibration["p95"],
     )
     srd = _calculate_srd(old_calibration["p5"], old_calibration["p95"], new_calibration["p5"], new_calibration["p95"])
     jsd = _calculate_jsd(old_scores, new_scores)
@@ -302,8 +294,7 @@ def generate_histogram_calibration_wf(
     start_pct: float = 0.5,
     increment_pct: float = 0.05,
 ) -> dict[str, Any]:
-    """
-    Generate histogram-based calibrations for all model heads.
+    """Generate histogram-based calibrations for all model heads.
 
     Stateless, idempotent workflow. Always computes from current DB state.
     Uses sparse uniform histogram (10,000 bins) to derive p5/p95 percentiles.
@@ -329,24 +320,19 @@ def generate_histogram_calibration_wf(
           "progressive_iterations": int (if progressive=True),
           "convergence_history": [{iteration, sample_size, sample_pct, heads: {head_key: deltas}}] (if progressive=True)
         }
+
     """
     from nomarr.components.ml.ml_discovery_comp import discover_heads
 
     logger.info(
-        f"[histogram_calibration_wf] Starting histogram-based calibration generation (progressive={progressive})"
+        f"[histogram_calibration_wf] Starting histogram-based calibration generation (progressive={progressive})",
     )
 
     # Discover all heads
     heads = discover_heads(models_dir)
     if not heads:
         logger.warning("[histogram_calibration_wf] No heads found in models directory")
-        return {
-            "version": 0,
-            "heads_processed": 0,
-            "heads_success": 0,
-            "heads_failed": 0,
-            "results": {},
-        }
+        return {"version": 0, "heads_processed": 0, "heads_success": 0, "heads_failed": 0, "results": {}}
 
     logger.info(f"[histogram_calibration_wf] Discovered {len(heads)} heads")
 
@@ -365,12 +351,7 @@ def generate_histogram_calibration_wf(
     )
 
 
-def _run_single_calibration(
-    db: Database,
-    models_dir: str,
-    heads: list[Any],
-    namespace: str,
-) -> dict[str, Any]:
+def _run_single_calibration(db: Database, models_dir: str, heads: list[Any], namespace: str) -> dict[str, Any]:
     """Run calibration once over all available data (legacy mode)."""
     from nomarr.components.ml.ml_calibration_comp import generate_calibration_from_histogram
 
@@ -397,13 +378,7 @@ def _run_single_calibration(
         try:
             # Generate calibration from histogram
             calib_result = generate_calibration_from_histogram(
-                db=db,
-                model_key=model_key,
-                head_name=head_name,
-                version=version,
-                lo=0.0,
-                hi=1.0,
-                bins=10000,
+                db=db, model_key=model_key, head_name=head_name, version=version, lo=0.0, hi=1.0, bins=10000,
             )
 
             # Compute calibration definition hash
@@ -417,12 +392,7 @@ def _run_single_calibration(
                 head_name=head_name,
                 calibration_def_hash=calib_def_hash,
                 version=version,
-                histogram_spec={
-                    "lo": 0.0,
-                    "hi": 1.0,
-                    "bins": 10000,
-                    "bin_width": 0.0001,
-                },
+                histogram_spec={"lo": 0.0, "hi": 1.0, "bins": 10000, "bin_width": 0.0001},
                 p5=calib_result["p5"],
                 p95=calib_result["p95"],
                 sample_count=calib_result["n"],
@@ -434,7 +404,7 @@ def _run_single_calibration(
             success_count += 1
 
         except Exception as e:
-            logger.error(f"[histogram_calibration_wf] Failed to generate calibration for {head_key}: {e}")
+            logger.exception(f"[histogram_calibration_wf] Failed to generate calibration for {head_key}: {e}")
             failed_count += 1
 
     logger.info(f"[histogram_calibration_wf] Completed: {success_count} success, {failed_count} failed")
@@ -462,15 +432,9 @@ def _run_single_calibration(
 
 
 def _run_progressive_calibration(
-    db: Database,
-    models_dir: str,
-    heads: list[Any],
-    namespace: str,
-    start_sample_size: int,
-    increment_size: int,
+    db: Database, models_dir: str, heads: list[Any], namespace: str, start_sample_size: int, increment_size: int,
 ) -> dict[str, Any]:
-    """
-    Run calibration progressively: start with N files, add M more each iteration.
+    """Run calibration progressively: start with N files, add M more each iteration.
     Store convergence history in calibration_history collection.
     """
     from nomarr.components.ml.ml_calibration_comp import (
@@ -508,7 +472,7 @@ def _run_progressive_calibration(
         iteration += 1
         current_pct = current_sample_size / total_files
         logger.info(
-            f"[progressive_calibration] Iteration {iteration}: {current_sample_size} files ({current_pct * 100:.0f}%)"
+            f"[progressive_calibration] Iteration {iteration}: {current_sample_size} files ({current_pct * 100:.0f}%)",
         )
 
         iteration_results = {}
@@ -574,12 +538,7 @@ def _run_progressive_calibration(
                     head_name=head_name,
                     calibration_def_hash=calib_def_hash,
                     version=version,
-                    histogram_spec={
-                        "lo": 0.0,
-                        "hi": 1.0,
-                        "bins": 10000,
-                        "bin_width": 0.0001,
-                    },
+                    histogram_spec={"lo": 0.0, "hi": 1.0, "bins": 10000, "bin_width": 0.0001},
                     p5=calib_result["p5"],
                     p95=calib_result["p95"],
                     sample_count=calib_result["n"],
@@ -588,21 +547,17 @@ def _run_progressive_calibration(
                 )
 
                 iteration_results[head_key] = calib_result
-                iteration_deltas[head_key] = {
-                    "p5_delta": p5_delta,
-                    "p95_delta": p95_delta,
-                    "n_delta": n_delta,
-                }
+                iteration_deltas[head_key] = {"p5_delta": p5_delta, "p95_delta": p95_delta, "n_delta": n_delta}
                 success_count += 1
 
                 logger.debug(
                     f"[progressive_calibration] {head_key}: p5={calib_result['p5']:.4f} "
                     f"(Δ{p5_delta:.4f if p5_delta else 'N/A'}), "
-                    f"p95={calib_result['p95']:.4f} (Δ{p95_delta:.4f if p95_delta else 'N/A'})"
+                    f"p95={calib_result['p95']:.4f} (Δ{p95_delta:.4f if p95_delta else 'N/A'})",
                 )
 
             except Exception as e:
-                logger.error(f"[progressive_calibration] Failed {head_key}: {e}")
+                logger.exception(f"[progressive_calibration] Failed {head_key}: {e}")
                 failed_count += 1
 
         # Store iteration summary
@@ -614,7 +569,7 @@ def _run_progressive_calibration(
                 "heads_success": success_count,
                 "heads_failed": failed_count,
                 "deltas": iteration_deltas,
-            }
+            },
         )
 
         # Save results for next iteration's delta calculation
