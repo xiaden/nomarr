@@ -306,6 +306,7 @@ def _sync_to_database(
     namespace: str,
     tagger_version: str,
     chromaprint: str | None = None,
+    file_id: str | None = None,
 ) -> None:
     """Sync ML predictions to database only (NO file writes).
 
@@ -315,10 +316,11 @@ def _sync_to_database(
     Args:
         db: Optional Database instance
         path: Path to audio file
-        db_tags: Tags to write to database
+        db_tags: ML prediction tags to write to database
         namespace: Tag namespace
         tagger_version: Tagger version string
         chromaprint: Audio fingerprint hash for move detection
+        file_id: Document _id from library_files (avoids path-based re-lookup)
 
     """
     if db is None:
@@ -332,6 +334,12 @@ def _sync_to_database(
         metadata = extract_metadata(library_path, namespace=namespace)
         if chromaprint:
             metadata["chromaprint"] = chromaprint
+
+        # Merge ML prediction tags into nom_tags so sync_file_to_library writes them to DB
+        nom_tags = metadata.get("nom_tags", {})
+        nom_tags.update(db_tags)
+        metadata["nom_tags"] = nom_tags
+
         sync_file_to_library(
             db=db,
             file_path=path,
@@ -339,10 +347,11 @@ def _sync_to_database(
             namespace=namespace,
             tagged_version=tagger_version,
             library_id=None,
+            file_id=file_id,
         )
         logger.debug(f"[processor] Updated library database for {path} with {len(db_tags)} tags")
     except Exception as e:
-        logger.warning(f"[processor] Failed to update library database: {e}")
+        logger.exception(f"[processor] Failed to update library database for {path}: {e}")
 
 
 def select_tags_for_file(all_tags: dict[str, Any], file_write_mode: str) -> dict[str, Any]:
@@ -384,7 +393,7 @@ def select_tags_for_file(all_tags: dict[str, Any], file_write_mode: str) -> dict
     return filtered
 
 
-def process_file_workflow(path: str, config: ProcessorConfig, db: Database | None = None) -> ProcessFileResult:
+def process_file_workflow(path: str, config: ProcessorConfig, db: Database | None = None, file_id: str | None = None) -> ProcessFileResult:
     """Process an audio file through the complete tagging pipeline.
 
     This is the main workflow entrypoint for audio file processing. It is a pure
@@ -434,6 +443,8 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
                 calibrate_heads
         db: Optional Database instance for updating library_files and tags
             after successful processing. If None, library updates are skipped.
+        file_id: Document _id from library_files. When provided, avoids
+            path-based upsert/lookup during DB sync (prevents duplicates).
 
     Returns:
         ProcessFileResult with:
@@ -512,6 +523,29 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
         gc.collect()
         logger.debug(f"[processor] Released {backbone} embeddings and predictors from memory")
     if total_heads_succeeded == 0:
+        # Check if all heads were skipped (vs failed)
+        all_skipped = all(
+            result.get("status") == "skipped"
+            for result in all_head_results.values()
+        )
+        if all_skipped:
+            # All heads skipped due to short audio or other valid reasons
+            # Return early with skipped result instead of raising error
+            elapsed = round(internal_s().value - start_all.value, 2)
+            logger.info(
+                f"[processor] All heads skipped for {path} (e.g., audio too short) - returning empty result"
+            )
+            return ProcessFileResult(
+                file_path=path,
+                elapsed=elapsed,
+                duration=duration_final,
+                heads_processed=0,
+                tags_written=0,
+                head_results=all_head_results,
+                mood_aggregations=None,
+                tags=Tags.from_dict({}),
+            )
+        # Some heads failed (not skipped) - this is an error
         msg = "No heads produced decisions; refusing to write tags"
         raise RuntimeError(msg)
     mood_tags = _collect_mood_outputs(regression_heads, all_head_outputs, config.models_dir, config, db)
@@ -524,7 +558,7 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
             logger.debug(f"[processor]   {mood_key}: {len(mood_value)} terms")
     tags_accum[config.version_tag_key] = config.tagger_version
     db_tags = dict(tags_accum)
-    _sync_to_database(db, path, db_tags, config.namespace, config.tagger_version, chromaprint_from_ml)
+    _sync_to_database(db, path, db_tags, config.namespace, config.tagger_version, chromaprint_from_ml, file_id=file_id)
     elapsed = round(internal_s().value - start_all.value, 2)
     mood_info = {}
     for key in ["mood-strict", "mood-regular", "mood-loose"]:

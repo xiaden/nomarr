@@ -38,6 +38,10 @@ class LibraryFilesOperations:
     ) -> str:
         """Insert or update a library file entry.
 
+        Uses (library_id, normalized_path) as upsert key, matching batch upsert.
+        Stores both absolute path (for filesystem access) and normalized_path
+        (POSIX relative path for identity).
+
         Note: calibration_hash field remains NULL until first recalibration.
         Initial processing stores raw scores only.
 
@@ -66,14 +70,17 @@ class LibraryFilesOperations:
             raise ValueError(msg)
 
         scanned_at = now_ms().value
+        normalized_path = str(path.relative)
+        absolute_path = str(path.absolute)
         cursor = cast(
             "Cursor",
             self.db.aql.execute(
                 """
-            UPSERT { library_id: @library_id, path: @path }
+            UPSERT { library_id: @library_id, normalized_path: @normalized_path }
             INSERT {
                 library_id: @library_id,
                 path: @path,
+                normalized_path: @normalized_path,
                 file_size: @file_size,
                 modified_time: @modified_time,
                 duration_seconds: @duration_seconds,
@@ -82,12 +89,12 @@ class LibraryFilesOperations:
                 title: @title,
                 scanned_at: @scanned_at,
                 last_tagged_at: @last_tagged_at,
-                tagged: 0,
+                tagged: null,
                 tagged_version: null,
                 chromaprint: null,
                 calibration_hash: null,
-                needs_tagging: 1,
-                is_valid: 1,
+                needs_tagging: true,
+                is_valid: true,
                 // Tag writing projection state fields
                 last_written_mode: @last_written_mode,
                 last_written_calibration_hash: null,
@@ -98,6 +105,7 @@ class LibraryFilesOperations:
             }
             UPDATE {
                 library_id: @library_id,
+                path: @path,
                 file_size: @file_size,
                 modified_time: @modified_time,
                 duration_seconds: @duration_seconds,
@@ -116,7 +124,8 @@ class LibraryFilesOperations:
                     "dict[str, Any]",
                     {
                         "library_id": library_id,
-                        "path": str(path.relative),  # Store relative path
+                        "path": absolute_path,
+                        "normalized_path": normalized_path,
                         "file_size": file_size,
                         "modified_time": modified_time,
                         "duration_seconds": duration_seconds,
@@ -133,7 +142,7 @@ class LibraryFilesOperations:
         )
 
         result = next(cursor)
-        return str(result)  # Returns _id (e.g., "library_files/12345")
+        return str(result)  # Returns _id (e.g., "library_files/12345")  # Returns _id (e.g., "library_files/12345")  # Returns _id (e.g., "library_files/12345")
 
     def mark_file_tagged(self, file_id: str, tagged_version: str) -> None:
         """Mark file as tagged.
@@ -148,10 +157,10 @@ class LibraryFilesOperations:
         self.db.aql.execute(
             """
             UPDATE PARSE_IDENTIFIER(@file_id).key WITH {
-                tagged: 1,
+                tagged: true,
                 tagged_version: @version,
                 last_tagged_at: @timestamp,
-                needs_tagging: 0
+                needs_tagging: false
             } IN library_files
             """,
             bind_vars=cast(
@@ -213,7 +222,7 @@ class LibraryFilesOperations:
                         RETURN {
                             key: tag.rel,
                             value: tag.value,
-                            type: "string",
+                            type: IS_NUMBER(tag.value) ? "float" : "string",
                             is_nomarr: STARTS_WITH(tag.rel, "nom:")
                         }
                 )
@@ -277,6 +286,7 @@ class LibraryFilesOperations:
                                 RETURN {
                                     key: t2.rel,
                                     value: t2.value,
+                                    type: IS_NUMBER(t2.value) ? "float" : "string",
                                     is_nomarr: STARTS_WITH(t2.rel, "nom:")
                                 }
                         )
@@ -320,6 +330,7 @@ class LibraryFilesOperations:
                                 RETURN {
                                     key: t2.rel,
                                     value: t2.value,
+                                    type: IS_NUMBER(t2.value) ? "float" : "string",
                                     is_nomarr: STARTS_WITH(t2.rel, "nom:")
                                 }
                         )
@@ -340,22 +351,26 @@ class LibraryFilesOperations:
     def get_library_file(self, path: str, library_id: int | None = None) -> dict[str, Any] | None:
         """Get library file by path.
 
+        Searches by normalized_path first (canonical identity), then falls back
+        to absolute path for compatibility with existing documents.
+
         Args:
-            path: File path (relative to library root)
+            path: File path (absolute or relative to library root)
             library_id: Optional library ID to restrict search
 
         Returns:
             File dict or None if not found
 
         """
+        # Search by normalized_path first, then fall back to absolute path
         query = """
             FOR file IN library_files
-                FILTER file.path == @path
+                FILTER file.normalized_path == @path OR file.path == @path
         """
         bind_vars: dict[str, Any] = {"path": path}
 
         if library_id is not None:
-            query += " AND file.library_id == @library_id"
+            query += " FILTER file.library_id == @library_id"
             bind_vars["library_id"] = library_id
 
         query += """
@@ -484,7 +499,7 @@ class LibraryFilesOperations:
             self.db.aql.execute(
                 """
             FOR file IN library_files
-                FILTER file.tagged == 1
+                FILTER file.tagged == true
                 RETURN file.path
             """,
             ),
@@ -502,7 +517,7 @@ class LibraryFilesOperations:
         self.db.aql.execute(
             """
             FOR edge IN song_tag_edges
-                FILTER edge._to == @file_id
+                FILTER edge._from == @file_id
                 REMOVE edge IN song_tag_edges
             """,
             bind_vars={"file_id": file_id},
@@ -542,7 +557,7 @@ class LibraryFilesOperations:
                     total_albums = COUNT_DISTINCT(file.album),
                     total_duration = SUM(file.duration_seconds),
                     total_size = SUM(file.file_size),
-                    needs_tagging_count = SUM(file.needs_tagging == 1 ? 1 : 0)
+                    needs_tagging_count = SUM(file.needs_tagging == true ? 1 : 0)
                 RETURN {{
                     total_files,
                     total_artists,
@@ -581,7 +596,7 @@ class LibraryFilesOperations:
             """
             FOR file IN library_files
                 FILTER file.path == @path
-                UPDATE file WITH { is_valid: 0 } IN library_files
+                UPDATE file WITH { is_valid: false } IN library_files
             """,
             bind_vars={"path": path},
         )
@@ -602,7 +617,7 @@ class LibraryFilesOperations:
             """
             FOR file IN library_files
                 FILTER file.path IN @paths
-                UPDATE file WITH { is_valid: 0 } IN library_files
+                UPDATE file WITH { is_valid: false } IN library_files
             """,
             bind_vars={"paths": paths},
         )
@@ -620,13 +635,13 @@ class LibraryFilesOperations:
         if not paths:
             return 0
 
-        # Delete edges first
+        # Delete edges first (edges go _from=library_files/* -> _to=tags/*)
         self.db.aql.execute(
             """
             FOR file IN library_files
                 FILTER file.path IN @paths
                 FOR edge IN song_tag_edges
-                    FILTER edge._to == file._id
+                    FILTER edge._from == file._id
                     REMOVE edge IN song_tag_edges
             """,
             bind_vars={"paths": paths},
@@ -721,7 +736,7 @@ class LibraryFilesOperations:
             self.db.aql.execute(
                 """
             FOR file IN library_files
-                FILTER file.library_id == @library_id AND file.tagged == 1
+                FILTER file.library_id == @library_id AND file.tagged == true
                 SORT file._key
                 LIMIT 1
                 RETURN 1
@@ -743,7 +758,7 @@ class LibraryFilesOperations:
             List of file dicts needing tagging
 
         """
-        filters = ["file.needs_tagging == 1", "file.is_valid == 1"]
+        filters = ["file.needs_tagging == true", "file.is_valid == true"]
         bind_vars: dict[str, Any] = {}
 
         if library_id is not None:
@@ -773,7 +788,7 @@ class LibraryFilesOperations:
         """Discover next file needing ML tagging for worker discovery.
 
         Query optimized for discovery-based workers:
-        - Filters: needs_tagging=1, is_valid=1
+        - Filters: needs_tagging=true, is_valid=true
         - Deterministic ordering by _key for consistent work distribution
         - LIMIT 1 for single-file claiming
 
@@ -784,10 +799,10 @@ class LibraryFilesOperations:
         cursor = cast(
             "Cursor",
             self.db.aql.execute(
-                """
+                """\
                 FOR file IN library_files
-                    FILTER file.needs_tagging == 1
-                    FILTER file.is_valid == 1
+                    FILTER file.needs_tagging == true
+                    FILTER file.is_valid == true
                     SORT file._key
                     LIMIT 1
                     RETURN file
@@ -1079,7 +1094,7 @@ class LibraryFilesOperations:
             filters.append("file.album == @album")
 
         if tagged_only:
-            filters.append("file.tagged == 1")
+            filters.append("file.tagged == true")
 
         filter_clause = f"FILTER {' AND '.join(filters)}" if filters else ""
 
@@ -1132,6 +1147,7 @@ class LibraryFilesOperations:
                         RETURN {{
                             key: tag.rel,
                             value: tag.value,
+                            type: IS_NUMBER(tag.value) ? "float" : "string",
                             is_nomarr: STARTS_WITH(tag.rel, "nom:")
                         }}
                 )
@@ -1183,87 +1199,6 @@ class LibraryFilesOperations:
 
         return len(file_docs)
 
-    def mark_missing_for_library(self, library_id: str, scan_id: str) -> int:
-        """Mark files not seen in this scan as invalid.
-
-        DEPRECATED: Use delete_missing_for_library instead. Soft deletes create state explosion.
-
-        Args:
-            library_id: Library that was scanned (full scan only)
-            scan_id: Identifier of this scan (timestamp or unique ID)
-
-        Returns:
-            Number of files marked invalid
-
-        Files with last_seen_scan_id != scan_id are assumed deleted.
-        Only call this for FULL library scans (not targeted scans).
-
-        """
-        cursor = cast(
-            "Cursor",
-            self.db.aql.execute(
-                """
-                FOR file IN library_files
-                    FILTER file.library_id == @library_id
-                    FILTER file.last_seen_scan_id != @scan_id
-                    FILTER file.is_valid == 1
-                    UPDATE file WITH { is_valid: 0 } IN library_files
-                    COLLECT WITH COUNT INTO marked
-                    RETURN marked
-                """,
-                bind_vars={"library_id": library_id, "scan_id": scan_id},
-            ),
-        )
-
-        results = list(cursor)
-        return results[0] if results else 0
-
-    def delete_missing_for_library(self, library_id: str, scan_id: str) -> int:
-        """Delete files not seen in this scan.
-
-        Args:
-            library_id: Library that was scanned (full scan only)
-            scan_id: Identifier of this scan (timestamp or unique ID)
-
-        Returns:
-            Number of files deleted
-
-        Files with last_seen_scan_id != scan_id are assumed deleted.
-        Only call this for FULL library scans (not targeted scans).
-
-        """
-        # Delete edges first
-        self.db.aql.execute(
-            """
-            FOR file IN library_files
-                FILTER file.library_id == @library_id
-                FILTER file.last_seen_scan_id != @scan_id
-                FOR edge IN song_tag_edges
-                    FILTER edge._to == file._id
-                    REMOVE edge IN song_tag_edges
-            """,
-            bind_vars={"library_id": library_id, "scan_id": scan_id},
-        )
-
-        # Delete files and count
-        cursor = cast(
-            "Cursor",
-            self.db.aql.execute(
-                """
-                FOR file IN library_files
-                    FILTER file.library_id == @library_id
-                    FILTER file.last_seen_scan_id != @scan_id
-                    REMOVE file IN library_files
-                    COLLECT WITH COUNT INTO deleted
-                    RETURN deleted
-                """,
-                bind_vars={"library_id": library_id, "scan_id": scan_id},
-            ),
-        )
-
-        results = list(cursor)
-        return results[0] if results else 0
-
     def get_library_counts(self) -> dict[str, dict[str, int]]:
         """Get file and folder counts for all libraries.
 
@@ -1277,7 +1212,7 @@ class LibraryFilesOperations:
             self.db.aql.execute(
                 """
                 FOR file IN library_files
-                    FILTER file.is_valid == true OR file.is_valid == 1
+                    FILTER file.is_valid == true
                     COLLECT library_id = file.library_id
                     AGGREGATE
                         file_count = COUNT(1),
@@ -1341,10 +1276,23 @@ class LibraryFilesOperations:
         # Calibration mismatch: applies only when target uses mood tags
         # Bootstrap: has namespace but never tracked
         calibration_condition = ""
-        if calibration_hash and target_mode in ("minimal", "full"):
+        use_calibration = calibration_hash and target_mode in ("minimal", "full")
+
+        if use_calibration:
             calibration_condition = """
                 OR (f.last_written_calibration_hash != @calibration_hash)
             """
+
+        bind_vars: dict[str, Any] = {
+            "library_id": library_id,
+            "target_mode": target_mode,
+            "worker_id": worker_id,
+            "batch_size": batch_size,
+            "now": now,
+            "lease_expiry": lease_expiry,
+        }
+        if use_calibration:
+            bind_vars["calibration_hash"] = calibration_hash
 
         cursor = cast(
             "Cursor",
@@ -1355,8 +1303,8 @@ class LibraryFilesOperations:
 
                 FOR f IN library_files
                     FILTER f.library_id == @library_id
-                    FILTER f.is_valid == 1
-                    FILTER f.tagged == 1  // Only reconcile files with ML tags
+                    FILTER f.is_valid == true
+                    FILTER f.tagged == true  // Only reconcile files with ML tags
 
                     // Unclaimed or stale claim
                     FILTER f.write_claimed_by == null
@@ -1385,18 +1333,7 @@ class LibraryFilesOperations:
 
                     RETURN NEW
                 """,
-                bind_vars=cast(
-                    "dict[str, Any]",
-                    {
-                        "library_id": library_id,
-                        "target_mode": target_mode,
-                        "calibration_hash": calibration_hash,
-                        "worker_id": worker_id,
-                        "batch_size": batch_size,
-                        "now": now,
-                        "lease_expiry": lease_expiry,
-                    },
-                ),
+                bind_vars=cast("dict[str, Any]", bind_vars),
             ),
         )
         return list(cursor)
@@ -1473,10 +1410,19 @@ class LibraryFilesOperations:
 
         """
         calibration_condition = ""
-        if calibration_hash and target_mode in ("minimal", "full"):
+        use_calibration = calibration_hash and target_mode in ("minimal", "full")
+
+        if use_calibration:
             calibration_condition = """
                 OR (f.last_written_calibration_hash != @calibration_hash)
             """
+
+        bind_vars: dict[str, Any] = {
+            "library_id": library_id,
+            "target_mode": target_mode,
+        }
+        if use_calibration:
+            bind_vars["calibration_hash"] = calibration_hash
 
         cursor = cast(
             "Cursor",
@@ -1484,8 +1430,8 @@ class LibraryFilesOperations:
                 f"""
                 FOR f IN library_files
                     FILTER f.library_id == @library_id
-                    FILTER f.is_valid == 1
-                    FILTER f.tagged == 1
+                    FILTER f.is_valid == true
+                    FILTER f.tagged == true
 
                     FILTER (
                         f.last_written_mode != @target_mode
@@ -1496,10 +1442,7 @@ class LibraryFilesOperations:
                     COLLECT WITH COUNT INTO count
                     RETURN count
                 """,
-                bind_vars=cast(
-                    "dict[str, Any]",
-                    {"library_id": library_id, "target_mode": target_mode, "calibration_hash": calibration_hash},
-                ),
+                bind_vars=cast("dict[str, Any]", bind_vars),
             ),
         )
         result = next(cursor, 0)
@@ -1519,19 +1462,19 @@ class LibraryFilesOperations:
             "Cursor",
             self.db.aql.execute(
                 """
-                FOR edge IN song_tag_edges
-                  LET tag = DOCUMENT(edge._to)
-                  FILTER STARTS_WITH(tag.rel, CONCAT(@namespace, ":"))
-                  COLLECT file_id = edge._from
-                  RETURN 1
+                RETURN LENGTH(
+                  FOR edge IN song_tag_edges
+                    LET tag = DOCUMENT(edge._to)
+                    FILTER STARTS_WITH(tag.rel, CONCAT(@namespace, ":"))
+                    COLLECT file_id = edge._from
+                    RETURN 1
+                )
                 """,
                 bind_vars=cast("dict[str, Any]", {"namespace": namespace}),
             ),
         )
-        if cursor:
-            results: list[Any] = list(cursor)
-            return len(results)
-        return 0
+        result = next(cursor, 0)
+        return int(result)
 
     def update_nomarr_namespace_flag(self, file_key: str, has_namespace: bool) -> None:
         """Update the has_nomarr_namespace flag during scanning.

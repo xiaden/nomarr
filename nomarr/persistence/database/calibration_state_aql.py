@@ -19,7 +19,7 @@ class CalibrationStateOperations:
     def get_sparse_histogram(
         self,
         model_key: str,
-        head_name: str,
+        labels: list[str],
         lo: float = 0.0,
         hi: float = 1.0,
         bins: int = 10000,
@@ -31,7 +31,7 @@ class CalibrationStateOperations:
 
         Args:
             model_key: Model identifier (e.g., "effnet-discogs-effnet-1")
-            head_name: Head name (e.g., "mood_happy")
+            labels: Head labels to match (e.g., ["happy", "non_happy"])
             lo: Lower bound of calibrated range (default 0.0)
             hi: Upper bound of calibrated range (default 1.0)
             bins: Number of uniform bins (default 10000)
@@ -50,35 +50,30 @@ class CalibrationStateOperations:
         query = """
             FOR edge IN song_tag_edges
               LET tag = DOCUMENT(edge._to)
-              // Match individual head score tags containing model_key and head_name
+              // Match individual head score tags containing model_key and label
               // Versioned tag format: nom:<label>_<framework>_<embedder>_<head>
               // Example: nom:happy_essentia21b6dev1389_yamnet20220825_happy20220825
               // model_key format in DB: <backbone><embedder_date> (e.g., "yamnet20220825")
-              // head_name: label (e.g., "happy")
               FILTER STARTS_WITH(tag.rel, "nom:")
               FILTER IS_NUMBER(tag.value)
-              // Check if tag contains both the model backbone/date and head label
-              // The tag rel should contain model_key parts and start with head_name
+              // Check if tag contains the model backbone/date pattern
               LET rel_without_prefix = SUBSTRING(tag.rel, 4)
-              // Extract label (first segment before first underscore)
-              LET first_underscore = POSITION(rel_without_prefix, "_")
-              LET label = first_underscore > 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
-              // Check if tag matches this head by label and contains model_key pattern
-              FILTER label == @head_name
               FILTER CONTAINS(rel_without_prefix, @model_key_for_tag)
+              // Extract label (first segment before first underscore)
+              LET first_underscore = FIND_FIRST(rel_without_prefix, "_")
+              LET label = first_underscore >= 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
+              // Check if extracted label matches any of the head's labels
+              FILTER label IN @labels
 
-              LET lo = @lo
-              LET hi = @hi
-              LET bin_width = @bin_width
               LET value = tag.value
 
               // Compute integer bin index (avoid floating-point drift)
-              LET bin_idx_raw = FLOOR((value - lo) / bin_width)
-              LET bin_idx = MIN(MAX(bin_idx_raw, 0), @max_bin)
+              LET bin_idx_raw = FLOOR((value - @lo) / @bin_width)
+              LET bin_idx = MIN([MAX([bin_idx_raw, 0]), @max_bin])
 
               // Out-of-range flags
-              LET is_underflow = value < lo
-              LET is_overflow = value > hi
+              LET is_underflow = value < @lo
+              LET is_overflow = value > @hi
 
               // Group by integer bin index only (sparse: only bins with data)
               COLLECT bin_index = bin_idx
@@ -88,7 +83,7 @@ class CalibrationStateOperations:
                 overflow_count = SUM(is_overflow ? 1 : 0)
 
               // Derive min_val from integer bin index (stable floating-point)
-              LET min_val = lo + (bin_index * bin_width)
+              LET min_val = @lo + (bin_index * @bin_width)
 
               SORT min_val ASC
 
@@ -106,7 +101,7 @@ class CalibrationStateOperations:
                 "dict[str, Any]",
                 {
                     "model_key_for_tag": model_key_for_tag,
-                    "head_name": head_name,
+                    "labels": labels,
                     "lo": lo,
                     "hi": hi,
                     "bin_width": bin_width,
@@ -115,12 +110,12 @@ class CalibrationStateOperations:
             ),
         )
 
-        return list(cursor)  # type: ignore
+        return list(cursor)  # type: ignore  # type: ignore
 
     def get_sparse_histogram_with_limit(
         self,
         model_key: str,
-        head_name: str,
+        labels: list[str],
         lo: float = 0.0,
         hi: float = 1.0,
         bins: int = 10000,
@@ -130,11 +125,11 @@ class CalibrationStateOperations:
 
         Args:
             model_key: Model identifier
-            head_name: Head name
+            labels: Head labels to match (e.g., ["happy", "non_happy"])
             lo: Lower bound of calibrated range
             hi: Upper bound of calibrated range
             bins: Number of uniform bins
-            limit: Maximum number of samples to use (None = unlimited)
+            limit: Maximum number of matched tag samples to use (None = unlimited)
 
         Returns:
             List of {min_val: float, count: int, underflow_count: int, overflow_count: int}
@@ -144,7 +139,7 @@ class CalibrationStateOperations:
             # No limit - use standard method
             return self.get_sparse_histogram(
                 model_key=model_key,
-                head_name=head_name,
+                labels=labels,
                 lo=lo,
                 hi=hi,
                 bins=bins,
@@ -155,26 +150,23 @@ class CalibrationStateOperations:
 
         query = """
             FOR edge IN song_tag_edges
-              LIMIT @limit
               LET tag = DOCUMENT(edge._to)
               FILTER STARTS_WITH(tag.rel, "nom:")
               FILTER IS_NUMBER(tag.value)
               LET rel_without_prefix = SUBSTRING(tag.rel, 4)
-              LET first_underscore = POSITION(rel_without_prefix, "_")
-              LET label = first_underscore > 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
-              FILTER label == @head_name
               FILTER CONTAINS(rel_without_prefix, @model_key_for_tag)
+              LET first_underscore = FIND_FIRST(rel_without_prefix, "_")
+              LET label = first_underscore >= 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
+              FILTER label IN @labels
+              LIMIT @limit
 
-              LET lo = @lo
-              LET hi = @hi
-              LET bin_width = @bin_width
               LET value = tag.value
 
-              LET bin_idx_raw = FLOOR((value - lo) / bin_width)
-              LET bin_idx = MIN(MAX(bin_idx_raw, 0), @max_bin)
+              LET bin_idx_raw = FLOOR((value - @lo) / @bin_width)
+              LET bin_idx = MIN([MAX([bin_idx_raw, 0]), @max_bin])
 
-              LET is_underflow = value < lo
-              LET is_overflow = value > hi
+              LET is_underflow = value < @lo
+              LET is_overflow = value > @hi
 
               COLLECT bin_index = bin_idx
               AGGREGATE
@@ -182,7 +174,7 @@ class CalibrationStateOperations:
                 underflow_count = SUM(is_underflow ? 1 : 0),
                 overflow_count = SUM(is_overflow ? 1 : 0)
 
-              LET min_val = lo + (bin_index * bin_width)
+              LET min_val = @lo + (bin_index * @bin_width)
 
               SORT min_val ASC
 
@@ -200,7 +192,7 @@ class CalibrationStateOperations:
                 "dict[str, Any]",
                 {
                     "model_key_for_tag": model_key_for_tag,
-                    "head_name": head_name,
+                    "labels": labels,
                     "lo": lo,
                     "hi": hi,
                     "bin_width": bin_width,
@@ -210,7 +202,19 @@ class CalibrationStateOperations:
             ),
         )
 
-        return list(cursor)  # type: ignore
+        return list(cursor)  # type: ignore  # type: ignore  # type: ignore
+
+    @staticmethod
+    def _make_key(model_key: str, head_name: str) -> str:
+        """Build an ArangoDB-safe _key from model_key and head_name.
+
+        ArangoDB keys must not contain '/' or spaces.
+        Replaces '/' with '_', spaces with '_', colons kept (allowed).
+        """
+        import re
+
+        raw = f"{model_key}:{head_name}"
+        return re.sub(r"[^a-zA-Z0-9_:.@()+,=;$!*'%-]", "_", raw)
 
     def upsert_calibration_state(
         self,
@@ -227,7 +231,7 @@ class CalibrationStateOperations:
     ) -> None:
         """Upsert calibration_state document for a head.
 
-        Uses _key = "model_key:head_name" for stable identity.
+        Uses _key = sanitized "model_key:head_name" for stable identity.
         Overwrites existing document on version bump.
 
         Args:
@@ -244,7 +248,7 @@ class CalibrationStateOperations:
 
         """
         now_ms = int(__import__("time").time() * 1000)
-        _key = f"{model_key}:{head_name}"
+        _key = self._make_key(model_key, head_name)
 
         doc = {
             "_key": _key,
@@ -284,7 +288,7 @@ class CalibrationStateOperations:
             Calibration state document or None if not found
 
         """
-        _key = f"{model_key}:{head_name}"
+        _key = self._make_key(model_key, head_name)
         try:
             return self.collection.get(_key)  # type: ignore
         except Exception:

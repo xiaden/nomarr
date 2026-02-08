@@ -26,21 +26,21 @@ Layer-specific guidance auto-applies based on file paths. What follows are the h
 
 **These requirements are NOT optional. Skipping them creates architectural debt and bugs.**
 
-### 1. Layer-Specific Instructions (Auto-Applied)
+### 1. Layer-Specific Instructions
 
-**Layer-specific instructions automatically apply when editing files in their target directories.**
+**When editing files in layer directories, consult the corresponding instruction file if the patterns or requirements are unclear.**
 
-Instructions are stored in `.github/instructions/` and use the `applyTo` frontmatter property to auto-apply:
+Instructions are stored in `.github/instructions/` and organized by layer:
 
-| Path Pattern | Instruction File | Auto-Applies To |
-|--------------|------------------|-----------------|
-| `nomarr/interfaces/` | `interfaces.instructions.md` | `nomarr/interfaces/**` |
-| `nomarr/services/` | `services.instructions.md` | `nomarr/services/**` |
-| `nomarr/workflows/` | `workflows.instructions.md` | `nomarr/workflows/**` |
-| `nomarr/components/` | `components.instructions.md` | `nomarr/components/**` |
-| `nomarr/persistence/` | `persistence.instructions.md` | `nomarr/persistence/**` |
-| `nomarr/helpers/` | `helpers.instructions.md` | `nomarr/helpers/**` |
-| `frontend/` | `frontend.instructions.md` | `frontend/**` |
+| Path Pattern | Instruction File |
+|--------------|------------------|
+| `nomarr/interfaces/` | `interfaces.instructions.md` |
+| `nomarr/services/` | `services.instructions.md` |
+| `nomarr/workflows/` | `workflows.instructions.md` |
+| `nomarr/components/` | `components.instructions.md` |
+| `nomarr/persistence/` | `persistence.instructions.md` |
+| `nomarr/helpers/` | `helpers.instructions.md` |
+| `frontend/` | `frontend.instructions.md` |
 
 These instructions contain:
 - Layer-specific conventions and patterns
@@ -49,7 +49,7 @@ These instructions contain:
 - File naming and structure rules
 - MCP server tools relevant to the layer
 
-**You do not need to manually read these files** - they are automatically included in context when working in their target directories.
+**These files may be automatically loaded based on file paths being edited. If you're uncertain about layer requirements, explicitly read the file.**
 
 ### 2. Use MCP `read_module_api` Before Editing Modules
 
@@ -144,6 +144,17 @@ These tools understand FastAPI DI and nomarr's architecture. Serena is a fallbac
 - `edit_file_insert_text` - Insert at precise positions (bof, eof, before_line, after_line) without string matching
 - `edit_file_copy_paste_text` - Copy text from sources to targets with caching (batch boilerplate duplication)
 
+**Additional atomic edit operations:**
+
+- `edit_file_replace_string` - Apply multiple string replacements atomically (single write, avoids formatter issues)
+- `edit_file_replace_line_range` - Replace specific line range with new content (use when you have exact line numbers)
+- `edit_file_move_text` - Move lines within same file or across files atomically
+
+**Discovery tools:**
+
+- `list_project_routes` - List all FastAPI routes from @router decorators
+- `search_file_text` - Find exact text in non-Python files with 2-line context
+
 **When to use each tool:**
 
 | Use Case | Tool | Why |
@@ -222,8 +233,6 @@ Create a task plan in `plans/` (e.g., `TASK-refactor-library-service.md`) follow
 
 These files are parsed by `code-intel/src/mcp_code_intel/helpers/plan_md.py` and consumed by plan MCP tools. Invalid structure = task blocked.
 
-**Serena memories have proven ineffective for cross-session context in this codebase** - the instructions file and task plans serve that purpose better.
-
 #### 6. Standard VS Code Tools (LAST RESORT ONLY)
 
 **Only use these when MCP tools fail or for non-code files:**
@@ -250,6 +259,12 @@ The semantic tools answer the *real* question, not the proxy question:
 | Read file to find function | "What's the module API?" | `read_module_api` |
 | Check if import is wrong | "Is there a layer violation?" | `lint_project_backend` |
 
+**Common anti-pattern: Reading imports**
+- Imports are implementation details, not architectural facts
+- `trace_module_calls` shows actual call chains
+- `read_module_api` shows exported contract
+- Layer violations caught by `lint_project_backend`, not by inspecting imports
+
 The `read_file_range` warning on Python files isn't naggy - it's catching you using the wrong tool. Imports are never the question. Relationships are the question.
 
 **After fully completing a task**, if you reached a conclusion about tool usage that isn't captured here, add a new row. This is collective model wisdom—don't update mid-task.
@@ -259,6 +274,22 @@ The `read_file_range` warning on Python files isn't naggy - it's catching you us
 ## Pre-Alpha Policy
 
 Nomarr is **pre-alpha**. Break things if it makes the architecture cleaner. No migrations, legacy shims, or backwards compatibility. When you change contracts and something breaks, you fix the breakage—not by reverting, but by updating the callers. Priority is always clean architecture over preserving old code.
+
+**Do break:**
+- Change service method signatures to fix layer violations
+- Rename modules to match actual responsibilities
+- Delete unused code even if recently added
+- Refactor workflows to eliminate temporal coupling
+
+**Fix the breakage by:**
+- Updating all callers (use `find_referencing_symbols`)
+- Running `lint_project_backend` to find compile errors
+- Updating tests to match new contracts
+
+**Priority order:**
+1. Clean architecture (proper layers, clear contracts)
+2. Working code (passes lint + tests)
+3. Git history / preserving old code (irrelevant)
 
 ---
 
@@ -270,9 +301,11 @@ interfaces â†’ services â†’ workflows â†’ components â†’ (pe
 
 - **Interfaces** call services only
 - **Services** own wiring, call workflows and/or components directly
-- **Workflows** orchestrate multi-step use cases, call components
+- **Workflows** orchestrate multi-step use cases, call components and other workflows
 - **Components** contain reusable domain logic, call persistence/helpers
 - **Persistence/helpers** never import higher layers
+
+Lateral (same-layer) imports are allowed: workflows may call other workflows, components may call other components. Only **upward** imports are forbidden.
 
 Services may skip workflows for simple single-step operations. Workflows exist for multi-step orchestration, not as mandatory pass-through.
 
@@ -383,6 +416,15 @@ def my_tool(...) -> CallToolResult:
 
 **Use breadcrumb helpers for all file paths and qualified names in user summaries.**
 
+### Where Wrapping Happens
+
+**Automatic wrapping** in [code-intel/src/mcp_code_intel/server.py](code-intel/src/mcp_code_intel/server.py):
+- Every `@mcp.tool()` decorated function's return value passes through wrapper
+- Tool implementations in `tools/*.py` return raw domain objects
+- Server.py intercepts and adds audience targeting before returning to MCP client
+
+**You don't call `wrap_with_audience_targeting()` directly** - it's middleware in the MCP server request handler.
+
 ---
 ## Meta: Tool Usage Patterns
 
@@ -411,11 +453,138 @@ When you reach for `read_file_range` on Python code, stop and ask: **what am I a
 
 **Add to these tables when you discover new patterns.** Keep entries concise and actionable.
 
+### When to Update These Instructions
+
+**Add to copilot-instructions.md when:**
+- You made a tool choice mistake that wasted >5 minutes
+- You discovered a pattern that would help future contexts
+- A hard rule was missing and caused architectural violations
+
+**Don't add to instructions:**
+- Project-specific details (those go in layer-specific .instructions.md)
+- One-off workarounds for external library bugs
+- Temporary states during refactors
+
+**How to edit:**
+Use Serena's `insert_after_symbol` or `replace_symbol_body` on the markdown file, or `edit_file_replace_string` for targeted changes. Treat this file as code: test your change by re-reading the instructions to verify they parse correctly.
+
 ---
 
 ## Docker Test Environment
 
-Use `.docker/compose.yaml` to run containerized test environment (app + ArangoDB). **Primary use case: reproducing prod-reported issues that don't appear in native dev.** Also runs Playwright e2e tests (`npx playwright test`). See `.docker/` directory for compose files and commands.
+Use `.docker/compose.yaml` to run containerized test environment (app + ArangoDB). See `.docker/` directory for compose files and commands.
+
+### Docker vs Native Dev
+
+**Use Docker when:**
+- Reproducing prod-reported issues not visible in native dev
+- Running e2e tests with Playwright (`npx playwright test` in container)
+- Testing DB migration behavior
+- Verifying essentia audio analysis in prod-like environment
+
+**Use native dev when:**
+- Writing/debugging backend services (faster iteration)
+- Running lint/type checks
+- Unit/integration tests
+- Iterating on frontend components
+
+### Interacting with the Running Container
+
+**Credentials & Config:**
+- **Nomarr admin password**: Set in `.docker/nom-config/config.yaml` → `admin_password` field
+- **ArangoDB credentials**: Set in `.docker/.env` → `ARANGO_ROOT_PASSWORD` (default: `nomarr_dev_password`)
+- **Nomarr API port**: `8356` (mapped from container)
+- **ArangoDB port**: `8529` (mapped from container)
+
+**Nomarr API auth** (session-based):
+```powershell
+# 1. Login to get session token (password from .docker/nom-config/config.yaml → admin_password)
+$login = Invoke-RestMethod -Uri "http://127.0.0.1:8356/api/web/auth/login" -Method Post `
+  -ContentType "application/json" -Body '{"password":"<admin_password>"}'
+$token = $login.session_token
+
+# 2. Use token for authenticated requests
+$headers = @{Authorization="Bearer $token"}
+Invoke-RestMethod -Uri "http://127.0.0.1:8356/api/web/calibration/generate-histogram" `
+  -Method Post -Headers $headers
+```
+
+**ArangoDB direct queries** (via HTTP API):
+
+The ArangoDB password is in `.docker/.env` → `ARANGO_ROOT_PASSWORD`. Use basic auth with `root:<password>`.
+
+```powershell
+# Setup auth (reuse across queries)
+$auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("root:nomarr_dev_password"))
+
+# Single query
+$q = 'FOR doc IN libraries RETURN doc'
+$body = @{query=$q} | ConvertTo-Json
+$r = Invoke-RestMethod -Uri "http://127.0.0.1:8529/_db/nomarr/_api/cursor" -Method Post `
+  -Body $body -ContentType "application/json" -Headers @{Authorization="Basic $auth"}
+$r.result | ConvertTo-Json -Depth 5
+```
+
+```powershell
+# Batch multiple queries (useful for investigating DB state)
+$queries = @(
+  "RETURN LENGTH(library_files)"
+  "RETURN LENGTH(tags)"
+  "RETURN LENGTH(song_tag_edges)"
+  "FOR lib IN libraries RETURN { name: lib.name, scan_status: lib.scan_status }"
+)
+foreach ($q in $queries) {
+  Write-Host "=== $q ==="
+  $body = @{query=$q} | ConvertTo-Json
+  $r = Invoke-RestMethod -Uri "http://127.0.0.1:8529/_db/nomarr/_api/cursor" -Method Post `
+    -Body $body -ContentType "application/json" -Headers @{Authorization="Basic $auth"}
+  $r.result | ConvertTo-Json -Depth 5
+}
+```
+
+**IMPORTANT: Query and API performance expectations:**
+- AQL queries against `song_tag_edges` (~200k+ docs) or `tags` (~30k+ docs) are **not instant** — expect 5-30+ seconds
+- Full-table scans (e.g., orphaned edge checks) can take 30-60+ seconds
+- Calibration generation scans all edges and takes 30-120 seconds depending on data volume
+- API calls that trigger background work (calibration, scanning) return quickly but the work continues in-container
+- **Always set generous timeouts** (60-120s minimum) for `Invoke-RestMethod` and `run_in_terminal` when running DB queries
+- **Never assume a query failed because it didn't return instantly** — check with longer timeouts before investigating
+
+**CRITICAL: Use `127.0.0.1` not `localhost`** — On Windows, `localhost` resolves to IPv6 (`::1`) first. Docker only binds IPv4, so `localhost` connections hang ~21 seconds before falling back. Always use `127.0.0.1` for both Nomarr API and ArangoDB.
+
+**Key collections:**
+- `libraries` — library config and scan state
+- `library_files` — scanned audio files (one doc per file)
+- `tags` — tag vertices with `{rel, value}` (e.g. `{rel: "artist", value: "Beatles"}`)
+- `song_tag_edges` — edges from `library_files/*` → `tags/*` (edge `_from` = file, `_to` = tag)
+- `library_folders` — folder-level cache for quick scan skipping
+- `calibration_state`, `calibration_history` — calibration data
+- `sessions` — auth sessions
+- `meta` — schema version and app config
+
+There are **no** separate `songs`, `artists`, or `albums` collections. Browse/entity data comes from `tags` filtered by `rel` (e.g. `rel="artist"`).
+
+**Useful investigative queries:**
+```aql
+-- List all collections
+RETURN COLLECTIONS()[*].name
+
+-- Check collection counts
+RETURN LENGTH(library_files)
+
+-- See unique tag rels
+FOR t IN tags COLLECT rel = t.rel WITH COUNT INTO c SORT c DESC RETURN {rel, c}
+
+-- Sample edges to verify direction
+FOR edge IN song_tag_edges LIMIT 3 RETURN { from: edge._from, to: edge._to }
+
+-- Find orphaned edges (pointing to deleted files)
+RETURN LENGTH(
+  FOR edge IN song_tag_edges
+    FILTER !DOCUMENT(edge._from)
+    RETURN 1
+)
+```
 
 ---
 
