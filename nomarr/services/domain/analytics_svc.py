@@ -12,7 +12,7 @@ while properly separating persistence (SQL) from computation (analytics).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.components.analytics.analytics_comp import (
     compute_mood_distribution,
@@ -32,6 +32,8 @@ from nomarr.helpers.dto.analytics_dto import (
     TagFrequenciesResult,
     TagFrequencyItem,
 )
+from nomarr.workflows.analytics.collection_overview_wf import collection_overview_workflow
+from nomarr.workflows.analytics.mood_analysis_wf import mood_analysis_workflow
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -149,14 +151,17 @@ class AnalyticsService:
         )
         return cast("TagCorrelationData", compute_tag_correlation_matrix(params=params))
 
-    def get_mood_distribution(self) -> list[MoodDistributionItem]:
+    def get_mood_distribution(self, library_id: str | None = None) -> list[MoodDistributionItem]:
         """Get mood distribution across all tiers.
+
+        Args:
+            library_id: Optional library _id to filter by.
 
         Returns:
             List of MoodDistributionItem DTOs
 
         """
-        mood_rows = self._db.tags.get_mood_distribution_data()
+        mood_rows = self._db.tags.get_mood_distribution_data(library_id)
         result = compute_mood_distribution(mood_rows=mood_rows)
 
         # Transform to list format with percentages
@@ -172,26 +177,31 @@ class AnalyticsService:
             for mood, count in top_moods
         ]
 
-    def get_mood_distribution_with_result(self) -> MoodDistributionResult:
+    def get_mood_distribution_with_result(self, library_id: str | None = None) -> MoodDistributionResult:
         """Get mood distribution with wrapper DTO.
+
+        Args:
+            library_id: Optional library _id to filter by.
 
         Returns:
             MoodDistributionResult DTO with mood_distribution list
 
         """
-        mood_distribution = self.get_mood_distribution()
+        mood_distribution = self.get_mood_distribution(library_id=library_id)
         return MoodDistributionResult(mood_distribution=mood_distribution)
 
     def get_tag_co_occurrence(
         self,
         x_tags: list[tuple[str, str]],
         y_tags: list[tuple[str, str]],
+        library_id: str | None = None,
     ) -> TagCoOccurrenceData:
         """Get co-occurrence matrix for two sets of tag specifications.
 
         Args:
             x_tags: List of (key, value) tuples for X-axis
             y_tags: List of (key, value) tuples for Y-axis
+            library_id: Optional library _id to filter by.
 
         Returns:
             TagCoOccurrenceData with matrix where matrix[j][i] = count of files with both
@@ -203,7 +213,44 @@ class AnalyticsService:
 
         # Fetch file ID mappings for all unique tags
         all_specs = x_tags + y_tags
-        tag_data = self._db.tags.get_file_ids_for_tags(tag_specs=all_specs)
+        tag_data = self._db.tags.get_file_ids_for_tags(tag_specs=all_specs, library_id=library_id)
 
         params = ComputeTagCoOccurrenceParams(x_tags=x_tag_specs, y_tags=y_tag_specs, tag_data=tag_data)
         return cast("TagCoOccurrenceData", compute_tag_co_occurrence(params=params))
+
+
+    # ──────────────────────────────────────────────────────────────────────────────
+    # Collection Profile Analytics
+    # ──────────────────────────────────────────────────────────────────────────────
+
+    def get_collection_overview(
+        self, library_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Get collection overview data for Insights tab.
+
+        Delegates to collection_overview_workflow for orchestration.
+
+        Args:
+            library_id: Optional library _id to filter by.
+
+        Returns:
+            Dict with: stats, year_distribution, genre_distribution, artist_distribution
+        """
+        return collection_overview_workflow(self._db, library_id=library_id)
+
+    def get_mood_analysis(
+        self, library_id: str | None = None, mood_tier: str = "strict",
+    ) -> dict[str, Any]:
+        """Get mood analysis data for Insights tab.
+
+        Delegates to mood_analysis_workflow for orchestration.
+
+        Args:
+            library_id: Optional library _id to filter by.
+            mood_tier: Mood tier for top pairs ("strict", "relaxed", or "genre").
+
+        Returns:
+            Dict with: coverage, balance, top_pairs, dominant_vibes
+        """
+        return mood_analysis_workflow(self._db, library_id=library_id, mood_tier=mood_tier)
+
