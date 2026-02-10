@@ -7,12 +7,14 @@
  * - Tag-based exploration (exact string match, closest for numbers)
  */
 
-import { Box, Tab, Tabs } from "@mui/material";
+import { ExpandMore } from "@mui/icons-material";
+import { Accordion, AccordionDetails, AccordionSummary, Box, Tab, Tabs, Typography } from "@mui/material";
 import { useState } from "react";
 
 import { PageContainer } from "@shared/components/ui";
 
 import type { EntityCollection } from "../../shared/types";
+import { LibraryManagement } from "../library/components/LibraryManagement";
 
 import { EntityBrowser } from "./components/EntityBrowser";
 import { LibraryBrowser } from "./components/LibraryBrowser";
@@ -23,8 +25,19 @@ export function BrowsePage() {
   const [activeTab, setActiveTab] = useState<BrowseTab>("library");
 
   return (
-    <PageContainer title="Browse Music">
-      <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}>
+    <PageContainer title="Library">
+      <Accordion defaultExpanded disableGutters>
+        <AccordionSummary expandIcon={<ExpandMore />}>
+          <Typography variant="h6" sx={{ fontWeight: 600 }}>
+            Library Management
+          </Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          <LibraryManagement />
+        </AccordionDetails>
+      </Accordion>
+
+      <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2, mt: 3 }}>
         <Tabs
           value={activeTab}
           onChange={(_, newValue) => setActiveTab(newValue as BrowseTab)}
