@@ -11,7 +11,7 @@ Architecture:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
         GetTemplateSummaryResult,
         PlaylistPreviewResult,
         PreviewTagStatsResult,
+        RuleGroup,
         SmartPlaylistFilter,
         TagCondition,
         TemplateSummaryItem,
@@ -35,7 +36,7 @@ class TagConditionResponse(BaseModel):
     """Pydantic model for TagCondition DTO."""
 
     tag_key: str = Field(..., description="Full tag key with namespace (e.g., 'nom:mood_happy')")
-    operator: Literal[">", "<", ">=", "<=", "=", "!=", "contains"] = Field(..., description="Comparison operator")
+    operator: Literal[">", "<", "=", "!=", "contains", "notcontains"] = Field(..., description="Comparison operator")
     value: float | int | str = Field(..., description="Value to compare against")
 
     @classmethod
@@ -48,23 +49,36 @@ class TagConditionResponse(BaseModel):
         )
 
 
+class RuleGroupResponse(BaseModel):
+    """Pydantic model for RuleGroup DTO."""
+
+    logic: Literal["AND", "OR"] = Field(..., description="Logic operator for this group")
+    conditions: list[TagConditionResponse] = Field(
+        default_factory=list, description="Tag conditions directly in this group"
+    )
+    groups: list[RuleGroupResponse] = Field(
+        default_factory=list, description="Nested child groups (recursive structure)"
+    )
+
+    @classmethod
+    def from_dto(cls, dto: RuleGroup) -> RuleGroupResponse:
+        """Convert RuleGroup DTO to Pydantic response model."""
+        return cls(
+            logic=dto.logic,
+            conditions=[TagConditionResponse.from_dto(c) for c in dto.conditions],
+            groups=[RuleGroupResponse.from_dto(g) for g in dto.groups],
+        )
+
+
 class SmartPlaylistFilterResponse(BaseModel):
     """Pydantic model for SmartPlaylistFilter DTO."""
 
-    all_conditions: list[TagConditionResponse] = Field(
-        default_factory=list, description="Conditions joined by AND (all must match)",
-    )
-    any_conditions: list[TagConditionResponse] = Field(
-        default_factory=list, description="Conditions joined by OR (any must match)",
-    )
+    root: RuleGroupResponse = Field(..., description="Root rule group containing the query structure")
 
     @classmethod
     def from_dto(cls, dto: SmartPlaylistFilter) -> SmartPlaylistFilterResponse:
         """Convert SmartPlaylistFilter DTO to Pydantic response model."""
-        return cls(
-            all_conditions=[TagConditionResponse.from_dto(c) for c in dto.all_conditions],
-            any_conditions=[TagConditionResponse.from_dto(c) for c in dto.any_conditions],
-        )
+        return cls(root=RuleGroupResponse.from_dto(dto.root))
 
 
 class PlaylistPreviewResponse(BaseModel):
@@ -99,6 +113,13 @@ class PreviewTagStatsResponse(BaseModel):
         return cls(stats=dto.stats)
 
 
+class TagValuesResponse(BaseModel):
+    """Response containing distinct values for a specific tag."""
+
+    rel: str = Field(..., description="Tag relationship key")
+    values: list[str] = Field(default_factory=list, description="Sorted distinct values")
+
+
 class NavidromeConfigResponse(BaseModel):
     """Pydantic model for Navidrome TOML configuration response."""
 
@@ -113,7 +134,10 @@ class NavidromeConfigResponse(BaseModel):
 class GeneratePlaylistResponse(BaseModel):
     """Pydantic model for GeneratePlaylistResult DTO."""
 
-    playlist_structure: dict[str, str | int | list[dict[str, str]]] = Field(
+    # NSP structure is recursive with mixed types:
+    # {"name": str, "comment": str, "all"|"any": [{"op": {field: value}}, ...], ...}
+    # Values can be str, int, float, or nested all/any dicts
+    playlist_structure: dict[str, Any] = Field(
         ..., description="Navidrome .nsp playlist structure",
     )
 
