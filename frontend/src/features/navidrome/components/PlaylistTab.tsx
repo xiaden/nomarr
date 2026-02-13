@@ -6,6 +6,7 @@
 import {
   Box,
   Button,
+  CircularProgress,
   Stack,
   TextField,
   Typography,
@@ -18,14 +19,12 @@ import { useTagMetadata } from "../hooks/useTagMetadata";
 
 import { PreviewTable } from "./PreviewTable";
 import { RuleBuilder } from "./RuleBuilder";
-import type { Rule } from "./RuleRow";
-import type { LogicMode } from "./ruleUtils";
+import type { RuleGroup } from "./ruleUtils";
 import { buildQueryString } from "./ruleUtils";
 import { SortPicker } from "./SortPicker";
 
 interface PlaylistTabProps {
-  rules: Rule[];
-  logic: LogicMode;
+  rootGroup: RuleGroup;
   name: string;
   comment: string;
   limit: number | undefined;
@@ -34,8 +33,7 @@ interface PlaylistTabProps {
   content: string | null;
   loading: boolean;
   error: string | null;
-  onRulesChange: (rules: Rule[]) => void;
-  onLogicChange: (logic: LogicMode) => void;
+  onGroupChange: (group: RuleGroup) => void;
   onNameChange: (value: string) => void;
   onCommentChange: (value: string) => void;
   onLimitChange: (value: number | undefined) => void;
@@ -45,8 +43,7 @@ interface PlaylistTabProps {
 }
 
 export function PlaylistTab({
-  rules,
-  logic,
+  rootGroup,
   name,
   comment,
   limit,
@@ -55,8 +52,7 @@ export function PlaylistTab({
   content,
   loading,
   error,
-  onRulesChange,
-  onLogicChange,
+  onGroupChange,
   onNameChange,
   onCommentChange,
   onLimitChange,
@@ -66,7 +62,7 @@ export function PlaylistTab({
 }: PlaylistTabProps) {
   const { numericTags, stringTags, loading: tagsLoading } = useTagMetadata();
 
-  const assembledQuery = buildQueryString(rules, logic);
+  const assembledQuery = buildQueryString(rootGroup);
   const hasValidRules = assembledQuery.length > 0;
 
   const handleDownload = () => {
@@ -87,19 +83,27 @@ export function PlaylistTab({
         <SectionHeader title="Smart Playlist Generator" />
         <Stack spacing={2}>
           {/* Rule builder */}
-          <RuleBuilder
-            rules={rules}
-            logic={logic}
-            numericTags={numericTags}
-            stringTags={stringTags}
-            onRulesChange={onRulesChange}
-            onLogicChange={onLogicChange}
-          />
-
-          {tagsLoading && (
-            <Typography variant="caption" color="text.secondary">
-              Loading tag metadata…
-            </Typography>
+          {tagsLoading ? (
+            <Box sx={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              py: 4,
+              gap: 2,
+            }}>
+              <CircularProgress size={40} />
+              <Typography variant="body2" color="text.secondary">
+                Loading tag metadata…
+              </Typography>
+            </Box>
+          ) : (
+            <RuleBuilder
+              rootGroup={rootGroup}
+              numericTags={numericTags}
+              stringTags={stringTags}
+              onGroupChange={onGroupChange}
+            />
           )}
 
           {/* Assembled query (read-only) */}

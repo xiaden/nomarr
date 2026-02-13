@@ -8,58 +8,29 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.navidrome.tag_query_comp import (
-    get_nomarr_tag_rels,
-    get_tag_value_counts,
-)
-
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
 
-def preview_tag_stats_workflow(db: Database, namespace: str="nom") -> dict[str, dict[str, Any]]:
+
+def preview_tag_stats_workflow(db: Database, namespace: str = "nom") -> dict[str, dict[str, Any]]:
     """Preview statistics for all tags in the library.
 
-    Useful for debugging and understanding your tag data before generating config.
+    Returns stats for all tags: both standard tags (artist, album, year, etc.)
+    and nomarr-namespaced tags (nom:mood-*, nom:effnet_*, etc.).
+
+    Uses a batched database query for performance (single query instead of N queries).
 
     Args:
         db: Database instance
-        namespace: Tag namespace (default: "nom")
+        namespace: Tag namespace (default: "nom") — currently unused, kept for API compat
 
     Returns:
         Dict of tag_key -> stats dict (type, is_multivalue, summary, count)
 
     """
-    all_rels = get_nomarr_tag_rels(db)
-    f"nom:{namespace}:" if not namespace.startswith("nom:") else f"{namespace}:"
-    filtered_rels = [rel for rel in all_rels if rel.startswith("nom:")]
-    logger.info(f"[navidrome] Computing summaries for {len(filtered_rels)} tag types...")
-    stats_by_tag = {}
-    for idx, rel in enumerate(filtered_rels, 1):
-        try:
-            if idx % 10 == 0:
-                logger.info(f"[navidrome] Progress: {idx}/{len(filtered_rels)} tags processed...")
-            value_counts = get_tag_value_counts(db, rel)
-            total_count = sum(value_counts.values())
-            if value_counts:
-                first_value = next(iter(value_counts.keys()))
-                if isinstance(first_value, float):
-                    tag_type = "float"
-                elif isinstance(first_value, int):
-                    tag_type = "integer"
-                else:
-                    tag_type = "string"
-            else:
-                tag_type = "unknown"
-            if tag_type in ("float", "integer"):
-                values = list(value_counts.keys())
-                summary = f"min={min(values)}, max={max(values)}, unique={len(values)}" if values else "no values"
-            else:
-                summary = f"unique={len(value_counts)}"
-            stats_by_tag[rel] = {"type": tag_type, "is_multivalue": len(value_counts) > 1, "summary": summary, "total_count": total_count}
-        except Exception as e:
-            logger.exception(f"[navidrome] Error computing summary for {rel}: {e}")
-            stats_by_tag[rel] = {"type": "string", "is_multivalue": False, "summary": f"Error: {e!s}", "total_count": 0}
+    logger.info("[navidrome] Computing tag statistics (batched query)...")
+    stats_by_tag = db.tags.get_all_tag_stats_batched()
     logger.info(f"[navidrome] Completed {len(stats_by_tag)} tag summaries")
     return stats_by_tag

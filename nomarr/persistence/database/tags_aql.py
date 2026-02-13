@@ -470,6 +470,73 @@ class TagOperations:
         cursor = cast("Cursor", self._db.aql.execute(query, bind_vars=cast("dict[str, Any]", {"rel": rel})))
         return {row["value"]: row["count"] for row in cursor}
 
+    def get_all_tag_stats_batched(self) -> dict[str, dict[str, Any]]:
+        """Get value counts and type info for ALL tags in a single optimized query.
+
+        Aggregates edges first (single pass), then joins with tags.
+        Much faster than N subqueries.
+
+        Returns:
+            Dict of {rel: {type, is_multivalue, summary, total_count}}
+
+        """
+        # Aggregate edges by _to first (single pass over edges collection)
+        # Then join with tags to get rel/value, and group by rel
+        query = """
+        LET edge_counts = (
+            FOR edge IN song_tag_edges
+                COLLECT tag_id = edge._to WITH COUNT INTO cnt
+                RETURN {tag_id, cnt}
+        )
+        LET tag_data = (
+            FOR ec IN edge_counts
+                LET tag = DOCUMENT(ec.tag_id)
+                FILTER tag != null
+                RETURN {rel: tag.rel, value: tag.value, count: ec.cnt}
+        )
+        FOR td IN tag_data
+            COLLECT rel = td.rel INTO entries = {value: td.value, count: td.count}
+            RETURN {rel, entries}
+        """
+        cursor = cast("Cursor", self._db.aql.execute(query))
+
+        result: dict[str, dict[str, Any]] = {}
+        for row in cursor:
+            rel = row["rel"]
+            entries = row["entries"]
+            values: dict[Any, int] = {e["value"]: e["count"] for e in entries}
+            total_count = sum(values.values())
+
+            # Detect type from values
+            if values:
+                numeric_values = [v for v in values if isinstance(v, (int, float))]
+                if numeric_values and len(numeric_values) > len(values) / 2:
+                    first_numeric = numeric_values[0]
+                    tag_type = "float" if isinstance(first_numeric, float) else "integer"
+                else:
+                    tag_type = "string"
+            else:
+                tag_type = "unknown"
+
+            # Generate summary
+            if tag_type in ("float", "integer"):
+                numeric_vals = [v for v in values if isinstance(v, (int, float))]
+                if numeric_vals:
+                    summary = f"min={min(numeric_vals)}, max={max(numeric_vals)}, unique={len(numeric_vals)}"
+                else:
+                    summary = "no values"
+            else:
+                summary = f"unique={len(values)}"
+
+            result[rel] = {
+                "type": tag_type,
+                "is_multivalue": len(values) > 1,
+                "summary": summary,
+                "total_count": total_count,
+            }
+
+        return result
+
     def get_file_ids_matching_tag(self, rel: str, operator: str, value: TagValue) -> set[str]:
         """Get file IDs matching a tag condition.
 
@@ -491,10 +558,27 @@ class TagOperations:
                     FILTER edge._to == tag._id
                     RETURN DISTINCT edge._from
             """
+        elif operator == "NOTCONTAINS":
+            query = """
+            FOR tag IN tags
+                FILTER tag.rel == @rel
+                FILTER !CONTAINS(LOWER(TO_STRING(tag.value)), LOWER(@value))
+                FOR edge IN song_tag_edges
+                    FILTER edge._to == tag._id
+                    RETURN DISTINCT edge._from
+            """
         else:
             # Build dynamic filter based on operator
-            # Safe operators only
-            safe_ops = {"==": "==", ">=": ">=", "<=": "<=", ">": ">", "<": "<"}
+            # Safe operators only - map from query syntax to AQL syntax
+            safe_ops = {
+                "==": "==",
+                "=": "==",   # Parser uses "=" for equality
+                ">=": ">=",
+                "<=": "<=",
+                ">": ">",
+                "<": "<",
+                "!=": "!=",
+            }
             op = safe_ops.get(operator, "==")
             query = f"""
             FOR tag IN tags
