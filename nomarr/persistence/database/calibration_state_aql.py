@@ -19,19 +19,24 @@ class CalibrationStateOperations:
     def get_sparse_histogram(
         self,
         model_key: str,
-        labels: list[str],
+        label: str,
         lo: float = 0.0,
         hi: float = 1.0,
         bins: int = 10000,
     ) -> list[dict[str, Any]]:
-        """Query sparse histogram for a head using uniform binning.
+        """Query sparse histogram for a single label using uniform binning.
+
+        Per-label semantics: Each label is calibrated independently. For binary
+        classification heads (e.g., gender with male/female labels), this method
+        is called separately for each label, producing independent P5/P95 ranges.
+        Sample count (n) represents file count, not prediction aggregation.
 
         Returns only bins with non-zero counts (sparse representation).
         Typical: 1,000-3,000 bins for real data (not full 10,000).
 
         Args:
             model_key: Model identifier (e.g., "effnet-discogs-effnet-1")
-            labels: Head labels to match (e.g., ["happy", "non_happy"])
+            label: Label to match (e.g., "male", "happy", "arousal")
             lo: Lower bound of calibrated range (default 0.0)
             hi: Upper bound of calibrated range (default 1.0)
             bins: Number of uniform bins (default 10000)
@@ -59,11 +64,13 @@ class CalibrationStateOperations:
               // Check if tag contains the model backbone/date pattern
               LET rel_without_prefix = SUBSTRING(tag.rel, 4)
               FILTER CONTAINS(rel_without_prefix, @model_key_for_tag)
-              // Extract label (first segment before first underscore)
-              LET first_underscore = FIND_FIRST(rel_without_prefix, "_")
-              LET label = first_underscore >= 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
-              // Check if extracted label matches any of the head's labels
-              FILTER label IN @labels
+              // Extract label: everything before "_essentia" (framework marker).
+              // Labels may contain underscores (e.g., "not_happy"), so splitting
+              // on the first underscore is incorrect.
+              LET essentia_pos = FIND_FIRST(rel_without_prefix, "_essentia")
+              LET extracted_label = essentia_pos >= 0 ? SUBSTRING(rel_without_prefix, 0, essentia_pos) : rel_without_prefix
+              // Check if extracted label matches the specified label
+              FILTER extracted_label == @label
 
               LET value = tag.value
 
@@ -101,7 +108,7 @@ class CalibrationStateOperations:
                 "dict[str, Any]",
                 {
                     "model_key_for_tag": model_key_for_tag,
-                    "labels": labels,
+                    "label": label,
                     "lo": lo,
                     "hi": hi,
                     "bin_width": bin_width,
@@ -110,117 +117,25 @@ class CalibrationStateOperations:
             ),
         )
 
-        return list(cursor)  # type: ignore  # type: ignore
-
-    def get_sparse_histogram_with_limit(
-        self,
-        model_key: str,
-        labels: list[str],
-        lo: float = 0.0,
-        hi: float = 1.0,
-        bins: int = 10000,
-        limit: int | None = None,
-    ) -> list[dict[str, Any]]:
-        """Query sparse histogram with sample limiting for progressive calibration.
-
-        Args:
-            model_key: Model identifier
-            labels: Head labels to match (e.g., ["happy", "non_happy"])
-            lo: Lower bound of calibrated range
-            hi: Upper bound of calibrated range
-            bins: Number of uniform bins
-            limit: Maximum number of matched tag samples to use (None = unlimited)
-
-        Returns:
-            List of {min_val: float, count: int, underflow_count: int, overflow_count: int}
-
-        """
-        if limit is None:
-            # No limit - use standard method
-            return self.get_sparse_histogram(
-                model_key=model_key,
-                labels=labels,
-                lo=lo,
-                hi=hi,
-                bins=bins,
-            )
-
-        bin_width = (hi - lo) / bins
-        model_key_for_tag = model_key.replace("-", "")
-
-        query = """
-            FOR edge IN song_tag_edges
-              LET tag = DOCUMENT(edge._to)
-              FILTER STARTS_WITH(tag.rel, "nom:")
-              FILTER IS_NUMBER(tag.value)
-              LET rel_without_prefix = SUBSTRING(tag.rel, 4)
-              FILTER CONTAINS(rel_without_prefix, @model_key_for_tag)
-              LET first_underscore = FIND_FIRST(rel_without_prefix, "_")
-              LET label = first_underscore >= 0 ? SUBSTRING(rel_without_prefix, 0, first_underscore) : rel_without_prefix
-              FILTER label IN @labels
-              SORT RAND()
-              LIMIT @limit
-
-              LET value = tag.value
-
-              LET bin_idx_raw = FLOOR((value - @lo) / @bin_width)
-              LET bin_idx = MIN([MAX([bin_idx_raw, 0]), @max_bin])
-
-              LET is_underflow = value < @lo
-              LET is_overflow = value > @hi
-
-              COLLECT bin_index = bin_idx
-              AGGREGATE
-                count = COUNT(1),
-                underflow_count = SUM(is_underflow ? 1 : 0),
-                overflow_count = SUM(is_overflow ? 1 : 0)
-
-              LET min_val = @lo + (bin_index * @bin_width)
-
-              SORT min_val ASC
-
-              RETURN {
-                min_val: min_val,
-                count: count,
-                underflow_count: underflow_count,
-                overflow_count: overflow_count
-              }
-        """
-
-        cursor = self.db.aql.execute(
-            query,
-            bind_vars=cast(
-                "dict[str, Any]",
-                {
-                    "model_key_for_tag": model_key_for_tag,
-                    "labels": labels,
-                    "lo": lo,
-                    "hi": hi,
-                    "bin_width": bin_width,
-                    "max_bin": bins - 1,
-                    "limit": limit,
-                },
-            ),
-        )
-
-        return list(cursor)  # type: ignore  # type: ignore  # type: ignore
+        return list(cursor)  # type: ignore  # type: ignore  # type: ignore  # type: ignore
 
     @staticmethod
-    def _make_key(model_key: str, head_name: str) -> str:
-        """Build an ArangoDB-safe _key from model_key and head_name.
+    def _make_key(model_key: str, head_name: str, label: str) -> str:
+        """Build an ArangoDB-safe _key from model_key, head_name, and label.
 
         ArangoDB keys must not contain '/' or spaces.
         Replaces '/' with '_', spaces with '_', colons kept (allowed).
         """
         import re
 
-        raw = f"{model_key}:{head_name}"
+        raw = f"{model_key}:{head_name}:{label}"
         return re.sub(r"[^a-zA-Z0-9_:.@()+,=;$!*'%-]", "_", raw)
 
     def upsert_calibration_state(
         self,
         model_key: str,
         head_name: str,
+        label: str,
         calibration_def_hash: str,
         version: int,
         histogram_spec: dict[str, Any],
@@ -229,35 +144,46 @@ class CalibrationStateOperations:
         sample_count: int,
         underflow_count: int,
         overflow_count: int,
+        histogram_bins: list[dict[str, Any]] | None = None,
     ) -> None:
-        """Upsert calibration_state document for a head.
+        """Upsert calibration_state document for a label.
 
-        Uses _key = sanitized "model_key:head_name" for stable identity.
+        Per-label schema: Each label gets its own calibration document. Binary
+        classification heads (e.g., gender) produce 2 documents with independent
+        _key values (effnet-20220825:gender:male, effnet-20220825:gender:female).
+        This enables independent P5/P95 ranges per label instead of aggregating
+        complementary predictions (male=0.85, female=0.15) into single distribution.
+
+        Uses _key = sanitized "model_key:head_name:label" for stable identity.
         Overwrites existing document on version bump.
 
         Args:
             model_key: Model identifier
             head_name: Head name
-            calibration_def_hash: MD5 of (model_key, head_name, version)
+            label: Label name (e.g., "male", "female", "arousal")
+            calibration_def_hash: MD5 of (model_key, head_name, label, version)
             version: Calibration version from head metadata
             histogram_spec: {lo: float, hi: float, bins: int, bin_width: float}
             p5: 5th percentile (lower bound)
             p95: 95th percentile (upper bound)
-            n: Total number of values in histogram
+            sample_count: Total number of values in histogram
             underflow_count: Count of values < lo
             overflow_count: Count of values > hi
+            histogram_bins: Sparse histogram bins [{val: float, count: int}, ...]
 
         """
         now_ms = int(__import__("time").time() * 1000)
-        _key = self._make_key(model_key, head_name)
+        _key = self._make_key(model_key, head_name, label)
 
         doc = {
             "_key": _key,
             "model_key": model_key,
             "head_name": head_name,
+            "label": label,
             "calibration_def_hash": calibration_def_hash,
             "version": version,
             "histogram": histogram_spec,
+            "histogram_bins": histogram_bins,
             "p5": p5,
             "p95": p95,
             "n": sample_count,
@@ -278,18 +204,19 @@ class CalibrationStateOperations:
             doc["created_at"] = now_ms
             self.collection.insert(doc)
 
-    def get_calibration_state(self, model_key: str, head_name: str) -> dict[str, Any] | None:
-        """Get calibration state for a specific head.
+    def get_calibration_state(self, model_key: str, head_name: str, label: str) -> dict[str, Any] | None:
+        """Get calibration state for a specific label.
 
         Args:
             model_key: Model identifier
             head_name: Head name
+            label: Label name
 
         Returns:
             Calibration state document or None if not found
 
         """
-        _key = self._make_key(model_key, head_name)
+        _key = self._make_key(model_key, head_name, label)
         try:
             return self.collection.get(_key)  # type: ignore
         except Exception:
@@ -311,14 +238,20 @@ class CalibrationStateOperations:
         )
         return list(cursor)  # type: ignore
 
-    def delete_calibration_state(self, model_key: str, head_name: str) -> None:
-        """Delete calibration state for a specific head.
+    def delete_calibration_state(self, model_key: str, head_name: str, label: str) -> None:
+        """Delete calibration state for a specific label.
 
         Args:
             model_key: Model identifier
             head_name: Head name
+            label: Label name
 
         """
-        _key = f"{model_key}:{head_name}"
+        _key = self._make_key(model_key, head_name, label)
         if self.collection.has(_key):
             self.collection.delete(_key)
+
+
+    def truncate(self) -> None:
+        """Remove all documents from the calibration_state collection."""
+        self.collection.truncate()

@@ -32,6 +32,7 @@ from nomarr.components.library.scan_lifecycle_comp import (
 )
 from nomarr.components.metadata import seed_entities_for_scan_batch
 from nomarr.helpers.time_helper import internal_s, now_ms
+from nomarr.workflows.library.validate_library_tags_wf import validate_library_tags_workflow
 from nomarr.workflows.metadata.cleanup_orphaned_entities_wf import cleanup_orphaned_entities_workflow
 
 if TYPE_CHECKING:
@@ -44,6 +45,8 @@ def scan_library_full_workflow(
     db: Database,
     library_id: str,
     tagger_version: str,
+    models_dir: str | None = None,
+    namespace: str = "nom",
 ) -> dict[str, Any]:
     """Run a full library scan (ignores folder cache).
 
@@ -54,11 +57,13 @@ def scan_library_full_workflow(
         db: Database instance
         library_id: Library document ``_id``
         tagger_version: Model suite hash for version comparison
+        models_dir: Path to ML models (enables tag validation when provided)
+        namespace: Tag namespace (default ``"nom"``)
 
     Returns:
         Dict with scan statistics (files_discovered, files_added,
         files_updated, files_moved, files_removed, files_failed,
-        scan_duration_s, warnings, scan_id)
+        files_skipped, scan_duration_s, warnings, scan_id)
 
     Raises:
         ValueError: If library not found
@@ -89,7 +94,8 @@ def scan_library_full_workflow(
         existing_files_dict, has_tagged_files = snapshot_existing_files(db, library_id)
 
         all_discovered_paths: set[str] = set()
-        new_file_entries_for_move_detection: list[dict[str, Any]] = []
+        deferred_new_entries: list[dict[str, Any]] = []
+        deferred_new_metadata: dict[str, dict[str, Any]] = {}
         all_metadata: dict[str, dict[str, Any]] = {}
 
         # Step 4 — Scan files folder-by-folder, upsert + seed entities
@@ -106,23 +112,42 @@ def scan_library_full_workflow(
 
             stats["files_updated"] += batch.stats["files_updated"]
             stats["files_failed"] += batch.stats["files_failed"]
+            stats["files_skipped"] += batch.stats.get("files_skipped", 0)
             warnings.extend(batch.warnings)
             all_discovered_paths.update(batch.discovered_paths)
             all_metadata.update(batch.metadata_map)
 
-            if has_tagged_files:
-                new_file_entries_for_move_detection.extend(
-                    e for e in batch.file_entries if e["path"] in batch.new_file_paths
-                )
+            # Split into updated (existing path) vs new entries
+            updated_entries = [
+                e for e in batch.file_entries if e["path"] in existing_files_dict
+            ]
+            new_entries = [
+                e for e in batch.file_entries if e["path"] not in existing_files_dict
+            ]
 
-            if batch.file_entries:
-                upsert_scanned_files(db, batch.file_entries)
-                stats["files_added"] += sum(
-                    1 for e in batch.file_entries if e["path"] not in existing_files_dict
-                )
+            # Defer new entries for move detection (if library has chromaprints)
+            if has_tagged_files and new_entries:
+                deferred_new_entries.extend(new_entries)
+                for e in new_entries:
+                    if e["path"] in batch.metadata_map:
+                        deferred_new_metadata[e["path"]] = batch.metadata_map[e["path"]]
+
+            # Upsert only updated entries immediately (new entries deferred)
+            if updated_entries:
+                upsert_scanned_files(db, updated_entries)
                 seed_entities_for_scan_batch(
                     db,
-                    [e["path"] for e in batch.file_entries],
+                    [e["path"] for e in updated_entries],
+                    batch.metadata_map,
+                )
+
+            # If no tagged files, upsert new entries immediately (no move detection)
+            if not has_tagged_files and new_entries:
+                upsert_scanned_files(db, new_entries)
+                stats["files_added"] += len(new_entries)
+                seed_entities_for_scan_batch(
+                    db,
+                    [e["path"] for e in new_entries],
                     batch.metadata_map,
                 )
 
@@ -142,20 +167,34 @@ def scan_library_full_workflow(
             all_on_disk_folder_paths=all_on_disk_folder_paths,
         )
 
-        # Step 6 — Move detection + delete unmatched
-        if missing_paths:
+        # Step 6 — Move detection + upsert remaining new files + delete unmatched missing
+        moved_new_paths: set[str] = set()
+        if missing_paths and has_tagged_files:
             files_to_remove = [existing_files_dict[p] for p in missing_paths]
-
-            if has_tagged_files:
-                move_result = detect_file_moves(files_to_remove, new_file_entries_for_move_detection, db)
-                stats["files_moved"] = move_result.files_moved_count
-                apply_detected_moves(move_result.moves, all_metadata, db)
-                unmatched = missing_paths - {m.old_path for m in move_result.moves}
-            else:
-                unmatched = missing_paths
-
+            move_result = detect_file_moves(files_to_remove, deferred_new_entries, db)
+            stats["files_moved"] = move_result.files_moved_count
+            apply_detected_moves(move_result.moves, all_metadata, db, library_root)
+            moved_new_paths = {m.new_path for m in move_result.moves}
+            unmatched = missing_paths - {m.old_path for m in move_result.moves}
             if unmatched:
                 stats["files_removed"] += remove_deleted_files(db, list(unmatched))
+        elif missing_paths:
+            # No tagged files - just remove missing
+            stats["files_removed"] += remove_deleted_files(db, list(missing_paths))
+
+        # Upsert remaining deferred new entries (not consumed by move detection)
+        if has_tagged_files and deferred_new_entries:
+            remaining_new_entries = [
+                e for e in deferred_new_entries if e["path"] not in moved_new_paths
+            ]
+            if remaining_new_entries:
+                upsert_scanned_files(db, remaining_new_entries)
+                stats["files_added"] += len(remaining_new_entries)
+                seed_entities_for_scan_batch(
+                    db,
+                    [e["path"] for e in remaining_new_entries],
+                    deferred_new_metadata,
+                )
 
         # Step 7 — Clean up stale folder records
         existing_folder_rel_paths = {f.rel_path for f in folder_plan.all_folders}
@@ -167,6 +206,36 @@ def scan_library_full_workflow(
         except Exception as e:
             logger.warning("Entity cleanup failed: %s", e)
 
+        # Step 8b — Tag graph validation (optional, requires models_dir)
+        if models_dir:
+            try:
+                validation = validate_library_tags_workflow(
+                    db, models_dir, library_id=library_id, namespace=namespace, auto_repair=True,
+                )
+                stats["validation_checked"] = validation["files_checked"]
+                stats["validation_incomplete"] = validation["incomplete_files"]
+                stats["validation_repaired"] = validation["files_repaired"]
+                if validation["incomplete_files"]:
+                    warnings.append(
+                        f"Tag validation: {validation['incomplete_files']}/{validation['files_checked']} "
+                        f"files incomplete ({validation['files_repaired']} auto-repaired)"
+                    )
+                    logger.warning(
+                        "Tag validation found %d incomplete files (repaired %d), missing rels: %s",
+                        validation["incomplete_files"],
+                        validation["files_repaired"],
+                        validation.get("missing_rels_summary", {}),
+                    )
+                else:
+                    logger.info(
+                        "Tag validation: all %d files complete (%d heads)",
+                        validation["files_checked"],
+                        validation["expected_heads"],
+                    )
+            except Exception as e:
+                logger.warning("Tag validation failed: %s", e)
+                warnings.append(f"Tag validation error: {e}")
+
         # Step 9 — Finalize
         scan_duration = internal_s().value - start_time.value
         mark_scan_completed(db, library_id)
@@ -175,12 +244,13 @@ def scan_library_full_workflow(
         )
 
         logger.info(
-            "Full scan complete in %.1fs: folders=%d/%d, added=%d, updated=%d, moved=%d, removed=%d, failed=%d",
+            "Full scan complete in %.1fs: folders=%d/%d, added=%d, updated=%d, skipped=%d, moved=%d, removed=%d, failed=%d",
             scan_duration,
             stats["folders_scanned"],
             stats["folders_scanned"] + stats["folders_skipped"],
             stats["files_added"],
             stats["files_updated"],
+            stats["files_skipped"],
             stats["files_moved"],
             stats["files_removed"],
             stats["files_failed"],

@@ -2,7 +2,7 @@
  * Calibration API functions.
  */
 
-import { get, post } from "./client";
+import { del, get, post } from "./client";
 
 export interface CalibrationData {
   method: string;
@@ -141,16 +141,10 @@ export interface HistogramCalibrationProgress {
   remaining_heads: number;
   last_updated: number | null;
   is_running: boolean;
-  /** Current iteration (1-based), null when not running */
-  iteration: number | null;
-  /** Total number of iterations planned */
-  total_iterations: number | null;
   /** Name of head currently being processed */
   current_head: string | null;
   /** Index of current head (1-based) */
   current_head_index: number | null;
-  /** Current sample percentage (e.g. 55.0 for 55%) */
-  sample_pct: number | null;
 }
 
 /**
@@ -231,4 +225,76 @@ export async function getHistory(
     return get<CalibrationHistoryResponse>(`/api/web/calibration/history/${calibrationKey}?limit=${limit}`);
   }
   return get(`/api/web/calibration/history?limit=${limit}`);
+}
+
+// ======================================================
+// Histogram Data (Distribution Visualization)
+// ======================================================
+
+export interface HistogramBin {
+  val: number;
+  count: number;
+}
+
+export interface HistogramSpec {
+  lo: number;
+  hi: number;
+  bins: number;
+  bin_width: number;
+}
+
+export interface HeadHistogramResponse {
+  model_key: string;
+  head_name: string;
+  label: string;
+  histogram_bins: HistogramBin[];
+  p5: number;
+  p95: number;
+  n: number;
+  histogram_spec: HistogramSpec;
+  calibration_def_hash?: string;
+  version?: number;
+  underflow_count?: number;
+  overflow_count?: number;
+}
+
+export interface AllCalibrationStatesResponse {
+  calibrations: HeadHistogramResponse[];
+}
+
+/**
+ * Get histogram bins for a specific label.
+ * @param modelKey Model identifier (e.g., "effnet-20220825")
+ * @param headName Head name (e.g., "mood_happy")
+ * @param label Label name (e.g., "happy", "male")
+ */
+export async function getHistogramForHead(
+  modelKey: string,
+  headName: string,
+  label: string
+): Promise<HeadHistogramResponse> {
+  return get<HeadHistogramResponse>(
+    `/api/web/calibration/histogram/${modelKey}/${headName}/${label}`
+  );
+}
+
+/**
+ * Get all calibration states with histogram bins (per-label).
+ * Returns 22 items (one per label) instead of 12 (per head).
+ */
+export async function getAllHistograms(): Promise<AllCalibrationStatesResponse> {
+  return get<AllCalibrationStatesResponse>("/api/web/calibration/histogram");
+}
+
+export interface ClearCalibrationResponse {
+  files_updated: number;
+  meta_keys_cleared: number;
+}
+
+/**
+ * Clear all calibration data from the database.
+ * Truncates calibration collections, clears meta keys, and nulls file calibration hashes.
+ */
+export async function clearCalibration(): Promise<ClearCalibrationResponse> {
+  return del("/api/web/calibration");
 }
