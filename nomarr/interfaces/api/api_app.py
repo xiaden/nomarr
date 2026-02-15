@@ -56,6 +56,8 @@ async def exception_handler(request, exc: Exception):
 integration_router = APIRouter(prefix="/api")
 integration_router.include_router(public_if.router, tags=["Integration: Public"])
 integration_router.include_router(admin_if.router, tags=["Integration: Admin"])
+
+
 api_app.include_router(integration_router)
 api_app.include_router(web.router)
 public_html_dir = Path(nomarr.__file__).parent / "public_html"
