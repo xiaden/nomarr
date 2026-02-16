@@ -12,8 +12,10 @@ import contextlib
 import json
 import logging
 import multiprocessing
+import os
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from multiprocessing import Event
 from typing import TYPE_CHECKING, Any
 
@@ -30,12 +32,69 @@ logger = logging.getLogger(__name__)
 HEALTH_FRAME_INTERVAL_S = 3.0  # Send health frame every 3 seconds (faster than 5s staleness check)
 IDLE_SLEEP_S = 1.0  # Sleep when no work available
 MAX_CONSECUTIVE_ERRORS = 10  # Shutdown after this many consecutive failures
-CACHE_IDLE_TIMEOUT_S = 300  # Evict cache after 5 minutes of no work (matches default)
+CACHE_IDLE_TIMEOUT_S = 40  # Evict cache after 40 seconds of no work (matches default)
 
 # Health frame prefix
 HEALTH_FRAME_PREFIX = "HEALTH|"
 
 
+
+def _execute_deferred_writes(
+    db: Any,
+    writes: Any,
+    worker_id: str,
+) -> None:
+    """Execute deferred DB writes for one file on a background thread.
+
+    Order: save_tags → set_chromaprint → compute_segment_stats → upsert_stats
+           → mark_tagged → release_claim.
+    Segment stats are computed here (deferred from the ML hot path) so the
+    pipeline doesn't pay numpy reduction costs per head during inference.
+    mark_tagged only runs if prior writes succeeded. release_claim always runs.
+    """
+    from nomarr.components.library.file_sync_comp import save_file_tags, set_chromaprint
+    from nomarr.components.ml.segment_stats_comp import compute_segment_stats
+    from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
+    from nomarr.components.workers.worker_discovery_comp import release_claim
+
+    file_id = writes.file_id
+    try:
+        # 1. Parse and write ML prediction tags with nom: prefix
+        parsed_nom_tags = parse_tag_values(writes.db_tags) if writes.db_tags else {}
+        prefixed_nom_tags = {
+            (f"nom:{rel}" if not rel.startswith("nom:") else rel): values
+            for rel, values in parsed_nom_tags.items()
+        }
+        save_file_tags(db, file_id, prefixed_nom_tags)
+
+        # 2. Store chromaprint fingerprint
+        if writes.chromaprint:
+            set_chromaprint(db, file_id, writes.chromaprint)
+
+        # 3. Compute segment statistics from raw scores (deferred from hot path)
+        if writes.raw_segments:
+            stats_entries: list[dict[str, Any]] = []
+            for head_name, (segment_scores, labels) in writes.raw_segments.items():
+                label_stats = compute_segment_stats(segment_scores, labels)
+                stats_entries.append({
+                    "file_id": file_id,
+                    "head_name": head_name,
+                    "tagger_version": writes.tagger_version,
+                    "num_segments": segment_scores.shape[0],
+                    "pooling_strategy": "trimmed_mean",
+                    "label_stats": label_stats,
+                })
+            if stats_entries:
+                db.segment_scores_stats.upsert_stats_batch(stats_entries)
+
+        # 4. All writes succeeded — mark file as tagged
+        db.library_files.mark_file_tagged(file_id, writes.tagger_version)
+        logger.debug("[%s] Async writes done for %s (%d tags)", worker_id, writes.path, len(writes.db_tags))
+    except Exception:
+        logger.exception("[%s] Async write failed for %s — file will be retried", worker_id, writes.path)
+    finally:
+        # 5. Always release claim so file is re-discoverable on failure
+        release_claim(db, file_id)
 class DiscoveryWorker(multiprocessing.Process):
     """Discovery-based ML processing worker.
 
@@ -132,7 +191,6 @@ class DiscoveryWorker(multiprocessing.Process):
             force=True,  # Override any existing config
         )
 
-        logger.info("[%s] Subprocess logging configured", self.worker_id)
 
     def _send_health_frame(self, status: str) -> None:
         """Send a health frame to the parent process via pipe.
@@ -174,7 +232,6 @@ class DiscoveryWorker(multiprocessing.Process):
         import faulthandler
 
         faulthandler.enable()
-        logger.info("[%s] faulthandler enabled for native crash diagnostics", self.worker_id)
 
         # Register stop event for shutdown-aware audio loading
         from nomarr.components.ml.ml_audio_comp import set_stop_event
@@ -227,8 +284,9 @@ class DiscoveryWorker(multiprocessing.Process):
         db.health.mark_healthy(self.worker_id)
 
         logger.info(
-            "[%s] Discovery worker started (tier=%d, prefer_gpu=%s)",
+            "[%s] Discovery worker started (pid=%s, tier=%d, prefer_gpu=%s)",
             self.worker_id,
+            os.getpid(),
             self.execution_tier,
             self.prefer_gpu,
         )
@@ -237,6 +295,10 @@ class DiscoveryWorker(multiprocessing.Process):
         files_processed = 0
         cache_warmed = False  # Lazy cache warmup - only warm when work arrives
         recovering_until: float | None = None  # Recovery deadline if in recovering state
+
+        # Single-thread executor for async DB writes — overlaps I/O with next file's ML
+        write_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="db-write")
+        pending_write: Future[None] | None = None
 
         try:
             while not self._stop_event.is_set():
@@ -253,7 +315,12 @@ class DiscoveryWorker(multiprocessing.Process):
 
                 # Discover and claim next file
                 logger.debug("[%s] Polling for work...", self.worker_id)
-                file_id = discover_and_claim_file(db, self.worker_id)
+                file_id = discover_and_claim_file(
+                    db,
+                    self.worker_id,
+                    min_duration_s=config.min_duration_s,
+                    allow_short=config.allow_short,
+                )
 
                 if file_id is None:
                     logger.debug("[%s] No work found, sleeping %.1fs", self.worker_id, IDLE_SLEEP_S)
@@ -322,10 +389,15 @@ class DiscoveryWorker(multiprocessing.Process):
                             # Continue anyway - workflow will create predictors inline (slower but works)
                     cache_warmed = True
 
+                # Mark cache as active for the duration of processing
+                from nomarr.components.ml.ml_cache_comp import mark_active, mark_idle
+
+                mark_active()
+
                 # Process the claimed file
                 try:
                     # Get file path from database
-                    logger.info("[%s] Fetching file doc for %s", self.worker_id, file_id)
+                    logger.debug("[%s] Fetching file doc for %s", self.worker_id, file_id)
                     file_doc = db.library_files.get_file_by_id(file_id)
                     if not file_doc:
                         logger.warning("[%s] Claimed file %s not found in database", self.worker_id, file_id)
@@ -335,14 +407,13 @@ class DiscoveryWorker(multiprocessing.Process):
                     file_path = file_doc["path"]
 
                     # Pre-call diagnostics with file size (native crash logging)
-                    import os
                     import sys
 
                     try:
                         file_size = os.path.getsize(file_path)
                     except OSError:
                         file_size = -1
-                    logger.info(
+                    logger.debug(
                         "[%s] Processing %s (size=%d bytes)", self.worker_id, file_path, file_size
                     )
                     sys.stdout.flush()
@@ -355,40 +426,48 @@ class DiscoveryWorker(multiprocessing.Process):
                         db=db,
                         file_id=file_id,
                     )
-                    logger.info("[%s] Workflow returned for %s", self.worker_id, file_path)
+                    logger.debug("[%s] Workflow returned for %s", self.worker_id, file_path)
+
+                    # Wait for previous file's async writes to finish (backpressure)
+                    if pending_write is not None:
+                        pending_write.result()  # raises if write thread had unhandled error
+                        pending_write = None
 
                     # Check if file was skipped (e.g., audio too short)
                     if result.heads_processed == 0 and result.tags_written == 0:
-                        # File was skipped - mark as tagged with special reason to avoid infinite retries
+                        # File was skipped — mark tagged synchronously (no data to write)
                         logger.info(
                             "[%s] Skipped %s (all heads skipped - likely too short)",
                             self.worker_id,
                             file_path,
                         )
-                        # Mark as tagged so it doesn't get retried
                         db.library_files.mark_file_tagged(file_id, config.tagger_version)
                         release_claim(db, file_id)
                         files_processed += 1
-                        consecutive_errors = 0  # Reset error counter - skip is not an error
-                    else:
-                        # File was successfully processed
-                        # Mark file as tagged (this sets needs_tagging=0, tagged=1)
-                        db.library_files.mark_file_tagged(file_id, config.tagger_version)
-
-                        # Release claim AFTER marking tagged
-                        release_claim(db, file_id)
-
+                        consecutive_errors = 0
+                    elif result.deferred_writes is not None:
+                        # File processed — submit writes to background thread
+                        pending_write = write_executor.submit(
+                            _execute_deferred_writes, db, result.deferred_writes, self.worker_id,
+                        )
                         files_processed += 1
                         consecutive_errors = 0
 
+                        timing = f" | {result.timing_summary}" if result.timing_summary else ""
                         logger.info(
-                            "[%s] Completed %s in %.2fs (%d heads, %d tags)",
+                            "[%s] Completed %s in %.2fs (%d heads, %d tags)%s",
                             self.worker_id,
                             result.file_path,
                             result.elapsed,
                             result.heads_processed,
                             result.tags_written,
+                            timing,
                         )
+                    else:
+                        # No deferred writes (no db) — just release
+                        release_claim(db, file_id)
+                        files_processed += 1
+                        consecutive_errors = 0
 
                 except Exception as e:
                     logger.exception("[%s] Error processing %s: %s", self.worker_id, file_id, e)
@@ -404,8 +483,18 @@ class DiscoveryWorker(multiprocessing.Process):
                             consecutive_errors,
                         )
                         break
+                finally:
+                    mark_idle()
 
         finally:
+            # Drain any pending async writes before shutdown
+            if pending_write is not None:
+                try:
+                    pending_write.result(timeout=30)
+                except Exception:
+                    logger.exception("[%s] Pending write failed during shutdown", self.worker_id)
+            write_executor.shutdown(wait=True)
+
             # Cleanup on exit
             logger.info(
                 "[%s] Discovery worker stopping (processed %d files)",
@@ -413,6 +502,16 @@ class DiscoveryWorker(multiprocessing.Process):
                 files_processed,
             )
             db.health.mark_stopping(self.worker_id)
+
+            # Shut down persistent audio loader subprocess
+            from nomarr.components.ml.ml_audio_comp import shutdown_audio_loader
+
+            shutdown_audio_loader()
+
+            # Shut down head prediction thread pool (bounded exit)
+            from nomarr.workflows.processing.process_file_wf import shutdown_head_pool
+
+            shutdown_head_pool()
 
             # Close health pipe (this signals EOF to parent reader)
             if self._health_pipe is not None:
