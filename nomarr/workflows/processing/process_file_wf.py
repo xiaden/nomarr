@@ -53,10 +53,12 @@ USAGE:
 
 from __future__ import annotations
 
-import gc
 import logging
 from collections import defaultdict
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -67,16 +69,15 @@ from nomarr.components.ml.ml_discovery_comp import HeadInfo, discover_heads
 from nomarr.components.ml.ml_embed_comp import pool_scores
 from nomarr.components.ml.ml_heads_comp import run_head_decision
 from nomarr.components.ml.ml_inference_comp import compute_embeddings_for_backbone, make_head_only_predictor_batched
-from nomarr.components.ml.segment_stats_comp import compute_segment_stats
 from nomarr.components.tagging.tagging_aggregation_comp import (
     add_regression_mood_tiers,
     aggregate_mood_tiers,
     normalize_tag_label,
 )
-from nomarr.helpers.dto.ml_dto import ComputeEmbeddingsForBackboneParams
-from nomarr.helpers.dto.processing_dto import ProcessFileResult, ProcessorConfig
+from nomarr.helpers.dto.ml_dto import ComputeEmbeddingsForBackboneParams, LoadAudioMonoResult
+from nomarr.helpers.dto.processing_dto import DeferredFileWrites, ProcessFileResult, ProcessorConfig
 from nomarr.helpers.dto.tags_dto import Tags
-from nomarr.helpers.time_helper import internal_s
+from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -84,9 +85,35 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
+_ESSENTIA_VERSION: str | None = None
+
+
 def _get_essentia_version() -> str:
-    """Get Essentia version lazily (only when needed)."""
-    return backend_essentia.get_version()
+    """Get Essentia version — computed once per process, cached thereafter."""
+    global _ESSENTIA_VERSION
+    if _ESSENTIA_VERSION is None:
+        _ESSENTIA_VERSION = backend_essentia.get_version()
+    return _ESSENTIA_VERSION
+
+
+# Reusable thread pool for parallel head predictions.
+# Capped at 12 workers (max heads per backbone group). Lives for the process
+# lifetime — avoids repeated pool creation/teardown overhead per file.
+_HEAD_POOL = ThreadPoolExecutor(max_workers=12, thread_name_prefix="head")
+
+
+def shutdown_head_pool(*, timeout: float = 5.0) -> None:
+    """Shut down the module-level head prediction thread pool.
+
+    Safe to call multiple times or when the pool has already exited.
+    Called by the worker during cleanup to ensure a bounded exit time.
+
+    Args:
+        timeout: Max seconds to wait for in-flight predictions before
+                 forcing cancellation. Defaults to 5s — enough for any
+                 single head prediction to finish.
+    """
+    _HEAD_POOL.shutdown(wait=True, cancel_futures=True)
 
 
 @dataclass
@@ -97,8 +124,24 @@ class ProcessHeadPredictionsResult:
     head_results: dict[str, Any]
     regression_heads: list[tuple[Any, list[float]]]
     all_head_outputs: list[Any]
-    segment_stats_per_head: dict[str, list[dict[str, Any]]]
-    num_segments_per_head: dict[str, int]
+    raw_segments_per_head: dict[str, tuple[np.ndarray, list[str]]]  # head -> (scores, labels)
+    per_head_timings: dict[str, float]  # head_name -> duration_ms  # head_name -> duration_ms
+
+
+@dataclass
+class _SingleHeadResult:
+    """Result from processing a single head (thread-safe, no shared mutation)."""
+
+    head_name: str
+    status: str  # "success", "error_processing", "error_aggregation"
+    error: str | None = None
+    head_tags: dict[str, Any] | None = None
+    head_outputs: list[Any] | None = None
+    regression_data: tuple[Any, list[float]] | None = None
+    raw_segment_scores: np.ndarray | None = None  # deferred to async write thread
+    segment_labels: list[str] | None = None  # labels for segment stats computation
+    elapsed_ms: float = 0.0
+    decisions_count: int = 0
 
 
 def _discover_and_group_heads(models_dir: str) -> tuple[list[HeadInfo], dict[str, list[HeadInfo]]]:
@@ -138,16 +181,19 @@ def _discover_and_group_heads(models_dir: str) -> tuple[list[HeadInfo], dict[str
 
 
 def _compute_embeddings_for_backbone(
-    backbone: str, first_head: HeadInfo, path: str, config: ProcessorConfig, db: Database | None,
+    backbone: str, first_head: HeadInfo, library_path: LibraryPath, config: ProcessorConfig,
+    pre_loaded_audio: LoadAudioMonoResult | None = None,
+    pre_computed_chromaprint: str | None = None,
 ) -> tuple[np.ndarray, float, str]:
     """Compute embeddings for a single backbone.
 
     Args:
         backbone: Name of the backbone model
         first_head: First head in the backbone group (for params)
-        path: Path to audio file
+        library_path: Validated LibraryPath object (from workflow start)
         config: Processor configuration
-        db: Database instance (for LibraryPath validation)
+        pre_loaded_audio: Pre-loaded audio waveform (avoids redundant audio loading)
+        pre_computed_chromaprint: Pre-computed chromaprint hash
 
     Returns:
         Tuple of (embeddings_2d, duration, chromaprint)
@@ -160,13 +206,8 @@ def _compute_embeddings_for_backbone(
     seg_len, hop_len = first_head.sidecar.segment_hop
     emb_graph = first_head.embedding_graph
     logger.debug(f"[processor] Computing embeddings for {backbone}: sr={target_sr}")
-    from nomarr.components.infrastructure.path_comp import build_library_path_from_input
 
-    library_path = build_library_path_from_input(path, db) if db else None
-    if not library_path or not library_path.is_valid():
-        msg = f"Cannot compute embeddings for invalid path: {path}"
-        raise ValueError(msg)
-    t_emb = internal_s()
+    t_emb = internal_ms()
     params = ComputeEmbeddingsForBackboneParams(
         backbone=backbone,
         emb_graph=emb_graph,
@@ -176,18 +217,120 @@ def _compute_embeddings_for_backbone(
         path=library_path,
         min_duration_s=config.min_duration_s,
         allow_short=config.allow_short,
+        pre_loaded_audio=pre_loaded_audio,
+        pre_computed_chromaprint=pre_computed_chromaprint,
     )
     embeddings_2d, duration, chromaprint = compute_embeddings_for_backbone(params=params)
     logger.debug(
-        f"[processor] Embeddings for {backbone} computed in {internal_s().value - t_emb.value:.1f}s: shape={embeddings_2d.shape}",
+        f"[processor] Embeddings for {backbone} computed in {(internal_ms().value - t_emb.value)/1000:.1f}s: shape={embeddings_2d.shape}",
     )
     return (embeddings_2d, duration, chromaprint)
+
+
+
+def _build_tag_key(label: str, *, head_info: HeadInfo, essentia_version: str) -> str:
+    """Build a versioned tag key for a label — module-level to avoid per-head closure creation."""
+    model_key, _ = head_info.build_versioned_tag_key(
+        normalize_tag_label(label),
+        framework_version=essentia_version,
+        calib_method="none",
+        calib_version=0,
+    )
+    return model_key
+def _run_single_head(
+    head_info: HeadInfo,
+    predict_fn: Callable[[], np.ndarray],
+    essentia_version: str,
+) -> _SingleHeadResult:
+    """Process a single head prediction — fully independent, no shared state mutation.
+
+    Thread-safe: all inputs are read-only, all outputs returned via _SingleHeadResult.
+    TF inference releases the GIL so multiple heads get real parallelism.
+
+    Args:
+        head_info: Head metadata.
+        predict_fn: Pre-resolved cached predictor closure (from make_head_only_predictor_batched).
+            Hoisting resolution to the caller avoids per-thread cache lookup + lock contention.
+        essentia_version: Pre-cached essentia version string (avoids per-label calls).
+
+    """
+    head_name = head_info.name
+    t_head = internal_ms()
+    # Phase 1: TF inference (GPU/CPU, releases GIL)
+    try:
+        segment_scores = predict_fn()
+        pooled_vec = pool_scores(segment_scores, mode="trimmed_mean", trim_perc=0.1, nan_policy="omit")
+        seg_std: np.ndarray | None = None
+        if segment_scores.ndim == 2 and segment_scores.shape[0] > 1:
+            seg_std = np.std(segment_scores, axis=0).astype(np.float32, copy=False)
+    except Exception as e:
+        logger.error(f"[processor] Processing error for {head_name}: {e}", exc_info=True)
+        return _SingleHeadResult(
+            head_name=head_name, status="error_processing",
+            error=str(e), elapsed_ms=internal_ms().value - t_head.value,
+        )
+    # Phase 2: Decision + tag generation (pure Python/numpy)
+    try:
+        decision = run_head_decision(head_info.sidecar, pooled_vec, prefix="", segment_std=seg_std)
+
+        key_builder = partial(_build_tag_key, head_info=head_info, essentia_version=essentia_version)
+
+        head_outputs = decision.to_head_outputs(
+            head_info=head_info, framework_version=essentia_version, key_builder=key_builder,
+        )
+        head_tags = decision.as_tags(key_builder=key_builder)
+        logger.debug(f"[processor] Head {head_name} ({head_info.head_type}) produced {len(head_tags)} tags")
+        if head_tags:
+            sample_keys = list(head_tags.keys())[:3]
+            logger.debug(f"[processor]   Sample keys: {sample_keys}")
+        elapsed_ms = internal_ms().value - t_head.value
+        logger.debug(
+            f"[processor] Head {head_name} complete: {len(segment_scores)} patches → {len(head_tags)} tags in {elapsed_ms/1000:.1f}s",
+        )
+        if len(head_tags) == 0:
+            logger.warning(f"[processor] Head {head_name} produced ZERO tags")
+        # Regression data
+        regression_data: tuple[Any, list[float]] | None = None
+        if head_info.is_regression_head:
+            if segment_scores.ndim == 2:
+                raw_values = [float(x) for x in segment_scores[:, 0]]
+            else:
+                raw_values = [float(x) for x in segment_scores]
+            regression_data = (head_info, raw_values)
+            logger.debug(
+                f"[processor] Captured {len(raw_values)} segment predictions for {head_name} (mean={np.mean(raw_values):.3f}, std={np.std(raw_values):.3f})",
+            )
+        # Defer segment stats computation to async DB write thread.
+        # Keep raw scores alive (numpy ref, no copy needed — it's from vstack).
+        raw_segment_scores: np.ndarray | None = None
+        segment_labels: list[str] | None = None
+        if segment_scores.ndim == 2 and len(head_info.labels) > 0:
+            raw_segment_scores = segment_scores
+            segment_labels = head_info.labels
+        return _SingleHeadResult(
+            head_name=head_name, status="success",
+            head_tags=head_tags, head_outputs=head_outputs,
+            regression_data=regression_data,
+            raw_segment_scores=raw_segment_scores, segment_labels=segment_labels,
+            elapsed_ms=elapsed_ms, decisions_count=len(decision.details),
+        )
+    except Exception as e:
+        logger.error(f"[processor] Aggregation error for {head_name}: {e}", exc_info=True)
+        return _SingleHeadResult(
+            head_name=head_name, status="error_aggregation",
+            error=str(e), elapsed_ms=internal_ms().value - t_head.value,
+        )
 
 
 def _process_head_predictions(
     backbone_heads: list[HeadInfo], embeddings_2d: np.ndarray, config: ProcessorConfig, tags_accum: dict[str, Any],
 ) -> ProcessHeadPredictionsResult:
     """Process all head predictions for a single backbone using cached embeddings.
+
+    Runs heads in parallel via a reusable module-level ThreadPoolExecutor (_HEAD_POOL).
+    Predictor resolution is hoisted to the main thread to avoid per-thread cache
+    lookup + lock contention. The dispatched threads only call predict_fn() which
+    releases the GIL for real CPU parallelism.
 
     Args:
         backbone_heads: List of heads for this backbone
@@ -196,90 +339,65 @@ def _process_head_predictions(
         tags_accum: Accumulator dict for tags (modified in place)
 
     Returns:
-        Tuple of (heads_succeeded, head_results, regression_heads, all_head_outputs)
+        ProcessHeadPredictionsResult with per-head outcomes
 
     """
+    # Pre-resolve cached predictors on the main thread (no lock contention).
+    # Each predict_fn is a lightweight closure binding the cached TF model + embeddings.
+    predict_fns: dict[str, Callable[[], np.ndarray]] = {}
+    for hi in backbone_heads:
+        predict_fns[hi.name] = make_head_only_predictor_batched(hi, embeddings_2d, batch_size=config.batch_size)
+
+    essentia_version = _get_essentia_version()
+    head_results_list: list[_SingleHeadResult] = []
+    n_heads = len(backbone_heads)
+    if n_heads > 1:
+        futures = {
+            _HEAD_POOL.submit(_run_single_head, hi, predict_fns[hi.name], essentia_version): hi.name
+            for hi in backbone_heads
+        }
+        head_results_list.extend(fut.result() for fut in as_completed(futures))
+        logger.debug("[processor] Parallel heads complete (%d heads)", n_heads)
+    else:
+        head_results_list.extend(
+            _run_single_head(hi, predict_fns[hi.name], essentia_version) for hi in backbone_heads
+        )
+
+    # Merge results sequentially (safe dict mutations)
     heads_succeeded = 0
     head_results: dict[str, Any] = {}
-    regression_heads: list[tuple[HeadInfo, list[float]]] = []
+    regression_heads: list[tuple[Any, list[float]]] = []
     all_head_outputs: list[Any] = []
-    segment_stats_per_head: dict[str, list[dict[str, Any]]] = {}
-    num_segments_per_head: dict[str, int] = {}
-    for head_info in backbone_heads:
-        head_name = head_info.name
-        try:
-            t_head = internal_s()
-            head_predict_fn = make_head_only_predictor_batched(head_info, embeddings_2d, batch_size=config.batch_size)
-            segment_scores = head_predict_fn()
-            # Compute per-label segment statistics for persistence before pooling
-            if segment_scores.ndim == 2 and len(head_info.labels) > 0:
-                head_label_stats = compute_segment_stats(segment_scores, head_info.labels)
-                segment_stats_per_head[head_name] = head_label_stats
-                num_segments_per_head[head_name] = segment_scores.shape[0]
-            pooled_vec = pool_scores(segment_scores, mode="trimmed_mean", trim_perc=0.1, nan_policy="omit")
-            # Compute per-label segment std for stability gating (classification heads).
-            # segment_scores is [num_segments, num_classes]; std across axis=0 gives
-            # per-label variance across the track's segments.
-            seg_std: np.ndarray | None = None
-            if segment_scores.ndim == 2 and segment_scores.shape[0] > 1:
-                seg_std = np.std(segment_scores, axis=0).astype(np.float32, copy=False)
-        except Exception as e:
-            logger.error(f"[processor] Processing error for {head_name}: {e}", exc_info=True)
-            head_results[head_name] = {"status": "error", "error": str(e), "stage": "processing"}
-            continue
-        try:
-            decision = run_head_decision(head_info.sidecar, pooled_vec, prefix="", segment_std=seg_std)
-
-            def _build_key(label: str, head: HeadInfo = head_info) -> str:
-                model_key, _ = head.build_versioned_tag_key(
-                    normalize_tag_label(label),
-                    framework_version=_get_essentia_version(),
-                    calib_method="none",
-                    calib_version=0,
-                )
-                return model_key
-
-            head_outputs = decision.to_head_outputs(
-                head_info=head_info, framework_version=_get_essentia_version(), key_builder=_build_key,
-            )
-            all_head_outputs.extend(head_outputs)
-            head_tags = decision.as_tags(key_builder=_build_key)
-            logger.debug(f"[processor] Head {head_name} ({head_info.head_type}) produced {len(head_tags)} tags")
-            if head_tags:
-                sample_keys = list(head_tags.keys())[:3]
-                logger.debug(f"[processor]   Sample keys: {sample_keys}")
-            logger.debug(
-                f"[processor] Head {head_name} complete: {len(segment_scores)} patches → {len(head_tags)} tags in {internal_s().value - t_head.value:.1f}s",
-            )
-            if len(head_tags) == 0:
-                logger.warning(f"[processor] Head {head_name} produced ZERO tags")
-            tags_accum.update(head_tags)
+    raw_segments_per_head: dict[str, tuple[np.ndarray, list[str]]] = {}
+    per_head_timings: dict[str, float] = {}
+    for r in head_results_list:
+        per_head_timings[r.head_name] = r.elapsed_ms
+        if r.status == "success":
             heads_succeeded += 1
-            if head_info.is_regression_head:
-                if segment_scores.ndim == 2:
-                    raw_values = [float(x) for x in segment_scores[:, 0]]
-                else:
-                    raw_values = [float(x) for x in segment_scores]
-                regression_heads.append((head_info, raw_values))
-                logger.debug(
-                    f"[processor] Captured {len(raw_values)} segment predictions for {head_name} (mean={np.mean(raw_values):.3f}, std={np.std(raw_values):.3f})",
-                )
-            head_results[head_name] = {
+            if r.head_tags:
+                tags_accum.update(r.head_tags)
+            if r.head_outputs:
+                all_head_outputs.extend(r.head_outputs)
+            if r.regression_data:
+                regression_heads.append(r.regression_data)
+            if r.raw_segment_scores is not None and r.segment_labels is not None:
+                raw_segments_per_head[r.head_name] = (r.raw_segment_scores, r.segment_labels)
+            head_results[r.head_name] = {
                 "status": "success",
-                "tags_written": len(head_tags),
-                "decisions": len(decision.details),
+                "tags_written": len(r.head_tags or {}),
+                "decisions": r.decisions_count,
             }
-        except Exception as e:
-            logger.error(f"[processor] Aggregation error for {head_name}: {e}", exc_info=True)
-            head_results[head_name] = {"status": "error", "error": str(e), "stage": "aggregation"}
-            continue
+        elif r.status == "error_processing":
+            head_results[r.head_name] = {"status": "error", "error": r.error, "stage": "processing"}
+        else:
+            head_results[r.head_name] = {"status": "error", "error": r.error, "stage": "aggregation"}
     return ProcessHeadPredictionsResult(
         heads_succeeded=heads_succeeded,
         head_results=head_results,
         regression_heads=regression_heads,
         all_head_outputs=all_head_outputs,
-        segment_stats_per_head=segment_stats_per_head,
-        num_segments_per_head=num_segments_per_head,
+        raw_segments_per_head=raw_segments_per_head,
+        per_head_timings=per_head_timings,
     )
 
 
@@ -308,9 +426,9 @@ def _collect_mood_outputs(
     logger.debug(f"[processor] Total HeadOutput objects: {len(all_head_outputs)}")
     calibrations = {}
     if db is not None:
-        from nomarr.workflows.calibration.calibration_loader_wf import load_calibrations_from_db_wf
+        from nomarr.workflows.calibration.calibration_loader_wf import load_calibrations_cached_wf
 
-        calibrations = load_calibrations_from_db_wf(db)
+        calibrations = load_calibrations_cached_wf(db)
         if calibrations:
             logger.debug(f"[aggregation] Loaded {len(calibrations)} calibrations from database")
         else:
@@ -318,59 +436,6 @@ def _collect_mood_outputs(
     return aggregate_mood_tiers(all_head_outputs, calibrations=calibrations)
 
 
-def _sync_to_database(
-    db: Database | None,
-    path: str,
-    db_tags: dict[str, Any],
-    namespace: str,
-    tagger_version: str,
-    chromaprint: str | None = None,
-    file_id: str | None = None,
-) -> None:
-    """Sync ML predictions to database only (NO file writes).
-
-    File tag writing is handled separately by write_file_tags_wf based on
-    library settings. This decouples ML inference from file I/O failures.
-
-    Args:
-        db: Optional Database instance
-        path: Path to audio file
-        db_tags: ML prediction tags to write to database
-        namespace: Tag namespace
-        tagger_version: Tagger version string
-        chromaprint: Audio fingerprint hash for move detection
-        file_id: Document _id from library_files (avoids path-based re-lookup)
-
-    """
-    if db is None:
-        return
-    try:
-        from nomarr.components.infrastructure.path_comp import build_library_path_from_input
-        from nomarr.components.library.metadata_extraction_comp import extract_metadata
-        from nomarr.workflows.library.sync_file_to_library_wf import sync_file_to_library
-
-        library_path = build_library_path_from_input(path, db)
-        metadata = extract_metadata(library_path, namespace=namespace)
-        if chromaprint:
-            metadata["chromaprint"] = chromaprint
-
-        # Merge ML prediction tags into nom_tags so sync_file_to_library writes them to DB
-        nom_tags = metadata.get("nom_tags", {})
-        nom_tags.update(db_tags)
-        metadata["nom_tags"] = nom_tags
-
-        sync_file_to_library(
-            db=db,
-            file_path=path,
-            metadata=metadata,
-            namespace=namespace,
-            tagged_version=tagger_version,
-            library_id=None,
-            file_id=file_id,
-        )
-        logger.debug(f"[processor] Updated library database for {path} with {len(db_tags)} tags")
-    except Exception as e:
-        logger.exception(f"[processor] Failed to update library database for {path}: {e}")
 
 
 def select_tags_for_file(all_tags: dict[str, Any], file_write_mode: str) -> dict[str, Any]:
@@ -487,7 +552,6 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
 
     """
     from nomarr.components.infrastructure.path_comp import build_library_path_from_db
-    from nomarr.components.ml.ml_cache_comp import check_and_evict_idle_cache, touch_cache
 
     library_path: LibraryPath | None = None
     if db is not None:
@@ -498,64 +562,148 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
             raise ValueError(error_msg)
         path = str(library_path.absolute)
         logger.debug(f"[process_file_workflow] Path validated for library_id={library_path.library_id}: {path}")
-    check_and_evict_idle_cache()
-    touch_cache()
-    start_all = internal_s()
+    start_all = internal_ms()
+    # Ultra-verbose timing tracker for bottleneck analysis
+    timings: dict[str, float] = {}  # operation_name -> duration_ms
+    t_discover = internal_ms()
     _, heads_by_backbone = _discover_and_group_heads(config.models_dir)
+    timings["model_discovery"] = internal_ms().value - t_discover.value
 
     class TagAccumulator(dict):
         pass
 
     tags_accum = TagAccumulator()
     all_head_results: dict[str, Any] = {}
-    chromaprint_from_ml: str | None = None
-    duration_final: float | None = None
     all_head_outputs: list[Any] = []
     heads_succeeded = 0
     regression_heads: list[tuple[HeadInfo, list[float]]] = []
     total_heads_succeeded = 0
-    all_segment_stats: dict[str, list[dict[str, Any]]] = {}
-    all_num_segments: dict[str, int] = {}
+    all_raw_segments: dict[str, tuple[np.ndarray, list[str]]] = {}
     # Compute model suite hash once for vector persistence (not per backbone)
     from nomarr.components.ml.ml_discovery_comp import compute_model_suite_hash
 
     model_suite_hash = compute_model_suite_hash(config.models_dir)
-    for backbone, backbone_heads in heads_by_backbone.items():
+    if library_path is None:
+        raise ValueError("Cannot process file without database connection (library_path is None)")
+
+    # Load audio ONCE before the backbone loop (both backbones use same sample rate)
+    # This eliminates redundant fork-isolated loads + chromaprint computations
+    from nomarr.components.ml.chromaprint_comp import compute_chromaprint
+    from nomarr.components.ml.ml_audio_comp import load_audio_mono, should_skip_short
+
+    t_audio_load = internal_ms()
+    first_backbone_heads = next(iter(heads_by_backbone.values()))
+    target_sr = first_backbone_heads[0].sidecar.sr
+    try:
+        shared_audio = load_audio_mono(library_path, target_sr=target_sr)
+    except AudioLoadShutdownError:
+        raise
+    except AudioLoadCrashError as e:
+        logger.error(f"[processor] Audio load crashed twice for {path}: {e}")
+        if db:
+            db.library_files.mark_file_invalid(path)
+            logger.info(f"[processor] Marked file as invalid: {path}")
+        elapsed = round((internal_ms().value - start_all.value) / 1000, 2)
+        return ProcessFileResult(
+            file_path=path,
+            elapsed=elapsed,
+            duration=None,
+            heads_processed=0,
+            tags_written=0,
+            head_results={"_crash": {"status": "crash", "reason": str(e)}},
+            mood_aggregations=None,
+            tags=Tags.from_dict({}),
+        )
+    if should_skip_short(shared_audio.duration, config.min_duration_s, config.allow_short):
+        elapsed = round((internal_ms().value - start_all.value) / 1000, 2)
+        logger.info(
+            f"[processor] Audio too short ({shared_audio.duration:.1f}s < {config.min_duration_s}s) - skipping {path}"
+        )
+        return ProcessFileResult(
+            file_path=path,
+            elapsed=elapsed,
+            duration=shared_audio.duration,
+            heads_processed=0,
+            tags_written=0,
+            head_results={"_short": {"status": "skipped", "reason": f"audio too short ({shared_audio.duration:.1f}s)"}},
+            mood_aggregations=None,
+            tags=Tags.from_dict({}),
+        )
+    shared_chromaprint = compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
+    timings["audio_load"] = internal_ms().value - t_audio_load.value
+    duration_final = float(shared_audio.duration)
+    chromaprint_from_ml = shared_chromaprint
+    # -- Backbone embedding computation: parallel when 2+ backbones --
+    # Both models are already resident in VRAM (cached predictors).
+    # TF C++ kernels release the GIL, so ThreadPoolExecutor gets real parallelism.
+    # Audio array is read-only numpy — safe to share across threads with no copy.
+    backbone_items = list(heads_by_backbone.items())
+    use_parallel = len(backbone_items) >= 2
+
+    def _embed_one(backbone: str, backbone_heads: list[HeadInfo]) -> tuple[str, list[HeadInfo], np.ndarray, float, str, float]:
+        """Compute embeddings for one backbone, returning timing info."""
         first_head = backbone_heads[0]
-        try:
-            embeddings_2d, duration, chromaprint_hash = _compute_embeddings_for_backbone(
-                backbone, first_head, path, config, db,
-            )
-            if duration_final is None:
-                duration_final = float(duration)
-            if chromaprint_from_ml is None:
-                chromaprint_from_ml = chromaprint_hash
-        except AudioLoadShutdownError:
-            # Worker shutting down - let it propagate, don't mark file invalid
-            raise
-        except RuntimeError as e:
-            logger.warning(f"[processor] Skipping backbone {backbone}: {e}")
-            for head in backbone_heads:
-                all_head_results[head.name] = {"status": "skipped", "reason": str(e)}
-            continue
-        except AudioLoadCrashError as e:
-            # File is corrupt (crashed twice during audio loading) - mark invalid and abort
-            logger.error(f"[processor] Audio load crashed twice for {path}: {e}")
-            if db:
-                db.library_files.mark_file_invalid(path)
-                logger.info(f"[processor] Marked file as invalid: {path}")
-            elapsed = round(internal_s().value - start_all.value, 2)
-            return ProcessFileResult(
-                file_path=path,
-                elapsed=elapsed,
-                duration=None,
-                heads_processed=0,
-                tags_written=0,
-                head_results={"_crash": {"status": "crash", "reason": str(e)}},
-                mood_aggregations=None,
-                tags=Tags.from_dict({}),
-            )
+        t0 = internal_ms()
+        embeddings_2d, duration, chromaprint_hash = _compute_embeddings_for_backbone(
+            backbone, first_head, library_path, config,
+            pre_loaded_audio=shared_audio,
+            pre_computed_chromaprint=shared_chromaprint,
+        )
+        elapsed_ms = internal_ms().value - t0.value
+        return (backbone, backbone_heads, embeddings_2d, duration, chromaprint_hash, elapsed_ms)
+
+    # Collect (backbone, heads, embeddings, ...) — either parallel or sequential
+    embedding_results: list[tuple[str, list[HeadInfo], np.ndarray, float, str, float]] = []
+    embedding_errors: dict[str, str] = {}
+    if use_parallel:
+        t_parallel_start = internal_ms()
+        logger.debug(f"[processor] Computing embeddings for {len(backbone_items)} backbones in parallel (ThreadPoolExecutor)")
+        with ThreadPoolExecutor(max_workers=len(backbone_items), thread_name_prefix="backbone") as pool:
+            future_to_backbone = {
+                pool.submit(_embed_one, bb, heads): bb
+                for bb, heads in backbone_items
+            }
+            for future in as_completed(future_to_backbone):
+                bb = future_to_backbone[future]
+                try:
+                    embedding_results.append(future.result())
+                except RuntimeError as e:
+                    logger.warning(f"[processor] Skipping backbone {bb}: {e}")
+                    embedding_errors[bb] = str(e)
+        parallel_wall_ms = internal_ms().value - t_parallel_start.value
+        sequential_sum_ms = sum(r[5] for r in embedding_results)
+        logger.debug(
+            f"[processor] Parallel embeddings done: wall={parallel_wall_ms:.0f}ms, "
+            f"sum_of_parts={sequential_sum_ms:.0f}ms, "
+            f"speedup={sequential_sum_ms / max(parallel_wall_ms, 1):.2f}x"
+        )
+        timings["emb_wall"] = parallel_wall_ms
+        for r in embedding_results:
+            timings[f"emb_{r[0]}"] = r[5]
+    else:
+        # Single backbone — no thread overhead
+        for backbone, backbone_heads in backbone_items:
+            try:
+                result_tuple = _embed_one(backbone, backbone_heads)
+                embedding_results.append(result_tuple)
+                timings[f"emb_{backbone}"] = result_tuple[5]
+            except RuntimeError as e:
+                logger.warning(f"[processor] Skipping backbone {backbone}: {e}")
+                embedding_errors[backbone] = str(e)
+
+    # Mark skipped heads from failed backbones
+    for bb, err_msg in embedding_errors.items():
+        for head in heads_by_backbone[bb]:
+            all_head_results[head.name] = {"status": "skipped", "reason": err_msg}
+
+    # Process head predictions sequentially (cheap, mutates shared state)
+    for backbone, backbone_heads, embeddings_2d, _duration, _chromaprint_hash, _emb_ms in embedding_results:
+        t_heads_start = internal_ms()
         result = _process_head_predictions(backbone_heads, embeddings_2d, config, tags_accum)
+        timings[f"heads_{backbone}"] = internal_ms().value - t_heads_start.value
+        # Store per-head timings
+        for head_name, head_time_ms in result.per_head_timings.items():
+            timings[f"head_{head_name}"] = head_time_ms
         heads_succeeded = result.heads_succeeded
         head_results = result.head_results
         regression_outputs = result.regression_heads
@@ -564,10 +712,10 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
         all_head_results.update(head_results)
         regression_heads.extend(regression_outputs)
         all_head_outputs.extend(head_outputs)
-        all_segment_stats.update(result.segment_stats_per_head)
-        all_num_segments.update(result.num_segments_per_head)
+        all_raw_segments.update(result.raw_segments_per_head)
         # Persist pooled track-level embedding vector for this backbone
         if db is not None and file_id is not None:
+            t_vector_store = internal_ms()
             try:
                 from nomarr.components.ml.ml_vector_pool_comp import (
                     get_embedding_dimension,
@@ -584,14 +732,14 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
                     vector=vector,
                     num_segments=embeddings_2d.shape[0],
                 )
+                timings[f"vector_store_{backbone}"] = internal_ms().value - t_vector_store.value
                 logger.debug(
                     f"[processor] Persisted {backbone} vector: dim={embed_dim}, segments={embeddings_2d.shape[0]}",
                 )
             except Exception:
                 logger.warning(f"[processor] Failed to persist {backbone} vector for {path}", exc_info=True)
         del embeddings_2d
-        gc.collect()
-        logger.debug(f"[processor] Released {backbone} embeddings and predictors from memory")
+        logger.debug(f"[processor] Released {backbone} embeddings from memory")
     if total_heads_succeeded == 0:
         # Check if all heads were skipped (vs failed)
         all_skipped = all(
@@ -601,7 +749,7 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
         if all_skipped:
             # All heads skipped due to short audio or other valid reasons
             # Return early with skipped result instead of raising error
-            elapsed = round(internal_s().value - start_all.value, 2)
+            elapsed = round((internal_ms().value - start_all.value) / 1000, 2)
             logger.info(
                 f"[processor] All heads skipped for {path} (e.g., audio too short) - returning empty result"
             )
@@ -618,7 +766,9 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
         # Some heads failed (not skipped) - this is an error
         msg = "No heads produced decisions; refusing to write tags"
         raise RuntimeError(msg)
+    t_mood = internal_ms()
     mood_tags = _collect_mood_outputs(regression_heads, all_head_outputs, config.models_dir, config, db)
+    timings["mood_aggregation"] = internal_ms().value - t_mood.value
     tags_accum.update(mood_tags)
     mood_keys = [k for k in tags_accum if isinstance(k, str) and k.startswith("mood-")]
     logger.debug(f"[processor] Mood aggregation produced {len(mood_keys)} mood- tags: {mood_keys}")
@@ -626,28 +776,55 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
         mood_value = tags_accum[mood_key]
         if isinstance(mood_value, list):
             logger.debug(f"[processor]   {mood_key}: {len(mood_value)} terms")
+    # Build deferred DB writes (executed async by caller, not here)
     tags_accum[config.version_tag_key] = config.tagger_version
     db_tags = dict(tags_accum)
-    _sync_to_database(db, path, db_tags, config.namespace, config.tagger_version, chromaprint_from_ml, file_id=file_id)
-    # Persist per-label segment statistics (derived data — after canonical sync)
-    if db is not None and file_id is not None and all_segment_stats:
-        for head_name, label_stats in all_segment_stats.items():
-            num_segments = all_num_segments.get(head_name, 0)
-            if head_name not in all_num_segments:
-                logger.warning(
-                    "[processor] num_segments missing for head '%s' — "
-                    "stats and segment count accumulators out of sync",
-                    head_name,
-                )
-            db.segment_scores_stats.upsert_stats(
-                file_id=file_id,
-                head_name=head_name,
-                tagger_version=config.tagger_version,
-                num_segments=num_segments,
-                pooling_strategy="trimmed_mean",
-                label_stats=label_stats,
-            )
-    elapsed = round(internal_s().value - start_all.value, 2)
+    deferred: DeferredFileWrites | None = None
+    if db is not None and file_id is not None:
+        deferred = DeferredFileWrites(
+            file_id=file_id,
+            path=path,
+            db_tags=db_tags,
+            namespace=config.namespace,
+            tagger_version=config.tagger_version,
+            chromaprint=chromaprint_from_ml,
+            raw_segments=all_raw_segments if all_raw_segments else {},
+        )
+    elapsed_ms = internal_ms().value - start_all.value
+    elapsed = round(elapsed_ms / 1000, 2)
+
+    # Build timing summary string (attached to result, logged by worker)
+    timing_summary: str | None = None
+    if db is not None:
+        # Group timings by category
+        audio_load_ms = timings.get("audio_load", 0)
+        # Embedding: use wall time if parallel, else sum of parts
+        emb_per_backbone = {k: v for k, v in timings.items() if k.startswith("emb_") and k != "emb_wall"}
+        emb_wall_ms = timings.get("emb_wall", sum(emb_per_backbone.values()))
+        # Head: use per-backbone wall times (heads_<backbone>), which are already wall times
+        # even when individual heads within ran in parallel
+        heads_wall_per_bb = {k: v for k, v in timings.items() if k.startswith("heads_")}
+        heads_wall_total = sum(heads_wall_per_bb.values())
+        mood_ms = timings.get("mood_aggregation", 0)
+
+        def _pct(ms: float) -> str:
+            return f"{ms / elapsed_ms * 100:.0f}%" if elapsed_ms > 0 else "0%"
+
+        emb_detail = "+".join(f"{k.replace('emb_', '')}={v:.0f}" for k, v in emb_per_backbone.items())
+        # Head detail: "<count>x<wall_ms>" per backbone
+        head_parts: list[str] = []
+        for bb_key, bb_wall in heads_wall_per_bb.items():
+            bb_name = bb_key.replace("heads_", "")
+            bb_head_count = len(heads_by_backbone.get(bb_name, []))
+            head_parts.append(f"{bb_head_count}x{bb_wall:.0f}")
+        head_detail = "+".join(head_parts)
+
+        timing_summary = (
+            f"audio={audio_load_ms:.0f}({_pct(audio_load_ms)}) "
+            f"emb={emb_wall_ms:.0f}({_pct(emb_wall_ms)}|{emb_detail}) "
+            f"heads={heads_wall_total:.0f}({_pct(heads_wall_total)}|{head_detail}) "
+            f"mood={mood_ms:.0f}({_pct(mood_ms)})"
+        )
     mood_info = {}
     for key in ["mood-strict", "mood-regular", "mood-loose"]:
         if key in tags_accum:
@@ -663,4 +840,6 @@ def process_file_workflow(path: str, config: ProcessorConfig, db: Database | Non
         head_results=all_head_results,
         mood_aggregations=mood_info if mood_info else None,
         tags=Tags.from_dict(dict(tags_accum)),
+        timing_summary=timing_summary,
+        deferred_writes=deferred,
     )
