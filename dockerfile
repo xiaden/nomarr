@@ -12,7 +12,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # ----------------------------------------------------------------------
 #  User and working directory
 # ----------------------------------------------------------------------
-RUN useradd -m -u 1000 appuser
+# Ubuntu 24.04 CUDA images already have a user at UID 1000 ('ubuntu'),
+# so reuse it or create appuser only if UID is free
+RUN if id -nu 1000 >/dev/null 2>&1; then \
+        OLD_USER=$(id -nu 1000) && \
+        usermod -l appuser -d /home/appuser -m "$OLD_USER" && \
+        OLD_GROUP=$(id -gn 1000) && \
+        groupmod -n appuser "$OLD_GROUP"; \
+    else \
+        useradd -m -u 1000 appuser; \
+    fi
 WORKDIR /app
 
 # ----------------------------------------------------------------------
@@ -53,7 +62,8 @@ ENV NOMARR_MODELS=/app/models \
     TF_CPP_MIN_LOG_LEVEL=2 \
     TF_FORCE_GPU_ALLOW_GROWTH=true \
     TF_GPU_THREAD_MODE=gpu_private \
-    TF_DISABLE_JIT=1
+    TF_GPU_ALLOCATOR=cuda_malloc_async \
+    XLA_FLAGS="--xla_gpu_cuda_data_dir=/usr/local/cuda"
 
 # ----------------------------------------------------------------------
 #  Healthcheck (internal)
