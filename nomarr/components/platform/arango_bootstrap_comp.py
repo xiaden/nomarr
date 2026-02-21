@@ -65,6 +65,8 @@ def _create_collections(db: DatabaseLike) -> None:
         # Future: "segment_scores_blob" -- full segment x class matrix for re-pooling
         # Migration tracking (database migration system)
         "applied_migrations",
+        # GPU warmup claim (serializes multi-worker GPU cache warming)
+        "gpu_warmup_claims",
     ]
 
     for collection_name in document_collections:
@@ -258,8 +260,12 @@ def _ensure_index(
         else:
             # Persistent, hash, etc.
             coll.add_persistent_index(fields=fields, unique=unique, sparse=sparse)
-    except IndexCreateError:
-        pass  # Index already exists  # Index already exists  # Index already exists  # Index already exists  # Index already exists  # Index already exists
+    except IndexCreateError as exc:
+        # 409 (HTTP Conflict) means the index already exists — safe to ignore.
+        # Any other error code indicates a genuine failure (wrong field type,
+        # missing collection, etc.) that should surface immediately.
+        if exc.http_code != 409:
+            raise
 
 
 def _create_graphs(db: DatabaseLike) -> None:
