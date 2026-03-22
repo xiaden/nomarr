@@ -64,15 +64,20 @@ def derive_embed_dim(models_dir: str, backbone_id: str) -> int:
     )
 
 
-def drain_hot_to_cold(db: DatabaseLike, backbone_id: str) -> int:
+def drain_hot_to_cold(db: DatabaseLike, backbone_id: str, library_key: str) -> int:
     """Drain all vectors from hot to cold collection (convergent UPSERT + truncate).
 
     Copies all documents from hot to cold via AQL UPSERT (idempotent by _key),
     then truncates hot. Safe to run multiple times.
 
+    Each drained document is enriched with a ``genres`` field (``list[str]``)
+    populated by joining ``song_has_tags`` edges and ``tags`` documents where
+    ``tag.rel == "genre"`` for the document's ``file_id``.
+
     Args:
         db: ArangoDB database handle.
         backbone_id: Backbone identifier.
+        library_key: ArangoDB ``_key`` of the library document.
 
     Returns:
         Number of documents drained from hot.
@@ -81,8 +86,8 @@ def drain_hot_to_cold(db: DatabaseLike, backbone_id: str) -> int:
         Exception: If AQL execution fails.
 
     """
-    hot_name = f"vectors_track_hot__{backbone_id}"
-    cold_name = f"vectors_track_cold__{backbone_id}"
+    hot_name = f"vectors_track_hot__{backbone_id}__{library_key}"
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
 
     if not db.has_collection(hot_name):
         raise ValueError(f"Hot collection '{hot_name}' does not exist")
@@ -99,18 +104,29 @@ def drain_hot_to_cold(db: DatabaseLike, backbone_id: str) -> int:
     if hot_count == 0:  # type: ignore[operator]  # count() returns int in sync context
         return 0
 
-    # Convergent UPSERT: unique _key prevents duplication
+    # Convergent UPSERT with genre enrichment:
+    # Genres are gathered per-doc via a subquery joining song_has_tags → tags
+    # (tag.rel == "genre") and stored on both INSERT and UPDATE branches.
     cursor = db.aql.execute(
         f"""
         FOR doc IN {hot_name}
+            LET genres = (
+                FOR edge IN song_has_tags
+                    FILTER edge._from == doc.file_id
+                    FOR tag IN tags
+                        FILTER tag._id == edge._to AND tag.rel == "genre"
+                        RETURN tag.value
+            )
             UPSERT {{ _key: doc._key }}
-            INSERT doc
-            UPDATE doc
+            INSERT MERGE(doc, {{ genres: genres }})
+            UPDATE MERGE(doc, {{ genres: genres }})
             IN {cold_name}
-        RETURN NEW
+        COLLECT WITH COUNT INTO n
+        RETURN n
         """
     )
-    drained = len(list(cursor))  # type: ignore[arg-type]
+    results = list(cursor)  # type: ignore[arg-type]
+    drained: int = results[0] if results else 0
 
     # Clear hot collection now that all docs are in cold
     hot_coll.truncate()
@@ -124,18 +140,19 @@ def drain_hot_to_cold(db: DatabaseLike, backbone_id: str) -> int:
     return drained
 
 
-def verify_hot_empty(db: DatabaseLike, backbone_id: str) -> None:
+def verify_hot_empty(db: DatabaseLike, backbone_id: str, library_key: str) -> None:
     """Verify hot collection is empty after drain (completeness check).
 
     Args:
         db: ArangoDB database handle.
         backbone_id: Backbone identifier.
+        library_key: ArangoDB ``_key`` of the library document.
 
     Raises:
         RuntimeError: If hot collection is not empty.
 
     """
-    hot_name = f"vectors_track_hot__{backbone_id}"
+    hot_name = f"vectors_track_hot__{backbone_id}__{library_key}"
     if not db.has_collection(hot_name):
         return  # Hot doesn't exist = empty
 
@@ -149,15 +166,16 @@ def verify_hot_empty(db: DatabaseLike, backbone_id: str) -> None:
         )
 
 
-def drop_cold_vector_index(db: DatabaseLike, backbone_id: str) -> None:
+def drop_cold_vector_index(db: DatabaseLike, backbone_id: str, library_key: str) -> None:
     """Drop vector index from cold collection (free memory before drain).
 
     Args:
         db: ArangoDB database handle.
         backbone_id: Backbone identifier.
+        library_key: ArangoDB ``_key`` of the library document.
 
     """
-    cold_name = f"vectors_track_cold__{backbone_id}"
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
     if not db.has_collection(cold_name):
         return  # Cold doesn't exist yet
 
@@ -173,18 +191,19 @@ def drop_cold_vector_index(db: DatabaseLike, backbone_id: str) -> None:
                 return
 
 
-def has_vector_index(db: DatabaseLike, backbone_id: str) -> bool:
+def has_vector_index(db: DatabaseLike, backbone_id: str, library_key: str) -> bool:
     """Check if cold collection has a vector index.
 
     Args:
         db: ArangoDB database handle.
         backbone_id: Backbone identifier.
+        library_key: ArangoDB ``_key`` of the library document.
 
     Returns:
         True if cold collection has vector index, False otherwise.
 
     """
-    cold_name = f"vectors_track_cold__{backbone_id}"
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
     if not db.has_collection(cold_name):
         return False
 
@@ -199,6 +218,7 @@ def has_vector_index(db: DatabaseLike, backbone_id: str) -> bool:
 def build_cold_vector_index(
     db: DatabaseLike,
     backbone_id: str,
+    library_key: str,
     embed_dim: int,
     nlists: int,
 ) -> None:
@@ -207,6 +227,7 @@ def build_cold_vector_index(
     Args:
         db: ArangoDB database handle.
         backbone_id: Backbone identifier.
+        library_key: ArangoDB ``_key`` of the library document.
         embed_dim: Embedding dimension (from derive_embed_dim).
         nlists: Number of HNSW graph lists (controls memory/accuracy tradeoff).
 
@@ -215,7 +236,7 @@ def build_cold_vector_index(
         Exception: If index creation fails.
 
     """
-    cold_name = f"vectors_track_cold__{backbone_id}"
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
     if not db.has_collection(cold_name):
         raise ValueError(
             f"Cold collection '{cold_name}' does not exist. "
@@ -243,6 +264,7 @@ def build_cold_vector_index(
                     "dimension": embed_dim,
                     "nLists": nlists,
                 },
+                "storedValues": [{"fields": ["genres"]}],
             },
         )
         logger.info("Vector index created successfully on %s", cold_name)
@@ -263,6 +285,7 @@ def build_cold_vector_index(
 def rebuild_cold_vector_index(
     db: DatabaseLike,
     backbone_id: str,
+    library_key: str,
     embed_dim: int,
     nlists: int,
 ) -> None:
@@ -274,6 +297,7 @@ def rebuild_cold_vector_index(
     Args:
         db: ArangoDB database handle.
         backbone_id: Backbone identifier.
+        library_key: ArangoDB ``_key`` of the library document.
         embed_dim: Embedding dimension (from derive_embed_dim).
         nlists: Number of Voronoi cells (controls recall/speed tradeoff).
 
@@ -282,7 +306,7 @@ def rebuild_cold_vector_index(
         RuntimeError: If index creation fails.
 
     """
-    cold_name = f"vectors_track_cold__{backbone_id}"
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
     if not db.has_collection(cold_name):
         raise ValueError(
             f"Cold collection '{cold_name}' does not exist. "
@@ -297,9 +321,69 @@ def rebuild_cold_vector_index(
     )
 
     # Drop existing index if present
-    drop_cold_vector_index(db, backbone_id)
+    drop_cold_vector_index(db, backbone_id, library_key)
 
     # Build fresh index on the fully-populated cold collection
-    build_cold_vector_index(db, backbone_id, embed_dim, nlists)
+    build_cold_vector_index(db, backbone_id, library_key, embed_dim, nlists)
 
     logger.info("[rebuild index] Completed for %s", cold_name)
+
+
+
+
+
+
+def backfill_genres(db: DatabaseLike, backbone_id: str, library_key: str) -> int:
+    """Backfill genres on cold vector documents that predate genre enrichment.
+
+    This is a one-time maintenance operation for cold collection documents that
+    were drained before genre enrichment was added to ``drain_hot_to_cold``.
+    Each document is updated in-place: a ``genres`` field is populated by joining
+    ``song_has_tags`` edges and ``tags`` documents where ``tag.rel == "genre"``
+    for the document's ``file_id``.
+
+    Args:
+        db: ArangoDB database handle.
+        backbone_id: Backbone identifier (e.g., ``"discogs_effnet"``).
+        library_key: ArangoDB ``_key`` of the library document.
+
+    Returns:
+        Number of cold documents updated with genre data.
+
+    Raises:
+        ValueError: If the cold collection does not exist.
+
+    """
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
+    if not db.has_collection(cold_name):
+        raise ValueError(
+            f"Cold collection '{cold_name}' does not exist. "
+            "Run drain_hot_to_cold first to create and populate the cold collection."
+        )
+
+    cursor = db.aql.execute(
+        """
+        FOR doc IN @@cold_coll
+            LET genres = (
+                FOR edge IN song_has_tags
+                    FILTER edge._from == doc.file_id
+                    FOR tag IN tags
+                        FILTER tag._id == edge._to AND tag.rel == "genre"
+                        RETURN tag.value
+            )
+            UPDATE doc WITH { genres: genres } IN @@cold_coll
+            COLLECT WITH COUNT INTO updated
+            RETURN updated
+        """,
+        bind_vars={"@cold_coll": cold_name},
+    )
+
+    results = list(cursor)  # type: ignore[arg-type]
+    count: int = results[0] if results else 0
+
+    logger.info(
+        "Backfilled genres on %d documents in %s",
+        count,
+        cold_name,
+    )
+    return count

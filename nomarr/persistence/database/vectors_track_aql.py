@@ -20,13 +20,14 @@ class VectorsTrackHotOperations:
     triggering expensive HNSW graph maintenance. Vectors are later promoted
     to cold collection via maintenance workflow.
 
-    Collection naming: vectors_track_hot__{backbone_id}
+    Collection naming: vectors_track_hot__{backbone_id}__{library_key}
     """
 
-    def __init__(self, db: DatabaseLike, backbone_id: str) -> None:
+    def __init__(self, db: DatabaseLike, backbone_id: str, library_key: str) -> None:
         self.db = db
         self.backbone_id = backbone_id
-        self.collection_name = f"vectors_track_hot__{backbone_id}"
+        self.library_key = library_key
+        self.collection_name = f"vectors_track_hot__{backbone_id}__{library_key}"
         self.collection = db.collection(self.collection_name)
 
     @staticmethod
@@ -253,13 +254,21 @@ class VectorsTrackColdOperations:
     Cold collections hold promoted vectors with vector indexes for similarity search.
     Vector indexes are created manually via maintenance workflow, never by bootstrap.
 
-    Collection naming: vectors_track_cold__{backbone_id}
+    Collection naming: vectors_track_cold__{backbone_id}__{library_key}[__{suffix}]
     """
 
-    def __init__(self, db: DatabaseLike, backbone_id: str) -> None:
+    def __init__(
+        self,
+        db: DatabaseLike,
+        backbone_id: str,
+        library_key: str,
+        collection_suffix: str | None = None,
+    ) -> None:
         self.db = db
         self.backbone_id = backbone_id
-        self.collection_name = f"vectors_track_cold__{backbone_id}"
+        self.library_key = library_key
+        base = f"vectors_track_cold__{backbone_id}__{library_key}"
+        self.collection_name = f"{base}__{collection_suffix}" if collection_suffix else base
         self.collection = db.collection(self.collection_name)
 
     # ------------------------------------------------------------------
@@ -336,7 +345,7 @@ class VectorsTrackColdOperations:
         Returns:
             List of dicts with keys:
                 - file_id: Library file document ID
-                - score: Similarity score (lower distance = more similar)
+                - score: Cosine similarity (higher = more similar)
                 - vector: The stored embedding vector
                 - All other document fields (_key, model_suite_hash, etc.)
 
@@ -355,6 +364,57 @@ class VectorsTrackColdOperations:
             bind_vars=cast(
                 "dict[str, Any]",
                 {"query_vector": vector, "limit": limit},
+            ),
+        )
+        return list(cursor)  # type: ignore[arg-type]
+
+    # ------------------------------------------------------------------
+
+    def search_similar_by_genre(
+        self,
+        vector: list[float],
+        genre: str,
+        limit: int,
+        nprobe: int = 20,
+    ) -> list[dict[str, Any]]:
+        """Search for similar vectors filtered to a specific genre using ANN index.
+
+        Like `search_similar`, but restricts results to documents whose ``genres``
+        list contains *genre*.  The vector index must have ``storedValues`` set to
+        ``[{"fields": ["genres"]}]`` so that ArangoDB can apply the filter without
+        fetching the full document from storage.
+
+        Args:
+            vector: Query embedding vector.
+            genre: Genre string to filter on (must appear in doc.genres).
+            limit: Maximum number of results to return.
+            nprobe: Number of centroids to probe during search. Higher values improve
+                recall at the cost of latency. Overrides defaultNProbe from the index.
+                Should be roughly 10% of nLists (e.g. nprobe=20 for nLists=170).
+
+        Returns:
+            List of dicts with keys:
+                - file_id: Library file document ID
+                - score: Cosine similarity (higher = more similar)
+                - vector: The stored embedding vector
+                - All other document fields (_key, model_suite_hash, genres, etc.)
+
+        Raises:
+            ArangoDB error if no vector index exists on collection.
+
+        """
+        cursor = self.db.aql.execute(
+            f"""
+            FOR doc IN {self.collection_name}
+                LET score = APPROX_NEAR_COSINE(doc.vector_n, @query_vector, {{nProbe: {nprobe}}})
+                FILTER @genre IN doc.genres
+                SORT score DESC
+                LIMIT @limit
+                RETURN MERGE(doc, {{ score: score }})
+            """,
+            bind_vars=cast(
+                "dict[str, Any]",
+                {"query_vector": vector, "limit": limit, "genre": genre},
             ),
         )
         return list(cursor)  # type: ignore[arg-type]
