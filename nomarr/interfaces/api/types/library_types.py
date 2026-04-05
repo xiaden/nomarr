@@ -210,6 +210,7 @@ class CreateLibraryRequest(BaseModel):
     root_path: str
     is_enabled: bool = True
     watch_mode: str = "off"  # 'off', 'event', or 'poll' (default: 'off')
+    file_write_mode: str = "full"  # 'none', 'minimal', or 'full' (default: 'full')
 
 
 class UpdateLibraryRequest(BaseModel):
@@ -410,6 +411,13 @@ class ReconcileTagsResponse(BaseModel):
         return cls(processed=result.processed, remaining=result.remaining, failed=result.failed)
 
 
+class StartTagWriteResponse(BaseModel):
+    """Response for starting background tag reconciliation."""
+
+    status: str
+    task_id: str
+
+
 class ReconcileStatusResponse(BaseModel):
     """Response for reconciliation status endpoint."""
 
@@ -434,7 +442,6 @@ class ValidateLibraryTagsResponse(BaseModel):
     files_repaired: int
     expected_heads: int
     missing_rels_summary: dict[str, int]
-
 
 
 class ErroredFileItemResponse(BaseModel):

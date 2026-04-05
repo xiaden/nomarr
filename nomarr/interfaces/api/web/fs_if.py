@@ -3,12 +3,13 @@
 Provides safe, read-only browsing of the music library directory.
 All paths are resolved and validated to prevent directory traversal attacks.
 """
+
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import Annotated, Any
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from nomarr.helpers.files_helper import resolve_library_path
@@ -19,8 +20,13 @@ from nomarr.interfaces.api.web.dependencies import get_config
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/fs", tags=["filesystem"])
 
+
 @router.get("/list")
-async def list_directory(path: Annotated[str, Query(description="Relative path from library root")]="", config: dict=Depends(get_config), _session: dict=Depends(verify_session)) -> dict[str, Any]:
+async def list_directory(
+    path: Annotated[str, Query(description="Relative path from library root")] = "",
+    config: dict = Depends(get_config),
+    _session: dict = Depends(verify_session),
+) -> dict[str, Any]:
     """List contents of a directory within the music library.
 
     Security features:
@@ -52,12 +58,14 @@ async def list_directory(path: Annotated[str, Query(description="Relative path f
     if not library_root:
         raise HTTPException(status_code=503, detail="Library path not configured. Set library_root in config.yaml")
     try:
-        requested_path = resolve_library_path(library_root=library_root, user_path=path, must_exist=True, must_be_file=False)
-        library_root = Path(library_root).resolve()
+        requested_path = resolve_library_path(
+            library_root=library_root, user_path=path, must_exist=True, must_be_file=False
+        )
+        library_root = await anyio.Path(library_root).resolve()
         entries: list[dict[str, str | bool]] = []
         for item in requested_path.iterdir():
             try:
-                entries.append({"name": item.name, "is_dir": item.is_dir()})
+                entries.append({"name": item.name, "is_dir": await anyio.Path(item).is_dir()})
             except (OSError, PermissionError) as e:
                 logger.debug(f"[FS Browser] Skipping inaccessible item {item}: {e}")
                 continue
@@ -84,4 +92,6 @@ async def list_directory(path: Annotated[str, Query(description="Relative path f
         raise
     except Exception as e:
         logger.exception(f"[FS Browser] Error listing directory: {e}")
-        raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Internal error while listing directory")) from e
+        raise HTTPException(
+            status_code=500, detail=sanitize_exception_message(e, "Internal error while listing directory")
+        ) from e
