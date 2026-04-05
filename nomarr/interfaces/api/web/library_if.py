@@ -11,9 +11,11 @@ from nomarr.helpers.dto.library_dto import SearchFilesQuery
 from nomarr.helpers.exceptions import LibraryAlreadyScanningError, LibraryNotFoundError
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.id_codec import decode_path_id
+from nomarr.interfaces.api.id_codec import decode_path_id, encode_id
 from nomarr.interfaces.api.types.library_types import (
     CreateLibraryRequest,
+    ErroredFileItemResponse,
+    ErroredFilesResponse,
     FileTagsResponse,
     LibraryResponse,
     LibraryStatsResponse,
@@ -21,6 +23,8 @@ from nomarr.interfaces.api.types.library_types import (
     ReconcilePathsResponse,
     ReconcileStatusResponse,
     ReconcileTagsResponse,
+    RetryErroredRequest,
+    RetryErroredResponse,
     SearchFilesResponse,
     StartScanWithStatusResponse,
     TagCleanupResponse,
@@ -50,8 +54,6 @@ if TYPE_CHECKING:
     from nomarr.services.infrastructure.config_svc import ConfigService
     from nomarr.services.infrastructure.ml_svc import MLService
 router = APIRouter(prefix="/libraries", tags=["Library"])
-
-
 
 
 class VectorConfigResponse(BaseModel):
@@ -142,18 +144,15 @@ async def web_library_recent_activity(
     """
     try:
         decoded_library_id = decode_path_id(library_id) if library_id else None
-        files = library_service.get_recently_processed(
-            limit=limit, library_id=decoded_library_id
-        )
-        return RecentFilesResponse(
-            files=[RecentFileItem(**f) for f in files]
-        )
+        files = library_service.get_recently_processed(limit=limit, library_id=decoded_library_id)
+        return RecentFilesResponse(files=[RecentFileItem(**f) for f in files])
     except Exception as e:
         logger.exception("[Web API] Error getting recent activity")
         raise HTTPException(
             status_code=500,
             detail=sanitize_exception_message(e, "Failed to get recent activity"),
         ) from e
+
 
 @router.get("/{library_id}", dependencies=[Depends(verify_session)])
 async def get_library(
@@ -319,7 +318,7 @@ class TagSearchRequest(BaseModel):
 @router.post("/files/by-tag", dependencies=[Depends(verify_session)])
 async def search_files_by_tag(
     request: TagSearchRequest,
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    tagging_service: Annotated["TaggingService", Depends(get_tagging_service)],
 ) -> SearchFilesResponse:
     """Search files by tag value with distance sorting (float) or exact match (string).
 
@@ -327,7 +326,7 @@ async def search_files_by_tag(
     For string values: Returns files with exact match on the tag value.
     """
     try:
-        result = library_service.search_files_by_tag(
+        result = tagging_service.search_files_by_tag(
             tag_key=request.tag_key,
             target_value=request.target_value,
             limit=request.limit,
@@ -342,14 +341,14 @@ async def search_files_by_tag(
 @router.get("/files/tags/unique-keys", dependencies=[Depends(verify_session)])
 async def get_unique_tag_keys(
     nomarr_only: Annotated[bool, Query(description="Only show Nomarr tags")] = False,
-    library_service: "LibraryService" = Depends(get_library_service),
+    tagging_service: "TaggingService" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get list of unique tag keys for filtering.
 
     Returns all distinct tag keys found in the database.
     """
     try:
-        result = library_service.get_unique_tag_keys(nomarr_only=nomarr_only)
+        result = tagging_service.get_unique_tag_keys(nomarr_only=nomarr_only)
         return UniqueTagKeysResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error getting unique tag keys")
@@ -360,14 +359,14 @@ async def get_unique_tag_keys(
 async def get_unique_tag_values(
     tag_key: Annotated[str, Query(description="Tag key to get values for")],
     nomarr_only: Annotated[bool, Query(description="Only show Nomarr tag values")] = True,
-    library_service: "LibraryService" = Depends(get_library_service),
+    tagging_service: "TaggingService" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get list of unique values for a specific tag key.
 
     Returns all distinct values for the given tag key.
     """
     try:
-        result = library_service.get_unique_tag_values(tag_key=tag_key, nomarr_only=nomarr_only)
+        result = tagging_service.get_unique_tag_values(tag_key=tag_key, nomarr_only=nomarr_only)
         return UniqueTagKeysResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error getting unique tag values")
@@ -378,7 +377,7 @@ async def get_unique_tag_values(
 async def get_unique_mood_values(
     mood_tier: Annotated[str, Query(description="Mood tier (mood-strict, mood-regular, mood-loose)")] = "mood-strict",
     limit: Annotated[int, Query(description="Maximum values to return")] = 100,
-    library_service: "LibraryService" = Depends(get_library_service),
+    tagging_service: "TaggingService" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get unique individual mood values from tuple string tags.
 
@@ -389,7 +388,7 @@ async def get_unique_mood_values(
         List of unique mood values (e.g., ["aggressive", "happy", "party-like"])
     """
     try:
-        result = library_service.get_unique_mood_values(mood_tier=mood_tier, limit=limit)
+        result = tagging_service.get_unique_mood_values(mood_tier=mood_tier, limit=limit)
         return UniqueTagKeysResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error getting unique mood values")
@@ -399,7 +398,7 @@ async def get_unique_mood_values(
 @router.post("/cleanup-tags", dependencies=[Depends(verify_session)])
 async def cleanup_orphaned_tags(
     dry_run: Annotated[bool, Query(description="Preview orphaned tags without deleting")] = False,
-    library_service: "LibraryService" = Depends(get_library_service),
+    tagging_service: "TaggingService" = Depends(get_tagging_service),
 ) -> TagCleanupResponse:
     """Clean up orphaned tags (tags not referenced by any file).
 
@@ -409,14 +408,14 @@ async def cleanup_orphaned_tags(
 
     Args:
         dry_run: If True, only count orphaned tags without deleting them
-        library_service: LibraryService instance (injected)
+        tagging_service: TaggingService instance (injected)
 
     Returns:
         TagCleanupResponse with orphaned_count and deleted_count
 
     """
     try:
-        result = library_service.cleanup_orphaned_tags(dry_run=dry_run)
+        result = tagging_service.cleanup_orphaned_tags(dry_run=dry_run)
         return TagCleanupResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error cleaning up orphaned tags")
@@ -456,7 +455,7 @@ async def cleanup_orphaned_entities(
 async def get_file_tags(
     file_id: str,
     nomarr_only: Annotated[bool, Query(description="Only return Nomarr-generated tags")] = False,
-    library_service: "LibraryService" = Depends(get_library_service),
+    tagging_service: "TaggingService" = Depends(get_tagging_service),
 ) -> FileTagsResponse:
     """Get all tags for a specific file.
 
@@ -466,7 +465,7 @@ async def get_file_tags(
     Args:
         file_id: Library file ID to get tags for
         nomarr_only: If True, only return Nomarr-generated tags
-        library_service: LibraryService instance (injected)
+        tagging_service: TaggingService instance (injected)
 
     Returns:
         FileTagsResponse with file_id, path, and list of tags
@@ -477,7 +476,7 @@ async def get_file_tags(
     """
     file_id = decode_path_id(file_id)
     try:
-        result = library_service.get_file_tags(file_id=file_id, nomarr_only=nomarr_only)
+        result = tagging_service.get_file_tags(file_id=file_id, nomarr_only=nomarr_only)
         return FileTagsResponse.from_dto(result)
     except ValueError:
         raise HTTPException(status_code=404, detail="File not found") from None
@@ -594,9 +593,7 @@ async def reconcile_library_paths(
     """
     library_id = decode_path_id(library_id)
     try:
-        stats = await asyncio.to_thread(
-            library_service.reconcile_library_paths, policy=policy, batch_size=batch_size
-        )
+        stats = await asyncio.to_thread(library_service.reconcile_library_paths, policy=policy, batch_size=batch_size)
         return ReconcilePathsResponse.from_dict(stats)
     except ValueError as e:
         error_message = str(e).lower()
@@ -713,6 +710,7 @@ async def update_write_mode(
         raise HTTPException(status_code=400, detail="file_write_mode must be 'none', 'minimal', or 'full'")
     try:
         library_service.update_library(library_id, file_write_mode=file_write_mode)
+        tagging_service.mark_tags_stale(library_id)
         status = tagging_service.get_reconcile_status(library_id=library_id)
         return UpdateWriteModeResponse(
             file_write_mode=file_write_mode,
@@ -879,3 +877,75 @@ async def get_library_vector_stats(
     return LibraryVectorStatsResponse(library_key=library_key, stats=stats)
 
 
+@router.get("/{library_id}/errored-files", dependencies=[Depends(verify_session)])
+async def get_errored_files(
+    library_id: str,
+    library_service: "LibraryService" = Depends(get_library_service),
+) -> ErroredFilesResponse:
+    """Get errored files for a library.
+
+    Returns files that failed ML processing and are currently in the errored state.
+
+    Args:
+        library_id: Library ID to query
+        library_service: LibraryService instance (injected)
+
+    Returns:
+        ErroredFilesResponse with list of errored files and total count
+
+    """
+    library_id = decode_path_id(library_id)
+    try:
+        result = library_service.get_errored_files(library_id=library_id)
+        return ErroredFilesResponse(
+            files=[
+                ErroredFileItemResponse(
+                    file_id=encode_id(f["_id"]),
+                    path=f["path"],
+                    duration_seconds=f["duration_seconds"],
+                    artist=f["artist"],
+                    title=f["title"],
+                )
+                for f in result["files"]
+            ],
+            total=result["total"],
+        )
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Library not found") from None
+    except Exception as e:
+        logger.exception(f"[Web API] Error getting errored files for library {library_id}")
+        raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to get errored files")) from e
+
+
+@router.post("/{library_id}/retry-errored", dependencies=[Depends(verify_session)])
+async def retry_errored_files(
+    library_id: str,
+    request: RetryErroredRequest | None = None,
+    library_service: "LibraryService" = Depends(get_library_service),
+) -> RetryErroredResponse:
+    """Retry errored files by clearing their errored state and re-queuing for tagging.
+
+    Optionally accepts a list of file IDs to retry selectively. If no file IDs
+    are provided, all errored files in the library are retried.
+
+    Args:
+        library_id: Library ID to retry errored files for
+        request: Optional request body with file_ids to retry selectively
+        library_service: LibraryService instance (injected)
+
+    Returns:
+        RetryErroredResponse with count of retried files
+
+    """
+    library_id = decode_path_id(library_id)
+    file_ids = [decode_path_id(fid) for fid in request.file_ids] if request and request.file_ids else None
+    try:
+        result = library_service.retry_errored_files(library_id=library_id, file_ids=file_ids)
+        return RetryErroredResponse(retried=result["retried"])
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Library not found") from None
+    except Exception as e:
+        logger.exception(f"[Web API] Error retrying errored files for library {library_id}")
+        raise HTTPException(
+            status_code=500, detail=sanitize_exception_message(e, "Failed to retry errored files")
+        ) from e
