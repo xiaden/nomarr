@@ -14,14 +14,6 @@ from nomarr.persistence.database.file_states_aql import (
 
 
 @pytest.fixture
-def mock_db():
-    """Provide mock ArangoDB."""
-    db = MagicMock()
-    db.name = "test_db"
-    return db
-
-
-@pytest.fixture
 def ops(mock_db):
     """Provide FileStatesOperations instance."""
     return FileStatesOperations(mock_db)
@@ -37,18 +29,11 @@ class TestSetTagged:
 
     @pytest.mark.unit
     def test_calls_transition_state(self, ops, mock_db):
-        """Executes AQL with correct bind vars for tagged transition."""
+        """Delegates tagged transitions through the shared axis helper."""
+        ops._transition_state = MagicMock()  # type: ignore[method-assign]
         ops.set_tagged("library_files/abc")
 
-        assert mock_db.aql.execute.call_count == 1
-        call_args = mock_db.aql.execute.call_args
-        query = call_args[0][0]
-        bind_vars = call_args[1]["bind_vars"]
-
-        # Verify transition query structure
-        assert "REMOVE" in query or "INSERT" in query
-        assert bind_vars["file_id"] == "library_files/abc"
-        assert bind_vars["new_state"] == "file_states/tagged"
+        ops._transition_state.assert_called_once_with("library_files/abc", "tagged", to_positive=True)
 
 
 class TestSetNotTagged:
@@ -56,12 +41,11 @@ class TestSetNotTagged:
 
     @pytest.mark.unit
     def test_calls_transition_state(self, ops, mock_db):
-        """Executes AQL with correct bind vars for not_tagged transition."""
+        """Delegates not_tagged transitions through the shared axis helper."""
+        ops._transition_state = MagicMock()  # type: ignore[method-assign]
         ops.set_not_tagged("library_files/abc")
 
-        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
-        assert bind_vars["file_id"] == "library_files/abc"
-        assert bind_vars["new_state"] == "file_states/not_tagged"
+        ops._transition_state.assert_called_once_with("library_files/abc", "tagged", to_positive=False)
 
 
 # ==================================================================
@@ -137,6 +121,53 @@ class TestLibraryHasTaggedFiles:
         assert bind_vars["library_id"] == "libraries/123"
 
 
+class TestGetFilesWithIncompleteTags:
+    """Tests for get_files_with_incomplete_tags()."""
+
+    @pytest.mark.unit
+    def test_returns_rows_from_cursor(self, ops, mock_db):
+        """Returns the cursor rows unchanged."""
+        expected = [
+            {
+                "file_id": "library_files/1",
+                "file_key": "1",
+                "library_id": "libraries/123",
+                "matched_count": 1,
+                "missing_count": 0,
+                "missing_heads": [],
+            }
+        ]
+        mock_db.aql.execute.return_value = iter(expected)
+
+        result = ops.get_files_with_incomplete_tags(
+            expected_heads=[{"head_key": "mood", "labels": ["happy"], "model_key_for_tag": "model"}],
+            namespace_prefix="nom:",
+            library_id="libraries/123",
+        )
+
+        assert result == expected
+
+    @pytest.mark.unit
+    def test_library_scoped_query_uses_edge_filter_and_bind_var_library_id(self, ops, mock_db):
+        """Library scoping should use library_contains_file traversal and return @library_id."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.get_files_with_incomplete_tags(
+            expected_heads=[{"head_key": "mood", "labels": ["happy"], "model_key_for_tag": "model"}],
+            namespace_prefix="nom:",
+            library_id="libraries/123",
+        )
+
+        query = mock_db.aql.execute.call_args[0][0]
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+
+        assert "FOR lib IN INBOUND file._id library_contains_file" in query
+        assert "FILTER lib._id == @library_id" in query
+        assert "library_id: @library_id" in query
+        assert "FILTER file.library_id == @library_id" not in query
+        assert bind_vars["library_id"] == "libraries/123"
+
+
 # ==================================================================
 # Calibration state
 # ==================================================================
@@ -147,12 +178,11 @@ class TestSetCalibrated:
 
     @pytest.mark.unit
     def test_transition_query_structure(self, ops, mock_db):
-        """Executes transition AQL with correct bind vars."""
+        """Delegates calibrated transitions through the shared axis helper."""
+        ops._transition_state = MagicMock()  # type: ignore[method-assign]
         ops.set_calibrated("library_files/abc")
 
-        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
-        assert bind_vars["file_id"] == "library_files/abc"
-        assert bind_vars["new_state"] == "file_states/calibrated"
+        ops._transition_state.assert_called_once_with("library_files/abc", "calibrated", to_positive=True)
 
 
 class TestBulkSetNotCalibrated:
@@ -161,7 +191,17 @@ class TestBulkSetNotCalibrated:
     @pytest.mark.unit
     def test_returns_count(self, ops, mock_db):
         """Returns number of transitioned edges."""
-        mock_db.aql.execute.return_value = iter([1, 1, 1])
+        mock_db.aql.execute.side_effect = [
+            iter(
+                [
+                    {"key": "k1", "from_id": "library_files/1"},
+                    {"key": "k2", "from_id": "library_files/2"},
+                    {"key": "k3", "from_id": "library_files/3"},
+                ]
+            ),
+            MagicMock(),
+            MagicMock(),
+        ]
         assert ops.bulk_set_not_calibrated() == 3
 
     @pytest.mark.unit
@@ -169,9 +209,18 @@ class TestBulkSetNotCalibrated:
         """Query transitions calibrated edges to not_calibrated."""
         mock_db.aql.execute.return_value = iter([])
         ops.bulk_set_not_calibrated()
-        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
-        assert bind_vars["calibrated"] == "file_states/calibrated"
-        assert bind_vars["not_calibrated"] == "file_states/not_calibrated"
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        assert read_bind_vars["calibrated"] == "file_states/calibrated"
+
+        mock_db.reset_mock()
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/1"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
+        ops.bulk_set_not_calibrated()
+        insert_bind_vars = mock_db.aql.execute.call_args_list[2][1]["bind_vars"]
+        assert insert_bind_vars["not_calibrated"] == "file_states/not_calibrated"
 
 
 class TestBulkSetScanned:
@@ -180,22 +229,36 @@ class TestBulkSetScanned:
     @pytest.mark.unit
     def test_returns_count(self, ops, mock_db):
         """Returns number of transitioned edges."""
-        mock_db.aql.execute.return_value = iter([1, 1])
+        mock_db.aql.execute.side_effect = [
+            iter(
+                [
+                    {"key": "k1", "from_id": "library_files/a"},
+                    {"key": "k2", "from_id": "library_files/b"},
+                ]
+            ),
+            MagicMock(),
+            MagicMock(),
+        ]
         assert ops.bulk_set_scanned(["library_files/a", "library_files/b"]) == 2
 
     @pytest.mark.unit
     def test_query_filters_by_not_scanned_and_file_ids(self, ops, mock_db):
         """Query transitions not_scanned edges to scanned for specified file IDs only."""
-        mock_db.aql.execute.return_value = iter([])
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/a"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
         file_ids = ["library_files/a", "library_files/b"]
         ops.bulk_set_scanned(file_ids)
-        query = mock_db.aql.execute.call_args[0][0]
-        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        read_query = mock_db.aql.execute.call_args_list[0][0][0]
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        insert_bind_vars = mock_db.aql.execute.call_args_list[2][1]["bind_vars"]
 
-        assert bind_vars["not_scanned"] == "file_states/not_scanned"
-        assert bind_vars["scanned"] == "file_states/scanned"
-        assert bind_vars["file_ids"] == file_ids
-        assert "e._from IN @file_ids" in query
+        assert read_bind_vars["not_scanned"] == "file_states/not_scanned"
+        assert read_bind_vars["file_ids"] == file_ids
+        assert insert_bind_vars["scanned"] == "file_states/scanned"
+        assert "e._from IN @file_ids" in read_query
 
     @pytest.mark.unit
     def test_empty_file_ids_returns_zero(self, ops, mock_db):
@@ -210,17 +273,32 @@ class TestBulkSetNotVectorsExtracted:
     @pytest.mark.unit
     def test_returns_count(self, ops, mock_db):
         """Returns number of transitioned edges."""
-        mock_db.aql.execute.return_value = iter([1, 1, 1])
+        mock_db.aql.execute.side_effect = [
+            iter(
+                [
+                    {"key": "k1", "from_id": "library_files/1"},
+                    {"key": "k2", "from_id": "library_files/2"},
+                    {"key": "k3", "from_id": "library_files/3"},
+                ]
+            ),
+            MagicMock(),
+            MagicMock(),
+        ]
         assert ops.bulk_set_not_vectors_extracted() == 3
 
     @pytest.mark.unit
     def test_query_filters_by_vectors_extracted_state(self, ops, mock_db):
         """Query transitions vectors_extracted edges to not_vectors_extracted."""
-        mock_db.aql.execute.return_value = iter([])
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/1"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
         ops.bulk_set_not_vectors_extracted()
-        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
-        assert bind_vars["vectors_extracted"] == "file_states/vectors_extracted"
-        assert bind_vars["not_vectors_extracted"] == "file_states/not_vectors_extracted"
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        insert_bind_vars = mock_db.aql.execute.call_args_list[2][1]["bind_vars"]
+        assert read_bind_vars["vectors_extracted"] == "file_states/vectors_extracted"
+        assert insert_bind_vars["not_vectors_extracted"] == "file_states/not_vectors_extracted"
 
 
 class TestBulkSetNotErrored:
@@ -229,22 +307,36 @@ class TestBulkSetNotErrored:
     @pytest.mark.unit
     def test_returns_count(self, ops, mock_db):
         """Returns number of transitioned edges."""
-        mock_db.aql.execute.return_value = iter([1, 1])
+        mock_db.aql.execute.side_effect = [
+            iter(
+                [
+                    {"key": "k1", "from_id": "library_files/a"},
+                    {"key": "k2", "from_id": "library_files/b"},
+                ]
+            ),
+            MagicMock(),
+            MagicMock(),
+        ]
         assert ops.bulk_set_not_errored(["library_files/a", "library_files/b"]) == 2
 
     @pytest.mark.unit
     def test_query_filters_by_errored_and_file_ids(self, ops, mock_db):
         """Query transitions errored edges to not_errored for specified file IDs only."""
-        mock_db.aql.execute.return_value = iter([])
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/a"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
         file_ids = ["library_files/a", "library_files/b"]
         ops.bulk_set_not_errored(file_ids)
-        query = mock_db.aql.execute.call_args[0][0]
-        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        read_query = mock_db.aql.execute.call_args_list[0][0][0]
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        insert_bind_vars = mock_db.aql.execute.call_args_list[2][1]["bind_vars"]
 
-        assert bind_vars["errored"] == "file_states/errored"
-        assert bind_vars["not_errored"] == "file_states/not_errored"
-        assert bind_vars["file_ids"] == file_ids
-        assert "e._from IN @file_ids" in query
+        assert read_bind_vars["errored"] == "file_states/errored"
+        assert read_bind_vars["file_ids"] == file_ids
+        assert insert_bind_vars["not_errored"] == "file_states/not_errored"
+        assert "e._from IN @file_ids" in read_query
 
     @pytest.mark.unit
     def test_empty_file_ids_returns_zero(self, ops, mock_db):
@@ -425,3 +517,526 @@ class TestCountErroredFiles:
         bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
 
         assert bind_vars["library_id"] == "libraries/abc123"
+
+
+# ==================================================================
+# _transition_state internals
+# ==================================================================
+
+
+class TestTransitionState:
+    """Test _transition_state() bind variables and query contract."""
+
+    @pytest.mark.unit
+    def test_positive_transition_passes_correct_new_state(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Positive transition binds the positive state vertex as new_state."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops._transition_state("library_files/abc", "tagged", to_positive=True)
+
+        assert mock_db.aql.execute.call_count == 1
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["new_state"] == "file_states/tagged"
+
+    @pytest.mark.unit
+    def test_negative_transition_passes_correct_new_state(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Negative transition binds the negative state vertex as new_state."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops._transition_state("library_files/abc", "tagged", to_positive=False)
+
+        assert mock_db.aql.execute.call_count == 1
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["new_state"] == "file_states/not_tagged"
+
+    @pytest.mark.unit
+    def test_query_bind_vars_include_both_axis_vertices(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Bind vars include both positive and negative state vertices for the axis so old edges can be removed."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops._transition_state("library_files/abc", "tagged", to_positive=True)
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["positive"] == "file_states/tagged"
+        assert bind_vars["negative"] == "file_states/not_tagged"
+        assert bind_vars["file_id"] == "library_files/abc"
+
+
+# ==================================================================
+# bulk_set_tags_stale
+# ==================================================================
+
+
+class TestBulkSetTagsStale:
+    """Test bulk_set_tags_stale() method."""
+
+    @pytest.mark.unit
+    def test_returns_count(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns number of transitioned edges."""
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/1"}, {"key": "k2", "from_id": "library_files/2"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
+        assert ops.bulk_set_tags_stale() == 2
+
+    @pytest.mark.unit
+    def test_empty_result_returns_zero(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns 0 when no edges match without further AQL calls."""
+        mock_db.aql.execute.return_value = iter([])
+        assert ops.bulk_set_tags_stale() == 0
+        assert mock_db.aql.execute.call_count == 1
+
+    @pytest.mark.unit
+    def test_read_query_filters_by_tags_current(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Read bind_vars reference the tags_current state vertex."""
+        mock_db.aql.execute.return_value = iter([])
+        ops.bulk_set_tags_stale()
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        assert read_bind_vars["tags_current"] == "file_states/tags_current"
+
+    @pytest.mark.unit
+    def test_insert_uses_tags_stale_state(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Insert phase bind_vars reference the tags_stale state vertex."""
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/1"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
+        ops.bulk_set_tags_stale()
+        insert_bind_vars = mock_db.aql.execute.call_args_list[2][1]["bind_vars"]
+        assert insert_bind_vars["tags_stale"] == "file_states/tags_stale"
+
+    @pytest.mark.unit
+    def test_library_scoped_query_uses_outbound_traversal(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """When library_id provided, read query scopes via OUTBOUND library traversal."""
+        mock_db.aql.execute.side_effect = [
+            iter([{"key": "k1", "from_id": "library_files/1"}]),
+            MagicMock(),
+            MagicMock(),
+        ]
+        ops.bulk_set_tags_stale(library_id="libraries/1")
+        read_query = mock_db.aql.execute.call_args_list[0][0][0]
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        assert "OUTBOUND @library_id library_contains_file" in read_query
+        assert read_bind_vars["library_id"] == "libraries/1"
+
+    @pytest.mark.unit
+    def test_global_query_does_not_include_library_id_bind_var(
+        self, ops: FileStatesOperations, mock_db: MagicMock
+    ) -> None:
+        """When called without library_id, read bind_vars do not include library_id."""
+        mock_db.aql.execute.return_value = iter([])
+        ops.bulk_set_tags_stale()
+        read_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        assert "library_id" not in read_bind_vars
+
+
+# ==================================================================
+# clear_tagged_batch
+# ==================================================================
+
+
+class TestClearTaggedBatch:
+    """Test clear_tagged_batch() method."""
+
+    @pytest.mark.unit
+    def test_returns_file_count(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns number of file IDs processed."""
+        mock_db.aql.execute.side_effect = [MagicMock(), MagicMock()]
+        assert ops.clear_tagged_batch(["library_files/1", "library_files/2"]) == 2
+
+    @pytest.mark.unit
+    def test_empty_list_returns_zero(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns 0 and issues no AQL calls when file_ids is empty."""
+        assert ops.clear_tagged_batch([]) == 0
+        assert mock_db.aql.execute.call_count == 0
+
+    @pytest.mark.unit
+    def test_two_phase_call_structure(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Issues exactly 2 AQL calls: remove then insert."""
+        mock_db.aql.execute.side_effect = [MagicMock(), MagicMock()]
+        ops.clear_tagged_batch(["library_files/1"])
+        assert mock_db.aql.execute.call_count == 2
+
+    @pytest.mark.unit
+    def test_remove_query_filters_by_tagged_state(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Remove bind_vars reference tagged state and the provided file_ids."""
+        mock_db.aql.execute.side_effect = [MagicMock(), MagicMock()]
+        ops.clear_tagged_batch(["library_files/1"])
+        remove_bind_vars = mock_db.aql.execute.call_args_list[0][1]["bind_vars"]
+        assert remove_bind_vars["tagged"] == "file_states/tagged"
+        assert remove_bind_vars["file_ids"] == ["library_files/1"]
+
+    @pytest.mark.unit
+    def test_insert_query_uses_not_tagged_state(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Insert bind_vars reference the not_tagged state vertex."""
+        mock_db.aql.execute.side_effect = [MagicMock(), MagicMock()]
+        ops.clear_tagged_batch(["library_files/1"])
+        insert_bind_vars = mock_db.aql.execute.call_args_list[1][1]["bind_vars"]
+        assert insert_bind_vars["not_tagged"] == "file_states/not_tagged"
+
+
+# ==================================================================
+# Initialization operations
+# ==================================================================
+
+
+class TestInitializeFileStates:
+    """Test initialize_file_states() method."""
+
+    @pytest.mark.unit
+    def test_calls_aql_execute_once(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Calls AQL execute exactly once for one file."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops.initialize_file_states("library_files/abc")
+
+        assert mock_db.aql.execute.call_count == 1
+
+    @pytest.mark.unit
+    def test_bind_vars_include_file_id(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Passes the provided file_id in bind_vars."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops.initialize_file_states("library_files/abc")
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["file_id"] == "library_files/abc"
+
+    @pytest.mark.unit
+    def test_bind_vars_include_negative_states(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Passes a non-empty negative_states list in bind_vars."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops.initialize_file_states("library_files/abc")
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert isinstance(bind_vars["negative_states"], list)
+        assert bind_vars["negative_states"]
+
+    @pytest.mark.unit
+    def test_bind_vars_include_edge_collection(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Passes the file_has_state edge collection in bind_vars."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops.initialize_file_states("library_files/abc")
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["@coll"] == "file_has_state"
+
+
+class TestInitializeFileStatesBatch:
+    """Test initialize_file_states_batch() method."""
+
+    @pytest.mark.unit
+    def test_calls_aql_execute_once(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Calls AQL execute exactly once for a non-empty batch."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops.initialize_file_states_batch(["library_files/1", "library_files/2"])
+
+        assert mock_db.aql.execute.call_count == 1
+
+    @pytest.mark.unit
+    def test_empty_list_skips_execute(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Skips AQL execution when file_ids is empty."""
+        ops.initialize_file_states_batch([])
+
+        assert mock_db.aql.execute.call_count == 0
+
+    @pytest.mark.unit
+    def test_bind_vars_include_file_ids(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Passes the full file_ids list in bind_vars."""
+        mock_db.aql.execute.return_value = MagicMock()
+        file_ids = ["library_files/1", "library_files/2", "library_files/3"]
+
+        ops.initialize_file_states_batch(file_ids)
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["file_ids"] == file_ids
+
+    @pytest.mark.unit
+    def test_bind_vars_include_negative_states(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Passes a non-empty negative_states list in bind_vars."""
+        mock_db.aql.execute.return_value = MagicMock()
+
+        ops.initialize_file_states_batch(["library_files/1"])
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert isinstance(bind_vars["negative_states"], list)
+        assert bind_vars["negative_states"]
+
+
+# ==================================================================
+# Batch reset and pending tag write queries
+# ==================================================================
+
+
+class TestClearAllStatesBatch:
+    """Test clear_all_states_batch() method."""
+
+    @pytest.mark.unit
+    def test_returns_removed_count(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns the removed edge count from the cursor."""
+        mock_db.aql.execute.return_value = iter([5])
+
+        result = ops.clear_all_states_batch(["library_files/1", "library_files/2"])
+
+        assert result == 5
+
+    @pytest.mark.unit
+    def test_empty_list_returns_zero(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns zero and skips AQL when file_ids is empty."""
+        result = ops.clear_all_states_batch([])
+
+        assert result == 0
+        assert mock_db.aql.execute.call_count == 0
+
+    @pytest.mark.unit
+    def test_query_filters_by_file_ids(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Uses the provided file_ids list and filters on _from IN @file_ids."""
+        file_ids = ["library_files/1", "library_files/2"]
+        mock_db.aql.execute.return_value = iter([0])
+
+        ops.clear_all_states_batch(file_ids)
+
+        query = mock_db.aql.execute.call_args[0][0]
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert "_from IN @file_ids" in query
+        assert bind_vars["file_ids"] == file_ids
+
+    @pytest.mark.unit
+    def test_returns_zero_when_cursor_empty(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns zero when the cursor yields no count."""
+        mock_db.aql.execute.return_value = iter([])
+
+        result = ops.clear_all_states_batch(["library_files/1"])
+
+        assert result == 0
+
+
+class TestCountPendingTagWrites:
+    """Test count_pending_tag_writes() method."""
+
+    @pytest.mark.unit
+    def test_returns_count(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns the count produced by the cursor."""
+        mock_db.aql.execute.return_value = iter([4])
+
+        result = ops.count_pending_tag_writes()
+
+        assert result == 4
+
+    @pytest.mark.unit
+    def test_returns_zero_for_empty_cursor(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns zero when the cursor is empty."""
+        mock_db.aql.execute.return_value = iter([])
+
+        result = ops.count_pending_tag_writes()
+
+        assert result == 0
+
+    @pytest.mark.unit
+    def test_query_uses_tags_not_written_bind_var(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Binds the tags_not_written state vertex in the query."""
+        mock_db.aql.execute.return_value = iter([0])
+
+        ops.count_pending_tag_writes()
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["tags_not_written"] == "file_states/tags_not_written"
+
+
+class TestGetPendingTagWriteFileIds:
+    """Test get_pending_tag_write_file_ids() method."""
+
+    @pytest.mark.unit
+    def test_returns_file_ids(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns file IDs from the cursor in order."""
+        expected = ["library_files/1", "library_files/2"]
+        mock_db.aql.execute.return_value = iter(expected)
+
+        result = ops.get_pending_tag_write_file_ids()
+
+        assert result == expected
+
+    @pytest.mark.unit
+    def test_query_uses_tags_not_written_bind_var(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Binds the tags_not_written state vertex in the query."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.get_pending_tag_write_file_ids()
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["tags_not_written"] == "file_states/tags_not_written"
+
+    @pytest.mark.unit
+    def test_custom_limit_is_passed_as_bind_var(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Passes a custom limit through bind_vars."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.get_pending_tag_write_file_ids(limit=50)
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["limit"] == 50
+
+
+# ==================================================================
+# Aggregate and lookup queries
+# ==================================================================
+
+
+class TestCountUntaggedFiles:
+    """Test count_untagged_files() method."""
+
+    @pytest.mark.unit
+    def test_returns_count(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns the count produced by the scalar query."""
+        mock_db.aql.execute.return_value = iter([7])
+
+        result = ops.count_untagged_files()
+
+        assert result == 7
+
+    @pytest.mark.unit
+    def test_returns_zero_when_empty(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns zero when the scalar query yields zero."""
+        mock_db.aql.execute.return_value = iter([0])
+
+        result = ops.count_untagged_files()
+
+        assert result == 0
+
+    @pytest.mark.unit
+    def test_query_includes_not_tagged_bind_var(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Binds the not_tagged state vertex in the query."""
+        mock_db.aql.execute.return_value = iter([0])
+
+        ops.count_untagged_files()
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["not_tagged"] == "file_states/not_tagged"
+
+    @pytest.mark.unit
+    def test_library_scoped_query_uses_outbound_traversal(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Library-scoped count uses OUTBOUND traversal via library_contains_file."""
+        mock_db.aql.execute.return_value = iter([0])
+
+        ops.count_untagged_files(library_id="libraries/123")
+
+        query = mock_db.aql.execute.call_args[0][0]
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert "OUTBOUND @library_id library_contains_file" in query
+        assert bind_vars["library_id"] == "libraries/123"
+
+
+class TestCountUncalibratedFiles:
+    """Test count_uncalibrated_files() method."""
+
+    @pytest.mark.unit
+    def test_returns_count(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns the count produced by the scalar query."""
+        mock_db.aql.execute.return_value = iter([3])
+
+        result = ops.count_uncalibrated_files()
+
+        assert result == 3
+
+    @pytest.mark.unit
+    def test_query_uses_not_calibrated_bind_var(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Binds the not_calibrated state vertex in the query."""
+        mock_db.aql.execute.return_value = iter([0])
+
+        ops.count_uncalibrated_files()
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["not_calibrated"] == "file_states/not_calibrated"
+
+
+class TestGetUncalibratedTaggedFileIds:
+    """Test get_uncalibrated_tagged_file_ids() method."""
+
+    @pytest.mark.unit
+    def test_returns_file_ids(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns matching file IDs from the cursor."""
+        mock_db.aql.execute.return_value = iter(["library_files/1"])
+
+        result = ops.get_uncalibrated_tagged_file_ids("libraries/123")
+
+        assert result == ["library_files/1"]
+
+    @pytest.mark.unit
+    def test_query_uses_tagged_and_not_calibrated_bind_vars(
+        self, ops: FileStatesOperations, mock_db: MagicMock
+    ) -> None:
+        """Binds the tagged and not_calibrated state vertices in the query."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.get_uncalibrated_tagged_file_ids("libraries/123")
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["tagged"] == "file_states/tagged"
+        assert bind_vars["not_calibrated"] == "file_states/not_calibrated"
+
+    @pytest.mark.unit
+    def test_query_uses_library_id(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Binds the provided library_id for scoping."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.get_uncalibrated_tagged_file_ids("libraries/123")
+
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["library_id"] == "libraries/123"
+
+
+# ==================================================================
+# discover_next_untagged_file additional coverage
+# ==================================================================
+
+
+class TestDiscoverNextUntaggedFile:
+    """Test discover_next_untagged_file() general behavior."""
+
+    @pytest.mark.unit
+    def test_returns_none_when_no_file_found(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns None when the cursor is empty."""
+        mock_db.aql.execute.return_value = iter([])
+
+        result = ops.discover_next_untagged_file()
+
+        assert result is None
+
+    @pytest.mark.unit
+    def test_returns_file_document_when_found(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Returns the first file document when a match exists."""
+        expected = {"_id": "library_files/1"}
+        mock_db.aql.execute.return_value = iter([expected])
+
+        result = ops.discover_next_untagged_file()
+
+        assert result == expected
+
+    @pytest.mark.unit
+    def test_library_scoped_query_uses_outbound_traversal(self, ops: FileStatesOperations, mock_db: MagicMock) -> None:
+        """Library-scoped discovery uses OUTBOUND traversal via library_contains_file."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.discover_next_untagged_file(library_id="libraries/123")
+
+        query = mock_db.aql.execute.call_args[0][0]
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert "OUTBOUND @library_id library_contains_file" in query
+        assert bind_vars["library_id"] == "libraries/123"
+
+    @pytest.mark.unit
+    def test_exclude_claimed_false_omits_worker_claim_filter(
+        self, ops: FileStatesOperations, mock_db: MagicMock
+    ) -> None:
+        """Omits the worker_claims filter when exclude_claimed is False."""
+        mock_db.aql.execute.return_value = iter([])
+
+        ops.discover_next_untagged_file(exclude_claimed=False)
+
+        query = mock_db.aql.execute.call_args[0][0]
+        assert "worker_claims" not in query

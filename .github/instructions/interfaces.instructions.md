@@ -98,7 +98,7 @@ Pydantic models live **only** in interfaces. Never let them leak into services.
 ### Web API (`/api/web/*`)
 - Uses `verify_session` for session token authentication
 - All routes MUST include `dependencies=[Depends(verify_session)]` or `_session: dict = Depends(verify_session)` as a parameter
-- **Exception:** `/api/web/auth/login` is the only unauthenticated endpoint
+- **Exception:** `/api/web/authentication/login` is the only unauthenticated endpoint
 
 ### v1 API (`/api/v1/*`)
 - Uses `verify_key` for API key authentication
@@ -134,6 +134,15 @@ def get_file(file_key: str, library_service: LibraryService = Depends(...)) -> F
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse.from_dto(file)
 ```
+
+---
+
+## Size Guidelines
+
+- **Consider splitting** at 300 LOC — review whether multiple resource types or route groups are coexisting
+- **MUST split** at 500 LOC — no exceptions; split by resource type or route group before committing
+
+When splitting, extract a sibling interface module (e.g., `library_if.py` + `library_scan_if.py`). Each module should own one coherent API surface.
 
 ---
 

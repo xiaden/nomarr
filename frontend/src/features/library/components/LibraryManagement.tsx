@@ -20,11 +20,12 @@ import {
   MenuItem,
   Select,
   Stack,
+  Switch,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ConfirmDialog, ErrorMessage, Panel, SectionHeader } from "@shared/components/ui";
 
@@ -34,24 +35,22 @@ import { getConfig } from "../../../shared/api/config";
 import {
   create as createLibrary,
   deleteLibrary,
-  getReconcileStatus,
   list as listLibraries,
-  reconcileTags,
+  writeTags,
   scanFull,
   scanQuick,
   update as updateLibrary,
   updateWriteMode,
 } from "../../../shared/api/library";
-import { getWorkStatus } from "../../../shared/api/processing";
+import { getWorkStatus, type PipelineLibrary } from "../../../shared/api/processing";
 import { ServerFilePicker } from "../../../shared/components/ServerFilePicker";
 import type { Library } from "../../../shared/types";
 import { useLibraryVectorConfig } from "../hooks/useLibraryVectorConfig";
 import { useLibraryVectorStats } from "../hooks/useLibraryVectorStats";
 
+import { PipelineStateBadge } from "./PipelineStateBadge";
 import { VectorConfigSection } from "./VectorConfigSection";
 import { VectorStatsCard } from "./VectorStatsCard";
-
-const RECONCILE_POLL_INTERVAL_MS = 10_000;
 
 export function LibraryManagement() {
   const { showSuccess } = useNotification();
@@ -71,11 +70,10 @@ export function LibraryManagement() {
   const [formIsEnabled, setFormIsEnabled] = useState(true);
   const [formWatchMode, setFormWatchMode] = useState<string>("off");
   const [formFileWriteMode, setFormFileWriteMode] = useState<"none" | "minimal" | "full">("full");
+  const [formLibraryAutoWrite, setFormLibraryAutoWrite] = useState(false);
   const [showPathPicker, setShowPathPicker] = useState(false);
-  const reconcilePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [reconcilingId, setReconcilingId] = useState<string | null>(null);
-  const [reconcileStatus, setReconcileStatus] = useState<Record<string, { pending: number; inProgress: boolean }>>({});
   const [originalFileWriteMode, setOriginalFileWriteMode] = useState<"none" | "minimal" | "full">("full");
+  const [pipelineLibraries, setPipelineLibraries] = useState<PipelineLibrary[]>([]);
 
   // Vector search config and stats for the editing library
   const { config: vectorConfig, loading: vectorConfigLoading, saving: vectorSaving, updateConfig: updateVectorConfig } = useLibraryVectorConfig(editingId);
@@ -85,6 +83,11 @@ export function LibraryManagement() {
     if (!vectorStats) return 0;
     return vectorStats.stats.reduce((sum, s) => sum + s.hot_count + s.cold_count, 0);
   }, [vectorStats]);
+
+  const pipelineLibraryById = useMemo(
+    () => new Map(pipelineLibraries.map((library) => [library.library_id, library])),
+    [pipelineLibraries],
+  );
 
   // Initial load - shows loading state
   const loadLibraries = useCallback(async () => {
@@ -185,15 +188,6 @@ export function LibraryManagement() {
     loadConfig();
   }, [loadLibraries]);
 
-  useEffect(() => {
-    return () => {
-      if (reconcilePollRef.current !== null) {
-        clearInterval(reconcilePollRef.current);
-        reconcilePollRef.current = null;
-      }
-    };
-  }, []);
-
   // Poll for scan/work status updates using unified work-status endpoint
   useEffect(() => {
     // Check work status to determine if we should poll
@@ -204,6 +198,8 @@ export function LibraryManagement() {
       try {
         const status = await getWorkStatus();
         if (!active) return;
+
+        setPipelineLibraries(status.pipeline_libraries ?? []);
 
         // If busy (scanning or processing), poll with silent refresh
         if (status.is_busy) {
@@ -254,6 +250,7 @@ export function LibraryManagement() {
     setFormIsEnabled(true);
     setFormWatchMode("off");
     setFormFileWriteMode("full");
+    setFormLibraryAutoWrite(false);
     setOriginalFileWriteMode("full");
     setShowPathPicker(false);
     setIsCreating(false);
@@ -271,10 +268,31 @@ export function LibraryManagement() {
     setFormIsEnabled(library.isEnabled);
     setFormWatchMode(library.watchMode);
     setFormFileWriteMode(library.fileWriteMode);
+    setFormLibraryAutoWrite(library.libraryAutoWrite ?? false);
     setOriginalFileWriteMode(library.fileWriteMode);
     setEditingId(library.library_id);
     setIsCreating(false);
   };
+
+  const handleLibraryAutoWriteToggle = useCallback(
+    async (checked: boolean) => {
+      if (checked && !formLibraryAutoWrite) {
+        const confirmed = await confirm({
+          title: "Enable Auto-Write?",
+          message:
+            "This will write tags to audio files automatically when processing completes. Are you sure?",
+          severity: "warning",
+        });
+
+        if (!confirmed) {
+          return;
+        }
+      }
+
+      setFormLibraryAutoWrite(checked);
+    },
+    [confirm, formLibraryAutoWrite],
+  );
 
   const handleCreate = async () => {
     if (!formRootPath.trim()) {
@@ -290,6 +308,7 @@ export function LibraryManagement() {
         isEnabled: formIsEnabled,
         watchMode: formWatchMode,
         fileWriteMode: formFileWriteMode,
+        libraryAutoWrite: formLibraryAutoWrite,
       });
       await loadLibraries();
       resetForm();
@@ -317,6 +336,7 @@ export function LibraryManagement() {
         rootPath: formRootPath,
         isEnabled: formIsEnabled,
         watchMode: formWatchMode,
+        libraryAutoWrite: formLibraryAutoWrite,
         ...(writeModeChanged ? {} : { fileWriteMode: formFileWriteMode }),
       });
 
@@ -330,7 +350,7 @@ export function LibraryManagement() {
             severity: "info",
           });
           if (confirmed) {
-            await handleReconcileTags(editingId);
+            await handleWriteTags(editingId);
           }
         }
       }
@@ -422,67 +442,13 @@ export function LibraryManagement() {
     }
   };
 
-  const handleReconcileTags = async (libraryId: string) => {
+  const handleWriteTags = async (libraryId: string) => {
     try {
       setError(null);
-      await reconcileTags(libraryId);
+      await writeTags(libraryId);
       showSuccess("Tag write started");
-
-      if (reconcilePollRef.current !== null) {
-        clearInterval(reconcilePollRef.current);
-        reconcilePollRef.current = null;
-      }
-
-      setReconcilingId(libraryId);
-
-      const pollStatus = async (): Promise<boolean> => {
-        try {
-          const status = await getReconcileStatus(libraryId);
-          setReconcileStatus(prev => ({
-            ...prev,
-            [libraryId]: { pending: status.pending_count, inProgress: status.in_progress }
-          }));
-
-          if (!status.in_progress) {
-            if (reconcilePollRef.current !== null) {
-              clearInterval(reconcilePollRef.current);
-              reconcilePollRef.current = null;
-            }
-            setReconcilingId(null);
-          }
-
-          return status.in_progress;
-        } catch {
-          // Silent poll failure — don't surface to UI
-          return true;
-        }
-      };
-
-      const isInProgress = await pollStatus();
-      if (!isInProgress) {
-        return;
-      }
-
-      if (reconcilePollRef.current === null) {
-        reconcilePollRef.current = setInterval(() => {
-          void pollStatus();
-        }, RECONCILE_POLL_INTERVAL_MS);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start tag write");
-      setReconcilingId(null);
-    }
-  };
-
-  const loadReconcileStatus = async (libraryId: string) => {
-    try {
-      const status = await getReconcileStatus(libraryId);
-      setReconcileStatus(prev => ({
-        ...prev,
-        [libraryId]: { pending: status.pending_count, inProgress: status.in_progress }
-      }));
-    } catch {
-      // Silently ignore errors for status checks
     }
   };
 
@@ -573,6 +539,23 @@ export function LibraryManagement() {
               }
               label="Enabled"
             />
+
+            <Box>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={formLibraryAutoWrite}
+                    onChange={async (e) => {
+                      await handleLibraryAutoWriteToggle(e.target.checked);
+                    }}
+                  />
+                }
+                label="Automatically write tags to audio files when processing completes"
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", ml: 1.75 }}>
+                New libraries default to manual write approval. Enable this only if you want automatic file writeback.
+              </Typography>
+            </Box>
 
             {/* Watch Mode Selection */}
             <Box>
@@ -693,7 +676,11 @@ export function LibraryManagement() {
 
       {!loading && !isFormMode && libraries.length > 0 && (
         <Stack spacing={2}>
-          {libraries.map((lib) => (
+          {libraries.map((lib) => {
+            const pipelineLibrary = pipelineLibraryById.get(lib.library_id);
+            const pipelineState = pipelineLibrary?.state ?? "idle";
+
+            return (
             <Panel key={lib.library_id}>
               <Stack
                 direction="row"
@@ -704,6 +691,7 @@ export function LibraryManagement() {
                 <Box>
                   <Stack direction="row" alignItems="center" spacing={1.25} sx={{ mb: 0.5 }}>
                     <Typography variant="h6">{lib.name}</Typography>
+                    <PipelineStateBadge state={pipelineState} />
                     {isOutsideLibraryRoot(lib.rootPath) && (
                       <Chip
                         label="Outside library_root"
@@ -805,14 +793,10 @@ export function LibraryManagement() {
                         size="small"
                       />
                     </Tooltip>
-                    {reconcileStatus[lib.library_id]?.pending > 0 && (
-                      <Chip 
-                        label={`${reconcileStatus[lib.library_id].pending} pending`}
-                        color="warning"
-                        size="small"
-                      />
-                    )}
                   </Stack>
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: "block" }}>
+                    Auto-write: {pipelineLibrary?.library_auto_write ?? lib.libraryAutoWrite ? "Enabled" : "Disabled"}
+                  </Typography>
                 </Box>
                 <Stack direction="row" alignItems="center" spacing={1}>
                   <Box
@@ -891,22 +875,14 @@ export function LibraryManagement() {
                   variant="outlined"
                   color="secondary"
                   size="small"
-                  onClick={() => handleReconcileTags(lib.library_id)}
+                  onClick={() => handleWriteTags(lib.library_id)}
                   disabled={
                     !lib.isEnabled || 
-                    reconcilingId === lib.library_id ||
                     lib.scanStatus === "scanning"
                   }
-                  title={
-                    reconcilingId === lib.library_id
-                      ? "Writing tags..."
-                      : "Write tags from database to audio files"
-                  }
-                  onMouseEnter={() => loadReconcileStatus(lib.library_id)}
+                  title="Write tags from database to audio files"
                 >
-                  {reconcilingId === lib.library_id
-                    ? "Writing tags..."
-                    : "Write Tags"}
+                  Write Tags
                 </Button>
                 <Button
                   variant="contained"
@@ -919,7 +895,8 @@ export function LibraryManagement() {
                 </Button>
               </Stack>
             </Panel>
-          ))}
+            );
+          })}
         </Stack>
       )}
 

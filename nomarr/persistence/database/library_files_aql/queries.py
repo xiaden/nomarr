@@ -37,7 +37,7 @@ class LibraryFilesQueriesMixin:
             ),
         )
         result: dict[str, Any] = next(cursor, {})
-        return result if result else None
+        return result or None
 
     def get_files_by_ids_with_tags(self, file_ids: list[str]) -> list[dict[str, Any]]:
         """Get files by IDs with their associated tags.
@@ -74,7 +74,12 @@ class LibraryFilesQueriesMixin:
                             is_nomarr: STARTS_WITH(tag.rel, "nom:")
                         }
                 )
-                RETURN MERGE(file, { tags: tags })
+                LET lib_id = FIRST(
+                    FOR lib IN INBOUND file._id library_contains_file
+                        LIMIT 1
+                        RETURN lib._id
+                )
+                RETURN MERGE(file, { tags: tags, library_id: lib_id })
             """,
                 bind_vars=cast("dict[str, Any]", {"file_ids": file_ids}),
             ),
@@ -362,7 +367,10 @@ class LibraryFilesQueriesMixin:
             offset: Pagination offset
 
         Returns:
-            Tuple of (files list with tags, total count)
+            Tuple of (files_list, total_count). Each dict in files_list
+            contains all file fields merged with ``tags`` (list of tag dicts)
+            and ``library_id`` (derived via INBOUND edge traversal on
+            ``library_contains_file``).
 
         """
         # Build filter conditions
@@ -472,7 +480,8 @@ class LibraryFilesQueriesMixin:
                             is_nomarr: STARTS_WITH(tag.rel, "nom:")
                         }}
                 )
-                RETURN MERGE(file, {{ tags: tags }})
+                LET lib_id = FIRST(FOR lib IN INBOUND file._id library_contains_file LIMIT 1 RETURN lib._id)
+                RETURN MERGE(file, {{ tags: tags, library_id: lib_id }})
             """,
                 bind_vars=cast("dict[str, Any]", bind_vars),
             ),
@@ -506,10 +515,11 @@ class LibraryFilesQueriesMixin:
         if library_id:
             bind_vars["library_id"] = library_id
             query = """
-            FOR file IN OUTBOUND @library_id library_contains_file
+            FOR file IN 1..1 INBOUND "file_states/tagged" file_has_state
                 FILTER LENGTH(
-                    FOR v IN 1..1 INBOUND "file_states/tagged" file_has_state
-                        FILTER v._id == file._id
+                    FOR e IN library_contains_file
+                        FILTER e._from == @library_id AND e._to == file._id
+                        LIMIT 1
                         RETURN 1
                 ) > 0
                 SORT file.scanned_at DESC
@@ -525,12 +535,7 @@ class LibraryFilesQueriesMixin:
             """
         else:
             query = """
-            FOR file IN library_files
-                FILTER LENGTH(
-                    FOR v IN 1..1 INBOUND "file_states/tagged" file_has_state
-                        FILTER v._id == file._id
-                        RETURN 1
-                ) > 0
+            FOR file IN 1..1 INBOUND "file_states/tagged" file_has_state
                 SORT file.scanned_at DESC
                 LIMIT @limit
                 RETURN {
