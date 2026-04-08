@@ -10,7 +10,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.library.search_files_comp import get_unique_tag_keys, get_unique_tag_values, search_library_files
+from nomarr.components.library.scan_lifecycle_comp import (
+    PIPELINE_APPLYING,
+    PIPELINE_AWAITING_CALIBRATION,
+    PIPELINE_CALIBRATING,
+    PIPELINE_DONE,
+    PIPELINE_IDLE,
+    PIPELINE_ML_RUNNING,
+    PIPELINE_SCANNING,
+    PIPELINE_TOO_SMALL,
+    PIPELINE_WRITE_READY,
+    PIPELINE_WRITING,
+)
+from nomarr.components.library.search_files_comp import (
+    get_unique_tag_keys,
+    get_unique_tag_values,
+    search_library_files,
+)
 from nomarr.components.library.work_status_comp import compute_work_status
 from nomarr.helpers.dto.info_dto import WorkStatusResult
 from nomarr.helpers.dto.library_dto import (
@@ -27,6 +43,20 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
     from .config import LibraryServiceConfig
+
+
+_PIPELINE_STATE_DOC_IDS: tuple[str, ...] = (
+    PIPELINE_IDLE,
+    PIPELINE_SCANNING,
+    PIPELINE_ML_RUNNING,
+    PIPELINE_TOO_SMALL,
+    PIPELINE_AWAITING_CALIBRATION,
+    PIPELINE_CALIBRATING,
+    PIPELINE_APPLYING,
+    PIPELINE_WRITE_READY,
+    PIPELINE_WRITING,
+    PIPELINE_DONE,
+)
 
 
 class LibraryQueryMixin:
@@ -143,8 +173,9 @@ class LibraryQueryMixin:
 
         """
         files = self.db.library_files.search_files_by_tag(tag_key, target_value, limit, offset)
+        total = self.db.library_files.count_files_by_tag(tag_key, target_value)
         files_with_tags = [map_file_with_tags_to_dto(f) for f in files]
-        return SearchFilesResult(files=files_with_tags, total=len(files), limit=limit, offset=offset)
+        return SearchFilesResult(files=files_with_tags, total=total, limit=limit, offset=offset)
 
     def get_unique_tag_keys(self, nomarr_only: bool = False) -> UniqueTagKeysResult:
         """Get all unique tag keys across the library."""
@@ -178,7 +209,19 @@ class LibraryQueryMixin:
         libraries = self.db.libraries.list_libraries(enabled_only=False)
         stats = self.get_library_stats()
         recently_tagged = 0  # count_recently_tagged removed — deferred to model versioning
-        return compute_work_status(libraries, stats, recently_tagged)
+        pipeline_states: dict[str, str] = {}
+        for state_doc_id in _PIPELINE_STATE_DOC_IDS:
+            state_key = state_doc_id.rsplit("/", 1)[-1]
+            for library_id in self.db.library_pipeline_states.get_libraries_in_state(state_doc_id):
+                pipeline_states[library_id] = state_key
+
+        return compute_work_status(
+            libraries,
+            stats,
+            recently_tagged,
+            pipeline_states,
+            library_docs=libraries,
+        )
 
     def get_recently_processed(
         self,
@@ -192,8 +235,8 @@ class LibraryQueryMixin:
             library_id: Optional library _id to filter by.
 
         Returns:
-            List of {file_id, path, title, artist, album, last_tagged_at}
-            sorted by last_tagged_at DESC.
+            List of {file_id, path, title, artist, album, scanned_at}
+            sorted by scanned_at DESC.
         """
         return self.db.library_files.get_recently_processed(limit=limit, library_id=library_id)
 

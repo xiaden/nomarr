@@ -11,11 +11,26 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.helpers.exceptions import LibraryNotFoundError
+from nomarr.persistence.database.library_pipeline_states_aql import (  # noqa: F401
+    PIPELINE_APPLYING,
+    PIPELINE_AWAITING_CALIBRATION,
+    PIPELINE_CALIBRATING,
+    PIPELINE_DONE,
+    PIPELINE_IDLE,
+    PIPELINE_ML_RUNNING,
+    PIPELINE_SCANNING,
+    PIPELINE_TOO_SMALL,
+    PIPELINE_WRITE_READY,
+    PIPELINE_WRITING,
+)
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
+
+
+_PIPELINE_SCANNING_KEY: str = PIPELINE_SCANNING.rsplit("/", 1)[-1]
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +72,55 @@ def check_interrupted_scan(db: Database, library_id: str) -> tuple[bool, str | N
 
     """
     return db.libraries.check_interrupted_scan(library_id)
+
+
+def is_library_scanning(db: Database, library_id: str) -> bool:
+    """Return whether the library pipeline is currently in the scanning state.
+
+    Args:
+        db: Database instance
+        library_id: Library document ``_id``
+
+    Returns:
+        ``True`` when the library pipeline state is ``scanning``; otherwise ``False``.
+
+    """
+    try:
+        pipeline_state_key: str = db.library_pipeline_states.get_state(library_id)
+    except ValueError:
+        return False
+    return pipeline_state_key == _PIPELINE_SCANNING_KEY
+
+
+def get_scanning_library_ids(db: Database) -> set[str]:
+    """Return the set of library IDs currently in PIPELINE_SCANNING state."""
+    return set(db.library_pipeline_states.get_libraries_in_state(PIPELINE_SCANNING))
+
+
+def get_library_scan_histories(
+    db: Database,
+    limit: int | None = None,
+) -> list[dict[str, Any]]:
+    """Return scan history records for all libraries, including disabled ones.
+
+    Args:
+        db: Database connection.
+        limit: Maximum number of records to return. None for all.
+
+    """
+    libraries = db.libraries.list_libraries(enabled_only=False)
+    if limit is not None:
+        libraries = libraries[:limit]
+
+    return [
+        {
+            "library_id": library["_id"],
+            "name": library.get("name", "Unknown"),
+            "scanned_at": library.get("scanned_at"),
+            "scan_status": library.get("scan_status", "idle"),
+        }
+        for library in libraries
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +180,30 @@ def update_scan_progress(
         total=total,
         scan_error=scan_error,
     )
+
+
+def transition_to_scanning(db: Database, library_id: str) -> None:
+    """Transition a library pipeline into the scanning state.
+
+    Args:
+        db: Database instance
+        library_id: Library document ``_id``
+
+    """
+    db.library_pipeline_states.transition_state(library_id, PIPELINE_SCANNING)
+
+
+def on_scan_complete_pipeline_hook(db: Database, library_id: str) -> None:
+    """Transition pipeline state after scan completion based on file count.
+
+    Args:
+        db: Database instance
+        library_id: Library document ``_id``
+
+    """
+    file_count = db.library_files.count_library_files(library_id)
+    next_state = PIPELINE_ML_RUNNING if file_count > 0 else PIPELINE_IDLE
+    db.library_pipeline_states.transition_state(library_id, next_state)
 
 
 # ---------------------------------------------------------------------------
