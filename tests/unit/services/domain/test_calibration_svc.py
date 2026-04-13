@@ -138,9 +138,10 @@ class TestGetGenerationCombinedStatus:
         with (
             patch("nomarr.services.domain.calibration_svc.discover_heads_no_db", return_value=[]),
             patch("nomarr.services.domain.calibration_svc.now_ms") as mock_now_ms,
+            patch("nomarr.services.domain.calibration_svc.count_recent_calibration_states", return_value=0),
+            patch("nomarr.services.domain.calibration_svc.get_latest_calibration_state_updated_at", return_value=None),
         ):
             mock_now_ms.return_value.value = 2_000
-            service._db.db.aql.execute.side_effect = [iter([0]), iter([None])]
 
             status = service.get_generation_combined_status()
 
@@ -192,9 +193,10 @@ class TestGetGenerationCombinedStatus:
         with (
             patch("nomarr.services.domain.calibration_svc.discover_heads_no_db", return_value=["a", "b", "c"]),
             patch("nomarr.services.domain.calibration_svc.now_ms") as mock_now_ms,
+            patch("nomarr.services.domain.calibration_svc.count_recent_calibration_states", return_value=2),
+            patch("nomarr.services.domain.calibration_svc.get_latest_calibration_state_updated_at", return_value=1_500),
         ):
             mock_now_ms.return_value.value = 2_000
-            service._db.db.aql.execute.side_effect = [iter([2]), iter([1_500])]
 
             status = service.get_generation_combined_status()
 
@@ -217,9 +219,10 @@ class TestGetGenerationCombinedStatus:
         with (
             patch("nomarr.services.domain.calibration_svc.discover_heads_no_db", return_value=[]),
             patch("nomarr.services.domain.calibration_svc.now_ms") as mock_now_ms,
+            patch("nomarr.services.domain.calibration_svc.count_recent_calibration_states", return_value=0),
+            patch("nomarr.services.domain.calibration_svc.get_latest_calibration_state_updated_at", return_value=None),
         ):
             mock_now_ms.return_value.value = 2_000
-            service._db.db.aql.execute.side_effect = [iter([0]), iter([None])]
 
             status = service.get_generation_combined_status()
 

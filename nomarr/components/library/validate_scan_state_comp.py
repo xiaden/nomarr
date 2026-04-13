@@ -12,6 +12,9 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from nomarr.components.library.library_file_state_comp import find_short_files_missing_too_short
+from nomarr.helpers.constants.file_states import STATE_NOT_TOO_SHORT, STATE_TOO_SHORT
+
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
@@ -81,29 +84,8 @@ def _heal_short_files(
         Number of files healed
 
     """
-    # Find short files missing too_short state
-    cursor = db.db.aql.execute(
-        """
-        FOR file IN OUTBOUND @library_id library_contains_file
-            FILTER file.duration_seconds != null
-            FILTER file.duration_seconds < @min_duration_s
-            LET has_too_short = LENGTH(
-                FOR edge IN file_has_state
-                    FILTER edge._from == file._id AND edge._to == "file_states/too_short"
-                    LIMIT 1
-                    RETURN 1
-            )
-            FILTER has_too_short == 0
-            RETURN file._id
-        """,
-        bind_vars={
-            "library_id": library_id,
-            "min_duration_s": min_duration_s,
-        },
-    )
-
-    file_ids = list(cursor)
+    file_ids = find_short_files_missing_too_short(db, library_id, min_duration_s)
     for file_id in file_ids:
-        db.file_states.set_too_short(file_id)
+        db.file_states.transition([file_id], STATE_NOT_TOO_SHORT, STATE_TOO_SHORT)
 
     return len(file_ids)
