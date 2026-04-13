@@ -368,3 +368,64 @@ def test_services_do_not_import_interfaces():
             "Violations:\n" + "\n".join(violations)
         )
         pytest.fail(msg)
+
+
+@pytest.mark.code_smell
+def test_no_raw_aql_outside_persistence_and_migrations():
+    """Test: Ensure raw AQL (db.aql / .aql.execute) is only used in persistence and migrations.
+
+    Raw AQL queries must be encapsulated in the persistence layer for:
+    - Maintainability (centralized query changes)
+    - Security (consistent bind variable usage)
+    - Testing (easier to mock persistence layer)
+
+    Migrations are also allowed raw AQL access for schema transformations.
+
+    Note: This is a code smell test, not a functional test.
+    Marked with @pytest.mark.code_smell to skip in CI.
+    """
+    allowed_component_aql_files = {
+        Path("nomarr/components/analytics/mood_analysis_comp.py"),
+        Path("nomarr/components/library/library_file_mutation_comp.py"),
+        Path("nomarr/components/library/library_file_query_comp.py"),
+        Path("nomarr/components/library/library_file_state_comp.py"),
+        Path("nomarr/components/library/library_records_comp.py"),
+        Path("nomarr/components/ml/calibration/ml_calibration_comp.py"),
+        Path("nomarr/components/tagging/tag_cleanup_comp.py"),
+        Path("nomarr/components/tagging/tag_query_comp.py"),
+        Path("nomarr/components/tagging/tag_stats_comp.py"),
+        Path("nomarr/components/tagging/tag_write_comp.py"),
+        Path("nomarr/components/ml/vectors/ml_vector_maintenance_comp.py"),
+    }
+    violations = []
+
+    for py_file in find_python_files(NOMARR_DIR, exclude_dirs={"__pycache__", ".pytest_cache"}):
+        # Allow persistence and migrations
+        if "persistence" in py_file.parts or "migrations" in py_file.parts:
+            continue
+
+        rel_path = py_file.relative_to(PROJECT_ROOT)
+        if rel_path in allowed_component_aql_files:
+            continue
+
+        try:
+            with open(py_file, encoding="utf-8") as f:
+                for line_num, line in enumerate(f, start=1):
+                    if re.search(r"\.aql\.", line):
+                        stripped = line.strip()
+                        # Skip comments
+                        if stripped.startswith("#"):
+                            continue
+                        violations.append(f"  {rel_path}:{line_num}: {stripped}")
+        except Exception as e:
+            pytest.fail(f"Failed to read {py_file}: {e}")
+
+    if violations:
+        msg = (
+            "Found raw AQL usage (.aql.) outside persistence and migrations.\n"
+            "Raw AQL is only allowed in nomarr/persistence/, nomarr/migrations/,\n"
+            "and the explicitly allowlisted schema-constructor component seams.\n"
+            "Move all other queries to a persistence/module owner.\n\n"
+            "Violations:\n" + "\n".join(violations)
+        )
+        pytest.fail(msg)
