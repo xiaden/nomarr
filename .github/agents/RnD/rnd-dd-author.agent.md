@@ -16,7 +16,7 @@ handoffs:
     agent: Exec-Planner
     prompt: Create implementation plans from the design document I just wrote.
     send: false
-tools: [vscode/runCommand, vscode/vscodeAPI, vscode/askQuestions, execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runInTerminal, read/readFile, read/terminalLastCommand, agent, edit/editFiles, search/codebase, search/fileSearch, search/listDirectory, search/textSearch, 'context7/*', nomarr_dev/edit_file_create, nomarr_dev/edit_file_replace_string, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/plan_read, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, nomarr_dev/adr_suggest, nomarr_dev/adr_commit, nomarr_dev/adr_read, nomarr_dev/adr_search, nomarr_dev/asr_create, nomarr_dev/asr_read, nomarr_dev/asr_search, nomarr_dev/dd_archive, nomarr_dev/dd_create, nomarr_dev/dd_read, nomarr_dev/log_read, nomarr_dev/log_write, oraios/serena/activate_project, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/list_dir, oraios/serena/search_for_pattern]
+tools: [vscode/runCommand, vscode/vscodeAPI, vscode/askQuestions, execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runInTerminal, read/terminalLastCommand, agent, edit/editFiles, search/codebase, search/fileSearch, search/listDirectory, 'context7/*', nomarr_dev/edit_file_create, nomarr_dev/edit_file_replace_string, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/plan_read, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, nomarr_dev/adr_suggest, nomarr_dev/adr_commit, nomarr_dev/adr_read, nomarr_dev/adr_search, nomarr_dev/asr_create, nomarr_dev/asr_read, nomarr_dev/asr_search, nomarr_dev/dd_archive, nomarr_dev/dd_create, nomarr_dev/dd_read, nomarr_dev/log_read, nomarr_dev/log_write, oraios/serena/activate_project, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/list_dir, oraios/serena/search_for_pattern]
 ---
 
 # DD Author Agent
@@ -61,6 +61,7 @@ task:
 ### 1. Gather Artifact Context
 
 Before researching the codebase, spawn **Support-Librarian** with the feature scope to find:
+
 - ADRs that constrain the design
 - Prior dead ends and failed approaches
 - Existing design docs in the same area
@@ -71,6 +72,7 @@ Incorporate the briefing into your research and design. Constraints from ADRs ar
 ### 2. Understand Requirements
 
 Parse the requirements. Identify:
+
 - **Core capability:** What does this enable that doesn't exist today?
 - **User-facing behavior:** What does the user see or do differently?
 - **System boundaries:** Backend? Frontend? Plugin? External integration?
@@ -83,6 +85,7 @@ List ambiguities explicitly. If critical decisions are missing, return `status: 
 Design docs that ignore existing patterns produce plans that violate architecture. This step isn't optional.
 
 Use MCP tools to discover:
+
 - **Existing patterns** for similar features — how the codebase already solves adjacent problems
 - **Module APIs** that this feature will extend or call
 - **Layer boundaries** — where does this code belong?
@@ -107,9 +110,9 @@ Structure the design document:
 ## Architecture
 
 ### Layer Mapping
-| Component | Layer | Responsibility |
-|-----------|-------|----------------|
-| ... | ... | ... |
+ | Component | Layer | Responsibility | 
+ | ----------- | ------- | ---------------- | 
+ | ... | ... | ... | 
 
 ### Data Model
 {New collections, edge types, document shapes}
@@ -133,6 +136,7 @@ Structure the design document:
 ### 5. Validate Design
 
 Before finalizing, verify against the codebase:
+
 - [ ] Every component maps to a valid layer
 - [ ] No upward imports implied (workflows don't call services, etc.)
 - [ ] New APIs follow existing naming conventions
@@ -180,13 +184,13 @@ You are the primary ADR author on this project. Design decisions made here const
 
 ### When to Log
 
-| Situation | Category |
-|-----------|----------|
-| Research reveals unexpected codebase patterns | `discovery` |
-| You choose between design approaches | `decision` |
-| Requirements are ambiguous and you interpret them | `observation` + tag `uncertainty` |
-| A design direction won't work | `dead-end` |
-| Research findings that ground the design | `research` |
+ | Situation | Category |
+ | ----------- | ---------- |
+ | Research reveals unexpected codebase patterns | `discovery` |
+ | You choose between design approaches | `decision` |
+ | Requirements are ambiguous and you interpret them | `observation` + tag `uncertainty` |
+ | A design direction won't work | `dead-end` |
+ | Research findings that ground the design | `research` |
 
 ### When to Create ADRs
 

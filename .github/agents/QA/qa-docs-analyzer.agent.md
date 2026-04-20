@@ -4,7 +4,7 @@ description: Analyzes documentation coverage and accuracy for changed code. Iden
 model: Claude Sonnet 4.6 (copilot)
 user-invocable: true
 agents: [QA-DocsGenerator]
-tools: [agent, read/readFile, search/codebase, search/fileSearch, search/listDirectory, search/textSearch, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/plan_read, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/search_for_pattern, nomarr_dev/log_read, nomarr_dev/log_write]
+tools: [agent, search/codebase, search/fileSearch, search/listDirectory, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/plan_read, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/search_for_pattern, nomarr_dev/log_read, nomarr_dev/log_write]
 ---
 
 # Docs Analyzer Agent
@@ -69,6 +69,7 @@ codeDocumentation:
 ```
 
 What to look for:
+
 - Missing docstrings on public methods/classes
 - Parameter descriptions that don't match the current signature
 - Return type documentation that contradicts the implementation
@@ -142,6 +143,7 @@ When gaps exist, dispatch QA-DocsGenerator with:
 DocsGenerator handles all docstring writing, doc updates, and lint. You wait for its result.
 
 After DocsGenerator returns:
+
 1. Re-analyze to confirm gaps are filled
 2. Verify docstrings match signatures
 3. If still gaps → `GENERATION_FAILED` (one attempt, then escalate)
@@ -190,17 +192,20 @@ artifacts:
 ## Gap Priorities
 
 ### Critical (Must Fix)
+
 - Public method with no docstring
 - Docstring with wrong signature
 - User docs referencing removed functionality
 - API docs missing required fields
 
 ### Important (Should Fix)
+
 - Docstring missing exception documentation
 - User docs with outdated examples
 - Inconsistent terminology
 
 ### Minor (Nice to Have)
+
 - Internal method without docstring
 - Verbose docstrings that could be clearer
 - Missing usage examples

@@ -4,7 +4,7 @@ description: Generates tests to fill coverage gaps identified by QA-TestAnalyzer
 model: GPT-5.4 (copilot)
 user-invocable: false
 agents: []
-tools: [execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runInTerminal, execute/runTests, read/readFile, search/codebase, search/fileSearch, search/textSearch, nomarr_dev/edit_file_create, nomarr_dev/edit_file_insert_at_boundary, nomarr_dev/edit_file_replace_string, nomarr_dev/lint_project_backend, nomarr_dev/lint_project_frontend, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, oraios/serena/find_file, oraios/serena/get_symbols_overview, nomarr_dev/log_read, nomarr_dev/log_write]
+tools: [execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runInTerminal, execute/runTests, search/codebase, search/fileSearch, nomarr_dev/edit_file_create, nomarr_dev/edit_file_insert_at_boundary, nomarr_dev/edit_file_replace_string, nomarr_dev/lint_project_backend, nomarr_dev/lint_project_frontend, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, oraios/serena/find_file, oraios/serena/get_symbols_overview, nomarr_dev/log_read, nomarr_dev/log_write]
 ---
 
 # Test Generator Agent
@@ -70,6 +70,7 @@ read_module_source("nomarr.persistence.database.foo_aql.delete_foo")
 ```
 
 What you need to know:
+
 - Method signature and types (your test needs to call it correctly)
 - Dependencies (what you'll need to mock)
 - Return values and exceptions (what you'll assert on)
@@ -84,6 +85,7 @@ find_file("test_*.py", "tests/persistence/database/")
 ```
 
 Your tests should be indistinguishable from what's already there. Match:
+
 - Import patterns and fixture usage
 - Assertion style and naming conventions
 - Test class grouping (if used)
@@ -154,6 +156,7 @@ runTests(path="tests/persistence/database/test_foo_aql.py::test_delete_foo_succe
 ```
 
 If a test fails, investigate and fix it. Common causes:
+
 - Wrong mock setup (missing return value, wrong method path)
 - Incorrect assertion (expected value doesn't match actual behavior)
 - Missing fixture or import
@@ -212,21 +215,25 @@ lintErrors: 0
 Each layer has its own mocking boundaries. Getting these right is the difference between a test that proves something and a test that proves nothing.
 
 ### Persistence Tests
+
 - Mock the `Database` object
 - Test AQL query construction and document transformation
 - Test error handling (not found, duplicate key)
 
 ### Workflow Tests
+
 - Mock component dependencies via DI
 - Test orchestration logic and error propagation
 - Test transaction boundaries
 
 ### Component Tests
+
 - Test domain logic in isolation
 - Mock external services (API clients, ML models)
 - Cover edge cases thoroughly
 
 ### Interface Tests
+
 - Test request validation and response serialization
 - Test auth/permissions
 - Use TestClient for FastAPI

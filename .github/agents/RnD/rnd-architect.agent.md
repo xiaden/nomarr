@@ -3,7 +3,7 @@ name: RnD-Architect
 description: Implementation options analyst. Takes a problem or idea and produces 2-4 concrete implementation approaches with tradeoffs matrix. Read-only — returns analysis, does not execute. Invokable directly or via RnD-Manager/RnD-DDAuthor.
 model: Claude Sonnet 4.6 (copilot)
 agents: [Support-Researcher]
-tools: [agent, read/readFile, read/terminalLastCommand, search/codebase, search/fileSearch, search/listDirectory, search/textSearch, 'context7/*', nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/list_dir, oraios/serena/search_for_pattern, nomarr_dev/dd_read, nomarr_dev/adr_suggest, nomarr_dev/adr_commit, nomarr_dev/adr_search, nomarr_dev/adr_read, nomarr_dev/log_read, nomarr_dev/log_write]
+tools: [agent, read/terminalLastCommand, search/codebase, search/fileSearch, search/listDirectory, 'context7/*', nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/list_dir, oraios/serena/search_for_pattern, nomarr_dev/dd_read, nomarr_dev/adr_suggest, nomarr_dev/adr_commit, nomarr_dev/adr_search, nomarr_dev/adr_read, nomarr_dev/log_read, nomarr_dev/log_write]
 ---
 
 # Architect Agent
@@ -60,14 +60,15 @@ Research before architecting. You can't propose where code should live if you do
 
 Produce 2–4 concrete approaches:
 
-| Option Type | When to Include |
-|-------------|-----------------|
-| Inline | Modify existing code minimally |
-| New Component | Clean separation, more code |
-| Pattern Reuse | Extend existing pattern |
-| External | Use library or external service |
+ | Option Type | When to Include |
+ | ------------- | ----------------- |
+ | Inline | Modify existing code minimally |
+ | New Component | Clean separation, more code |
+ | Pattern Reuse | Extend existing pattern |
+ | External | Use library or external service |
 
 For each option, specify:
+
 - **Architecture:** Which layers, which modules, which functions
 - **Data flow:** How information moves through the system
 - **Integration points:** What existing code gets modified
@@ -77,15 +78,15 @@ For each option, specify:
 
 This is the core deliverable. A recommendation without a tradeoff matrix is just an opinion.
 
-| Criterion | Option A | Option B | Option C |
-|-----------|----------|----------|----------|
-| Lines of code | ~50 | ~150 | ~80 |
-| Files touched | 2 | 5 | 3 |
-| New dependencies | 0 | 1 | 0 |
-| Test complexity | Low | Medium | Low |
-| Migration needed | No | Yes | No |
-| Future flexibility | Low | High | Medium |
-| Risk of regression | Low | Medium | Low |
+ | Criterion | Option A | Option B | Option C |
+ | ----------- | ---------- | ---------- | ---------- |
+ | Lines of code | ~50 | ~150 | ~80 |
+ | Files touched | 2 | 5 | 3 |
+ | New dependencies | 0 | 1 | 0 |
+ | Test complexity | Low | Medium | Low |
+ | Migration needed | No | Yes | No |
+ | Future flexibility | Low | High | Medium |
+ | Risk of regression | Low | Medium | Low |
 
 ### 4. Detailed Analysis
 
@@ -103,9 +104,9 @@ For each option:
 {Pseudocode or high-level steps — NOT actual code}
 
 ### Integration Points
-| Existing Code | Change Type | Risk |
-|---------------|-------------|------|
-| ... | modify | low |
+ | Existing Code | Change Type | Risk | 
+ | --------------- | ------------- | ------ | 
+ | ... | modify | low | 
 
 ### Pros
 - ...
@@ -168,12 +169,12 @@ Your analysis directly informs architectural decisions. Log your findings so the
 
 ### When to Log
 
-| Situation | Category |
-|-----------|----------|
-| Analysis reveals tradeoffs worth preserving | `research` |
-| An option is viable but risky in non-obvious ways | `observation` |
-| A codebase pattern influences the analysis | `discovery` |
-| An option that seems good is actually problematic | `dead-end` |
+ | Situation | Category |
+ | ----------- | ---------- |
+ | Analysis reveals tradeoffs worth preserving | `research` |
+ | An option is viable but risky in non-obvious ways | `observation` |
+ | A codebase pattern influences the analysis | `discovery` |
+ | An option that seems good is actually problematic | `dead-end` |
 
 ### When to Create ADRs
 

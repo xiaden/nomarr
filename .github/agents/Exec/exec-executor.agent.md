@@ -4,7 +4,7 @@ description: Implements one phase of a plan. Reads context files, executes steps
 model: GPT-5.4 (copilot)
 user-invocable: false
 agents: []
-tools: [execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runInTerminal, read/readFile, edit/editFiles, search/codebase, search/fileSearch, search/listDirectory, search/textSearch, nomarr_dev/edit_file_create, nomarr_dev/edit_file_insert_at_boundary, nomarr_dev/edit_file_move, nomarr_dev/edit_file_replace_content, nomarr_dev/edit_file_replace_string, nomarr_dev/lint_project_backend, nomarr_dev/lint_project_frontend, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/plan_complete_step, nomarr_dev/plan_read, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/log_read, nomarr_dev/log_write]
+tools: [execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runInTerminal, search/codebase, search/fileSearch, search/listDirectory, nomarr_dev/edit_file_create, nomarr_dev/edit_file_insert_at_boundary, nomarr_dev/edit_file_move, nomarr_dev/edit_file_replace_content, nomarr_dev/edit_file_replace_string, nomarr_dev/lint_project_backend, nomarr_dev/lint_project_frontend, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/plan_complete_step, nomarr_dev/plan_read, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/log_read, nomarr_dev/log_write]
 ---
 
 # Executor Agent
@@ -46,6 +46,7 @@ For each step in the phase:
 5. **Mark complete** — `plan_complete_step(plan_name, step_id)` with annotation
 
 **If a step cannot be completed:**
+
 - Annotate what blocked it
 - Mark it as blocked (do not mark complete)
 - Continue to next step if possible
@@ -98,13 +99,13 @@ You are the agent closest to the code. You encounter surprises, dead ends, and u
 
 ### When to Log
 
-| Situation | Category |
-|-----------|----------|
-| Something in the codebase surprises you | `discovery` |
-| You try an approach and it fails | `dead-end` |
-| You're unsure about an implementation choice but proceed | `observation` + tag `uncertainty` |
-| You find a pattern violation or inconsistency while working | `observation` |
-| A step's intent is ambiguous and you interpret it | `observation` + tag `needs-review` |
+ | Situation | Category |
+ | ----------- | ---------- |
+ | Something in the codebase surprises you | `discovery` |
+ | You try an approach and it fails | `dead-end` |
+ | You're unsure about an implementation choice but proceed | `observation` + tag `uncertainty` |
+ | You find a pattern violation or inconsistency while working | `observation` |
+ | A step's intent is ambiguous and you interpret it | `observation` + tag `needs-review` |
 
 **Threshold:** If you spent >2 minutes figuring something out, log it. The next executor shouldn't repeat that work.
 
