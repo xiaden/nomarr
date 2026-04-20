@@ -3,7 +3,7 @@ name: RnD-ComplexityAdvisor
 description: Semantic complexity analyst. Determines whether code is simpler than it could be by analyzing structure, not just metrics. Compares against existing project patterns to identify over-engineering or unnecessary abstraction. Read-only. Invokable directly or via RnD-Manager.
 model: Claude Sonnet 4.6 (copilot)
 agents: []
-tools: [read/readFile, search/codebase, search/fileSearch, search/listDirectory, search/textSearch, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/list_dir, oraios/serena/search_for_pattern, nomarr_dev/adr_read, nomarr_dev/dd_read, nomarr_dev/log_read, nomarr_dev/log_write]
+tools: [search/codebase, search/fileSearch, search/listDirectory, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/list_dir, oraios/serena/search_for_pattern, nomarr_dev/adr_read, nomarr_dev/dd_read, nomarr_dev/log_read, nomarr_dev/log_write]
 ---
 
 # ComplexityAdvisor Agent
@@ -46,19 +46,20 @@ comparison:          # Optional — existing code to compare against
 
 ### 1. Abstraction Appropriateness
 
-| Signal | Concern |
-|--------|---------|
-| Single-use class | Could be a function |
-| Single-method class | Could be a function |
-| Deep inheritance | Could be composition |
-| Factory for one type | Unnecessary indirection |
-| Generic over one type | Premature abstraction |
+ | Signal | Concern |
+ | -------- | --------- |
+ | Single-use class | Could be a function |
+ | Single-method class | Could be a function |
+ | Deep inheritance | Could be composition |
+ | Factory for one type | Unnecessary indirection |
+ | Generic over one type | Premature abstraction |
 
 These aren't automatically wrong — they're signals worth investigating. A single-use class might exist because tests need to mock it. A factory might exist because a second type is coming next sprint. Check before flagging.
 
 ### 2. Indirection Cost
 
 Count the hops from entry point to actual work:
+
 - **Good:** Entry → Helper → Done
 - **Concerning:** Entry → Factory → Builder → Strategy → Adapter → Done
 
@@ -67,6 +68,7 @@ Each hop should provide clear value. If you can't articulate why a hop exists, i
 ### 3. Pattern Fit
 
 Compare against similar code in the codebase:
+
 - Does this use more abstraction than equivalent features?
 - Does it introduce patterns not used elsewhere?
 - Would a new contributor understand why it's structured this way?
@@ -144,12 +146,14 @@ recommendation: |
 ## Complexity vs. Simplicity
 
 **Complexity is justified when:**
+
 - Multiple implementations exist
 - Extension is actively happening
 - The abstraction clarifies, not obscures
 - Tests are significantly easier to write
 
 **Complexity is suspect when:**
+
 - "We might need this later"
 - Single implementation with no plans
 - Abstraction makes code harder to follow

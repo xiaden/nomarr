@@ -3,7 +3,7 @@ name: Support-PatternEnforcer
 description: Consistency propagation agent. Given a new pattern, finds all files that should adopt it and reports locations. Addresses the "we migrated to X but forgot to update Y" problem. Read-only — returns list, does not execute. Shared support agent invokable by any department.
 model: GPT-5.4 (copilot)
 agents: []
-tools: [read/readFile, search/codebase, search/fileSearch, search/listDirectory, search/textSearch, nomarr_dev/lint_project_backend, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/list_dir, oraios/serena/search_for_pattern, nomarr_dev/adr_read, nomarr_dev/log_read, nomarr_dev/log_write]
+tools: [search/codebase, search/fileSearch, search/listDirectory, nomarr_dev/lint_project_backend, nomarr_dev/list_project_directory_tree, nomarr_dev/locate_module_symbol, nomarr_dev/py_introspect, nomarr_dev/read_file_line, nomarr_dev/read_file_line_range, nomarr_dev/read_file_symbol_at_line, nomarr_dev/read_module_api, nomarr_dev/read_module_source, nomarr_dev/search_file_text, nomarr_dev/trace_module_calls, nomarr_dev/trace_project_endpoint, oraios/serena/find_file, oraios/serena/find_referencing_symbols, oraios/serena/find_symbol, oraios/serena/get_symbols_overview, oraios/serena/list_dir, oraios/serena/search_for_pattern, nomarr_dev/adr_read, nomarr_dev/log_read, nomarr_dev/log_write]
 ---
 
 # PatternEnforcer Agent
@@ -48,18 +48,21 @@ scope:
 ### 1. Find Pattern Adopters
 
 Search for `uses_pattern` signatures to understand current adoption:
+
 - Which modules already use the pattern?
 - What's the typical usage context?
 
 ### 2. Find Legacy Code
 
 Search for `legacy_indicators` to find candidates:
+
 - Which modules use old approach?
 - Are there mixed files (some new, some old)?
 
 ### 3. Validate Candidates
 
 For each legacy hit:
+
 - **True positive:** Actually should migrate
 - **False positive:** Has legitimate reason to use old approach
 - **Unclear:** Needs human decision
@@ -67,6 +70,7 @@ For each legacy hit:
 ### 4. Prioritize
 
 Rank by:
+
 - **Frequency:** How often is this pattern used in the file?
 - **Risk:** What breaks if we migrate incorrectly?
 - **Dependencies:** Does other code depend on the legacy behavior?
