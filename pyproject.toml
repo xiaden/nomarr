@@ -181,6 +181,8 @@ ignore = [
 "debug_vram.py" = ["E722"]
 "nomarr/helpers/time_helper.py" = ["TID251"]
 "nomarr/components/workers/worker_crash_comp.py" = ["TID251"]
+# Evaluation harness scripts are standalone runners — not nomarr package code
+"code-intel/skills/mcp-builder/scripts/evaluation.py" = ["TID251"]
 # Migration files use V-prefix naming convention (V006_*, V007_*, etc.)
 "nomarr/migrations/V*.py" = ["N999"]
 # ML components use intentional lazy imports to avoid loading TF/numpy until needed
@@ -255,11 +257,6 @@ name = "Helpers must be pure (no upward dependencies)"
 type = "forbidden"
 source_modules = ["nomarr.helpers"]
 forbidden_modules = ["nomarr.services", "nomarr.workflows", "nomarr.interfaces", "nomarr.components", "nomarr.persistence"]
-# ml_dto.py imports HeadInfo from components under TYPE_CHECKING only.
-# import-linter cannot distinguish TYPE_CHECKING from runtime imports.
-ignore_imports = [
-    "nomarr.helpers.dto.ml_dto -> nomarr.components.ml.onnx.ml_discovery_comp",
-]
 
 [[tool.importlinter.contracts]]
 name = "Only components and services may import persistence"
