@@ -1,7 +1,8 @@
-name: E2E Tests (Manual)
+name: E2E Tests
 
 on:
-  # Manual trigger with optional image tag override
+  # Manual trigger only — E2E has not yet passed in CI.
+  # Re-enable pull_request trigger once the suite is stable.
   workflow_dispatch:
     inputs:
       image_tag:
@@ -56,6 +57,7 @@ jobs:
                 - "8356:8356"
               volumes:
                 - nomarr-config:/app/config
+                - nomarr-media:/media
               env_file:
                 - nomarr.env
               depends_on:
@@ -88,6 +90,7 @@ jobs:
 
           volumes:
             nomarr-config:
+            nomarr-media:
             arangodb-data:
           EOF
 
@@ -124,6 +127,20 @@ jobs:
           '
           kill $LOG_PID 2>/dev/null || true
 
+      - name: Scrape admin password from container logs
+        run: |
+          # Nomarr auto-generates a cryptographically random admin password on
+          # first boot and logs it plaintext exactly once.  Capture it here so
+          # the test runner authenticates via the same path a real user would.
+          ADMIN_PASSWORD=$(docker logs nomarr 2>&1 | grep '\[KeyManagement\]   ' | awk '{print $NF}')
+          if [ -z "${ADMIN_PASSWORD}" ]; then
+            echo "❌ Could not find auto-generated admin password in container logs"
+            docker logs nomarr 2>&1 | tail -50
+            exit 1
+          fi
+          echo "✅ Admin password scraped from container logs"
+          echo "E2E_WEB_PASSWORD=${ADMIN_PASSWORD}" >> "$GITHUB_ENV"
+
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
@@ -138,6 +155,13 @@ jobs:
         run: npx playwright test --project=chromium --reporter=list,html
         env:
           CI: true
+          E2E_TEST_LIBRARY_PATH: /app/tests/fixtures/library/good
+          NOMARR_CONTAINER_NAME: nomarr
+          # Set by the 'Create Docker environment files' step via GITHUB_ENV.
+          E2E_WEB_PASSWORD: ${{ env.E2E_WEB_PASSWORD }}
+          NOMARR_E2E_WATCH_POLL_INTERVAL_SECONDS: "1"
+          E2E_WORK_STATUS_POLL_MS: "2000"
+          E2E_WORK_STATUS_TIMEOUT_MS: "60000"
 
       - name: Dump container logs on failure
         if: failure()

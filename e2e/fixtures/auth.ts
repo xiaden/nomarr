@@ -1,14 +1,39 @@
 import { test as base, Page } from '@playwright/test';
 
+
+function resolveWebPassword(): string {
+  const envPassword = process.env.E2E_WEB_PASSWORD;
+  if (!envPassword) {
+    throw new Error(
+      'E2E_WEB_PASSWORD is required for Playwright authentication. Set E2E_WEB_PASSWORD before running the E2E suite.'
+    );
+  }
+
+  return envPassword;
+}
+
 /**
  * Authentication helper for tests
  */
-export async function login(page: Page, password: string = 'nomarr') {
+export async function login(page: Page, password: string = resolveWebPassword()) {
+  const effectivePassword = password;
+
   await page.goto('/');
   await page.waitForSelector('input[type="password"]', { timeout: 5000 });
-  await page.fill('input[type="password"]', password);
+  await page.fill('input[type="password"]', effectivePassword);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
+
+  const stillOnLogin = await page
+    .locator('input[type="password"]')
+    .isVisible({ timeout: 1000 })
+    .catch(() => false);
+
+  if (stillOnLogin) {
+    throw new Error(
+      'Web UI login failed. Verify that E2E_WEB_PASSWORD matches the configured Nomarr web password.'
+    );
+  }
 }
 
 /**
