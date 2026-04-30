@@ -28,8 +28,6 @@ class LibraryScanStatusResult:
     configured: bool
     library_path: str | None
     enabled: bool
-    pending_jobs: int  # Legacy (deprecated, always 0)
-    running_jobs: int  # Legacy (deprecated, 1 if scanning else 0)
     scan_status: str | None = None  # "idle", "scanning", "complete", "error"
     scan_progress: int | None = None  # Number of files processed
     scan_total: int | None = None  # Total files to process
@@ -72,6 +70,9 @@ class LibraryDict:
     last_scan_started_at: int | None = None  # Timestamp (ms) when scan started
     last_scan_at: int | None = None  # Timestamp (ms) of last scan completion
     scan_type_in_progress: str | None = None  # "quick" or "full" if a scan is running
+    # Vector search settings (per-library overrides)
+    vector_search_thoroughness: int | None = None  # Percentage of neighbourhoods to probe (1-100)
+    vector_group_size: int | None = None  # Number of tracks per FAISS group
     # Statistics (populated by service layer, not stored in DB)
     file_count: int = 0
     folder_count: int = 0
@@ -85,7 +86,7 @@ class StartScanResult:
     files_queued: int
     files_skipped: int
     files_removed: int
-    job_ids: list[int] | list[str]  # Can be int (legacy queue IDs) or str (task IDs)
+    job_ids: list[str]
 
 
 @dataclass
@@ -157,8 +158,40 @@ class SearchFilesResult:
 
     files: list[LibraryFileWithTags]
     total: int
-    limit: int
-    offset: int
+    limit: int = 100
+    offset: int = 0
+
+
+def map_file_with_tags_to_dto(file_dict: dict[str, Any]) -> LibraryFileWithTags:
+    """Convert a raw file dictionary (with tags) to LibraryFileWithTags DTO."""
+    return LibraryFileWithTags(
+        _id=file_dict["_id"],
+        path=file_dict["path"],
+        library_id=file_dict["library_id"],
+        file_size=file_dict.get("file_size"),
+        modified_time=file_dict.get("modified_time"),
+        duration_seconds=file_dict.get("duration_seconds"),
+        artist=file_dict.get("artist"),
+        album=file_dict.get("album"),
+        title=file_dict.get("title"),
+        calibration=file_dict.get("calibration"),
+        scanned_at=file_dict.get("scanned_at"),
+        last_tagged_at=file_dict.get("last_tagged_at"),
+        tagged=file_dict.get("tagged", False),
+        tagged_version=file_dict.get("tagged_version"),
+        skip_auto_tag=file_dict.get("skip_auto_tag", 0),
+        created_at=file_dict.get("created_at"),
+        updated_at=file_dict.get("updated_at"),
+        tags=[
+            FileTag(
+                key=tag["key"],
+                value=tag["value"],
+                tag_type=tag["type"],
+                is_nomarr=tag["is_nomarr"],
+            )
+            for tag in file_dict.get("tags", [])
+        ],
+    )
 
 
 @dataclass

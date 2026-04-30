@@ -24,6 +24,18 @@ class SchemaValidationError(RuntimeError):
     """Raised at import time when SCHEMA contains invalid declarations."""
 
 
+class CapabilityError(RuntimeError):
+    """Raised when a namespace method is called without the required capability.
+
+    Capability gating in the persistence constructor is enforced at call time,
+    not by conditional attribute binding. Every method on a namespace is always
+    present; calling a method whose capability is not declared in the schema
+    raises this error with the offending collection/field/capability in the
+    message. This makes the contract explicit, statically discoverable, and
+    impossible to bypass via direct attribute access.
+    """
+
+
 # ---------------------------------------------------------------------------
 # SCHEMA — the complete persistence API declaration
 # ---------------------------------------------------------------------------
@@ -527,6 +539,7 @@ SCHEMA: dict[str, Any] = {
             "scanned_at": {"type": "int | None", "capabilities": ["get", "update"]},
             "chromaprint": {"type": "str | None", "capabilities": ["get", "update"]},
             "is_valid": {"type": "bool | None", "capabilities": ["get", "update"]},
+            "last_tagged_at": {"type": "int | None", "capabilities": ["get", "update"]},
         },
         "operators": {"get": ["in", "like"]},
         "edges": {
@@ -549,7 +562,7 @@ SCHEMA: dict[str, Any] = {
         "capabilities": ["insert", "delete", "cascade", "count"],
         "fields": {
             "_key": {"type": "str", "capabilities": ["get"], "unique": True},
-            "_id": {"type": "str", "capabilities": ["get"], "unique": True},
+            "_id": {"type": "str", "capabilities": ["get", "collect"], "unique": True},
             "rel": {
                 "type": "str",
                 "capabilities": ["get", "count", "collect", "aggregate"],
@@ -845,7 +858,7 @@ SCHEMA: dict[str, Any] = {
         "capabilities": ["insert", "delete", "count", "truncate"],
         "fields": {
             "_from": {"type": "str", "capabilities": ["get", "delete"]},
-            "_to": {"type": "str", "capabilities": ["get", "delete", "collect"]},
+            "_to": {"type": "str", "capabilities": ["get", "delete", "collect", "count", "upsert", "aggregate"]},
         },
     },
     "file_has_state": {
@@ -882,7 +895,7 @@ SCHEMA: dict[str, Any] = {
         "capabilities": ["insert", "delete", "count"],
         "fields": {
             "_from": {"type": "str", "capabilities": ["get"]},
-            "_to": {"type": "str", "capabilities": ["get", "delete"]},
+            "_to": {"type": "str", "capabilities": ["get", "delete", "upsert"]},
         },
     },
     "library_has_scan": {
@@ -890,12 +903,12 @@ SCHEMA: dict[str, Any] = {
         "capabilities": ["insert", "delete", "count"],
         "fields": {
             "_from": {"type": "str", "capabilities": ["get"]},
-            "_to": {"type": "str", "capabilities": ["get", "delete"]},
+            "_to": {"type": "str", "capabilities": ["get", "delete", "upsert"]},
         },
     },
     "file_has_vectors": {
         "type": CollectionType.EDGE,
-        "capabilities": ["insert", "delete", "count"],
+        "capabilities": ["insert", "upsert", "delete", "count"],
         "fields": {
             "_from": {"type": "str", "capabilities": ["get"]},
             "_to": {"type": "str", "capabilities": ["get", "delete"]},
@@ -959,7 +972,18 @@ SCHEMA: dict[str, Any] = {
         "type": CollectionType.TEMPLATE,
         "name_pattern": "vectors_track_{tier}__{backbone_id}__{library_key}",
         "collection_suffix": True,  # Supports optional __{suffix} for test/staging
-        "capabilities": ["insert", "upsert", "update", "delete", "cascade", "count", "ann_search", "truncate"],
+        "capabilities": [
+            "insert",
+            "upsert",
+            "update",
+            "update_many",
+            "delete",
+            "cascade",
+            "count",
+            "ann_search",
+            "truncate",
+            "move_collection",
+        ],
         "tiers": {
             "hot": {
                 "fields": {
@@ -971,7 +995,7 @@ SCHEMA: dict[str, Any] = {
             },
             "cold": {
                 "fields": {
-                    "_key": {"type": "str", "capabilities": ["get"], "unique": True},
+                    "_key": {"type": "str", "capabilities": ["get", "upsert"], "unique": True},
                     "_id": {"type": "str", "capabilities": ["get", "collect"], "unique": True},
                     "file_id": {"type": "str", "capabilities": ["get", "delete"]},
                     "vector": {"type": "list[float]", "capabilities": ["get"]},
@@ -981,7 +1005,7 @@ SCHEMA: dict[str, Any] = {
         "maintenance": {
             # Operations class that orchestrates across hot+cold collections
             "operates_on": ["hot", "cold"],
-            "verbs": ["drain_to_cold", "rebuild_index", "get_stats"],
+            "verbs": ["rebuild_index", "get_stats"],
         },
     },
 }

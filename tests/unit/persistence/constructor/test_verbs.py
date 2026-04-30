@@ -18,6 +18,7 @@ from nomarr.persistence.constructor.verbs import (
     traversal_by_filter,
     traversal_by_filter_with_target_filter,
     traversal_by_id,
+    traversal_by_ids,
     update_by_filter,
     upsert_by_field,
 )
@@ -73,9 +74,9 @@ class TestUpsertByField:
     """Tests for upsert_by_field."""
 
     def test_single_field_returns_id_list_for_docs_list(self) -> None:
-        """Single-field upsert iterates docs and returns a list of ``_id`` values."""
+        """Single-field upsert executes one AQL query for all docs and returns a list of ``_id`` values."""
         db = MagicMock()
-        db.aql.execute.side_effect = [iter(["items/1"]), iter(["items/2"])]
+        db.aql.execute.return_value = iter(["items/1", "items/2"])
 
         result = upsert_by_field(
             db,
@@ -85,19 +86,19 @@ class TestUpsertByField:
         )
 
         assert result == ["items/1", "items/2"]
-        first_call = db.aql.execute.call_args_list[0]
-        assert "UPSERT" in first_call.args[0]
-        assert "`slug`" in first_call.args[0]
-        assert first_call.kwargs["bind_vars"] == {
+        assert db.aql.execute.call_count == 1
+        call = db.aql.execute.call_args_list[0]
+        assert "UPSERT" in call.args[0]
+        assert "`slug`" in call.args[0]
+        assert call.kwargs["bind_vars"] == {
             "@col": "items",
-            "key_val": "foo",
-            "doc": {"slug": "foo"},
+            "docs": [{"slug": "foo"}, {"slug": "bar"}],
         }
 
-    def test_compound_key_builds_indexed_bind_vars(self) -> None:
-        """Compound-key upsert emits indexed field bind vars and compound UPSERT AQL."""
+    def test_compound_key_uses_keep_and_single_query(self) -> None:
+        """Compound-key upsert uses KEEP() and issues a single AQL query for all docs."""
         db = MagicMock()
-        db.aql.execute.side_effect = [iter(["tags/1"]), iter(["tags/2"])]
+        db.aql.execute.return_value = iter(["tags/1", "tags/2"])
         docs = [
             {"rel": "genre", "value": "rock", "weight": 1.0},
             {"rel": "mood", "value": "energetic", "weight": 0.8},
@@ -106,13 +107,13 @@ class TestUpsertByField:
         result = upsert_by_field(db, "tags", ["rel", "value"], docs)
 
         assert result == ["tags/1", "tags/2"]
-        first_call = db.aql.execute.call_args_list[0]
-        assert "UPSERT { `rel`: @kv0, `value`: @kv1 }" in first_call.args[0]
-        assert first_call.kwargs["bind_vars"] == {
+        assert db.aql.execute.call_count == 1
+        call = db.aql.execute.call_args_list[0]
+        assert "KEEP" in call.args[0]
+        assert call.kwargs["bind_vars"] == {
             "@col": "tags",
-            "doc": docs[0],
-            "kv0": "genre",
-            "kv1": "rock",
+            "docs": docs,
+            "fields": ["rel", "value"],
         }
 
     def test_empty_docs_list_returns_empty_list_without_db_call(self) -> None:
@@ -139,6 +140,7 @@ class TestDeleteByIds:
         db.aql.execute.assert_called_once_with(
             "FOR id IN @ids REMOVE {_key: PARSE_IDENTIFIER(id).key} IN @@col",
             bind_vars={"@col": "items", "ids": ["items/1", "items/2"]},
+            ttl=3600,
         )
 
     def test_delete_by_ids_with_empty_list_passes_empty_ids(self) -> None:
@@ -150,6 +152,7 @@ class TestDeleteByIds:
         db.aql.execute.assert_called_once_with(
             "FOR id IN @ids REMOVE {_key: PARSE_IDENTIFIER(id).key} IN @@col",
             bind_vars={"@col": "items", "ids": []},
+            ttl=3600,
         )
 
 
@@ -296,7 +299,6 @@ class TestFilteredCollectAndAggregate:
         assert call_args.kwargs["bind_vars"] == {
             "@col": "tags",
             "field": "value",
-            "pagination_limit": 1000,
         }
 
     def test_aggregate_field_with_filter_places_filter_before_collect(self) -> None:
@@ -334,7 +336,6 @@ class TestFilteredCollectAndAggregate:
         assert call_args.kwargs["bind_vars"] == {
             "@col": "tags",
             "field": "value",
-            "pagination_limit": 1000,
         }
 
 
@@ -466,6 +467,116 @@ class TestTraversalByFilterWithTargetFilter:
 
         with pytest.raises(ValueError, match="DIAGONAL"):
             traversal_by_filter_with_target_filter(db, "col", {"f": "v"}, "edge", "DIAGONAL", {"g": "w"})
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestTraversalByIds:
+    """Tests for traversal_by_ids."""
+
+    def test_outbound_builds_outbound_aql(self) -> None:
+        """Returns documents; AQL contains OUTBOUND with start_ids bind var."""
+        db = _mock_db([{"_id": "target/1"}])
+
+        result = traversal_by_ids(db, "src_col", ["src_col/1", "src_col/2"], "my_edge", "OUTBOUND")
+
+        assert result == [{"_id": "target/1"}]
+        call_args = db.aql.execute.call_args
+        assert "OUTBOUND" in call_args[0][0]
+        assert call_args[1]["bind_vars"]["start_ids"] == ["src_col/1", "src_col/2"]
+        assert call_args[1]["bind_vars"]["@edge"] == "my_edge"
+
+    def test_inbound_builds_inbound_aql(self) -> None:
+        """INBOUND direction produces AQL with INBOUND keyword."""
+        db = _mock_db()
+
+        traversal_by_ids(db, "src_col", ["src_col/1"], "my_edge", "INBOUND")
+
+        assert "INBOUND" in db.aql.execute.call_args[0][0]
+
+    def test_invalid_direction_raises_value_error(self) -> None:
+        """Unsupported direction raises ValueError with the direction name."""
+        db = _mock_db()
+
+        with pytest.raises(ValueError, match="SIDEWAYS"):
+            traversal_by_ids(db, "src_col", ["src_col/1"], "my_edge", "SIDEWAYS")
+
+    def test_empty_result_returns_empty_list(self) -> None:
+        """No documents returned from db produces empty list."""
+        db = _mock_db([])
+
+        result = traversal_by_ids(db, "src_col", ["src_col/1"], "my_edge", "OUTBOUND")
+
+        assert result == []
+
+    def test_target_filter_adds_filter_clause_and_bind_vars(self) -> None:
+        """target_filter encodes field/value as tgt_field_N/tgt_val_N bind vars."""
+        db = _mock_db()
+
+        traversal_by_ids(db, "col", ["col/1"], "edge", "OUTBOUND", target_filter={"genre": "rock"})
+
+        bind_vars = db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["tgt_val_0"] == "rock"
+        assert bind_vars["tgt_field_0"] == "genre"
+        assert "FILTER" in db.aql.execute.call_args[0][0]
+
+    def test_target_like_starts_with_adds_starts_with_filter(self) -> None:
+        """target_like_starts_with encodes sw_field/sw_prefix and adds STARTS_WITH to AQL."""
+        db = _mock_db()
+
+        traversal_by_ids(
+            db,
+            "col",
+            ["col/1"],
+            "edge",
+            "OUTBOUND",
+            target_like_starts_with=("name", "Ar"),
+        )
+
+        bind_vars = db.aql.execute.call_args[1]["bind_vars"]
+        assert bind_vars["sw_field"] == "name"
+        assert bind_vars["sw_prefix"] == "Ar"
+        assert "STARTS_WITH" in db.aql.execute.call_args[0][0]
+
+    def test_combined_target_filter_and_target_like_starts_with_generates_and_clause(self) -> None:
+        """Both target_filter and target_like_starts_with produce FILTER joined with AND."""
+        db = _mock_db()
+
+        traversal_by_ids(
+            db,
+            "col",
+            ["col/1"],
+            "edge",
+            "OUTBOUND",
+            target_filter={"genre": "rock"},
+            target_like_starts_with=("name", "Ar"),
+        )
+
+        aql = db.aql.execute.call_args[0][0]
+        bind_vars = db.aql.execute.call_args[1]["bind_vars"]
+        assert "tgt_val_0" in bind_vars
+        assert "sw_prefix" in bind_vars
+        assert "AND" in aql
+        assert "FILTER" in aql
+
+    def test_multiple_target_filter_entries_produce_multiple_bind_vars(self) -> None:
+        """Multiple target_filter entries produce indexed tgt_field_N/tgt_val_N bind vars."""
+        db = _mock_db()
+
+        traversal_by_ids(
+            db,
+            "col",
+            ["col/1"],
+            "edge",
+            "OUTBOUND",
+            target_filter={"genre": "rock", "year": 2020},
+        )
+
+        bind_vars = db.aql.execute.call_args[1]["bind_vars"]
+        assert "tgt_field_0" in bind_vars
+        assert "tgt_val_0" in bind_vars
+        assert "tgt_field_1" in bind_vars
+        assert "tgt_val_1" in bind_vars
 
 
 @pytest.mark.unit

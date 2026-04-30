@@ -15,7 +15,7 @@ from nomarr.persistence.constructor.namespaces import (
     IdGetManyNamespace,
     IdGetNamespace,
 )
-from nomarr.persistence.schema import CollectionType
+from nomarr.persistence.schema import CapabilityError, CollectionType
 
 
 def _build_ns(
@@ -147,7 +147,7 @@ class TestGetModifierNamespace:
     def test_call_dispatches_to_one_for_unique_field(self) -> None:
         modifier = self._build_get_modifier(unique=True)
 
-        with patch.object(modifier, "_one", return_value={"_id": "test_col/1"}) as mock_one:
+        with patch.object(modifier, "one", return_value={"_id": "test_col/1"}) as mock_one:
             modifier("some_value")
 
         mock_one.assert_called_once_with("some_value")
@@ -188,11 +188,11 @@ class TestGetModifierNamespace:
         assert result == []
 
     def test_one_not_available_on_non_unique_field(self) -> None:
-        """Accessing .one on a non-unique field should raise AttributeError."""
+        """Calling .one on a non-unique field should raise CapabilityError."""
         modifier = self._build_get_modifier(unique=False)
 
-        with pytest.raises(AttributeError):
-            _ = modifier.one
+        with pytest.raises(CapabilityError):
+            modifier.one("v")
 
 
 @pytest.mark.unit
@@ -236,7 +236,7 @@ class TestGetModifierNamespaceLike:
         assert bind_vars["pagination_limit"] == 5
 
     def test_like_not_available_when_operators_excludes_it(self) -> None:
-        """like() must not exist when operators.get does not include 'like'."""
+        """like() must raise CapabilityError when operators.get does not include 'like'."""
         modifier = GetModifierNamespace(
             db=MagicMock(),
             collection_name="test_col",
@@ -245,7 +245,8 @@ class TestGetModifierNamespaceLike:
             collection_operators={"get": ["in"]},
         )
 
-        assert not hasattr(modifier, "like")
+        with pytest.raises(CapabilityError):
+            modifier.like("%v%")
 
     def test_like_available_when_operators_includes_it(self) -> None:
         """like() must exist when operators.get explicitly includes 'like'."""
@@ -400,6 +401,91 @@ class TestCollectionNamespaceTraversal:
 
         with pytest.raises(AttributeError, match="undeclared_edge"):
             ns.traversal("albums/1", "undeclared_edge")
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestCollectionNamespaceTraversalByIds:
+    """Tests for TraversalNamespace.by_ids dispatch."""
+
+    SPEC_WITH_TRAVERSAL: ClassVar[dict[str, Any]] = {
+        "type": CollectionType.DOCUMENT,
+        "capabilities": ["traversal"],
+        "edges": {
+            "tracks_edge": {"target": "tracks", "direction": "OUTBOUND"},
+        },
+        "fields": {},
+    }
+
+    def test_by_ids_dispatches_to_verbs_traversal_by_ids(self) -> None:
+        """by_ids calls verbs.traversal_by_ids with correct positional args."""
+        db = MagicMock()
+        ns = _build_ns(db, "albums", self.SPEC_WITH_TRAVERSAL)
+
+        with patch("nomarr.persistence.constructor.verbs.traversal_by_ids") as mock_traversal:
+            mock_traversal.return_value = [{"start_id": "albums/1", "v": {"_id": "tracks/1"}}]
+            result = ns.traversal.by_ids(["albums/1", "albums/2"], "tracks_edge")
+
+        mock_traversal.assert_called_once_with(
+            db,
+            "albums",
+            ["albums/1", "albums/2"],
+            "tracks_edge",
+            "OUTBOUND",
+            target_filter=None,
+            target_like_starts_with=None,
+        )
+        assert result == [{"start_id": "albums/1", "v": {"_id": "tracks/1"}}]
+
+    def test_by_ids_passes_target_filter_through(self) -> None:
+        """by_ids forwards target_filter kwarg to verbs.traversal_by_ids."""
+        db = MagicMock()
+        ns = _build_ns(db, "albums", self.SPEC_WITH_TRAVERSAL)
+
+        with patch("nomarr.persistence.constructor.verbs.traversal_by_ids") as mock_traversal:
+            mock_traversal.return_value = []
+            ns.traversal.by_ids(["albums/1"], "tracks_edge", target_filter={"genre": "jazz"})
+
+        mock_traversal.assert_called_once_with(
+            db,
+            "albums",
+            ["albums/1"],
+            "tracks_edge",
+            "OUTBOUND",
+            target_filter={"genre": "jazz"},
+            target_like_starts_with=None,
+        )
+
+    def test_by_ids_passes_target_like_starts_with_through(self) -> None:
+        """by_ids forwards target_like_starts_with kwarg to verbs.traversal_by_ids."""
+        db = MagicMock()
+        ns = _build_ns(db, "albums", self.SPEC_WITH_TRAVERSAL)
+
+        with patch("nomarr.persistence.constructor.verbs.traversal_by_ids") as mock_traversal:
+            mock_traversal.return_value = []
+            ns.traversal.by_ids(
+                ["albums/1"],
+                "tracks_edge",
+                target_like_starts_with=("title", "The"),
+            )
+
+        mock_traversal.assert_called_once_with(
+            db,
+            "albums",
+            ["albums/1"],
+            "tracks_edge",
+            "OUTBOUND",
+            target_filter=None,
+            target_like_starts_with=("title", "The"),
+        )
+
+    def test_by_ids_raises_attribute_error_for_undeclared_edge(self) -> None:
+        """by_ids on an undeclared edge name raises AttributeError."""
+        db = MagicMock()
+        ns = _build_ns(db, "albums", self.SPEC_WITH_TRAVERSAL)
+
+        with pytest.raises(AttributeError, match="undeclared_edge"):
+            ns.traversal.by_ids(["albums/1"], "undeclared_edge")
 
 
 @pytest.mark.unit
