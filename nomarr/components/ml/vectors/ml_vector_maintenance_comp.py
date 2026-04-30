@@ -30,30 +30,44 @@ def _load_vector_docs(vector_ops: Any) -> list[dict[str, Any]]:
     return cast("list[dict[str, Any]]", vector_ops.get.many(doc_ids))
 
 
-def _get_file_genres(db: Database, file_id: str) -> list[str]:
-    """Resolve distinct genre tag values for a file via constructor verbs."""
+def _get_genres_for_files(db: Database, file_ids: list[str]) -> dict[str, list[str]]:
+    """Resolve distinct genre tag values for a batch of files.
+
+    Returns a mapping of file_id → list[genre_value].
+    One edge query + one tag batch fetch; O(1) round trips regardless of batch size.
+    """
+    if not file_ids:
+        return {}
+
     tag_edges = cast(
         "list[dict[str, Any]]",
-        db.song_has_tags._from.get.many(file_id, limit=db.song_has_tags.count()),
+        db.song_has_tags._from.get.in_(file_ids),
     )
 
-    genres: list[str] = []
-    seen: set[str] = set()
+    tag_ids = list({edge["_to"] for edge in tag_edges if isinstance(edge.get("_to"), str)})
+    if not tag_ids:
+        return {fid: [] for fid in file_ids}
+
+    tag_docs = cast("list[dict[str, Any]]", db.tags.get.many(tag_ids))
+    genre_by_tag_id: dict[str, str] = {
+        doc["_id"]: doc["value"]
+        for doc in tag_docs
+        if doc.get("rel") == "genre" and isinstance(doc.get("_id"), str) and isinstance(doc.get("value"), str)
+    }
+
+    result: dict[str, list[str]] = {fid: [] for fid in file_ids}
+    seen: dict[str, set[str]] = {fid: set() for fid in file_ids}
     for edge in tag_edges:
+        fid = edge.get("_from")
         tag_id = edge.get("_to")
-        if not isinstance(tag_id, str):
+        if not isinstance(fid, str) or not isinstance(tag_id, str):
             continue
+        genre = genre_by_tag_id.get(tag_id)
+        if genre and genre not in seen[fid]:
+            seen[fid].add(genre)
+            result[fid].append(genre)
 
-        tag_doc = db.tags.get(tag_id)
-        if not isinstance(tag_doc, dict) or tag_doc.get("rel") != "genre":
-            continue
-
-        genre_value = tag_doc.get("value")
-        if isinstance(genre_value, str) and genre_value not in seen:
-            seen.add(genre_value)
-            genres.append(genre_value)
-
-    return genres
+    return result
 
 
 def derive_embed_dim(models_dir: str, backbone_id: str) -> int:
@@ -100,12 +114,8 @@ def derive_embed_dim(models_dir: str, backbone_id: str) -> int:
 def drain_hot_to_cold(db: Database, backbone_id: str, library_key: str) -> int:
     """Drain all vectors from hot to cold collection (convergent UPSERT + truncate).
 
-    Copies all documents from hot to cold via AQL UPSERT (idempotent by _key),
-    then truncates hot. Safe to run multiple times.
-
-    Each drained document is enriched with a ``genres`` field (``list[str]``)
-    populated by joining ``song_has_tags`` edges and ``tags`` documents where
-    ``tag.rel == "genre"`` for the document's file (resolved via edge).
+    Moves all documents from hot to cold, re-pointing every edge, then truncates hot.
+    Safe to run multiple times (UPSERT semantics on ``_key``).
 
     Args:
         db: Database façade.
@@ -119,59 +129,16 @@ def drain_hot_to_cold(db: Database, backbone_id: str, library_key: str) -> int:
         ValueError: If the hot collection does not exist.
 
     """
-    hot_name = f"vectors_track_hot__{backbone_id}__{library_key}"
-    maintenance = db.get_vectors_track_maintenance(backbone_id, library_key)
+    cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
     hot_ops = db.register_vectors_track_backbone(backbone_id, library_key)
-    cold_ops = db.get_vectors_track_cold(backbone_id, library_key)
-
+    drained = hot_ops.move_collection(cold_name)
     try:
-        hot_count = cast("int", hot_ops.count())
-    except Exception as exc:
-        raise ValueError(f"Hot collection '{hot_name}' does not exist") from exc
+        db.get_vectors_track_cold(backbone_id, library_key)
+    except Exception:
+        if drained == 0:
+            return 0
+        raise
 
-    if hot_count == 0:
-        return 0
-
-    maintenance.ensure_cold_collection()
-
-    hot_docs = _load_vector_docs(cast("Any", hot_ops))
-    enriched_docs: list[dict[str, Any]] = []
-    hot_doc_ids: list[str] = []
-
-    for hot_doc in hot_docs:
-        file_id = hot_doc.get("file_id")
-        hot_doc_id = hot_doc.get("_id")
-        genres = _get_file_genres(db, file_id) if isinstance(file_id, str) else []
-        enriched_docs.append({**hot_doc, "genres": genres})
-        if isinstance(hot_doc_id, str):
-            hot_doc_ids.append(hot_doc_id)
-
-    cold_doc_ids = cast(
-        "list[str]",
-        cast("Any", cold_ops)._key.upsert(enriched_docs, match_field="_key"),
-    )
-
-    edge_docs: list[dict[str, str]] = []
-    for hot_doc, cold_doc_id in zip(hot_docs, cold_doc_ids, strict=False):
-        hot_doc_id = hot_doc.get("_id")
-        file_id = hot_doc.get("file_id")
-        if isinstance(hot_doc_id, str):
-            db.file_has_vectors._to.delete(hot_doc_id)
-        if isinstance(file_id, str):
-            edge_docs.append({"_from": file_id, "_to": cold_doc_id})
-
-    if edge_docs:
-        db.file_has_vectors.insert(edge_docs)
-
-    cast("Any", hot_ops).truncate()
-    drained = len(hot_docs)
-
-    logger.info(
-        "Drained %d documents from %s to %s",
-        drained,
-        hot_name,
-        f"vectors_track_cold__{backbone_id}__{library_key}",
-    )
     return drained
 
 
@@ -347,14 +314,20 @@ def backfill_genres(db: Database, backbone_id: str, library_key: str) -> int:
             "Run drain_hot_to_cold first to create and populate the cold collection."
         ) from exc
 
+    file_ids = [doc["file_id"] for doc in cold_docs if isinstance(doc.get("file_id"), str)]
+    genres_by_file = _get_genres_for_files(db, file_ids)
+
+    update_docs: list[dict[str, Any]] = []
     for cold_doc in cold_docs:
-        file_id = cold_doc.get("file_id")
         doc_key = cold_doc.get("_key")
+        file_id = cold_doc.get("file_id")
         if not isinstance(doc_key, str):
             continue
+        genres = genres_by_file.get(file_id, []) if isinstance(file_id, str) else []
+        update_docs.append({"_key": doc_key, "genres": genres})
 
-        genres = _get_file_genres(db, file_id) if isinstance(file_id, str) else []
-        cast("Any", cold_ops)._key.update(doc_key, {"genres": genres})
+    if update_docs:
+        cast("Any", cold_ops).update_many(update_docs)
 
     count = len(cold_docs)
 

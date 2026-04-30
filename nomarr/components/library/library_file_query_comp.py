@@ -12,6 +12,8 @@ from typing import Any, Literal, cast
 
 from nomarr.components.library.library_file_state_comp import count_untagged_files
 from nomarr.helpers.constants.file_states import STATE_TAGGED
+from nomarr.helpers.filter_types import Op
+from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.constructor.pagination import DEFAULT_LIMIT
 from nomarr.persistence.db import Database
 
@@ -19,6 +21,45 @@ from nomarr.persistence.db import Database
 def get_file_by_id(db: Database, file_id: str) -> dict[str, Any] | None:
     """Get one library-file document by ``_id``."""
     return cast("dict[str, Any] | None", db.library_files.get(file_id))
+
+
+def count_recently_tagged(db: Database, window_seconds: int = 300) -> int:
+    """Count files whose ``last_tagged_at`` timestamp falls within the recent window.
+
+    Args:
+        db: Database instance.
+        window_seconds: How far back to look (default 5 minutes).
+
+    Returns:
+        Number of files tagged within the window.
+
+    """
+    cutoff_ms = now_ms().value - window_seconds * 1000
+    docs = cast(
+        "list[dict[str, Any]]",
+        db.library_files.last_tagged_at.get.in_({Op.GTE: cutoff_ms}),
+    )
+    return len(docs)
+
+
+def get_existing_file_paths(db: Database, paths: list[str]) -> set[str]:
+    """Return the subset of *paths* that already have a record in the library-files collection.
+
+    Used before batch-upsert operations to identify genuinely new files so that
+    state initialisation is only applied once per file — on first insertion.
+
+    Args:
+        db: Database instance.
+        paths: Absolute file paths to check.
+
+    Returns:
+        Set of paths (subset of *paths*) that exist in the database.
+    """
+    if not paths:
+        return set()
+    return {
+        str(doc["path"]) for doc in cast("list[dict[str, Any]]", db.library_files.path.get.in_(paths)) if "path" in doc
+    }
 
 
 def _normalize_library_id(library_id: str) -> str:
@@ -42,13 +83,25 @@ def _matches_folder_rel_path(normalized_path: Any, folder_rel_path: str) -> bool
 
 
 def _project_recently_processed_row(file_doc: dict[str, Any]) -> dict[str, Any]:
+    scanned_at: int | None = file_doc.get("scanned_at")
+    last_tagged_at: int | None = file_doc.get("last_tagged_at")
+    candidates: list[tuple[int, str]] = []
+    if isinstance(scanned_at, int):
+        candidates.append((scanned_at, "scanned"))
+    if isinstance(last_tagged_at, int):
+        candidates.append((last_tagged_at, "tagged"))
+    if candidates:
+        activity_at, activity_event = max(candidates, key=lambda t: t[0])
+    else:
+        activity_at, activity_event = 0, "scanned"
     return {
         "file_id": file_doc.get("_id"),
         "path": file_doc.get("normalized_path"),
         "title": file_doc.get("title"),
         "artist": file_doc.get("artist"),
         "album": file_doc.get("album"),
-        "scanned_at": file_doc.get("scanned_at"),
+        "activity_at": activity_at,
+        "activity_event": activity_event,
     }
 
 
@@ -152,13 +205,9 @@ def _paginate_rows(rows: list[dict[str, Any]], limit: int, offset: int) -> list[
 
 
 def _collect_file_ids_for_tag_ids(db: Database, tag_ids: set[str]) -> set[str]:
-    file_ids: set[str] = set()
-    for tag_id in tag_ids:
-        for edge in db.song_has_tags._to.get.many(tag_id, limit=DEFAULT_LIMIT):
-            file_id = edge.get("_from")
-            if isinstance(file_id, str):
-                file_ids.add(file_id)
-    return file_ids
+    """Return file ids from a single batch read of `song_has_tags` edges targeting `tag_ids`."""
+    edges = db.song_has_tags._to.get.in_(list(tag_ids), limit=None)
+    return {edge["_from"] for edge in edges if isinstance(edge.get("_from"), str)}
 
 
 def get_files_by_ids_with_tags(db: Database, file_ids: list[str]) -> list[dict[str, Any]]:
@@ -295,11 +344,14 @@ def search_library_files_with_tags(
 ) -> tuple[list[dict[str, Any]], int]:
     """Search files with optional tag/text filters and hydrate tags in one query.
 
+    All filtering and pagination is pushed to ArangoDB. Python only hydrates
+    the small result page with tags and library_id.
+
     Args:
         db: Database handle used to search files and hydrate related tags.
         query_text: Free-text substring matched against artist, album, and title with case-insensitive ``LIKE`` filters.
-        artist: Exact artist match filter.
-        album: Exact album match filter.
+        artist: Case-insensitive exact artist match filter.
+        album: Case-insensitive exact album match filter.
         tag_key: When provided alone, filters to files that have any tag with this relation; when combined with ``tag_value``, filters to files with an exact ``(tag_key, tag_value)`` match.
         tag_value: Exact tag value to match; only meaningful when ``tag_key`` is also set.
         tagged_only: When ``True``, restricts results to files in the ``tagged`` state.
@@ -309,18 +361,44 @@ def search_library_files_with_tags(
     Returns:
         A tuple of ``(files, total_count)`` where each file dict is a library-file document merged with ``tags`` and ``library_id``.
     """
-    candidate_files = db.library_files.get.many.by_filter({}, limit=DEFAULT_LIMIT)
-    if artist:
-        candidate_files = [file_doc for file_doc in candidate_files if file_doc.get("artist") == artist]
-    if album:
-        candidate_files = [file_doc for file_doc in candidate_files if file_doc.get("album") == album]
-    if query_text:
-        candidate_files = [file_doc for file_doc in candidate_files if _matches_text_query(file_doc, query_text)]
+    # candidate_ids: None = universe (no constraint yet); set = narrowed result.
+    # Each active filter fetches only matching docs from Arango via the namespace
+    # API and intersects into this set. Python only does set math; all I/O is
+    # pushed to ArangoDB via the constructed accessor methods.
+    #
+    # Routing mirrors the frontend prefix syntax:
+    #   a:value   → artist LIKE %value%  (artist param)
+    #   al:value  → album  LIKE %value%  (album param)
+    #   t:value   → title  LIKE %value%  (query_text with artist/album also set)
+    #   value     → artist OR album OR title LIKE %value% (query_text alone)
+    candidate_ids: set[str] | None = None
 
-    candidate_by_id = {
-        file_id: file_doc for file_doc in candidate_files if isinstance((file_id := file_doc.get("_id")), str)
-    }
-    candidate_ids = set(candidate_by_id)
+    def _intersect(new_ids: set[str]) -> None:
+        nonlocal candidate_ids
+        candidate_ids = new_ids if candidate_ids is None else candidate_ids & new_ids
+
+    def _ids(docs: list[dict[str, Any]]) -> set[str]:
+        return {doc["_id"] for doc in docs if isinstance(doc.get("_id"), str)}
+
+    if artist:
+        # a: prefix → substring match in artist field
+        _intersect(_ids(db.library_files.artist.get.like(f"%{artist}%")))
+
+    if album:
+        # al: prefix → substring match in album field
+        _intersect(_ids(db.library_files.album.get.like(f"%{album}%")))
+
+    if query_text:
+        q_pattern = f"%{query_text}%"
+        if artist or album:
+            # t: prefix (query_text alongside a:/al:) → narrow to title only
+            _intersect(_ids(db.library_files.title.get.like(q_pattern)))
+        else:
+            # Unprefixed → OR across all three fields
+            matched: set[str] = set()
+            for field_ns in (db.library_files.artist, db.library_files.album, db.library_files.title):
+                matched |= _ids(field_ns.get.like(q_pattern))
+            _intersect(matched)
 
     if tag_key:
         tag_filter: dict[str, Any] = {"rel": tag_key}
@@ -328,7 +406,7 @@ def search_library_files_with_tags(
             tag_filter["value"] = tag_value
         matching_tags = db.tags.get.many.by_filter(tag_filter, limit=DEFAULT_LIMIT)
         tag_ids = {tag_id for tag_doc in matching_tags if isinstance((tag_id := tag_doc.get("_id")), str)}
-        candidate_ids &= _collect_file_ids_for_tag_ids(db, tag_ids)
+        _intersect(_collect_file_ids_for_tag_ids(db, tag_ids))
 
     if tagged_only:
         tagged_ids = {
@@ -336,12 +414,19 @@ def search_library_files_with_tags(
             for file_doc in db.file_states.traversal(STATE_TAGGED, "file_has_state", limit=DEFAULT_LIMIT)
             if isinstance((file_id := file_doc.get("_id")), str)
         }
-        candidate_ids &= tagged_ids
+        _intersect(tagged_ids)
 
-    filtered_files = [candidate_by_id[file_id] for file_id in candidate_ids if file_id in candidate_by_id]
-    filtered_files.sort(key=_library_file_sort_key)
-    total = len(filtered_files)
-    page_files = _paginate_rows(filtered_files, limit=limit, offset=offset)
+    if candidate_ids is None:
+        # No filters active — load all files up to the hard cap.
+        file_docs = db.library_files.get.many.by_filter({}, limit=DEFAULT_LIMIT)
+    elif not candidate_ids:
+        return [], 0
+    else:
+        file_docs = db.library_files.get.many(sorted(candidate_ids))
+
+    file_docs.sort(key=_library_file_sort_key)
+    total = len(file_docs)
+    page_files = _paginate_rows(file_docs, limit=limit, offset=offset)
     return ([_hydrate_file_with_tags(db, file_doc) for file_doc in page_files], total)
 
 
@@ -359,7 +444,15 @@ def get_recently_processed(
             if isinstance(edge.get("_to"), str)
         }
         tagged_file_docs = [file_doc for file_doc in tagged_file_docs if file_doc.get("_id") in library_file_ids]
-    tagged_file_docs.sort(key=lambda file_doc: _sort_key(file_doc.get("scanned_at")), reverse=True)
+    tagged_file_docs.sort(
+        key=lambda file_doc: _sort_key(
+            max(
+                (v for v in (file_doc.get("scanned_at"), file_doc.get("last_tagged_at")) if isinstance(v, int)),
+                default=None,
+            )
+        ),
+        reverse=True,
+    )
     return [_project_recently_processed_row(file_doc) for file_doc in tagged_file_docs[:limit]]
 
 
@@ -437,11 +530,13 @@ def get_library_stats(db: Database, library_id: str | None = None) -> dict[str, 
     """Get aggregate library-file statistics."""
     if library_id is not None:
         file_docs = _library_file_docs_for_library(db, library_id)
+        total_files = count_library_files(db, library_id)
     else:
-        file_docs = db.library_files.get.many.by_filter({}, limit=DEFAULT_LIMIT)
+        file_docs = db.library_files.get.many.by_filter({}, limit=None)
+        total_files = db.library_files.count()
 
     result: dict[str, Any] = {
-        "total_files": len(file_docs),
+        "total_files": total_files,
         "total_artists": len({file_doc.get("artist") for file_doc in file_docs}),
         "total_albums": len({file_doc.get("album") for file_doc in file_docs}),
         "total_duration": sum(_numeric_value(file_doc.get("duration_seconds")) for file_doc in file_docs),
@@ -627,19 +722,21 @@ def get_tracks_for_matching(db: Database, library_id: str | None = None) -> list
     else:
         file_docs = db.library_files.get.many.by_filter({"is_valid": True}, limit=DEFAULT_LIMIT)
 
+    file_ids = [file_id for file_doc in file_docs if isinstance(file_id := file_doc.get("_id"), str)]
+    isrc_rows = (
+        db.library_files.traversal.by_ids(file_ids, "song_has_tags", target_filter={"rel": "isrc"}) if file_ids else []
+    )
+    isrc_by_file = {
+        row["start_id"]: tag_doc.get("value")
+        for row in isrc_rows
+        if isinstance(row.get("start_id"), str) and isinstance(tag_doc := row.get("v"), dict)
+    }
+
     results: list[dict[str, Any]] = []
     for file_doc in file_docs:
         file_id = file_doc.get("_id")
         if not isinstance(file_id, str):
             continue
-        isrc_value = next(
-            (
-                tag_doc.get("value")
-                for tag_doc in db.library_files.traversal(file_id, "song_has_tags", limit=DEFAULT_LIMIT)
-                if tag_doc.get("rel") == "isrc"
-            ),
-            None,
-        )
         results.append(
             {
                 "_id": file_id,
@@ -647,7 +744,7 @@ def get_tracks_for_matching(db: Database, library_id: str | None = None) -> list
                 "title": file_doc.get("title"),
                 "artist": file_doc.get("artist"),
                 "album": file_doc.get("album"),
-                "isrc": isrc_value,
+                "isrc": isrc_by_file.get(file_id),
             }
         )
     return results
