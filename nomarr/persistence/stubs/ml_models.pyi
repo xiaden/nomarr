@@ -1,101 +1,38 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
-from nomarr.persistence.stubs._base import AggResult, CollectionGetProtocol, GetModifierProtocol
-
-@runtime_checkable
-class MlModelsGetOnlyNamespace(Protocol):
-    get: GetModifierProtocol
-
-@runtime_checkable
-class MlModelsCollectNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def collect(
-        self,
-        *,
-        filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[Any]: ...
-
-@runtime_checkable
-class MlModelsUpdateNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def update(self, match_value: Any, fields: dict[str, Any]) -> None: ...
-
-@runtime_checkable
-class MlModelsCollectUpdateNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def collect(
-        self,
-        *,
-        filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[Any]: ...
-    def update(self, match_value: Any, fields: dict[str, Any]) -> None: ...
-
-@runtime_checkable
-class MlModelsAggregateUpdateNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def collect(
-        self,
-        *,
-        filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[Any]: ...
-    def aggregate(
-        self,
-        *,
-        filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[AggResult]: ...
-    def update(self, match_value: Any, fields: dict[str, Any]) -> None: ...
-
-@runtime_checkable
-class MlModelsPathNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def upsert(self, docs: list[dict[str, Any]], match_field: str | list[str]) -> list[str]: ...
+from ._base import (
+    CollectionGetVerbProtocol,
+    DeleteWithCascadeProtocol,
+    FieldAccessorProtocol,
+    TraversalVerbProtocol,
+)
 
 @runtime_checkable
 class MlModelsNamespace(Protocol):
-    get: CollectionGetProtocol
-    _key: MlModelsGetOnlyNamespace
-    _id: MlModelsCollectNamespace
-    path: MlModelsPathNamespace
-    backbone: MlModelsCollectUpdateNamespace
-    head_type: MlModelsCollectUpdateNamespace
-    model_stem: MlModelsCollectUpdateNamespace
-    output_count: MlModelsUpdateNamespace
-    fully_configured: MlModelsAggregateUpdateNamespace
-    is_known: MlModelsAggregateUpdateNamespace
-    source: MlModelsCollectUpdateNamespace
-    head_release_date: MlModelsUpdateNamespace
-    embedder_release_date: MlModelsUpdateNamespace
-    registered_at: MlModelsGetOnlyNamespace
-    updated_at: MlModelsUpdateNamespace
-
-    def count(self) -> int: ...
-    def count_by_filter(self, filter_dict: dict[str, Any]) -> int: ...
+    get: CollectionGetVerbProtocol
+    delete: DeleteWithCascadeProtocol
+    truncate: Callable[[], None]
     def insert(self, docs: list[dict[str, Any]]) -> list[str]: ...
-    def delete(self, ids: list[str]) -> None: ...
-    def delete_by_filter(self, filter_dict: dict[str, Any]) -> int: ...
-    def update_by_filter(self, filter_dict: dict[str, Any], fields: dict[str, Any]) -> None: ...
-    def cascade(self, ids: list[str]) -> int: ...
-    def traversal(
-        self,
-        start: str | dict[str, Any],
-        edge: str,
-        *,
-        target_filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[dict[str, Any]]: ...
+    def count(self, *args: Any, **kwargs: Any) -> int: ...
+    def update(self, *args: Any, **kwargs: Any) -> None: ...
+    def upsert(self, *args: Any, **kwargs: Any) -> list[str]: ...
+    def update_many(self, docs: list[dict[str, Any]]) -> None: ...
+    def upsert_batch(self, docs: list[dict[str, Any]], match_fields: str | list[str]) -> list[str]: ...
+    def aggregate(self, *args: Any, **kwargs: Any) -> list[Any]: ...
+    model_has_output: TraversalVerbProtocol
+    model_has_calibration: TraversalVerbProtocol
+    path: FieldAccessorProtocol
+    backbone: FieldAccessorProtocol
+    head_type: FieldAccessorProtocol
+    model_stem: FieldAccessorProtocol
+    output_count: FieldAccessorProtocol
+    fully_configured: FieldAccessorProtocol
+    is_known: FieldAccessorProtocol
+    source: FieldAccessorProtocol
+    head_release_date: FieldAccessorProtocol
+    embedder_release_date: FieldAccessorProtocol
+    registered_at: FieldAccessorProtocol
+    updated_at: FieldAccessorProtocol

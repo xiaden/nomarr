@@ -21,8 +21,18 @@ from nomarr.components.library.library_records_comp import list_all_library_keys
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_backbones, discover_heads_no_db
 from nomarr.helpers.constants.file_states import ALL_STATE_VERTICES
 from nomarr.persistence.arango_client import DatabaseLike
+from nomarr.persistence.collections import VectorsTrackCold, VectorsTrackHot
 
 logger = logging.getLogger(__name__)
+
+_VECTOR_TEMPLATE_NAMES: tuple[str, ...] = tuple(
+    vector_cls.NAME_PATTERN.split("__{", maxsplit=1)[0] for vector_cls in (VectorsTrackHot, VectorsTrackCold)
+)
+
+
+def list_template_collection_names() -> list[str]:
+    """Return template collection family names for dynamic vector collections."""
+    return list(_VECTOR_TEMPLATE_NAMES)
 
 
 def wait_for_arango(hosts: str, max_attempts: int = 30, delay_s: float = 2.0) -> bool:
@@ -95,7 +105,7 @@ def _create_collections(db: DatabaseLike) -> None:
         "libraries",
         "library_files",
         "library_folders",
-        "tags",  # Unified tag vertex collection (rel, value)
+        "tags",  # Unified tag vertex collection (name, value)
         "sessions",
         "calibration_state",
         "calibration_history",
@@ -247,12 +257,12 @@ def _create_indexes(db: DatabaseLike) -> None:
     # Unified tag schema indexes (TAG_UNIFICATION_REFACTOR)
     # ─────────────────────────────────────────────────────────────────────
 
-    # tags collection: filter by rel (browse), unique on (rel, value)
+    # tags collection: filter by name (browse), unique on (name, value)
     _ensure_index(
         db,
         "tags",
         "persistent",
-        ["rel"],  # Browse by type, Nomarr prefix filtering
+        ["name"],  # Browse by type, Nomarr prefix filtering
         unique=False,
         sparse=False,
     )
@@ -260,7 +270,7 @@ def _create_indexes(db: DatabaseLike) -> None:
         db,
         "tags",
         "persistent",
-        ["rel", "value"],  # Upsert deduplication
+        ["name", "value"],  # Upsert deduplication
         unique=True,
         sparse=False,
     )

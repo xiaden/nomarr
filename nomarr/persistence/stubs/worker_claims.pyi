@@ -1,36 +1,23 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
-from nomarr.persistence.stubs._base import CollectionGetProtocol, GetModifierProtocol, GetOneProtocol
-
-@runtime_checkable
-class WorkerClaimsFileIdNamespace(Protocol):
-    get: GetOneProtocol
-
-    def delete(self, value: str) -> int: ...
-
-@runtime_checkable
-class WorkerClaimsWorkerIdNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def collect(
-        self,
-        *,
-        filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[Any]: ...
-    def delete(self, value: str) -> int: ...
+from ._base import CollectionDeleteVerbProtocol, CollectionGetVerbProtocol, FieldAccessorProtocol
 
 @runtime_checkable
 class WorkerClaimsNamespace(Protocol):
-    get: CollectionGetProtocol
-    file_id: WorkerClaimsFileIdNamespace
-    worker_id: WorkerClaimsWorkerIdNamespace
-
-    def count(self) -> int: ...
-    def count_by_filter(self, filter_dict: dict[str, Any]) -> int: ...
+    get: CollectionGetVerbProtocol
+    delete: CollectionDeleteVerbProtocol
+    truncate: Callable[[], None]
     def insert(self, docs: list[dict[str, Any]]) -> list[str]: ...
-    def delete(self, ids: list[str]) -> None: ...
-    def delete_by_filter(self, filter_dict: dict[str, Any]) -> int: ...
+    def count(self, *args: Any, **kwargs: Any) -> int: ...
+    def update(self, *args: Any, **kwargs: Any) -> None: ...
+    def upsert(self, *args: Any, **kwargs: Any) -> list[str]: ...
+    def update_many(self, docs: list[dict[str, Any]]) -> None: ...
+    def upsert_batch(self, docs: list[dict[str, Any]], match_fields: str | list[str]) -> list[str]: ...
+    def aggregate(self, *args: Any, **kwargs: Any) -> list[Any]: ...
+    file_id: FieldAccessorProtocol
+    worker_id: FieldAccessorProtocol
+    claimed_at: FieldAccessorProtocol
+    claim_type: FieldAccessorProtocol

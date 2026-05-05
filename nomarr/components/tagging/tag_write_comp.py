@@ -13,39 +13,39 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
-def find_or_create_tag(db: Database, rel: str, value: TagValue) -> str:
+def find_or_create_tag(db: Database, name: str, value: TagValue) -> str:
     """Find or create one tag vertex and return its ``_id``."""
-    return db.tags.value.upsert([{"rel": rel, "value": value}], match_field=["rel", "value"])[0]
+    return cast("str", db.tags.upsert(name=name, value=value, fields={})[0])
 
 
 def resolve_tag_ids(
     db: Database,
     pairs: Sequence[tuple[str, TagValue]],
 ) -> dict[tuple[str, TagValue], str]:
-    """Batch-resolve tag ids for ``(rel, value)`` pairs."""
+    """Batch-resolve tag ids for ``(name, value)`` pairs."""
     if not pairs:
         return {}
 
     resolved: dict[tuple[str, TagValue], str] = {}
-    for rel, value in dict.fromkeys(pairs):
-        matches = db.tags.get.many.by_filter({"rel": rel, "value": value}, limit=1)
+    for name, value in dict.fromkeys(pairs):
+        matches = cast("list[dict[str, Any]]", db.tags.get(name=name, value=value, limit=1))
         if not matches:
             continue
         tag_id = matches[0].get("_id")
         if tag_id is not None:
-            resolved[(rel, value)] = str(tag_id)
+            resolved[(name, value)] = str(tag_id)
     return resolved
 
 
-def _find_song_rel_edge_ids(db: Database, song_id: str, rel: str) -> list[str]:
-    """Return ``song_has_tags`` edge ids for one song + rel pair."""
+def _find_song_name_edge_ids(db: Database, song_id: str, name: str) -> list[str]:
+    """Return ``song_has_tags`` edge ids for one song + name pair."""
     edge_ids: list[str] = []
-    for edge in db.song_has_tags._from.get.many(song_id, limit=None):
+    for edge in cast("list[dict[str, Any]]", db.song_has_tags.get(_from=song_id, limit=None)):
         tag_id = edge.get("_to")
         if tag_id is None:
             continue
-        tag = db.tags.get(str(tag_id))
-        if tag is None or tag.get("rel") != rel:
+        tag = db.tags.get(_id=str(tag_id))
+        if tag is None or tag.get("name") != name:
             continue
         edge_id = edge.get("_id")
         if edge_id is not None:
@@ -53,22 +53,22 @@ def _find_song_rel_edge_ids(db: Database, song_id: str, rel: str) -> list[str]:
     return edge_ids
 
 
-def set_song_tags(db: Database, song_id: str, rel: str, values: list[TagValue]) -> None:
-    """Replace all tags for one ``song_id`` + ``rel`` pair."""
-    edge_ids = _find_song_rel_edge_ids(db, song_id, rel)
-    if edge_ids:
-        db.song_has_tags.delete(edge_ids)
+def set_song_tags(db: Database, song_id: str, name: str, values: list[TagValue]) -> None:
+    """Replace all tags for one ``song_id`` + ``name`` pair."""
+    edge_ids = _find_song_name_edge_ids(db, song_id, name)
+    for edge_id in edge_ids:
+        db.song_has_tags.delete(_id=edge_id)
     if not values:
         return
 
-    tag_id_map = {value: find_or_create_tag(db, rel, value) for value in values}
+    tag_id_map = {value: find_or_create_tag(db, name, value) for value in values}
     edge_docs = [{"_from": song_id, "_to": tag_id_map[value]} for value in values if value in tag_id_map]
-    if edge_docs:
-        db.song_has_tags._to.upsert(edge_docs, match_field=["_from", "_to"])
+    for edge_doc in edge_docs:
+        db.song_has_tags.upsert(_from=edge_doc["_from"], _to=edge_doc["_to"], fields={})
 
 
 def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
-    """Replace tags for many ``(song_id, rel)`` pairs as component composition.
+    """Replace tags for many ``(song_id, name)`` pairs as component composition.
 
     This supersedes the old persistence primitive from ADR-010. The operation is
     now expressed as component-layer coordination of constructor-backed verbs:
@@ -77,7 +77,7 @@ def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
     Args:
         db: Database handle used to replace tag edges and upsert referenced tags.
         entries: Batch entries to apply. Each entry must contain ``song_id`` for
-            the song vertex id, ``rel`` for the tag relation being replaced, and
+            the song vertex id, ``name`` for the tag name being replaced, and
             ``values`` for the list of tag values to attach for that pair.
     """
     if not entries:
@@ -88,43 +88,43 @@ def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
     entry_pairs: list[tuple[str, str, list[TagValue]]] = []
     for entry in entries:
         song_id = str(entry["song_id"])
-        rel = str(entry["rel"])
+        name = str(entry["name"])
         values = [cast("TagValue", value) for value in entry["values"]]
-        entry_pairs.append((song_id, rel, values))
-        edge_ids.extend(_find_song_rel_edge_ids(db, song_id, rel))
-        upsert_pairs.extend((rel, value) for value in values)
+        entry_pairs.append((song_id, name, values))
+        edge_ids.extend(_find_song_name_edge_ids(db, song_id, name))
+        upsert_pairs.extend((name, value) for value in values)
 
-    if edge_ids:
-        db.song_has_tags.delete(edge_ids)
+    for edge_id in edge_ids:
+        db.song_has_tags.delete(_id=edge_id)
 
     if not upsert_pairs:
         return
 
-    tag_ids = {(rel, value): find_or_create_tag(db, rel, value) for rel, value in upsert_pairs}
+    tag_ids = {(name, value): find_or_create_tag(db, name, value) for name, value in upsert_pairs}
 
     edge_docs: list[dict[str, str]] = []
     seen_edges: set[tuple[str, str]] = set()
-    for song_id, rel, values in entry_pairs:
+    for song_id, name, values in entry_pairs:
         for value in values:
-            tag_id = tag_ids.get((rel, value))
+            tag_id = tag_ids.get((name, value))
             if tag_id is not None:
                 edge_key = (song_id, tag_id)
                 if edge_key not in seen_edges:
                     seen_edges.add(edge_key)
                     edge_docs.append({"_from": song_id, "_to": tag_id})
-    if edge_docs:
-        db.song_has_tags._to.upsert(edge_docs, match_field=["_from", "_to"])
+    for edge_doc in edge_docs:
+        db.song_has_tags.upsert(_from=edge_doc["_from"], _to=edge_doc["_to"], fields={})
 
 
-def add_song_tag(db: Database, song_id: str, rel: str, value: TagValue) -> None:
-    """Add one tag value to a song without replacing other values for the rel."""
-    tag_id = find_or_create_tag(db, rel, value)
-    db.song_has_tags._to.upsert([{"_from": song_id, "_to": tag_id}], match_field=["_from", "_to"])
+def add_song_tag(db: Database, song_id: str, name: str, value: TagValue) -> None:
+    """Add one tag value to a song without replacing other values for the name."""
+    tag_id = find_or_create_tag(db, name, value)
+    db.song_has_tags.upsert(_from=song_id, _to=tag_id, fields={})
 
 
 def delete_song_tags(db: Database, song_id: str) -> None:
     """Delete all tag edges for one song."""
-    db.song_has_tags._from.delete(song_id)
+    db.song_has_tags.delete(_from=song_id)
 
 
 def relink_tag_edges(
@@ -156,7 +156,7 @@ def relink_tag_edges(
     """
     source_edges = cast(
         "list[dict[str, Any]]",
-        db.song_has_tags._to.get.many(source_tag_id, limit=None),
+        db.song_has_tags.get(_to=source_tag_id, limit=None),
     )
     if song_ids is not None:
         allowed = set(song_ids)
@@ -168,7 +168,7 @@ def relink_tag_edges(
         str(edge.get("_from"))
         for edge in cast(
             "list[dict[str, Any]]",
-            db.song_has_tags._to.get.many(target_tag_id, limit=None),
+            db.song_has_tags.get(_to=target_tag_id, limit=None),
         )
     }
     edges_to_insert = [
@@ -180,12 +180,12 @@ def relink_tag_edges(
         db.song_has_tags.insert(edges_to_insert)
 
     moved_edge_ids = [str(edge["_id"]) for edge in source_edges if edge.get("_id")]
-    if moved_edge_ids:
-        db.song_has_tags.delete(moved_edge_ids)
+    for edge_id in moved_edge_ids:
+        db.song_has_tags.delete(_id=edge_id)
 
     remaining_source_edges = cast(
         "list[dict[str, Any]]",
-        db.song_has_tags._to.get.many(source_tag_id, limit=None),
+        db.song_has_tags.get(_to=source_tag_id, limit=None),
     )
     source_orphaned = len(remaining_source_edges) == 0
     if source_orphaned:

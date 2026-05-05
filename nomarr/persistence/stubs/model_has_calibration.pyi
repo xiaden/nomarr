@@ -1,32 +1,20 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
-from nomarr.persistence.stubs._base import CollectionGetProtocol, GetModifierProtocol
-
-@runtime_checkable
-class ModelHasCalibrationKeyNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def upsert(self, docs: list[dict[str, Any]], match_field: str | list[str]) -> list[str]: ...
-
-@runtime_checkable
-class ModelHasCalibrationFromNamespace(Protocol):
-    get: GetModifierProtocol
-
-@runtime_checkable
-class ModelHasCalibrationToNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def delete(self, value: str) -> int: ...
+from ._base import CollectionDeleteVerbProtocol, CollectionGetVerbProtocol
 
 @runtime_checkable
 class ModelHasCalibrationNamespace(Protocol):
-    _key: ModelHasCalibrationKeyNamespace
-    _from: ModelHasCalibrationFromNamespace
-    _to: ModelHasCalibrationToNamespace
-    get: CollectionGetProtocol
-
-    def count(self) -> int: ...
+    get: CollectionGetVerbProtocol
+    delete: CollectionDeleteVerbProtocol
+    truncate: Callable[[], None]
     def insert(self, docs: list[dict[str, Any]]) -> list[str]: ...
-    def delete(self, ids: list[str]) -> None: ...
+    def count(self, *args: Any, **kwargs: Any) -> int: ...
+    def update(self, *args: Any, **kwargs: Any) -> None: ...
+    def upsert(self, *args: Any, **kwargs: Any) -> list[str]: ...
+    def update_many(self, docs: list[dict[str, Any]]) -> None: ...
+    def upsert_batch(self, docs: list[dict[str, Any]], match_fields: str | list[str]) -> list[str]: ...
+    def aggregate(self, *args: Any, **kwargs: Any) -> list[Any]: ...
+    ...
