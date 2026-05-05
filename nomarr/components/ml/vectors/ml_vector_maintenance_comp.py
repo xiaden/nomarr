@@ -10,6 +10,12 @@ import logging
 from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.components.ml.onnx.ml_discovery_comp import _resolve_embedding_graph
+from nomarr.components.ml.vectors.ml_vector_registry_comp import (
+    get_cold_namespace,
+    get_hot_namespace,
+    get_maintenance_namespace,
+)
+from nomarr.persistence.base import Field
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -23,11 +29,12 @@ def _load_vector_docs(vector_ops: Any) -> list[dict[str, Any]]:
     if doc_count <= 0:
         return []
 
-    doc_ids = cast("list[str]", vector_ops._id.collect(limit=doc_count))
+    doc_ids = [str(row["value"]) for row in vector_ops.aggregate("_id", limit=doc_count) if "value" in row]
     if not doc_ids:
         return []
 
-    return cast("list[dict[str, Any]]", vector_ops.get.many(doc_ids))
+    docs = [cast("dict[str, Any] | None", vector_ops.get(_id=doc_id)) for doc_id in doc_ids]
+    return [doc for doc in docs if doc is not None]
 
 
 def _get_genres_for_files(db: Database, file_ids: list[str]) -> dict[str, list[str]]:
@@ -41,18 +48,22 @@ def _get_genres_for_files(db: Database, file_ids: list[str]) -> dict[str, list[s
 
     tag_edges = cast(
         "list[dict[str, Any]]",
-        db.song_has_tags._from.get.in_(file_ids),
+        [
+            edge
+            for file_id in file_ids
+            for edge in cast("list[dict[str, Any]]", db.song_has_tags.get(_from=file_id, limit=None))
+        ],
     )
 
     tag_ids = list({edge["_to"] for edge in tag_edges if isinstance(edge.get("_to"), str)})
     if not tag_ids:
         return {fid: [] for fid in file_ids}
 
-    tag_docs = cast("list[dict[str, Any]]", db.tags.get.many(tag_ids))
+    tag_docs = cast("list[dict[str, Any]]", db.tags.get.in_(Field("_id", tag_ids)))
     genre_by_tag_id: dict[str, str] = {
         doc["_id"]: doc["value"]
         for doc in tag_docs
-        if doc.get("rel") == "genre" and isinstance(doc.get("_id"), str) and isinstance(doc.get("value"), str)
+        if doc.get("name") == "genre" and isinstance(doc.get("_id"), str) and isinstance(doc.get("value"), str)
     }
 
     result: dict[str, list[str]] = {fid: [] for fid in file_ids}
@@ -130,15 +141,9 @@ def drain_hot_to_cold(db: Database, backbone_id: str, library_key: str) -> int:
 
     """
     cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
-    hot_ops = db.register_vectors_track_backbone(backbone_id, library_key)
-    drained = hot_ops.move_collection(cold_name)
-    try:
-        db.get_vectors_track_cold(backbone_id, library_key)
-    except Exception:
-        if drained == 0:
-            return 0
-        raise
-
+    hot_ops = get_hot_namespace(db, backbone_id, library_key)
+    drained = cast("int", hot_ops.move_collection(cold_name))
+    db.register(cold_name, "vectors_track_cold")
     return drained
 
 
@@ -154,12 +159,13 @@ def verify_hot_empty(db: Database, backbone_id: str, library_key: str) -> None:
         RuntimeError: If hot collection is not empty.
 
     """
-    maintenance = db.get_vectors_track_maintenance(backbone_id, library_key)
+    maintenance = get_maintenance_namespace(db, backbone_id, library_key)
     hot_count = cast("int", maintenance.get_stats()["hot_count"])
 
     if hot_count > 0:
         raise RuntimeError(
-            f"Hot collection 'vectors_track_hot__{backbone_id}__{library_key}' not empty after drain: {hot_count} documents remain. "
+            f"Hot collection 'vectors_track_hot__{backbone_id}__{library_key}' "
+            f"not empty after drain: {hot_count} documents remain. "
             "This indicates drain operation failed or concurrent writes occurred during promotion."
         )
 
@@ -173,7 +179,7 @@ def drop_cold_vector_index(db: Database, backbone_id: str, library_key: str) -> 
         library_key: ArangoDB ``_key`` of the library document.
 
     """
-    maintenance = db.get_vectors_track_maintenance(backbone_id, library_key)
+    maintenance = get_maintenance_namespace(db, backbone_id, library_key)
     try:
         maintenance.drop_index()
     except ValueError:
@@ -192,7 +198,7 @@ def has_vector_index(db: Database, backbone_id: str, library_key: str) -> bool:
         True if cold collection has vector index, False otherwise.
 
     """
-    maintenance = db.get_vectors_track_maintenance(backbone_id, library_key)
+    maintenance = get_maintenance_namespace(db, backbone_id, library_key)
     return bool(maintenance.get_stats()["index_exists"])
 
 
@@ -218,7 +224,7 @@ def build_cold_vector_index(
 
     """
     cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
-    maintenance = db.get_vectors_track_maintenance(backbone_id, library_key)
+    maintenance = get_maintenance_namespace(db, backbone_id, library_key)
     doc_count = cast("int", maintenance.get_stats()["cold_count"])
 
     logger.info(
@@ -268,7 +274,7 @@ def rebuild_cold_vector_index(
 
     """
     cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
-    maintenance = db.get_vectors_track_maintenance(backbone_id, library_key)
+    maintenance = get_maintenance_namespace(db, backbone_id, library_key)
 
     logger.info(
         "[rebuild index] Starting for %s (dim=%d, nlists=%d)",
@@ -289,7 +295,7 @@ def backfill_genres(db: Database, backbone_id: str, library_key: str) -> int:
     were drained before genre enrichment was added to ``drain_hot_to_cold``.
     Each document is updated in-place: a ``genres`` field is populated by joining
     via file_has_vectors edge to the file, then song_has_tags edges and tags
-    documents where ``tag.rel == "genre"`` for the associated file.
+    documents where ``tag.name == "genre"`` for the associated file.
 
     Args:
         db: Database façade.
@@ -304,7 +310,7 @@ def backfill_genres(db: Database, backbone_id: str, library_key: str) -> int:
 
     """
     cold_name = f"vectors_track_cold__{backbone_id}__{library_key}"
-    cold_ops = db.get_vectors_track_cold(backbone_id, library_key)
+    cold_ops = get_cold_namespace(db, backbone_id, library_key)
 
     try:
         cold_docs = _load_vector_docs(cast("Any", cold_ops))

@@ -1,50 +1,29 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
-from nomarr.persistence.stubs._base import CollectionGetProtocol, GetModifierProtocol
-
-@runtime_checkable
-class CalibrationHistoryGetOnlyNamespace(Protocol):
-    get: GetModifierProtocol
-
-@runtime_checkable
-class CalibrationHistoryCollectNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def collect(
-        self,
-        *,
-        filter: dict[str, Any] | None = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-    ) -> list[Any]: ...
-
-@runtime_checkable
-class CalibrationHistoryDeleteNamespace(Protocol):
-    get: GetModifierProtocol
-
-    def delete(self, value: str) -> int: ...
+from ._base import CollectionDeleteVerbProtocol, CollectionGetVerbProtocol, FieldAccessorProtocol
 
 @runtime_checkable
 class CalibrationHistoryNamespace(Protocol):
-    get: CollectionGetProtocol
-    _key: CalibrationHistoryGetOnlyNamespace
-    _id: CalibrationHistoryGetOnlyNamespace
-    calibration_key: CalibrationHistoryDeleteNamespace
-    snapshot_at: CalibrationHistoryCollectNamespace
-    p5: CalibrationHistoryGetOnlyNamespace
-    p95: CalibrationHistoryGetOnlyNamespace
-    n: CalibrationHistoryGetOnlyNamespace
-    underflow_count: CalibrationHistoryGetOnlyNamespace
-    overflow_count: CalibrationHistoryGetOnlyNamespace
-    p5_delta: CalibrationHistoryGetOnlyNamespace
-    p95_delta: CalibrationHistoryGetOnlyNamespace
-    n_delta: CalibrationHistoryGetOnlyNamespace
-
-    def count(self) -> int: ...
-    def count_by_filter(self, filter_dict: dict[str, Any]) -> int: ...
+    get: CollectionGetVerbProtocol
+    delete: CollectionDeleteVerbProtocol
+    truncate: Callable[[], None]
     def insert(self, docs: list[dict[str, Any]]) -> list[str]: ...
-    def delete(self, ids: list[str]) -> None: ...
-    def delete_by_filter(self, filter_dict: dict[str, Any]) -> int: ...
-    def truncate(self) -> None: ...
+    def count(self, *args: Any, **kwargs: Any) -> int: ...
+    def update(self, *args: Any, **kwargs: Any) -> None: ...
+    def upsert(self, *args: Any, **kwargs: Any) -> list[str]: ...
+    def update_many(self, docs: list[dict[str, Any]]) -> None: ...
+    def upsert_batch(self, docs: list[dict[str, Any]], match_fields: str | list[str]) -> list[str]: ...
+    def aggregate(self, *args: Any, **kwargs: Any) -> list[Any]: ...
+    calibration_key: FieldAccessorProtocol
+    snapshot_at: FieldAccessorProtocol
+    p5: FieldAccessorProtocol
+    p95: FieldAccessorProtocol
+    n: FieldAccessorProtocol
+    underflow_count: FieldAccessorProtocol
+    overflow_count: FieldAccessorProtocol
+    p5_delta: FieldAccessorProtocol
+    p95_delta: FieldAccessorProtocol
+    n_delta: FieldAccessorProtocol

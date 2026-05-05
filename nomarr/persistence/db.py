@@ -4,51 +4,85 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any
 
 import yaml
 
 from nomarr.persistence.arango_client import SafeDatabase, create_arango_client
-from nomarr.persistence.constructor import SchemaConstructor
-from nomarr.persistence.constructor.namespaces import CollectionNamespace, VectorsTrackMaintenanceNamespace
-from nomarr.persistence.schema import SCHEMA
-
-if TYPE_CHECKING:
-    from nomarr.persistence.stubs.calibration_history import CalibrationHistoryNamespace
-    from nomarr.persistence.stubs.calibration_state import CalibrationStateNamespace
-    from nomarr.persistence.stubs.file_has_state import FileHasStateNamespace
-    from nomarr.persistence.stubs.file_states import FileStatesNamespace
-    from nomarr.persistence.stubs.health import HealthNamespace
-    from nomarr.persistence.stubs.libraries import LibrariesNamespace
-    from nomarr.persistence.stubs.library_contains_file import LibraryContainsFileNamespace
-    from nomarr.persistence.stubs.library_files import LibraryFilesNamespace
-    from nomarr.persistence.stubs.library_folders import LibraryFoldersNamespace
-    from nomarr.persistence.stubs.library_pipeline_states import LibraryPipelineStatesNamespace
-    from nomarr.persistence.stubs.library_scans import LibraryScansNamespace
-    from nomarr.persistence.stubs.locks import LocksNamespace
-    from nomarr.persistence.stubs.meta import MetaNamespace
-    from nomarr.persistence.stubs.migrations import MigrationsNamespace
-    from nomarr.persistence.stubs.ml_capacity import MlCapacityNamespace
-    from nomarr.persistence.stubs.ml_model_outputs import MlModelOutputsNamespace
-    from nomarr.persistence.stubs.ml_models import MlModelsNamespace
-    from nomarr.persistence.stubs.model_has_calibration import ModelHasCalibrationNamespace
-    from nomarr.persistence.stubs.model_has_output import ModelHasOutputNamespace
-    from nomarr.persistence.stubs.navidrome_playcounts import NavidromePlaycountsNamespace
-    from nomarr.persistence.stubs.navidrome_tracks import NavidromeTracksNamespace
-    from nomarr.persistence.stubs.segment_scores_stats import SegmentScoresStatsNamespace
-    from nomarr.persistence.stubs.sessions import SessionsNamespace
-    from nomarr.persistence.stubs.tag_model_output import TagModelOutputNamespace
-    from nomarr.persistence.stubs.tags import TagsNamespace
-    from nomarr.persistence.stubs.vectors_track import (
-        VectorsTrackColdNamespace,
-        VectorsTrackHotNamespace,
-        VectorsTrackMaintenanceProtocol,
-    )
-    from nomarr.persistence.stubs.vram_promises import VramPromisesNamespace
-    from nomarr.persistence.stubs.worker_claims import WorkerClaimsNamespace
-    from nomarr.persistence.stubs.worker_restart_policy import WorkerRestartPolicyNamespace
+from nomarr.persistence.base import DocumentCollection, EdgeCollection, VectorCollection
+from nomarr.persistence.collections import (
+    CalibrationHistory,
+    CalibrationState,
+    FileHasSegmentStats,
+    FileHasState,
+    FileHasVectors,
+    FileStates,
+    HasNdId,
+    HasPlays,
+    Health,
+    Libraries,
+    LibraryContainsFile,
+    LibraryContainsFolder,
+    LibraryFiles,
+    LibraryFolders,
+    LibraryHasPipelineState,
+    LibraryHasScan,
+    LibraryPipelineStates,
+    LibraryScans,
+    Locks,
+    Meta,
+    Migrations,
+    MlCapacity,
+    MlModelOutputs,
+    MlModels,
+    ModelHasCalibration,
+    ModelHasOutput,
+    NavidromePlaycounts,
+    NavidromeTracks,
+    SegmentScoresStats,
+    Sessions,
+    SongHasTags,
+    TagModelOutput,
+    Tags,
+    VectorsTrackCold,
+    VectorsTrackHot,
+    VramPromises,
+    WorkerClaims,
+    WorkerRestartPolicy,
+)
+from nomarr.persistence.constructor.builder import Builder
 
 __all__ = ["Database"]
+
+_VECTOR_TEMPLATE_COLLECTIONS: tuple[type[VectorCollection], ...] = (
+    VectorsTrackHot,
+    VectorsTrackCold,
+)
+
+
+_VECTOR_TEMPLATE_CLASSES: dict[str, type[VectorCollection]] = {
+    vector_cls.NAME_PATTERN.split("__{", maxsplit=1)[0]: vector_cls for vector_cls in _VECTOR_TEMPLATE_COLLECTIONS
+}
+
+
+def _matches_name_pattern(resolved_name: str, name_pattern: str) -> bool:
+    """Return whether a resolved collection name fits a class ``NAME_PATTERN``."""
+    expected_parts = name_pattern.split("__")
+    resolved_parts = resolved_name.split("__")
+
+    if len(expected_parts) != len(resolved_parts):
+        return False
+
+    for expected, resolved in zip(expected_parts, resolved_parts, strict=True):
+        if expected.startswith("{") and expected.endswith("}"):
+            if not resolved:
+                return False
+            continue
+        if expected != resolved:
+            return False
+
+    return True
+
 
 # ==================== SCHEMA VERSIONING POLICY ====================
 # Schema versioning uses forward-only migrations with semver strings (alpha policy).
@@ -89,6 +123,45 @@ class Database:
     - After first run: Password read from config file (/app/config/nomarr.yaml).
     - Username and db_name are hardcoded as 'nomarr' (not configurable).
     """
+
+    # Builder wires collection-level verbs and traversals onto these instances at runtime,
+    # so the application-facing attribute types are intentionally broad for static checking.
+    meta: Any
+    libraries: Any
+    library_files: Any
+    tags: Any
+    library_folders: Any
+    library_scans: Any
+    sessions: Any
+    calibration_state: Any
+    calibration_history: Any
+    health: Any
+    worker_restart_policy: Any
+    navidrome_tracks: Any
+    navidrome_playcounts: Any
+    file_states: Any
+    file_has_state: Any
+    song_has_tags: Any
+    file_has_vectors: Any
+    library_has_scan: Any
+    library_contains_file: Any
+    library_contains_folder: Any
+    library_pipeline_states: Any
+    library_has_pipeline_state: Any
+    worker_claims: Any
+    vram_promises: Any
+    locks: Any
+    ml_capacity: Any
+    ml_models: Any
+    model_has_output: Any
+    model_has_calibration: Any
+    ml_model_outputs: Any
+    tag_model_output: Any
+    segment_scores_stats: Any
+    file_has_segment_stats: Any
+    has_nd_id: Any
+    has_plays: Any
+    migrations: Any
 
     USERNAME = "nomarr"
     DB_NAME = "nomarr"
@@ -135,209 +208,148 @@ class Database:
             db_name=self.db_name,
         )
 
-        self.meta: MetaNamespace = cast("MetaNamespace", self._build_namespace("meta"))
-        self.libraries: LibrariesNamespace = cast("LibrariesNamespace", self._build_namespace("libraries"))
-        self.library_files: LibraryFilesNamespace = cast(
-            "LibraryFilesNamespace",
-            self._build_namespace("library_files"),
-        )
-        self.tags: TagsNamespace = cast("TagsNamespace", self._build_namespace("tags"))
-        self.library_folders: LibraryFoldersNamespace = cast(
-            "LibraryFoldersNamespace",
-            self._build_namespace("library_folders"),
-        )
-        self.library_scans: LibraryScansNamespace = cast(
-            "LibraryScansNamespace",
-            self._build_namespace("library_scans"),
-        )
-        self.sessions: SessionsNamespace = cast("SessionsNamespace", self._build_namespace("sessions"))
-        self.calibration_state: CalibrationStateNamespace = cast(
-            "CalibrationStateNamespace",
-            self._build_namespace("calibration_state"),
-        )
-        self.calibration_history: CalibrationHistoryNamespace = cast(
-            "CalibrationHistoryNamespace",
-            self._build_namespace("calibration_history"),
-        )
-        self.health: HealthNamespace = cast("HealthNamespace", self._build_namespace("health"))
-        self.worker_restart_policy: WorkerRestartPolicyNamespace = cast(
-            "WorkerRestartPolicyNamespace",
-            self._build_namespace("worker_restart_policy"),
-        )
-        self.navidrome_tracks: NavidromeTracksNamespace = cast(
-            "NavidromeTracksNamespace",
-            self._build_namespace("navidrome_tracks"),
-        )
-        self.navidrome_playcounts: NavidromePlaycountsNamespace = cast(
-            "NavidromePlaycountsNamespace",
-            self._build_namespace("navidrome_playcounts"),
-        )
-        self.file_states: FileStatesNamespace = cast("FileStatesNamespace", self._build_namespace("file_states"))
-        self.file_has_state: FileHasStateNamespace = cast(
-            "FileHasStateNamespace",
-            self._build_namespace("file_has_state"),
-        )
-        self.song_has_tags: Any = self._build_namespace("song_has_tags")
-        self.file_has_vectors: Any = self._build_namespace("file_has_vectors")
-        self.library_has_scan: Any = self._build_namespace("library_has_scan")
-        self.library_contains_file: LibraryContainsFileNamespace = cast(
-            "LibraryContainsFileNamespace",
-            self._build_namespace("library_contains_file"),
-        )
-        self.library_contains_folder: Any = self._build_namespace("library_contains_folder")
-        self.library_pipeline_states: LibraryPipelineStatesNamespace = cast(
-            "LibraryPipelineStatesNamespace",
-            self._build_namespace("library_pipeline_states"),
-        )
-        self.worker_claims: WorkerClaimsNamespace = cast(
-            "WorkerClaimsNamespace",
-            self._build_namespace("worker_claims"),
-        )
-        self.vram_promises: VramPromisesNamespace = cast(
-            "VramPromisesNamespace",
-            self._build_namespace("vram_promises"),
-        )
-        self.locks: LocksNamespace = cast("LocksNamespace", self._build_namespace("locks"))
-        self.ml_capacity: MlCapacityNamespace = cast("MlCapacityNamespace", self._build_namespace("ml_capacity"))
-        self.ml_models: MlModelsNamespace = cast("MlModelsNamespace", self._build_namespace("ml_models"))
-        self.model_has_output: ModelHasOutputNamespace = cast(
-            "ModelHasOutputNamespace",
-            self._build_namespace("model_has_output"),
-        )
-        self.model_has_calibration: ModelHasCalibrationNamespace = cast(
-            "ModelHasCalibrationNamespace",
-            self._build_namespace("model_has_calibration"),
-        )
-        self.ml_model_outputs: MlModelOutputsNamespace = cast(
-            "MlModelOutputsNamespace",
-            self._build_namespace("ml_model_outputs"),
-        )
-        self.tag_model_output: TagModelOutputNamespace = cast(
-            "TagModelOutputNamespace",
-            self._build_namespace("tag_model_output"),
-        )
-        self.segment_scores_stats: SegmentScoresStatsNamespace = cast(
-            "SegmentScoresStatsNamespace",
-            self._build_namespace("segment_scores_stats"),
-        )
-        self.migrations: MigrationsNamespace = cast("MigrationsNamespace", self._build_namespace("migrations"))
+        builder = Builder(self.db)
+        self._builder: Builder = builder
 
-        self.vectors_track: dict[str, CollectionNamespace] = {}
-        self._vectors_track_cold: dict[str, CollectionNamespace] = {}
-        self._vectors_track_maintenance: dict[str, VectorsTrackMaintenanceNamespace] = {}
+        self.meta = Meta()
+        self._wire_collection("meta", self.meta, builder)
+        self.libraries = Libraries()
+        self._wire_collection("libraries", self.libraries, builder)
+        self.library_files = LibraryFiles()
+        self._wire_collection("library_files", self.library_files, builder)
+        self.tags = Tags()
+        self._wire_collection("tags", self.tags, builder)
+        self.library_folders = LibraryFolders()
+        self._wire_collection("library_folders", self.library_folders, builder)
+        self.library_scans = LibraryScans()
+        self._wire_collection("library_scans", self.library_scans, builder)
+        self.sessions = Sessions()
+        self._wire_collection("sessions", self.sessions, builder)
+        self.calibration_state = CalibrationState()
+        self._wire_collection("calibration_state", self.calibration_state, builder)
+        self.calibration_history = CalibrationHistory()
+        self._wire_collection("calibration_history", self.calibration_history, builder)
+        self.health = Health()
+        self._wire_collection("health", self.health, builder)
+        self.worker_restart_policy = WorkerRestartPolicy()
+        self._wire_collection("worker_restart_policy", self.worker_restart_policy, builder)
+        self.navidrome_tracks = NavidromeTracks()
+        self._wire_collection("navidrome_tracks", self.navidrome_tracks, builder)
+        self.navidrome_playcounts = NavidromePlaycounts()
+        self._wire_collection("navidrome_playcounts", self.navidrome_playcounts, builder)
+        self.file_states = FileStates()
+        self._wire_collection("file_states", self.file_states, builder)
+        self.file_has_state = FileHasState()
+        self._wire_collection("file_has_state", self.file_has_state, builder)
+        self.song_has_tags = SongHasTags()
+        self._wire_collection("song_has_tags", self.song_has_tags, builder)
+        self.file_has_vectors = FileHasVectors()
+        self._wire_collection("file_has_vectors", self.file_has_vectors, builder)
+        self.library_has_scan = LibraryHasScan()
+        self._wire_collection("library_has_scan", self.library_has_scan, builder)
+        self.library_contains_file = LibraryContainsFile()
+        self._wire_collection("library_contains_file", self.library_contains_file, builder)
+        self.library_contains_folder = LibraryContainsFolder()
+        self._wire_collection("library_contains_folder", self.library_contains_folder, builder)
+        self.library_pipeline_states = LibraryPipelineStates()
+        self._wire_collection("library_pipeline_states", self.library_pipeline_states, builder)
+        self.library_has_pipeline_state = LibraryHasPipelineState()
+        self._wire_collection("library_has_pipeline_state", self.library_has_pipeline_state, builder)
+        self.worker_claims = WorkerClaims()
+        self._wire_collection("worker_claims", self.worker_claims, builder)
+        self.vram_promises = VramPromises()
+        self._wire_collection("vram_promises", self.vram_promises, builder)
+        self.locks = Locks()
+        self._wire_collection("locks", self.locks, builder)
+        self.ml_capacity = MlCapacity()
+        self._wire_collection("ml_capacity", self.ml_capacity, builder)
+        self.ml_models = MlModels()
+        self._wire_collection("ml_models", self.ml_models, builder)
+        self.model_has_output = ModelHasOutput()
+        self._wire_collection("model_has_output", self.model_has_output, builder)
+        self.model_has_calibration = ModelHasCalibration()
+        self._wire_collection("model_has_calibration", self.model_has_calibration, builder)
+        self.ml_model_outputs = MlModelOutputs()
+        self._wire_collection("ml_model_outputs", self.ml_model_outputs, builder)
+        self.tag_model_output = TagModelOutput()
+        self._wire_collection("tag_model_output", self.tag_model_output, builder)
+        self.segment_scores_stats = SegmentScoresStats()
+        self._wire_collection("segment_scores_stats", self.segment_scores_stats, builder)
+        self.file_has_segment_stats = FileHasSegmentStats()
+        self._wire_collection("file_has_segment_stats", self.file_has_segment_stats, builder)
+        self.has_nd_id = HasNdId()
+        self._wire_collection("has_nd_id", self.has_nd_id, builder)
+        self.has_plays = HasPlays()
+        self._wire_collection("has_plays", self.has_plays, builder)
+        self.migrations = Migrations()
+        self._wire_collection("migrations", self.migrations, builder)
 
-    def register_vectors_track_backbone(self, backbone_id: str, library_key: str) -> VectorsTrackHotNamespace:
-        """Get or create a hot vectors_track namespace for a backbone+library."""
-        cache_key = f"{backbone_id}__{library_key}"
-        if cache_key not in self.vectors_track:
-            self.vectors_track[cache_key] = SchemaConstructor(self.db).build_template_namespace(
-                "vectors_track",
-                "hot",
-                backbone_id,
-                library_key,
-            )
-        return cast("VectorsTrackHotNamespace", self.vectors_track[cache_key])
+        self._template_namespaces: dict[str, VectorCollection] = {}
 
-    def get_vectors_track_cold(
+    def _wire_collection(
         self,
-        backbone_id: str,
-        library_key: str,
-        collection_suffix: str | None = None,
-    ) -> VectorsTrackColdNamespace:
-        """Get or create a cold vectors_track namespace for a backbone+library."""
-        cache_key = f"{backbone_id}__{library_key}"
-        if collection_suffix:
-            cache_key = f"{cache_key}__{collection_suffix}"
-        if cache_key not in self._vectors_track_cold:
-            self._vectors_track_cold[cache_key] = SchemaConstructor(self.db).build_template_namespace(
-                "vectors_track",
-                "cold",
-                backbone_id,
-                library_key,
-                collection_suffix=collection_suffix,
-            )
-        return cast("VectorsTrackColdNamespace", self._vectors_track_cold[cache_key])
+        attr_name: str,
+        collection: DocumentCollection | EdgeCollection | VectorCollection,
+        builder: Builder,
+    ) -> None:
+        """Builder-wire a typed collection instance with its physical collection name."""
+        declared_name = getattr(type(collection), "_name", None)
+        if not isinstance(declared_name, str) or not declared_name:
+            collection_any: Any = collection
+            collection_any._name = attr_name
+        builder.construct(collection)
 
-    def get_vectors_track_maintenance(
-        self,
-        backbone_id: str,
-        library_key: str,
-    ) -> VectorsTrackMaintenanceProtocol:
-        """Get or create a maintenance namespace for a vectors hot/cold pair."""
-        cache_key = f"{backbone_id}__{library_key}"
-        if cache_key not in self._vectors_track_maintenance:
-            self._vectors_track_maintenance[cache_key] = VectorsTrackMaintenanceNamespace(
-                self.db,
-                hot_collection_name=f"vectors_track_hot__{backbone_id}__{library_key}",
-                cold_collection_name=f"vectors_track_cold__{backbone_id}__{library_key}",
-            )
-        return cast("VectorsTrackMaintenanceProtocol", self._vectors_track_maintenance[cache_key])
+    def register(self, collection_name: str, template_name: str) -> Any:
+        """Register a dynamic typed collection instance on the database.
 
-    def delete_vectors_by_file_id(self, file_id: str) -> int:
-        """Delete vectors for a file from ALL backbones and libraries (both hot and cold)."""
-        total_deleted = 0
+        If the collection is already registered, returns the cached instance.
 
-        for hot_namespace in self.vectors_track.values():
-            deleted = cast("VectorsTrackHotNamespace", hot_namespace).file_id.delete(file_id)
-            total_deleted += deleted
+        Args:
+            collection_name: Name of the ArangoDB collection to register.
+            template_name: Template family name identifying the vector collection class.
 
-        for cold_namespace in self._vectors_track_cold.values():
-            deleted = cast("VectorsTrackColdNamespace", cold_namespace).file_id.delete(file_id)
-            total_deleted += deleted
+        Returns:
+            The registered runtime-wired collection instance.
 
-        self.db.aql.execute(
-            """
-            FOR e IN file_has_vectors
-                FILTER e._from == @file_id
-                REMOVE e IN file_has_vectors
-            """,
-            bind_vars={"file_id": file_id},
-        )
+        Raises:
+            ValueError: If ``collection_name`` does not exist in ArangoDB.
+            ValueError: If ``template_name`` is not a supported template collection.
 
-        return total_deleted
+        """
+        if collection_name in self._template_namespaces:
+            return self._template_namespaces[collection_name]
+        if not self.db.has_collection(collection_name):
+            raise ValueError(f"Collection {collection_name!r} does not exist in ArangoDB")
 
-    def delete_vectors_by_file_ids(self, file_ids: list[str]) -> int:
-        """Delete vectors for multiple files from ALL backbones and libraries (both hot and cold)."""
-        if not file_ids:
-            return 0
+        vector_template_cls = _VECTOR_TEMPLATE_CLASSES.get(template_name)
+        if vector_template_cls is None:
+            raise ValueError(f"{template_name!r} is not a supported template collection")
+        if not _matches_name_pattern(collection_name, vector_template_cls.NAME_PATTERN):
+            msg = f"Collection {collection_name!r} does not match template pattern {vector_template_cls.NAME_PATTERN!r}"
+            raise ValueError(msg)
 
-        total_deleted = 0
-
-        for hot_namespace in self.vectors_track.values():
-            typed_hot_namespace = cast("VectorsTrackHotNamespace", hot_namespace)
-            for file_id in file_ids:
-                total_deleted += typed_hot_namespace.file_id.delete(file_id)
-
-        for cold_namespace in self._vectors_track_cold.values():
-            typed_cold_namespace = cast("VectorsTrackColdNamespace", cold_namespace)
-            for file_id in file_ids:
-                total_deleted += typed_cold_namespace.file_id.delete(file_id)
-
-        self.db.aql.execute(
-            """
-            FOR e IN file_has_vectors
-                FILTER e._from IN @file_ids
-                REMOVE e IN file_has_vectors
-            """,
-            bind_vars=cast("dict[str, Any]", {"file_ids": file_ids}),
-        )
-
-        return total_deleted
+        instance = vector_template_cls()
+        collection_any: Any = instance
+        collection_any._name = collection_name
+        self._builder.construct(instance)
+        setattr(self, collection_name, instance)
+        self._template_namespaces[collection_name] = instance
+        self._builder.reattach_vector_cascades(list(self._template_namespaces.keys()))
+        return instance
 
     def get_version(self) -> str | None:
         """Read the current schema version from the meta store."""
-        version_doc = cast("dict[str, Any] | None", self.meta.key.get("version"))
-        if version_doc is None:
+        meta: Any = self.meta
+        version_doc = meta.get(key="version")
+        if not isinstance(version_doc, dict):
             return None
-        return cast("str | None", version_doc.get("value"))
+        value = version_doc.get("value")
+        return value if isinstance(value, str) else None
 
     def set_version(self, version: str) -> None:
         """Persist the schema version to the meta store."""
-        self.meta.key.upsert([{"key": "version", "value": version}], match_field="key")
-
-    def _build_namespace(self, name: str) -> CollectionNamespace:
-        """Build a constructor-backed namespace for a schema collection."""
-        return SchemaConstructor(self.db).build_collection_namespace(name, SCHEMA[name])
+        meta: Any = self.meta
+        meta.upsert(key="version", fields={"value": version})
 
     def close(self) -> None:
         """Close database connection (cleanup)."""
@@ -364,23 +376,10 @@ class Database:
                 try:
                     with open(path, encoding="utf-8") as f:
                         config = yaml.safe_load(f) or {}
-                    password: str | None = config.get("arango_password")
-                    if password:
+                    password = config.get("arango_password")
+                    if isinstance(password, str) and password:
                         return password
                 except Exception as e:
                     logging.getLogger(__name__).debug("[db] Failed to read config file %s: %s", path, e)
 
         return None
-
-
-# ==================== ARCHITECTURAL NOTE ====================
-# Database class is a service locator pattern:
-#   - Every consumer gets all persistence capabilities
-#   - Weakens ability to reason about which workflows touch which data
-#   - Consistent with existing architecture, but has implications
-#
-# Future consideration:
-#   - joined_queries module will accumulate graph-heavy queries
-#   - Discipline required to prevent it from ballooning
-#   - Consider splitting into domain-specific query modules if needed
-# ============================================================

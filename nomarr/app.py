@@ -204,15 +204,12 @@ class Application:
             while self._running:
                 try:
                     heartbeat_db.health.component_id.upsert(
-                        [
-                            {
-                                "component_id": "app",
-                                "component_type": "app",
-                                "status": "healthy",
-                                "last_heartbeat": now_ms().value,
-                            }
-                        ],
-                        match_field="component_id",
+                        "app",
+                        {
+                            "component_type": "app",
+                            "status": "healthy",
+                            "last_heartbeat": now_ms().value,
+                        },
                     )
                 except Exception as e:
                     logger.exception(f"[Application] Heartbeat error: {e}")
@@ -241,19 +238,14 @@ class Application:
             return
         logger.debug("[Application] Starting...")
         logger.debug("[Application] Cleaning ephemeral runtime state...")
-        health_ids = self.db.health._id.collect(limit=None)
-        if health_ids:
-            self.db.health.delete(health_ids)
+        self.db.health.truncate()
         self.db.health.component_id.upsert(
-            [
-                {
-                    "component_id": "app",
-                    "component_type": "app",
-                    "status": "starting",
-                    "last_heartbeat": now_ms().value,
-                }
-            ],
-            match_field="component_id",
+            "app",
+            {
+                "component_type": "app",
+                "status": "starting",
+                "last_heartbeat": now_ms().value,
+            },
         )
         logger.debug("[Application] Initializing authentication...")
         key_service = KeyManagementService(self.db)
@@ -461,9 +453,7 @@ class Application:
                 {"status": "stopping", "exit_code": 0},
             )
             logger.info("[Application] Cleaning ephemeral runtime state...")
-            health_ids = self.db.health._id.collect(limit=None)
-            if health_ids:
-                self.db.health.delete(health_ids)
+            self.db.health.truncate()
         except Exception as e:
             logger.warning(f"[Application] DB unavailable during shutdown (expected if containers stopping): {e}")
         self._running = False

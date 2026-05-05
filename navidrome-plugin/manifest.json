@@ -35,6 +35,12 @@
           "description": "API key for authenticating with Nomarr",
           "minLength": 1
         },
+        "backbone_id": {
+          "type": "string",
+          "title": "ML Backbone",
+          "description": "Vector backbone identifier used for similarity search (e.g. effnet, effnet-discogs)",
+          "default": "effnet"
+        },
         "pp_enabled": {
           "type": "boolean",
           "title": "Enable Personal Playlists",
@@ -121,6 +127,10 @@
         },
         {
           "type": "Control",
+          "scope": "#/properties/backbone_id"
+        },
+        {
+          "type": "Control",
           "scope": "#/properties/pp_enabled"
         },
         {
@@ -129,7 +139,35 @@
         },
         {
           "type": "Control",
-          "scope": "#/properties/users"
+          "scope": "#/properties/users",
+          "options": {
+            "elementLabelProp": "username",
+            "detail": {
+              "type": "VerticalLayout",
+              "elements": [
+                {
+                  "type": "Control",
+                  "scope": "#/properties/username"
+                },
+                {
+                  "type": "Control",
+                  "scope": "#/properties/enabled_types"
+                },
+                {
+                  "type": "Control",
+                  "scope": "#/properties/max_genre_playlists"
+                },
+                {
+                  "type": "Control",
+                  "scope": "#/properties/max_songs"
+                },
+                {
+                  "type": "Control",
+                  "scope": "#/properties/min_songs"
+                }
+              ]
+            }
+          }
         }
       ]
     }
