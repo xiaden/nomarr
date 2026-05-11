@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from arango.exceptions import DocumentInsertError
 
+from nomarr.components.library.library_id_comp import normalize_library_id
 from nomarr.helpers.constants.file_states import (
     ALL_STATE_VERTICES,
     AXIS_PAIRS,
@@ -22,7 +23,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_TOO_SHORT,
     STATE_VECTORS_EXTRACTED,
 )
-from nomarr.persistence.base import Field
+from nomarr.persistence.query_specs import PaginationSpec, QueryCriterion, QueryOperator, ReadQuerySpec, WriteQuerySpec
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -64,10 +65,6 @@ def _insert_file_state_edges_ignoring_duplicates(db: Database, edge_docs: list[d
                 raise
 
 
-def _normalize_library_id(library_id: str) -> str:
-    return library_id if "/" in library_id else f"libraries/{library_id}"
-
-
 def _state_file_docs(db: Database, state_id: str) -> list[dict[str, Any]]:
     return cast("list[dict[str, Any]]", db.file_states.file_has_state(state_id, limit=None))
 
@@ -78,7 +75,7 @@ def _state_file_ids(db: Database, state_id: str) -> set[str]:
 
 def _library_file_edges(db: Database, library_id: str) -> list[dict[str, Any]]:
     return cast(
-        "list[dict[str, Any]]", db.library_contains_file.get(_from=_normalize_library_id(library_id), limit=None)
+        "list[dict[str, Any]]", db.library_contains_file.get(_from=normalize_library_id(library_id), limit=None)
     )
 
 
@@ -143,7 +140,12 @@ def clear_all_states_batch(db: Database, file_ids: list[str]) -> int:
     """Remove all state edges for a batch of files."""
     if not file_ids:
         return 0
-    return sum(db.file_has_state.delete(_from=file_id) for file_id in file_ids)
+    return db.file_has_state.delete(
+        query_spec=WriteQuerySpec(
+            collection_name="file_has_state",
+            criteria=(QueryCriterion("_from", QueryOperator.IN, file_ids),),
+        )
+    )
 
 
 def discover_next_untagged_file(
@@ -182,8 +184,13 @@ def discover_next_untagged_file(
 
 
 def count_untagged_files(db: Database, library_id: str | None = None) -> int:
-    """Count files in the ``not_tagged`` state."""
+    """Count files in the ``not_tagged`` state that are still taggable.
+
+    Files already marked ``too_short`` are excluded because they are no longer
+    eligible for ML tagging work and should not inflate pending-work counts.
+    """
     untagged_ids = _state_file_ids(db, STATE_NOT_TAGGED)
+    untagged_ids -= _state_file_ids(db, STATE_TOO_SHORT)
     if library_id is not None:
         untagged_ids &= _library_file_ids(db, library_id)
     return len(untagged_ids)
@@ -239,7 +246,18 @@ def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
         if isinstance(row.get("value"), str)
     ]
     libraries = (
-        cast("list[dict[str, Any]]", db.libraries.get.in_(Field("_id", library_ids), limit=None)) if library_ids else []
+        cast(
+            "list[dict[str, Any]]",
+            db.libraries.get(
+                query_spec=ReadQuerySpec(
+                    collection_name="libraries",
+                    criteria=(QueryCriterion("_id", QueryOperator.IN, library_ids),),
+                    pagination=PaginationSpec(limit=len(library_ids)),
+                )
+            ),
+        )
+        if library_ids
+        else []
     )
     for library in libraries:
         library_id = library["_id"]
@@ -267,7 +285,7 @@ def file_has_tagged_state(db: Database, file_id: str) -> bool:
 
 def find_short_files_missing_too_short(db: Database, library_id: str, min_duration_s: int) -> list[str]:
     """Return short files that are missing the ``too_short`` state."""
-    library_files = db.libraries.library_contains_file(_normalize_library_id(library_id), limit=None)
+    library_files = db.libraries.library_contains_file(normalize_library_id(library_id), limit=None)
     too_short_ids = {
         edge["_from"] for edge in cast("list[dict[str, Any]]", db.file_has_state.get(_to=STATE_TOO_SHORT, limit=None))
     }
@@ -301,7 +319,7 @@ def get_files_with_incomplete_tags(
             tagged file missing one or more expected heads.
     """
     tagged_files = _state_file_docs(db, STATE_TAGGED)
-    normalized_library_id = _normalize_library_id(library_id) if library_id is not None else None
+    normalized_library_id = normalize_library_id(library_id) if library_id is not None else None
     if normalized_library_id is not None:
         library_file_ids = _library_file_ids(db, normalized_library_id)
         tagged_files = [file_doc for file_doc in tagged_files if file_doc["_id"] in library_file_ids]

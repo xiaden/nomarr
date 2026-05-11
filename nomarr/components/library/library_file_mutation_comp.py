@@ -10,6 +10,7 @@ from nomarr.components.library.library_file_state_comp import (
     initialize_file_states_batch,
     transition_file_state,
 )
+from nomarr.components.library.library_id_comp import library_key_from_ref
 from nomarr.helpers.constants.file_states import STATE_NOT_TAGGED, STATE_TAGGED
 from nomarr.helpers.dto import LibraryPath
 from nomarr.helpers.time_helper import now_ms
@@ -57,7 +58,7 @@ def upsert_library_file(
     scanned_at = now_ms().value
     normalized_path = str(path.relative)
     absolute_path = str(path.absolute)
-    library_key = library_id.split("/", 1)[1] if "/" in library_id else library_id
+    library_key = library_key_from_ref(library_id)
     existing = cast("dict[str, Any] | None", db.library_files.get(path=absolute_path))
     update_fields = {
         "library_key": library_key,
@@ -115,7 +116,12 @@ def delete_library_file(db: Database, file_id: str) -> None:
             return
         file_id = str(file_doc["_id"])
 
-    db.library_files.delete.cascade([file_id])
+    cascade_delete = db.library_files.delete.cascade
+    if cascade_delete is None:
+        msg = "LibraryFiles cascade delete is not attached"
+        raise RuntimeError(msg)
+
+    cascade_delete([file_id])
 
 
 def upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[str]:
@@ -143,17 +149,15 @@ def upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[str]:
     paths = [d["path"] for d in clean_docs if "path" in d]
     existing_paths = get_existing_file_paths(db, paths)
 
-    result = [
-        db.library_files.upsert(
-            path=cast("str", doc["path"]),
-            fields={key: value for key, value in doc.items() if key != "path"},
-        )[0]
-        for doc in clean_docs
-    ]
+    result = db.library_files.upsert_batch(clean_docs, match_fields="path")
 
-    for lib_id, file_id in zip(library_ids, result, strict=True):
-        if lib_id is not None:
-            db.library_contains_file.upsert(_from=lib_id, _to=file_id, fields={})
+    edge_docs = [
+        {"_from": lib_id, "_to": file_id}
+        for lib_id, file_id in zip(library_ids, result, strict=True)
+        if lib_id is not None
+    ]
+    if edge_docs:
+        db.library_contains_file.upsert_batch(edge_docs, match_fields=["_from", "_to"])
     new_file_ids = [
         file_id for file_id, doc in zip(result, clean_docs, strict=True) if doc.get("path") not in existing_paths
     ]
@@ -222,7 +226,17 @@ def update_metadata_cache(
 
 
 def update_metadata_cache_batch(db: Database, updates: list[dict[str, Any]]) -> None:
-    """Batch-update embedded metadata-cache fields for many songs."""
+    """Batch-update embedded metadata-cache fields for many songs.
+
+    Args:
+        db: Database handle.
+        updates: List of metadata update payloads. Each dict must contain
+            ``song_id`` (``str``; document ``_id`` of the library file) and
+            may contain ``artist`` (``str | None``), ``artists``
+            (``list[str] | None``), ``album`` (``str | None``), ``labels``
+            (``list[str] | None``), ``genres`` (``list[str] | None``), and
+            ``year`` (``int | None``).
+    """
     if not updates:
         return
     for entry in updates:
@@ -264,9 +278,15 @@ def bulk_delete_files(db: Database, paths: list[str]) -> int:
         if (file_doc := cast("dict[str, Any] | None", db.library_files.get(path=path))) is not None
     ]
     file_ids = [str(d["_id"]) for d in file_docs]
-    if file_ids:
-        db.library_files.delete.cascade(file_ids)
+    if not file_ids:
+        return 0
 
+    cascade_delete = db.library_files.delete.cascade
+    if cascade_delete is None:
+        msg = "LibraryFiles cascade delete is not attached"
+        raise RuntimeError(msg)
+
+    cascade_delete(file_ids)
     return len(file_ids)
 
 
@@ -276,8 +296,7 @@ def get_file_library_key(db: Database, file_id: str) -> str | None:
     if not results:
         return None
     edge = results[0]
-    library_id = str(edge["_from"])
-    return library_id.split("/", 1)[1] if "/" in library_id else library_id
+    return library_key_from_ref(str(edge["_from"]))
 
 
 def set_chromaprint(db: Database, file_id: str, chromaprint: str) -> None:

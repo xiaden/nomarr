@@ -11,11 +11,23 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from nomarr.components.library.library_file_state_comp import count_untagged_files
+from nomarr.components.library.library_id_comp import normalize_library_id
 from nomarr.helpers.constants.file_states import STATE_TAGGED
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.base import Field
+from nomarr.persistence.base_types import Field
 from nomarr.persistence.constructor.pagination import DEFAULT_LIMIT
 from nomarr.persistence.db import Database
+
+
+def _get_concrete_library_files_method(db: Database, method_name: str) -> Any | None:
+    """Return a real ``db.library_files`` method, ignoring mock magic attributes."""
+    owner = db.library_files if isinstance(db.library_files, type) else type(db.library_files)
+    if method_name not in getattr(owner, "__dict__", {}):
+        return None
+    bound_method = getattr(db.library_files, method_name, None)
+    if callable(bound_method):
+        return bound_method
+    return None
 
 
 def get_file_by_id(db: Database, file_id: str) -> dict[str, Any] | None:
@@ -64,14 +76,10 @@ def get_existing_file_paths(db: Database, paths: list[str]) -> set[str]:
     }
 
 
-def _normalize_library_id(library_id: str) -> str:
-    return library_id if "/" in library_id else f"libraries/{library_id}"
-
-
 def _library_file_docs_for_library(db: Database, library_id: str) -> list[dict[str, Any]]:
     return cast(
         "list[dict[str, Any]]",
-        db.libraries.library_contains_file(_normalize_library_id(library_id), limit=DEFAULT_LIMIT),
+        db.libraries.library_contains_file(normalize_library_id(library_id), limit=DEFAULT_LIMIT),
     )
 
 
@@ -170,6 +178,28 @@ def _get_all_library_file_docs(db: Database, limit: int | None = DEFAULT_LIMIT) 
     return _get_library_files_by_ids(db, file_ids)
 
 
+def _hydrate_files_with_tagged_state(db: Database, file_docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Annotate file docs with ``has_tagged_state`` derived from ``file_has_state`` edges."""
+    file_ids = [file_id for file_doc in file_docs if isinstance((file_id := file_doc.get("_id")), str)]
+    if not file_ids:
+        return list(file_docs)
+
+    tagged_edges = cast(
+        "list[dict[str, Any]]",
+        db.file_has_state.get.in_(Field("_from", file_ids), limit=None),
+    )
+    tagged_file_ids = {
+        edge["_from"] for edge in tagged_edges if isinstance(edge.get("_from"), str) and edge.get("_to") == STATE_TAGGED
+    }
+
+    return [
+        {**file_doc, "has_tagged_state": file_id in tagged_file_ids}
+        if isinstance((file_id := file_doc.get("_id")), str)
+        else dict(file_doc)
+        for file_doc in file_docs
+    ]
+
+
 def _matches_file_filters(file_doc: dict[str, Any], filter_dict: dict[str, Any]) -> bool:
     return all(file_doc.get(field_name) == expected_value for field_name, expected_value in filter_dict.items())
 
@@ -214,15 +244,48 @@ def _library_id_for_file(db: Database, file_id: str) -> str | None:
     return next((library_id for edge in owning_edges if isinstance((library_id := edge.get("_from")), str)), None)
 
 
+def _hydrate_files_with_tags(db: Database, file_docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Hydrate many file docs with tags and owning library ids in batched lookups."""
+    file_ids = [file_id for file_doc in file_docs if isinstance(file_id := file_doc.get("_id"), str)]
+    if not file_ids:
+        return [{**file_doc, "tags": [], "library_id": None} for file_doc in file_docs]
+
+    tag_rows = cast("list[dict[str, Any]]", db.library_files.song_has_tags.by_ids(file_ids))
+    tags_by_file: dict[str, list[dict[str, Any]]] = {file_id: [] for file_id in file_ids}
+    for row in tag_rows:
+        start_id = row.get("start_id")
+        tag_doc = row.get("v")
+        if not isinstance(start_id, str) or not isinstance(tag_doc, dict):
+            continue
+        tags_by_file.setdefault(start_id, []).append(_project_tag_row(tag_doc))
+    for tag_list in tags_by_file.values():
+        tag_list.sort(key=lambda tag_row: _sort_key(tag_row.get("key")))
+
+    owning_edges = cast("list[dict[str, Any]]", db.library_contains_file.get.in_(Field("_to", file_ids), limit=None))
+    library_id_by_file: dict[str, str] = {}
+    for edge in owning_edges:
+        file_id = edge.get("_to")
+        library_id = edge.get("_from")
+        if isinstance(file_id, str) and isinstance(library_id, str) and file_id not in library_id_by_file:
+            library_id_by_file[file_id] = library_id
+
+    return [
+        {
+            **file_doc,
+            "tags": tags_by_file.get(file_id, []),
+            "library_id": library_id_by_file.get(file_id),
+        }
+        if isinstance((file_id := file_doc.get("_id")), str)
+        else {**file_doc, "tags": [], "library_id": None}
+        for file_doc in file_docs
+    ]
+
+
 def _hydrate_file_with_tags(db: Database, file_doc: dict[str, Any]) -> dict[str, Any]:
     file_id = file_doc.get("_id")
     if not isinstance(file_id, str):
         return {**file_doc, "tags": [], "library_id": None}
-    return {
-        **file_doc,
-        "tags": _tags_for_file(db, file_id),
-        "library_id": _library_id_for_file(db, file_id),
-    }
+    return _hydrate_files_with_tags(db, [file_doc])[0]
 
 
 def _paginate_rows(rows: list[dict[str, Any]], limit: int, offset: int) -> list[dict[str, Any]]:
@@ -242,7 +305,8 @@ def get_files_by_ids_with_tags(db: Database, file_ids: list[str]) -> list[dict[s
 
     file_docs = _get_library_files_by_ids(db, file_ids)
     docs_by_id = {file_id: file_doc for file_doc in file_docs if isinstance((file_id := file_doc.get("_id")), str)}
-    return [_hydrate_file_with_tags(db, docs_by_id[file_id]) for file_id in file_ids if file_id in docs_by_id]
+    ordered_docs = [docs_by_id[file_id] for file_id in file_ids if file_id in docs_by_id]
+    return _hydrate_files_with_tags(db, ordered_docs)
 
 
 def get_library_file(
@@ -267,39 +331,44 @@ def get_library_file(
     return cast("dict[str, Any] | None", db.library_files.get(path=path))
 
 
+def require_library_file_id(
+    db: Database,
+    path: str,
+    library_id: str | None = None,
+) -> str:
+    """Return the library-file ``_id`` for a path or raise ``FileNotFoundError``."""
+    library_file = get_library_file(db, path, library_id=library_id)
+    if not library_file:
+        msg = f"File not in library: {path}"
+        raise FileNotFoundError(msg)
+    return str(library_file["_id"])
+
+
 def get_files_by_paths_bulk(db: Database, paths: list[str]) -> dict[str, dict[str, Any]]:
     """Get multiple library-file records keyed by the original input path."""
     if not paths:
         return {}
 
-    path_set = set(paths)
-    docs_by_id: dict[str, dict[str, Any]] = {}
-    for file_doc in db.library_files.get.in_(Field("path", paths), limit=None):
-        file_id = file_doc.get("_id")
-        if isinstance(file_id, str):
-            docs_by_id[file_id] = file_doc
-    for file_doc in db.library_files.get.in_(Field("normalized_path", paths), limit=None):
-        file_id = file_doc.get("_id")
-        if isinstance(file_id, str):
-            docs_by_id[file_id] = file_doc
+    bulk_lookup = _get_concrete_library_files_method(db, "get_files_by_paths_bulk")
+    if bulk_lookup is not None:
+        return cast("dict[str, dict[str, Any]]", bulk_lookup(paths))
 
     result: dict[str, dict[str, Any]] = {}
-    for file_doc in docs_by_id.values():
-        norm = file_doc.get("normalized_path")
-        abs_path = file_doc.get("path")
-        if isinstance(norm, str) and norm in path_set and norm not in result:
-            result[norm] = file_doc
-        if isinstance(abs_path, str) and abs_path in path_set and abs_path not in result:
-            result[abs_path] = file_doc
+    for path in paths:
+        file_doc = get_library_file(db, path)
+        if file_doc is not None:
+            result[path] = file_doc
     return result
 
 
 def detect_nd_path_prefix(db: Database, nd_path: str) -> str | None:
     """Detect the Navidrome prefix that should be stripped from absolute paths."""
+    detect_prefix = _get_concrete_library_files_method(db, "detect_nd_path_prefix")
+    if detect_prefix is not None:
+        return cast("str | None", detect_prefix(nd_path))
+
     normalized_paths = [
-        value
-        for value in _aggregate_values(db.library_files, "normalized_path", limit=DEFAULT_LIMIT)
-        if isinstance(value, str) and value
+        value for value in _aggregate_values(db.library_files, "normalized_path") if isinstance(value, str) and value
     ]
     best_match = next(
         (
@@ -461,7 +530,7 @@ def search_library_files_with_tags(
     file_docs.sort(key=_library_file_sort_key)
     total = len(file_docs)
     page_files = _paginate_rows(file_docs, limit=limit, offset=offset)
-    return ([_hydrate_file_with_tags(db, file_doc) for file_doc in page_files], total)
+    return (_hydrate_files_with_tags(db, page_files), total)
 
 
 def get_recently_processed(
@@ -476,7 +545,7 @@ def get_recently_processed(
             edge["_to"]
             for edge in cast(
                 "list[dict[str, Any]]",
-                db.library_contains_file.get(_from=_normalize_library_id(library_id), limit=DEFAULT_LIMIT),
+                db.library_contains_file.get(_from=normalize_library_id(library_id), limit=DEFAULT_LIMIT),
             )
             if isinstance(edge.get("_to"), str)
         }
@@ -510,6 +579,12 @@ def get_all_library_paths(db: Database) -> list[str]:
     ]
 
 
+def get_sample_normalized_path(db: Database) -> str | None:
+    """Return one normalized_path from the library for diagnostic purposes."""
+    values = [v for v in _aggregate_values(db.library_files, "normalized_path", limit=1) if isinstance(v, str) and v]
+    return values[0] if values else None
+
+
 def list_all_file_ids(db: Database, limit: int | None = None) -> list[str]:
     """Return all library-file ids ordered by ``_key``."""
     collect_limit = limit or DEFAULT_LIMIT
@@ -522,7 +597,7 @@ def get_folder_rel_paths(db: Database, library_id: str) -> set[str]:
     """Get cached folder relative paths for one library."""
     return {
         folder_doc["path"]
-        for folder_doc in db.libraries.library_contains_folder(_normalize_library_id(library_id), limit=DEFAULT_LIMIT)
+        for folder_doc in db.libraries.library_contains_folder(normalize_library_id(library_id), limit=DEFAULT_LIMIT)
         if isinstance(folder_doc.get("path"), str)
     }
 
@@ -533,9 +608,10 @@ def get_files_for_folder(
     folder_rel_path: str,
 ) -> dict[str, dict[str, Any]]:
     """Get file documents for a single relative folder path."""
+    file_docs = _hydrate_files_with_tagged_state(db, _library_file_docs_for_library(db, library_id))
     return {
         file_doc["path"]: file_doc
-        for file_doc in _library_file_docs_for_library(db, library_id)
+        for file_doc in file_docs
         if isinstance(file_doc.get("path"), str)
         and _matches_folder_rel_path(file_doc.get("normalized_path"), folder_rel_path)
     }
@@ -549,9 +625,10 @@ def get_files_for_folders(
     """Batch-fetch file documents for multiple folders."""
     if not folder_rel_paths:
         return {}
+    file_docs = _hydrate_files_with_tagged_state(db, _library_file_docs_for_library(db, library_id))
     return {
         file_doc["path"]: file_doc
-        for file_doc in _library_file_docs_for_library(db, library_id)
+        for file_doc in file_docs
         if isinstance(file_doc.get("path"), str)
         and any(
             _matches_folder_rel_path(file_doc.get("normalized_path"), folder_rel_path)
@@ -562,7 +639,7 @@ def get_files_for_folders(
 
 def count_library_files(db: Database, library_id: str) -> int:
     """Count total files attached to one library via ownership edges."""
-    return int(db.library_contains_file.count(Field("_from", _normalize_library_id(library_id))))
+    return int(db.library_contains_file.count(Field("_from", normalize_library_id(library_id))))
 
 
 def get_library_stats(db: Database, library_id: str | None = None) -> dict[str, Any]:
@@ -591,11 +668,16 @@ def get_library_counts(db: Database) -> dict[str, dict[str, int]]:
     result: dict[str, dict[str, int]] = {}
     library_ids = [
         cast("str", value)
-        for value in _aggregate_values(db.library_contains_file, "_from", limit=DEFAULT_LIMIT)
+        for value in _aggregate_values(db.library_contains_file, "_from", limit=None)
         if isinstance(value, str)
     ]
+    edges_by_library: dict[str, list[dict[str, Any]]] = {library_id: [] for library_id in library_ids}
+    for edge in cast("list[dict[str, Any]]", db.library_contains_file.get.in_(Field("_from", library_ids), limit=None)):
+        library_id = edge.get("_from")
+        if isinstance(library_id, str):
+            edges_by_library.setdefault(library_id, []).append(edge)
     for library_id in library_ids:
-        edges = cast("list[dict[str, Any]]", db.library_contains_file.get(_from=library_id, limit=DEFAULT_LIMIT))
+        edges = edges_by_library.get(library_id, [])
         file_ids = [edge["_to"] for edge in edges if isinstance(edge.get("_to"), str)]
         file_docs = _get_library_files_by_ids(db, file_ids)
         folder_paths = {parent for file_doc in file_docs if (parent := _path_parent(file_doc.get("path"))) is not None}
@@ -621,15 +703,22 @@ def clear_library_data(db: Database) -> None:
 
     This is a destructive full-reset.  Rather than paying per-document cascade
     cost, we truncate every collection that holds library-file-derived data in
-    one pass.  Order: deepest derived data first, then edges, then documents.
+    one pass.  Exception: ``ml_output_streams`` documents are deleted per-file
+    rather than truncated, so their linked ``file_has_output_stream`` and
+    ``output_has_stream`` edges are also removed. Order: deepest derived data
+    first, then edges, then documents.
     """
     # Derived data
-    for vector_coll in db._template_namespaces.values():  # type: ignore[attr-defined]
+    from nomarr.components.ml.inference.ml_output_stream_store_comp import delete_output_streams
+
+    for vector_coll in db._registered.values():
         vector_coll.truncate()
-    db.segment_scores_stats.truncate()
+    for file_doc in cast("list[dict[str, Any]]", db.library_files.get(limit=None)):
+        file_id = file_doc.get("_id")
+        if isinstance(file_id, str):
+            delete_output_streams(db, file_id)
     # Edge collections
     db.file_has_vectors.truncate()
-    db.file_has_segment_stats.truncate()
     db.song_has_tags.truncate()
     db.file_has_state.truncate()
     db.library_contains_file.truncate()
@@ -654,22 +743,28 @@ def search_files_by_tag(
     """Search files by tag value with numeric-distance or exact-match semantics."""
     if _is_numeric_target_value(target_value):
         numeric_target = float(target_value)
+        tag_value_by_id = {
+            tag_id: cast("float", tag_value)
+            for tag_doc in cast("list[dict[str, Any]]", db.tags.get(name=tag_key, limit=DEFAULT_LIMIT))
+            if isinstance((tag_id := tag_doc.get("_id")), str)
+            and _is_numeric_tag_value(tag_value := tag_doc.get("value"))
+        }
+        distance_by_tag_id = {tag_id: abs(tag_value - numeric_target) for tag_id, tag_value in tag_value_by_id.items()}
         best_match_by_file_id: dict[str, dict[str, Any]] = {}
-        for tag_doc in cast("list[dict[str, Any]]", db.tags.get(name=tag_key, limit=DEFAULT_LIMIT)):
-            tag_id = tag_doc.get("_id")
-            tag_value = tag_doc.get("value")
-            if not isinstance(tag_id, str) or not _is_numeric_tag_value(tag_value):
-                continue
-            numeric_tag_value = cast("float", tag_value)
-            distance = abs(numeric_tag_value - numeric_target)
-            for edge in cast("list[dict[str, Any]]", db.song_has_tags.get(_to=tag_id, limit=DEFAULT_LIMIT)):
+        if distance_by_tag_id:
+            for edge in cast(
+                "list[dict[str, Any]]",
+                db.song_has_tags.get.in_(_to=list(distance_by_tag_id), limit=DEFAULT_LIMIT),
+            ):
                 file_id = edge.get("_from")
-                if not isinstance(file_id, str):
+                to_id = edge.get("_to")
+                if not isinstance(file_id, str) or not isinstance(to_id, str) or to_id not in distance_by_tag_id:
                     continue
+                distance = distance_by_tag_id[to_id]
                 prior_match = best_match_by_file_id.get(file_id)
                 if prior_match is None or distance < cast("float", prior_match["distance"]):
                     best_match_by_file_id[file_id] = {
-                        "matched_tag": {"key": tag_key, "value": numeric_tag_value},
+                        "matched_tag": {"key": tag_key, "value": tag_value_by_id[to_id]},
                         "distance": distance,
                     }
 
@@ -684,9 +779,9 @@ def search_files_by_tag(
             key=lambda item: (float(item[2]["distance"]), _library_file_sort_key(item[1])),
         )
         paged_matches = sorted_matches[offset : offset + limit]
+        hydrated_files = _hydrate_files_with_tags(db, [file_doc for _, file_doc, _ in paged_matches])
         results: list[dict[str, Any]] = []
-        for _, file_doc, match_meta in paged_matches:
-            hydrated_file = _hydrate_file_with_tags(db, file_doc)
+        for hydrated_file, (_, _, match_meta) in zip(hydrated_files, paged_matches, strict=False):
             hydrated_file["matched_tag"] = match_meta["matched_tag"]
             hydrated_file["distance"] = match_meta["distance"]
             results.append(hydrated_file)
@@ -704,8 +799,7 @@ def search_files_by_tag(
     file_docs.sort(key=_library_file_sort_key)
 
     results = []
-    for file_doc in _paginate_rows(file_docs, limit=limit, offset=offset):
-        hydrated_file = _hydrate_file_with_tags(db, file_doc)
+    for hydrated_file in _hydrate_files_with_tags(db, _paginate_rows(file_docs, limit=limit, offset=offset)):
         hydrated_file["matched_tag"] = {"key": tag_key, "value": str(target_value)}
         results.append(hydrated_file)
     return results

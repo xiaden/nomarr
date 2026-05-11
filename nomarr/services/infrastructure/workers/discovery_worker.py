@@ -79,10 +79,10 @@ def _malloc_trim() -> None:
 
 def _execute_deferred_writes(db: Database, writes: DeferredFileWrites, worker_id: str) -> None:
     """Persist deferred file writes and release the worker claim."""
-    from nomarr.components.library.file_sync_comp import save_file_tags, set_chromaprint
+    from nomarr.components.library.file_sync_comp import save_file_tags
+    from nomarr.components.library.library_file_mutation_comp import set_chromaprint
     from nomarr.components.library.library_file_state_comp import transition_file_state
-    from nomarr.components.ml.inference.ml_segment_stats_comp import compute_segment_stats
-    from nomarr.components.ml.inference.ml_segment_stats_store_comp import upsert_segment_stats_batch
+    from nomarr.components.ml.inference.ml_output_stream_store_comp import StreamWrite, upsert_output_streams
     from nomarr.components.ml.onnx.tag_model_output_comp import write_tag_model_output_edges_batch
     from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
     from nomarr.components.tagging.tag_write_comp import resolve_tag_ids
@@ -108,22 +108,15 @@ def _execute_deferred_writes(db: Database, writes: DeferredFileWrites, worker_id
                 write_tag_model_output_edges_batch(db, edge_tuples)
         if writes.chromaprint:
             set_chromaprint(db, file_id, writes.chromaprint)
-        if writes.raw_segments:
-            stats_entries: list[dict[str, Any]] = []
-            for head_name, (segment_scores, labels) in writes.raw_segments.items():
-                label_stats = compute_segment_stats(segment_scores, labels)
-                stats_entries.append(
-                    {
-                        "file_id": file_id,
-                        "head_name": head_name,
-                        "tagger_version": writes.tagger_version,
-                        "num_segments": segment_scores.shape[0],
-                        "pooling_strategy": "trimmed_mean",
-                        "label_stats": label_stats,
-                    }
-                )
-            if stats_entries:
-                upsert_segment_stats_batch(db, stats_entries)
+        if writes.raw_output_streams:
+            upsert_output_streams(
+                db,
+                file_id=file_id,
+                streams=[
+                    StreamWrite(output_id=stream.output_id, values=stream.values)
+                    for stream in writes.raw_output_streams
+                ],
+            )
         transition_file_state(db, [file_id], STATE_NOT_TAGGED, STATE_TAGGED)
         update_last_tagged_at(db, file_id)
         transition_file_state(db, [file_id], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
@@ -237,17 +230,17 @@ class DiscoveryWorker(multiprocessing.Process):
             logger.debug("[%s] Failed to clear stale VRAM promises at startup", self.worker_id, exc_info=True)
         config = ProcessorConfig(**self.processor_config_dict)
         self._current_status = "healthy"
-        db.health.component_id.upsert(
-            self.worker_id,
-            {
+        db.health.upsert(
+            component_id=self.worker_id,
+            fields={
                 "component_type": "worker",
                 "status": "starting",
                 "last_heartbeat": now_ms().value,
             },
         )
-        db.health.component_id.update(
-            self.worker_id,
-            {"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
+        db.health.update(
+            component_id=self.worker_id,
+            fields={"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
         )
         logger.info(
             "[%s] Discovery worker started (pid=%s, tier=%d, prefer_gpu=%s)",
@@ -496,6 +489,25 @@ class DiscoveryWorker(multiprocessing.Process):
                 if not cache_warmed:
                     logger.debug("[%s] Warming ONNX model cache...", self.worker_id)
                     onnx_cache = self._warm_onnx_cache(db, config)
+                    if onnx_cache is None:
+                        from nomarr.components.workers.worker_discovery_comp import release_claim
+
+                        logger.warning(
+                            "[%s] Cache warmup failed; releasing claim on %s and will retry",
+                            self.worker_id,
+                            file_id,
+                        )
+                        release_claim(db, file_id)
+                        consecutive_errors += 1
+                        if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                            logger.error(
+                                "[%s] Too many consecutive warmup failures (%d), shutting down",
+                                self.worker_id,
+                                consecutive_errors,
+                            )
+                            break
+                        time.sleep(IDLE_SLEEP_S)
+                        continue
                     cache_warmed = True
 
                 try:
@@ -519,7 +531,7 @@ class DiscoveryWorker(multiprocessing.Process):
             if promotion_running is not None and promotion_running.is_alive():
                 promotion_running.join(timeout=8)
             logger.info("[%s] Discovery worker stopping (processed %d files)", self.worker_id, files_processed)
-            db.health.component_id.update(self.worker_id, {"status": "stopping"})
+            db.health.update(component_id=self.worker_id, fields={"status": "stopping"})
             try:
                 from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_worker_promises
 

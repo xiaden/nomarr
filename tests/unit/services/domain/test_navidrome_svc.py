@@ -156,3 +156,104 @@ class TestNavidromeServiceGeneratePlaylists:
             service.generate_playlists("user-1", max_genre_playlists=30)
 
         assert mock_generate.call_args.kwargs["max_genre_playlists"] == 25
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestNavidromeServiceDescriptorResolution:
+    """Tests for ``NavidromeService.resolve_files_to_descriptors``."""
+
+    def test_resolve_files_to_descriptors_returns_descriptor_map(self) -> None:
+        service, _ = _make_service()
+
+        with (
+            patch(
+                "nomarr.services.domain.navidrome_svc.get_files_by_ids_with_tags",
+                return_value=[{"_id": "library_files/track-1", "_key": "track-1"}],
+            ) as mock_get_files,
+            patch(
+                "nomarr.services.domain.navidrome_svc.build_track_descriptor",
+                return_value={
+                    "title": "Song A",
+                    "artist": "Artist A",
+                    "album": "Album A",
+                    "album_artist": "",
+                    "duration_ms": None,
+                    "track_number": None,
+                    "disc_number": None,
+                    "year": None,
+                    "nomarr_file_key": "track-1",
+                },
+            ) as mock_build,
+        ):
+            descriptors = service.resolve_files_to_descriptors(["library_files/track-1"])
+
+        assert descriptors == {
+            "library_files/track-1": {
+                "title": "Song A",
+                "artist": "Artist A",
+                "album": "Album A",
+                "album_artist": "",
+                "duration_ms": None,
+                "track_number": None,
+                "disc_number": None,
+                "year": None,
+                "nomarr_file_key": "track-1",
+            },
+        }
+        mock_get_files.assert_called_once_with(service._db, ["library_files/track-1"])
+        mock_build.assert_called_once()
+
+    def test_resolve_files_to_descriptors_ignores_docs_without_id(self) -> None:
+        service, _ = _make_service()
+
+        with patch(
+            "nomarr.services.domain.navidrome_svc.get_files_by_ids_with_tags",
+            return_value=[{"_key": "missing-id"}],
+        ):
+            descriptors = service.resolve_files_to_descriptors(["library_files/track-1"])
+
+        assert descriptors == {}
+
+    def test_resolve_files_to_descriptors_propagates_query_errors(self) -> None:
+        service, _ = _make_service()
+
+        with patch(
+            "nomarr.services.domain.navidrome_svc.get_files_by_ids_with_tags",
+            side_effect=RuntimeError("query failed"),
+        ), pytest.raises(RuntimeError, match="query failed"):
+            service.resolve_files_to_descriptors(["library_files/track-1"])
+
+    def test_resolve_files_to_descriptors_propagates_build_errors(self) -> None:
+        service, _ = _make_service()
+
+        with (
+            patch(
+                "nomarr.services.domain.navidrome_svc.get_files_by_ids_with_tags",
+                return_value=[{"_id": "library_files/track-1"}],
+            ),
+            patch(
+                "nomarr.services.domain.navidrome_svc.build_track_descriptor",
+                side_effect=ValueError("bad descriptor"),
+            ),
+            pytest.raises(ValueError, match="bad descriptor"),
+        ):
+            service.resolve_files_to_descriptors(["library_files/track-1"])
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestNavidromeServiceSmartPlaylistGeneration:
+    """Tests for ``NavidromeService.generate_playlist``."""
+
+    def test_generate_playlist_does_not_push_to_navidrome(self) -> None:
+        """Smart playlist generation should return structure only (no backend push)."""
+        service, _ = _make_service()
+
+        with patch(
+            "nomarr.services.domain.navidrome_svc.generate_smart_playlist_workflow",
+            return_value={"name": "Mix", "all": []},
+        ):
+            result = service.generate_playlist(query="tag:rock > 0.5", playlist_name="Mix")
+
+        assert result.playlist_structure == {"name": "Mix", "all": []}

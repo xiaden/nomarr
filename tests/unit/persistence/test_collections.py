@@ -2,24 +2,15 @@
 
 from __future__ import annotations
 
-from typing import get_args, get_type_hints
+from unittest.mock import MagicMock
 
 import pytest
 
-from nomarr.persistence.base import (
-    CASCADE,
-    DETACH,
-    DocumentCollection,
-    EdgeCollection,
-    EdgeDef,
-    FieldMarker,
-    StateGraphCollection,
-    VectorCollection,
-)
+from nomarr.persistence.base_types import CASCADE, DETACH, EdgeDef
 from nomarr.persistence.collections import (
     CalibrationHistory,
     CalibrationState,
-    FileHasSegmentStats,
+    FileHasOutputStream,
     FileHasState,
     FileHasVectors,
     FileStates,
@@ -38,14 +29,14 @@ from nomarr.persistence.collections import (
     Locks,
     Meta,
     Migrations,
-    MlCapacity,
     MlModelOutputs,
     MlModels,
+    MlOutputStreams,
     ModelHasCalibration,
     ModelHasOutput,
     NavidromePlaycounts,
     NavidromeTracks,
-    SegmentScoresStats,
+    OutputHasStream,
     Sessions,
     SongHasTags,
     TagModelOutput,
@@ -57,11 +48,17 @@ from nomarr.persistence.collections import (
     WorkerRestartPolicy,
     __all__,
 )
+from nomarr.persistence.collections_base import (
+    DocumentCollection,
+    EdgeCollection,
+    StateGraphCollection,
+    VectorCollection,
+)
 
 EXPECTED_ALL = [
     "CalibrationHistory",
     "CalibrationState",
-    "FileHasSegmentStats",
+    "FileHasOutputStream",
     "FileHasState",
     "FileHasVectors",
     "FileStates",
@@ -80,14 +77,14 @@ EXPECTED_ALL = [
     "Locks",
     "Meta",
     "Migrations",
-    "MlCapacity",
     "MlModelOutputs",
     "MlModels",
+    "MlOutputStreams",
     "ModelHasCalibration",
     "ModelHasOutput",
     "NavidromePlaycounts",
     "NavidromeTracks",
-    "SegmentScoresStats",
+    "OutputHasStream",
     "Sessions",
     "SongHasTags",
     "TagModelOutput",
@@ -108,7 +105,6 @@ DOCUMENT_COLLECTION_CLASSES = [
     VramPromises,
     WorkerClaims,
     WorkerRestartPolicy,
-    MlCapacity,
     LibraryPipelineStates,
     LibraryScans,
     LibraryFolders,
@@ -120,9 +116,9 @@ DOCUMENT_COLLECTION_CLASSES = [
     CalibrationHistory,
     MlModels,
     MlModelOutputs,
+    MlOutputStreams,
     NavidromeTracks,
     NavidromePlaycounts,
-    SegmentScoresStats,
 ]
 
 DIRECT_DOCUMENT_COLLECTION_CLASSES = [
@@ -134,7 +130,6 @@ DIRECT_DOCUMENT_COLLECTION_CLASSES = [
     VramPromises,
     WorkerClaims,
     WorkerRestartPolicy,
-    MlCapacity,
     LibraryPipelineStates,
     LibraryScans,
     LibraryFolders,
@@ -145,9 +140,9 @@ DIRECT_DOCUMENT_COLLECTION_CLASSES = [
     CalibrationHistory,
     MlModels,
     MlModelOutputs,
+    MlOutputStreams,
     NavidromeTracks,
     NavidromePlaycounts,
-    SegmentScoresStats,
 ]
 
 EDGE_COLLECTION_CLASSES = [
@@ -158,9 +153,10 @@ EDGE_COLLECTION_CLASSES = [
     LibraryContainsFolder,
     LibraryHasScan,
     FileHasVectors,
-    FileHasSegmentStats,
+    FileHasOutputStream,
     ModelHasOutput,
     ModelHasCalibration,
+    OutputHasStream,
     LibraryHasPipelineState,
     HasNdId,
     HasPlays,
@@ -201,6 +197,16 @@ class TestDocumentCollectionSubclasses:
         assert issubclass(FileStates, StateGraphCollection)
         assert StateGraphCollection in FileStates.__bases__
 
+    @pytest.mark.mocked
+    def test_file_states_init_sets_edge_name_and_returns_document_collection(self) -> None:
+        """`FileStates` delegates to the state-graph base with the expected edge wiring."""
+        mock_db = MagicMock()
+
+        instance = FileStates(mock_db)
+
+        assert isinstance(instance, DocumentCollection)
+        assert instance._edge_name == "file_has_state"
+
 
 @pytest.mark.unit
 class TestEdgeCollectionSubclasses:
@@ -223,16 +229,89 @@ class TestVectorCollectionSubclasses:
 
 
 @pytest.mark.unit
+class TestLibraryFilesCustomMethods:
+    """Tests for concrete `LibraryFiles` helper methods."""
+
+    def test_get_files_by_paths_bulk_uses_single_exact_query(self) -> None:
+        mock_db = MagicMock()
+        mock_db.aql.execute.return_value = [
+            {
+                "_id": "library_files/1",
+                "_key": "1",
+                "normalized_path": "artist/song.flac",
+                "path": "D:/Music/artist/song.flac",
+            },
+            {
+                "_id": "library_files/2",
+                "_key": "2",
+                "normalized_path": "artist/other.flac",
+                "path": "D:/Music/artist/other.flac",
+            },
+        ]
+        instance = LibraryFiles(mock_db)
+
+        result = instance.get_files_by_paths_bulk(
+            ["artist/song.flac", "D:/Music/artist/other.flac", "missing.flac"],
+        )
+
+        assert result == {
+            "artist/song.flac": {
+                "_id": "library_files/1",
+                "_key": "1",
+                "normalized_path": "artist/song.flac",
+                "path": "D:/Music/artist/song.flac",
+            },
+            "D:/Music/artist/other.flac": {
+                "_id": "library_files/2",
+                "_key": "2",
+                "normalized_path": "artist/other.flac",
+                "path": "D:/Music/artist/other.flac",
+            },
+        }
+        mock_db.aql.execute.assert_called_once_with(
+            """
+            FOR doc IN @@collection
+                FILTER doc.normalized_path IN @paths OR doc.path IN @paths
+                SORT doc._key
+                RETURN doc
+            """,
+            bind_vars={
+                "@collection": "library_files",
+                "paths": ["artist/song.flac", "D:/Music/artist/other.flac", "missing.flac"],
+            },
+        )
+
+    def test_get_files_by_paths_bulk_prefers_normalized_path_match(self) -> None:
+        mock_db = MagicMock()
+        normalized_match = {
+            "_id": "library_files/1",
+            "_key": "1",
+            "normalized_path": "artist/song.flac",
+            "path": "D:/Music/artist/song.flac",
+        }
+        absolute_match = {
+            "_id": "library_files/2",
+            "_key": "2",
+            "normalized_path": "other/song.flac",
+            "path": "artist/song.flac",
+        }
+        mock_db.aql.execute.return_value = [normalized_match, absolute_match]
+        instance = LibraryFiles(mock_db)
+
+        result = instance.get_files_by_paths_bulk(["artist/song.flac"])
+
+        assert result == {"artist/song.flac": normalized_match}
+
+
+@pytest.mark.unit
 class TestCustomCollectionNames:
     """Tests for custom physical collection names."""
 
     def test_migrations_uses_applied_migrations_name(self) -> None:
         """`Migrations` maps to the applied migrations collection."""
-        assert Migrations._name == "applied_migrations"
+        mock_db = MagicMock()
 
-    def test_ml_capacity_uses_capacity_estimates_name(self) -> None:
-        """`MlCapacity` maps to the renamed capacity estimates collection."""
-        assert MlCapacity._name == "ml_capacity_estimates"
+        assert Migrations(mock_db)._name == "applied_migrations"
 
 
 @pytest.mark.unit
@@ -240,7 +319,7 @@ class TestEdgeCollectionEndpoints:
     """Tests for edge endpoint declarations."""
 
     @pytest.mark.parametrize("collection_cls", EDGE_COLLECTION_CLASSES)
-    def test_edge_collections_define_from_and_to_collection(self, collection_cls: type[EdgeCollection]) -> None:
+    def test_edge_collections_define_from_and_to_collection(self, collection_cls: type) -> None:
         """Every edge class declares source and destination collection classes."""
         assert hasattr(collection_cls, "FROM_COLLECTION")
         assert hasattr(collection_cls, "TO_COLLECTION")
@@ -250,12 +329,14 @@ class TestEdgeCollectionEndpoints:
         [
             (SongHasTags, LibraryFiles, Tags),
             (TagModelOutput, Tags, MlModelOutputs),
+            (FileHasOutputStream, LibraryFiles, MlOutputStreams),
+            (OutputHasStream, MlModelOutputs, MlOutputStreams),
             (HasPlays, NavidromeTracks, NavidromePlaycounts),
         ],
     )
     def test_selected_edge_collections_point_to_expected_endpoints(
         self,
-        collection_cls: type[EdgeCollection],
+        collection_cls: type,
         from_collection: type[DocumentCollection],
         to_collection: type[DocumentCollection],
     ) -> None:
@@ -271,26 +352,10 @@ class TestTagModelOutputFields:
     def test_tag_model_output_declares_expected_payload_fields(self) -> None:
         """`TagModelOutput` exposes score and timestamp payload annotations."""
         assert TagModelOutput.__annotations__ == {
-            "score": "Field[float]",
-            "created_at": "Field[int]",
-            "updated_at": "Field[int]",
+            "score": "FieldAccessor",
+            "created_at": "FieldAccessor",
+            "updated_at": "FieldAccessor",
         }
-
-    @pytest.mark.parametrize(
-        ("field_name", "expected_type"),
-        [("score", float), ("created_at", int), ("updated_at", int)],
-    )
-    def test_tag_model_output_payload_fields_are_non_unique_field_annotations(
-        self,
-        field_name: str,
-        expected_type: type[object],
-    ) -> None:
-        """The payload fields resolve to non-unique `Field[...]` annotations."""
-        annotation = get_type_hints(TagModelOutput, include_extras=True)[field_name]
-        args = get_args(annotation)
-
-        assert args[0] is expected_type
-        assert args[1] == FieldMarker(unique=False)
 
 
 @pytest.mark.unit
@@ -367,6 +432,15 @@ class TestEdgesAssignments:
                 ),
             ),
             (
+                LibraryFiles,
+                EdgeDef(
+                    via=FileHasOutputStream,
+                    direction="OUTBOUND",
+                    target=MlOutputStreams,
+                    on_delete=CASCADE,
+                ),
+            ),
+            (
                 FileStates,
                 EdgeDef(
                     via=FileHasState,
@@ -393,6 +467,15 @@ class TestEdgesAssignments:
                     on_delete=CASCADE,
                 ),
             ),
+            (
+                MlOutputStreams,
+                EdgeDef(
+                    via=OutputHasStream,
+                    direction="INBOUND",
+                    target=MlModelOutputs,
+                    on_delete=CASCADE,
+                ),
+            ),
         ],
     )
     def test_selected_collections_expose_expected_edge_policies(
@@ -402,3 +485,61 @@ class TestEdgesAssignments:
     ) -> None:
         """Selected edge definitions preserve their expected cascade/detach behavior."""
         assert expected_edge in owner.EDGES
+
+
+COLLECTION_FIRST_ROOTS = (
+    "get",
+    "insert",
+    "update",
+    "upsert",
+    "delete",
+    "count",
+    "aggregate",
+    "truncate",
+)
+
+
+@pytest.mark.unit
+class TestCollectionFirstSurface:
+    """Tests for the normalized collection-first generic surface on concrete wrappers."""
+
+    @pytest.mark.parametrize(
+        ("collection_cls", "name"),
+        [
+            pytest.param(LibraryFiles, None, id="document"),
+            pytest.param(FileHasState, None, id="edge"),
+            pytest.param(VectorsTrackHot, "vectors_track_hot__effnet__lib1", id="vector-hot"),
+            pytest.param(VectorsTrackCold, "vectors_track_cold__effnet__lib1", id="vector-cold"),
+        ],
+    )
+    def test_concrete_collections_expose_normative_collection_first_roots(
+        self,
+        collection_cls: type[DocumentCollection] | type[EdgeCollection] | type[VectorCollection],
+        name: str | None,
+    ) -> None:
+        mock_db = MagicMock()
+        instance = collection_cls(mock_db, name) if name is not None else collection_cls(mock_db)
+
+        for root_name in COLLECTION_FIRST_ROOTS:
+            assert hasattr(instance, root_name), f"{collection_cls.__name__} missing {root_name}"
+
+    def test_library_files_query_metadata_marks_path_as_unique(self) -> None:
+        """Concrete document metadata should preserve field uniqueness for query validation."""
+        instance = LibraryFiles(MagicMock())
+
+        metadata = instance._query_collection_metadata()
+
+        assert metadata["collection_name"] == "library_files"
+        assert metadata["fields"]["path"] == {"name": "path", "unique": True}
+        assert metadata["fields"]["artist"] == {"name": "artist", "unique": False}
+
+    def test_vector_collections_register_shared_query_metadata_fields(self) -> None:
+        """Dynamic vector wrappers should expose the same shared metadata used by collection-first ops."""
+        instance = VectorsTrackHot(MagicMock(), "vectors_track_hot__effnet__lib1")
+
+        metadata = instance._query_collection_metadata()
+
+        assert metadata["collection_name"] == "vectors_track_hot__effnet__lib1"
+        assert metadata["fields"]["file_id"] == {"name": "file_id", "unique": False}
+        assert metadata["fields"]["vector_n"] == {"name": "vector_n", "unique": False}
+        assert metadata["fields"]["_id"] == {"name": "_id", "unique": True}

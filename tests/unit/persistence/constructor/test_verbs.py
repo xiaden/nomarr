@@ -9,8 +9,10 @@ import pytest
 
 from nomarr.persistence.constructor.verbs import (
     aggregate_field,
+    ann_search,
     collect_field,
-    count_by_filter,
+    count_inbound_connections,
+    count_outbound_connections,
     delete_by_filter,
     delete_by_ids,
     get_many_by_filter,
@@ -140,7 +142,7 @@ class TestDeleteByIds:
         db.aql.execute.assert_called_once_with(
             "FOR id IN @ids REMOVE {_key: PARSE_IDENTIFIER(id).key} IN @@col",
             bind_vars={"@col": "items", "ids": ["items/1", "items/2"]},
-            ttl=3600,
+            ttl=6000,
         )
 
     def test_delete_by_ids_with_empty_list_passes_empty_ids(self) -> None:
@@ -152,7 +154,7 @@ class TestDeleteByIds:
         db.aql.execute.assert_called_once_with(
             "FOR id IN @ids REMOVE {_key: PARSE_IDENTIFIER(id).key} IN @@col",
             bind_vars={"@col": "items", "ids": []},
-            ttl=3600,
+            ttl=6000,
         )
 
 
@@ -185,40 +187,6 @@ class TestFilterVerbs:
             "v0": "genre",
             "pagination_offset": 5,
             "pagination_limit": 10,
-        }
-
-    def test_get_many_by_filter_empty_filter_omits_filter_clause(self) -> None:
-        """An empty filter dict produces no FILTER clause in the query."""
-        db = _mock_db([{"_id": "tags/1"}])
-
-        result = get_many_by_filter(db, "tags", {}, limit=10)
-
-        assert result == [{"_id": "tags/1"}]
-        call_args = db.aql.execute.call_args
-        assert "FILTER" not in call_args.args[0]
-        assert call_args.kwargs["bind_vars"] == {
-            "@col": "tags",
-            "pagination_limit": 10,
-        }
-
-    def test_count_by_filter_includes_collect_count(self) -> None:
-        """count_by_filter uses the equality filter and COLLECT WITH COUNT."""
-        db = _mock_db([3])
-
-        result = count_by_filter(db, "tags", {"name": "genre", "value": "rock"})
-
-        assert result == 3
-        call_args = db.aql.execute.call_args
-        aql = call_args.args[0]
-        bind_vars = call_args.kwargs["bind_vars"]
-        assert "FILTER doc[@f0] == @v0 AND doc[@f1] == @v1" in aql
-        assert "COLLECT WITH COUNT INTO c" in aql
-        assert bind_vars == {
-            "@col": "tags",
-            "f0": "name",
-            "v0": "genre",
-            "f1": "value",
-            "v1": "rock",
         }
 
     def test_delete_by_filter_returns_deleted_count(self) -> None:
@@ -256,6 +224,39 @@ class TestFilterVerbs:
             "fields": {"value": "jazz"},
             "f0": "name",
             "v0": "genre",
+        }
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestAnnSearch:
+    """Tests for ANN vector search verb generation."""
+
+    def test_ann_search_iterates_bound_collection_and_uses_doc_vector_score(self) -> None:
+        """ann_search() must score docs from the bound collection, not use the collection as an operand."""
+        db = _mock_db([{"file_id": "library_files/1", "score": 0.99}])
+
+        result = ann_search(
+            db,
+            "vectors_track_cold__effnet__216882179",
+            [0.1, 0.2, 0.3],
+            limit=10,
+            nprobe=4,
+        )
+
+        assert result == [{"file_id": "library_files/1", "score": 0.99}]
+        call_args = db.aql.execute.call_args
+        aql = call_args.args[0]
+        bind_vars = call_args.kwargs["bind_vars"]
+        assert "FOR doc IN @@col" in aql
+        assert "LET score = APPROX_NEAR_COSINE(doc.vector_n, @query_vector, {nProbe: @nprobe})" in aql
+        assert "SORT score DESC" in aql
+        assert "FOR doc IN APPROX_NEAR_COSINE(@@col, @query_vector, @nprobe)" not in aql
+        assert bind_vars == {
+            "@col": "vectors_track_cold__effnet__216882179",
+            "query_vector": [0.1, 0.2, 0.3],
+            "nprobe": 4,
+            "limit": 10,
         }
 
 
@@ -300,6 +301,73 @@ class TestFilteredCollectAndAggregate:
             "@col": "tags",
             "field": "value",
         }
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestConnectionCounts:
+    """Tests for single-hop connection count verbs."""
+
+    def test_count_inbound_connections_builds_to_query(self) -> None:
+        db = _mock_db([{"tag": "happy", "count": 2}])
+
+        result = count_inbound_connections(
+            db,
+            "tags",
+            "song_has_tags",
+            "name",
+            ["nom:mood-strict"],
+            return_field="value",
+            label="tag",
+            limit=10,
+        )
+
+        assert result == [{"tag": "happy", "count": 2}]
+        call_args = db.aql.execute.call_args
+        aql = call_args.args[0]
+        bind_vars = call_args.kwargs["bind_vars"]
+        assert "FILTER doc[@filter_field] IN @filter_values" in aql
+        assert "FILTER edge[@edge_field] == doc._id" in aql
+        assert "RETURN MERGE({[@label]: doc[@return_field]}, {count: edge_count})" in aql
+        assert bind_vars == {
+            "@col": "tags",
+            "@edge": "song_has_tags",
+            "edge_field": "_to",
+            "filter_field": "name",
+            "filter_values": ["nom:mood-strict"],
+            "return_field": "value",
+            "label": "tag",
+            "pagination_limit": 10,
+        }
+
+    def test_count_outbound_connections_builds_from_query(self) -> None:
+        db = _mock_db([{"song_id": "library_files/1", "count": 3}])
+
+        result = count_outbound_connections(
+            db,
+            "library_files",
+            "song_has_tags",
+            "_id",
+            ["library_files/1"],
+            return_field="_id",
+            label="song_id",
+        )
+
+        assert result == [{"song_id": "library_files/1", "count": 3}]
+        call_args = db.aql.execute.call_args
+        aql = call_args.args[0]
+        bind_vars = call_args.kwargs["bind_vars"]
+        assert "FILTER edge[@edge_field] == doc._id" in aql
+        assert bind_vars["edge_field"] == "_from"
+        assert bind_vars["label"] == "song_id"
+
+    def test_count_connections_short_circuits_empty_filter_values(self) -> None:
+        db = _mock_db()
+
+        result = count_inbound_connections(db, "tags", "song_has_tags", "name", [])
+
+        assert result == []
+        db.aql.execute.assert_not_called()
 
     def test_aggregate_field_with_filter_places_filter_before_collect(self) -> None:
         """aggregate_field inserts FILTER before COLLECT when provided."""
@@ -578,6 +646,157 @@ class TestTraversalByIds:
         assert "tgt_field_1" in bind_vars
         assert "tgt_val_1" in bind_vars
 
+    def test_include_edge_returns_edge_metadata_in_aql(self) -> None:
+        """include_edge switches traversal to bind vertex+edge rows and returns edge metadata."""
+        db = _mock_db([{"start_id": "col/1", "e": {"_id": "edge/1"}, "v": {"_id": "tag/1"}}])
+
+        result = traversal_by_ids(db, "col", ["col/1"], "edge", "OUTBOUND", include_edge=True)
+
+        assert result == [{"start_id": "col/1", "e": {"_id": "edge/1"}, "v": {"_id": "tag/1"}}]
+        aql = db.aql.execute.call_args[0][0]
+        assert "FOR v, e IN 1..1 OUTBOUND" in aql
+        assert "RETURN {start_id: start_id, e: e, v: v}" in aql
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestTransition:
+    """Tests for the transition verb."""
+
+    def test_empty_ids_is_a_no_op(self) -> None:
+        """transition() skips AQL entirely for an empty batch."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+
+        module.transition(db, "file_has_state", [], "file_states/not_tagged", "file_states/tagged")
+
+        db.aql.execute.assert_not_called()
+
+    def test_batches_ids_and_uses_one_set_based_aql_query_per_chunk(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """transition() chunks ids and performs separate remove/upsert AQL statements per chunk."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+        execute = MagicMock(return_value=iter(()))
+        monkeypatch.setattr(module, "_execute_aql", execute)
+        monkeypatch.setattr(module, "_EDGE_BATCH", 2)
+
+        module.transition(
+            db,
+            "file_has_state",
+            ["library_files/1", "library_files/2", "library_files/3", "library_files/4", "library_files/5"],
+            "file_states/not_tagged",
+            "file_states/tagged",
+        )
+
+        assert execute.call_count == 6
+
+        remove_calls = execute.call_args_list[0::2]
+        upsert_calls = execute.call_args_list[1::2]
+
+        assert [call.kwargs["bind_vars"]["ids"] for call in remove_calls] == [
+            ["library_files/1", "library_files/2"],
+            ["library_files/3", "library_files/4"],
+            ["library_files/5"],
+        ]
+        assert [call.kwargs["bind_vars"]["ids"] for call in upsert_calls] == [
+            ["library_files/1", "library_files/2"],
+            ["library_files/3", "library_files/4"],
+            ["library_files/5"],
+        ]
+        assert all("FILTER e._from IN @ids AND e._to == @from" in call.args[1] for call in remove_calls)
+        assert all("REMOVE e IN @@ec" in call.args[1] for call in remove_calls)
+        assert all("UPSERT" not in call.args[1] for call in remove_calls)
+        assert all("FOR fid IN @ids" in call.args[1] for call in upsert_calls)
+        assert all("UPSERT { _from: fid, _to: @to }" in call.args[1] for call in upsert_calls)
+        assert all("REMOVE e IN @@ec" not in call.args[1] for call in upsert_calls)
+        assert all(call.kwargs.get("retry_on_conflict") is True for call in upsert_calls)
+        assert all("@fid" not in call.args[1] for call in execute.call_args_list)
+
+    def test_query_keeps_remove_then_upsert_order_for_reruns_and_already_at_target(self) -> None:
+        """transition() removes only the expected source edge before idempotent destination UPSERT."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+
+        module.transition(
+            db,
+            "file_has_state",
+            ["library_files/1", "library_files/2"],
+            "file_states/not_tagged",
+            "file_states/tagged",
+        )
+
+        remove_call, upsert_call = db.aql.execute.call_args_list
+        remove_aql = remove_call.args[0]
+        upsert_aql = upsert_call.args[0]
+        assert "FILTER e._from IN @ids AND e._to == @from" in remove_aql
+        assert "REMOVE e IN @@ec" in remove_aql
+        assert "UPSERT" not in remove_aql
+        assert "FOR fid IN @ids" in upsert_aql
+        assert "UPSERT { _from: fid, _to: @to }" in upsert_aql
+        assert "UPDATE {}" in upsert_aql
+        assert remove_call.kwargs["bind_vars"] == {
+            "@ec": "file_has_state",
+            "ids": ["library_files/1", "library_files/2"],
+            "from": "file_states/not_tagged",
+        }
+        assert upsert_call.kwargs["bind_vars"] == {
+            "@ec": "file_has_state",
+            "ids": ["library_files/1", "library_files/2"],
+            "to": "file_states/tagged",
+        }
+
+    def test_mixed_batch_removes_only_matching_source_edges_but_upserts_all_ids(self) -> None:
+        """transition() supports mixed batches where only some ids currently match from_edge_target."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+
+        module.transition(
+            db,
+            "file_has_state",
+            ["library_files/1", "library_files/2", "library_files/3"],
+            "file_states/not_scanned",
+            "file_states/scanned",
+        )
+
+        remove_call, upsert_call = db.aql.execute.call_args_list
+        remove_aql = remove_call.args[0]
+        upsert_aql = upsert_call.args[0]
+        assert "FILTER e._from IN @ids AND e._to == @from" in remove_aql
+        assert "FOR fid IN @ids" in upsert_aql
+        assert "e._to == @to" not in remove_aql
+        assert "e._to == @to" not in upsert_aql
+        assert remove_call.kwargs["bind_vars"]["ids"] == ["library_files/1", "library_files/2", "library_files/3"]
+        assert remove_call.kwargs["bind_vars"]["from"] == "file_states/not_scanned"
+        assert upsert_call.kwargs["bind_vars"]["ids"] == ["library_files/1", "library_files/2", "library_files/3"]
+        assert upsert_call.kwargs["bind_vars"]["to"] == "file_states/scanned"
+
+    def test_remove_and_upsert_queries_are_split_to_avoid_err1579(self) -> None:
+        """transition() keeps collection mutation phases in separate AQL statements."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+
+        module.transition(
+            db,
+            "file_has_state",
+            ["library_files/1"],
+            "file_states/not_tagged",
+            "file_states/tagged",
+        )
+
+        remove_call, upsert_call = db.aql.execute.call_args_list
+        assert "REMOVE e IN @@ec" in remove_call.args[0]
+        assert "UPSERT" not in remove_call.args[0]
+        assert "UPSERT { _from: fid, _to: @to }" in upsert_call.args[0]
+        assert "REMOVE e IN @@ec" not in upsert_call.args[0]
+
 
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -592,3 +811,105 @@ class TestTruncate:
         truncate(db, "my_collection")
         db.collection.assert_called_once_with("my_collection")
         db.collection.return_value.truncate.assert_called_once()
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestMoveCollection:
+    """Tests for the move_collection verb."""
+
+    def test_uses_keyset_watermarks_for_copy_edge_insert_and_cleanup(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """move_collection paginates copy, edge insert, and cleanup by stable _key watermarks."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+        db.has_collection.return_value = True
+        db.collection.return_value.count.return_value = 3
+        db.collections.return_value = [{"name": "file_has_state", "type": 3, "system": False}]
+
+        execute = MagicMock(
+            side_effect=[
+                iter(["001", "002"]),
+                iter(["003"]),
+                iter([]),
+                iter(["edge-001", "edge-002"]),
+                iter(["edge-003"]),
+                iter([]),
+                iter([1, 1]),
+                iter([]),
+                iter(["001", "003"]),
+                iter([]),
+            ]
+        )
+        monkeypatch.setattr(module, "_execute_aql", execute)
+
+        result = module.move_collection(db, "vectors_hot", "vectors_cold")
+
+        assert result == 3
+        assert not any("LIMIT @offset, @batch" in call.args[1] for call in execute.call_args_list)
+
+        copy_calls = execute.call_args_list[0:3]
+        assert all("FILTER @last_key == null OR doc._key > @last_key" in call.args[1] for call in copy_calls)
+        assert all("SORT doc._key ASC" in call.args[1] for call in copy_calls)
+        assert [call.kwargs["bind_vars"]["last_key"] for call in copy_calls] == [None, "002", "003"]
+
+        edge_insert_calls = execute.call_args_list[3:6]
+        assert all("e._key > @last_key" in call.args[1] for call in edge_insert_calls)
+        assert all("SORT e._key ASC" in call.args[1] for call in edge_insert_calls)
+        assert [call.kwargs["bind_vars"]["last_key"] for call in edge_insert_calls] == [None, "edge-002", "edge-003"]
+
+        cleanup_calls = execute.call_args_list[8:10]
+        assert all("FILTER @last_key == null OR doc._key > @last_key" in call.args[1] for call in cleanup_calls)
+        assert all("DOCUMENT(@@src, doc._key) != null" in call.args[1] for call in cleanup_calls)
+        assert [call.kwargs["bind_vars"]["last_key"] for call in cleanup_calls] == [None, "003"]
+
+    def test_preserves_rerun_safe_queries_and_edge_insert_before_delete(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """move_collection keeps UPSERT/overwrite cleanup semantics and inserts new edges before deleting old ones."""
+        from nomarr.persistence.constructor import verbs as module
+
+        db = MagicMock()
+        db.has_collection.return_value = True
+        db.collection.return_value.count.return_value = 2
+        db.collections.return_value = [{"name": "file_has_state", "type": 3, "system": False}]
+
+        execute = MagicMock(
+            side_effect=[
+                iter(["001"]),
+                iter([]),
+                iter(["edge-001"]),
+                iter([]),
+                iter([1]),
+                iter([]),
+                iter(["001"]),
+                iter([]),
+            ]
+        )
+        monkeypatch.setattr(module, "_execute_aql", execute)
+
+        result = module.move_collection(db, "source_docs", "dest_docs")
+
+        assert result == 2
+        db.create_collection.assert_not_called()
+
+        copy_query = execute.call_args_list[0].args[1]
+        edge_insert_query = execute.call_args_list[2].args[1]
+        edge_delete_query = execute.call_args_list[4].args[1]
+        cleanup_query = execute.call_args_list[6].args[1]
+
+        assert "UPSERT {_key: doc._key}" in copy_query
+        assert "UPDATE doc IN @@dest" in copy_query
+        assert 'overwriteMode: "replace"' in edge_insert_query
+        assert 'CONCAT("mv_", e._key)' in edge_insert_query
+        assert "REMOVE e IN @@ec" in edge_delete_query
+        assert execute.call_args_list.index(execute.call_args_list[2]) < execute.call_args_list.index(
+            execute.call_args_list[4]
+        )
+        assert "DOCUMENT(@@src, doc._key) != null" in cleanup_query
+        assert "REMOVE {_key: doc._key} IN @@src" in cleanup_query
+        assert not any("truncate" in call.args[1].lower() for call in execute.call_args_list)

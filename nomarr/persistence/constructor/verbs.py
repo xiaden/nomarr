@@ -32,7 +32,7 @@ _RETRY_BASE_DELAY = 0.05  # 50ms, doubles each retry
 logger = logging.getLogger(__name__)
 
 
-_CURSOR_TTL = 3600  # seconds — prevents ERR 1600 on large multi-batch result sets
+_CURSOR_TTL = 6000  # seconds — prevents ERR 1600 on large multi-batch result sets
 
 
 def _execute_aql(
@@ -484,6 +484,114 @@ def aggregate_field(
     return [cast("AggResult", row) for row in cursor]
 
 
+def _count_connections(
+    db: SafeDatabase,
+    collection: str,
+    edge_collection: str,
+    edge_field: str,
+    filter_field: str,
+    filter_values: list[Any],
+    *,
+    return_field: str,
+    label: str,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[Document]:
+    """Count single-hop edge connections for documents in ``collection``.
+
+    The starting documents are filtered by ``doc[filter_field] IN filter_values``.
+    For each matching document, counts how many edges in ``edge_collection`` have
+    ``edge[edge_field] == doc._id`` and returns one row containing the selected
+    ``return_field`` value plus the connection count.
+    """
+    if not filter_values:
+        return []
+
+    query_lines = [
+        "FOR doc IN @@col",
+        "  FILTER doc[@filter_field] IN @filter_values",
+        "  LET edge_count = LENGTH(",
+        "    FOR edge IN @@edge",
+        "      FILTER edge[@edge_field] == doc._id",
+        "      RETURN 1",
+        "  )",
+        "  RETURN MERGE({[@label]: doc[@return_field]}, {count: edge_count})",
+    ]
+    query, pagination_vars = inject_pagination("\n".join(query_lines), limit, offset)
+    bind_vars = {
+        "@col": collection,
+        "@edge": edge_collection,
+        "edge_field": edge_field,
+        "filter_field": filter_field,
+        "filter_values": filter_values,
+        "return_field": return_field,
+        "label": label,
+    }
+    bind_vars.update(pagination_vars)
+    cursor = _execute_aql(db, query, bind_vars=bind_vars)
+    return _cursor_to_documents(cursor)
+
+
+def count_inbound_connections(
+    db: SafeDatabase,
+    collection: str,
+    edge_collection: str,
+    filter_field: str,
+    filter_values: list[Any],
+    *,
+    return_field: str = "_id",
+    label: str = "value",
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[Document]:
+    """Count inbound single-hop edge connections for matching documents.
+
+    Uses ``edge._to == doc._id`` semantics.
+    """
+    return _count_connections(
+        db,
+        collection,
+        edge_collection,
+        "_to",
+        filter_field,
+        filter_values,
+        return_field=return_field,
+        label=label,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def count_outbound_connections(
+    db: SafeDatabase,
+    collection: str,
+    edge_collection: str,
+    filter_field: str,
+    filter_values: list[Any],
+    *,
+    return_field: str = "_id",
+    label: str = "value",
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[Document]:
+    """Count outbound single-hop edge connections for matching documents.
+
+    Uses ``edge._from == doc._id`` semantics.
+    """
+    return _count_connections(
+        db,
+        collection,
+        edge_collection,
+        "_from",
+        filter_field,
+        filter_values,
+        return_field=return_field,
+        label=label,
+        limit=limit,
+        offset=offset,
+    )
+
+
 # ---------------------------------------------------------------------------
 # GRAPH verbs
 # ---------------------------------------------------------------------------
@@ -504,13 +612,13 @@ def traversal_by_id(
 
     if direction == "OUTBOUND":
         query, pagination_vars = inject_pagination(
-            "FOR v IN 1..1 OUTBOUND @start_id @@edge RETURN v",
+            "FOR v IN 1..1 OUTBOUND @start_id @@edge FILTER v != null RETURN v",
             limit,
             offset,
         )
     elif direction == "INBOUND":
         query, pagination_vars = inject_pagination(
-            "FOR v IN 1..1 INBOUND @start_id @@edge RETURN v",
+            "FOR v IN 1..1 INBOUND @start_id @@edge FILTER v != null RETURN v",
             limit,
             offset,
         )
@@ -547,13 +655,13 @@ def traversal_by_filter(
 
     if direction == "OUTBOUND":
         query, pagination_vars = inject_pagination(
-            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 OUTBOUND doc @@edge RETURN v",
+            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 OUTBOUND doc @@edge FILTER v != null RETURN v",
             limit,
             offset,
         )
     elif direction == "INBOUND":
         query, pagination_vars = inject_pagination(
-            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 INBOUND doc @@edge RETURN v",
+            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 INBOUND doc @@edge FILTER v != null RETURN v",
             limit,
             offset,
         )
@@ -597,13 +705,13 @@ def traversal_by_filter_with_target_filter(
 
     if direction == "OUTBOUND":
         query, pagination_vars = inject_pagination(
-            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 OUTBOUND doc @@edge FILTER {filter_block} RETURN v",
+            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 OUTBOUND doc @@edge FILTER v != null AND {filter_block} RETURN v",
             limit,
             offset,
         )
     elif direction == "INBOUND":
         query, pagination_vars = inject_pagination(
-            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 INBOUND doc @@edge FILTER {filter_block} RETURN v",
+            f"FOR doc IN @@col FILTER {filter_clause} FOR v IN 1..1 INBOUND doc @@edge FILTER v != null AND {filter_block} RETURN v",
             limit,
             offset,
         )
@@ -623,8 +731,11 @@ def traversal_by_ids(
     edge: str,
     direction: str,
     *,
+    limit: int | None = None,
+    offset: int = 0,
     target_filter: dict[str, Any] | None = None,
     target_like_starts_with: tuple[str, str] | None = None,
+    include_edge: bool = False,
 ) -> list[dict[str, Any]]:
     """Graph traversal starting from multiple known document IDs."""
     del collection
@@ -651,16 +762,21 @@ def traversal_by_ids(
         msg = f"Unsupported traversal direction: {direction}"
         raise ValueError(msg)
 
-    filter_block = ""
-    if filter_clauses:
-        filter_block = f" FILTER {' AND '.join(filter_clauses)}"
+    filter_clauses.insert(0, "v != null")
+    filter_block = f" FILTER {' AND '.join(filter_clauses)}"
 
-    aql = (
+    traversal_vars = "v, e" if include_edge else "v"
+    return_expr = "{start_id: start_id, e: e, v: v}" if include_edge else "{start_id: start_id, v: v}"
+
+    aql, pagination_vars = inject_pagination(
         f"FOR start_id IN @start_ids "
-        f"FOR v IN 1..1 {traversal_direction} start_id @@edge"
+        f"FOR {traversal_vars} IN 1..1 {traversal_direction} start_id @@edge"
         f"{filter_block} "
-        "RETURN {start_id: start_id, v: v}"
+        f"RETURN {return_expr}",
+        limit,
+        offset,
     )
+    bind_vars.update(pagination_vars)
     cursor = _execute_aql(db, aql, bind_vars=bind_vars)
     return list(cursor)
 
@@ -699,12 +815,10 @@ def ann_search(
     cursor = _execute_aql(
         db,
         f"""
-        FOR doc IN APPROX_NEAR_COSINE(@@col, @query_vector, @nprobe)
+        FOR doc IN @@col
+            LET score = APPROX_NEAR_COSINE(doc.vector_n, @query_vector, {{nProbe: @nprobe}})
             {filter_clause}
-            LET score = SUM(
-                FOR idx IN 0..(LENGTH(doc.vector_n) - 1)
-                    RETURN doc.vector_n[idx] * @query_vector[idx]
-            )
+            SORT score DESC
             LIMIT @limit
             RETURN MERGE(doc, {{file_id: doc.file_id, score: score}})
         """,
@@ -742,10 +856,10 @@ def move_collection(db: SafeDatabase, source: str, dest: str) -> int:
     Creates ``dest`` if it does not exist.
 
     Edge re-pointing is fully server-side (no Python materialization).
-    Both the document copy and edge re-pointing run in batches of ``_EDGE_BATCH``
-    using ``SORT _key / LIMIT offset, batch`` pagination so no single query
-    handles large vector payloads. Phase 1 inserts new edges, Phase 2 removes
-    old edges using a shrinking-set ``LIMIT`` loop.
+    The document copy, edge re-point insertion, and source cleanup phases use
+    stable ``_key`` watermarks instead of offset pagination so large collections
+    do not pay growing skip costs. Phase 1 still inserts new edges before
+    Phase 2 removes old edges, preserving crash-safe reruns.
 
     Args:
         db: Database handle.
@@ -770,21 +884,24 @@ def move_collection(db: SafeDatabase, source: str, dest: str) -> int:
     if not db.has_collection(dest):
         db.create_collection(dest)
 
-    # Copy documents in batches — idempotent UPSERT by _key.
-    # SORT + LIMIT offset, batch is stable because the source collection is
-    # not mutated during this phase.
-    doc_offset = 0
+    # Copy documents in deterministic _key order. UPSERT keeps reruns safe if a
+    # crash happens after some batches were already copied.
+    doc_last_key: str | None = None
     while True:
         cursor = _execute_aql(
             db,
-            "FOR doc IN @@src SORT doc._key LIMIT @offset, @batch "
-            "UPSERT {_key: doc._key} INSERT doc UPDATE doc IN @@dest RETURN 1",
-            bind_vars={"@src": source, "@dest": dest, "offset": doc_offset, "batch": _EDGE_BATCH},
+            "FOR doc IN @@src "
+            "FILTER @last_key == null OR doc._key > @last_key "
+            "SORT doc._key ASC "
+            "LIMIT @batch "
+            "UPSERT {_key: doc._key} INSERT doc UPDATE doc IN @@dest "
+            "RETURN doc._key",
+            bind_vars={"@src": source, "@dest": dest, "last_key": doc_last_key, "batch": _EDGE_BATCH},
         )
-        copied = sum(1 for _ in cursor)
-        if copied == 0:
+        copied_keys = [cast("str", key) for key in cursor]
+        if not copied_keys:
             break
-        doc_offset += copied
+        doc_last_key = copied_keys[-1]
 
     src_prefix = f"{source}/"
     dest_prefix = f"{dest}/"
@@ -796,42 +913,47 @@ def move_collection(db: SafeDatabase, source: str, dest: str) -> int:
     edge_names = [c["name"] for c in db.collections() if c.get("type") == 3 and not c.get("system", False)]
 
     for edge_name in edge_names:
-        # Phase 1: INSERT new edges in sorted batches.
-        # LIMIT @offset, @batch over an unchanged source set is stable — source
-        # edges are not touched until Phase 2, so offsets do not shift.
-        offset = 0
+        # Phase 1: INSERT new edges in deterministic _key order. New edges use
+        # stable ``mv_`` keys with overwrite replace semantics, so reruns are
+        # safe even if some replacement edges already exist.
+        edge_last_key: str | None = None
+        inserted_total = 0
         while True:
             cursor = _execute_aql(
                 db,
                 """
                 FOR e IN @@ec
-                    FILTER STARTS_WITH(e._from, @src) OR STARTS_WITH(e._to, @src)
-                    SORT e._key
-                    LIMIT @offset, @batch
+                    FILTER (STARTS_WITH(e._from, @src) OR STARTS_WITH(e._to, @src))
+                        AND (@last_key == null OR e._key > @last_key)
+                    SORT e._key ASC
+                    LIMIT @batch
                     LET new_from = STARTS_WITH(e._from, @src)
                         ? CONCAT(@dest, SUBSTRING(e._from, LENGTH(@src)))
                         : e._from
-                    LET new_to   = STARTS_WITH(e._to,   @src) ? CONCAT(@dest, SUBSTRING(e._to,   LENGTH(@src))) : e._to
+                    LET new_to = STARTS_WITH(e._to, @src)
+                        ? CONCAT(@dest, SUBSTRING(e._to, LENGTH(@src)))
+                        : e._to
                     INSERT MERGE(
                         UNSET(e, '_id', '_rev', '_from', '_to'),
                         {_key: CONCAT("mv_", e._key), _from: new_from, _to: new_to}
                     ) IN @@ec OPTIONS {overwriteMode: "replace"}
-                    RETURN 1
+                    RETURN e._key
                 """,
                 bind_vars={
                     "@ec": edge_name,
                     "src": src_prefix,
                     "dest": dest_prefix,
-                    "offset": offset,
+                    "last_key": edge_last_key,
                     "batch": _EDGE_BATCH,
                 },
             )
-            inserted = sum(1 for _ in cursor)
-            if inserted == 0:
+            inserted_keys = [cast("str", key) for key in cursor]
+            if not inserted_keys:
                 break
-            offset += inserted
+            inserted_total += len(inserted_keys)
+            edge_last_key = inserted_keys[-1]
 
-        if offset == 0:
+        if inserted_total == 0:
             continue
 
         # Phase 2: REMOVE old edges in batches.
@@ -850,22 +972,25 @@ def move_collection(db: SafeDatabase, source: str, dest: str) -> int:
 
     # Delete only documents that were successfully copied to dest — do not
     # truncate. Truncate would destroy any documents written to source after
-    # the copy loop started. Filter to keys that still exist in source so the
-    # loop is idempotent on crash + resume: already-removed docs are simply
-    # skipped rather than erroring.
-    del_offset = 0
+    # the copy loop started. Filtering to keys still present in source keeps
+    # reruns safe: already-removed docs are simply skipped.
+    cleanup_last_key: str | None = None
     while True:
         cursor = _execute_aql(
             db,
-            "FOR doc IN @@dest SORT doc._key LIMIT @offset, @batch "
+            "FOR doc IN @@dest "
+            "FILTER @last_key == null OR doc._key > @last_key "
             "FILTER DOCUMENT(@@src, doc._key) != null "
-            "REMOVE {_key: doc._key} IN @@src RETURN 1",
-            bind_vars={"@dest": dest, "@src": source, "offset": del_offset, "batch": _EDGE_BATCH},
+            "SORT doc._key ASC "
+            "LIMIT @batch "
+            "REMOVE {_key: doc._key} IN @@src "
+            "RETURN doc._key",
+            bind_vars={"@dest": dest, "@src": source, "last_key": cleanup_last_key, "batch": _EDGE_BATCH},
         )
-        removed = sum(1 for _ in cursor)
-        if removed == 0:
+        removed_keys = [cast("str", key) for key in cursor]
+        if not removed_keys:
             break
-        del_offset += removed
+        cleanup_last_key = removed_keys[-1]
 
     return count
 
@@ -882,31 +1007,39 @@ def transition(
     from_edge_target: str,
     to_edge_target: str,
 ) -> None:
-    """Three-phase state transition: remove old edge, upsert new edge, per ADR-003."""
-    for doc_id in ids:
-        cursor = _execute_aql(
-            db,
-            "FOR e IN @@ec FILTER e._from == @fid AND e._to == @from RETURN e._key",
-            bind_vars={"@ec": edge_col, "fid": doc_id, "from": from_edge_target},
-        )
-        old_key = next(cursor, None)
+    """Batch state transition per ADR-003 using separate remove and upsert phases.
 
-        if old_key is not None:
-            _execute_aql(
-                db,
-                "REMOVE @key IN @@ec",
-                bind_vars={"@ec": edge_col, "key": old_key},
-            )
+    ArangoDB rejects AQL that reads from a collection and then performs a
+    second read/write step against that same collection later in the same
+    statement (ERR 1579). Keep removal and destination UPSERT in separate AQL
+    executions so transitions remain bulk, idempotent, and conflict-retry safe.
+    """
+    if not ids:
+        return
+
+    for start in range(0, len(ids), _EDGE_BATCH):
+        chunk = ids[start : start + _EDGE_BATCH]
+        _execute_aql(
+            db,
+            """
+            FOR e IN @@ec
+                FILTER e._from IN @ids AND e._to == @from
+                REMOVE e IN @@ec
+            """,
+            bind_vars={"@ec": edge_col, "ids": chunk, "from": from_edge_target},
+        )
 
         _execute_aql(
             db,
             """
-            UPSERT { _from: @fid, _to: @to }
-            INSERT { _from: @fid, _to: @to }
-            UPDATE {}
-            IN @@ec
+            FOR fid IN @ids
+                UPSERT { _from: fid, _to: @to }
+                INSERT { _from: fid, _to: @to }
+                UPDATE {}
+                IN @@ec
             """,
-            bind_vars={"@ec": edge_col, "fid": doc_id, "to": to_edge_target},
+            bind_vars={"@ec": edge_col, "ids": chunk, "to": to_edge_target},
+            retry_on_conflict=True,
         )
 
 
@@ -959,3 +1092,24 @@ def upsert_file_has_vectors_edge(db: SafeDatabase, file_id: str, vector_id: str)
         """,
         bind_vars={"file_id": file_id, "vector_id": vector_id},
     )
+
+
+def delete_unreferenced(db: SafeDatabase, collection: str, edge_collection: str) -> int:
+    """Delete documents in ``collection`` that have no inbound edges in ``edge_collection``.
+
+    Returns the number of documents deleted.
+    """
+    cursor = _execute_aql(
+        db,
+        """
+        FOR doc IN @@col
+            LET ref_count = LENGTH(
+                FOR e IN @@edge FILTER e._to == doc._id RETURN 1
+            )
+            FILTER ref_count == 0
+            REMOVE doc IN @@col
+            RETURN 1
+        """,
+        bind_vars={"@col": collection, "@edge": edge_collection},
+    )
+    return sum(1 for _ in cursor)

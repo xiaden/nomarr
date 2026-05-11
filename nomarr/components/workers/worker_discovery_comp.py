@@ -11,15 +11,15 @@ from typing import TYPE_CHECKING, Any, cast
 
 from arango.exceptions import DocumentInsertError
 
-from nomarr.components.library.library_file_query_comp import get_file_by_id
-from nomarr.components.library.library_file_state_comp import discover_next_untagged_file, file_has_tagged_state
+from nomarr.components.library.library_file_state_comp import discover_next_untagged_file
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.base import Field
+from nomarr.persistence.query_specs import PaginationSpec, QueryCriterion, QueryOperator, ReadQuerySpec, WriteQuerySpec
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
+_TAGGED_STATE_ID = "file_states/tagged"
 
 
 def _claim_key(file_id: str) -> str:
@@ -29,21 +29,16 @@ def _claim_key(file_id: str) -> str:
 
 
 def _get_all_claims(db: Database) -> list[dict[str, Any]]:
-    """Return all worker-claim documents using constructor-backed accessors."""
+    """Return all worker-claim documents via the collection-first read root."""
     total = db.worker_claims.count()
     if total == 0:
         return []
 
-    claims: list[dict[str, Any]] = []
-    worker_ids = [row["value"] for row in db.worker_claims.aggregate("worker_id", limit=total) if "value" in row]
-    for worker_id in worker_ids:
-        claims.extend(db.worker_claims.get.many(worker_id=worker_id, limit=total))
-    return claims
-
-
-def _file_has_tagged_state(db: Database, file_id: str) -> bool:
-    """Return whether a file currently has the tagged state edge."""
-    return file_has_tagged_state(db, file_id)
+    query_spec = ReadQuerySpec(
+        collection_name="worker_claims",
+        pagination=PaginationSpec(limit=total),
+    )
+    return cast("list[dict[str, Any]]", db.worker_claims.get(query_spec=query_spec))
 
 
 def discover_next_file(
@@ -109,6 +104,40 @@ def release_claim(db: Database, file_id: str) -> None:
     db.worker_claims.delete(file_id=file_id)
 
 
+def try_insert_or_steal_claim(
+    db: Database,
+    payload: dict[str, Any],
+    now: int,
+    lease_ms: int,
+) -> bool:
+    """Try to insert a claim, stealing it if the existing one is expired.
+
+    Args:
+        db: Database handle.
+        payload: Full claim document payload including ``_key``, ``file_id``,
+            ``worker_id``, and ``claimed_at``.
+        now: Current timestamp in milliseconds.
+        lease_ms: Claim lease duration in ms; existing claims older than this
+            threshold are considered expired and may be stolen.
+
+    Returns:
+        True if the claim was successfully inserted (new or stolen);
+        False if an active un-expired claim already exists.
+
+    """
+    file_id = str(payload["file_id"])
+    try:
+        db.worker_claims.insert([payload])
+        return True
+    except DocumentInsertError:
+        existing = cast("dict[str, Any] | None", db.worker_claims.get(file_id=file_id))
+        if existing and existing.get("claimed_at", 0) < (now - lease_ms):
+            db.worker_claims.delete(_id=str(existing["_id"]))
+            db.worker_claims.insert([payload])
+            return True
+        return False
+
+
 def cleanup_stale_claims(db: Database, heartbeat_timeout_ms: int) -> int:
     """Remove claims from inactive workers and completed/ineligible files.
 
@@ -130,35 +159,76 @@ def cleanup_stale_claims(db: Database, heartbeat_timeout_ms: int) -> int:
         return 0
 
     heartbeat_cutoff = now_ms().value - heartbeat_timeout_ms
-    health_docs = db.health.get.many(component_type="worker", limit=db.health.count())
+    health_docs = cast(
+        "list[dict[str, Any]]",
+        db.health.get(
+            query_spec=ReadQuerySpec(
+                collection_name="health",
+                criteria=(QueryCriterion("component_type", QueryOperator.EQ, "worker"),),
+                pagination=PaginationSpec(limit=db.health.count()),
+            )
+        ),
+    )
     active_workers = {
         str(doc.get("component_id")) for doc in health_docs if int(doc.get("last_heartbeat", 0)) > heartbeat_cutoff
     }
 
-    delete_ids: set[str] = set()
-    for claim in all_claims:
-        claim_id = str(claim["_id"])
-        worker_id = str(claim["worker_id"])
-        file_id = str(claim["file_id"])
-        claim_type = claim.get("claim_type")
+    inactive_worker_ids = {
+        str(claim["worker_id"]) for claim in all_claims if str(claim["worker_id"]) not in active_workers
+    }
+    active_ml_claims = [
+        claim
+        for claim in all_claims
+        if str(claim["worker_id"]) in active_workers and claim.get("claim_type") != "reconcile"
+    ]
 
-        if worker_id not in active_workers:
-            delete_ids.add(claim_id)
-            continue
+    stale_file_ids: set[str] = set()
+    candidate_file_ids = sorted({str(claim["file_id"]) for claim in active_ml_claims})
+    if candidate_file_ids:
+        file_docs = cast(
+            "list[dict[str, Any]]",
+            db.library_files.get(
+                query_spec=ReadQuerySpec(
+                    collection_name="library_files",
+                    criteria=(QueryCriterion("_id", QueryOperator.IN, candidate_file_ids),),
+                    pagination=PaginationSpec(limit=len(candidate_file_ids)),
+                )
+            ),
+        )
+        existing_file_ids = {str(doc["_id"]) for doc in file_docs if "_id" in doc}
 
-        if claim_type == "reconcile":
-            continue
+        tagged_edges = cast(
+            "list[dict[str, Any]]",
+            db.file_has_state.get(
+                query_spec=ReadQuerySpec(
+                    collection_name="file_has_state",
+                    criteria=(QueryCriterion("_from", QueryOperator.IN, candidate_file_ids),),
+                )
+            ),
+        )
+        tagged_file_ids = {
+            str(edge["_from"]) for edge in tagged_edges if "_from" in edge and edge.get("_to") == _TAGGED_STATE_ID
+        }
+        stale_file_ids = {
+            file_id for file_id in candidate_file_ids if file_id not in existing_file_ids or file_id in tagged_file_ids
+        }
 
-        file_doc = get_file_by_id(db, file_id)
-        if file_doc is None or _file_has_tagged_state(db, file_id):
-            delete_ids.add(claim_id)
-
-    if not delete_ids:
-        return 0
-
-    for claim_id in delete_ids:
-        db.worker_claims.delete(Field("_id", claim_id))
-    return len(delete_ids)
+    removed = 0
+    if inactive_worker_ids:
+        removed += db.worker_claims.delete(
+            query_spec=WriteQuerySpec(
+                collection_name="worker_claims",
+                criteria=(QueryCriterion("worker_id", QueryOperator.IN, sorted(inactive_worker_ids)),),
+            )
+        )
+    if stale_file_ids:
+        removed += db.worker_claims.delete(
+            query_spec=WriteQuerySpec(
+                collection_name="worker_claims",
+                criteria=(QueryCriterion("file_id", QueryOperator.IN, sorted(stale_file_ids)),),
+            )
+        )
+    return removed
 
 
 def discover_and_claim_file(
@@ -221,10 +291,23 @@ def release_claims_for_worker(db: Database, worker_id: str) -> list[str]:
         List of file_ids that were released
 
     """
-    claims = db.worker_claims.get.many(worker_id=worker_id, limit=db.worker_claims.count())
+    claims = cast(
+        "list[dict[str, Any]]",
+        db.worker_claims.get(
+            query_spec=ReadQuerySpec(
+                collection_name="worker_claims",
+                criteria=(QueryCriterion("worker_id", QueryOperator.EQ, worker_id),),
+            )
+        ),
+    )
     if not claims:
         return []
 
-    for claim in claims:
-        db.worker_claims.delete(Field("_id", claim["_id"]))
-    return [str(claim["file_id"]) for claim in claims]
+    file_ids = [str(claim["file_id"]) for claim in claims]
+    db.worker_claims.delete(
+        query_spec=WriteQuerySpec(
+            collection_name="worker_claims",
+            criteria=(QueryCriterion("worker_id", QueryOperator.EQ, worker_id),),
+        )
+    )
+    return file_ids
