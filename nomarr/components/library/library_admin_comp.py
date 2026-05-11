@@ -14,11 +14,11 @@ import os
 from typing import TYPE_CHECKING, cast
 
 from nomarr.components.library.library_file_query_comp import clear_library_data as clear_library_file_data
+from nomarr.components.library.library_id_comp import library_key_from_ref
 from nomarr.components.library.library_records_comp import (
     create_library_record,
     get_library_by_name,
     get_library_record,
-    library_key_from_ref,
     update_library_record,
 )
 from nomarr.components.library.library_root_comp import (
@@ -31,6 +31,7 @@ from nomarr.components.library.scan_lifecycle_comp import (
     get_scanning_library_ids,
     transition_pipeline_state,
 )
+from nomarr.components.tagging.tag_cleanup_comp import cleanup_orphaned_tags
 from nomarr.helpers.constants.pipeline_states import PIPELINE_IDLE
 
 logger = logging.getLogger(__name__)
@@ -72,14 +73,17 @@ def create_library(
     ensure_no_overlapping_library_root(db, abs_path, ignore_id=None)
     resolved_name = _resolve_library_name(db, name, abs_path)
     try:
-        library_id = create_library_record(
-            db,
-            name=resolved_name,
-            root_path=abs_path,
-            is_enabled=is_enabled,
-            watch_mode=watch_mode,
-            file_write_mode=file_write_mode,
-            library_auto_write=library_auto_write,
+        library_id = cast(
+            "str",
+            create_library_record(
+                db,
+                name=resolved_name,
+                root_path=abs_path,
+                is_enabled=is_enabled,
+                watch_mode=watch_mode,
+                file_write_mode=file_write_mode,
+                library_auto_write=library_auto_write,
+            ),
         )
         transition_pipeline_state(db, library_id, PIPELINE_IDLE)
         ensure_scan_state(db, library_id)
@@ -114,8 +118,14 @@ def update_library_root(db: Database, base_library_root: str | None, library_id:
     logger.info(f"[LibraryAdmin] Updated library {library_id} root path to {abs_path}")
 
 
+_BATCH_SIZE = 500
+
+
 def delete_library(db: Database, library_id: str) -> bool:
-    """Delete a library.
+    """Delete a library and all associated data in batched Python-orchestrated steps.
+
+    Uses sequential small AQL queries rather than a single large cascade to
+    avoid timeouts on libraries with many files.
 
     Args:
         db: Database instance
@@ -128,8 +138,56 @@ def delete_library(db: Database, library_id: str) -> bool:
     library = get_library_record(db, library_id)
     if not library:
         return False
-    deleted_count = cast("int", db.libraries.delete.cascade([f"libraries/{library_key_from_ref(library_id)}"]))
-    logger.info(f"[LibraryAdmin] Deleted library {library_id}: {library.get('name')} ({deleted_count} docs removed)")
+
+    lib_key = library_key_from_ref(library_id)
+    library_full_id = f"libraries/{lib_key}"
+
+    # Collect all file IDs for this library upfront.
+    file_docs = cast("list[dict]", db.libraries.library_contains_file(library_full_id, limit=None))
+    file_ids = [doc["_id"] for doc in file_docs if isinstance(doc.get("_id"), str)]
+
+    # Delete per-file derived data in batches.
+    from nomarr.components.ml.inference.ml_output_stream_store_comp import delete_output_streams
+
+    for i in range(0, max(len(file_ids), 1), _BATCH_SIZE):
+        batch = file_ids[i : i + _BATCH_SIZE]
+        if not batch:
+            break
+        # Delete canonical output streams before removing the file-side edges.
+        for file_id in batch:
+            delete_output_streams(db, file_id)
+        # Delete per-file edge collections.
+        db.file_has_state.delete.in_(_from=batch)
+        db.file_has_vectors.delete.in_(_from=batch)
+        db.song_has_tags.delete.in_(_from=batch)
+        db.worker_claims.delete.in_(file_id=batch)
+
+    # Delete orphan tags after clearing song_has_tags edges.
+    # The cleanup component also checks tag_model_output edges so tags still
+    # referenced by ML model outputs are preserved.
+    cleanup_orphaned_tags(db)
+
+    # Delete vector template collections scoped to this library.
+    for coll_name, coll in list(db._registered.items()):
+        if coll_name.endswith(f"__{lib_key}"):
+            coll.truncate()
+
+    # Delete library-scoped edge collections (single query each).
+    db.library_contains_file.delete(_from=library_full_id)
+    db.library_contains_folder.delete(_from=library_full_id)
+    db.library_has_scan.delete(_from=library_full_id)
+    db.library_has_pipeline_state.delete(_from=library_full_id)
+
+    # Delete library-scoped document collections (single AQL each via library_key field).
+    db.library_files.delete(library_key=lib_key)
+    db.library_folders.delete(library_key=lib_key)
+    db.library_scans.delete(library_key=lib_key)
+    db.library_pipeline_states.delete(library_key=lib_key)
+
+    # Finally, delete the library document itself.
+    db.libraries.delete(_key=lib_key)
+
+    logger.info(f"[LibraryAdmin] Deleted library {library_id}: {library.get('name')} ({len(file_ids)} files removed)")
     return True
 
 

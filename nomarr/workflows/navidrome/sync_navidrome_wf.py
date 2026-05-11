@@ -1,11 +1,10 @@
 """Sync Navidrome song inventory to graph-based collections.
 
-Walks Navidrome's album inventory via the Subsonic API, auto-detects the
-path prefix mapping from crawled paths vs. Nomarr normalized_paths,
-resolves Navidrome file paths to Nomarr library_files, upserts
-``navidrome_tracks`` vertices + ``has_nd_id`` edges, captures per-user play
-counts as ``has_plays`` edges, and removes orphaned tracks no longer present
-in Navidrome.
+Walks Navidrome's album inventory via the Subsonic API, resolves song paths to
+Nomarr ``library_files`` using either raw paths or configured prefix remaps,
+upserts ``navidrome_tracks`` vertices + ``has_nd_id`` edges, captures per-user
+play counts as ``has_plays`` edges, and removes orphaned tracks no longer
+present in Navidrome.
 """
 
 from __future__ import annotations
@@ -13,7 +12,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.library.library_file_query_comp import detect_nd_path_prefix, get_files_by_paths_bulk
+from nomarr.components.library.library_file_query_comp import (
+    get_files_by_paths_bulk,
+    get_sample_normalized_path,
+)
 from nomarr.components.navidrome.navidrome_graph_comp import (
     bulk_ensure_navidrome_file_links,
     bulk_upsert_navidrome_plays,
@@ -33,44 +35,73 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _UPSERT_BATCH_SIZE = 500
-_PREFIX_SAMPLE_SIZE = 20
+_PATH_LOOKUP_BATCH_SIZE = 100
 
 
-def _detect_prefix(songs: list[CrawledSong], db: Database) -> str:
-    """Auto-detect the Navidrome path prefix from a sample of crawled songs.
+def _apply_path_prefix_map(nd_path: str, path_prefix_map: list[tuple[str, str]]) -> str:
+    """Apply the longest configured Navidrome path-prefix rewrite, if any."""
+    for source_prefix, target_prefix in sorted(path_prefix_map, key=lambda pair: len(pair[0]), reverse=True):
+        if nd_path == source_prefix:
+            return target_prefix
+        if nd_path.startswith(source_prefix):
+            suffix = nd_path.removeprefix(source_prefix)
+            separator = (
+                "" if not target_prefix or target_prefix.endswith("/") or not suffix or suffix.startswith("/") else "/"
+            )
+            return f"{target_prefix}{separator}{suffix}"
+    return nd_path
 
-    Tries up to ``_PREFIX_SAMPLE_SIZE`` paths against library_files until one
-    matches a ``normalized_path`` suffix.  Returns the detected prefix (e.g.
-    ``"/music/"``) or ``""`` if the paths already match without stripping.
 
-    Raises:
-        ValueError: If no sample path matches any Nomarr file — library may
-            not have been scanned yet.
-    """
-    sample = [s["nd_path"] for s in songs[:_PREFIX_SAMPLE_SIZE]]
-    for nd_path in sample:
-        prefix = detect_nd_path_prefix(db, nd_path)
-        if prefix is not None:
-            logger.info("sync_navidrome: auto-detected path prefix %r", prefix)
-            return prefix
-    msg = (
-        "Could not detect path prefix from Navidrome paths. "
-        "Ensure the Nomarr library has been scanned before syncing. "
-        f"Sample path: {sample[0] if sample else '(no songs)'}"
+def _resolve_song_paths(
+    songs: list[CrawledSong],
+    db: Database,
+    path_prefix_map: list[tuple[str, str]],
+) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Resolve Navidrome song paths using raw or configured-remapped values."""
+    if not songs:
+        return [], {}
+
+    raw_paths = [song["nd_path"] for song in songs]
+    resolved_paths = (
+        [_apply_path_prefix_map(path, path_prefix_map) for path in raw_paths] if path_prefix_map else list(raw_paths)
     )
-    raise ValueError(msg)
+    resolved_docs: dict[str, dict[str, Any]] = {}
+    for start in range(0, len(resolved_paths), _PATH_LOOKUP_BATCH_SIZE):
+        batch = resolved_paths[start : start + _PATH_LOOKUP_BATCH_SIZE]
+        resolved_docs.update(get_files_by_paths_bulk(db, batch))
+
+    resolved_count = sum(1 for path in resolved_paths if path in resolved_docs)
+    if resolved_count == 0:
+        nd_sample = raw_paths[0] if raw_paths else "(no songs)"
+        nomarr_sample = get_sample_normalized_path(db) or "(library appears empty — run a scan first)"
+        msg = (
+            "Could not match Navidrome paths to Nomarr library files. "
+            "Ensure the Nomarr library has been scanned, and configure navidrome_path_prefix_map "
+            "when Navidrome and Nomarr see the same files under different mount points. "
+            f"Navidrome sample path: {nd_sample} | Nomarr sample path: {nomarr_sample}"
+        )
+        raise ValueError(msg)
+
+    if path_prefix_map:
+        logger.info(
+            "sync_navidrome: resolved %d/%d songs using configured path remapping", resolved_count, len(raw_paths)
+        )
+    else:
+        logger.info("sync_navidrome: resolved %d/%d songs using raw paths", resolved_count, len(raw_paths))
+    return resolved_paths, resolved_docs
 
 
 def sync_navidrome(
     client: SubsonicClient,
     db: Database,
     user_id: str,
+    path_prefix_map: list[tuple[str, str]] | None = None,
 ) -> NdSyncResult:
     """Sync Navidrome's song inventory into graph collections.
 
     Walks all albums via ``getAlbumList2`` (paginated), fetches each album's
-    songs via ``getAlbum``, auto-detects the path prefix, resolves Nomarr
-    file IDs via ``get_files_by_paths_bulk(db, ...)``, and writes
+    songs, optionally rewrites their paths via configured prefix mappings,
+    resolves Nomarr file IDs via ``get_files_by_paths_bulk(db, ...)``, and writes
     to ``navidrome_tracks``, ``has_nd_id``, ``navidrome_playcounts``, and
     ``has_plays`` collections.  Orphan tracks (present in DB but absent from
     Navidrome) are cascade-deleted.
@@ -89,10 +120,8 @@ def sync_navidrome(
     # Step 1: Crawl all albums and collect song data
     all_songs: list[CrawledSong] = crawl_navidrome_songs(client)
 
-    # Step 2: Auto-detect path prefix and strip it from all ND paths
-    nd_prefix = _detect_prefix(all_songs, db)
-    remapped_paths = [s["nd_path"].removeprefix(nd_prefix) for s in all_songs]
-    path_to_doc = get_files_by_paths_bulk(db, remapped_paths)
+    # Step 2: Resolve ND paths via raw paths or configured prefix remapping
+    remapped_paths, path_to_doc = _resolve_song_paths(all_songs, db, path_prefix_map or [])
 
     # Step 3: Build resolved mappings and play edge data
     nd_ids: list[str] = []

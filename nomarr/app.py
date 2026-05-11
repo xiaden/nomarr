@@ -197,15 +197,14 @@ class Application:
 
     def _start_app_heartbeat(self) -> None:
         """Start background thread to write app heartbeat (Phase 3: DB-based IPC)."""
-        from nomarr.persistence.db import Database
+        db = self.db
 
         def heartbeat_loop() -> None:
-            heartbeat_db = Database()
             while self._running:
                 try:
-                    heartbeat_db.health.component_id.upsert(
-                        "app",
-                        {
+                    db.health.upsert(
+                        component_id="app",
+                        fields={
                             "component_type": "app",
                             "status": "healthy",
                             "last_heartbeat": now_ms().value,
@@ -214,7 +213,6 @@ class Application:
                 except Exception as e:
                     logger.exception(f"[Application] Heartbeat error: {e}")
                 time.sleep(5)
-            heartbeat_db.close()
 
         self._heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True, name="AppHeartbeat")
         self._heartbeat_thread.start()
@@ -239,9 +237,9 @@ class Application:
         logger.debug("[Application] Starting...")
         logger.debug("[Application] Cleaning ephemeral runtime state...")
         self.db.health.truncate()
-        self.db.health.component_id.upsert(
-            "app",
-            {
+        self.db.health.upsert(
+            component_id="app",
+            fields={
                 "component_type": "app",
                 "status": "starting",
                 "last_heartbeat": now_ms().value,
@@ -405,9 +403,9 @@ class Application:
         info_service.start()
         self._running = True
         self._start_app_heartbeat()
-        self.db.health.component_id.update(
-            "app",
-            {"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
+        self.db.health.update(
+            component_id="app",
+            fields={"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
         )
 
         # Summary log with key startup info
@@ -448,9 +446,9 @@ class Application:
             logger.info("[Application] Stopping health monitor...")
             self.health_monitor.stop()
         try:
-            self.db.health.component_id.update(
-                "app",
-                {"status": "stopping", "exit_code": 0},
+            self.db.health.update(
+                component_id="app",
+                fields={"status": "stopping", "exit_code": 0},
             )
             logger.info("[Application] Cleaning ephemeral runtime state...")
             self.db.health.truncate()

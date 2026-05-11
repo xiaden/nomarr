@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from collections.abc import Callable
+from typing import TypeVar
 
 import yaml
 
 from nomarr.persistence.arango_client import SafeDatabase, create_arango_client
-from nomarr.persistence.base import DocumentCollection, EdgeCollection, VectorCollection
+from nomarr.persistence.base_types import CASCADE, OUTBOUND, EdgeDef
+from nomarr.persistence.cascade import _compile_cascade_aql, gather_concrete_names
 from nomarr.persistence.collections import (
     CalibrationHistory,
     CalibrationState,
-    FileHasSegmentStats,
+    FileHasOutputStream,
     FileHasState,
     FileHasVectors,
     FileStates,
@@ -32,14 +34,14 @@ from nomarr.persistence.collections import (
     Locks,
     Meta,
     Migrations,
-    MlCapacity,
     MlModelOutputs,
     MlModels,
+    MlOutputStreams,
     ModelHasCalibration,
     ModelHasOutput,
     NavidromePlaycounts,
     NavidromeTracks,
-    SegmentScoresStats,
+    OutputHasStream,
     Sessions,
     SongHasTags,
     TagModelOutput,
@@ -50,7 +52,7 @@ from nomarr.persistence.collections import (
     WorkerClaims,
     WorkerRestartPolicy,
 )
-from nomarr.persistence.constructor.builder import Builder
+from nomarr.persistence.collections_base import DocumentCollection, EdgeCollection, VectorCollection
 
 __all__ = ["Database"]
 
@@ -63,6 +65,61 @@ _VECTOR_TEMPLATE_COLLECTIONS: tuple[type[VectorCollection], ...] = (
 _VECTOR_TEMPLATE_CLASSES: dict[str, type[VectorCollection]] = {
     vector_cls.NAME_PATTERN.split("__{", maxsplit=1)[0]: vector_cls for vector_cls in _VECTOR_TEMPLATE_COLLECTIONS
 }
+
+TCollection = TypeVar("TCollection", DocumentCollection, EdgeCollection, VectorCollection)
+
+_COLLECTION_FIRST_ROOTS: tuple[str, ...] = (
+    "get",
+    "insert",
+    "update",
+    "upsert",
+    "delete",
+    "count",
+    "aggregate",
+    "truncate",
+)
+
+_STATIC_DOCUMENT_COLLECTIONS: tuple[tuple[str, Callable[[SafeDatabase], DocumentCollection]], ...] = (
+    ("meta", Meta),
+    ("libraries", Libraries),
+    ("library_files", LibraryFiles),
+    ("tags", Tags),
+    ("library_folders", LibraryFolders),
+    ("library_scans", LibraryScans),
+    ("sessions", Sessions),
+    ("calibration_state", CalibrationState),
+    ("calibration_history", CalibrationHistory),
+    ("health", Health),
+    ("worker_restart_policy", WorkerRestartPolicy),
+    ("navidrome_tracks", NavidromeTracks),
+    ("navidrome_playcounts", NavidromePlaycounts),
+    ("file_states", FileStates),
+    ("library_pipeline_states", LibraryPipelineStates),
+    ("worker_claims", WorkerClaims),
+    ("vram_promises", VramPromises),
+    ("locks", Locks),
+    ("ml_models", MlModels),
+    ("ml_model_outputs", MlModelOutputs),
+    ("ml_output_streams", MlOutputStreams),
+    ("migrations", Migrations),
+)
+
+_STATIC_EDGE_COLLECTIONS: tuple[tuple[str, Callable[[SafeDatabase], EdgeCollection]], ...] = (
+    ("file_has_state", FileHasState),
+    ("song_has_tags", SongHasTags),
+    ("file_has_vectors", FileHasVectors),
+    ("library_has_scan", LibraryHasScan),
+    ("library_contains_file", LibraryContainsFile),
+    ("library_contains_folder", LibraryContainsFolder),
+    ("library_has_pipeline_state", LibraryHasPipelineState),
+    ("model_has_output", ModelHasOutput),
+    ("model_has_calibration", ModelHasCalibration),
+    ("tag_model_output", TagModelOutput),
+    ("file_has_output_stream", FileHasOutputStream),
+    ("output_has_stream", OutputHasStream),
+    ("has_nd_id", HasNdId),
+    ("has_plays", HasPlays),
+)
 
 
 def _matches_name_pattern(resolved_name: str, name_pattern: str) -> bool:
@@ -124,44 +181,42 @@ class Database:
     - Username and db_name are hardcoded as 'nomarr' (not configurable).
     """
 
-    # Builder wires collection-level verbs and traversals onto these instances at runtime,
-    # so the application-facing attribute types are intentionally broad for static checking.
-    meta: Any
-    libraries: Any
-    library_files: Any
-    tags: Any
-    library_folders: Any
-    library_scans: Any
-    sessions: Any
-    calibration_state: Any
-    calibration_history: Any
-    health: Any
-    worker_restart_policy: Any
-    navidrome_tracks: Any
-    navidrome_playcounts: Any
-    file_states: Any
-    file_has_state: Any
-    song_has_tags: Any
-    file_has_vectors: Any
-    library_has_scan: Any
-    library_contains_file: Any
-    library_contains_folder: Any
-    library_pipeline_states: Any
-    library_has_pipeline_state: Any
-    worker_claims: Any
-    vram_promises: Any
-    locks: Any
-    ml_capacity: Any
-    ml_models: Any
-    model_has_output: Any
-    model_has_calibration: Any
-    ml_model_outputs: Any
-    tag_model_output: Any
-    segment_scores_stats: Any
-    file_has_segment_stats: Any
-    has_nd_id: Any
-    has_plays: Any
-    migrations: Any
+    meta: Meta
+    libraries: Libraries
+    library_files: LibraryFiles
+    tags: Tags
+    library_folders: LibraryFolders
+    library_scans: LibraryScans
+    sessions: Sessions
+    calibration_state: CalibrationState
+    calibration_history: CalibrationHistory
+    health: Health
+    worker_restart_policy: WorkerRestartPolicy
+    navidrome_tracks: NavidromeTracks
+    navidrome_playcounts: NavidromePlaycounts
+    file_states: FileStates
+    file_has_state: FileHasState
+    song_has_tags: SongHasTags
+    file_has_vectors: FileHasVectors
+    library_has_scan: LibraryHasScan
+    library_contains_file: LibraryContainsFile
+    library_contains_folder: LibraryContainsFolder
+    library_pipeline_states: LibraryPipelineStates
+    library_has_pipeline_state: LibraryHasPipelineState
+    worker_claims: WorkerClaims
+    vram_promises: VramPromises
+    locks: Locks
+    ml_models: MlModels
+    model_has_output: ModelHasOutput
+    model_has_calibration: ModelHasCalibration
+    ml_model_outputs: MlModelOutputs
+    ml_output_streams: MlOutputStreams
+    tag_model_output: TagModelOutput
+    file_has_output_stream: FileHasOutputStream
+    output_has_stream: OutputHasStream
+    has_nd_id: HasNdId
+    has_plays: HasPlays
+    migrations: Migrations
 
     USERNAME = "nomarr"
     DB_NAME = "nomarr"
@@ -208,99 +263,16 @@ class Database:
             db_name=self.db_name,
         )
 
-        builder = Builder(self.db)
-        self._builder: Builder = builder
+        self._document_collections: list[DocumentCollection] = []
+        self._edge_collections: list[EdgeCollection] = []
+        self._vector_collections: list[VectorCollection] = []
+        self._registered: dict[str, VectorCollection] = {}
 
-        self.meta = Meta()
-        self._wire_collection("meta", self.meta, builder)
-        self.libraries = Libraries()
-        self._wire_collection("libraries", self.libraries, builder)
-        self.library_files = LibraryFiles()
-        self._wire_collection("library_files", self.library_files, builder)
-        self.tags = Tags()
-        self._wire_collection("tags", self.tags, builder)
-        self.library_folders = LibraryFolders()
-        self._wire_collection("library_folders", self.library_folders, builder)
-        self.library_scans = LibraryScans()
-        self._wire_collection("library_scans", self.library_scans, builder)
-        self.sessions = Sessions()
-        self._wire_collection("sessions", self.sessions, builder)
-        self.calibration_state = CalibrationState()
-        self._wire_collection("calibration_state", self.calibration_state, builder)
-        self.calibration_history = CalibrationHistory()
-        self._wire_collection("calibration_history", self.calibration_history, builder)
-        self.health = Health()
-        self._wire_collection("health", self.health, builder)
-        self.worker_restart_policy = WorkerRestartPolicy()
-        self._wire_collection("worker_restart_policy", self.worker_restart_policy, builder)
-        self.navidrome_tracks = NavidromeTracks()
-        self._wire_collection("navidrome_tracks", self.navidrome_tracks, builder)
-        self.navidrome_playcounts = NavidromePlaycounts()
-        self._wire_collection("navidrome_playcounts", self.navidrome_playcounts, builder)
-        self.file_states = FileStates()
-        self._wire_collection("file_states", self.file_states, builder)
-        self.file_has_state = FileHasState()
-        self._wire_collection("file_has_state", self.file_has_state, builder)
-        self.song_has_tags = SongHasTags()
-        self._wire_collection("song_has_tags", self.song_has_tags, builder)
-        self.file_has_vectors = FileHasVectors()
-        self._wire_collection("file_has_vectors", self.file_has_vectors, builder)
-        self.library_has_scan = LibraryHasScan()
-        self._wire_collection("library_has_scan", self.library_has_scan, builder)
-        self.library_contains_file = LibraryContainsFile()
-        self._wire_collection("library_contains_file", self.library_contains_file, builder)
-        self.library_contains_folder = LibraryContainsFolder()
-        self._wire_collection("library_contains_folder", self.library_contains_folder, builder)
-        self.library_pipeline_states = LibraryPipelineStates()
-        self._wire_collection("library_pipeline_states", self.library_pipeline_states, builder)
-        self.library_has_pipeline_state = LibraryHasPipelineState()
-        self._wire_collection("library_has_pipeline_state", self.library_has_pipeline_state, builder)
-        self.worker_claims = WorkerClaims()
-        self._wire_collection("worker_claims", self.worker_claims, builder)
-        self.vram_promises = VramPromises()
-        self._wire_collection("vram_promises", self.vram_promises, builder)
-        self.locks = Locks()
-        self._wire_collection("locks", self.locks, builder)
-        self.ml_capacity = MlCapacity()
-        self._wire_collection("ml_capacity", self.ml_capacity, builder)
-        self.ml_models = MlModels()
-        self._wire_collection("ml_models", self.ml_models, builder)
-        self.model_has_output = ModelHasOutput()
-        self._wire_collection("model_has_output", self.model_has_output, builder)
-        self.model_has_calibration = ModelHasCalibration()
-        self._wire_collection("model_has_calibration", self.model_has_calibration, builder)
-        self.ml_model_outputs = MlModelOutputs()
-        self._wire_collection("ml_model_outputs", self.ml_model_outputs, builder)
-        self.tag_model_output = TagModelOutput()
-        self._wire_collection("tag_model_output", self.tag_model_output, builder)
-        self.segment_scores_stats = SegmentScoresStats()
-        self._wire_collection("segment_scores_stats", self.segment_scores_stats, builder)
-        self.file_has_segment_stats = FileHasSegmentStats()
-        self._wire_collection("file_has_segment_stats", self.file_has_segment_stats, builder)
-        self.has_nd_id = HasNdId()
-        self._wire_collection("has_nd_id", self.has_nd_id, builder)
-        self.has_plays = HasPlays()
-        self._wire_collection("has_plays", self.has_plays, builder)
-        self.migrations = Migrations()
-        self._wire_collection("migrations", self.migrations, builder)
+        self._bind_static_collections()
+        self._compile_all_cascades()
 
-        self._template_namespaces: dict[str, VectorCollection] = {}
-
-    def _wire_collection(
-        self,
-        attr_name: str,
-        collection: DocumentCollection | EdgeCollection | VectorCollection,
-        builder: Builder,
-    ) -> None:
-        """Builder-wire a typed collection instance with its physical collection name."""
-        declared_name = getattr(type(collection), "_name", None)
-        if not isinstance(declared_name, str) or not declared_name:
-            collection_any: Any = collection
-            collection_any._name = attr_name
-        builder.construct(collection)
-
-    def register(self, collection_name: str, template_name: str) -> Any:
-        """Register a dynamic typed collection instance on the database.
+    def register(self, collection_name: str, template_name: str) -> VectorCollection:
+        """Compatibility-only seam for runtime vector collection registration.
 
         If the collection is already registered, returns the cached instance.
 
@@ -309,15 +281,15 @@ class Database:
             template_name: Template family name identifying the vector collection class.
 
         Returns:
-            The registered runtime-wired collection instance.
+            The registered runtime-bound collection instance.
 
         Raises:
             ValueError: If ``collection_name`` does not exist in ArangoDB.
             ValueError: If ``template_name`` is not a supported template collection.
 
         """
-        if collection_name in self._template_namespaces:
-            return self._template_namespaces[collection_name]
+        if collection_name in self._registered:
+            return self._registered[collection_name]
         if not self.db.has_collection(collection_name):
             raise ValueError(f"Collection {collection_name!r} does not exist in ArangoDB")
 
@@ -328,19 +300,120 @@ class Database:
             msg = f"Collection {collection_name!r} does not match template pattern {vector_template_cls.NAME_PATTERN!r}"
             raise ValueError(msg)
 
-        instance = vector_template_cls()
-        collection_any: Any = instance
-        collection_any._name = collection_name
-        self._builder.construct(instance)
-        setattr(self, collection_name, instance)
-        self._template_namespaces[collection_name] = instance
-        self._builder.reattach_vector_cascades(list(self._template_namespaces.keys()))
+        instance = self._bind_collection_instance(
+            collection_name,
+            vector_template_cls(self.db, collection_name),
+        )
+        self._registered[collection_name] = instance
+        self._vector_collections.append(instance)
+        self._reattach_vector_cascades()
         return instance
+
+    def _bind_static_collections(self) -> None:
+        """Instantiate and expose the fixed collection wrappers on the facade."""
+        for attribute_name, document_factory in _STATIC_DOCUMENT_COLLECTIONS:
+            document_instance = self._bind_collection_instance(attribute_name, document_factory(self.db))
+            self._document_collections.append(document_instance)
+
+        for attribute_name, edge_factory in _STATIC_EDGE_COLLECTIONS:
+            edge_instance = self._bind_collection_instance(attribute_name, edge_factory(self.db))
+            self._edge_collections.append(edge_instance)
+
+    @staticmethod
+    def _assert_collection_first_surface(
+        attribute_name: str,
+        instance: DocumentCollection | EdgeCollection | VectorCollection,
+    ) -> None:
+        """Guard that bound collections expose the normalized collection-first roots."""
+        missing_roots = [root_name for root_name in _COLLECTION_FIRST_ROOTS if not hasattr(instance, root_name)]
+        if missing_roots:
+            missing_list = ", ".join(missing_roots)
+            msg = f"Collection {attribute_name!r} is missing collection-first roots: {missing_list}"
+            raise TypeError(msg)
+
+    def _bind_collection_instance(
+        self,
+        attribute_name: str,
+        instance: TCollection,
+    ) -> TCollection:
+        """Attach one collection wrapper to the facade after surface validation."""
+        self._assert_collection_first_surface(attribute_name, instance)
+        setattr(self, attribute_name, instance)
+        return instance
+
+    def _compile_all_cascades(self) -> None:
+        from nomarr.persistence.constructor import verbs
+
+        target_names, all_edge_names = gather_concrete_names(
+            self._document_collections,
+            self._edge_collections,
+        )
+        for coll_instance in self._document_collections:
+            edges: list[EdgeDef] = getattr(coll_instance.__class__, "EDGES", [])
+            cascade_defs = [
+                edge_def for edge_def in edges if edge_def.on_delete == CASCADE and edge_def.direction == OUTBOUND
+            ]
+            if not cascade_defs:
+                continue
+            compiled = _compile_cascade_aql(
+                coll_instance._name,
+                coll_instance.__class__,
+                target_names,
+                all_edge_names,
+            )
+            db = self.db
+
+            def make_fn(aql: str, db: SafeDatabase = db) -> Callable[[list[str]], int]:
+                def cascade_delete(ids: list[str]) -> int:
+                    if not ids:
+                        raise ValueError("cascade delete requires a non-empty list of ids")
+                    list(verbs._execute_aql(db, aql, bind_vars={"starts": ids}))
+                    return len(ids)
+
+                return cascade_delete
+
+            coll_instance._attach_cascade(make_fn(compiled))
+
+    def _reattach_vector_cascades(self) -> None:
+        from nomarr.persistence.constructor import verbs
+
+        registered_names = [collection._name for collection in self._vector_collections]
+        target_names, all_edge_names = gather_concrete_names(
+            self._document_collections,
+            self._edge_collections,
+            extra_vector_names=registered_names,
+        )
+        for coll_instance in self._document_collections:
+            edges: list[EdgeDef] = getattr(coll_instance.__class__, "EDGES", [])
+            if not any(
+                edge_def.on_delete == CASCADE
+                and edge_def.direction == OUTBOUND
+                and issubclass(edge_def.target, VectorCollection)
+                for edge_def in edges
+            ):
+                continue
+            compiled = _compile_cascade_aql(
+                coll_instance._name,
+                coll_instance.__class__,
+                target_names,
+                all_edge_names,
+            )
+            db = self.db
+
+            def make_fn(aql: str, db: SafeDatabase = db) -> Callable[[list[str]], int]:
+                def cascade_delete(ids: list[str]) -> int:
+                    if not ids:
+                        raise ValueError("cascade delete requires a non-empty list of ids")
+                    list(verbs._execute_aql(db, aql, bind_vars={"starts": ids}))
+                    return len(ids)
+
+                return cascade_delete
+
+            coll_instance._attach_cascade(make_fn(compiled))
 
     def get_version(self) -> str | None:
         """Read the current schema version from the meta store."""
-        meta: Any = self.meta
-        version_doc = meta.get(key="version")
+        version_doc = self.meta.get(key="version")
         if not isinstance(version_doc, dict):
             return None
         value = version_doc.get("value")
@@ -348,8 +421,7 @@ class Database:
 
     def set_version(self, version: str) -> None:
         """Persist the schema version to the meta store."""
-        meta: Any = self.meta
-        meta.upsert(key="version", fields={"value": version})
+        self.meta.upsert(key="version", fields={"value": version})
 
     def close(self) -> None:
         """Close database connection (cleanup)."""
