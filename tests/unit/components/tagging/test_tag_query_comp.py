@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -197,44 +197,27 @@ class TestListTagsByName:
     @pytest.mark.mocked
     def test_returns_page_with_counts_from_aggregate_lookup(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.count.return_value = 3
-        mock_db.tags.get.return_value = [
-            {"_id": "tags/1", "_key": "1", "name": "genre", "value": "Rock"},
-            {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz"},
-            {"_id": 3, "_key": "3", "name": "genre", "value": "Skip"},
-        ]
-        mock_db.tags.count_inbound_connections.return_value = [
-            {"tag_id": "tags/1", "count": 4},
-            {"tag_id": "tags/2", "count": 2},
+        mock_db.library.list_tags_with_song_count.return_value = [
+            {"_id": "tags/1", "_key": "1", "name": "genre", "value": "Rock", "song_count": 4},
+            {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz", "song_count": 2},
         ]
 
         result = list_tags_by_name(mock_db, name="genre", limit=10, offset=0)
 
         assert result == [
-            {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz", "song_count": 2},
             {"_id": "tags/1", "_key": "1", "name": "genre", "value": "Rock", "song_count": 4},
+            {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz", "song_count": 2},
         ]
-        mock_db.tags.count_inbound_connections.assert_called_once_with(
-            "song_has_tags",
-            filter_field="_id",
-            filter_values=["tags/1", "tags/2"],
-            return_field="_id",
-            label="tag_id",
-            limit=3,
-        )
+        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="genre", search=None, limit=10, offset=0)
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_sorts_by_song_count_using_aggregate_lookup(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.count.return_value = 2
-        mock_db.tags.get.return_value = [
-            {"_id": "tags/1", "_key": "1", "name": "genre", "value": "Rock"},
-            {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz"},
-        ]
-        mock_db.tags.count_inbound_connections.return_value = [
-            {"tag_id": "tags/1", "count": 1},
-            {"tag_id": "tags/2", "count": 3},
+        mock_db.library.count_tags_filtered.return_value = 2
+        mock_db.library.list_tags_with_song_count.return_value = [
+            {"_id": "tags/1", "_key": "1", "name": "genre", "value": "Rock", "song_count": 1},
+            {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz", "song_count": 3},
         ]
 
         result = list_tags_by_name(mock_db, name="genre", limit=10, offset=0, sort_by_count=True)
@@ -243,14 +226,8 @@ class TestListTagsByName:
             {"_id": "tags/2", "_key": "2", "name": "genre", "value": "Jazz", "song_count": 3},
             {"_id": "tags/1", "_key": "1", "name": "genre", "value": "Rock", "song_count": 1},
         ]
-        mock_db.tags.count_inbound_connections.assert_called_once_with(
-            "song_has_tags",
-            filter_field="_id",
-            filter_values=["tags/1", "tags/2"],
-            return_field="_id",
-            label="tag_id",
-            limit=2,
-        )
+        mock_db.library.count_tags_filtered.assert_called_once_with(name="genre", search=None)
+        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="genre", search=None, limit=2, offset=0)
 
 
 class TestGetTag:
@@ -260,23 +237,23 @@ class TestGetTag:
     @pytest.mark.mocked
     def test_calls_db_get_and_returns_tag(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.get.return_value = {"_id": "tags/1", "value": "rock"}
+        mock_db.library.get_tag.return_value = {"_id": "tags/1", "value": "rock"}
 
         result = get_tag(mock_db, "tags/1")
 
         assert result == {"_id": "tags/1", "value": "rock"}
-        mock_db.tags.get.assert_called_once_with(_id="tags/1")
+        mock_db.library.get_tag.assert_called_once_with("tags/1")
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_none_when_tag_is_not_found(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.get.return_value = None
+        mock_db.library.get_tag.return_value = None
 
         result = get_tag(mock_db, "tags/missing")
 
         assert result is None
-        mock_db.tags.get.assert_called_once_with(_id="tags/missing")
+        mock_db.library.get_tag.assert_called_once_with("tags/missing")
 
 
 class TestListSongsForTag:
@@ -286,30 +263,27 @@ class TestListSongsForTag:
     @pytest.mark.mocked
     def test_returns_from_values_as_strings(self) -> None:
         mock_db = MagicMock()
-        mock_db.song_has_tags.get.return_value = [
-            {"_from": "library_files/1"},
-            {"_from": 123},
-            {"_from": None},
-        ]
+        mock_db.library.get_tag.return_value = {"_id": "tags/1", "name": "genre", "value": "Rock"}
+        mock_db.library.list_file_ids_for_tag_id.return_value = ["library_files/1"]
 
         result = list_songs_for_tag(mock_db, "tags/1", limit=5, offset=2)
 
-        assert result == ["library_files/1", "123"]
-        mock_db.song_has_tags.get.assert_called_once_with(
-            _to="tags/1",
-            limit=5,
-            offset=2,
-        )
+        assert result == ["library_files/1"]
+        mock_db.library.get_tag.assert_called_once_with("tags/1")
+        mock_db.library.list_file_ids_for_tag_id.assert_called_once_with("tags/1", limit=5, offset=2)
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_empty_list_when_no_edges_exist(self) -> None:
         mock_db = MagicMock()
-        mock_db.song_has_tags.get.return_value = []
+        mock_db.library.get_tag.return_value = {"_id": "tags/1", "name": "genre", "value": "Rock"}
+        mock_db.library.list_file_ids_for_tag_id.return_value = []
 
         result = list_songs_for_tag(mock_db, "tags/1")
 
         assert result == []
+        mock_db.library.get_tag.assert_called_once_with("tags/1")
+        mock_db.library.list_file_ids_for_tag_id.assert_called_once_with("tags/1", limit=100, offset=0)
 
 
 class TestFileIdsForTagDocs:
@@ -319,23 +293,27 @@ class TestFileIdsForTagDocs:
     @pytest.mark.mocked
     def test_batches_edge_lookup_with_single_in_query(self) -> None:
         mock_db = MagicMock()
-        mock_db.song_has_tags.get.in_.return_value = [
-            {"_from": "library_files/1", "_to": "tags/1"},
-            {"_from": "library_files/2", "_to": "tags/2"},
-            {"_from": "library_files/1", "_to": "tags/2"},
+        mock_db.library.search_files_by_tag.side_effect = [
+            [{"_id": "library_files/1"}],
+            [{"_id": "library_files/2"}, {"_id": "library_files/1"}],
+            [],
         ]
 
         result = _file_ids_for_tag_docs(
             mock_db,
             [
-                {"_id": "tags/1", "value": "Rock"},
-                {"_id": "tags/2", "value": "Jazz"},
-                {"_id": 3, "value": "Skip"},
+                {"_id": "tags/1", "name": "genre", "value": "Rock"},
+                {"_id": "tags/2", "name": "genre", "value": "Jazz"},
+                {"_id": 3, "name": "genre", "value": "Skip"},
             ],
         )
 
         assert result == {"library_files/1", "library_files/2"}
-        mock_db.song_has_tags.get.in_.assert_called_once_with(_to=["tags/1", "tags/2"], limit=None)
+        assert mock_db.library.search_files_by_tag.call_args_list == [
+            call("genre", "Rock", limit=None),
+            call("genre", "Jazz", limit=None),
+            call("genre", "Skip", limit=None),
+        ]
 
 
 class TestCountTagsByName:
@@ -345,52 +323,34 @@ class TestCountTagsByName:
     @pytest.mark.mocked
     def test_returns_count_for_name(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.count.return_value = 3
-        mock_db.tags.get.return_value = [
-            {"value": "Rock"},
-            {"value": "Jazz"},
-            {"value": "Pop"},
-        ]
+        mock_db.library.count_tags_filtered.return_value = 3
 
         result = count_tags_by_name(mock_db, name="genre", search=None)
 
         assert result == 3
-        mock_db.tags.get.assert_called_once_with(name="genre", limit=3)
+        mock_db.library.count_tags_filtered.assert_called_once_with(name="genre", search=None)
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_applies_search_filter_when_provided(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.count.return_value = 3
-        mock_db.tags.aggregate.return_value = [
-            {"value": "tags/1"},
-            {"value": "tags/2"},
-            {"value": "tags/3"},
-        ]
-        mock_db.tags.get.side_effect = [
-            {"value": "Dream Pop"},
-            {"value": "Pop Rock"},
-            {"value": "Jazz"},
-        ]
+        mock_db.library.count_tags_filtered.return_value = 2
 
         result = count_tags_by_name(mock_db, name=None, search="pop")
 
         assert result == 2
-        mock_db.tags.aggregate.assert_called_once_with("_id", limit=3, offset=0)
+        mock_db.library.count_tags_filtered.assert_called_once_with(name=None, search="pop")
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_zero_when_no_tags_match_search(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.count.return_value = 2
-        mock_db.tags.get.return_value = [
-            {"value": "Rock"},
-            {"value": "Jazz"},
-        ]
+        mock_db.library.count_tags_filtered.return_value = 0
 
         result = count_tags_by_name(mock_db, name="genre", search="classical")
 
         assert result == 0
+        mock_db.library.count_tags_filtered.assert_called_once_with(name="genre", search="classical")
 
 
 class TestGetNomarrTagsBulk:
@@ -404,23 +364,25 @@ class TestGetNomarrTagsBulk:
         result = get_nomarr_tags_bulk(mock_db, [])
 
         assert result == {}
-        mock_db.library_files.song_has_tags.by_ids.assert_not_called()
+        mock_db.library.list_file_tags_for_files.assert_not_called()
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_batches_nomarr_rows_by_file_id(self) -> None:
         mock_db = MagicMock()
-        mock_db.library_files.song_has_tags.by_ids.return_value = [
-            {"start_id": "library_files/1", "v": {"name": "nom:mood", "value": "calm"}},
-            {"start_id": "library_files/1", "v": {"name": "nom:mood", "value": "bright"}},
-            {"start_id": "library_files/2", "v": {"name": "nom:energy", "value": 0.91}},
-        ]
+        mock_db.library.list_file_tags_for_files.return_value = {
+            "library_files/1": [
+                {"name": "nom:mood", "value": "calm"},
+                {"name": "nom:mood", "value": "bright"},
+            ],
+            "library_files/2": [{"name": "nom:energy", "value": 0.91}],
+        }
 
         result = get_nomarr_tags_bulk(mock_db, ["library_files/1", "library_files/2"])
 
         assert result["library_files/1"].to_dict() == {"nom:mood": ("calm", "bright")}
         assert result["library_files/2"].to_dict() == {"nom:energy": (0.91,)}
-        mock_db.library_files.song_has_tags.by_ids.assert_called_once_with(
+        mock_db.library.list_file_tags_for_files.assert_called_once_with(
             ["library_files/1", "library_files/2"],
             name_starts_with="nom:",
         )
@@ -437,19 +399,23 @@ class TestGetDistinctTagValuesForFiles:
         result = get_distinct_tag_values_for_files(mock_db, [], "genre")
 
         assert result == []
-        mock_db.library_files.song_has_tags.by_ids.assert_not_called()
+        mock_db.library.list_file_tags_for_files.assert_not_called()
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_sorted_distinct_string_values(self) -> None:
         mock_db = MagicMock()
-        mock_db.library_files.song_has_tags.by_ids.return_value = [
-            {"start_id": "library_files/1", "v": {"name": "genre", "value": "Rock"}},
-            {"start_id": "library_files/1", "v": {"name": "genre", "value": "Pop"}},
-            {"start_id": "library_files/2", "v": {"name": "genre", "value": "Rock"}},
-            {"start_id": "library_files/2", "v": {"name": "genre", "value": "Ambient"}},
-            {"start_id": "library_files/2", "v": {"name": "genre", "value": 123}},
-        ]
+        mock_db.library.list_file_tags_for_files.return_value = {
+            "library_files/1": [
+                {"name": "genre", "value": "Rock"},
+                {"name": "genre", "value": "Pop"},
+            ],
+            "library_files/2": [
+                {"name": "genre", "value": "Rock"},
+                {"name": "genre", "value": "Ambient"},
+                {"name": "genre", "value": 123},
+            ],
+        }
 
         result = get_distinct_tag_values_for_files(
             mock_db,
@@ -458,10 +424,7 @@ class TestGetDistinctTagValuesForFiles:
         )
 
         assert result == ["Ambient", "Pop", "Rock"]
-        mock_db.library_files.song_has_tags.by_ids.assert_called_once_with(
-            ["library_files/1", "library_files/2"],
-            name="genre",
-        )
+        mock_db.library.list_file_tags_for_files.assert_called_once_with(["library_files/1", "library_files/2"])
 
 
 class TestGetTagValuesGroupedByFile:
@@ -475,18 +438,23 @@ class TestGetTagValuesGroupedByFile:
         result = get_tag_values_grouped_by_file(mock_db, [], "genre")
 
         assert result == {}
-        mock_db.library_files.song_has_tags.by_ids.assert_not_called()
+        mock_db.library.list_file_tags_for_files.assert_not_called()
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_groups_matching_values_by_file(self) -> None:
         mock_db = MagicMock()
-        mock_db.library_files.song_has_tags.by_ids.return_value = [
-            {"start_id": "library_files/1", "v": {"name": "genre", "value": "Rock"}},
-            {"start_id": "library_files/1", "v": {"name": "genre", "value": "Pop"}},
-            {"start_id": "library_files/3", "v": {"name": "genre", "value": "Jazz"}},
-            {"start_id": "library_files/3", "v": {"name": "genre", "value": "Jazz"}},
-        ]
+        mock_db.library.list_file_tags_for_files.return_value = {
+            "library_files/1": [
+                {"name": "genre", "value": "Rock"},
+                {"name": "genre", "value": "Pop"},
+            ],
+            "library_files/2": [{"name": "artist", "value": "Artist One"}],
+            "library_files/3": [
+                {"name": "genre", "value": "Jazz"},
+                {"name": "genre", "value": "Jazz"},
+            ],
+        }
 
         result = get_tag_values_grouped_by_file(
             mock_db,
@@ -498,9 +466,8 @@ class TestGetTagValuesGroupedByFile:
             "library_files/1": {"Rock", "Pop"},
             "library_files/3": {"Jazz"},
         }
-        mock_db.library_files.song_has_tags.by_ids.assert_called_once_with(
-            ["library_files/1", "library_files/2", "library_files/3"],
-            name="genre",
+        mock_db.library.list_file_tags_for_files.assert_called_once_with(
+            ["library_files/1", "library_files/2", "library_files/3"]
         )
 
 
@@ -511,7 +478,7 @@ class TestGetSongTags:
     @pytest.mark.mocked
     def test_returns_all_tags_when_no_filters_are_provided(self) -> None:
         mock_db = MagicMock()
-        mock_db.library_files.song_has_tags.return_value = [
+        mock_db.library.list_tags_for_file.return_value = [
             {"name": "genre", "value": "Rock"},
             {"name": "artist", "value": "Artist One"},
             {"name": 123, "value": "skip"},
@@ -524,13 +491,13 @@ class TestGetSongTags:
             "artist": ("Artist One",),
             "genre": ("Rock",),
         }
-        mock_db.library_files.song_has_tags.assert_called_once_with("library_files/1")
+        mock_db.library.list_tags_for_file.assert_called_once_with("library_files/1")
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_filters_by_name_when_name_is_provided(self) -> None:
         mock_db = MagicMock()
-        mock_db.library_files.song_has_tags.return_value = [
+        mock_db.library.list_tags_for_file.return_value = [
             {"name": "genre", "value": "Rock"},
             {"name": "artist", "value": "Artist One"},
             {"name": "genre", "value": "Pop"},
@@ -544,7 +511,7 @@ class TestGetSongTags:
     @pytest.mark.mocked
     def test_filters_to_nomarr_tags_when_nomarr_only_is_true(self) -> None:
         mock_db = MagicMock()
-        mock_db.library_files.song_has_tags.return_value = [
+        mock_db.library.list_tags_for_file.return_value = [
             {"name": "genre", "value": "Rock"},
             {"name": "nom:mood-tier-1", "value": "calm"},
             {"name": "nom:mood-tier-1", "value": "bright"},
@@ -563,17 +530,17 @@ class TestGetFileIdsMatchingTag:
     def test_uses_batched_in_query_for_file_lookup(self) -> None:
         """Matching tag ids are passed to .get.in_() in a single batch call."""
         mock_db = MagicMock()
-        mock_db.tags.count.return_value = 2
-        mock_db.tags.get.return_value = [
-            {"_id": "tags/1", "value": "Rock"},
-            {"_id": "tags/2", "value": "Jazz"},
+        mock_db.library.count_tags.return_value = 2
+        mock_db.library.list_tags.return_value = [
+            {"_id": "tags/1", "name": "genre", "value": "Rock"},
+            {"_id": "tags/2", "name": "genre", "value": "Jazz"},
         ]
-        mock_db.song_has_tags.get.in_.return_value = [
-            {"_from": "library_files/1"},
-            {"_from": "library_files/2"},
+        mock_db.library.search_files_by_tag.return_value = [
+            {"_id": "library_files/1"},
+            {"_id": "library_files/2"},
         ]
 
         result = get_file_ids_matching_tag(mock_db, "genre", "eq", "Rock")
 
         assert result == {"library_files/1", "library_files/2"}
-        mock_db.song_has_tags.get.in_.assert_called_once_with(_to=["tags/1"], limit=None)
+        mock_db.library.search_files_by_tag.assert_called_once_with("genre", "Rock", limit=None)

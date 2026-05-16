@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import cast
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -13,7 +14,7 @@ def _make_service() -> ConfigService:
     """Build a ``ConfigService`` instance without running ``__init__``."""
     service = ConfigService.__new__(ConfigService)
     service._cache = {}
-    service._logger = MagicMock()
+    service._logger = MagicMock()  # type: ignore[assignment]
     return service
 
 
@@ -22,8 +23,8 @@ class TestWriteToDb:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_calls_flat_upsert_api(self) -> None:
-        """Writes should use the flat ``meta.upsert`` API."""
+    def test_calls_update_config_option_api(self) -> None:
+        """Writes should use ``db.app.update_config_option``."""
         service = _make_service()
 
         with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
@@ -31,9 +32,9 @@ class TestWriteToDb:
 
             service._write_to_db("namespace", "myns")
 
-        mock_db_instance.meta.upsert.assert_called_once_with(
-            key="config_namespace",
-            fields={"value": "myns"},
+        mock_db_instance.app.update_config_option.assert_called_once_with(
+            "config_namespace",
+            {"value": "myns"},
         )
 
     @pytest.mark.unit
@@ -61,7 +62,7 @@ class TestWriteToDb:
         ):
             service._write_to_db("namespace", "myns")
 
-        service._logger.exception.assert_called_once_with(
+        cast("MagicMock", service._logger).exception.assert_called_once_with(
             "Failed to persist config '%s' to DB",
             "namespace",
         )
@@ -72,50 +73,52 @@ class TestBootstrapAndLoad:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_uses_flat_like_api_to_read_existing_config(self) -> None:
-        """Bootstrap should read existing config through ``meta.get.like`` twice."""
+    def test_reads_existing_config_via_list_config_options(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Bootstrap should list config docs twice: existing keys, then loaded values."""
         service = _make_service()
-        service._build_bootstrap_config = MagicMock(return_value={"library_root": "/test-root"})
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/test-root"}))
 
         with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
-            mock_db_instance.meta.get.like.return_value = []
+            mock_db_instance.app.list_config_options.return_value = []
 
             service._bootstrap_and_load()
 
-        assert mock_db_instance.meta.get.like.call_count == 2
-        mock_db_instance.meta.get.like.assert_has_calls(
-            [call("key", "config_%"), call("key", "config_%")],
+        assert mock_db_instance.app.list_config_options.call_count == 2
+        mock_db_instance.app.list_config_options.assert_has_calls(
+            [call(prefix="config_"), call(prefix="config_")],
         )
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_seeds_missing_key_to_db(self) -> None:
+    def test_seeds_missing_key_to_db(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Missing bootstrap keys should be seeded into the DB."""
         service = _make_service()
-        service._build_bootstrap_config = MagicMock(return_value={"library_root": "/test-root"})
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/test-root"}))
 
         with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
-            mock_db_instance.meta.get.like.return_value = []
+            mock_db_instance.app.list_config_options.side_effect = [[], []]
 
             service._bootstrap_and_load()
 
-        mock_db_instance.meta.upsert.assert_called_once_with(
-            key="config_library_root",
-            fields={"value": "/test-root"},
+        mock_db_instance.app.update_config_option.assert_called_once_with(
+            "config_library_root",
+            {"value": "/test-root"},
         )
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_populates_cache_from_db_values(self) -> None:
+    def test_populates_cache_from_db_values(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Loaded DB values should populate the in-memory cache."""
         service = _make_service()
-        service._build_bootstrap_config = MagicMock(return_value={"library_root": "/bootstrap-root"})
+        monkeypatch.setattr(
+            service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/bootstrap-root"})
+        )
 
         with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
-            mock_db_instance.meta.get.like.side_effect = [
+            mock_db_instance.app.list_config_options.side_effect = [
                 [],
                 [{"key": "config_library_root", "value": "/myns"}],
             ]
@@ -126,10 +129,12 @@ class TestBootstrapAndLoad:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_falls_back_to_file_config_when_db_unavailable(self) -> None:
+    def test_falls_back_to_file_config_when_db_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Bootstrap should fall back to file/env config when the DB is unavailable."""
         service = _make_service()
-        service._build_bootstrap_config = MagicMock(return_value={"library_root": "/fallback-root"})
+        monkeypatch.setattr(
+            service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/fallback-root"})
+        )
 
         with patch(
             "nomarr.services.infrastructure.config_svc.Database",

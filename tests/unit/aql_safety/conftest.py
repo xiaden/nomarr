@@ -43,6 +43,7 @@ DOCUMENT_COLLECTIONS = {
     "ml_capacity_probe_locks",
     "ml_model_outputs",
     "ml_models",
+    "ml_output_streams",
     "navidrome_playcounts",
     "navidrome_tracks",
     "segment_scores_stats",
@@ -55,6 +56,7 @@ DOCUMENT_COLLECTIONS = {
 }
 
 EDGE_COLLECTIONS = {
+    "file_has_output_stream",
     "file_has_state",
     "file_has_segment_stats",
     "file_has_vectors",
@@ -66,8 +68,8 @@ EDGE_COLLECTIONS = {
     "library_has_scan",
     "model_has_calibration",
     "model_has_output",
+    "output_has_stream",
     "song_has_tags",
-    "tag_model_output",
 }
 
 _VALID_COLLECTIONS = DOCUMENT_COLLECTIONS | EDGE_COLLECTIONS
@@ -171,6 +173,11 @@ def _is_field_assignments_interpolation(node: ast.AST) -> bool:
     return _is_name_with_id(node, "field_assignments")
 
 
+def _is_field_name_interpolation(node: ast.AST) -> bool:
+    """Return True for validated field-name identifiers (UPSERT key lookups)."""
+    return _is_name_with_id(node, "field_name", "field")
+
+
 def _is_conditional_fragment_interpolation(node: ast.AST) -> bool:
     """Return True for hardcoded conditional AQL fragments."""
     return _contains_if_expression(node)
@@ -188,6 +195,7 @@ SAFE_FSTRING_INTERPOLATION_TAXONOMY: dict[str, _InterpolationClassifier] = {
     "sort_clause": _is_sort_clause_interpolation,
     "filter_clause": _is_filter_clause_interpolation,
     "field_assignments": _is_field_assignments_interpolation,
+    "field_name": _is_field_name_interpolation,
     "conditional_fragment": _is_conditional_fragment_interpolation,
     "operator": _is_operator_interpolation,
 }
