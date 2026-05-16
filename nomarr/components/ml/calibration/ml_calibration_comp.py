@@ -66,7 +66,7 @@ def get_sparse_histogram(
     calibration component because it is a cross-collection analytics read over
     `song_has_tags` and `tags`, not a calibration_state collection verb.
     """
-    model_doc = cast("dict[str, Any] | None", db.ml_models.get(_id=model_id))
+    model_doc = cast("dict[str, Any] | None", db.ml.get_model(model_id))
     if model_doc is None:
         return []
 
@@ -79,7 +79,7 @@ def get_sparse_histogram(
     bin_width = (hi - lo) / bins
     max_bin = bins - 1
     matching_names: list[str] = []
-    all_names = [row["value"] for row in db.tags.aggregate("name", limit=10000) if "value" in row]
+    all_names = db.library.list_all_tag_names(limit=10000)
     for name in all_names:
         if not isinstance(name, str) or not name.startswith("nom:"):
             continue
@@ -91,7 +91,7 @@ def get_sparse_histogram(
     for matched_name in matching_names:
         tag_docs = cast(
             "list[dict[str, Any]]",
-            db.tags.get(name=matched_name, limit=50000),
+            db.library.list_tags_by_name(name=matched_name, limit=50000),
         )
         for tag_doc in tag_docs:
             value = tag_doc.get("value")
@@ -301,10 +301,10 @@ def get_default_histogram_spec(head_name: str) -> dict[str, Any]:
         head_name: Head name (e.g., "mood_happy", "genre_rock")
 
     Returns:
-        {"lo": float, "hi": float, "bins": int}
+        {"lo": float, "hi": float, "bins": int, "bin_width": float}
 
     """
-    return {"lo": 0.0, "hi": 1.0, "bins": 10000}
+    return {"lo": 0.0, "hi": 1.0, "bins": 10000, "bin_width": 0.0001}
 
 
 def derive_percentiles_from_sparse_histogram(

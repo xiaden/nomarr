@@ -39,7 +39,7 @@ class TestGetMoodCoverage:
             },
         }
         get_library_stats_mock.assert_called_once_with(mock_db, None)
-        mock_db.tags.rel.get.many.assert_not_called()
+        mock_db.library.list_tags.assert_not_called()
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -220,17 +220,26 @@ class TestGetTagEdgeRows:
     @pytest.mark.mocked
     def test_batches_tag_edge_lookup_with_single_in_query(self) -> None:
         mock_db = MagicMock()
-        mock_db.tags.get.many.side_effect = [
+        mock_db.library.list_tags.side_effect = [
             [
                 {"_id": "tags/1", "value": "happy"},
                 {"_id": "tags/2", "value": "calm"},
             ],
             [],
         ]
-        mock_db.song_has_tags.get.in_.return_value = [
-            {"_from": "library_files/1", "_to": "tags/1"},
-            {"_from": "library_files/2", "_to": "tags/2"},
-        ]
+
+        def search_files_by_tag_side_effect(
+            _name: str,
+            tag_value: str,
+            **kwargs: object,
+        ) -> list[dict[str, str]]:
+            assert kwargs == {"limit": None}
+            return {
+                "happy": [{"_id": "library_files/1"}],
+                "calm": [{"_id": "library_files/2"}],
+            }[tag_value]
+
+        mock_db.library.search_files_by_tag.side_effect = search_files_by_tag_side_effect
 
         result = _get_tag_edge_rows(mock_db, "nom:mood-strict")
 
@@ -238,4 +247,6 @@ class TestGetTagEdgeRows:
             ("library_files/1", "happy"),
             ("library_files/2", "calm"),
         ]
-        mock_db.song_has_tags.get.in_.assert_called_once_with(_to=["tags/1", "tags/2"], limit=None)
+        mock_db.library.search_files_by_tag.assert_any_call("nom:mood-strict", "happy", limit=None)
+        mock_db.library.search_files_by_tag.assert_any_call("nom:mood-strict", "calm", limit=None)
+        assert mock_db.library.search_files_by_tag.call_count == 2
