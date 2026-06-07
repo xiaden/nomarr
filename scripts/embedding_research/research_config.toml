@@ -1,0 +1,102 @@
+# Embedding Research Pipeline Configuration
+# Edit this file to control what the pipeline computes.
+# Re-run `python run.py reset` then a fresh pipeline run to apply changes cleanly.
+
+[pipeline]
+# Budget target for stratified selection (applied after full-corpus membership scoring).
+# 0 = no budget cap (keep full selected set).
+# Small values are useful for quick verification runs.
+limit = 0
+# Recompute rows that are already in the DB.  Leave false for normal incremental runs.
+force = false
+# ONNX execution device.  "cpu" or "cuda".
+device = "cuda"
+# Restrict to specific backbones.  Comment out to run all.
+# backbones = ["effnet", "musicnn"]
+# Restrict to specific heads.  Comment out to run all.
+# heads = ["mood_happy", "mood_sad"]
+
+[binning]
+# Normalized L2 distance thresholds (unit vectors; L2 dist ~1.0 ≈ 60° separation).
+# Productive range confirmed ~0.7–1.4; lower bound set at 0.5 to capture the near-identical tail.
+dist_thresholds = [0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5]
+# Segmentation algorithm variants default: "temporal_global", "temporal_perdim"
+bin_modes = ["temporal_global", "temporal_perdim"]
+# CTP score-space thresholds: absolute half-width in head-score space [0, 1].
+# A patch whose score differs from the current segment mean by more than this
+# value opens a new bin.  Corpus- and song-variance-independent.
+# A song that doesn't vary on a head produces exactly one bin (expected).
+ctp_score_thresholds = [0.05, 0.10, 0.15, 0.20]
+
+[stratify]
+# Genres with fewer than this count are bucketed into "__other__" for
+# balancing purposes (songs are still eligible for selection).
+min_genre_size = 10
+
+# Soft objective weights for greedy budgeted subset selection.
+weight_genre = 1.0
+weight_head = 1.0
+weight_artist = 0.35
+
+# Anchor-based overbudget tolerance curve (log-space interpolation).
+# Example intention: ~+10 tolerated around limit=20, ~+100 around limit=2000.
+budget_anchor_small_limit = 20
+budget_anchor_small_over = 10
+budget_anchor_large_limit = 2000
+budget_anchor_large_over = 100
+
+# Size penalty controls: objective subtracts size_penalty_weight * |n-limit|
+# and adds extra quadratic cost for overbudget beyond tolerance.
+size_penalty_weight = 0.6
+overbudget_quad_weight = 0.05
+
+# Hard guardrail: max selected size = limit + tolerance * hard_overbudget_multiplier.
+hard_overbudget_multiplier = 3.0
+
+[pooling]
+# Representations computed per bin segment and used to build the sim matrix
+# Available: mean, median (coordinate-wise synthetic), medoid (observed segment), max, min
+rep_types   = ["median", "medoid"]
+# How the NxM per-bin sim matrix is collapsed to one score per song pair
+# Available: mean, median, max, min
+# NOTE: agg_method="medoid" is intentionally rejected; use agg_method="median" with rep_type="medoid".
+agg_methods = ["median"]
+
+[similarity]
+metrics = ["cosine"]
+
+[analysis]
+# Retrieval list depth
+k = 10
+# ThreadPoolExecutor workers for the analysis phase
+workers = 6
+# Set blas_threads to an integer to cap BLAS threads via threadpoolctl; 0 = no cap
+blas_threads = 1
+
+[optimization]
+# Set enabled = true to optimize per-(backbone, bin_mode) distance threshold
+# before embed. Default optimizer is grid search (GSS optional via method="gss").
+enabled = false
+# Search bounds for dist_thresh in direct unit-vector L2 distance units.
+# For temporal_global this is NOT a std multiplier.
+search_range = [0.30, 2.0]
+# method = "grid" | "gss"
+method = "grid"
+# Optional explicit threshold grid. If omitted, uses search_range with grid_step.
+# grid = [0.50, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9]
+grid_step = 0.05
+# Number of songs to evaluate on per function call.
+subsample_size = 200
+# Disc metric to maximise: disc_artist, disc_genre, disc_general.
+objective = "disc_general"
+# Stop when the search interval width falls below tolerance.
+tolerance = 0.02
+# Hard cap on function evaluations.
+max_evals = 500
+
+[optimization.strategy]
+# Optimizer evaluation pathway (single strategy at a time).
+# rep_type options include medoid; agg_method currently supports mean/median/max/min.
+rep_type = "median"
+agg_method = "median"
+metric = "cosine"
