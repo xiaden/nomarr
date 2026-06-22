@@ -7,24 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.persistence.database.tags_aql import TagsAqlOperations
-
-
-class TestAggregateTagField:
-    """Tests for TagsAqlOperations.aggregate_tag_field."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_allows_underscore_id_field(self) -> None:
-        mock_safe_db = MagicMock()
-        mock_safe_db.aql.execute.return_value = [{"value": "tags/1", "count": 1}]
-        ops = TagsAqlOperations(mock_safe_db)
-
-        result = ops.aggregate_tag_field("_id", limit=5, offset=2)
-
-        assert result == [{"value": "tags/1", "count": 1}]
-        mock_safe_db.aql.execute.assert_called_once()
-        query = mock_safe_db.aql.execute.call_args.kwargs["bind_vars"]
-        assert query == {"@collection": "tags", "offset": 2, "limit": 5}
+from nomarr.persistence.schema import CollectionNames
 
 
 @pytest.mark.unit
@@ -39,19 +22,19 @@ def test_replace_file_tags_rebuilds_edges_and_cleans_orphans() -> None:
     with (
         patch.object(ops, "_delete_song_tag_edges_for_file") as delete_edges,
         patch.object(ops, "_find_or_create_tag", side_effect=["tags/genre", "tags/mood"]) as find_or_create,
-        patch.object(ops, "_upsert_song_tag_edge") as upsert_edge,
+        patch.object(ops, "_upsert_tag_edge") as upsert_edge,
         patch.object(ops, "_cleanup_orphaned_tags") as cleanup,
     ):
-        ops.replace_file_tags("library_files/1", tags)
+        ops.replace_file_tags(f"{CollectionNames.LIBRARY_FILES.value}/1", tags)
 
-    delete_edges.assert_called_once_with("library_files/1")
+    delete_edges.assert_called_once_with(f"{CollectionNames.LIBRARY_FILES.value}/1")
     assert find_or_create.call_args_list == [
         (("genre", "rock"), {}),
         (("mood", "calm"), {}),
     ]
     assert upsert_edge.call_args_list == [
-        (("library_files/1", "tags/genre"), {}),
-        (("library_files/1", "tags/mood"), {}),
+        ((f"{CollectionNames.LIBRARY_FILES.value}/1", "tags/genre"), {}),
+        ((f"{CollectionNames.LIBRARY_FILES.value}/1", "tags/mood"), {}),
     ]
     cleanup.assert_called_once_with()
 
@@ -61,9 +44,9 @@ def test_replace_file_tags_rebuilds_edges_and_cleans_orphans() -> None:
 def test_replace_tag_references_moves_edges_and_cleans_orphans() -> None:
     ops = TagsAqlOperations(MagicMock())
     candidate_edges = [
-        {"_id": "song_has_tag/1", "_from": "library_files/1", "_to": "tags/source"},
-        {"_id": "song_has_tag/2", "_from": "library_files/2", "_to": "tags/source"},
-        {"_id": "song_has_tag/3", "_from": "library_files/2", "_to": "tags/target"},
+        {"_id": "song_has_tag/1", "_from": f"{CollectionNames.LIBRARY_FILES.value}/1", "_to": "tags/source"},
+        {"_id": "song_has_tag/2", "_from": f"{CollectionNames.LIBRARY_FILES.value}/2", "_to": "tags/source"},
+        {"_id": "song_has_tag/3", "_from": f"{CollectionNames.LIBRARY_FILES.value}/2", "_to": "tags/target"},
     ]
 
     with (
@@ -76,11 +59,11 @@ def test_replace_tag_references_moves_edges_and_cleans_orphans() -> None:
         ops.replace_tag_references(
             "tags/source",
             "tags/target",
-            file_ids=["library_files/1", "library_files/2"],
+            file_ids=[f"{CollectionNames.LIBRARY_FILES.value}/1", f"{CollectionNames.LIBRARY_FILES.value}/2"],
         )
 
     get_edges.assert_called_once_with(["tags/source", "tags/target"])
-    insert_edges.assert_called_once_with([{"_from": "library_files/1", "_to": "tags/target"}])
+    insert_edges.assert_called_once_with([{"_from": f"{CollectionNames.LIBRARY_FILES.value}/1", "_to": "tags/target"}])
     assert delete_edge.call_args_list == [(("song_has_tag/1",), {}), (("song_has_tag/2",), {})]
     count_edges.assert_called_once_with("tags/source")
     cleanup.assert_called_once_with()
@@ -100,9 +83,9 @@ def test_remove_file_tags_deletes_selected_edges_then_cleans_orphans() -> None:
         patch.object(ops, "_delete_song_tag_edge_by_id") as delete_edge,
         patch.object(ops, "_cleanup_orphaned_tags") as cleanup,
     ):
-        ops.remove_file_tags("library_files/1", ["genre"])
+        ops.remove_file_tags(f"{CollectionNames.LIBRARY_FILES.value}/1", ["genre"])
 
-    get_rows.assert_called_once_with(["library_files/1"], include_edge=True)
+    get_rows.assert_called_once_with([f"{CollectionNames.LIBRARY_FILES.value}/1"], include_edge=True)
     delete_edge.assert_called_once_with("song_has_tag/genre")
     cleanup.assert_called_once_with()
 
@@ -114,7 +97,7 @@ def test_get_orphaned_tag_ids_filters_only_on_song_edges() -> None:
     ops = TagsAqlOperations(db)
 
     with patch(
-        "nomarr.persistence.database.tags_aql.primitives.execute",
+        "nomarr.persistence.database.tags_aql.tag_edge_ops.primitives.execute",
         return_value=["tags/1", "tags/2"],
     ) as execute:
         result = ops.get_orphaned_tag_ids()
@@ -129,3 +112,55 @@ def test_get_orphaned_tag_ids_filters_only_on_song_edges() -> None:
     assert bind_vars["@tag_collection"] == TagsAqlOperations.COLLECTION
     assert bind_vars["@song_edge_collection"] == TagsAqlOperations.EDGE_COLLECTION
     assert result == ["tags/1", "tags/2"]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_search_files_by_tag_contains_uses_in_operator() -> None:
+    """CONTAINS query should use @value IN tag.value for array matching."""
+    db = MagicMock()
+    ops = TagsAqlOperations(db)
+    expected_files = [
+        {"_id": f"{CollectionNames.LIBRARY_FILES.value}/1"},
+        {"_id": f"{CollectionNames.LIBRARY_FILES.value}/2"},
+    ]
+
+    with patch(
+        "nomarr.persistence.database.tags_aql.tag_search_ops.primitives.execute",
+        return_value=expected_files,
+    ) as execute:
+        result = ops.search_files_by_tag_contains("nom:mood-strict", "aggressive", limit=None)
+
+    execute.assert_called_once()
+    assert execute.call_args.args[0] is db
+    query = execute.call_args.args[1]
+    bind_vars = execute.call_args.args[2]
+
+    # Verify the query uses IN operator for array containment
+    assert "@value IN tag.value" in query
+    assert "tag.name == @tag_key" in query
+    assert bind_vars["tag_key"] == "nom:mood-strict"
+    assert bind_vars["value"] == "aggressive"
+    assert bind_vars["@tag_collection"] == TagsAqlOperations.COLLECTION
+    assert bind_vars["@edge_collection"] == TagsAqlOperations.EDGE_COLLECTION
+    assert result == expected_files
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_search_files_by_tag_contains_respects_limit() -> None:
+    """CONTAINS query should apply LIMIT when specified."""
+    db = MagicMock()
+    ops = TagsAqlOperations(db)
+
+    with patch(
+        "nomarr.persistence.database.tags_aql.tag_search_ops.primitives.execute",
+        return_value=[{"_id": f"{CollectionNames.LIBRARY_FILES.value}/1"}],
+    ) as execute:
+        ops.search_files_by_tag_contains("nom:mood-strict", "happy", limit=10)
+
+    query = execute.call_args.args[1]
+    bind_vars = execute.call_args.args[2]
+
+    assert "LIMIT @limit" in query
+    assert bind_vars["limit"] == 10

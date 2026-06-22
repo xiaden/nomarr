@@ -70,6 +70,7 @@ class DynamicConfig:
     pp_max_songs: int = 50
     pp_min_songs: int = 10
     pp_max_genre_playlists: int = 5
+    pp_max_clusters: int = 10
     pp_overwrite_playlists: bool = True
     pp_type_familiar: bool = True
     pp_type_discovery: bool = True
@@ -211,6 +212,11 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "description": "Maximum number of genre-focused playlists to generate per run",
         "ui_type": "number",
     },
+    "pp_max_clusters": {
+        "label": "Max Taste Clusters",
+        "description": "Maximum number of genre clusters per taste profile. Caps ANN query count to clusters x 4 builders.",
+        "ui_type": "number",
+    },
     "pp_overwrite_playlists": {
         "label": "Overwrite Playlists",
         "description": "Replace existing playlists on each generation run instead of appending",
@@ -259,6 +265,13 @@ STATIC_KEYS: frozenset[str] = frozenset(f.name for f in dataclasses.fields(Stati
 DYNAMIC_KEYS: frozenset[str] = frozenset(f.name for f in dataclasses.fields(DynamicConfig))
 ALL_CONFIG_KEYS: frozenset[str] = STATIC_KEYS | DYNAMIC_KEYS
 WEB_EDITABLE_KEYS: frozenset[str] = DYNAMIC_KEYS  # all dynamic keys are web-editable
+OBSERVABLE_KEYS: frozenset[str] = frozenset({"tagger_worker_count"})
+"""Keys that support runtime subscription via ConfigService.subscribe().
+
+Only keys listed here can be subscribed to.  Adding a key to this set is
+an explicit acknowledgment that consumers can react to mid-runtime changes
+safely.
+"""
 
 
 # ---------------------------------------------------------------------------

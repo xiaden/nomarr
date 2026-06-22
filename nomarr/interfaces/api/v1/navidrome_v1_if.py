@@ -1,6 +1,6 @@
 """Navidrome v1 API endpoints for integration use.
 
-Routes: /v1/navidrome/similar-track, /v1/navidrome/scrobble, /v1/navidrome/playlist/generate.
+Routes: /v1/navidrome/similar-track, /v1/navidrome/playlist/generate.
 Auth: API key (verify_key).
 """
 
@@ -10,9 +10,10 @@ import asyncio
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.interfaces.api.auth import verify_key
 from nomarr.interfaces.api.web.dependencies import get_navidrome_service
@@ -123,62 +124,28 @@ async def navidrome_similar_tracks(
 
 
 # ------------------------------------------------------------------
-# Scrobble models
-# ------------------------------------------------------------------
-
-
-class ScrobbleTrack(BaseModel):
-    """Track identification from a scrobble event."""
-
-    id: str
-    title: str = ""
-    duration: float = 0.0
-
-
-class ScrobbleRequest(BaseModel):
-    """Scrobble request body (Navidrome Scrobbler plugin format).
-
-    ``timestamp`` is epoch seconds (Navidrome convention).
-    """
-
-    username: str
-    track: ScrobbleTrack
-    timestamp: int
-
-
-@router.post("/scrobble", dependencies=[Depends(verify_key)], status_code=204)
-async def navidrome_scrobble(
-    body: ScrobbleRequest,
-    svc: Annotated[NavidromeService, Depends(get_navidrome_service)],
-) -> Response:
-    """Ingest a real-time scrobble event from Navidrome."""
-    logger.info(
-        "[navidrome] scrobble request: user=%s track_id=%s title=%r duration=%.1fs timestamp=%d",
-        body.username,
-        body.track.id,
-        body.track.title,
-        body.track.duration,
-        body.timestamp,
-    )
-    timestamp_ms = body.timestamp * 1000
-    await asyncio.to_thread(
-        svc.ingest_scrobble,
-        user_id=body.username,
-        nd_id=body.track.id,
-        timestamp_ms=timestamp_ms,
-    )
-    return Response(status_code=204)
-
-
-# ------------------------------------------------------------------
 # Playlist generation models
 # ------------------------------------------------------------------
+
+
+class TrackPlayInput(BaseModel):
+    """Play history entry provided by the Navidrome plugin.
+
+    ``file_id`` is the full ArangoDB document ID (e.g. ``library_files/<key>``)
+    that the plugin resolves from a ``nomarr_file_key`` received in prior
+    descriptor responses.
+    """
+
+    file_id: str
+    playcount: int = Field(ge=0)
+    last_played: int | None = None
 
 
 class GeneratePlaylistsRequest(BaseModel):
     """Request body for personal playlist generation."""
 
     user_id: str
+    top_plays: list[TrackPlayInput]
     max_songs: int | None = None
     enabled_types: list[str] | None = None
     min_songs: int | None = None
@@ -212,20 +179,33 @@ async def navidrome_generate_playlists(
     body: GeneratePlaylistsRequest,
     svc: Annotated[NavidromeService, Depends(get_navidrome_service)],
 ) -> GeneratePlaylistsResponse:
-    """Generate personal playlists for a Navidrome user."""
+    """Generate personal playlists for a Navidrome user.
+
+    Accepts play history from the plugin as ``top_plays`` and returns
+    portable track descriptors the plugin resolves to Navidrome mediafile IDs.
+    """
+    # Convert Pydantic models to TrackPlayData TypedDicts
+    top_plays: list[TrackPlayData] = [
+        TrackPlayData(
+            file_id=p.file_id,
+            playcount=p.playcount,
+            last_played=p.last_played,
+        )
+        for p in body.top_plays
+    ]
+
     logger.info(
-        "[navidrome] playlist/generate request: "
-        "user_id=%s enabled_types=%s max_songs=%s min_songs=%s max_genre_playlists=%s",
+        "[navidrome] playlist/generate request: user_id=%s top_plays=%d enabled_types=%s max_songs=%s",
         body.user_id,
+        len(top_plays),
         body.enabled_types,
         body.max_songs,
-        body.min_songs,
-        body.max_genre_playlists,
     )
     try:
         result = await asyncio.to_thread(
             svc.generate_playlists,
             user_id=body.user_id,
+            top_plays=top_plays,
             enabled_types=body.enabled_types,
             max_songs=body.max_songs,
             min_songs=body.min_songs,

@@ -5,6 +5,7 @@ from typing import Any, cast
 
 from nomarr.persistence.aql import primitives
 from nomarr.persistence.arango_client import SafeDatabase
+from nomarr.persistence.schema import CollectionNames
 
 Document = dict[str, Any]
 
@@ -24,10 +25,11 @@ def _edge_key(left_id: str, right_id: str) -> str:
 class NavidromeAqlOperations:
     """Thin Tier 2 bindings for Navidrome track mapping records."""
 
-    TRACK_COLLECTION = "navidrome_tracks"
-    ND_ID_EDGE_COLLECTION = "has_nd_id"
-    PLAY_EDGE_COLLECTION = "has_plays"
-    PLAYCOUNT_COLLECTION = "navidrome_playcounts"
+    TRACK_COLLECTION = CollectionNames.NAVIDROME_TRACKS.value
+    ND_ID_EDGE_COLLECTION = CollectionNames.HAS_ND_ID.value
+    PLAY_EDGE_COLLECTION = CollectionNames.HAS_PLAYS.value
+    PLAYCOUNT_COLLECTION = CollectionNames.NAVIDROME_PLAYCOUNTS.value
+    FILE_COLLECTION = CollectionNames.LIBRARY_FILES.value
 
     def __init__(self, db: SafeDatabase) -> None:
         self._db = db
@@ -105,31 +107,33 @@ class NavidromeAqlOperations:
     def delete_nd_tracks_for_file(self, file_id: str) -> None:
         self._db.aql.execute(
             """
-            LET track_ids = (
-                FOR edge IN @@nd_edge_collection
-                    FILTER edge._to == @file_id
-                    RETURN edge._from
+            LET nd_edge_data = (
+                FOR e IN @@nd_edge_collection
+                    FILTER e._to == @file_id
+                    RETURN {id: e._from, edge: e}
             )
-            LET playcount_ids = UNIQUE(
-                FOR edge IN @@play_edge_collection
-                    FILTER edge._from IN track_ids
-                    RETURN edge._to
+            LET track_ids = nd_edge_data[* RETURN CURRENT.id]
+            LET nd_edges = nd_edge_data[* RETURN CURRENT.edge]
+            LET play_edge_data = (
+                FOR e IN @@play_edge_collection
+                    FILTER e._from IN track_ids
+                    RETURN {id: e._to, edge: e}
             )
-            FOR edge IN @@play_edge_collection
-                FILTER edge._from IN track_ids
-                REMOVE edge IN @@play_edge_collection
+            LET playcount_ids = UNIQUE(play_edge_data[* RETURN CURRENT.id])
+            LET play_edges = play_edge_data[* RETURN CURRENT.edge]
+            FOR pe IN play_edges
+                REMOVE pe IN @@play_edge_collection OPTIONS { ignoreErrors: true }
             FOR playcount_id IN playcount_ids
-                FILTER LENGTH(
-                    FOR edge IN @@play_edge_collection
-                        FILTER edge._to == playcount_id
+                FILTER FIRST(
+                    FOR e IN @@play_edge_collection
+                        FILTER e._to == playcount_id
                         LIMIT 1
                         RETURN 1
-                ) == 0
+                ) == null
                 REMOVE playcount_id IN @@playcount_collection
                 OPTIONS { ignoreErrors: true }
-            FOR edge IN @@nd_edge_collection
-                FILTER edge._to == @file_id
-                REMOVE edge IN @@nd_edge_collection
+            FOR ne IN nd_edges
+                REMOVE ne IN @@nd_edge_collection OPTIONS { ignoreErrors: true }
             FOR track_id IN track_ids
                 REMOVE track_id IN @@track_collection
                 OPTIONS { ignoreErrors: true }
@@ -139,7 +143,7 @@ class NavidromeAqlOperations:
                 "@play_edge_collection": self.PLAY_EDGE_COLLECTION,
                 "@playcount_collection": self.PLAYCOUNT_COLLECTION,
                 "@track_collection": self.TRACK_COLLECTION,
-                "file_id": _as_document_id("library_files", file_id),
+                "file_id": _as_document_id(self.FILE_COLLECTION, file_id),
             },
         )
 
@@ -160,23 +164,31 @@ class NavidromeAqlOperations:
                     RETURN 1
             )
             LET playcount_ids = UNIQUE(
-                FOR edge IN @@play_edge_collection
-                    FILTER edge._from IN track_ids
-                    RETURN edge._to
+                FOR e IN @@play_edge_collection
+                    FILTER e._from IN track_ids
+                    RETURN e._to
             )
-            FOR edge IN @@nd_edge_collection
-                FILTER edge._from IN track_ids
-                REMOVE edge IN @@nd_edge_collection
-            FOR edge IN @@play_edge_collection
-                FILTER edge._from IN track_ids
-                REMOVE edge IN @@play_edge_collection
+            LET nd_edges = (
+                FOR e IN @@nd_edge_collection
+                    FILTER e._from IN track_ids
+                    RETURN e
+            )
+            LET play_edges = (
+                FOR e IN @@play_edge_collection
+                    FILTER e._from IN track_ids
+                    RETURN e
+            )
+            FOR ne IN nd_edges
+                REMOVE ne IN @@nd_edge_collection OPTIONS { ignoreErrors: true }
+            FOR pe IN play_edges
+                REMOVE pe IN @@play_edge_collection OPTIONS { ignoreErrors: true }
             FOR playcount_id IN playcount_ids
-                FILTER LENGTH(
-                    FOR edge IN @@play_edge_collection
-                        FILTER edge._to == playcount_id
+                FILTER FIRST(
+                    FOR e IN @@play_edge_collection
+                        FILTER e._to == playcount_id
                         LIMIT 1
                         RETURN 1
-                ) == 0
+                ) == null
                 REMOVE playcount_id IN @@playcount_collection
                 OPTIONS { ignoreErrors: true }
             FOR track_id IN track_ids
@@ -197,7 +209,7 @@ class NavidromeAqlOperations:
 
     def ensure_nd_file_link(self, nd_id: str, file_id: str) -> None:
         track_id = _as_document_id(self.TRACK_COLLECTION, nd_id)
-        normalized_file_id = _as_document_id("library_files", file_id)
+        normalized_file_id = _as_document_id(self.FILE_COLLECTION, file_id)
         primitives.execute(
             self._db,
             """
@@ -219,10 +231,10 @@ class NavidromeAqlOperations:
             {
                 "_key": _edge_key(
                     _as_document_id(self.TRACK_COLLECTION, cast("str", mapping["nd_id"])),
-                    _as_document_id("library_files", cast("str", mapping["file_id"])),
+                    _as_document_id(self.FILE_COLLECTION, cast("str", mapping["file_id"])),
                 ),
                 "_from": _as_document_id(self.TRACK_COLLECTION, cast("str", mapping["nd_id"])),
-                "_to": _as_document_id("library_files", cast("str", mapping["file_id"])),
+                "_to": _as_document_id(self.FILE_COLLECTION, cast("str", mapping["file_id"])),
             }
             for mapping in mappings
             if isinstance(mapping.get("nd_id"), str) and isinstance(mapping.get("file_id"), str)
@@ -271,7 +283,7 @@ class NavidromeAqlOperations:
                 LIMIT 1
                 RETURN PARSE_IDENTIFIER(edge._from).key
             """,
-            {"@collection": self.ND_ID_EDGE_COLLECTION, "file_id": _as_document_id("library_files", file_id)},
+            {"@collection": self.ND_ID_EDGE_COLLECTION, "file_id": _as_document_id(self.FILE_COLLECTION, file_id)},
         )
         return cast("str", rows[0]) if rows else None
 
@@ -297,7 +309,7 @@ class NavidromeAqlOperations:
         return result
 
     def bulk_resolve_files_to_nd_ids(self, file_ids: list[str]) -> dict[str, str]:
-        normalized_file_ids = [_as_document_id("library_files", file_id) for file_id in file_ids]
+        normalized_file_ids = [_as_document_id(self.FILE_COLLECTION, file_id) for file_id in file_ids]
         if not normalized_file_ids:
             return {}
         rows = primitives.execute(
@@ -330,7 +342,7 @@ class NavidromeAqlOperations:
                 FILTER edge._from == @track_id
                 LET bucket = DOCUMENT(edge._to)
                 FILTER bucket != null AND bucket.userid == @user_id
-                REMOVE edge IN @@play_edge_collection
+                REMOVE edge IN @@play_edge_collection OPTIONS { ignoreErrors: true }
                 RETURN edge._to
             """,
             {
@@ -345,13 +357,13 @@ class NavidromeAqlOperations:
                 self._db,
                 """
                 FOR bucket_id IN @stale_bucket_ids
-                    LET edge_count = LENGTH(
+                    LET edge_exists = FIRST(
                         FOR edge IN @@play_edge_collection
                             FILTER edge._to == bucket_id
                             LIMIT 1
                             RETURN 1
                     )
-                    FILTER edge_count == 0
+                    FILTER edge_exists == null
                     REMOVE bucket_id IN @@playcount_collection
                     OPTIONS { ignoreErrors: true }
                 """,
@@ -443,7 +455,7 @@ class NavidromeAqlOperations:
             )
             FOR edge IN @@play_edge_collection
                 FILTER edge._to IN old_bucket_ids
-                REMOVE edge IN @@play_edge_collection
+                REMOVE edge IN @@play_edge_collection OPTIONS { ignoreErrors: true }
             FOR bucket_id IN old_bucket_ids
                 REMOVE bucket_id IN @@playcount_collection
                 OPTIONS { ignoreErrors: true }

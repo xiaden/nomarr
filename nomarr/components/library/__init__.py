@@ -1,9 +1,10 @@
 """Library package."""
 
-from .file_sync_comp import mark_file_tagged, save_file_tags
+from .file_sync_comp import mark_file_processed, save_file_tags
 from .file_tags_comp import get_file_tags_with_path
 from .library_file_mutation_comp import get_file_library_key, set_chromaprint, upsert_library_file
 from .library_file_query_comp import get_library_file
+from .library_file_state_comp import bulk_set_not_hydrated
 from .library_id_comp import library_key_from_ref, normalize_library_id
 from .library_records_comp import (
     create_library_record,
@@ -24,6 +25,14 @@ from .library_root_comp import (
     resolve_path_within_library,
     validate_library_root,
 )
+from .library_scan_file_ops_comp import (
+    cleanup_stale_folders,
+    get_cached_folders,
+    remove_deleted_files,
+    save_folder_record,
+    snapshot_existing_files,
+    upsert_scanned_files,
+)
 from .library_watch_config_comp import (
     get_library_watch_config,
     list_watchable_libraries,
@@ -35,18 +44,12 @@ from .metadata_extraction_comp import (
 )
 from .scan_lifecycle_comp import (
     check_interrupted_scan,
-    cleanup_stale_folders,
-    get_cached_folders,
     get_library_scan_histories,
     get_scanning_library_ids,
     mark_scan_completed,
     mark_scan_started,
-    remove_deleted_files,
     resolve_library_for_scan,
-    save_folder_record,
-    snapshot_existing_files,
     update_scan_progress,
-    upsert_scanned_files,
 )
 from .search_files_comp import (
     get_unique_tag_values,
@@ -54,6 +57,7 @@ from .search_files_comp import (
 )
 
 __all__ = [
+    "bulk_set_not_hydrated",
     "check_interrupted_scan",
     "cleanup_stale_folders",
     "compute_chromaprint_for_file",
@@ -78,7 +82,7 @@ __all__ = [
     "list_library_records",
     "list_watchable_libraries",
     "list_watchable_library_records",
-    "mark_file_tagged",
+    "mark_file_processed",
     "mark_scan_completed",
     "mark_scan_started",
     "normalize_library_id",

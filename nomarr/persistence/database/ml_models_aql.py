@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from nomarr.persistence.aql import primitives
 from nomarr.persistence.arango_client import SafeDatabase
+from nomarr.persistence.schema import CollectionNames
 
 Document = dict[str, Any]
 
@@ -19,12 +20,12 @@ def _as_document_id(collection: str, document_id_or_key: str) -> str:
 class MlModelsAqlOperations:
     """Thin Tier 2 bindings for models, outputs, and calibration state."""
 
-    MODEL_COLLECTION = "ml_models"
-    MODEL_OUTPUT_COLLECTION = "ml_model_outputs"
-    MODEL_OUTPUT_EDGE_COLLECTION = "model_has_output"
-    CALIBRATION_COLLECTION = "calibration_state"
-    CALIBRATION_EDGE_COLLECTION = "model_has_calibration"
-    CALIBRATION_HISTORY_COLLECTION = "calibration_history"
+    MODEL_COLLECTION = CollectionNames.ML_MODELS.value
+    MODEL_OUTPUT_COLLECTION = CollectionNames.ML_MODEL_OUTPUTS.value
+    MODEL_OUTPUT_EDGE_COLLECTION = CollectionNames.MODEL_HAS_OUTPUT.value
+    CALIBRATION_COLLECTION = CollectionNames.CALIBRATION_STATE.value
+    CALIBRATION_EDGE_COLLECTION = CollectionNames.MODEL_HAS_CALIBRATION.value
+    CALIBRATION_HISTORY_COLLECTION = CollectionNames.CALIBRATION_HISTORY.value
 
     MODEL_FIELDS = frozenset(
         {
@@ -159,7 +160,7 @@ class MlModelsAqlOperations:
             """
             FOR edge IN @@collection
                 FILTER edge._key == @edge_key OR edge._to == @output_id
-                REMOVE edge IN @@collection
+                REMOVE edge IN @@collection OPTIONS { ignoreErrors: true }
             """,
             bind_vars={
                 "@collection": self.MODEL_OUTPUT_EDGE_COLLECTION,
@@ -205,7 +206,7 @@ class MlModelsAqlOperations:
                 OPTIONS { ignoreErrors: true }
             FOR edge IN @@edge_collection
                 FILTER edge._from == @model_id
-                REMOVE edge IN @@edge_collection
+                REMOVE edge IN @@edge_collection OPTIONS { ignoreErrors: true }
             """,
             bind_vars={
                 "@output_collection": self.MODEL_OUTPUT_COLLECTION,
@@ -394,7 +395,7 @@ class MlModelsAqlOperations:
             """
             FOR doc IN @@collection
                 FILTER doc.calibration_key == @calibration_key OR doc.calibration_key == @calibration_id
-                REMOVE doc IN @@collection
+                REMOVE doc IN @@collection OPTIONS { ignoreErrors: true }
             """,
             bind_vars={
                 "@collection": self.CALIBRATION_HISTORY_COLLECTION,
@@ -416,21 +417,13 @@ class MlModelsAqlOperations:
         self._truncate_collection(self.CALIBRATION_HISTORY_COLLECTION)
 
     def _upsert_edge(self, collection: str, from_id: str, to_id: str) -> None:
-        self._db.aql.execute(
-            """
-            UPSERT { _from: @from_id, _to: @to_id }
-                INSERT { _from: @from_id, _to: @to_id }
-                UPDATE {}
-                IN @@collection
-            """,
-            bind_vars={"@collection": collection, "from_id": from_id, "to_id": to_id},
-        )
+        primitives.upsert_edge(self._db, collection, from_id, to_id)
 
     def _truncate_collection(self, collection_name: str) -> None:
         self._db.aql.execute(
             """
             FOR doc IN @@collection
-                REMOVE doc IN @@collection
+                REMOVE doc IN @@collection OPTIONS { ignoreErrors: true }
             """,
             bind_vars={"@collection": collection_name},
         )

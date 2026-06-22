@@ -12,15 +12,16 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library import (
+    bulk_set_not_hydrated,
     get_library_scan_histories,
     resolve_library_for_scan,
 )
-from nomarr.components.library.scan_lifecycle_comp import (
+from nomarr.components.library.library_scan_state_comp import (
     _pipeline_state_to_scan_status,
     get_pipeline_state,
     get_scan_state,
-    on_scan_complete_pipeline_hook,
 )
+from nomarr.components.library.scan_lifecycle_comp import on_scan_complete_pipeline_hook
 from nomarr.helpers import ManagedTask
 from nomarr.helpers.dto.library_dto import LibraryScanStatusResult, StartScanResult
 from nomarr.workflows.library.scan_library_full_wf import scan_library_full_workflow
@@ -85,7 +86,7 @@ class LibraryScanMixin:
             job_ids=[task_id],
         )
 
-    def start_full_scan(self, library_id: str) -> StartScanResult:
+    def start_full_scan(self, library_id: str, skip_validation_autorepair: bool = False) -> StartScanResult:
         """Start a full library scan.
 
         Validates the library synchronously then dispatches the scan as a
@@ -93,6 +94,9 @@ class LibraryScanMixin:
 
         Args:
             library_id: ID of the library to scan
+            skip_validation_autorepair: If True, tag validation will not auto-repair
+                incomplete files. Used during repair operations to avoid triggering
+                ML reruns.
 
         Returns:
             StartScanResult DTO with scan statistics and task_id
@@ -117,6 +121,7 @@ class LibraryScanMixin:
                 tagger_version=self.cfg.tagger_version,
                 models_dir=self.cfg.models_dir,
                 namespace=self.cfg.namespace,
+                skip_validation_autorepair=skip_validation_autorepair,
             ),
             on_complete=on_complete,
             daemon=True,
@@ -151,6 +156,32 @@ class LibraryScanMixin:
             raise ValueError(msg)
         logger.warning("[LibraryService] Scan cancellation not yet implemented for direct scans")
         return False
+
+    def repair_library_tags(self, library_id: str) -> StartScanResult:
+        """Mark all files for tag re-hydration and start a full scan.
+
+        Transitions every file in the library to the ``not_hydrated``
+        state so the tag extraction worker re-reads audio metadata and
+        re-creates tag edges (artist, album, genre, etc.), then starts a
+        normal full scan.
+
+        Args:
+            library_id: ID of the library to repair
+
+        Returns:
+            StartScanResult DTO with files_queued count and task_id
+
+        Raises:
+            LibraryNotFoundError: If library not found
+            LibraryAlreadyScanningError: If library is already being scanned
+
+        """
+        resolve_library_for_scan(self.db, library_id)
+        files_queued = bulk_set_not_hydrated(self.db, library_id)
+        logger.info("[LibraryService] Marked %d files for tag re-hydration in library %s", files_queued, library_id)
+        scan_result = self.start_full_scan(library_id, skip_validation_autorepair=True)
+        scan_result.files_queued = files_queued
+        return scan_result
 
     def get_status(self, library_id: str | None = None) -> LibraryScanStatusResult:
         """Get current library scan status.

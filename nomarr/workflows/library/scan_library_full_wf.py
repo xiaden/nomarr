@@ -23,27 +23,29 @@ from nomarr.components.library.library_file_query_comp import (
 from nomarr.components.library.library_file_state_comp import transition_file_state
 from nomarr.components.library.library_id_comp import normalize_library_id
 from nomarr.components.library.library_root_comp import validate_library_root
-from nomarr.components.library.scan_lifecycle_comp import (
+from nomarr.components.library.library_scan_file_ops_comp import (
     cleanup_stale_folders,
     get_cached_folders,
+    remove_deleted_files,
+    save_folder_record,
+    upsert_scanned_files,
+)
+from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
+from nomarr.components.library.scan_lifecycle_comp import (
     mark_scan_completed,
     mark_scan_started,
-    remove_deleted_files,
     resolve_library_for_scan,
-    save_folder_record,
-    transition_pipeline_state,
     update_scan_progress,
-    upsert_scanned_files,
 )
 from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
+    STATE_HYDRATED,
     STATE_NOT_ERRORED,
+    STATE_NOT_HYDRATED,
     STATE_NOT_SCANNED,
     STATE_SCANNED,
-    STATE_TAGS_EXTRACTED,
-    STATE_TAGS_NOT_EXTRACTED,
 )
-from nomarr.helpers.constants.pipeline_states import PIPELINE_IDLE
+from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STATE_FIELD
 from nomarr.helpers.time_helper import internal_ms, now_ms
 from nomarr.workflows.library.validate_library_tags_wf import validate_library_tags_workflow
 from nomarr.workflows.metadata.cleanup_orphaned_entities_wf import cleanup_orphaned_entities_workflow
@@ -60,6 +62,7 @@ def scan_library_full_workflow(
     tagger_version: str,
     models_dir: str | None = None,
     namespace: str = "nom",
+    skip_validation_autorepair: bool = False,
 ) -> dict[str, Any]:
     """Run a full library scan (ignores folder cache).
 
@@ -75,6 +78,9 @@ def scan_library_full_workflow(
         tagger_version: Model suite hash for version comparison
         models_dir: Path to ML models (enables tag validation when provided)
         namespace: Tag namespace (default ``"nom"``)
+        skip_validation_autorepair: If True, tag validation will not auto-repair
+            incomplete files by transitioning them to not_tagged. Used during
+            repair operations to avoid triggering ML reruns.
 
     Returns:
         Dict with scan statistics (files_discovered, files_added,
@@ -143,16 +149,16 @@ def scan_library_full_workflow(
                         file_ids = upsert_scanned_files(db, batch.file_entries, batch.edge_bootstraps)
                         transition_file_state(db, file_ids, STATE_NOT_SCANNED, STATE_SCANNED)
                         transition_file_state(db, file_ids, STATE_ERRORED, STATE_NOT_ERRORED)
-                        # Reset tags_extracted → tags_not_extracted for modified files
+                        # Reset hydrated → not_hydrated for modified files
                         # so the tag extraction worker re-extracts their audio tags.
-                        # New files already get tags_not_extracted from state bootstrap.
+                        # New files already get not_hydrated from state bootstrap.
                         modified_file_ids = [
                             fid
                             for fid, e in zip(file_ids, batch.file_entries, strict=True)
                             if e["path"] not in new_paths
                         ]
                         if modified_file_ids:
-                            transition_file_state(db, modified_file_ids, STATE_TAGS_EXTRACTED, STATE_TAGS_NOT_EXTRACTED)
+                            transition_file_state(db, modified_file_ids, STATE_HYDRATED, STATE_NOT_HYDRATED)
                         new_file_ids = [
                             fid for fid, e in zip(file_ids, batch.file_entries, strict=True) if e["path"] in new_paths
                         ]
@@ -212,7 +218,7 @@ def scan_library_full_workflow(
                     models_dir,
                     library_id=library_id,
                     namespace=namespace,
-                    auto_repair=True,
+                    auto_repair=not skip_validation_autorepair,
                 )
                 stats["validation_checked"] = validation["files_checked"]
                 stats["validation_incomplete"] = validation["incomplete_files"]
@@ -266,10 +272,10 @@ def scan_library_full_workflow(
         logger.error("Full scan crashed: %s", e, exc_info=True)
         update_scan_progress(db, library_id, scan_error=str(e))
         try:
-            transition_pipeline_state(db, library_id, PIPELINE_IDLE)
+            transition_pipeline_axis(db, library_id, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
         except Exception:
             logger.exception(
-                "Failed to reset pipeline state to IDLE after scan failure for library %s",
+                "Failed to reset scan axis to not_scanned after scan failure for library %s",
                 library_id,
             )
         raise

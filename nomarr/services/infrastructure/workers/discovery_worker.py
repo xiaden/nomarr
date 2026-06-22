@@ -17,9 +17,9 @@ from nomarr.components.library.library_file_mutation_comp import update_last_tag
 from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
     STATE_NOT_ERRORED,
-    STATE_NOT_TAGGED,
+    STATE_NOT_PROCESSED,
     STATE_NOT_VECTORS_EXTRACTED,
-    STATE_TAGGED,
+    STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
 from nomarr.helpers.time_helper import internal_s, now_ms
@@ -43,8 +43,13 @@ HEALTH_FRAME_PREFIX = "HEALTH|"
 def _check_idle_pipeline_completion(db: Database, health_pipe: Any) -> int:
     """Transition idle ML-complete libraries and signal calibration health updates."""
     from nomarr.components.library.library_records_comp import find_ml_complete_libraries
-    from nomarr.components.library.scan_lifecycle_comp import transition_pipeline_state
-    from nomarr.helpers.constants.pipeline_states import PIPELINE_AWAITING_CALIBRATION, PIPELINE_TOO_SMALL
+    from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
+    from nomarr.helpers.constants.pipeline_states import (
+        CAL_NOT_CALIBRATED,
+        CAL_STATE_FIELD,
+        ML_COMPLETE,
+        ML_STATE_FIELD,
+    )
     from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
     from nomarr.services.infrastructure.config_svc import INTERNAL_CALIBRATION_MIN_FILES
 
@@ -53,10 +58,11 @@ def _check_idle_pipeline_completion(db: Database, health_pipe: Any) -> int:
     for result in completed:
         library_id = result["library_id"]
         tagged_count = result["tagged_count"]
-        target_state = (
-            PIPELINE_AWAITING_CALIBRATION if tagged_count >= INTERNAL_CALIBRATION_MIN_FILES else PIPELINE_TOO_SMALL
-        )
-        transition_pipeline_state(db, library_id, target_state)
+        # Mark ML axis as complete
+        transition_pipeline_axis(db, library_id, ML_STATE_FIELD, ML_COMPLETE)
+        # If enough files, mark calibration axis as needing work
+        if tagged_count >= INTERNAL_CALIBRATION_MIN_FILES:
+            transition_pipeline_axis(db, library_id, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
         transitions_fired += 1
     if transitions_fired > 0 and health_pipe is not None:
         try:
@@ -104,7 +110,7 @@ def _execute_deferred_writes(db: Database, writes: DeferredFileWrites, worker_id
                     for stream in writes.raw_output_streams
                 ],
             )
-        transition_file_state(db, [file_id], STATE_NOT_TAGGED, STATE_TAGGED)
+        transition_file_state(db, [file_id], STATE_NOT_PROCESSED, STATE_PROCESSED)
         update_last_tagged_at(db, file_id)
         transition_file_state(db, [file_id], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
         logger.debug("[%s] Async writes done for %s (%d tags)", worker_id, writes.path, len(writes.db_tags))
@@ -386,7 +392,7 @@ class DiscoveryWorker(multiprocessing.Process):
             pending_write = None
         if result.heads_processed == 0 and result.tags_written == 0:
             logger.info("[%s] Skipped %s (all heads skipped - likely too short)", self.worker_id, file_path)
-            transition_file_state(db, [file_id], STATE_NOT_TAGGED, STATE_TAGGED)
+            transition_file_state(db, [file_id], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, file_id)
             release_claim(db, file_id)
             return None, True

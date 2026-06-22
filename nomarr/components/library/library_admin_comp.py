@@ -25,12 +25,9 @@ from nomarr.components.library.library_root_comp import (
     get_base_library_root,
     normalize_library_root,
 )
-from nomarr.components.library.scan_lifecycle_comp import (
-    ensure_scan_state,
-    get_scanning_library_ids,
-    transition_pipeline_state,
-)
-from nomarr.helpers.constants.pipeline_states import PIPELINE_IDLE
+from nomarr.components.library.library_scan_state_comp import ensure_scan_state
+from nomarr.components.library.scan_lifecycle_comp import get_scanning_library_ids
+from nomarr.helpers.constants.pipeline_states import PIPELINE_DEFAULTS
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -81,9 +78,9 @@ def create_library(
                 watch_mode=watch_mode,
                 file_write_mode=file_write_mode,
                 library_auto_write=library_auto_write,
+                **PIPELINE_DEFAULTS,
             ),
         )
-        transition_pipeline_state(db, library_id, PIPELINE_IDLE)
         ensure_scan_state(db, library_id)
     except Exception as e:
         msg = f"Failed to create library: {e}"
