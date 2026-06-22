@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor, resolve_seed_descriptor_to_file
+from nomarr.persistence.schema import CollectionNames
 
 
 def _seed(**overrides: object) -> TrackDescriptor:
@@ -30,30 +31,30 @@ def _seed(**overrides: object) -> TrackDescriptor:
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_uses_targeted_title_query() -> None:
     db = MagicMock()
-    db.library.search_files_by_text.return_value = [{"_id": "library_files/1"}]
+    db.library.search_files_by_tag_pattern.return_value = [{"_id": f"{CollectionNames.LIBRARY_FILES.value}/1"}]
     db.library.list_file_tags_for_files.return_value = {
-        "library_files/1": [
+        f"{CollectionNames.LIBRARY_FILES.value}/1": [
+            {"name": "title", "value": "Song A"},
+            {"name": "artist", "value": "Artist A"},
+            {"name": "album", "value": "Album A"},
             {"name": "album_artist", "value": "Album Artist A"},
+            {"name": "year", "value": "2024"},
             {"name": "tracknumber", "value": "3"},
             {"name": "discnumber", "value": "1"},
         ]
     }
     db.library.list_files_by_ids.return_value = [
         {
-            "_id": "library_files/1",
-            "title": "Song A",
-            "artist": "Artist A",
-            "album": "Album A",
+            "_id": f"{CollectionNames.LIBRARY_FILES.value}/1",
             "duration_seconds": 201.0,
-            "year": 2024,
         }
     ]
 
     resolved, status = resolve_seed_descriptor_to_file(db, _seed())
 
     assert status == ""
-    assert resolved == "library_files/1"
-    db.library.search_files_by_text.assert_called_once_with("title", "Song A", limit=None)
+    assert resolved == f"{CollectionNames.LIBRARY_FILES.value}/1"
+    db.library.search_files_by_tag_pattern.assert_called_once_with("title", "Song A", limit=None)
     db.library_files.get.many.assert_not_called()
 
 

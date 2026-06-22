@@ -11,12 +11,11 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_input
-from nomarr.components.library.file_sync_comp import mark_file_tagged, save_file_tags
+from nomarr.components.library.file_sync_comp import mark_file_processed, save_file_tags
 from nomarr.components.library.library_file_mutation_comp import set_chromaprint, upsert_library_file
 from nomarr.components.library.library_file_query_comp import get_library_file
 from nomarr.components.library.library_records_comp import find_library_containing_path
 from nomarr.components.metadata.entity_seeding_comp import seed_song_entities_from_tags
-from nomarr.components.metadata.metadata_cache_comp import rebuild_song_metadata_cache
 from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
 
 logger = logging.getLogger(__name__)
@@ -39,7 +38,7 @@ def _sync_tags_and_entities(
 
     Args:
         db: Database instance
-        file_id: Document _id (e.g., "library_files/12345")
+        file_id: Song document _id (e.g., "song/12345")
         file_path: Absolute path (for logging only)
         metadata: Pre-extracted metadata dict
         namespace: Tag namespace
@@ -76,7 +75,6 @@ def _sync_tags_and_entities(
             "year": metadata.get("year"),
         }
         seed_song_entities_from_tags(db, file_id, entity_tags)
-        rebuild_song_metadata_cache(db, file_id)
         logger.debug(f"[sync_file_to_library] Seeded entities for {file_path}")
     except Exception as entity_error:
         logger.warning(f"[sync_file_to_library] Failed to seed entities: {entity_error}", exc_info=True)
@@ -87,7 +85,7 @@ def _sync_tags_and_entities(
         logger.debug(f"[sync_file_to_library] Stored chromaprint for {file_path}")
 
     if tagged_version:
-        mark_file_tagged(db, file_id)
+        mark_file_processed(db, file_id)
 
     logger.debug(f"[sync_file_to_library] Synced {file_path}")
 
@@ -107,9 +105,9 @@ def sync_file_to_library(
     used by both the library scanner and the processor after tagging.
 
     Orchestrates:
-    1. Library domain: Update library_files record (by _id when available)
+    1. Library domain: Update song record (by _id when available)
     2. Tagging domain: Parse and upsert file_tags (external + nomarr tags)
-    3. Metadata domain: Seed entity graph and rebuild cache
+    3. Metadata domain: Seed entity graph
 
     Args:
         db: Database instance
@@ -118,7 +116,7 @@ def sync_file_to_library(
         namespace: Tag namespace (e.g., "nom")
         tagged_version: Tagger version if file was tagged, None otherwise
         library_id: Optional library ID (will auto-detect if None)
-        file_id: Document _id from library_files. When provided, skips
+        file_id: Song document _id. When provided, skips
             path-based upsert and uses direct _id lookup instead.
 
     Returns:
@@ -130,12 +128,12 @@ def sync_file_to_library(
     """
     try:
         if file_id is not None:
-            # Fast path: we already know the document _id (from worker flow)
-            # Skip path-based upsert — the scanner already created this document
+            # Fast path: we already have the track identifier (from worker flow)
+            # Skip path-based upsert — the scanner already processed this track
             _sync_tags_and_entities(db, file_id, file_path, metadata, namespace, tagged_version)
             return
 
-        # Slow path: no file_id provided, need path-based lookup
+        # Slow path: no track identifier provided, need path-based lookup
         # This path is used by the scanner's initial sync
         if library_id is None:
             library = find_library_containing_path(db, file_path)
@@ -163,9 +161,6 @@ def sync_file_to_library(
             file_size=file_size,
             modified_time=modified_time,
             duration_seconds=metadata.get("duration"),
-            artist=metadata.get("artist"),
-            album=metadata.get("album"),
-            title=metadata.get("title"),
         )
 
         file_record = get_library_file(db, file_path)

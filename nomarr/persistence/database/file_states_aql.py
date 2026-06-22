@@ -2,13 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from nomarr.helpers.constants.file_states import ALL_STATE_VERTICES, STATE_NOT_TAGGED, STATE_TAGGED, STATE_TAGS_STALE
+from nomarr.helpers.constants.file_states import ALL_STATE_VERTICES, STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.persistence.aql import primitives
 from nomarr.persistence.arango_client import SafeDatabase
+from nomarr.persistence.schema import CollectionNames
 
-_NEGATIVE_FILE_STATES = tuple(
-    state for state in ALL_STATE_VERTICES if state.startswith("file_states/not_") or state == STATE_TAGS_STALE
-)
+_NEGATIVE_FILE_STATES = tuple(state for state in ALL_STATE_VERTICES if state.startswith("file_states/not_"))
 
 
 def _as_document_id(collection: str, document_id_or_key: str) -> str:
@@ -18,8 +17,9 @@ def _as_document_id(collection: str, document_id_or_key: str) -> str:
 class FileStatesAqlOperations:
     """Thin Tier 2 bindings for file-state graph operations."""
 
-    STATE_COLLECTION = "file_states"
-    EDGE_COLLECTION = "file_has_state"
+    FILE_COLLECTION = CollectionNames.LIBRARY_FILES.value
+    STATE_COLLECTION = CollectionNames.FILE_STATES.value
+    EDGE_COLLECTION = CollectionNames.FILE_HAS_STATE.value
 
     def __init__(self, db: SafeDatabase) -> None:
         self._db = db
@@ -35,7 +35,7 @@ class FileStatesAqlOperations:
             """,
             bind_vars={
                 "@edge_collection": self.EDGE_COLLECTION,
-                "file_id": _as_document_id("library_files", file_id),
+                "file_id": _as_document_id(self.FILE_COLLECTION, file_id),
             },
         )
         results = list(cursor)
@@ -62,7 +62,7 @@ class FileStatesAqlOperations:
     def transition_file_states(self, file_ids: list[str], from_state: str, to_state: str) -> None:
         if not file_ids:
             return
-        normalized_ids = [_as_document_id("library_files", file_id) for file_id in file_ids]
+        normalized_ids = [_as_document_id(self.FILE_COLLECTION, file_id) for file_id in file_ids]
         edge_collection = self.EDGE_COLLECTION
         from_state_id = _as_document_id(self.STATE_COLLECTION, from_state)
         to_state_id = _as_document_id(self.STATE_COLLECTION, to_state)
@@ -70,7 +70,7 @@ class FileStatesAqlOperations:
             """
             FOR edge IN @@edge_collection
                 FILTER edge._from IN @file_ids AND edge._to == @from_state_id
-                REMOVE edge IN @@edge_collection
+                REMOVE edge IN @@edge_collection OPTIONS { ignoreErrors: true }
             """,
             bind_vars={
                 "@edge_collection": edge_collection,
@@ -80,10 +80,20 @@ class FileStatesAqlOperations:
         )
         self._db.aql.execute(
             """
+            FOR edge IN @@edge_collection
+                FILTER edge._from IN @file_ids AND edge._to == @to_state_id
+                REMOVE edge IN @@edge_collection OPTIONS { ignoreErrors: true }
+            """,
+            bind_vars={
+                "@edge_collection": edge_collection,
+                "file_ids": normalized_ids,
+                "to_state_id": to_state_id,
+            },
+        )
+        self._db.aql.execute(
+            """
             FOR file_id IN @file_ids
-                UPSERT { _from: file_id, _to: @to_state_id }
                 INSERT { _from: file_id, _to: @to_state_id }
-                UPDATE {}
                 IN @@edge_collection
             """,
             bind_vars={
@@ -104,58 +114,34 @@ class FileStatesAqlOperations:
             for state in _NEGATIVE_FILE_STATES:
                 self.add_file_state_edge(file_id, state)
 
-    def mark_files_tagged(self, file_ids: list[str]) -> None:
-        """Transition files from the not-tagged state to the tagged state.
+    def mark_files_processed(self, file_ids: list[str]) -> None:
+        """Transition files from the not-processed state to the processed state.
 
         Args:
-            file_ids: File document IDs to mark as tagged. Duplicate IDs are
+            file_ids: File document IDs to mark as processed. Duplicate IDs are
                 ignored.
         """
         unique_file_ids = list(dict.fromkeys(file_ids))
         if not unique_file_ids:
             return
-        self.transition_file_states(unique_file_ids, STATE_NOT_TAGGED, STATE_TAGGED)
+        self.transition_file_states(unique_file_ids, STATE_NOT_PROCESSED, STATE_PROCESSED)
 
     def add_file_state_edge(self, file_id: str, state: str) -> None:
-        self._db.aql.execute(
-            """
-            UPSERT { _from: @file_id, _to: @state_id }
-                INSERT { _from: @file_id, _to: @state_id }
-                UPDATE {}
-                IN @@edge_collection
-            """,
-            bind_vars={
-                "@edge_collection": self.EDGE_COLLECTION,
-                "file_id": _as_document_id("library_files", file_id),
-                "state_id": _as_document_id(self.STATE_COLLECTION, state),
-            },
+        primitives.upsert_edge(
+            self._db,
+            self.EDGE_COLLECTION,
+            _as_document_id(self.FILE_COLLECTION, file_id),
+            _as_document_id(self.STATE_COLLECTION, state),
         )
 
     def delete_file_state_edges(self, file_ids: list[str]) -> None:
-        if not file_ids:
-            return
-        normalized_ids = [_as_document_id("library_files", file_id) for file_id in file_ids]
-        self._db.aql.execute(
-            """
-            FOR edge IN @@edge_collection
-                FILTER edge._from IN @file_ids
-                REMOVE edge IN @@edge_collection
-            """,
-            bind_vars={"@edge_collection": self.EDGE_COLLECTION, "file_ids": normalized_ids},
-        )
+        normalized_ids = [_as_document_id(self.FILE_COLLECTION, file_id) for file_id in file_ids]
+        primitives.delete_edges_by_from_list(self._db, self.EDGE_COLLECTION, normalized_ids)
 
     def count_files_in_state(self, state: str) -> int:
-        cursor = self._db.aql.execute(
-            """
-            FOR edge IN @@edge_collection
-                FILTER edge._to == @state_id
-                COLLECT WITH COUNT INTO count
-                RETURN count
-            """,
-            bind_vars={
-                "@edge_collection": self.EDGE_COLLECTION,
-                "state_id": _as_document_id(self.STATE_COLLECTION, state),
-            },
+        return primitives.count_edges(
+            self._db,
+            self.EDGE_COLLECTION,
+            "_to",
+            _as_document_id(self.STATE_COLLECTION, state),
         )
-        results = list(cursor)
-        return int(results[0]) if results else 0

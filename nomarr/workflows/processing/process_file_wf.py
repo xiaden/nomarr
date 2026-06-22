@@ -17,7 +17,6 @@ from nomarr.components.ml.audio.ml_audio_comp import (
     AudioLoadCrashError,
     AudioLoadShutdownError,
     load_audio_mono,
-    should_skip_short,
 )
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
 from nomarr.components.ml.inference.ml_backbone_embed_comp import compute_backbone_embeddings
@@ -58,7 +57,7 @@ def process_file_workflow(
         path: Path to the audio file.
         config: Processing configuration (models_dir, namespace, tagger_version, etc.).
         db: Database instance. Required for path resolution and metadata writes.
-        file_id: library_files document _id. Avoids path-based lookup when provided.
+        file_id: song document _id. Avoids path-based lookup when provided.
         cache: ONNXModelCache instance. Required; auto-warmed if not already warm.
 
     Returns:
@@ -120,21 +119,6 @@ def process_file_workflow(
             mood_aggregations=None,
             tags=Tags.from_dict({}),
         )
-    if should_skip_short(shared_audio.duration, config.min_duration_s, config.allow_short):
-        elapsed = round((internal_ms().value - start_all.value) / 1000, 2)
-        logger.info(
-            f"[processor] Audio too short ({shared_audio.duration:.1f}s < {config.min_duration_s}s) - skipping {path}"
-        )
-        return ProcessFileResult(
-            file_path=path,
-            elapsed=elapsed,
-            duration=shared_audio.duration,
-            heads_processed=0,
-            tags_written=0,
-            head_results={"_short": {"status": "skipped", "reason": f"audio too short ({shared_audio.duration:.1f}s)"}},
-            mood_aggregations=None,
-            tags=Tags.from_dict({}),
-        )
     shared_chromaprint = compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
     timings["audio_load"] = internal_ms().value - t_audio_load.value
     duration_final = float(shared_audio.duration)
@@ -163,10 +147,8 @@ def process_file_workflow(
         # Persist pooled track-level embedding vector for this backbone
         if file_id is not None:
             assert library_path.library_id is not None  # validated above
-            library_key = library_path.library_id.split("/")[-1]
-            elapsed_store = persist_backbone_vector(
-                db, file_id, backbone, embeddings_2d, model_suite_hash, path, library_key
-            )
+            library_path.library_id.split("/")[-1]
+            elapsed_store = persist_backbone_vector(db, file_id, backbone, embeddings_2d, model_suite_hash, path)
             if elapsed_store is not None:
                 timings[f"vector_store_{backbone}"] = elapsed_store
         del embeddings_2d

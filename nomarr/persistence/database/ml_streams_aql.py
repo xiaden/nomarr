@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from nomarr.persistence.aql import primitives
 from nomarr.persistence.arango_client import SafeDatabase
+from nomarr.persistence.schema import CollectionNames
 
 Document = dict[str, Any]
 
@@ -15,9 +16,10 @@ def _as_document_id(collection: str, document_id_or_key: str) -> str:
 class MlStreamsAqlOperations:
     """Thin Tier 2 bindings for ML output streams and related edges."""
 
-    COLLECTION = "ml_output_streams"
-    FILE_EDGE_COLLECTION = "file_has_output_stream"
-    OUTPUT_EDGE_COLLECTION = "output_has_stream"
+    COLLECTION = CollectionNames.ML_OUTPUT_STREAMS.value
+    FILE_EDGE_COLLECTION = CollectionNames.FILE_HAS_OUTPUT_STREAM.value
+    OUTPUT_EDGE_COLLECTION = CollectionNames.OUTPUT_HAS_STREAM.value
+    FILE_COLLECTION = CollectionNames.LIBRARY_FILES.value
 
     def __init__(self, db: SafeDatabase) -> None:
         self._db = db
@@ -50,12 +52,12 @@ class MlStreamsAqlOperations:
             {
                 "@file_edge_collection": self.FILE_EDGE_COLLECTION,
                 "@output_edge_collection": self.OUTPUT_EDGE_COLLECTION,
-                "file_id": _as_document_id("library_files", file_id),
+                "file_id": _as_document_id(self.FILE_COLLECTION, file_id),
             },
         )
 
     def upsert_output_streams_batch(self, file_id: str, stream_payloads: list[dict[str, Any]]) -> None:
-        normalized_file_id = _as_document_id("library_files", file_id)
+        normalized_file_id = _as_document_id(self.FILE_COLLECTION, file_id)
         for payload in stream_payloads:
             stream_id = self._upsert_stream_document(payload)
             self._upsert_edge(self.FILE_EDGE_COLLECTION, normalized_file_id, stream_id)
@@ -66,26 +68,31 @@ class MlStreamsAqlOperations:
     def delete_output_streams_for_file(self, file_id: str) -> None:
         self._db.aql.execute(
             """
-            LET stream_ids = (
-                FOR edge IN @@file_edge_collection
-                    FILTER edge._from == @file_id
-                    RETURN edge._to
+            LET file_edge_data = (
+                FOR e IN @@file_edge_collection
+                    FILTER e._from == @file_id
+                    RETURN {id: e._to, edge: e}
             )
-            FOR edge IN @@output_edge_collection
-                FILTER edge._to IN stream_ids
-                REMOVE edge IN @@output_edge_collection
-            FOR edge IN @@file_edge_collection
-                FILTER edge._from == @file_id
-                REMOVE edge IN @@file_edge_collection
+            LET stream_ids = file_edge_data[* RETURN CURRENT.id]
+            LET file_edges = file_edge_data[* RETURN CURRENT.edge]
+            LET output_edges = (
+                FOR e IN @@output_edge_collection
+                    FILTER e._to IN stream_ids
+                    RETURN e
+            )
+            FOR oe IN output_edges
+                REMOVE oe IN @@output_edge_collection OPTIONS { ignoreErrors: true }
             FOR stream_id IN stream_ids
                 REMOVE stream_id IN @@collection
                 OPTIONS { ignoreErrors: true }
+            FOR fe IN file_edges
+                REMOVE fe IN @@file_edge_collection OPTIONS { ignoreErrors: true }
             """,
             bind_vars={
                 "@collection": self.COLLECTION,
                 "@file_edge_collection": self.FILE_EDGE_COLLECTION,
                 "@output_edge_collection": self.OUTPUT_EDGE_COLLECTION,
-                "file_id": _as_document_id("library_files", file_id),
+                "file_id": _as_document_id(self.FILE_COLLECTION, file_id),
             },
         )
 
@@ -107,12 +114,4 @@ class MlStreamsAqlOperations:
         return primitives.insert_document(self._db, self.COLLECTION, payload)
 
     def _upsert_edge(self, collection: str, from_id: str, to_id: str) -> None:
-        self._db.aql.execute(
-            """
-            UPSERT { _from: @from_id, _to: @to_id }
-                INSERT { _from: @from_id, _to: @to_id }
-                UPDATE {}
-                IN @@collection
-            """,
-            bind_vars={"@collection": collection, "from_id": from_id, "to_id": to_id},
-        )
+        primitives.upsert_edge(self._db, collection, from_id, to_id)

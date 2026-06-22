@@ -6,34 +6,45 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from nomarr.components.library.library_scan_file_ops_comp import (
+    bootstrap_file_state_edges,
+    cleanup_stale_folders,
+    remove_deleted_files,
+    save_folder_record,
+    snapshot_existing_files,
+    upsert_scanned_files,
+)
+from nomarr.components.library.library_scan_state_comp import (
+    ensure_scan_state,
+    get_scan_state,
+)
 from nomarr.components.library.scan_lifecycle_comp import (
     LibraryNotFoundError,
-    bootstrap_file_state_edges,
     check_interrupted_scan,
-    cleanup_stale_folders,
-    ensure_scan_state,
     get_library_scan_histories,
-    get_scan_state,
     get_scanning_library_ids,
     is_library_scanning,
     mark_scan_completed,
     mark_scan_started,
     on_scan_complete_pipeline_hook,
-    remove_deleted_files,
     resolve_library_for_scan,
-    save_folder_record,
-    snapshot_existing_files,
     transition_to_scanning,
     update_scan_progress,
-    upsert_scanned_files,
 )
-from nomarr.helpers.constants.file_states import STATE_NOT_TAGGED, STATE_TAGGED
+from nomarr.helpers.constants.file_states import STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.helpers.constants.pipeline_states import (
-    PIPELINE_IDLE,
-    PIPELINE_ML_RUNNING,
-    PIPELINE_SCANNING,
+    CAL_NOT_CALIBRATED,
+    CAL_STATE_FIELD,
+    ML_IN_PROGRESS,
+    ML_NOT_PROCESSED,
+    ML_STATE_FIELD,
+    SCAN_IN_PROGRESS,
+    SCAN_STATE_FIELD,
+    WRITE_NOT_WRITTEN,
+    WRITE_STATE_FIELD,
 )
 from nomarr.helpers.time_helper import Milliseconds
+from nomarr.persistence.schema import CollectionNames
 
 
 class TestBootstrapFileStateEdges:
@@ -49,16 +60,18 @@ class TestBootstrapFileStateEdges:
     def test_ml_tagged_type_creates_edge_via_transition(self) -> None:
         mock_db = MagicMock()
         mock_db.app.list_file_docs_in_state.side_effect = lambda state: list(
-            [{"_id": "library_files/abc"}] if state == STATE_NOT_TAGGED else []
+            [{"_id": f"{CollectionNames.LIBRARY_FILES.value}/abc"}] if state == STATE_NOT_PROCESSED else []
         )
         bootstraps = [
             {"normalized_path": "/music/song.mp3", "type": "ml_tagged"},
         ]
-        file_id_by_path = {"/music/song.mp3": "library_files/abc"}
+        file_id_by_path = {"/music/song.mp3": f"{CollectionNames.LIBRARY_FILES.value}/abc"}
         result = bootstrap_file_state_edges(mock_db, bootstraps, file_id_by_path)
         assert result == 1
-        mock_db.app.remove_file_states.assert_called_once_with(["library_files/abc"])
-        mock_db.app.add_file_states.assert_called_once_with(["library_files/abc"], STATE_TAGGED)
+        mock_db.app.remove_file_states.assert_called_once_with([f"{CollectionNames.LIBRARY_FILES.value}/abc"])
+        mock_db.app.add_file_states.assert_called_once_with(
+            [f"{CollectionNames.LIBRARY_FILES.value}/abc"], STATE_PROCESSED
+        )
         mock_db.app.transition_file_states.assert_not_called()
 
     @pytest.mark.unit
@@ -67,7 +80,7 @@ class TestBootstrapFileStateEdges:
         bootstraps = [
             {"normalized_path": "/music/song.mp3", "type": "unknown_type"},
         ]
-        file_id_by_path = {"/music/song.mp3": "library_files/abc"}
+        file_id_by_path = {"/music/song.mp3": f"{CollectionNames.LIBRARY_FILES.value}/abc"}
         result = bootstrap_file_state_edges(mock_db, bootstraps, file_id_by_path)
         assert result == 0
         mock_db.app.remove_file_states.assert_not_called()
@@ -80,7 +93,7 @@ class TestBootstrapFileStateEdges:
         bootstraps = [
             {"normalized_path": "/music/missing.mp3", "type": "ml_tagged"},
         ]
-        file_id_by_path = {"/music/other.mp3": "library_files/xyz"}
+        file_id_by_path = {"/music/other.mp3": f"{CollectionNames.LIBRARY_FILES.value}/xyz"}
         result = bootstrap_file_state_edges(mock_db, bootstraps, file_id_by_path)
         assert result == 0
         mock_db.app.remove_file_states.assert_not_called()
@@ -113,14 +126,14 @@ class TestGetScanningLibraryIds:
         mock_db = MagicMock()
 
         with patch(
-            "nomarr.components.library.scan_lifecycle_comp.get_libraries_in_pipeline_state",
+            "nomarr.components.library.scan_lifecycle_comp.get_libraries_in_axis_state",
             return_value=["libraries/one", "libraries/two", "libraries/one"],
         ) as mock_get_libraries:
             result = get_scanning_library_ids(mock_db)
 
         assert result == {"libraries/one", "libraries/two"}
         assert isinstance(result, set)
-        mock_get_libraries.assert_called_once_with(mock_db, PIPELINE_SCANNING)
+        mock_get_libraries.assert_called_once_with(mock_db, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)
 
 
 class TestGetLibraryScanHistories:
@@ -216,7 +229,12 @@ class TestGetLibraryScanHistories:
     def test_returns_true_when_pipeline_state_is_scanning(self) -> None:
         mock_db = MagicMock()
         library_id = "libraries/test"
-        mock_db.app.get_pipeline_state.return_value = PIPELINE_SCANNING.rsplit("/", maxsplit=1)[-1]
+        mock_db.app.get_pipeline_state.return_value = {
+            SCAN_STATE_FIELD: SCAN_IN_PROGRESS,
+            ML_STATE_FIELD: ML_NOT_PROCESSED,
+            CAL_STATE_FIELD: CAL_NOT_CALIBRATED,
+            WRITE_STATE_FIELD: WRITE_NOT_WRITTEN,
+        }
 
         result = is_library_scanning(mock_db, library_id)
 
@@ -228,7 +246,12 @@ class TestGetLibraryScanHistories:
     def test_returns_false_when_pipeline_state_is_not_scanning(self) -> None:
         mock_db = MagicMock()
         library_id = "libraries/test"
-        mock_db.app.get_pipeline_state.return_value = "idle"
+        mock_db.app.get_pipeline_state.return_value = {
+            SCAN_STATE_FIELD: "scanned",
+            ML_STATE_FIELD: ML_NOT_PROCESSED,
+            CAL_STATE_FIELD: CAL_NOT_CALIBRATED,
+            WRITE_STATE_FIELD: WRITE_NOT_WRITTEN,
+        }
 
         result = is_library_scanning(mock_db, library_id)
 
@@ -368,7 +391,7 @@ class TestFolderCacheHelpers:
     def test_save_folder_record_replaces_existing_doc_via_library_intents(self) -> None:
         mock_db = MagicMock()
 
-        with patch("nomarr.components.library.scan_lifecycle_comp.now_ms") as mock_now_ms:
+        with patch("nomarr.components.library.library_scan_file_ops_comp.now_ms") as mock_now_ms:
             mock_now_ms.return_value.value = 456
             save_folder_record(
                 mock_db,
@@ -380,10 +403,6 @@ class TestFolderCacheHelpers:
             )
 
         inserted_doc = mock_db.library.add_library_folder.call_args.args[1]
-        mock_db.library.remove_library_folder.assert_called_once_with(
-            "libraries/test",
-            "library_folders/existing",
-        )
         assert inserted_doc["path"] == "Rock"
         assert inserted_doc["library_key"] == "test"
         assert inserted_doc["mtime"] == 123
@@ -396,7 +415,7 @@ class TestFolderCacheHelpers:
         mock_db = MagicMock()
 
         with patch(
-            "nomarr.components.library.scan_lifecycle_comp.get_cached_folders",
+            "nomarr.components.library.library_scan_file_ops_comp.get_cached_folders",
             return_value={
                 "Keep": {"_id": "library_folders/a", "path": "Keep"},
                 "Drop": {"_id": "library_folders/b", "path": "Drop"},
@@ -417,16 +436,16 @@ class TestRemoveDeletedFiles:
         mock_db = MagicMock()
         paths = ["/music/a.mp3", "/music/b.mp3", "/music/c.mp3"]
         mock_db.library.find_file_by_path_any_library.side_effect = [
-            {"_id": "library_files/a"},
-            {"_id": "library_files/b"},
+            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a"},
+            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/b"},
             None,
         ]
 
         result = remove_deleted_files(mock_db, paths)
 
         assert mock_db.library.remove_file.call_args_list == [
-            call("library_files/a"),
-            call("library_files/b"),
+            call(f"{CollectionNames.LIBRARY_FILES.value}/a"),
+            call(f"{CollectionNames.LIBRARY_FILES.value}/b"),
         ]
         assert result == 2
 
@@ -471,18 +490,19 @@ class TestResolveLibraryForScan:
 class TestTransitionToScanning:
     """Tests for pipeline transition into scanning."""
 
-    def test_delegates_to_transition_pipeline_state_with_scanning(self) -> None:
+    def test_delegates_to_transition_pipeline_axis_with_scanning(self) -> None:
         mock_db = MagicMock()
 
         with patch(
-            "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_state"
-        ) as mock_transition_pipeline_state:
+            "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_axis"
+        ) as mock_transition_pipeline_axis:
             transition_to_scanning(mock_db, "libraries/1")
 
-        mock_transition_pipeline_state.assert_called_once_with(
+        mock_transition_pipeline_axis.assert_called_once_with(
             mock_db,
             "libraries/1",
-            PIPELINE_SCANNING,
+            SCAN_STATE_FIELD,
+            SCAN_IN_PROGRESS,
         )
 
 
@@ -491,36 +511,55 @@ class TestTransitionToScanning:
 class TestOnScanCompletePipelineHook:
     """Tests for post-scan pipeline state transitions."""
 
-    def test_transitions_to_ml_running_when_library_has_files(self) -> None:
+    def test_transitions_scan_axis_to_complete_and_ml_to_in_progress(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.count_library_file_links.return_value = 5
 
-        with patch(
-            "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_state"
-        ) as mock_transition_pipeline_state:
+        with (
+            patch(
+                "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_axis"
+            ) as mock_transition_pipeline_axis,
+            patch(
+                "nomarr.components.library.library_file_state_comp.count_untagged_files",
+                return_value=5,
+            ),
+        ):
             on_scan_complete_pipeline_hook(mock_db, "libraries/1")
 
-        mock_db.library.count_library_file_links.assert_called_once_with("libraries/1")
-        mock_transition_pipeline_state.assert_called_once_with(
+        # Should transition scan axis to complete and ML axis to in_progress
+        assert mock_transition_pipeline_axis.call_count == 2
+        mock_transition_pipeline_axis.assert_any_call(
             mock_db,
             "libraries/1",
-            PIPELINE_ML_RUNNING,
+            SCAN_STATE_FIELD,
+            "scanned",
+        )
+        mock_transition_pipeline_axis.assert_any_call(
+            mock_db,
+            "libraries/1",
+            ML_STATE_FIELD,
+            ML_IN_PROGRESS,
         )
 
-    def test_transitions_to_idle_when_library_has_no_files(self) -> None:
+    def test_transitions_scan_axis_to_complete_when_library_has_no_untagged_files(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.count_library_file_links.return_value = 0
 
-        with patch(
-            "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_state"
-        ) as mock_transition_pipeline_state:
+        with (
+            patch(
+                "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_axis"
+            ) as mock_transition_pipeline_axis,
+            patch(
+                "nomarr.components.library.library_file_state_comp.count_untagged_files",
+                return_value=0,
+            ),
+        ):
             on_scan_complete_pipeline_hook(mock_db, "libraries/1")
 
-        mock_db.library.count_library_file_links.assert_called_once_with("libraries/1")
-        mock_transition_pipeline_state.assert_called_once_with(
+        # Should transition scan axis to complete but NOT ML axis
+        mock_transition_pipeline_axis.assert_called_once_with(
             mock_db,
             "libraries/1",
-            PIPELINE_IDLE,
+            SCAN_STATE_FIELD,
+            "scanned",
         )
 
 
@@ -532,17 +571,17 @@ class TestSnapshotExistingFiles:
     def test_returns_existing_files_indexed_by_path_and_tagged_flag(self) -> None:
         mock_db = MagicMock()
         files = [
-            {"_id": "library_files/a", "path": "a.mp3"},
-            {"_id": "library_files/b", "path": "b.mp3"},
+            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a", "path": "a.mp3"},
+            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/b", "path": "b.mp3"},
         ]
 
         with (
             patch(
-                "nomarr.components.library.scan_lifecycle_comp.list_library_files",
+                "nomarr.components.library.library_scan_file_ops_comp.list_library_files",
                 return_value=(files, 2),
             ) as mock_list_library_files,
             patch(
-                "nomarr.components.library.scan_lifecycle_comp.library_has_tagged_files",
+                "nomarr.components.library.library_scan_file_ops_comp.library_has_tagged_files",
                 return_value=True,
             ) as mock_library_has_tagged_files,
         ):
@@ -557,11 +596,11 @@ class TestSnapshotExistingFiles:
 
         with (
             patch(
-                "nomarr.components.library.scan_lifecycle_comp.list_library_files",
+                "nomarr.components.library.library_scan_file_ops_comp.list_library_files",
                 return_value=([], 0),
             ) as mock_list_library_files,
             patch(
-                "nomarr.components.library.scan_lifecycle_comp.library_has_tagged_files",
+                "nomarr.components.library.library_scan_file_ops_comp.library_has_tagged_files",
                 return_value=False,
             ) as mock_library_has_tagged_files,
         ):
@@ -583,16 +622,16 @@ class TestUpsertScannedFiles:
 
         with (
             patch(
-                "nomarr.components.library.scan_lifecycle_comp._upsert_batch",
-                return_value=["library_files/1"],
+                "nomarr.components.library.library_scan_file_ops_comp._upsert_batch",
+                return_value=[f"{CollectionNames.LIBRARY_FILES.value}/1"],
             ) as mock_upsert_batch,
             patch(
-                "nomarr.components.library.scan_lifecycle_comp.bootstrap_file_state_edges"
+                "nomarr.components.library.library_scan_file_ops_comp.bootstrap_file_state_edges"
             ) as mock_bootstrap_file_state_edges,
         ):
             result = upsert_scanned_files(mock_db, file_entries)
 
-        assert result == ["library_files/1"]
+        assert result == [f"{CollectionNames.LIBRARY_FILES.value}/1"]
         mock_upsert_batch.assert_called_once_with(mock_db, file_entries)
         mock_bootstrap_file_state_edges.assert_not_called()
 
@@ -609,22 +648,22 @@ class TestUpsertScannedFiles:
 
         with (
             patch(
-                "nomarr.components.library.scan_lifecycle_comp._upsert_batch",
-                return_value=["library_files/a", "library_files/b"],
+                "nomarr.components.library.library_scan_file_ops_comp._upsert_batch",
+                return_value=[f"{CollectionNames.LIBRARY_FILES.value}/a", f"{CollectionNames.LIBRARY_FILES.value}/b"],
             ) as mock_upsert_batch,
             patch(
-                "nomarr.components.library.scan_lifecycle_comp.bootstrap_file_state_edges"
+                "nomarr.components.library.library_scan_file_ops_comp.bootstrap_file_state_edges"
             ) as mock_bootstrap_file_state_edges,
         ):
             result = upsert_scanned_files(mock_db, file_entries, edge_bootstraps=edge_bootstraps)
 
-        assert result == ["library_files/a", "library_files/b"]
+        assert result == [f"{CollectionNames.LIBRARY_FILES.value}/a", f"{CollectionNames.LIBRARY_FILES.value}/b"]
         mock_upsert_batch.assert_called_once_with(mock_db, file_entries)
         mock_bootstrap_file_state_edges.assert_called_once_with(
             mock_db,
             edge_bootstraps,
             {
-                "music/song-a.mp3": "library_files/a",
-                "music/song-b.mp3": "library_files/b",
+                "music/song-a.mp3": f"{CollectionNames.LIBRARY_FILES.value}/a",
+                "music/song-b.mp3": f"{CollectionNames.LIBRARY_FILES.value}/b",
             },
         )

@@ -15,25 +15,28 @@ from arango.exceptions import (
     IndexCreateError,
 )
 
-from nomarr.helpers.constants.file_states import (
-    STATE_CALIBRATED,
-    STATE_NOT_TAGGED,
-    STATE_TAGGED,
-    STATE_TAGS_WRITTEN,
-)
-from nomarr.helpers.constants.pipeline_states import (
-    PIPELINE_APPLYING,
-    PIPELINE_AWAITING_CALIBRATION,
-    PIPELINE_CALIBRATING,
-    PIPELINE_DONE,
-    PIPELINE_IDLE,
-    PIPELINE_ML_RUNNING,
-    PIPELINE_SCANNING,
-    PIPELINE_TOO_SMALL,
-    PIPELINE_WRITE_READY,
-    PIPELINE_WRITING,
-)
-from nomarr.services.infrastructure.config_svc import INTERNAL_CALIBRATION_MIN_FILES
+# Historical file state constants (frozen at V023 schema state)
+# These represent the state names as they existed when this migration was created.
+# Do not import from application code - migrations must be self-contained.
+_FILE_STATE_TAGGED = "file_states/tagged"
+_FILE_STATE_NOT_TAGGED = "file_states/not_tagged"
+_FILE_STATE_CALIBRATED = "file_states/calibrated"
+_FILE_STATE_TAGS_WRITTEN = "file_states/tags_written"
+
+# Historical calibration threshold (frozen at V023 config state)
+_CALIBRATION_MIN_FILES = 100
+
+# Legacy pipeline state document keys (used only by this historical migration)
+_PIPELINE_IDLE = "library_pipeline_states/idle"
+_PIPELINE_SCANNING = "library_pipeline_states/scanning"
+_PIPELINE_ML_RUNNING = "library_pipeline_states/ml_running"
+_PIPELINE_TOO_SMALL = "library_pipeline_states/too_small"
+_PIPELINE_AWAITING_CALIBRATION = "library_pipeline_states/awaiting_calibration"
+_PIPELINE_CALIBRATING = "library_pipeline_states/calibrating"
+_PIPELINE_APPLYING = "library_pipeline_states/applying"
+_PIPELINE_WRITE_READY = "library_pipeline_states/write_ready"
+_PIPELINE_WRITING = "library_pipeline_states/writing"
+_PIPELINE_DONE = "library_pipeline_states/done"
 
 if TYPE_CHECKING:
     from arango.cursor import Cursor
@@ -46,16 +49,16 @@ MIGRATION_VERSION: str = "0.2.3"
 DESCRIPTION: str = "Create library pipeline state graph, seed singleton states, and derive initial library state edges"
 
 _PIPELINE_STATE_IDS: tuple[str, ...] = (
-    PIPELINE_IDLE,
-    PIPELINE_SCANNING,
-    PIPELINE_ML_RUNNING,
-    PIPELINE_TOO_SMALL,
-    PIPELINE_AWAITING_CALIBRATION,
-    PIPELINE_CALIBRATING,
-    PIPELINE_APPLYING,
-    PIPELINE_WRITE_READY,
-    PIPELINE_WRITING,
-    PIPELINE_DONE,
+    _PIPELINE_IDLE,
+    _PIPELINE_SCANNING,
+    _PIPELINE_ML_RUNNING,
+    _PIPELINE_TOO_SMALL,
+    _PIPELINE_AWAITING_CALIBRATION,
+    _PIPELINE_CALIBRATING,
+    _PIPELINE_APPLYING,
+    _PIPELINE_WRITE_READY,
+    _PIPELINE_WRITING,
+    _PIPELINE_DONE,
 )
 _PIPELINE_GRAPH = "pipeline_graph"
 _PIPELINE_VERTEX_COLLECTION = "library_pipeline_states"
@@ -71,16 +74,16 @@ def _derive_pipeline_state(
 ) -> str:
     """Derive the initial library pipeline state from file-state counts."""
     if total_files == 0 or tagged_count == 0:
-        return PIPELINE_IDLE
+        return _PIPELINE_IDLE
     if untagged_count > 0 or tagged_count < total_files:
-        return PIPELINE_ML_RUNNING
-    if tagged_count < INTERNAL_CALIBRATION_MIN_FILES:
-        return PIPELINE_TOO_SMALL
+        return _PIPELINE_ML_RUNNING
+    if tagged_count < _CALIBRATION_MIN_FILES:
+        return _PIPELINE_TOO_SMALL
     if calibrated_count < total_files:
-        return PIPELINE_AWAITING_CALIBRATION
+        return _PIPELINE_AWAITING_CALIBRATION
     if written_count < total_files:
-        return PIPELINE_WRITE_READY
-    return PIPELINE_DONE
+        return _PIPELINE_WRITE_READY
+    return _PIPELINE_DONE
 
 
 def upgrade(db: DatabaseLike) -> None:
@@ -213,10 +216,10 @@ def upgrade(db: DatabaseLike) -> None:
             }
     """,
             bind_vars={
-                "tagged": STATE_TAGGED,
-                "not_tagged": STATE_NOT_TAGGED,
-                "calibrated": STATE_CALIBRATED,
-                "tags_written": STATE_TAGS_WRITTEN,
+                "tagged": _FILE_STATE_TAGGED,
+                "not_tagged": _FILE_STATE_NOT_TAGGED,
+                "calibrated": _FILE_STATE_CALIBRATED,
+                "tags_written": _FILE_STATE_TAGS_WRITTEN,
             },
         ),
     )

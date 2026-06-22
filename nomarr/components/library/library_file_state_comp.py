@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any, cast
 
@@ -12,20 +13,24 @@ from nomarr.helpers.constants.file_states import (
     AXIS_PAIRS,
     STATE_CALIBRATED,
     STATE_ERRORED,
+    STATE_HYDRATED,
     STATE_NOT_CALIBRATED,
-    STATE_NOT_TAGGED,
+    STATE_NOT_HYDRATED,
+    STATE_NOT_PROCESSED,
     STATE_NOT_VECTORS_EXTRACTED,
-    STATE_TAGGED,
+    STATE_NOT_WRITTEN,
+    STATE_PROCESSED,
     STATE_TAGS_CURRENT,
-    STATE_TAGS_NOT_EXTRACTED,
-    STATE_TAGS_NOT_WRITTEN,
-    STATE_TAGS_STALE,
+    STATE_TAGS_NOT_FRESH,
     STATE_VECTORS_EXTRACTED,
+    STATE_WRITTEN,
 )
 from nomarr.persistence.exceptions import DuplicateKeyError
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
+
+logger = logging.getLogger(__name__)
 
 
 # Build reverse lookup: given (from_vertex, to_vertex), verify the pair belongs to the same axis.
@@ -142,11 +147,7 @@ def _extract_matching_head_keys(
 
 def initialize_file_states(db: Database, file_id: str) -> None:
     """Create all-negative state edges for one file."""
-    negative_states = [
-        state
-        for state in ALL_STATE_VERTICES
-        if state.startswith("file_states/not_") or state in (STATE_TAGS_STALE, STATE_TAGS_NOT_EXTRACTED)
-    ]
+    negative_states = [state for state in ALL_STATE_VERTICES if state.startswith("file_states/not_")]
     edge_docs = [{"_from": file_id, "_to": state} for state in negative_states]
     _insert_file_state_edges_ignoring_duplicates(db, edge_docs)
 
@@ -155,11 +156,7 @@ def initialize_file_states_batch(db: Database, file_ids: list[str]) -> None:
     """Create all-negative state edges for multiple files."""
     if not file_ids:
         return
-    negative_states = [
-        state
-        for state in ALL_STATE_VERTICES
-        if state.startswith("file_states/not_") or state in (STATE_TAGS_STALE, STATE_TAGS_NOT_EXTRACTED)
-    ]
+    negative_states = [state for state in ALL_STATE_VERTICES if state.startswith("file_states/not_")]
     edge_docs = [{"_from": file_id, "_to": state} for file_id in file_ids for state in negative_states]
     _insert_file_state_edges_ignoring_duplicates(db, edge_docs)
 
@@ -196,7 +193,7 @@ def discover_next_untagged_file(
         A single library-file document dict, or ``None`` if no eligible file exists;
             files in ``errored`` states are always excluded.
     """
-    untagged_files = _state_file_docs(db, STATE_NOT_TAGGED)
+    untagged_files = _state_file_docs(db, STATE_NOT_PROCESSED)
     candidate_ids = {doc["_id"] for doc in untagged_files}
     candidate_ids -= _state_file_ids(db, STATE_ERRORED)
     if library_id is not None:
@@ -217,7 +214,7 @@ def discover_next_untagged_file(
 
 def count_untagged_files(db: Database, library_id: str | None = None) -> int:
     """Count files in the ``not_tagged`` state that are still taggable."""
-    untagged_ids = _state_file_ids(db, STATE_NOT_TAGGED)
+    untagged_ids = _state_file_ids(db, STATE_NOT_PROCESSED)
     if library_id is not None:
         untagged_ids &= _library_file_ids(db, library_id)
     return len(untagged_ids)
@@ -238,7 +235,7 @@ def discover_next_file_needing_tags(
     Returns:
         A single library-file document dict, or ``None`` if no eligible file exists.
     """
-    pending_files = _state_file_docs(db, STATE_TAGS_NOT_EXTRACTED)
+    pending_files = _state_file_docs(db, STATE_NOT_HYDRATED)
     candidate_ids = {doc["_id"] for doc in pending_files}
     candidate_ids -= _state_file_ids(db, STATE_ERRORED)
     if library_id is not None:
@@ -259,7 +256,7 @@ def discover_next_file_needing_tags(
 
 def count_pending_tag_writes(db: Database) -> int:
     """Count files still waiting for file-tag writeback."""
-    return int(db.app.count_files_in_state(STATE_TAGS_NOT_WRITTEN))
+    return int(db.app.count_files_in_state(STATE_NOT_WRITTEN))
 
 
 def get_errored_file_ids(db: Database, library_id: str, limit: int | None = 500) -> list[str]:
@@ -278,9 +275,32 @@ def count_errored_files(db: Database, library_id: str) -> int:
     return len(get_errored_file_ids(db, library_id, limit=None))
 
 
+def mark_file_errored(db: Database, file_id: str) -> None:
+    """Transition a file to the errored state from its current state.
+
+    This helper queries the file's current state and transitions it to errored,
+    avoiding the need for callers to know the current state. Logs the transition
+    for observability.
+
+    Args:
+        db: Database instance
+        file_id: File document ``_id`` to mark as errored
+
+    """
+    membership = _state_membership_for_files(db, [file_id])
+    current_states = membership.get(file_id, set())
+    positive_states = [s for s in current_states if not s.startswith("file_states/not_")]
+    if not positive_states:
+        logger.warning("File %s has no positive state to transition from", file_id)
+        return
+    from_state = positive_states[0]
+    transition_file_state(db, [file_id], from_state, STATE_ERRORED)
+    logger.info("File %s transitioned to errored from %s", file_id, from_state)
+
+
 def get_uncalibrated_tagged_file_ids(db: Database, library_id: str) -> list[str]:
     """Return ids that are tagged and not calibrated within one library."""
-    tagged_ids = _state_file_ids(db, STATE_TAGGED)
+    tagged_ids = _state_file_ids(db, STATE_PROCESSED)
     not_calibrated_ids = _state_file_ids(db, STATE_NOT_CALIBRATED)
     library_file_ids = [file_doc["_id"] for file_doc in _library_file_edges(db, library_id)]
     eligible_ids = tagged_ids & not_calibrated_ids
@@ -288,8 +308,8 @@ def get_uncalibrated_tagged_file_ids(db: Database, library_id: str) -> list[str]
 
 
 def get_stale_file_ids(db: Database, library_id: str | None = None) -> list[str]:
-    """Return file ids in the ``tags_stale`` state."""
-    stale_files = _state_file_docs(db, STATE_TAGS_STALE)
+    """Return file ids in the ``tags_not_fresh`` state."""
+    stale_files = _state_file_docs(db, STATE_TAGS_NOT_FRESH)
     if library_id is None:
         return [doc["_id"] for doc in stale_files]
     library_file_ids = _library_file_ids(db, library_id)
@@ -317,13 +337,13 @@ def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
 
 def library_has_tagged_files(db: Database, library_id: str) -> bool:
     """Return whether a library contains at least one tagged file."""
-    tagged_ids = _state_file_ids(db, STATE_TAGGED)
+    tagged_ids = _state_file_ids(db, STATE_PROCESSED)
     return bool(tagged_ids & _library_file_ids(db, library_id))
 
 
 def file_has_tagged_state(db: Database, file_id: str) -> bool:
     """Return whether one file currently has the tagged-state edge."""
-    return db.library.count_file_states(file_id, STATE_TAGGED) > 0
+    return db.library.count_file_states(file_id, STATE_PROCESSED) > 0
 
 
 def get_files_with_incomplete_tags(
@@ -332,10 +352,10 @@ def get_files_with_incomplete_tags(
     namespace_prefix: str,
     library_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Return tagged files missing one or more expected model heads.
+    """Return written files missing one or more expected model heads.
 
     Args:
-        db: Database handle used to inspect tagged files and their tag names.
+        db: Database handle used to inspect written files and their tag names.
         expected_heads: List of dicts where each item defines ``head_key``,
             ``labels``, and ``model_key_for_tag`` for one expected model head.
         namespace_prefix: Tag name prefix used to identify model-generated tags, such as ``"nom:"``.
@@ -344,18 +364,18 @@ def get_files_with_incomplete_tags(
     Returns:
         List of dicts with ``file_id``, ``file_key``, ``library_id``,
             ``matched_count``, ``missing_count``, and ``missing_heads`` for each
-            tagged file missing one or more expected heads.
+            written file missing one or more expected heads.
     """
-    tagged_files = _state_file_docs(db, STATE_TAGGED)
+    written_files = _state_file_docs(db, STATE_WRITTEN)
     normalized_library_id = normalize_library_id(library_id) if library_id is not None else None
     if normalized_library_id is not None:
         library_file_ids = _library_file_ids(db, normalized_library_id)
-        tagged_files = [file_doc for file_doc in tagged_files if file_doc["_id"] in library_file_ids]
-    file_ids = [file_doc["_id"] for file_doc in tagged_files]
+        written_files = [file_doc for file_doc in written_files if file_doc["_id"] in library_file_ids]
+    file_ids = [file_doc["_id"] for file_doc in written_files]
     tags_by_file = db.library.list_file_tags_for_files(file_ids, name_starts_with=namespace_prefix) if file_ids else {}
 
     results: list[dict[str, Any]] = []
-    for file_doc in tagged_files:
+    for file_doc in written_files:
         matched_heads = _extract_matching_head_keys(
             tags_by_file.get(file_doc["_id"], []),
             expected_heads,
@@ -386,15 +406,15 @@ def bulk_set_not_calibrated(db: Database) -> int:
     return len(file_ids)
 
 
-def bulk_set_tags_stale(db: Database, library_id: str | None = None) -> int:
-    """Transition ``tags_current`` files to ``tags_stale``."""
+def bulk_set_tags_not_fresh(db: Database, library_id: str | None = None) -> int:
+    """Transition ``tags_current`` files to ``tags_not_fresh``."""
     file_ids = [file_doc["_id"] for file_doc in _state_file_docs(db, STATE_TAGS_CURRENT)]
     if library_id is not None:
         library_file_ids = _library_file_ids(db, library_id)
         file_ids = [file_id for file_id in file_ids if file_id in library_file_ids]
     if not file_ids:
         return 0
-    transition_file_state(db, file_ids, STATE_TAGS_CURRENT, STATE_TAGS_STALE)
+    transition_file_state(db, file_ids, STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
     return len(file_ids)
 
 
@@ -404,4 +424,29 @@ def bulk_set_not_vectors_extracted(db: Database) -> int:
     if not file_ids:
         return 0
     transition_file_state(db, file_ids, STATE_VECTORS_EXTRACTED, STATE_NOT_VECTORS_EXTRACTED)
+    return len(file_ids)
+
+
+def bulk_set_not_hydrated(db: Database, library_id: str | None = None) -> int:
+    """Transition ``hydrated`` files to ``not_hydrated`` for re-hydration.
+
+    This forces the tag extraction worker to re-read audio metadata and
+    re-create tag edges (artist, album, genre, etc.) for the affected files.
+
+    Args:
+        db: Database instance
+        library_id: Optional library ``_id`` to scope the transition; when
+            ``None``, all ``hydrated`` files are transitioned.
+
+    Returns:
+        Number of files transitioned.
+
+    """
+    file_ids = [file_doc["_id"] for file_doc in _state_file_docs(db, STATE_HYDRATED)]
+    if library_id is not None:
+        library_file_ids = _library_file_ids(db, library_id)
+        file_ids = [file_id for file_id in file_ids if file_id in library_file_ids]
+    if not file_ids:
+        return 0
+    transition_file_state(db, file_ids, STATE_HYDRATED, STATE_NOT_HYDRATED)
     return len(file_ids)
