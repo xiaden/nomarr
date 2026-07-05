@@ -94,15 +94,14 @@ The backend sends updates for:
 - Active job state
 - Worker state
 
-## Type Definitions (`shared/types.ts`)
+## Type Definitions
 
-All backend response types are defined in TypeScript:
+Backend response types are defined across `shared/types.ts` and `shared/api/*.ts` modules:
 
-- `AuthResult` - Login response with session token
-- `QueueJob` - Individual queue job with status/timestamps
-- `QueueSummary` - Queue counts by status
-- `SSEMessage` - Server-Sent Event message shape
-- `LibraryStats` - Library statistics
+- `Library` - Library metadata and scan status (`shared/types.ts`)
+- `LibraryStats` - Library statistics (`shared/api/library.ts`)
+- `LibraryFile`, `FileTag` - File metadata and tag types (`shared/api/files.ts`)
+- `Entity`, `EntityListResult` - Metadata entity types (`shared/types.ts`)
 - And more...
 
 ## Building Blocks

@@ -1,9 +1,7 @@
-#!/usr/bin/env python3
-# ======================================================================
-#  Nomarr - Embedding & Segmentation Utilities (fixed)
-#  Inference-agnostic helpers: load audio, segment, score, pool.
-#  (Essentia TF graph wiring happens in processor.py)
-# ======================================================================
+"""Embedding and segmentation utilities for ML inference.
+
+Inference-agnostic helpers: load audio, segment, score, pool.
+"""
 
 from __future__ import annotations
 
@@ -12,19 +10,13 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-# Local modules
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from nomarr.helpers.dto.ml_dto import SegmentWaveformParams
 
-# Test edit to trigger plugin
 
-
-# ----------------------------------------------------------------------
 # Segmentation
-# ----------------------------------------------------------------------
 @dataclass
 class Segments:
     """Holds segmented waveform and boundaries in seconds (start, end)."""
@@ -35,17 +27,7 @@ class Segments:
 
 
 def segment_waveform(params: SegmentWaveformParams) -> Segments:
-    """Slice a mono waveform into overlapping fixed-length segments.
-
-    Args:
-        params: SegmentWaveformParams with:
-            - y: Waveform array
-            - sr: Sample rate
-            - segment_s: Window length in seconds
-            - hop_s: Hop length in seconds
-            - pad_final: If True, zero-pad the last short segment to full length
-
-    """
+    """Slice a mono waveform into overlapping fixed-length segments."""
     waveform = params.waveform
     sr = params.sr
     segment_s = params.segment_s
@@ -98,9 +80,7 @@ def segment_waveform(params: SegmentWaveformParams) -> Segments:
     return Segments(waves=waves, bounds=bounds, sr=sr)
 
 
-# ----------------------------------------------------------------------
 # Scoring over segments
-# ----------------------------------------------------------------------
 def score_segments(segments: Segments, predict_fn: Callable[[np.ndarray, int], np.ndarray]) -> np.ndarray:
     """Apply predict_fn to each segment waveform.
     predict_fn signature: (wave_mono_float32, sr) -> 1D np.ndarray (scores/logits/probs)
@@ -127,9 +107,7 @@ def score_segments(segments: Segments, predict_fn: Callable[[np.ndarray, int], n
     return np.vstack(padded)
 
 
-# ----------------------------------------------------------------------
 # Pooling
-# ----------------------------------------------------------------------
 def pool_scores(
     scores: np.ndarray,
     mode: str = "mean",
@@ -177,9 +155,7 @@ def pool_scores(
 
 
 def _trimmed_mean(scores: np.ndarray, trim_perc: float, axis: int = 0) -> np.ndarray:
-    """Compute a symmetric trimmed mean along axis, ignoring NaNs.
-    Example: trim_perc=0.1 drops lowest 10% and highest 10% per dimension.
-    """
+    """Compute a symmetric trimmed mean along axis, ignoring NaNs."""
     if not (0.0 <= trim_perc < 0.5):
         msg = "trim_perc must be in [0, 0.5)"
         raise ValueError(msg)

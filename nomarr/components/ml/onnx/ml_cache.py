@@ -19,7 +19,6 @@ eviction is implemented by the worker setting ``cache.warm = False``.
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Generator
 from typing import TYPE_CHECKING
@@ -54,14 +53,6 @@ class ONNXModelCache:
         backbones: Backbone models keyed by backbone name (e.g. ``"effnet"``).
         heads: Head models keyed by backbone name; each value is a list of all
             head types for that backbone.
-
-    Example usage::
-
-        cache = ONNXModelCache("/models", device="gpu", db=my_db)
-        cache.warm = True  # load all sessions via coordinator
-        emb = cache.backbones["effnet"].run(waveform)
-        # ... run heads ...
-        cache.warm = False  # unload all sessions (idle eviction)
     """
 
     backbones: dict[str, ONNXBackboneModel]
@@ -145,8 +136,13 @@ class ONNXModelCache:
             for m in self._all_models():
                 if m._session is not None:
                     continue
-                with contextlib.suppress(VramFitError):
+                try:
                     m.device = self._device
+                except VramFitError:
+                    logger.info(
+                        "[cache] VRAM coordinator rejected GPU for %s — loaded on CPU instead",
+                        m._path,
+                    )
                 loaded += 1
             logger.debug(
                 "[cache] Warmed %d model(s) (preferred device=%s)",
