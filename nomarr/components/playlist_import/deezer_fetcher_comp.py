@@ -110,7 +110,7 @@ def fetch_deezer_playlist(
             tracks.extend(_extract_tracks(page_data.get("data", [])))
             next_url = page_data.get("next")
         except requests.RequestException as e:
-            logger.warning(f"Failed to fetch next page: {e}")
+            logger.warning("[deezer] Failed to fetch next page: %s", e)
             break
 
     return metadata, tracks

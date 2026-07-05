@@ -3,12 +3,29 @@
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.dto.tag_curation_dto import TagSongItem
 from nomarr.helpers.dto.tags_dto import Tags, TagValue
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
+
+
+def _narrow_tag_list(result: object) -> list[dict[str, Any]]:
+    """Runtime type-narrowing for DB query results expected to be tag lists."""
+    if isinstance(result, list):
+        return result
+    return []
+
+
+def _narrow_tag_dict_opt(result: object) -> dict[str, Any] | None:
+    """Runtime type-narrowing for DB query results expected to be optional tag dicts."""
+    if result is None:
+        return None
+    if isinstance(result, dict):
+        return result
+    return None
 
 
 def _all_tags(db: Database) -> list[dict[str, Any]]:
@@ -21,7 +38,7 @@ def _all_tags(db: Database) -> list[dict[str, Any]]:
     tags: list[dict[str, Any]] = []
     current_offset = 0
     while current_offset < total:
-        page = cast("list[dict[str, Any]]", db.library.list_tags(limit=page_size, offset=current_offset))
+        page = _narrow_tag_list(db.library.list_tags(limit=page_size, offset=current_offset))
         if not page:
             break
         tags.extend(page)
@@ -37,7 +54,7 @@ def _tags_for_name(db: Database, name: str | None) -> list[dict[str, Any]]:
     total = db.library.count_tags()
     if total <= 0:
         return []
-    return cast("list[dict[str, Any]]", db.library.list_tags(name=name, limit=total))
+    return _narrow_tag_list(db.library.list_tags(name=name, limit=total))
 
 
 def _filter_tags_by_search(tags: list[dict[str, Any]], search: str | None) -> list[dict[str, Any]]:
@@ -60,7 +77,7 @@ def _enrich_tag(tag: dict[str, Any], song_count: int) -> dict[str, Any]:
     }
 
 
-def _numeric_value(value: Any) -> float | None:
+def _numeric_value(value: object) -> float | None:
     """Convert values to numeric form when possible for ordered comparisons."""
     if isinstance(value, bool):
         return float(value)
@@ -77,7 +94,7 @@ def _numeric_value(value: Any) -> float | None:
     return None
 
 
-def _matches_tag_operator(tag_value: Any, operator: str, value: TagValue) -> bool:
+def _matches_tag_operator(tag_value: object, operator: str, value: TagValue) -> bool:
     """Evaluate a supported tag comparison in Python."""
     if operator in {"==", "="}:
         return bool(tag_value == value)
@@ -120,10 +137,7 @@ def _file_docs_for_tag(db: Database, tag: dict[str, Any]) -> list[dict[str, Any]
     tag_value = tag.get("value")
     if not isinstance(tag_name, str) or tag_value is None:
         return []
-    return cast(
-        "list[dict[str, Any]]",
-        db.library.search_files_by_tag(tag_name, str(tag_value), limit=None),
-    )
+    return _narrow_tag_list(db.library.search_files_by_tag(tag_name, str(tag_value), limit=None))
 
 
 def _file_ids_for_tag_docs(db: Database, tags: list[dict[str, Any]]) -> set[str]:
@@ -144,7 +158,7 @@ def _library_file_ids(db: Database, library_id: str | None) -> set[str] | None:
 
     return {
         file_id
-        for file_doc in cast("list[dict[str, Any]]", db.library.list_library_files(library_id))
+        for file_doc in _narrow_tag_list(db.library.list_library_files(library_id))
         if isinstance(file_id := file_doc.get("_id"), str)
     }
 
@@ -169,8 +183,7 @@ def _exact_tags_for_name_value(db: Database, name: str, value: str) -> list[dict
     tags: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     for candidate in _candidate_filter_values(value):
-        for tag in cast(
-            "list[dict[str, Any]]",
+        for tag in _narrow_tag_list(
             db.library.list_tags(name=name, value=candidate, limit=total),
         ):
             tag_id = tag.get("_id")
@@ -194,7 +207,7 @@ def _first_name_value(tag_docs: list[dict[str, Any]], name: str) -> str:
 
 def get_tag(db: Database, tag_id: str) -> dict[str, Any] | None:
     """Get one tag document by ``_id``."""
-    return cast("dict[str, Any] | None", db.library.get_tag(tag_id))
+    return _narrow_tag_dict_opt(db.library.get_tag(tag_id))
 
 
 def count_songs_for_tag(db: Database, tag_id: str) -> int:
@@ -218,16 +231,14 @@ def list_tags_by_name(
         # For sort_by_count we need all matching tags sorted by count desc — fetch all, then sort.
         # This is an uncommon path so the cost is acceptable.
         total = db.library.count_tags_filtered(name=name, search=search)
-        raw_tags = cast(
-            "list[dict[str, Any]]",
+        raw_tags = _narrow_tag_list(
             db.library.list_tags_with_song_count(name=name, search=search, limit=total, offset=0),
         )
         raw_tags.sort(key=lambda item: (-item.get("song_count", 0), str(item.get("value", "")).lower()))
         return raw_tags[offset : offset + limit]
 
     # Default path: sort by value, efficient pagination via AQL
-    return cast(
-        "list[dict[str, Any]]",
+    return _narrow_tag_list(
         db.library.list_tags_with_song_count(name=name, search=search, limit=limit, offset=offset),
     )
 
@@ -239,7 +250,7 @@ def count_tags_by_name(db: Database, name: str | None = None, search: str | None
 
 def get_song_tags(db: Database, song_id: str, name: str | None = None, nomarr_only: bool = False) -> Tags:
     """Return tags for one song as a ``Tags`` DTO."""
-    tag_docs = cast("list[dict[str, Any]]", db.library.list_tags_for_file(song_id))
+    tag_docs = _narrow_tag_list(db.library.list_tags_for_file(song_id))
     rows: list[dict[str, Any]] = []
     for tag in tag_docs:
         tag_name = tag.get("name")
@@ -258,13 +269,15 @@ def get_nomarr_tags_bulk(db: Database, file_ids: list[str]) -> dict[str, Tags]:
     if not file_ids:
         return {}
 
-    tags_by_file = cast(
-        "dict[str, list[dict[str, Any]]]",
-        db.library.list_file_tags_for_files(
-            list(file_ids),
-            name_starts_with="nom:",
-        ),
+    result_raw = db.library.list_file_tags_for_files(
+        list(file_ids),
+        name_starts_with="nom:",
     )
+    if not isinstance(result_raw, dict):
+        return {}
+    tags_by_file: dict[str, list[dict[str, Any]]] = {
+        k: (v if isinstance(v, list) else []) for k, v in result_raw.items() if isinstance(k, str)
+    }
     result: dict[str, Tags] = {}
     for file_id, tag_docs in tags_by_file.items():
         rows = [
@@ -282,10 +295,10 @@ def list_songs_for_tag(db: Database, tag_id: str, limit: int = 100, offset: int 
     tag = get_tag(db, tag_id)
     if tag is None:
         return []
-    return cast(
-        "list[str]",
-        db.library.list_file_ids_for_tag_id(tag_id, limit=limit, offset=offset),
-    )
+    result = db.library.list_file_ids_for_tag_id(tag_id, limit=limit, offset=offset)
+    if isinstance(result, list):
+        return [str(fid) for fid in result if isinstance(fid, str)]
+    return []
 
 
 def get_file_ids_matching_tag(db: Database, name: str, operator: str, value: TagValue) -> set[str]:
@@ -325,29 +338,14 @@ def get_file_ids_for_mood_tags(
     mood_tier: str = "mood-strict",
     library_id: str | None = None,
 ) -> dict[str, set[str]]:
-    """Get file-id sets for many mood values within one mood tier.
-
-    Uses CONTAINS matching since mood tags are stored as arrays (e.g.,
-    nom:mood-strict = ["aggressive", "happy"]). This allows finding files
-    that have a specific mood value within their mood array.
-
-    Args:
-        db: Database instance
-        mood_values: List of mood values to search for (e.g., ["aggressive", "happy"])
-        mood_tier: Mood tier name (e.g., "mood-strict", "mood-regular", "mood-loose")
-        library_id: Optional library ID to scope the search
-
-    Returns:
-        Dict mapping each mood value to the set of file IDs that contain it
-    """
+    """Return file-id sets for mood values using CONTAINS array matching."""
     result: dict[str, set[str]] = {}
     name = f"nom:{mood_tier}" if not mood_tier.startswith("nom:") else mood_tier
     library_ids = _library_file_ids(db, library_id)
 
     for mood_value in mood_values:
         # Use CONTAINS matching for mood tags (stored as arrays)
-        file_docs = cast(
-            "list[dict[str, Any]]",
+        file_docs = _narrow_tag_list(
             db.library.search_files_by_tag_contains(name, mood_value, limit=None),
         )
         file_ids: set[str] = {file_id for file_doc in file_docs if isinstance((file_id := file_doc.get("_id")), str)}
@@ -371,10 +369,12 @@ def get_distinct_tag_values_for_files(db: Database, file_ids: list[str], name: s
     if not file_ids:
         return []
 
-    tags_by_file = cast(
-        "dict[str, list[dict[str, Any]]]",
-        db.library.list_file_tags_for_files(list(file_ids)),
-    )
+    raw = db.library.list_file_tags_for_files(list(file_ids))
+    if not isinstance(raw, dict):
+        return []
+    tags_by_file: dict[str, list[dict[str, Any]]] = {
+        k: (v if isinstance(v, list) else []) for k, v in raw.items() if isinstance(k, str)
+    }
     values = {
         value
         for tag_docs in tags_by_file.values()
@@ -389,10 +389,12 @@ def get_tag_values_grouped_by_file(db: Database, file_ids: list[str], name: str)
     if not file_ids:
         return {}
 
-    tags_by_file = cast(
-        "dict[str, list[dict[str, Any]]]",
-        db.library.list_file_tags_for_files(list(file_ids)),
-    )
+    raw = db.library.list_file_tags_for_files(list(file_ids))
+    if not isinstance(raw, dict):
+        return {}
+    tags_by_file: dict[str, list[dict[str, Any]]] = {
+        k: (v if isinstance(v, list) else []) for k, v in raw.items() if isinstance(k, str)
+    }
     result: dict[str, set[str]] = {}
     for file_id, tag_docs in tags_by_file.items():
         for tag in tag_docs:
@@ -405,21 +407,21 @@ def get_tag_values_grouped_by_file(db: Database, file_ids: list[str], name: str)
     return result
 
 
-def get_tag_songs_with_metadata(db: Database, tag_id: str, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+def get_tag_songs_with_metadata(db: Database, tag_id: str, limit: int = 50, offset: int = 0) -> list[TagSongItem]:
     """Return song rows for a tag with basic file metadata."""
-    result: list[dict[str, Any]] = []
+    result: list[TagSongItem] = []
     for file_id in list_songs_for_tag(db, tag_id, limit=limit, offset=offset):
-        file_doc = cast("dict[str, Any] | None", db.library.get_file(file_id))
+        file_doc = _narrow_tag_dict_opt(db.library.get_file(file_id))
         if file_doc is None:
             continue
-        tag_docs = cast("list[dict[str, Any]]", db.library.list_tags_for_file(file_id))
+        tag_docs = _narrow_tag_list(db.library.list_tags_for_file(file_id))
         result.append(
-            {
-                "file_id": file_id,
-                "title": _first_name_value(tag_docs, "title"),
-                "artist": _first_name_value(tag_docs, "artist"),
-                "album": _first_name_value(tag_docs, "album"),
-                "path": str(file_doc.get("path", "")),
-            },
+            TagSongItem(
+                file_id=file_id,
+                title=_first_name_value(tag_docs, "title"),
+                artist=_first_name_value(tag_docs, "artist"),
+                album=_first_name_value(tag_docs, "album"),
+                path=str(file_doc.get("path", "")),
+            ),
         )
     return result

@@ -18,9 +18,6 @@ import logging
 import multiprocessing
 from typing import TYPE_CHECKING
 
-from nomarr.components.platform.gpu_probe_comp import probe_gpu_availability
-from nomarr.persistence.db import Database
-
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
@@ -30,18 +27,9 @@ HEALTH_FRAME_PREFIX = "HEALTH|"
 
 
 class GPUHealthMonitor(multiprocessing.Process):
-    """Independent GPU health monitoring process.
+    """Independent GPU health monitoring subprocess.
 
-    Continuously probes GPU availability using nvidia-smi and writes results
-    to DB gpu_resources collection. Sends heartbeat frames to HealthMonitorService
-    for liveness tracking.
-
-    If nvidia-smi hangs (even unkillably), this process may become stuck,
-    but HealthMonitorService will detect missed heartbeats and trigger restart
-    via InfoService callback.
-
-    Process boundary ensures kernel-level driver deadlocks cannot propagate
-    to the main application.
+    Probes GPU via nvidia-smi, writes to DB, sends heartbeats via pipe.
     """
 
     def __init__(
@@ -69,8 +57,8 @@ class GPUHealthMonitor(multiprocessing.Process):
         try:
             frame = HEALTH_FRAME_PREFIX + json.dumps({"component_id": "gpu_monitor", "status": status})
             self._health_pipe.send(frame)
-        except Exception as e:
-            logger.warning(f"[GPUHealthMonitor] Failed to send heartbeat: {e}", exc_info=True)
+        except (BrokenPipeError, OSError) as e:
+            logger.warning("[GPUHealthMonitor] Failed to send heartbeat: %s", e)
 
     def run(self) -> None:
         """Main monitoring loop (runs in separate process).
@@ -79,11 +67,16 @@ class GPUHealthMonitor(multiprocessing.Process):
         heartbeat frames to HealthMonitorService.
         """
 
+        from nomarr.components.platform import (
+            probe_gpu_availability,
+        )
+        from nomarr.persistence.db import Database
+
         logger.info("[GPUHealthMonitor] Starting GPU health monitoring process")
         try:
             db = Database()
-        except Exception as e:
-            logger.exception(f"[GPUHealthMonitor] Failed to create DB connection: {e}")
+        except OSError as e:
+            logger.exception("[GPUHealthMonitor] Failed to create DB connection: %s", e)
             self._send_heartbeat("unhealthy")
             return
         consecutive_errors = 0
@@ -96,24 +89,24 @@ class GPUHealthMonitor(multiprocessing.Process):
                     "error_summary": result.get("error_summary"),
                 }
                 try:
-                    db.app.update_config_option("gpu_resources", {"value": json.dumps(resource_snapshot)})
+                    db.meta.write_gpu_resources(resource_snapshot)
                     consecutive_errors = 0
                     self._send_heartbeat("healthy")
-                except Exception as db_error:
-                    logger.exception(f"[GPUHealthMonitor] Failed to write GPU state to DB: {db_error}")
+                except OSError as db_error:
+                    logger.exception("[GPUHealthMonitor] Failed to write GPU state to DB: %s", db_error)
                     consecutive_errors += 1
                     self._send_heartbeat("unhealthy")
                 if consecutive_errors >= max_consecutive_errors:
-                    logger.error(f"[GPUHealthMonitor] {consecutive_errors} consecutive DB write failures")
+                    logger.error("[GPUHealthMonitor] %d consecutive DB write failures", consecutive_errors)
                     self._send_heartbeat("unhealthy")
             except Exception as e:
-                logger.exception(f"[GPUHealthMonitor] Unexpected error during probe loop: {e}")
+                logger.exception("[GPUHealthMonitor] Unexpected error during probe loop: %s", e)
                 consecutive_errors += 1
                 self._send_heartbeat("unhealthy")
             self._shutdown.wait(timeout=self.probe_interval)
         logger.info("[GPUHealthMonitor] GPU health monitoring process stopped")
         if self._health_pipe:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(OSError):
                 self._health_pipe.close()
 
     def stop(self) -> None:

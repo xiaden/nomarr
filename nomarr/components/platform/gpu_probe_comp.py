@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from typing import Any
+from typing import TypedDict
 
 from nomarr.helpers.time_helper import internal_ms
 
@@ -30,34 +30,19 @@ _last_gpu_state: dict[str, bool | str | None] = {
 }
 
 
-def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[str, Any]:
+class GpuProbeResult(TypedDict):
+    """Result of a GPU availability probe."""
+
+    gpu_available: bool
+    error_summary: str | None
+    duration_ms: float
+
+
+def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> GpuProbeResult:
     """Check GPU availability using nvidia-smi subprocess with timeout.
 
-    This is a non-blocking, fail-fast check that detects:
-    - NVIDIA driver not loaded
-    - nvidia-smi binary missing
-    - GPU driver hung/wedged (via timeout)
-    - GPU hardware failure
-
-    Does NOT import TensorFlow or CUDA libraries - this is a pure driver check.
-
-    Args:
-        timeout: Maximum seconds to wait for nvidia-smi (default: 5.0)
-
-    Returns:
-        Dict with GPU resource snapshot (no timestamps):
-            - gpu_available: bool - True if GPU is accessible
-            - error_summary: str | None - Short error message if unavailable
-            - duration_ms: float - How long the probe took
-
-    Example:
-        >>> result = probe_gpu_availability()
-        >>> if result["gpu_available"]:
-        ...     # Safe to submit GPU jobs
-        ...     pass
-        ... else:
-        ...     logger.error(f"GPU unavailable: {result['error_summary']}")
-
+    Non-blocking, fail-fast driver-level check. Does not import
+    TensorFlow or CUDA libraries.
     """
     probe_start = internal_ms()
 
@@ -78,7 +63,7 @@ def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[
         if result.stdout.strip():
             # Only log on state change
             if _last_gpu_state["available"] is not True:
-                logger.info(f"[gpu_probe] GPU now available ({duration_ms:.1f}ms)")
+                logger.info("[gpu_probe] GPU now available (%.1fms)", duration_ms)
                 _last_gpu_state["available"] = True
                 _last_gpu_state["last_error"] = None
             return {
@@ -90,7 +75,7 @@ def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[
         # nvidia-smi ran but returned no GPUs
         error_message = "No GPUs detected by nvidia-smi"
         if _last_gpu_state["available"] is not False or _last_gpu_state["last_error"] != error_message:
-            logger.warning(f"[gpu_probe] {error_message}")
+            logger.warning("[gpu_probe] %s", error_message)
             _last_gpu_state["available"] = False
             _last_gpu_state["last_error"] = error_message
         return {
@@ -103,7 +88,7 @@ def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[
         duration_ms = internal_ms().value - probe_start.value
         error_message = f"nvidia-smi timeout ({timeout}s) - driver wedged"
         if _last_gpu_state["available"] is not False or _last_gpu_state["last_error"] != error_message:
-            logger.exception(f"[gpu_probe] nvidia-smi timeout after {timeout}s - driver may be wedged")
+            logger.exception("[gpu_probe] nvidia-smi timeout after %ss - driver may be wedged", timeout)
             _last_gpu_state["available"] = False
             _last_gpu_state["last_error"] = error_message
         return {
@@ -131,7 +116,7 @@ def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[
         error_message = e.stderr.strip() if e.stderr else f"exit code {e.returncode}"
         full_error_summary = f"nvidia-smi error: {error_message}"[:100]  # Truncate long errors
         if _last_gpu_state["available"] is not False or _last_gpu_state["last_error"] != full_error_summary:
-            logger.exception(f"[gpu_probe] nvidia-smi failed: {error_message}")
+            logger.exception("[gpu_probe] nvidia-smi failed: %s", error_message)
             _last_gpu_state["available"] = False
             _last_gpu_state["last_error"] = full_error_summary
         return {
@@ -144,7 +129,7 @@ def probe_gpu_availability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[
         duration_ms = internal_ms().value - probe_start.value
         error_summary = f"Unexpected error: {type(e).__name__}"
         if _last_gpu_state["available"] is not False or _last_gpu_state["last_error"] != error_summary:
-            logger.exception(f"[gpu_probe] Unexpected error during GPU probe: {e}")
+            logger.exception("[gpu_probe] Unexpected error during GPU probe: %s", e)
             _last_gpu_state["available"] = False
             _last_gpu_state["last_error"] = error_summary
         return {

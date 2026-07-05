@@ -137,10 +137,10 @@ def _seed_file_states(db: SafeDatabase) -> None:
 
     Idempotent — inserts only if the document is missing.
     """
-    coll = db.collection(CollectionNames.FILE_STATES.value)  # type: ignore[union-attr]
+    coll = db.collection(CollectionNames.FILE_STATES.value)
     for vertex in ALL_STATE_VERTICES:
         with contextlib.suppress(DocumentInsertError):
-            coll.insert({"_key": vertex.split("/")[1]})  # type: ignore[union-attr]
+            coll.insert({"_key": vertex.split("/")[1]})
 
 
 def _seed_pipeline_states(db: SafeDatabase) -> None:
@@ -177,7 +177,7 @@ def _create_indexes(db: SafeDatabase) -> None:
                 idx_def.fields,
                 unique=idx_def.unique,
                 sparse=idx_def.sparse,
-                expireAfter=idx_def.expire_after,
+                expire_after=idx_def.expire_after,
             )
 
 
@@ -188,7 +188,7 @@ def _ensure_index(
     fields: list[str],
     unique: bool = False,
     sparse: bool = False,
-    expireAfter: int | None = None,  # noqa: N803
+    expire_after: int | None = None,
 ) -> None:
     """Create index if it doesn't exist.
 
@@ -199,7 +199,7 @@ def _ensure_index(
         fields: Fields to index
         unique: Whether index is unique
         sparse: Whether to only index non-null values
-        expireAfter: TTL expiration seconds (for ttl indexes)
+        expire_after: TTL expiration seconds (for ttl indexes)
 
     """
     try:
@@ -207,7 +207,7 @@ def _ensure_index(
 
         if index_type == "ttl":
             # TTL indexes use a different method
-            expiry_time = expireAfter if expireAfter is not None else 0
+            expiry_time = expire_after if expire_after is not None else 0
             coll.add_ttl_index(fields=fields, expiry_time=expiry_time)
         else:
             # Persistent, hash, etc.
@@ -268,7 +268,7 @@ def _discover_backbone_ids(models_dir: str) -> list[str]:
         backbones = sorted({h.backbone for h in heads})
         logger.debug("[bootstrap] Discovered backbones for vectors_track: %s", backbones)
         return backbones
-    except Exception:
+    except OSError:
         logger.warning(
             "[bootstrap] Could not discover backbones from %s — skipping vectors_track", models_dir, exc_info=True
         )
@@ -289,7 +289,7 @@ def _create_vectors_track_collections(db: SafeDatabase, models_dir: str) -> None
     """
     try:
         backbones = discover_backbones(models_dir)
-    except Exception:
+    except OSError:
         logger.warning(
             "[bootstrap] Could not discover backbones from %s — skipping vectors_track provisioning",
             models_dir,
@@ -305,9 +305,9 @@ def _create_vectors_track_collections(db: SafeDatabase, models_dir: str) -> None
         collection_name = f"vectors_track_hot__{backbone}"
         created_collection = False
 
-        if not db.has_collection(collection_name):  # type: ignore[union-attr]
+        if not db.has_collection(collection_name):
             with contextlib.suppress(CollectionCreateError):
-                db.create_collection(collection_name)  # type: ignore[union-attr]
+                db.create_collection(collection_name)
                 created_collection = True
 
         _ensure_index(db, collection_name, "persistent", ["_key"], unique=True)

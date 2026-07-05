@@ -1,13 +1,7 @@
 """Worker crash handling component - restart decision logic.
 
 Pure decision functions for determining when to restart vs mark failed.
-Contains no state, only logic based on inputs (restart counts, timestamps, config).
-
-Architecture:
-- No imports from services layer
-- Uses only stdlib, typing, and helpers
-- All functions are pure (no side effects except logging)
-- WorkerSystemService delegates restart decisions to this component
+All functions are stateless — no side effects except logging.
 """
 
 from __future__ import annotations
@@ -31,15 +25,7 @@ RestartAction = Literal["restart", "mark_failed"]
 
 @dataclass(frozen=True)
 class RestartDecision:
-    """Result of restart decision logic.
-
-    Attributes:
-        action: What to do - "restart" or "mark_failed"
-        reason: Human-readable explanation of decision
-        backoff_seconds: If action=restart, how long to wait before restarting
-        failure_reason: If action=mark_failed, detailed failure explanation for metadata
-
-    """
+    """Result of restart decision logic."""
 
     action: RestartAction
     reason: str
@@ -58,38 +44,7 @@ def should_restart_worker(
 ) -> RestartDecision:
     """Decide whether to restart a worker or mark it as permanently failed.
 
-    Implements two-tier restart limiting:
-    1. Short window: Prevent restart loops (e.g., 5 restarts in 5 minutes)
-    2. Long window: Catch slow thrashing (e.g., 20 lifetime restarts)
-
-    This catches both rapid crashes (OOM, invalid config) and slow resource
-    pressure (worker killed every 10 minutes due to memory/GPU saturation).
-
-    Args:
-        restart_count: Current restart counter for this worker
-        last_restart_ms: Timestamp (ms) of most recent restart, or None if never restarted
-        max_short_window: Max restarts allowed in short window (default: 5)
-        short_window_ms: Short window duration in milliseconds (default: 5 minutes)
-        max_lifetime: Max total restarts before marking failed (default: 20)
-        max_backoff: Maximum backoff delay in seconds (default: 60)
-
-    Returns:
-        RestartDecision with action, reason, and backoff/failure details
-
-    Examples:
-        # First crash - restart immediately
-        >>> should_restart_worker(restart_count=0, last_restart_ms=None)
-        RestartDecision(action='restart', reason='...', backoff_seconds=1)
-
-        # 5 rapid restarts in 2 minutes - mark failed
-        >>> now = int(time.time() * 1000)
-        >>> should_restart_worker(restart_count=5, last_restart_ms=now - 120_000)
-        RestartDecision(action='mark_failed', reason='...', failure_reason='...')
-
-        # 20 total restarts over 2 hours - mark failed (slow thrashing)
-        >>> should_restart_worker(restart_count=20, last_restart_ms=now - 7200_000)
-        RestartDecision(action='mark_failed', reason='...', failure_reason='...')
-
+    Two-tier limiting: short-window (rapid loops) and long-window (slow thrashing).
     """
     now_ms = int(time.time() * 1000)
 
@@ -101,7 +56,9 @@ def should_restart_worker(
             f"Check logs for OOM kills, GPU memory issues, or repeated crashes."
         )
         logger.warning(
-            f"Worker restart limit reached: {restart_count} >= {max_lifetime} lifetime restarts. Marking as failed.",
+            "[worker_crash] Worker restart limit reached: %d >= %d lifetime restarts — marking as failed.",
+            restart_count,
+            max_lifetime,
         )
         return RestartDecision(
             action="mark_failed",
@@ -121,8 +78,9 @@ def should_restart_worker(
                 f"This indicates a crash loop. Check worker logs for errors."
             )
             logger.warning(
-                f"Worker rapid restart limit reached: {restart_count} restarts in "
-                f"{time_since_last_restart_ms / 1000:.1f}s. Marking as failed.",
+                "[worker_crash] Worker rapid restart limit: %d restarts in %.1fs — marking as failed.",
+                restart_count,
+                time_since_last_restart_ms / 1000,
             )
             return RestartDecision(
                 action="mark_failed",
@@ -134,8 +92,11 @@ def should_restart_worker(
     backoff = calculate_backoff(restart_count, max_backoff=max_backoff)
 
     logger.info(
-        f"Worker restart allowed (count={restart_count}, backoff={backoff}s, "
-        f"lifetime_limit={max_lifetime}, short_window_limit={max_short_window})",
+        "[worker_crash] Worker restart allowed (count=%d, backoff=%ds, lifetime_limit=%d, short_window_limit=%d)",
+        restart_count,
+        backoff,
+        max_lifetime,
+        max_short_window,
     )
 
     return RestartDecision(
@@ -146,25 +107,9 @@ def should_restart_worker(
 
 
 def calculate_backoff(restart_count: int, max_backoff: int = MAX_BACKOFF_SECONDS) -> int:
-    """Calculate exponential backoff delay for worker restart.
+    """Exponential backoff: 1s, 2s, 4s, 8s, 16s, 32s, 60s (max), 60s...
 
-    Backoff sequence: 1s, 2s, 4s, 8s, 16s, 32s, 60s (max), 60s, ...
-
-    Args:
-        restart_count: Number of times worker has restarted
-        max_backoff: Maximum backoff delay in seconds (default: 60)
-
-    Returns:
-        Backoff delay in seconds (always >= 1, capped at max_backoff)
-
-    Examples:
-        >>> calculate_backoff(0)
-        1
-        >>> calculate_backoff(3)
-        8
-        >>> calculate_backoff(10)
-        60
-
+    Always >= 1, capped at max_backoff.
     """
     # Ensure minimum 1 second backoff, then exponential up to max
     return int(max(1, min(2**restart_count, max_backoff)))

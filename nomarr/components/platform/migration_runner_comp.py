@@ -194,13 +194,10 @@ def apply_migration(name: str, module: ModuleType, db: Database) -> None:
     )
 
     started_at = format_wall_timestamp(now_ms(), fmt="%Y-%m-%dT%H:%M:%SZ")
-    db.app.upsert_migration(
-        name,
-        {
-            "status": "in_progress",
-            "started_at": started_at,
-            "migration_version": module.MIGRATION_VERSION,
-        },
+    db.migrations.record_migration_started(
+        name=name,
+        migration_version=module.MIGRATION_VERSION,
+        started_at=started_at,
     )
 
     start_time = internal_ms()
@@ -213,13 +210,10 @@ def apply_migration(name: str, module: ModuleType, db: Database) -> None:
     duration_ms = internal_ms().value - start_time.value
     applied_at = format_wall_timestamp(now_ms(), fmt="%Y-%m-%dT%H:%M:%SZ")
 
-    db.app.upsert_migration(
-        name,
-        {
-            "status": "applied",
-            "applied_at": applied_at,
-            "duration_ms": duration_ms,
-        },
+    db.migrations.mark_migration_applied(
+        name=name,
+        duration_ms=duration_ms,
+        applied_at=applied_at,
     )
 
     # Write the new version only after the migration is fully recorded
@@ -273,14 +267,3 @@ def run_pending_migrations(db: Database) -> None:
             f"Upgrade the application to match the database, or restore the database from backup."
         )
         raise SchemaVersionMismatchError(msg)
-
-
-# NOTE: The following functions have been removed as part of the migration-versioning refactor
-# (Part A, Phase 2). prepare_database_wf.py currently imports some of them and will have
-# broken imports until Part B updates that workflow.
-#
-# Deleted:
-#   - get_current_schema_version
-#   - get_code_schema_version_from_files
-#   - validate_version_chain
-#   - check_schema_version_mismatch

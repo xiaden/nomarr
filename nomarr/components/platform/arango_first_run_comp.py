@@ -94,8 +94,7 @@ def _has_db_config(config_path: Path) -> bool:
         with open(config_path) as f:
             config = yaml.safe_load(f)
         return bool(config.get("arango_password"))
-    except Exception:
-        logger.debug("Failed to read DB config from %s — treating as unconfigured", config_path, exc_info=True)
+    except (yaml.YAMLError, OSError):
         return False
 
 
@@ -121,8 +120,8 @@ def _database_exists(hosts: str | None = None) -> bool:
         client = ArangoClient(hosts=actual_hosts)
         sys_db = client.db("_system", username="root", password=root_password)
         return bool(sys_db.has_database(DB_NAME))
-    except Exception as e:
-        logger.warning(f"Database existence check failed: {e}", exc_info=True)
+    except OSError as e:
+        logger.warning("[first_run] Database existence check failed: %s", e)
         return False
 
 
@@ -165,9 +164,6 @@ def get_root_password_from_env() -> str:
     """
     root_password = os.getenv("ARANGO_ROOT_PASSWORD")
     if not root_password:
-        msg = (
-            "ARANGO_ROOT_PASSWORD environment variable not set. "
-            "First-run provisioning requires root access to create database and user."
-        )
+        msg = "ARANGO_ROOT_PASSWORD environment variable not set. First-run provisioning requires root access to create database and user."
         raise RuntimeError(msg)
     return root_password

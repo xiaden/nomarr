@@ -42,10 +42,14 @@ services/domain/
 ├── metadata_svc.py             # Metadata entity operations
 ├── navidrome_svc.py            # Navidrome integration
 ├── playlist_import_svc.py      # External playlist import
-├── tagging_svc.py              # Tag writing operations
+├── tagging_svc/                # Tag writing, calibration, curation (multi-file)
+│   ├── apply.py                # Calibration application
+│   ├── config.py               # Tagging configuration
+│   ├── curation.py             # Tag curation (rename/merge/split)
+│   ├── query.py                # Tag queries and search
+│   └── write.py                # Tag write operations
 ├── vector_maintenance_svc.py   # Vector index maintenance
 ├── vector_search_svc.py        # Vector similarity search
-├── _library_mapping.py         # Internal library ID mapping
 └── library_svc/                # Library management (multi-file)
     ├── admin.py                # Add/remove libraries
     ├── config.py               # Library configuration
@@ -75,6 +79,7 @@ services/infrastructure/
 ├── info_svc.py                 # System information
 ├── keys_svc.py                 # API key management
 ├── ml_svc.py                   # ML backend management
+├── pipeline_svc.py             # Library pipeline orchestration
 ├── worker_system_svc/          # Worker lifecycle management (subpackage with mixins)
 │   ├── __init__.py             # Re-exports WorkerSystemService
 │   ├── _helpers.py             # Shared constants
@@ -82,7 +87,8 @@ services/infrastructure/
 │   ├── gpu_admission_ops.py    # GPU admission mixin
 │   └── worker_death_ops.py     # Worker death handling mixin
 └── workers/                    # Worker implementations
-    └── discovery_worker.py     # File discovery worker
+    ├── discovery_worker.py     # File discovery worker
+    └── tag_extraction_worker.py # Tag extraction from audio files
 ```
 
 **Naming rules:**

@@ -44,8 +44,8 @@ async def web_analytics_tag_frequencies(
 
 @router.get("/mood-distribution", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_distribution(
+    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
     library_id: str | None = None,
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)] = None,  # type: ignore[assignment]
 ) -> MoodDistributionResponse:
     """Get mood tag distribution.
 
@@ -85,8 +85,8 @@ async def web_analytics_tag_correlations(
 @router.post("/tag-co-occurrences", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_co_occurrences(
     request: TagCoOccurrenceRequest,
+    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
     library_id: str | None = None,
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)] = None,  # type: ignore[assignment]
 ) -> TagCoOccurrencesResponse:
     """Get tag co-occurrence matrix for arbitrary tag sets.
 
@@ -121,8 +121,8 @@ async def web_analytics_tag_co_occurrences(
 
 @router.get("/collection-overview", dependencies=[Depends(verify_session)])
 async def web_analytics_collection_overview(
+    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
     library_id: str | None = None,
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)] = None,  # type: ignore[assignment]
 ) -> CollectionOverviewResponse:
     """Get collection overview statistics.
 
@@ -131,11 +131,7 @@ async def web_analytics_collection_overview(
     """
     try:
         result = await asyncio.to_thread(analytics_service.get_collection_overview, library_id=library_id)
-        return CollectionOverviewResponse(
-            stats=result["stats"],
-            year_distribution=result["year_distribution"],
-            genre_distribution=result["genre_distribution"],
-        )
+        return CollectionOverviewResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error getting collection overview")
         raise HTTPException(
@@ -146,8 +142,8 @@ async def web_analytics_collection_overview(
 
 @router.get("/mood-analysis", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_analysis(
+    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
     library_id: str | None = None,
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)] = None,  # type: ignore[assignment]
 ) -> MoodAnalysisResponse:
     """Get mood analysis statistics.
 
@@ -156,12 +152,7 @@ async def web_analytics_mood_analysis(
     """
     try:
         result = await asyncio.to_thread(analytics_service.get_mood_analysis, library_id=library_id)
-        return MoodAnalysisResponse(
-            coverage=result["coverage"],
-            balance=result["balance"],
-            top_pairs_by_tier=result["top_pairs_by_tier"],
-            dominant_vibes=result["dominant_vibes"],
-        )
+        return MoodAnalysisResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error getting mood analysis")
         raise HTTPException(
