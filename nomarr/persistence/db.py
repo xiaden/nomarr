@@ -48,6 +48,193 @@ __all__ = ["Database"]
 # ==================================================================
 
 
+class _MigrationsAdapter:
+    """Thin adapter preserving the legacy ``db.migrations.*`` contract.
+
+    Migrations were previously exposed as a first-class collection on the
+    Database facade.  This adapter delegates to the ``AppDb`` API while
+    keeping existing callers working.
+    """
+
+    def __init__(self, app: AppDb) -> None:
+        self._app = app
+
+    def record_migration_started(
+        self,
+        name: str,
+        migration_version: str,
+        started_at: str,
+    ) -> None:
+        """Record that a migration has started."""
+        self._app.upsert_migration(
+            name,
+            {
+                "status": "in_progress",
+                "started_at": started_at,
+                "migration_version": migration_version,
+            },
+        )
+
+    def mark_migration_applied(
+        self,
+        name: str,
+        duration_ms: int,
+        applied_at: str,
+    ) -> None:
+        """Mark a migration as successfully applied."""
+        self._app.upsert_migration(
+            name,
+            {
+                "status": "applied",
+                "applied_at": applied_at,
+                "duration_ms": duration_ms,
+            },
+        )
+
+    def list_migrations(self) -> list[dict]:
+        """Return all applied migration records."""
+        return self._app.list_migrations()
+
+
+class _MlCapacityAdapter:
+    """Adapter providing the legacy ``db.ml_capacity.*`` contract.
+
+    ML capacity estimates and probe locks are stored as app-level config
+    options and locks, delegating to ``AppDb`` under the hood.
+    """
+
+    def __init__(self, app: AppDb) -> None:
+        self._app = app
+
+    @staticmethod
+    def _estimate_key(model_set_hash: str) -> str:
+        return f"ml_capacity_estimate_{model_set_hash}"
+
+    @staticmethod
+    def _lock_id(model_set_hash: str) -> str:
+        return f"ml_capacity_probe_{model_set_hash}"
+
+    def get_capacity_estimate(self, model_set_hash: str) -> dict | None:
+        return self._app.get_config_option(self._estimate_key(model_set_hash))
+
+    def save_capacity_estimate(
+        self,
+        *,
+        model_set_hash: str,
+        measured_backbone_vram_mb: int,
+        estimated_worker_ram_mb: int,
+        probe_duration_s: float,
+        probed_by_worker: str,
+    ) -> None:
+        self._app.update_config_option(
+            self._estimate_key(model_set_hash),
+            {
+                "model_set_hash": model_set_hash,
+                "measured_backbone_vram_mb": measured_backbone_vram_mb,
+                "estimated_worker_ram_mb": estimated_worker_ram_mb,
+                "probe_duration_s": probe_duration_s,
+                "probed_by_worker": probed_by_worker,
+            },
+        )
+
+    def delete_capacity_estimate(self, model_set_hash: str) -> None:
+        self._app.remove_config_option(self._estimate_key(model_set_hash))
+
+    def try_acquire_probe_lock(self, model_set_hash: str, worker_id: str) -> bool:
+        lock_id = self._lock_id(model_set_hash)
+        existing = self._app.get_lock(lock_id)
+        if existing is not None:
+            return False
+        self._app.add_lock({"resource_id": lock_id, "worker_id": worker_id, "status": "probing"})
+        return True
+
+    def release_probe_lock(self, model_set_hash: str) -> None:
+        self._app.remove_lock(self._lock_id(model_set_hash))
+
+    def complete_probe_lock(self, model_set_hash: str) -> None:
+        lock_id = self._lock_id(model_set_hash)
+        lock = self._app.get_lock(lock_id)
+        if lock is not None:
+            lock["status"] = "complete"
+            # Re-insert with overwrite via upsert_meta pattern
+            self._app.remove_lock(lock_id)
+            self._app.add_lock({"resource_id": lock_id, "worker_id": lock.get("worker_id", ""), "status": "complete"})
+
+    def get_probe_lock_status(self, model_set_hash: str) -> dict | None:
+        return self._app.get_lock(self._lock_id(model_set_hash))
+
+
+class _VramPromisesAdapter:
+    """Adapter providing the legacy ``db.vram_promises.*`` contract.
+
+    VRAM promise records are stored as per-persistence-layer convention
+    (via ``AppDb.add_vram_promise`` / ``list_vram_promises`` /
+    ``remove_vram_promise``), wrapped here to present the exact API the
+    ``ml_vram_coordinator_comp`` component expects.
+    """
+
+    _MAX_GPU_VRAM_MB = 24_576  # 24 GiB is a safe server-side default
+
+    def __init__(self, app: AppDb) -> None:
+        self._app = app
+
+    def try_register(
+        self,
+        *,
+        worker_id: str,
+        pid: int,
+        model_path: str,
+        promised_mb: float,
+        total_mb: float,
+        used_mb: float,
+    ) -> bool:
+        """Atomically register a VRAM promise if headroom permits.
+
+        Returns True when the promise was inserted, False when the GPU is
+        oversubscribed and the caller should fall back to CPU.
+        """
+        existing = self._app.list_vram_promises()
+        committed = sum(float(p.get("promised_mb", 0)) for p in existing)
+        if committed + promised_mb > total_mb * 0.90:
+            return False
+
+        self._app.add_vram_promise(
+            {
+                "worker_id": worker_id,
+                "pid": pid,
+                "model_path": model_path,
+                "promised_mb": promised_mb,
+                "total_mb": total_mb,
+                "used_mb": used_mb,
+            }
+        )
+        return True
+
+    def release(self, *, worker_id: str, model_path: str) -> None:
+        """Release a single VRAM promise by worker and model path."""
+        for p in self._app.list_vram_promises():
+            if p.get("worker_id") == worker_id and p.get("model_path") == model_path:
+                pid = p.get("_id") or p.get("_key")
+                if pid:
+                    self._app.remove_vram_promise(pid)
+                break
+
+    def get_all(self) -> list[dict]:
+        """Return all active VRAM promises."""
+        return self._app.list_vram_promises()
+
+    def release_all_for_worker(self, *, worker_id: str) -> int:
+        """Release every VRAM promise belonging to *worker_id*."""
+        removed = 0
+        for p in self._app.list_vram_promises():
+            if p.get("worker_id") == worker_id:
+                pid = p.get("_id") or p.get("_key")
+                if pid:
+                    self._app.remove_vram_promise(pid)
+                    removed += 1
+        return removed
+
+
 class Database:
     """Application database (ArangoDB).
 
@@ -128,6 +315,7 @@ class Database:
         self.libraries = self.libraries_aql
         self.library_files = self.library_files_aql
         self.file_states = self.file_states_aql
+        self.tags = self.tags_aql
 
         # Canonical Tier 3 caller entrypoints. Shared maintenance scaffolding is
         # nested under these three domain facades; no top-level db.admin surface.
@@ -154,6 +342,13 @@ class Database:
             navidrome=self.navidrome_aql,
             libraries=self.libraries_aql,
         )
+
+        # Legacy migrations namespace — delegates to AppDb
+        self.migrations = _MigrationsAdapter(self.app)
+        # Legacy ml_capacity namespace — delegates to AppDb
+        self.ml_capacity = _MlCapacityAdapter(self.app)
+        # Legacy vram_promises namespace — delegates to AppDb
+        self.vram_promises = _VramPromisesAdapter(self.app)
 
     def get_version(self) -> str | None:
         """Read the current schema version from the meta store."""

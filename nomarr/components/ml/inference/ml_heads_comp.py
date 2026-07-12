@@ -16,8 +16,8 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from nomarr.components.ml.onnx.ml_discovery_comp import HeadInfo
     from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
+    from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 
 def _as_float_list(element: Any) -> list[float]:
@@ -306,7 +306,7 @@ class HeadDecision:
         self.details = details
         self.all_probs = all_probs or {}
 
-    def as_tags(self, prefix: str = "", key_builder: Callable[[str], str] | None = None) -> dict[str, Any]:
+    def as_tags(self, prefix: str = "", key_builder: Callable[[str], Any] | None = None) -> dict[str, Any]:
         """Produce a flat tag dict with numeric values only.
 
         Tier information is preserved in self.details but not emitted as *_tier tags.
@@ -321,13 +321,19 @@ class HeadDecision:
         if head_is_regression(self.head):
             for key, value in self.details.items():
                 tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
+                if isinstance(tag_key, tuple):
+                    tag_key = tag_key[0]
                 tags[tag_key] = value
             return tags
         for key, value in self.details.items():
             tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
+            if isinstance(tag_key, tuple):
+                tag_key = tag_key[0]
             tags[tag_key] = float(value.get("p", 0.0))
         for lab, prob in (self.all_probs or {}).items():
             tag_key = key_builder(lab) if key_builder else f"{prefix}{lab}"
+            if isinstance(tag_key, tuple):
+                tag_key = tag_key[0]
             if tag_key not in tags:
                 tags[tag_key] = float(prob)
         return tags
@@ -336,7 +342,7 @@ class HeadDecision:
         self,
         head_info: ONNXHeadModel,
         prefix: str = "",
-        key_builder: Callable[[str], str] | None = None,
+        key_builder: Callable[[str], Any] | None = None,
     ) -> list[HeadOutput]:
         """Convert HeadDecision to list of HeadOutput objects.
 
@@ -359,8 +365,11 @@ class HeadDecision:
             return outputs
         for label, value in self.details.items():
             if key_builder:
-                tag_key = key_builder(label)
-                calibration_id = getattr(head_info, "calibration_id", None)
+                result = key_builder(label)
+                if isinstance(result, tuple):
+                    tag_key, calibration_id = result
+                else:
+                    tag_key, calibration_id = result, None
             else:
                 tag_key = f"{prefix}{label}"
                 calibration_id = None
@@ -372,7 +381,7 @@ class HeadDecision:
                 tier = None
             outputs.append(
                 HeadOutput(
-                    head=head_info,
+                    head=head_info,  # type: ignore[arg-type]  # ml_discovery_comp.HeadInfo vs ml_head_dto.HeadInfo
                     model_key=tag_key,
                     label=label,
                     value=prob,
@@ -384,14 +393,17 @@ class HeadDecision:
             if label in self.details:
                 continue
             if key_builder:
-                tag_key = key_builder(label)
-                calibration_id = getattr(head_info, "calibration_id", None)
+                result = key_builder(label)
+                if isinstance(result, tuple):
+                    tag_key, calibration_id = result
+                else:
+                    tag_key, calibration_id = result, None
             else:
                 tag_key = f"{prefix}{label}"
                 calibration_id = None
             outputs.append(
                 HeadOutput(
-                    head=head_info,
+                    head=head_info,  # type: ignore[arg-type]  # ml_discovery_comp.HeadInfo vs ml_head_dto.HeadInfo
                     model_key=tag_key,
                     label=label,
                     value=float(prob),
