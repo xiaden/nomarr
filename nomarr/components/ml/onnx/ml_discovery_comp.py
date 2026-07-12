@@ -188,7 +188,7 @@ def _discover_heads_from_db(models_dir: str, db: Database) -> list[HeadInfo]:
     objects are ready for inference.
     """
     heads: list[HeadInfo] = []
-    all_models = db.ml_models.list_models()
+    all_models = db.ml_models_aql.list_models()
 
     for doc in all_models:
         if not doc.get("fully_configured", False):
@@ -210,7 +210,7 @@ def _discover_heads_from_db(models_dir: str, db: Database) -> list[HeadInfo]:
 
         # Labels from fully-labeled output vertices
         model_id: str = doc["_id"]
-        output_docs = db.ml_model_outputs.get_fully_labeled_outputs(model_id)
+        output_docs = [doc for doc in db.ml_models_aql.list_model_outputs(model_id) if doc.get("fully_labeled")]
         labels = [od["label"] for od in output_docs]
 
         heads.append(
@@ -265,6 +265,7 @@ def discover_heads_no_db(models_dir: str) -> list[HeadInfo]:
 
             for onnx_path in sorted(glob.glob(os.path.join(head_type_dir, "*.onnx"))):
                 model_stem = os.path.splitext(os.path.basename(onnx_path))[0]
+                is_reg = "regression" in head_type.lower()
                 heads.append(
                     HeadInfo(
                         name=model_stem,
@@ -274,6 +275,7 @@ def discover_heads_no_db(models_dir: str) -> list[HeadInfo]:
                         model_stem=model_stem,
                         model_path=onnx_path,
                         embedding_graph=embedding_graph,
+                        is_regression_head=is_reg,
                     )
                 )
 
@@ -522,7 +524,7 @@ def discover_head_models(
                 if info is not None:
                     model = ONNXHeadModel(
                         onnx_path,
-                        labels=list(info.labels),
+                        meta=info,  # type: ignore[arg-type]  # ml_discovery_comp.HeadInfo vs ml_head_dto.HeadInfo
                     )
                 else:
                     model = ONNXHeadModel(onnx_path)
