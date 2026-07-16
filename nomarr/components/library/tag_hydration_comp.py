@@ -7,6 +7,7 @@ display metadata is derived on read rather than stored redundantly.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -69,7 +70,7 @@ def extract_canonical_metadata(song_tags: list[dict[str, Any]]) -> dict[str, Any
     }
 
 
-def hydrate_songs_with_metadata(db: Database, songs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+async def hydrate_songs_with_metadata(db: Database, songs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Enrich songs with canonical metadata derived from their tags.
 
     Batch-reads tags for all songs and merges derived metadata into each.
@@ -87,23 +88,32 @@ def hydrate_songs_with_metadata(db: Database, songs: list[dict[str, Any]]) -> li
         returned as-is (no ``None``-valued metadata keys are injected).
 
     """
-    song_ids = [song_id for song in songs if isinstance(song_id := song.get("_id"), str)]
+    song_ids: list[int] = []
+    for song in songs:
+        raw_id = song.get("id")
+        if isinstance(raw_id, (str, int)):
+            with contextlib.suppress(ValueError, TypeError):
+                song_ids.append(int(raw_id))
 
     if not song_ids:
         return [{**song} for song in songs]
 
-    tags_by_song = db.library.list_file_tags_for_files(song_ids)
+    tags_by_song = await db.library.list_file_tags_for_files(song_ids)
 
     result: list[dict[str, Any]] = []
     for song in songs:
-        song_id = song.get("_id")
+        raw_id = song.get("id")
+        lookup_id: int | None = None
+        if isinstance(raw_id, (str, int)):
+            with contextlib.suppress(ValueError, TypeError):
+                lookup_id = int(raw_id)
 
-        if not isinstance(song_id, str):
+        if lookup_id is None:
             result.append({**song})
             continue
 
-        song_tags = tags_by_song.get(song_id, [])
-        metadata = extract_canonical_metadata(song_tags)
+        song_tags = tags_by_song.get(lookup_id, [])
+        metadata = extract_canonical_metadata(song_tags)  # type: ignore[arg-type]
         # Strip None values so they don't override embedded cache fields
         # (e.g., artist/album stored via update_metadata_cache_batch)
         metadata = {k: v for k, v in metadata.items() if v is not None}
@@ -112,7 +122,7 @@ def hydrate_songs_with_metadata(db: Database, songs: list[dict[str, Any]]) -> li
     return result
 
 
-def hydrate_song_with_metadata(db: Database, song: dict[str, Any]) -> dict[str, Any]:
+async def hydrate_song_with_metadata(db: Database, song: dict[str, Any]) -> dict[str, Any]:
     """Enrich a single song with canonical metadata derived from its tags.
 
     Convenience wrapper around hydrate_songs_with_metadata() for call sites
@@ -127,7 +137,8 @@ def hydrate_song_with_metadata(db: Database, song: dict[str, Any]) -> dict[str, 
         returns a shallow copy unchanged.
 
     """
-    return hydrate_songs_with_metadata(db, [song])[0]
+    result = await hydrate_songs_with_metadata(db, [song])
+    return result[0]
 
 
 def _group_tags_by_name(song_tags: list[dict[str, Any]]) -> dict[str, list[Any]]:

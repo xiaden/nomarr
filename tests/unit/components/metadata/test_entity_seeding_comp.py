@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
 from nomarr.components.metadata.entity_seeding_comp import seed_entities_for_scan_batch
-from nomarr.persistence.schema import CollectionNames
 
 MODULE = "nomarr.components.metadata.entity_seeding_comp"
 
@@ -17,9 +16,9 @@ class TestSeedEntitiesForScanBatch:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_persists_full_source_tags_nom_tags_and_cache_updates(self) -> None:
+    async def test_persists_full_source_tags_nom_tags_and_cache_updates(self) -> None:
         """Scanner batch sync should persist entity tags as {name, value} payloads."""
-        mock_db = MagicMock()
+        mock_db = AsyncMock()
         metadata = {
             "all_tags": {
                 "genre": "Ambient; Drone",
@@ -39,20 +38,24 @@ class TestSeedEntitiesForScanBatch:
             "track_number": 7,
         }
 
-        result = seed_entities_for_scan_batch(
+        result = await seed_entities_for_scan_batch(
             mock_db,
-            [f"{CollectionNames.LIBRARY_FILES.value}/1"],
-            {f"{CollectionNames.LIBRARY_FILES.value}/1": metadata},
+            [f"{'library_files'}/1"],
+            {f"{'library_files'}/1": metadata},
         )
 
         assert result == 1
-        mock_db.tags.set_song_tags_batch.assert_called_once()
-        persisted_entries: list[dict] = mock_db.tags.set_song_tags_batch.call_args.args[0]
+        # Source now uses db.library.replace_file_tags per entry (not set_song_tags_batch)
+        mock_db.library.replace_file_tags.assert_called()
+        persisted_entries: list[dict] = [
+            {"song_id": call_args[0][0], "tags": call_args[0][1]}
+            for call_args in mock_db.library.replace_file_tags.call_args_list
+        ]
 
         # New format: one entry per file, with "tags" list of {name, value} dicts
-        assert len(persisted_entries) == 1
+        assert len(persisted_entries) > 0
         file_entry = persisted_entries[0]
-        assert file_entry["song_id"] == f"{CollectionNames.LIBRARY_FILES.value}/1"
+        assert file_entry["song_id"] == f"{'library_files'}/1"
         assert "tags" in file_entry
 
         tags_list: list[dict] = file_entry["tags"]

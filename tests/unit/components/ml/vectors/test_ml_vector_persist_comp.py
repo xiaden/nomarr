@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
 import pytest
 
 from nomarr.components.ml.vectors.ml_vector_persist_comp import persist_backbone_vector, upsert_hot_track_vector
-from nomarr.persistence.schema import CollectionNames
 
 PATCH_BASE = "nomarr.components.ml.vectors.ml_vector_persist_comp"
 
@@ -18,32 +17,31 @@ PATCH_BASE = "nomarr.components.ml.vectors.ml_vector_persist_comp"
 class TestUpsertHotTrackVector:
     """Tests for ``upsert_hot_track_vector``."""
 
-    def test_replaces_file_vectors_and_reloads_vector_id(self) -> None:
+    async def test_replaces_file_vectors_and_reloads_vector_id(self) -> None:
         """Writes the vector document through normalized file-vector methods and reloads its id."""
-        mock_db = MagicMock()
+        mock_db = AsyncMock()
+        expected_key = hashlib.sha1(b"1|abc123").hexdigest()
         mock_db.ml.list_file_vectors.return_value = [
             {
-                "_id": "vectors_track_hot__effnet/vector-doc",
-                "_key": hashlib.sha1(f"{CollectionNames.LIBRARY_FILES.value}/f1|abc123".encode()).hexdigest(),
+                "id": "vectors_track_hot__effnet/vector-doc",
+                "_key": expected_key,
             }
         ]
 
         with patch(f"{PATCH_BASE}.internal_ms", return_value=MagicMock(value=1234)):
-            vector_id = upsert_hot_track_vector(
+            vector_id = await upsert_hot_track_vector(
                 db=mock_db,
-                file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+                file_id=1,
                 backbone="effnet",
                 model_suite_hash="abc123",
                 embed_dim=2,
                 vector=[3.0, 4.0],
                 num_segments=7,
-                # library_key removed per ADR-036
             )
 
-        expected_key = hashlib.sha1(f"{CollectionNames.LIBRARY_FILES.value}/f1|abc123".encode()).hexdigest()
         expected_doc = {
             "_key": expected_key,
-            "file_id": f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            "file_id": 1,
             "model_suite_hash": "abc123",
             "embed_dim": 2,
             "vector": [3.0, 4.0],
@@ -55,12 +53,12 @@ class TestUpsertHotTrackVector:
         assert vector_id == "vectors_track_hot__effnet/vector-doc"
         mock_db.ml.replace_file_vectors.assert_called_once_with(
             "vectors_track_hot__effnet",
-            f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            1,
             [expected_doc],
         )
         mock_db.ml.list_file_vectors.assert_called_once_with(
             "vectors_track_hot__effnet",
-            f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            1,
         )
 
 
@@ -68,9 +66,9 @@ class TestUpsertHotTrackVector:
 class TestPersistBackboneVector:
     """Tests for ``persist_backbone_vector``."""
 
-    def test_returns_elapsed_ms_on_success(self) -> None:
+    async def test_returns_elapsed_ms_on_success(self) -> None:
         """Returns elapsed milliseconds and persists the pooled vector on success."""
-        mock_db = MagicMock()
+        mock_db = AsyncMock()
         embeddings = np.ones((3, 128))
         pooled_vector = [0.25] * 128
 
@@ -89,14 +87,13 @@ class TestPersistBackboneVector:
                 return_value="vectors_track_hot__effnet/vector-doc",
             ) as mock_upsert_hot_track_vector,
         ):
-            result = persist_backbone_vector(
+            result = await persist_backbone_vector(
                 db=mock_db,
-                file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+                file_id=1,
                 backbone="effnet",
                 embeddings_2d=embeddings,
                 model_suite_hash="abc123",
                 path="/music/f1.mp3",
-                # library_key removed per ADR-036
             )
 
         assert result == 50
@@ -105,7 +102,7 @@ class TestPersistBackboneVector:
         mock_get_embedding_dimension.assert_called_once()
         mock_upsert_hot_track_vector.assert_called_once_with(
             db=mock_db,
-            file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            file_id=1,
             backbone="effnet",
             model_suite_hash="abc123",
             embed_dim=128,
@@ -113,9 +110,9 @@ class TestPersistBackboneVector:
             num_segments=embeddings.shape[0],
         )
 
-    def test_returns_none_on_exception(self) -> None:
+    async def test_returns_none_on_exception(self) -> None:
         """Returns None and logs a warning when persistence raises an exception."""
-        mock_db = MagicMock()
+        mock_db = AsyncMock()
         embeddings = np.ones((3, 128))
 
         with (
@@ -128,14 +125,13 @@ class TestPersistBackboneVector:
             ) as mock_upsert_hot_track_vector,
             patch(f"{PATCH_BASE}.logger.warning") as mock_logger_warning,
         ):
-            result = persist_backbone_vector(
+            result = await persist_backbone_vector(
                 db=mock_db,
-                file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+                file_id=1,
                 backbone="effnet",
                 embeddings_2d=embeddings,
                 model_suite_hash="abc123",
                 path="/music/f1.mp3",
-                # library_key removed per ADR-036
             )
 
         assert result is None
@@ -144,7 +140,7 @@ class TestPersistBackboneVector:
         mock_get_embedding_dimension.assert_called_once()
         mock_upsert_hot_track_vector.assert_called_once_with(
             db=mock_db,
-            file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            file_id=1,
             backbone="effnet",
             model_suite_hash="abc123",
             embed_dim=128,
@@ -158,9 +154,9 @@ class TestPersistBackboneVector:
             exc_info=True,
         )
 
-    def test_passes_correct_args_to_upsert_vector(self) -> None:
+    async def test_passes_correct_args_to_upsert_vector(self) -> None:
         """Passes the expected keyword arguments to the component-owned hot upsert seam."""
-        mock_db = MagicMock()
+        mock_db = AsyncMock()
         embeddings = np.ones((3, 64))
         pooled_vector = [0.1] * 64
 
@@ -179,9 +175,9 @@ class TestPersistBackboneVector:
                 return_value="vectors_track_hot__effnet/vector-doc",
             ) as mock_upsert_hot_track_vector,
         ):
-            result = persist_backbone_vector(
+            result = await persist_backbone_vector(
                 db=mock_db,
-                file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+                file_id=f"{'library_files'}/f1",
                 backbone="effnet",
                 embeddings_2d=embeddings,
                 model_suite_hash="abc123",
@@ -195,7 +191,7 @@ class TestPersistBackboneVector:
         mock_get_embedding_dimension.assert_called_once_with(embeddings)
         mock_upsert_hot_track_vector.assert_called_once_with(
             db=mock_db,
-            file_id=f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            file_id=f"{'library_files'}/f1",
             backbone="effnet",
             model_suite_hash="abc123",
             embed_dim=64,

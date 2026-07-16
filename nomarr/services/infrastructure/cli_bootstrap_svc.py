@@ -29,13 +29,16 @@ logger = logging.getLogger(__name__)
 def get_database() -> Database:
     """Get Database instance for CLI operations.
 
-    Connects to ArangoDB using ARANGO_HOST environment variable.
+    Connects to PostgreSQL using PG_DATABASE_URL environment variable.
 
     Returns:
         Database instance
 
     """
-    return Database()
+    import os
+
+    url = os.environ.get("PG_DATABASE_URL", "postgresql+asyncpg://nomarr:nomarr@localhost:5432/nomarr")
+    return Database(url=url)
 
 
 def get_keys_service() -> KeyManagementService:

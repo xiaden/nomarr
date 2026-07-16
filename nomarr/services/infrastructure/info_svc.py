@@ -9,7 +9,6 @@ NOT a health service - HealthMonitorService tracks component liveness.
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 import multiprocessing
 from dataclasses import dataclass
@@ -250,7 +249,7 @@ class InfoService:
             warnings=warnings,
         )
 
-    def get_public_info(self) -> PublicInfoResult:
+    async def get_public_info(self) -> PublicInfoResult:
         """Get comprehensive public info for API endpoint.
 
         Orchestrates calls to multiple services and computes:
@@ -282,7 +281,7 @@ class InfoService:
 
         # Models info
         if self.ml_service:
-            heads = self.ml_service.discover_heads()
+            heads = await self.ml_service.discover_heads()
             embeddings = sorted({h.backbone for h in heads})
             models_info = ModelsInfo(total_heads=len(heads), embeddings=embeddings)
         else:
@@ -315,7 +314,7 @@ class InfoService:
             worker=worker_info,
         )
 
-    def get_gpu_health(self) -> GPUHealthResult:
+    async def get_gpu_health(self) -> GPUHealthResult:
         """Get GPU resource snapshot and monitor liveness.
 
         Reads cached GPU probe results written by GPUHealthMonitor process.
@@ -334,8 +333,8 @@ class InfoService:
             monitor_healthy = status in ("healthy", "recovering")
 
         # Read GPU resources from DB
-        gpu_resources_doc = self.cfg.db.app.get_config_option("gpu_resources")
-        gpu_resources_json = None if gpu_resources_doc is None else gpu_resources_doc.get("value")
+        gpu_resources_doc = await self.cfg.db.app.get_config_option("gpu_resources")
+        gpu_resources_json = None if gpu_resources_doc is None else gpu_resources_doc["value"]
         if not gpu_resources_json:
             # No GPU resource data in DB yet
             return GPUHealthResult(
@@ -344,14 +343,7 @@ class InfoService:
                 monitor_healthy=monitor_healthy,
             )
 
-        try:
-            resource_data = json.loads(gpu_resources_json)
-        except json.JSONDecodeError:
-            return GPUHealthResult(
-                available=False,
-                error_summary="GPU resource data corrupted",
-                monitor_healthy=monitor_healthy,
-            )
+        resource_data = gpu_resources_json
 
         # Return resource snapshot with monitor liveness
         return GPUHealthResult(

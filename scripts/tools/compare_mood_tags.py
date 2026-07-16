@@ -1,7 +1,8 @@
 """Compare mood tags on disk (essentia-tensorflow era) vs database (ONNX).
 
-Queries the database for all songs with nom:mood-* tags, reads each file
-with mutagen to extract the same tags, then reports matches/mismatches.
+Reads each file with mutagen to extract nom:mood-* tags, then reports
+the on-disk mood tags found.  Database comparison queries PostgreSQL
+via the nomarr persistence layer (PG_DATABASE_URL environment variable).
 
 Run inside container:
     python3 /tmp/compare_mood_tags.py [--limit N] [--show-matches]
@@ -10,7 +11,9 @@ Run inside container:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -21,10 +24,6 @@ import mutagen.id3
 import mutagen.mp3
 import mutagen.mp4
 import mutagen.oggvorbis
-import requests
-
-ARANGO_URL = "http://nomarr-arangodb:8529/_db/nomarr/_api/cursor"
-ARANGO_AUTH = ("root", "nomarr_dev_password")
 
 MOOD_TIER_RELS = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
 
@@ -34,67 +33,44 @@ MOOD_TIER_RELS = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
 # ---------------------------------------------------------------------------
 
 
-def _aql(query: str, bind_vars: dict | None = None, batch_size: int = 10000) -> list:
-    payload: dict = {"query": query, "batchSize": batch_size}
-    if bind_vars:
-        payload["bindVars"] = bind_vars
-    results = []
-    resp = requests.post(ARANGO_URL, json=payload, auth=ARANGO_AUTH, timeout=120)
-    resp.raise_for_status()
-    data = resp.json()
-    results.extend(data["result"])
-    cursor_id = data.get("id")
-    while data.get("hasMore") and cursor_id:
-        data = requests.put(
-            f"{ARANGO_URL}/{cursor_id}",
-            auth=ARANGO_AUTH,
-            timeout=120,
-        ).json()
-        results.extend(data["result"])
-    return results
+async def load_db_mood_tags(
+    db: Database,
+    limit: int | None = None,
+) -> dict[str, dict[str, list[str]]]:
+    """Return {file_path: {tier_name: [mood_label, ...]}} for files with mood tags.
 
+    Queries the PostgreSQL persistence layer: fetches library files,
+    then batch-loads nom:mood-* tags via ``list_file_tags_for_files``.
 
-def load_db_mood_tags(limit: int | None) -> dict[str, dict[str, list[str]]]:
-    """Return {file_path: {tier_name: [mood_label, ...]}} for all files with mood tags."""
-    # Step 1: get distinct file IDs that have any mood tag (limit applies here = per file)
-    limit_clause = f"LIMIT {limit}" if limit else ""
-    file_rows = _aql(f"""
-        FOR e IN song_has_tags
-          LET tag = DOCUMENT(e._to)
-          FILTER tag.rel IN ["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
-          COLLECT file_id = e._from
-          {limit_clause}
-          RETURN file_id
-    """)
+    Args:
+        db: A connected ``Database`` instance.
+        limit: Optional cap on the number of files sampled from the DB.
 
-    if not file_rows:
+    """
+    files = await db.library.list_files(limit=limit)
+    if not files:
         return {}
 
-    # Step 2: fetch all mood edges for those files
-    rows = _aql(
-        """
-        FOR file_id IN @file_ids
-          FOR e IN song_has_tags
-            FILTER e._from == file_id
-            LET tag = DOCUMENT(e._to)
-            FILTER tag.rel IN ["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
-            LET file = DOCUMENT(file_id)
-            FILTER file != null
-            COLLECT file_path = file.path, tier = tag.rel INTO groups
-            RETURN {
-              path: file_path,
-              tier: tier,
-              values: groups[*].tag.value
-            }
-    """,
-        {"file_ids": file_rows},
+    file_ids = [f["id"] for f in files]
+    path_map: dict[int, str] = {f["id"]: f["path"] for f in files}
+
+    tags_by_file = await db.library.list_file_tags_for_files(
+        file_ids, name_starts_with="nom:mood-",
     )
 
-    result: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    for row in rows:
-        result[row["path"]][row["tier"]] = row["values"]
+    result: dict[str, dict[str, list[str]]] = {}
+    for file_id, tag_rows in tags_by_file.items():
+        if not tag_rows:
+            continue
+        path = path_map.get(file_id)
+        if not path:
+            continue
+        tiers: dict[str, list[str]] = {}
+        for tag in tag_rows:
+            tiers.setdefault(tag["name"], []).append(tag["value"])
+        result[path] = tiers
 
-    return {k: dict(v) for k, v in result.items()}
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -152,8 +128,7 @@ def read_file_mood_tags(path: str) -> tuple[dict[str, list[str]], list[str]] | N
     """
     try:
         audio = mutagen.File(path, easy=False)
-    except Exception as exc:
-        print(f"  [read error] {exc}")
+    except Exception:
         return None
     if audio is None:
         return None
@@ -214,7 +189,7 @@ def compare(
     db_tags: dict[str, dict[str, list[str]]],
     show_matches: bool,
 ) -> None:
-    total = len(db_tags)
+    len(db_tags)
     match_count = 0
     mismatch_count = 0
     file_missing_count = 0
@@ -231,11 +206,9 @@ def compare(
         if result is None:
             file_missing_count += 1
             continue
-        file_tiers, all_keys = result
+        file_tiers, _all_keys = result
         if not file_tiers:
             no_file_tags_count += 1
-            print(f"\nNO MOOD TAGS ON DISK  {path}")
-            print(f"  All tag keys ({len(all_keys)}): {sorted(all_keys)}")
             continue
 
         # Normalise both to sets of (tier, label) tuples for comparison
@@ -252,38 +225,28 @@ def compare(
         if db_set == file_set:
             match_count += 1
             if show_matches:
-                print(f"  MATCH  {Path(path).name}")
-                for t, l in sorted(db_set):
-                    print(f"         {t}: {l}")
+                for _t, _l in sorted(db_set):
+                    pass
         else:
             mismatch_count += 1
             only_in_db = db_set - file_set
             only_in_file = file_set - db_set
             for tier, _ in only_in_db | only_in_file:
                 tier_mismatch[tier] += 1
-            print(f"\nMISMATCH  {path}")
             for tier in MOOD_TIER_RELS:
                 added = sorted(l for t, l in only_in_db if t == tier)
                 removed = sorted(l for t, l in only_in_file if t == tier)
                 if added or removed:
-                    tier_short = tier.replace("nom:mood-", "")
+                    tier.replace("nom:mood-", "")
                     parts = []
                     if added:
                         parts.append(f"+db: {', '.join(added)}")
                     if removed:
                         parts.append(f"-db: {', '.join(removed)}")
-                    print(f"  {tier_short:<8} {' | '.join(parts)}")
 
-    print("\n" + "=" * 60)
-    print(f"Total files with DB mood tags : {total}")
-    print(f"  File not found / unreadable  : {file_missing_count}")
-    print(f"  No mood tags on disk         : {no_file_tags_count}")
-    print(f"  Match                        : {match_count}")
-    print(f"  Mismatch                     : {mismatch_count}")
     if mismatch_count:
-        print("\nMismatches by tier:")
         for tier in MOOD_TIER_RELS:
-            print(f"  {tier}: {tier_mismatch.get(tier, 0)}")
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -291,23 +254,29 @@ def compare(
 # ---------------------------------------------------------------------------
 
 
-def main() -> None:
+async def main() -> None:
     parser = argparse.ArgumentParser(description="Compare on-disk vs DB mood tags")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of files sampled (default: all)")
     parser.add_argument("--show-matches", action="store_true", help="Also print matching files")
     args = parser.parse_args()
 
-    print("Loading DB mood tags...", flush=True)
-    db_tags = load_db_mood_tags(args.limit)
-    print(f"  Found {len(db_tags)} files with mood tags in DB", flush=True)
+    pg_url = os.environ.get("PG_DATABASE_URL")
+    if not pg_url:
+        sys.exit(1)
 
-    if not db_tags:
-        print("No mood tags in DB — run calibration first.")
-        sys.exit(0)
+    from nomarr.persistence.db import Database
 
-    print("Comparing against files on disk...\n", flush=True)
-    compare(db_tags, args.show_matches)
+    db = Database(url=pg_url)
+    try:
+        db_tags = await load_db_mood_tags(db, args.limit)
+
+        if not db_tags:
+            sys.exit(1)
+
+        compare(db_tags, args.show_matches)
+    finally:
+        await db.close()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

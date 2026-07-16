@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
@@ -16,9 +16,7 @@ from nomarr.interfaces.api.web.library_if import router as library_router
 def make_library(*, auto_write: bool, name: str = "Test Library") -> LibraryDict:
     """Build a minimal LibraryDict fixture for interface tests."""
     return LibraryDict(
-        _id="libraries/test-lib",
-        _key="test-lib",
-        _rev="rev-1",
+        id=1,
         name=name,
         root_path="D:/Music/Test",
         is_enabled=True,
@@ -31,21 +29,21 @@ def make_library(*, auto_write: bool, name: str = "Test Library") -> LibraryDict
 
 
 @pytest.fixture
-def mock_library_service() -> MagicMock:
+def mock_library_service() -> AsyncMock:
     """Provide a mocked library service dependency."""
-    return MagicMock()
+    return AsyncMock()
 
 
 @pytest.fixture
-def mock_pipeline_service() -> MagicMock:
+def mock_pipeline_service() -> AsyncMock:
     """Provide a mocked pipeline service dependency."""
-    return MagicMock()
+    return AsyncMock()
 
 
 @pytest.fixture
 def app(
-    mock_library_service: MagicMock,
-    mock_pipeline_service: MagicMock,
+    mock_library_service: AsyncMock,
+    mock_pipeline_service: AsyncMock,
 ) -> Iterator[FastAPI]:
     """Build a minimal FastAPI app for the library update endpoint."""
     test_app = FastAPI()
@@ -78,48 +76,48 @@ class TestLibraryAutoWriteToggle:
     def test_enabling_auto_write_dispatches_write_when_write_ready(
         self,
         client: TestClient,
-        mock_library_service: MagicMock,
-        mock_pipeline_service: MagicMock,
+        mock_library_service: AsyncMock,
+        mock_pipeline_service: AsyncMock,
     ) -> None:
         """Enabling auto-write should start writing immediately from write_ready."""
         old_library = make_library(auto_write=False)
         new_library = make_library(auto_write=True)
-        mock_library_service.get_library.return_value = old_library
-        mock_library_service.update_library.return_value = new_library
+        mock_library_service.get_library = MagicMock(return_value=old_library)
+        mock_library_service.update_library = MagicMock(return_value=new_library)
         mock_pipeline_service.get_pipeline_status.return_value = MagicMock(tag_write_state="not_written")
 
         response = client.patch(
-            "/api/web/library/libraries:test-lib",
+            "/api/web/library/1",
             json={"library_auto_write": True},
         )
 
         assert response.status_code == 200
-        mock_library_service.get_library.assert_called_once_with("libraries/test-lib")
-        mock_pipeline_service.get_pipeline_status.assert_called_once_with("libraries/test-lib")
-        mock_pipeline_service.handle_auto_write_enabled.assert_called_once_with("libraries/test-lib")
+        mock_library_service.get_library.assert_called_once_with(1)
+        mock_pipeline_service.get_pipeline_status.assert_called_once_with(1)
+        mock_pipeline_service.handle_auto_write_enabled.assert_called_once_with(1)
         mock_pipeline_service.handle_auto_write_disabled.assert_not_called()
 
     def test_disabling_auto_write_stops_write_when_currently_writing(
         self,
         client: TestClient,
-        mock_library_service: MagicMock,
-        mock_pipeline_service: MagicMock,
+        mock_library_service: AsyncMock,
+        mock_pipeline_service: AsyncMock,
     ) -> None:
         """Disabling auto-write mid-write should request cancellation."""
         old_library = make_library(auto_write=True)
         new_library = make_library(auto_write=False)
-        mock_library_service.get_library.return_value = old_library
-        mock_library_service.update_library.return_value = new_library
+        mock_library_service.get_library = MagicMock(return_value=old_library)
+        mock_library_service.update_library = MagicMock(return_value=new_library)
         mock_pipeline_service.get_pipeline_status.return_value = MagicMock(tag_write_state="writing")
 
         response = client.patch(
-            "/api/web/library/libraries:test-lib",
+            "/api/web/library/1",
             json={"library_auto_write": False},
         )
 
         assert response.status_code == 200
-        mock_pipeline_service.get_pipeline_status.assert_called_once_with("libraries/test-lib")
-        mock_pipeline_service.handle_auto_write_disabled.assert_called_once_with("libraries/test-lib")
+        mock_pipeline_service.get_pipeline_status.assert_called_once_with(1)
+        mock_pipeline_service.handle_auto_write_disabled.assert_called_once_with(1)
         mock_pipeline_service.handle_auto_write_enabled.assert_not_called()
 
     def test_updating_other_library_fields_does_not_trigger_pipeline_calls(
@@ -129,10 +127,10 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service: MagicMock,
     ) -> None:
         """PATCH requests that do not touch auto-write should not trigger pipeline behavior."""
-        mock_library_service.update_library.return_value = make_library(auto_write=False, name="Renamed Library")
+        mock_library_service.update_library = MagicMock(return_value=make_library(auto_write=False, name="Renamed Library"))
 
         response = client.patch(
-            "/api/web/library/libraries:test-lib",
+            "/api/web/library/1",
             json={"name": "Renamed Library"},
         )
 

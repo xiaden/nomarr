@@ -44,11 +44,11 @@ from nomarr.helpers.exceptions import PlaylistConversionError
 logger = logging.getLogger(__name__)
 
 
-def convert_playlist_workflow(
+async def convert_playlist_workflow(
     db: Database,
     playlist_url: str,
     *,
-    library_id: str | None = None,
+    library_id: int | None = None,
     spotify_client_id: str | None = None,
     spotify_client_secret: str | None = None,
 ) -> PlaylistConversionResult:
@@ -62,9 +62,9 @@ def convert_playlist_workflow(
     5. Generate M3U content with matched paths
 
     Args:
-        db: ArangoDB database connection
+        db: PostgreSQL database connection
         playlist_url: Spotify or Deezer playlist URL
-        library_id: Optional library _id to restrict matching scope
+        library_id: Optional library ID to restrict matching scope
         spotify_client_id: Spotify API client ID (required for Spotify playlists)
         spotify_client_secret: Spotify API client secret (required for Spotify playlists)
 
@@ -73,6 +73,7 @@ def convert_playlist_workflow(
 
     Raises:
         PlaylistConversionError: If conversion fails at any stage
+
     """
     # Step 1: Parse URL
     try:
@@ -88,7 +89,7 @@ def convert_playlist_workflow(
     logger.info(f"Fetched {len(input_tracks)} tracks from '{metadata.name}'")
 
     # Step 3: Load library tracks
-    library_rows = get_tracks_for_matching(db, library_id=library_id)
+    library_rows = await get_tracks_for_matching(db, library_id=library_id)
     library_tracks = [LibraryTrack.from_db_row(row) for row in library_rows]
 
     logger.info(f"Loaded {len(library_tracks)} library tracks for matching")
@@ -143,6 +144,7 @@ def _fetch_playlist(
 
     Raises:
         PlaylistConversionError: If fetching fails
+
     """
     if parsed_url.platform == "deezer":
         return _fetch_deezer(parsed_url)
@@ -202,6 +204,7 @@ def _generate_m3u(
 
     Returns:
         M3U file content as string
+
     """
     lines = [
         "#EXTM3U",

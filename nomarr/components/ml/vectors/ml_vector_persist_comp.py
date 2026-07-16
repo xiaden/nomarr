@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _make_vector_key(file_id: str, model_suite_hash: str) -> str:
+def _make_vector_key(file_id: int, model_suite_hash: str) -> str:
     """Return the deterministic key for one persisted track vector."""
     return hashlib.sha1(f"{file_id}|{model_suite_hash}".encode()).hexdigest()
 
@@ -31,9 +31,9 @@ def _normalize_vector(vector: list[float]) -> list[float]:
     return [value / norm for value in vector]
 
 
-def upsert_hot_track_vector(
+async def upsert_hot_track_vector(
     db: Database,
-    file_id: str,
+    file_id: int,
     backbone: str,
     model_suite_hash: str,
     embed_dim: int,
@@ -75,15 +75,15 @@ def upsert_hot_track_vector(
     }
 
     collection_name = f"vectors_track_hot__{backbone}"
-    db.ml.replace_file_vectors(collection_name, file_id, [vector_doc])
+    await db.ml.replace_file_vectors(collection_name, file_id, [vector_doc])
 
-    stored_vectors = db.ml.list_file_vectors(collection_name, file_id)
+    stored_vectors = await db.ml.list_file_vectors(collection_name, file_id)
     stored_vector_id = next(
         (
             str(stored_vector_id)
             for stored_vector in stored_vectors
             if stored_vector.get("_key") == vector_key
-            and isinstance((stored_vector_id := stored_vector.get("_id")), str)
+            and isinstance((stored_vector_id := stored_vector.get("id")), str)
         ),
         None,
     )
@@ -94,9 +94,9 @@ def upsert_hot_track_vector(
     return stored_vector_id
 
 
-def persist_backbone_vector(
+async def persist_backbone_vector(
     db: Database,
-    file_id: str,
+    file_id: int,
     backbone: str,
     embeddings_2d: np.ndarray,
     model_suite_hash: str,
@@ -117,12 +117,13 @@ def persist_backbone_vector(
 
     Returns:
         Elapsed milliseconds on success, ``None`` on failure (warning logged).
+
     """
     t = internal_ms()
     try:
         vector = pool_embedding_for_storage(embeddings_2d)
         embed_dim = get_embedding_dimension(embeddings_2d)
-        upsert_hot_track_vector(
+        await upsert_hot_track_vector(
             db=db,
             file_id=file_id,
             backbone=backbone,

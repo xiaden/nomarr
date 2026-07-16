@@ -105,7 +105,7 @@ class ConfigService:
         self._subscriptions: dict[str, list[Callable[[str, Any], Coroutine[Any, Any, None]]]] = {}
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._logger = logging.getLogger(__name__)
-        self._bootstrap_and_load()
+        asyncio.run(self._bootstrap_and_load())
 
     def get_config(self) -> ConfigResult:
         """Get a snapshot of the current configuration.
@@ -157,7 +157,7 @@ class ConfigService:
                 list(self._subscriptions.get(key, [])) if key in OBSERVABLE_KEYS else []
             )
 
-        self._write_to_db(key, str(value) if value is not None else "")
+        _task = asyncio.create_task(self._write_to_db(key, str(value) if value is not None else ""))
         self._logger.info("Config '%s' updated (cache + DB)", key)
 
         for cb in callbacks:
@@ -190,14 +190,16 @@ class ConfigService:
 
         self._logger.debug("Subscribed callback for observable key '%s'", key)
 
-    def _write_to_db(self, key: str, value: str) -> None:
+    async def _write_to_db(self, key: str, value: str) -> None:
         """Persist a config value to DB meta table via throwaway connection."""
         try:
-            db = Database()
+            db = Database(
+                url=os.environ.get("PG_DATABASE_URL", "postgresql+asyncpg://nomarr:nomarr@localhost:5432/nomarr")
+            )
             try:
-                db.app.update_config_option(f"config_{key}", {"value": value})
+                await db.app.update_config_option(f"config_{key}", {"value": value})
             finally:
-                db.close()
+                await db.close()
         except Exception:
             self._logger.exception("Failed to persist config '%s' to DB", key)
 
@@ -275,7 +277,7 @@ class ConfigService:
     # Private composition logic
     # ----------------------------------------------------------------------
 
-    def _bootstrap_and_load(self) -> None:
+    async def _bootstrap_and_load(self) -> None:
         """Bootstrap config to DB and load cache from DB.
 
         Opens ONE throwaway Database connection and performs:
@@ -289,23 +291,25 @@ class ConfigService:
         bootstrap_config = self._build_bootstrap_config()
 
         try:
-            db = Database()
+            db = Database(
+                url=os.environ.get("PG_DATABASE_URL", "postgresql+asyncpg://nomarr:nomarr@localhost:5432/nomarr")
+            )
             try:
                 # Batch-read existing config keys from DB
-                docs = db.app.list_config_options(prefix="config_")
+                docs = await db.app.list_config_options(prefix="config_")
                 existing_keys = {str(doc["key"])[7:] for doc in docs if "key" in doc}  # Strip 'config_' prefix
 
                 # Seed: write only keys NOT already in DB
                 for key in _ALLOWED_CONFIG_KEYS:
                     if key not in existing_keys and key in bootstrap_config:
                         value = bootstrap_config[key]
-                        db.app.update_config_option(
+                        await db.app.update_config_option(
                             f"config_{key}",
                             {"value": str(value) if value is not None else ""},
                         )
 
                 # Load: read all config_* keys back into cache
-                all_docs = db.app.list_config_options(prefix="config_")
+                all_docs = await db.app.list_config_options(prefix="config_")
                 for meta_doc in all_docs:
                     meta_key = str(meta_doc.get("key", ""))
                     config_key = meta_key[7:]  # Strip 'config_' prefix
@@ -314,7 +318,7 @@ class ConfigService:
 
                 self._logger.debug("Config bootstrap complete: %d keys loaded", len(self._cache))
             finally:
-                db.close()
+                await db.close()
 
         except Exception as e:
             # DB unavailable at startup — fall back to bootstrap config directly

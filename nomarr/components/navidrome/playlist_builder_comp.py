@@ -10,17 +10,19 @@ from __future__ import annotations
 import logging
 import math
 import random
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from nomarr.components.ml.vectors.ml_vector_registry_comp import get_cold_namespace
+from nomarr.components.tagging.tag_query_comp import (
+    get_distinct_tag_values_for_files,
+    get_tag_values_grouped_by_file,
+)
 from nomarr.helpers.dto.navidrome_dto import (
     NavidromePersonalPlaylistContext,
     NavidromePersonalPlaylistEntry,
 )
 from nomarr.helpers.time_helper import now_ms
-from nomarr.helpers.vector_params_helper import compute_nlists, compute_nprobe
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -37,27 +39,27 @@ _MS_PER_DAY: float = 86_400_000.0
 # ------------------------------------------------------------------
 
 
-def _ann_search_cold(
+async def _ann_search_cold(
     db: Database,
     backbone_id: str,
-    library_key: str,
     centroid: list[float],
     max_songs: int,
     fetch_multiplier: int,
 ) -> list[dict[str, Any]] | None:
     """Run ANN search on cold vectors; returns results or ``None`` if empty."""
-    cold_ops = get_cold_namespace(db, backbone_id, collection_suffix=library_key)
-    doc_count = cold_ops.count()
-    if doc_count == 0:
+    stats = await db.ml.get_embedding_stats(backbone_id)
+    if stats["cold_count"] == 0:
         return None
 
-    nlists = compute_nlists(doc_count)
-    nprobe = compute_nprobe(nlists)
     fetch_limit = max_songs * fetch_multiplier
-    return cast("list[dict[str, Any]]", cold_ops.ann_search(centroid, fetch_limit, nprobe=nprobe))
+    return await db.ml.search_vectors(  # type: ignore[return-value]
+        backbone_id,
+        centroid,
+        limit=fetch_limit,
+    )
 
 
-def _search_all_clusters(
+async def _search_all_clusters(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
     fetch_multiplier: int,
@@ -66,14 +68,13 @@ def _search_all_clusters(
     Returns ``None`` only when every cluster search returned ``None`` (empty collection).
     Returns ``[]`` when searches ran but produced zero results.
     """
-    seen: set[str] = set()
+    seen: set[int] = set()
     all_results: list[dict[str, Any]] = []
     any_searched = False
     for cluster in ctx["clusters"]:
-        raw = _ann_search_cold(
+        raw = await _ann_search_cold(
             db,
             ctx["backbone_id"],
-            ctx["library_key"],
             cluster["centroid"],
             ctx["max_songs"],
             fetch_multiplier=fetch_multiplier,
@@ -91,7 +92,7 @@ def _search_all_clusters(
     return all_results
 
 
-def build_familiar_playlist(
+async def build_familiar_playlist(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
@@ -100,48 +101,48 @@ def build_familiar_playlist(
     Only tracks the user has already played that appear in ANN results
     are included, preserving ANN ranking order.
     """
-    played = set(ctx["played_file_ids"])
+    played = {int(fid) for fid in ctx["played_file_ids"]}
     if not played:
         return []
 
-    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=5)
+    raw_results = await _search_all_clusters(db, ctx, fetch_multiplier=5)
     if raw_results is None:
         return []
 
-    file_ids = [r["file_id"] for r in raw_results if r["file_id"] in played][: ctx["max_songs"]]
+    file_ids = [str(r["file_id"]) for r in raw_results if r["file_id"] in played][: ctx["max_songs"]]
 
     return [
         NavidromePersonalPlaylistEntry(
             playlist_type="familiar",
             playlist_name="Your Favorites",
             file_ids=file_ids,
-        )
+        ),
     ]
 
 
-def build_discovery_playlist(
+async def build_discovery_playlist(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
     """Build a Discovery playlist: ANN search excluding played tracks."""
-    played = set(ctx["played_file_ids"])
+    played = {int(fid) for fid in ctx["played_file_ids"]}
 
-    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=2)
+    raw_results = await _search_all_clusters(db, ctx, fetch_multiplier=2)
     if raw_results is None:
         return []
 
-    file_ids = [r["file_id"] for r in raw_results if r["file_id"] not in played][: ctx["max_songs"]]
+    file_ids = [str(r["file_id"]) for r in raw_results if r["file_id"] not in played][: ctx["max_songs"]]
 
     return [
         NavidromePersonalPlaylistEntry(
             playlist_type="discovery",
             playlist_name="Discover Weekly",
             file_ids=file_ids,
-        )
+        ),
     ]
 
 
-def build_hidden_gems_playlist(
+async def build_hidden_gems_playlist(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
@@ -150,13 +151,15 @@ def build_hidden_gems_playlist(
     Filters out tracks by artists the user has already listened to,
     surfacing music from unfamiliar artists near the taste centroid.
     """
-    played = set(ctx["played_file_ids"])
+    played = {int(fid) for fid in ctx["played_file_ids"]}
 
-    known_artists: set[str] = set(db.tags.get_distinct_tag_values_for_files(ctx["played_file_ids"], "artist"))
+    known_artists: set[str] = set(
+        await get_distinct_tag_values_for_files(db, [int(fid) for fid in ctx["played_file_ids"]], "artist")
+    )
     if not known_artists:
         logger.debug("[navidrome] No known artists for hidden gems, falling back to discovery-style")
 
-    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=3)
+    raw_results = await _search_all_clusters(db, ctx, fetch_multiplier=3)
     if raw_results is None:
         return []
 
@@ -164,21 +167,21 @@ def build_hidden_gems_playlist(
 
     if known_artists:
         candidate_file_ids = [r["file_id"] for r in candidates]
-        candidate_artists = db.tags.get_tag_values_grouped_by_file(candidate_file_ids, "artist")
+        candidate_artists = await get_tag_values_grouped_by_file(db, candidate_file_ids, "artist")
         candidates = [r for r in candidates if not (candidate_artists.get(r["file_id"], set()) & known_artists)]
 
-    file_ids = [r["file_id"] for r in candidates][: ctx["max_songs"]]
+    file_ids = [str(r["file_id"]) for r in candidates][: ctx["max_songs"]]
 
     return [
         NavidromePersonalPlaylistEntry(
             playlist_type="hidden_gems",
             playlist_name="Hidden Gems",
             file_ids=file_ids,
-        )
+        ),
     ]
 
 
-def build_universal_playlist(
+async def build_universal_playlist(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
@@ -187,7 +190,7 @@ def build_universal_playlist(
     Spreads selections across the result set for variety instead of
     taking the top-N results.
     """
-    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=3)
+    raw_results = await _search_all_clusters(db, ctx, fetch_multiplier=3)
     if raw_results is None:
         return []
 
@@ -196,26 +199,27 @@ def build_universal_playlist(
         step = max(1, len(raw_results) // ctx["max_songs"])
         sampled = raw_results[::step][: ctx["max_songs"]]
         random.shuffle(sampled)
-        file_ids = [r["file_id"] for r in sampled]
+        file_ids = [str(r["file_id"]) for r in sampled]
 
     return [
         NavidromePersonalPlaylistEntry(
             playlist_type="universal",
             playlist_name="Your Mix",
             file_ids=file_ids,
-        )
+        ),
     ]
 
 
-def build_genre_playlists(
+async def build_genre_playlists(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
     """Build per-genre playlists using per-genre recency-weighted centroids.
 
     For each genre in the user's play history, computes a genre-specific
-    centroid from played tracks weighted by recency, then runs a
-    genre-filtered ANN search. Genres with fewer than
+    centroid from played tracks weighted by recency, then runs an ANN
+    search.  Genre filtering is not supported in PostgreSQL yet, so the
+    search is performed without it.  Genres with fewer than
     :data:`_GENRE_MIN_SONGS` results are skipped.
     """
     played_tracks = ctx["played_tracks"]
@@ -224,18 +228,26 @@ def build_genre_playlists(
 
     played_file_ids = ctx["played_file_ids"]
 
-    cold_ops = get_cold_namespace(db, ctx["backbone_id"], collection_suffix=ctx["library_key"])
-    doc_count = cold_ops.count()
-    if doc_count == 0:
+    stats = await db.ml.get_embedding_stats(ctx["backbone_id"])
+    if stats["cold_count"] == 0:
         return []
 
-    vector_docs = cold_ops.get_vectors_by_file_ids(played_file_ids)
-    vector_map: dict[str, list[float]] = {doc["file_id"]: doc["vector"] for doc in vector_docs if "vector" in doc}
+    # Get vectors for played files by querying per file_id.
+    # Note: db.ml.list_file_vectors() returns EmbeddingRecord which does
+    # not currently include the "embedding" field — this is a known
+    # persistence-layer gap tracked in S2 scope.
+    vector_map: dict[int, list[float]] = {}
+    for fid_str in played_file_ids:
+        results = await db.ml.list_file_vectors(ctx["backbone_id"], int(fid_str))
+        for doc in results:
+            if doc.get("file_id"):
+                vector_map[doc["file_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
+
     if not vector_map:
         return []
 
     # Fetch genre tags for played tracks in one batch
-    file_genres = db.tags.get_tag_values_grouped_by_file(played_file_ids, "genre")
+    file_genres = await get_tag_values_grouped_by_file(db, [int(fid) for fid in played_file_ids], "genre")
 
     now_ms_val = now_ms().value
     half_life = ctx["half_life_days"]
@@ -277,14 +289,18 @@ def build_genre_playlists(
             centroid = centroid / norm
         genre_centroids[genre] = centroid.tolist()
 
-    nlists = compute_nlists(doc_count)
-    nprobe = compute_nprobe(nlists)
     fetch_limit = ctx["max_songs"] * 3
 
     playlists: list[NavidromePersonalPlaylistEntry] = []
     for genre in top_genres:
         genre_centroid = genre_centroids[genre]
-        raw_results = cold_ops.search_similar_by_genre(genre_centroid, genre, fetch_limit, nprobe)
+
+        # Genre filtering is not supported in PostgreSQL yet; search without it.
+        raw_results = await db.ml.search_vectors(  # type: ignore[assignment]
+            ctx["backbone_id"],
+            genre_centroid,
+            limit=fetch_limit,
+        )
 
         if len(raw_results) < _GENRE_MIN_SONGS:
             logger.debug(
@@ -295,19 +311,19 @@ def build_genre_playlists(
             )
             continue
 
-        file_ids = [r["file_id"] for r in raw_results][: ctx["max_songs"]]
+        file_ids = [str(r["file_id"]) for r in raw_results][: ctx["max_songs"]]
         playlists.append(
             NavidromePersonalPlaylistEntry(
                 playlist_type=f"genre_{genre.lower()}",
                 playlist_name=f"Your {genre.title()} Mix",
                 file_ids=file_ids,
-            )
+            ),
         )
 
     return playlists
 
 
-def _interleave_per_cluster(
+async def _interleave_per_cluster(
     results: dict[str, list[dict[str, Any]]],
     weights: dict[str, float],
     target_size: int,
@@ -365,7 +381,7 @@ def _interleave_per_cluster(
             continue
         file_ids: list[str] = []
         for item in items:
-            fid = item.get("file_id") or item.get("_id")
+            fid = item.get("file_id") or item.get("id")
             if isinstance(fid, str):
                 file_ids.append(fid)
         clusters[key] = file_ids

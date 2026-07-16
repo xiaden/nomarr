@@ -17,9 +17,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def get_track_vector(
+async def get_track_vector(
     db: Database,
-    file_id: str,
+    file_id: int,
     backbone_id: str,
 ) -> dict[str, Any] | None:
     """Get a track's promoted vector by file ID and backbone.
@@ -37,4 +37,4 @@ def get_track_vector(
         or ``None`` when no promoted vector exists in the cold collection.
 
     """
-    return get_cold_track_vector(db, file_id, backbone_id)
+    return await get_cold_track_vector(db, file_id, backbone_id)

@@ -10,7 +10,7 @@
 // ──────────────────────────────────────────────────────────────────────
 
 export interface Library {
-  library_id: string; // HTTP-encoded Arango _id (e.g., "libraries:123")
+  library_id: string; // HTTP-encoded database ID (e.g., "libraries:123")
   name: string;
   rootPath: string; // maps to backend root_path
   isEnabled: boolean;
@@ -53,8 +53,8 @@ export interface FsEntry {
 // ──────────────────────────────────────────────────────────────────────
 
 export interface Entity {
-  entity_id: string; // Entity _id (e.g., 'artists:v1_abc123...')
-  key: string; // Entity _key
+  entity_id: string; // Entity primary key
+  key: string; // Entity natural key
   display_name: string; // Display string
   song_count?: number; // Optional song count
 }

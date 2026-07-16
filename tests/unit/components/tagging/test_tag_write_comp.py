@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -14,7 +14,6 @@ from nomarr.components.tagging.tag_write_comp import (
     set_song_tags,
     set_song_tags_batch,
 )
-from nomarr.persistence.schema import CollectionNames
 
 
 class TestFindOrCreateTag:
@@ -22,14 +21,14 @@ class TestFindOrCreateTag:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_returns_tag_id_from_library_facade(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.find_or_create_tag.return_value = "tags/abc"
+    async def test_returns_tag_id_from_library_facade(self) -> None:
+        mock_db = AsyncMock()
+        mock_db.library.tag_repo.get_or_create_tag.return_value = 42
 
-        result = find_or_create_tag(mock_db, "genre", "rock")
+        result = await find_or_create_tag(mock_db, "genre", "rock")
 
-        assert result == "tags/abc"
-        mock_db.library.find_or_create_tag.assert_called_once_with("genre", "rock")
+        assert result == 42
+        mock_db.library.tag_repo.get_or_create_tag.assert_called_once_with("genre", "rock", "")
 
 
 class TestSetSongTags:
@@ -37,20 +36,20 @@ class TestSetSongTags:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_replaces_requested_tag_name_and_keeps_other_tags(self) -> None:
-        mock_db = MagicMock()
+    async def test_replaces_requested_tag_name_and_keeps_other_tags(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/f1": [
+            1: [
                 {"_id": "tags/old-genre", "name": "genre", "value": "old"},
                 {"_id": "tags/mood", "name": "mood", "value": "happy"},
             ]
         }
 
-        set_song_tags(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/f1", "genre", ["rock"])
+        await set_song_tags(mock_db, 1, "genre", ["rock"])
 
-        mock_db.library.list_file_tags_for_files.assert_called_once_with([f"{CollectionNames.LIBRARY_FILES.value}/f1"])
+        mock_db.library.list_file_tags_for_files.assert_called_once_with([1])
         mock_db.library.replace_file_tags.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            1,
             [
                 {"_id": "tags/mood", "name": "mood", "value": "happy"},
                 {"name": "genre", "value": "rock"},
@@ -59,32 +58,32 @@ class TestSetSongTags:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_empty_values_remove_only_requested_name(self) -> None:
-        mock_db = MagicMock()
+    async def test_empty_values_remove_only_requested_name(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/f1": [
+            1: [
                 {"_id": "tags/old-genre", "name": "genre", "value": "old"},
                 {"_id": "tags/mood", "name": "mood", "value": "happy"},
             ]
         }
 
-        set_song_tags(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/f1", "genre", [])
+        await set_song_tags(mock_db, 1, "genre", [])
 
         mock_db.library.replace_file_tags.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            1,
             [{"_id": "tags/mood", "name": "mood", "value": "happy"}],
         )
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_handles_missing_existing_tags(self) -> None:
-        mock_db = MagicMock()
+    async def test_handles_missing_existing_tags(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_file_tags_for_files.return_value = {}
 
-        set_song_tags(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/f1", "genre", ["rock"])
+        await set_song_tags(mock_db, 1, "genre", ["rock"])
 
         mock_db.library.replace_file_tags.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            1,
             [{"name": "genre", "value": "rock"}],
         )
 
@@ -94,41 +93,39 @@ class TestSetSongTagsBatch:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_returns_immediately_for_empty_entries(self) -> None:
-        mock_db = MagicMock()
+    async def test_returns_immediately_for_empty_entries(self) -> None:
+        mock_db = AsyncMock()
 
-        set_song_tags_batch(mock_db, [])
+        await set_song_tags_batch(mock_db, [])
 
         mock_db.library.list_file_tags_for_files.assert_not_called()
         mock_db.library.replace_file_tags.assert_not_called()
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_processes_multiple_entries_per_song_with_single_replace(self) -> None:
-        mock_db = MagicMock()
+    async def test_processes_multiple_entries_per_song_with_single_replace(self) -> None:
+        mock_db = AsyncMock()
         entries = [
-            {"song_id": f"{CollectionNames.LIBRARY_FILES.value}/a", "name": "genre", "values": ["rock"]},
-            {"song_id": f"{CollectionNames.LIBRARY_FILES.value}/a", "name": "mood", "values": ["happy", "bright"]},
-            {"song_id": f"{CollectionNames.LIBRARY_FILES.value}/b", "name": "genre", "values": ["jazz"]},
+            {"song_id": 1, "name": "genre", "values": ["rock"]},
+            {"song_id": 1, "name": "mood", "values": ["happy", "bright"]},
+            {"song_id": 2, "name": "genre", "values": ["jazz"]},
         ]
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/a": [
+            1: [
                 {"_id": "tags/old-genre", "name": "genre", "value": "old"},
                 {"_id": "tags/year", "name": "year", "value": 1999},
             ],
-            f"{CollectionNames.LIBRARY_FILES.value}/b": [
-                {"_id": "tags/old-mood", "name": "mood", "value": "calm"},
+            2: [
+                {"_id": "tags/old-mood", "id": 888, "name": "mood", "value": "calm"},
             ],
         }
 
-        set_song_tags_batch(mock_db, entries)
+        await set_song_tags_batch(mock_db, entries)
 
-        mock_db.library.list_file_tags_for_files.assert_called_once_with(
-            [f"{CollectionNames.LIBRARY_FILES.value}/a", f"{CollectionNames.LIBRARY_FILES.value}/b"]
-        )
+        mock_db.library.list_file_tags_for_files.assert_called_once_with([1, 2])
         assert mock_db.library.replace_file_tags.call_args_list == [
             call(
-                f"{CollectionNames.LIBRARY_FILES.value}/a",
+                1,
                 [
                     {"_id": "tags/year", "name": "year", "value": 1999},
                     {"name": "genre", "value": "rock"},
@@ -137,9 +134,9 @@ class TestSetSongTagsBatch:
                 ],
             ),
             call(
-                f"{CollectionNames.LIBRARY_FILES.value}/b",
+                2,
                 [
-                    {"_id": "tags/old-mood", "name": "mood", "value": "calm"},
+                    {"_id": "tags/old-mood", "id": 888, "name": "mood", "value": "calm"},
                     {"name": "genre", "value": "jazz"},
                 ],
             ),
@@ -151,18 +148,18 @@ class TestAddSongTag:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_appends_tag_via_replace_file_tags(self) -> None:
-        mock_db = MagicMock()
+    async def test_appends_tag_via_replace_file_tags(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/f1": [
+            1: [
                 {"_id": "tags/existing", "name": "mood", "value": "happy"},
             ]
         }
 
-        add_song_tag(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/f1", "genre", "rock")
+        await add_song_tag(mock_db, 1, "genre", "rock")
 
         mock_db.library.replace_file_tags.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/f1",
+            1,
             [
                 {"_id": "tags/existing", "name": "mood", "value": "happy"},
                 {"name": "genre", "value": "rock"},
@@ -175,12 +172,12 @@ class TestDeleteSongTags:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_deletes_all_edges_for_song(self) -> None:
-        mock_db = MagicMock()
+    async def test_deletes_all_edges_for_song(self) -> None:
+        mock_db = AsyncMock()
 
-        delete_song_tags(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/f1")
+        await delete_song_tags(mock_db, 1)
 
-        mock_db.library.remove_file_tags.assert_called_once_with(f"{CollectionNames.LIBRARY_FILES.value}/f1")
+        mock_db.library.remove_file_tags.assert_called_once_with(1)
 
 
 class TestRelinkTagEdges:
@@ -188,18 +185,18 @@ class TestRelinkTagEdges:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_returns_zero_moved_when_no_source_tags_exist(self) -> None:
-        mock_db = MagicMock()
+    async def test_returns_zero_moved_when_no_source_tags_exist(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_files.return_value = [
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a"},
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/b"},
+            {"id": 1},
+            {"id": 2},
         ]
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/a": [{"_id": "tags/other", "name": "genre", "value": "rock"}],
-            f"{CollectionNames.LIBRARY_FILES.value}/b": [{"_id": "tags/another", "name": "mood", "value": "happy"}],
+            1: [{"_id": "tags/other", "id": 999, "name": "genre", "value": "rock"}],
+            2: [{"_id": "tags/another", "id": 777, "name": "mood", "value": "happy"}],
         }
 
-        result = relink_tag_edges(mock_db, "tags/source", "tags/target")
+        result = await relink_tag_edges(mock_db, 100, 200)
 
         assert result == {"moved": 0, "skipped": 0, "source_orphaned": False}
         mock_db.library.replace_tag_references.assert_not_called()
@@ -207,71 +204,71 @@ class TestRelinkTagEdges:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_moves_edges_to_target(self) -> None:
-        mock_db = MagicMock()
+    async def test_moves_edges_to_target(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_files.return_value = [
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a"},
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/b"},
+            {"id": 1},
+            {"id": 2},
         ]
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/a": [{"_id": "tags/source", "name": "genre", "value": "old-a"}],
-            f"{CollectionNames.LIBRARY_FILES.value}/b": [{"_id": "tags/source", "name": "genre", "value": "old-b"}],
+            1: [{"_id": "tags/source", "id": 100, "name": "genre", "value": "old-a"}],
+            2: [{"_id": "tags/source", "id": 100, "name": "genre", "value": "old-b"}],
         }
 
-        result = relink_tag_edges(mock_db, "tags/source", "tags/target")
+        result = await relink_tag_edges(mock_db, 100, 200)
 
         assert result == {"moved": 2, "skipped": 0, "source_orphaned": True}
-        mock_db.library.replace_tag_references.assert_called_once_with("tags/source", "tags/target")
+        mock_db.library.replace_tag_references.assert_called_once_with(100, 200)
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_skips_already_existing_target_tags(self) -> None:
-        mock_db = MagicMock()
+    async def test_skips_already_existing_target_tags(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_files.return_value = [
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a"},
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/b"},
+            {"id": 1},
+            {"id": 2},
         ]
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/a": [
-                {"_id": "tags/source", "name": "genre", "value": "old-a"},
-                {"_id": "tags/target", "name": "genre", "value": "new-a"},
+            1: [
+                {"_id": "tags/source", "id": 100, "name": "genre", "value": "old-a"},
+                {"_id": "tags/target", "id": 200, "name": "genre", "value": "new-a"},
             ],
-            f"{CollectionNames.LIBRARY_FILES.value}/b": [{"_id": "tags/source", "name": "genre", "value": "old-b"}],
+            2: [{"_id": "tags/source", "id": 100, "name": "genre", "value": "old-b"}],
         }
 
-        result = relink_tag_edges(mock_db, "tags/source", "tags/target")
+        result = await relink_tag_edges(mock_db, 100, 200)
 
         assert result == {"moved": 1, "skipped": 1, "source_orphaned": True}
-        mock_db.library.replace_tag_references.assert_called_once_with("tags/source", "tags/target")
+        mock_db.library.replace_tag_references.assert_called_once_with(100, 200)
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_filters_by_song_ids_and_reports_remaining_source_refs(self) -> None:
-        mock_db = MagicMock()
+    async def test_filters_by_song_ids_and_reports_remaining_source_refs(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.list_files.return_value = [
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a"},
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/b"},
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/c"},
+            {"id": 1},
+            {"id": 2},
+            {"id": 3},
         ]
         mock_db.library.list_file_tags_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/a": [{"_id": "tags/source", "name": "genre", "value": "old-a"}],
-            f"{CollectionNames.LIBRARY_FILES.value}/b": [
-                {"_id": "tags/source", "name": "genre", "value": "old-b"},
-                {"_id": "tags/target", "name": "genre", "value": "new-b"},
+            1: [{"_id": "tags/source", "id": 100, "name": "genre", "value": "old-a"}],
+            2: [
+                {"_id": "tags/source", "id": 100, "name": "genre", "value": "old-b"},
+                {"_id": "tags/target", "id": 200, "name": "genre", "value": "new-b"},
             ],
-            f"{CollectionNames.LIBRARY_FILES.value}/c": [{"_id": "tags/source", "name": "genre", "value": "old-c"}],
+            3: [{"_id": "tags/source", "id": 100, "name": "genre", "value": "old-c"}],
         }
 
-        result = relink_tag_edges(
+        result = await relink_tag_edges(
             mock_db,
-            "tags/source",
-            "tags/target",
-            song_ids=[f"{CollectionNames.LIBRARY_FILES.value}/a", f"{CollectionNames.LIBRARY_FILES.value}/b"],
+            100,
+            200,
+            song_ids=[1, 2],
         )
 
         assert result == {"moved": 1, "skipped": 1, "source_orphaned": False}
         mock_db.library.replace_selected_tag_references.assert_called_once_with(
-            [f"{CollectionNames.LIBRARY_FILES.value}/a", f"{CollectionNames.LIBRARY_FILES.value}/b"],
-            "tags/source",
-            "tags/target",
+            [1, 2],
+            100,
+            200,
         )

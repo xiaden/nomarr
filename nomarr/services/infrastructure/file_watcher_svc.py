@@ -169,11 +169,12 @@ class FileWatcherService:
         """Initialise the FileWatcherService.
 
         Args:
-            db: ArangoDB database handle.
+            db: PostgreSQL database handle.
             library_service: Domain service used to trigger scans.
             debounce_seconds: Quiet period before triggering a scan after file events.
             event_loop: Explicit event loop to use; if None, uses the running loop or creates a new one.
             polling_interval_seconds: Interval between polls when using poll watch mode.
+
         """
         self._db = db
         self.library_service = library_service
@@ -204,7 +205,7 @@ class FileWatcherService:
             f"FileWatcherService initialized (debounce={debounce_seconds}s, poll_interval={polling_interval_seconds}s)",
         )
 
-    def sync_watchers(self) -> None:
+    async def sync_watchers(self) -> None:
         """Sync watchers with the library collection (DB is source of truth).
 
         - Starts watchers for libraries in DB with watch_mode != 'off'
@@ -213,8 +214,8 @@ class FileWatcherService:
         Should be called on startup and can be called periodically if needed.
         """
         # Get libraries that should be watched from DB
-        watchable = list_watchable_libraries(self._db)
-        watchable_ids = {lib["_id"] for lib in watchable}
+        watchable = await list_watchable_libraries(self._db)
+        watchable_ids = {lib["id"] for lib in watchable}
 
         # Stop watchers for libraries no longer watchable
         for library_id in list(self.observers.keys()):
@@ -224,10 +225,10 @@ class FileWatcherService:
 
         # Start watchers for new watchable libraries
         for lib in watchable:
-            library_id = lib["_id"]
+            library_id = lib["id"]
             if library_id not in self.observers:
                 try:
-                    self.start_watching_library(library_id)
+                    await self.start_watching_library(library_id)
                 except ValueError as e:
                     logger.warning(f"Could not start watcher for library {library_id}: {e}")
                 except Exception as e:
@@ -248,7 +249,7 @@ class FileWatcherService:
             if library_id in self.observers:
                 self.stop_watching_library(library_id)
 
-    def start_watching_library(self, library_id: str) -> None:
+    async def start_watching_library(self, library_id: str) -> None:
         """Start watching a library for changes.
 
         If already watching, restarts the watcher.
@@ -266,13 +267,13 @@ class FileWatcherService:
 
         """
         # Get library info
-        library = get_library_watch_config(self._db, library_id)
+        library = await get_library_watch_config(self._db, int(library_id))
         if not library:
             msg = f"Library {library_id} not found"
             raise ValueError(msg)
 
         library_root = Path(library["root_path"])
-        if not library_root.exists():
+        if not await asyncio.to_thread(library_root.exists):
             msg = f"Library path does not exist: {library_root}"
             raise ValueError(msg)
 
@@ -372,7 +373,7 @@ class FileWatcherService:
                 await asyncio.sleep(self.polling_interval_seconds)
 
                 # Validate library still exists and should be watched
-                library = get_library_watch_config(self._db, library_id)
+                library = await get_library_watch_config(self._db, int(library_id))
                 if not library:
                     logger.info(f"Library {library_id} no longer exists, stopping watcher")
                     self._schedule_cleanup(library_id)
@@ -390,7 +391,7 @@ class FileWatcherService:
                 logger.debug(f"Polling library {library_id}: triggering quick scan")
 
                 try:
-                    self.library_service.start_quick_scan(library_id)
+                    await self.library_service.start_quick_scan(int(library_id))
                 except LibraryNotFoundError:
                     logger.warning(f"Library {library_id} no longer exists, stopping watcher")
                     self._schedule_cleanup(library_id)
@@ -447,7 +448,7 @@ class FileWatcherService:
         for library_id in list(self.observers.keys()):
             self.stop_watching_library(library_id)
 
-    def switch_watch_mode(self, library_id: str, new_mode: str) -> None:
+    async def switch_watch_mode(self, library_id: str, new_mode: str) -> None:
         """Switch watch mode for a library at runtime.
 
         Stops the existing watcher (if any), updates the library's watch_mode
@@ -469,7 +470,7 @@ class FileWatcherService:
             raise ValueError(msg)
 
         # Verify library exists
-        library = get_library_watch_config(self._db, library_id)
+        library = await get_library_watch_config(self._db, int(library_id))
         if not library:
             msg = f"Library {library_id} not found"
             raise ValueError(msg)
@@ -484,12 +485,12 @@ class FileWatcherService:
             self.pending_changes = {(lib_id, path) for lib_id, path in self.pending_changes if lib_id != library_id}
 
         # Update watch_mode in database
-        UpdateLibraryMetadataComp(self._db).update(library_id, watch_mode=new_mode)
+        await UpdateLibraryMetadataComp(self._db).update(int(library_id), watch_mode=new_mode)
         logger.info(f"Updated library {library_id} watch_mode to '{new_mode}'")
 
         # Start new mode if not 'off'
         if new_mode != "off":
-            self.start_watching_library(library_id)
+            await self.start_watching_library(library_id)
         else:
             logger.info(f"Watch mode is 'off' for library {library_id}, no watcher started")
 
@@ -549,6 +550,6 @@ class FileWatcherService:
         # folders are actually re-scanned.
         for library_id in affected_libraries:
             try:
-                self.library_service.start_quick_scan(library_id)
+                await self.library_service.start_quick_scan(int(library_id))
             except Exception as e:
                 logger.error(f"Failed to trigger scan for library {library_id}: {e}", exc_info=True)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 from dataclasses import asdict
@@ -46,7 +47,7 @@ class TaggingApplyMixin:
     _apply_progress_lock: threading.Lock
     _apply_progress: dict[str, Any]
 
-    def tag_file(self, file_path: str) -> None:
+    async def tag_file(self, file_path: str) -> None:
         """Write calibrated tags to a single file.
 
         Args:
@@ -61,10 +62,10 @@ class TaggingApplyMixin:
             calibrate_heads=self._config_service.get("calibrate_heads", False),
         )
 
-        write_calibrated_tags_wf(db=self.db, params=params)
+        await write_calibrated_tags_wf(db=self.db, params=params)
         logger.info(f"Wrote calibrated tags: {file_path}")
 
-    def tag_library(self) -> ApplyCalibrationResult:
+    async def tag_library(self) -> ApplyCalibrationResult:
         """Apply calibration to all tagged library files that need it.
 
         Only processes files whose DB mood tags are stale relative to the
@@ -89,13 +90,13 @@ class TaggingApplyMixin:
             msg = "LibraryService not configured. Cannot get library paths."
             raise ValueError(msg)
 
-        paths = self.library_service.get_paths_needing_calibration()
+        paths = await self.library_service.get_paths_needing_calibration()
         if paths:
             logger.info(f"[TaggingService] {len(paths)} files need calibration update")
         else:
             logger.info("[TaggingService] All tagged files are already calibrated")
 
-        return apply_calibration_wf(
+        return await apply_calibration_wf(
             db=self.db,
             paths=paths,
             models_dir=self.cfg.models_dir,
@@ -146,7 +147,7 @@ class TaggingApplyMixin:
         """
         try:
             logger.info("[TaggingService] Background apply started")
-            result = self.tag_library()
+            result = asyncio.run(self.tag_library())
             self._apply_result = result
             logger.info(
                 f"[TaggingService] Background apply completed: "
@@ -179,6 +180,7 @@ class TaggingApplyMixin:
 
         Returns:
             True if a background calibration apply task is currently active.
+
         """
         status = self._bts.get_task_status(CALIBRATION_APPLY_TASK_ID)
         return status is not None and status.get("status") == "running"
@@ -257,6 +259,7 @@ class TaggingApplyMixin:
             Dict with keys: ``status`` (lifecycle phase), ``result`` (outcome),
             ``error`` (error string if any), ``total_files``, ``completed_files``,
             ``current_file``, and ``is_running``.
+
         """
         status = self._get_apply_status()
         progress = self._get_apply_progress()
@@ -271,13 +274,13 @@ class TaggingApplyMixin:
             "is_running": progress["is_running"],
         }
 
-    def get_calibration_status(self) -> dict[str, Any]:
+    async def get_calibration_status(self) -> dict[str, Any]:
         """Get global calibration status with per-library breakdown.
 
         Returns:
             Dict representation of GlobalCalibrationStatus DTO
 
         """
-        result = get_calibration_status_workflow(db=self.db)
+        result = await get_calibration_status_workflow(db=self.db)
         result_dict: dict[str, Any] = asdict(result)
         return result_dict
