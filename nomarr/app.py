@@ -16,12 +16,12 @@ The singleton instance is available as `application` at module level.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import sys
 import threading
 import time
-from pathlib import Path
 from typing import Any
 
 from nomarr.helpers.time_helper import now_ms
@@ -44,15 +44,16 @@ logger = logging.getLogger(__name__)
 def validate_environment() -> None:
     """Validate required environment variables at startup.
 
-    Prevents workers from each spamming "missing ARANGO_HOST" errors.
+    Prevents workers from each spamming "missing PG_DATABASE_URL" errors.
     Fails fast with clear message if config is incomplete.
 
-    Note: ARANGO_ROOT_PASSWORD is only needed on first run (provisioning).
-    After first run, credentials are read from config file.
+    Note: PG_DATABASE_URL must be a full PostgreSQL connection string
+    (e.g., ``postgresql+asyncpg://user:pass@host:5432/db``).
     """
-    required_vars = ["ARANGO_HOST"]
+    required_vars = ["PG_DATABASE_URL"]
     missing = [var for var in required_vars if not os.getenv(var)]
     if missing:
+        logger.critical("Missing required environment variables: %s", missing)
         sys.exit(1)
 
 
@@ -119,10 +120,10 @@ class Application:
         self.tagger_version: str = compute_model_suite_hash(self.models_dir)
         logger.debug(f"[Application] Model suite hash (tagger_version): {self.tagger_version}")
         self._ensure_database_provisioned()
-        self.db = Database()
+        self.db = Database(url=os.environ["PG_DATABASE_URL"])
         from nomarr.workflows.platform.prepare_database_wf import prepare_database_workflow
 
-        prepare_database_workflow(self.db, models_dir=self.models_dir)
+        asyncio.get_event_loop().run_until_complete(prepare_database_workflow(self.db, models_dir=self.models_dir))
         self._config_service = config_service
         self.services: dict[str, Any] = {}
         self.worker_system: WorkerSystemService | None = None
@@ -161,48 +162,55 @@ class Application:
         return self.services[name]
 
     def _ensure_database_provisioned(self) -> None:
-        """Ensure database is provisioned before creating Database connection.
+        """Ensure PostgreSQL is reachable before creating the Database connection.
 
-        On first run:
-        1. Uses ARANGO_ROOT_PASSWORD to connect as root
-        2. Creates 'nomarr' database and user with random password
-        3. Writes generated password to config file
+        PostgreSQL databases are pre-provisioned (no first-run user/database
+        creation needed). This method only waits for the server to accept
+        connections, then stores the URL for Database construction.
 
-        After first run:
-        - Config file already has credentials, this is a no-op
+        Raises:
+            RuntimeError: If PostgreSQL is unreachable after 60 seconds.
+
         """
-        from nomarr.components.platform.arango_bootstrap_comp import wait_for_arango
-        from nomarr.components.platform.arango_first_run_comp import (
-            get_root_password_from_env,
-            is_first_run,
-            provision_database_and_user,
-            write_db_config,
-        )
+        pg_url = os.environ["PG_DATABASE_URL"]
+        max_attempts = 30
+        for attempt in range(1, max_attempts + 1):
+            try:
+                from sqlalchemy import text
 
-        config_path = Path("/app/config/nomarr.yaml")
-        if not config_path.exists():
-            config_path = Path.cwd() / "config" / "nomarr.yaml"
-        hosts = os.getenv("ARANGO_HOST", "http://nomarr-arangodb:8529")
-        if not wait_for_arango(hosts):
-            msg = f"Cannot connect to ArangoDB at {hosts} after 60 seconds"
-            raise RuntimeError(msg)
-        if not is_first_run(config_path, hosts=hosts):
-            logger.debug("Database already provisioned, skipping first-run setup")
-            return
-        logger.info("First run detected - provisioning database...")
-        root_password = get_root_password_from_env()
-        app_password = provision_database_and_user(hosts=hosts, root_password=root_password)
-        write_db_config(config_path=config_path, password=app_password)
-        logger.info("Database provisioned successfully")
+                from nomarr.persistence.pg_engine import create_pg_engine
 
-    def _start_app_heartbeat(self) -> None:
+                engine = create_pg_engine(pg_url)
+                import asyncio
+
+                async def _check(eng: Any = engine) -> None:
+                    async with eng.connect() as conn:
+                        await conn.execute(text("SELECT 1"))
+                    await eng.dispose()
+
+                asyncio.get_event_loop().run_until_complete(_check())
+                logger.info("PostgreSQL reachable (attempt %d/%d)", attempt, max_attempts)
+                return
+            except Exception as exc:
+                if attempt == max_attempts:
+                    msg = f"Cannot connect to PostgreSQL after {max_attempts} attempts: {exc}"
+                    raise RuntimeError(msg) from exc
+                logger.debug(
+                    "PostgreSQL not ready yet (attempt %d/%d): %s",
+                    attempt,
+                    max_attempts,
+                    exc,
+                )
+                time.sleep(2)
+
+    async def _start_app_heartbeat(self) -> None:
         """Start background thread to write app heartbeat (Phase 3: DB-based IPC)."""
         db = self.db
 
-        def heartbeat_loop() -> None:
+        async def heartbeat_loop() -> None:
             while self._running:
                 try:
-                    db.app.update_health(
+                    await db.app.update_health(
                         "app",
                         {
                             "component_type": "app",
@@ -236,20 +244,24 @@ class Application:
             return
         logger.debug("[Application] Starting...")
         logger.debug("[Application] Cleaning ephemeral runtime state...")
-        self.db.app.maintenance.truncate_health()
-        self.db.app.update_health(
-            "app",
-            {
-                "component_type": "app",
-                "status": "starting",
-                "last_heartbeat": now_ms().value,
-            },
+        asyncio.get_event_loop().run_until_complete(self.db.app.maintenance.truncate_health())
+        asyncio.get_event_loop().run_until_complete(
+            self.db.app.update_health(
+                "app",
+                {
+                    "component_type": "app",
+                    "status": "starting",
+                    "last_heartbeat": now_ms().value,
+                },
+            )
         )
         logger.debug("[Application] Initializing authentication...")
         key_service = KeyManagementService(self.db)
-        self.api_key = key_service.get_or_create_api_key()
-        self.admin_password = key_service.get_or_create_admin_password(self.admin_password_config)
-        key_service.load_sessions_from_db()
+        self.api_key = asyncio.get_event_loop().run_until_complete(key_service.get_or_create_api_key())
+        self.admin_password = asyncio.get_event_loop().run_until_complete(
+            key_service.get_or_create_admin_password(self.admin_password_config)
+        )
+        asyncio.get_event_loop().run_until_complete(key_service.load_sessions_from_db())
         self.register_service("keys", key_service)
         self.register_service("config", self._config_service)
         logger.debug("[Application] Initializing services...")
@@ -323,7 +335,7 @@ class Application:
 
             def _sync_watchers_bg() -> None:
                 try:
-                    file_watcher.sync_watchers()
+                    asyncio.run(file_watcher.sync_watchers())
                     logger.debug("[Application] File watchers synced with library collection")
                 except Exception:
                     logger.exception("[Application] Failed to sync file watchers")
@@ -355,7 +367,9 @@ class Application:
             navidrome_svc=navidrome_service,
         )
         self.register_service("pipeline", pipeline_svc)
-        calibration_service.set_post_generation_hook(pipeline_svc.on_calibration_complete)
+        calibration_service.set_post_generation_hook(
+            lambda: asyncio.get_event_loop().run_until_complete(pipeline_svc.on_calibration_complete())
+        )
         logger.debug(
             "[Application] Wired calibration post-generation hook → LibraryPipelineService.on_calibration_complete"
         )
@@ -387,7 +401,7 @@ class Application:
         )
         self.register_service("worker_system", self.worker_system)
         if self.worker_system.is_worker_system_enabled():
-            self.worker_system.start_all_workers()
+            asyncio.get_event_loop().run_until_complete(self.worker_system.start_all_workers())
         else:
             logger.debug("[Application] Worker system disabled, not starting workers")
         self._config_service.subscribe("tagger_worker_count", self._on_tagger_worker_count_changed)
@@ -413,10 +427,12 @@ class Application:
         logger.debug("[Application] Starting InfoService (GPU monitor)...")
         info_service.start()
         self._running = True
-        self._start_app_heartbeat()
-        self.db.app.update_health(
-            "app",
-            {"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
+        asyncio.get_event_loop().run_until_complete(self._start_app_heartbeat())
+        asyncio.get_event_loop().run_until_complete(
+            self.db.app.update_health(
+                "app",
+                {"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
+            )
         )
 
         # Summary log with key startup info
@@ -466,7 +482,7 @@ class Application:
                 new_count,
                 abs(delta),
             )
-            self.worker_system.remove_workers(abs(delta))
+            await self.worker_system.remove_workers(abs(delta))
         else:
             logger.debug("[Application] tagger_worker_count unchanged at %d", new_count)
 
@@ -490,7 +506,7 @@ class Application:
             logger.info("[Application] Tag extraction worker stopped")
         if self.worker_system:
             logger.info("[Application] Stopping worker processes...")
-            self.worker_system.stop_all_workers()
+            asyncio.get_event_loop().run_until_complete(self.worker_system.stop_all_workers())
             logger.info("[Application] Worker processes stopped")
         if "info" in self.services:
             logger.info("[Application] Stopping InfoService (GPU monitor)...")
@@ -500,12 +516,14 @@ class Application:
             logger.info("[Application] Stopping health monitor...")
             self.health_monitor.stop()
         try:
-            self.db.app.update_health(
-                "app",
-                {"status": "stopping", "exit_code": 0},
+            asyncio.get_event_loop().run_until_complete(
+                self.db.app.update_health(
+                    "app",
+                    {"status": "stopping", "exit_code": 0},
+                )
             )
             logger.info("[Application] Cleaning ephemeral runtime state...")
-            self.db.app.maintenance.truncate_health()
+            asyncio.get_event_loop().run_until_complete(self.db.app.maintenance.truncate_health())
         except Exception as e:
             logger.warning(f"[Application] DB unavailable during shutdown (expected if containers stopping): {e}")
         self._running = False

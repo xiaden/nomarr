@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
-from nomarr.components.ml.vectors.ml_vector_registry_comp import get_cold_namespace
+from nomarr.components.navidrome.navidrome_graph_comp import get_top_navidrome_plays
 from nomarr.components.tagging.tag_query_comp import get_tag_values_grouped_by_file
 from nomarr.helpers.time_helper import now_ms
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def compute_taste_profile(
+async def compute_taste_profile(
     db: Database,
     user_id: str,
     top_plays: list[TrackPlayData] | None = None,
@@ -41,7 +41,7 @@ def compute_taste_profile(
     # Accept plays from either kwarg (prefer top_plays then plays)
     resolved_plays_raw: list[TrackPlayData] | None = top_plays or plays
     if resolved_plays_raw is None:
-        resolved_plays_raw = db.app.legacy_navidrome.get_top_nd_plays(user_id, top_n)  # type: ignore[assignment]
+        resolved_plays_raw = await get_top_navidrome_plays(db, user_id, top_n)
 
     if not resolved_plays_raw:
         logger.info("[navidrome] No play data for user %s — cannot build taste profile", user_id)
@@ -61,12 +61,12 @@ def compute_taste_profile(
 
     # Group file_ids by genre
     # get_tag_values_grouped_by_file returns {file_id: {genre_set}}
-    file_genre_map: dict[str, set[str]] = {}
+    file_genre_map: dict[int, set[str]] = {}
     if backbone_id:
-        file_genre_map = get_tag_values_grouped_by_file(db, file_ids, "genre")
+        file_genre_map = await get_tag_values_grouped_by_file(db, file_ids, "genre")
 
     # Invert to {genre: set[file_ids]}
-    genre_to_files: dict[str, set[str]] = {}
+    genre_to_files: dict[str, set[int]] = {}
     for fid, genres in file_genre_map.items():
         for genre in genres:
             genre_to_files.setdefault(genre, set()).add(fid)
@@ -78,12 +78,19 @@ def compute_taste_profile(
         if len(genre_plays) < 3:
             continue
 
-        # Get vectors for this genre's files
-        cold_ops = get_cold_namespace(db, backbone_id or "default")
+        # Get vectors for this genre's files by querying per file_id.
+        # Note: db.ml.list_file_vectors() returns EmbeddingRecord which does
+        # not currently include the "vector" field — this is a known
+        # persistence-layer gap tracked in S2 scope.
+        resolved_backbone = backbone_id or "default"
         genre_file_id_list = [p["file_id"] for p in genre_plays if p["file_id"] is not None]
-        vector_docs = cold_ops.get_vectors_by_file_ids(genre_file_id_list)
 
-        vector_map = {doc["file_id"]: doc["vector"] for doc in vector_docs if "vector" in doc and doc.get("file_id")}
+        vector_map: dict[int, list[float]] = {}
+        for fid in genre_file_id_list:
+            results = await db.ml.list_file_vectors(resolved_backbone, int(fid))
+            for doc in results:
+                if doc.get("file_id"):
+                    vector_map[doc["file_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
 
         paired: list[tuple[TrackPlayData, list[float]]] = []
         for play in genre_plays:
@@ -114,7 +121,7 @@ def compute_taste_profile(
                 "centroid": centroid,
                 "track_count": len(paired),
                 "total_weight": total_weight,
-            }
+            },
         )
 
     # Add untagged cluster for files without genre
@@ -123,12 +130,16 @@ def compute_taste_profile(
     if untagged_file_ids:
         untagged_plays = [p for p in resolved_plays if p.get("file_id") in untagged_file_ids]
         if len(untagged_plays) >= 3:
-            cold_ops = get_cold_namespace(db, backbone_id or "default")
+            resolved_backbone = backbone_id or "default"
             ut_file_ids = [p["file_id"] for p in untagged_plays if p["file_id"] is not None]
-            ut_vector_docs = cold_ops.get_vectors_by_file_ids(ut_file_ids)
-            ut_vector_map = {
-                doc["file_id"]: doc["vector"] for doc in ut_vector_docs if "vector" in doc and doc.get("file_id")
-            }
+
+            ut_vector_map: dict[int, list[float]] = {}
+            for fid in ut_file_ids:
+                ut_results = await db.ml.list_file_vectors(resolved_backbone, int(fid))
+                for doc in ut_results:
+                    if doc.get("file_id"):
+                        ut_vector_map[doc["file_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
+
             ut_paired: list[tuple[TrackPlayData, list[float]]] = []
             for play in untagged_plays:
                 fid = play.get("file_id")
@@ -153,7 +164,7 @@ def compute_taste_profile(
                         "centroid": ut_centroid,
                         "track_count": len(ut_paired),
                         "total_weight": sum(ut_weights),
-                    }
+                    },
                 )
 
     if not clusters:
@@ -195,10 +206,7 @@ def _compute_recency_weights(
     weights: list[float] = []
     for play in plays:
         last_ms = play["last_played"]
-        if last_ms is not None:
-            days_since = (now_ms_val - last_ms) / _MS_PER_DAY
-        else:
-            days_since = fallback_days
+        days_since = (now_ms_val - last_ms) / _MS_PER_DAY if last_ms is not None else fallback_days
 
         w = math.log(1 + play["playcount"]) * math.exp(-decay_lambda * days_since)
         weights.append(w)

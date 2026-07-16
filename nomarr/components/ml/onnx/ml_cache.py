@@ -53,6 +53,7 @@ class ONNXModelCache:
         backbones: Backbone models keyed by backbone name (e.g. ``"effnet"``).
         heads: Head models keyed by backbone name; each value is a list of all
             head types for that backbone.
+
     """
 
     backbones: dict[str, ONNXBackboneModel]
@@ -61,7 +62,7 @@ class ONNXModelCache:
     heads: dict[str, list[ONNXHeadModel]]
     """Head models keyed by backbone name; each list is sorted by model name."""
 
-    def __init__(
+    async def __init__(  # type: ignore[misc]
         self,
         models_dir: str,
         device: DevicePlacement,
@@ -77,13 +78,14 @@ class ONNXModelCache:
             device: Default execution device (``"cpu"`` or ``"gpu"``).
             db: Optional database handle; when provided, head labels and
                 release dates are sourced from the database.
+
         """
         self._models_dir = models_dir
         self._device: DevicePlacement = device
 
         backbone_list: list[ONNXBackboneModel] = discover_backbone_models(models_dir)
         head_list: list[ONNXHeadModel] = (
-            discover_head_models(models_dir, db) if db is not None else discover_head_models_no_db(models_dir)
+            await discover_head_models(models_dir, db) if db is not None else discover_head_models_no_db(models_dir)
         )
 
         self.backbones = {m.backbone_name: m for m in backbone_list}

@@ -1,4 +1,4 @@
-"""Component-owned persistence helpers for canonical ML output streams."""
+"""ML output stream persistence using PostgreSQL-backed facades."""
 
 from __future__ import annotations
 
@@ -11,15 +11,14 @@ from nomarr.components.library.library_file_state_comp import transition_file_st
 from nomarr.components.ml.onnx.ml_model_registry_comp import build_model_output_index_map
 from nomarr.helpers.constants.file_states import STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.helpers.dto.ml_dto import LoadedOutputStream
-from nomarr.persistence.schema import CollectionNames
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
-_STREAM_COLLECTION = "ml_output_streams"
-_FILE_COLLECTION = CollectionNames.LIBRARY_FILES.value
-_OUTPUT_COLLECTION = "ml_model_outputs"
+_STREAM_TABLE = "ml_output_streams"
+_FILE_TABLE = "library_files"
+_OUTPUT_TABLE = "ml_model_outputs"
 
 logger = logging.getLogger(__name__)
 
@@ -41,42 +40,16 @@ class StreamRecord:
     values: list[float]
 
 
-def _as_document_id(collection: str, doc_id_or_key: str) -> str:
-    """Normalize an Arango `_id` or `_key` into a full document `_id`."""
-    if "/" in doc_id_or_key:
-        return doc_id_or_key
-    return f"{collection}/{doc_id_or_key}"
-
-
-def _document_key(doc_id_or_key: str) -> str:
-    """Extract the document `_key` from an Arango `_id` or `_key`."""
-    if "/" in doc_id_or_key:
-        return doc_id_or_key.split("/", 1)[1]
-    return doc_id_or_key
-
-
-def _stream_key(file_id: str, output_id: str) -> str:
-    """Build the stable document key for one canonical output stream."""
-    file_key = _document_key(file_id)
-    output_key = _document_key(output_id)
-    return hashlib.sha1(f"{file_key}|{output_key}".encode()).hexdigest()
-
-
-def _file_stream_edge_key(file_id: str, stream_id: str) -> str:
-    """Build the stable edge key linking a file to one stream document."""
-    return hashlib.sha256(f"{file_id}:{stream_id}".encode()).hexdigest()[:16]
-
-
-def _output_stream_edge_key(output_id: str, stream_id: str) -> str:
-    """Build the stable edge key linking a model output to one stream document."""
-    return hashlib.sha256(f"{output_id}:{stream_id}".encode()).hexdigest()[:16]
+def _stream_key(file_id: int, output_id: str | int) -> str:
+    """Build the stable key for one canonical output stream."""
+    return hashlib.sha1(f"{file_id}|{output_id}".encode()).hexdigest()
 
 
 def _normalize_streams(streams: list[StreamWrite]) -> list[StreamWrite]:
     """Deduplicate writes by output id so the last stream wins within one batch."""
     deduped: dict[str, StreamWrite] = {}
     for stream in streams:
-        output_id = _as_document_id(_OUTPUT_COLLECTION, stream.output_id)
+        output_id = stream.output_id
         deduped[output_id] = StreamWrite(
             output_id=output_id,
             values=[float(value) for value in stream.values],
@@ -84,15 +57,14 @@ def _normalize_streams(streams: list[StreamWrite]) -> list[StreamWrite]:
     return list(deduped.values())
 
 
-def upsert_output_streams(db: Database, *, file_id: str, streams: list[StreamWrite]) -> None:
-    """Upsert canonical raw output streams and ensure their file/output edges exist."""
+async def upsert_output_streams(db: Database, *, file_id: int, streams: list[StreamWrite]) -> None:
+    """Upsert canonical raw output streams for a file."""
     if not streams:
         return
 
-    normalized_file_id = _as_document_id(_FILE_COLLECTION, file_id)
     normalized_streams = _normalize_streams(streams)
-    db.ml.replace_output_streams_for_file(
-        file_id=normalized_file_id,
+    await db.ml.replace_output_streams_for_file(
+        file_id=file_id,
         stream_payloads=[
             {
                 "output_id": stream.output_id,
@@ -103,10 +75,9 @@ def upsert_output_streams(db: Database, *, file_id: str, streams: list[StreamWri
     )
 
 
-def fetch_output_streams(db: Database, file_id: str) -> list[StreamRecord]:
+async def fetch_output_streams(db: Database, file_id: int) -> list[StreamRecord]:
     """Fetch all canonical output streams linked to one file."""
-    normalized_file_id = _as_document_id(_FILE_COLLECTION, file_id)
-    stream_docs = db.ml.list_output_streams_for_file(normalized_file_id)
+    stream_docs = await db.ml.list_output_streams_for_file(file_id)
     if not stream_docs:
         return []
 
@@ -130,12 +101,12 @@ def fetch_output_streams(db: Database, file_id: str) -> list[StreamRecord]:
     return records
 
 
-def build_output_stream_lookup(
+async def build_output_stream_lookup(
     db: Database,
     head_infos: list[Any],
 ) -> dict[str, tuple[str, str]]:
     """Build ``{output_id: (head_name, label)}`` from registered outputs and heads."""
-    output_index_map = build_model_output_index_map(db)
+    output_index_map = await build_model_output_index_map(db)
     output_lookup: dict[str, tuple[str, str]] = {}
 
     for head_info in head_infos:
@@ -167,7 +138,7 @@ def build_output_stream_lookup(
     return output_lookup
 
 
-def resolve_output_stream_lookup(
+async def resolve_output_stream_lookup(
     db: Database,
     head_infos: list[Any],
     *,
@@ -176,28 +147,28 @@ def resolve_output_stream_lookup(
     """Return cached output-stream enrichment metadata when available."""
     if cached_lookup is not None:
         return cached_lookup
-    return build_output_stream_lookup(db, head_infos)
+    return await build_output_stream_lookup(db, head_infos)
 
 
-def load_output_streams_for_file(
+async def load_output_streams_for_file(
     db: Database,
-    file_id: str,
+    file_id: int,
     file_path: str,
     head_infos: list[Any],
     *,
     output_lookup: dict[str, tuple[str, str]] | None = None,
 ) -> list[LoadedOutputStream]:
     """Load canonical streams for one file and enrich them with discovered head metadata."""
-    stream_records = fetch_output_streams(db, file_id)
+    stream_records = await fetch_output_streams(db, file_id)
     if not stream_records:
         logger.warning(
             "[output_stream_store] No canonical output streams found for %s, transitioning to not_processed for re-inference",
             file_path,
         )
-        transition_file_state(db, [file_id], STATE_PROCESSED, STATE_NOT_PROCESSED)
+        await transition_file_state(db, [file_id], STATE_PROCESSED, STATE_NOT_PROCESSED)
         return []
 
-    lookup = resolve_output_stream_lookup(db, head_infos, cached_lookup=output_lookup)
+    lookup = await resolve_output_stream_lookup(db, head_infos, cached_lookup=output_lookup)
     output_streams: list[LoadedOutputStream] = []
     unmatched_output_ids: list[str] = []
 
@@ -226,7 +197,7 @@ def load_output_streams_for_file(
             file_path,
             unmatched_output_ids,
         )
-        transition_file_state(db, [file_id], STATE_PROCESSED, STATE_NOT_PROCESSED)
+        await transition_file_state(db, [file_id], STATE_PROCESSED, STATE_NOT_PROCESSED)
         return []
 
     logger.debug(
@@ -237,15 +208,14 @@ def load_output_streams_for_file(
     return output_streams
 
 
-def delete_output_streams(db: Database, file_id: str) -> int:
-    """Delete all canonical output streams and both edge types for one file."""
-    normalized_file_id = _as_document_id(_FILE_COLLECTION, file_id)
-    stream_docs = db.ml.list_output_streams_for_file(normalized_file_id)
+async def delete_output_streams(db: Database, file_id: int) -> int:
+    """Delete all canonical output streams for one file."""
+    stream_docs = await db.ml.list_output_streams_for_file(file_id)
     stream_ids = sorted(
-        {stream_id for stream_doc in stream_docs if isinstance((stream_id := stream_doc.get("_id")), str)}
+        {stream_id for stream_doc in stream_docs if isinstance((stream_id := stream_doc.get("id")), (str, int))}
     )
     if not stream_ids:
         return 0
 
-    db.ml.replace_output_streams_for_file(normalized_file_id, [])
+    await db.ml.replace_output_streams_for_file(file_id, [])
     return len(stream_ids)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -102,14 +102,15 @@ class TestCapacityEstimate:
 class TestGetOrRunCapacityProbe:
     """Tests for get_or_run_capacity_probe()."""
 
-    def test_returns_cached_estimate_when_exists(self):
+    async def test_returns_cached_estimate_when_exists(self):
         """Returns cached estimate if it exists for the model hash."""
-        mock_db = MagicMock()
-        cached = {
-            "measured_backbone_vram_mb": 8000,
-            "estimated_worker_ram_mb": 2000,
+        mock_db = AsyncMock()
+        mock_db.app.get_config_option.return_value = {
+            "value": {
+                "measured_backbone_vram_mb": 8000,
+                "estimated_worker_ram_mb": 2000,
+            }
         }
-        mock_db.ml_capacity.get_capacity_estimate.return_value = cached
 
         with (
             tempfile.TemporaryDirectory() as tmpdir,
@@ -122,7 +123,7 @@ class TestGetOrRunCapacityProbe:
                 return_value=True,
             ),
         ):
-            result = get_or_run_capacity_probe(
+            result = await get_or_run_capacity_probe(
                 db=mock_db,
                 models_dir=tmpdir,
                 worker_id="worker-1",
@@ -136,9 +137,9 @@ class TestGetOrRunCapacityProbe:
 class TestInvalidateCapacityEstimate:
     """Tests for invalidate_capacity_estimate()."""
 
-    def test_deletes_cached_estimate(self):
+    async def test_deletes_cached_estimate(self):
         """Invalidate calls delete on DB."""
-        mock_db = MagicMock()
+        mock_db = AsyncMock()
 
         with (
             tempfile.TemporaryDirectory() as tmpdir,
@@ -147,6 +148,6 @@ class TestInvalidateCapacityEstimate:
                 return_value="abc123",
             ),
         ):
-            invalidate_capacity_estimate(mock_db, tmpdir)
+            await invalidate_capacity_estimate(mock_db, tmpdir)
 
-        mock_db.ml_capacity.delete_capacity_estimate.assert_called_once_with("abc123")
+        mock_db.app.remove_config_option.assert_called_once_with(key="capacity_estimate:abc123")

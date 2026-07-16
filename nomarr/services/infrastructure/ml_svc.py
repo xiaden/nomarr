@@ -68,7 +68,7 @@ class MLService:
         """
         return discover_backbones(self.cfg.models_dir)
 
-    def discover_heads(self) -> list[HeadInfo]:
+    async def discover_heads(self) -> list[HeadInfo]:
         """Discover all available model heads in models directory.
 
         Only returns heads whose corresponding ``ml_models`` entry is
@@ -83,7 +83,7 @@ class MLService:
 
         """
         try:
-            raw_heads = discover_heads(self.cfg.models_dir, self.db)
+            raw_heads = await discover_heads(self.cfg.models_dir, self.db)
             logger.info("[MLService] Discovered %d model heads", len(raw_heads))
             # Convert component-level HeadInfo to DTO HeadInfo
             return [
@@ -104,53 +104,55 @@ class MLService:
             msg = f"Failed to discover model heads: {e}"
             raise RuntimeError(msg) from e
 
-    def clear_vram_measurements(self) -> None:
+    async def clear_vram_measurements(self) -> None:
         """Delete all per-model VRAM measurements from meta.
 
         The next discovery worker startup will re-run the probe and record
         fresh measurements.
         """
-        clear_model_vram_measurements(self.db)
+        await clear_model_vram_measurements(self.db)
         logger.info("[MLService] VRAM measurements cleared — probe will re-run on next worker start")
 
-    def list_all_models(self) -> list[dict[str, Any]]:
+    async def list_all_models(self) -> list[dict[str, Any]]:
         """Return all registered ML model vertices.
 
         Returns:
             List of ml_models documents.
 
         """
-        return list_registered_models(self.db)
+        return await list_registered_models(self.db)
 
-    def get_model_outputs(self, model_id: str) -> list[dict[str, Any]]:
+    async def get_model_outputs(self, model_id: str) -> list[dict[str, Any]]:
         """Return output vertices for a specific model.
 
         Args:
-            model_id: ArangoDB ``_id`` of the model vertex.
+            model_id: Primary key of the model row.
 
         Returns:
             List of ml_model_outputs documents ordered by output_index.
 
         """
-        return list_model_outputs_for_model(self.db, model_id)
+        return await list_model_outputs_for_model(self.db, model_id)
 
-    def update_output_label(self, model_id: str, output_id: str, label: str) -> None:
+    async def update_output_label(self, model_id: str | int, output_id: str | int, label: str) -> None:
         """Write a human-readable label for a model output vertex.
 
         Args:
-            model_id: ArangoDB ``_id`` of the parent model vertex.
-            output_id: ArangoDB ``_id`` of the output vertex.
+            model_id: Model identifier (e.g., 'effnet-v1' or int DB key).
+            output_id: Output identifier string or int DB key.
             label: Human-readable tag label for this activation.
 
         """
-        update_model_output_label(self.db, model_id=model_id, output_id=output_id, label=label)
+        await update_model_output_label(
+            self.db, file_id=0, model_id=str(model_id), output_id=str(output_id), label=label
+        )
 
-    def mark_model_configured(self, model_id: str, value: bool) -> None:
+    async def mark_model_configured(self, model_id: str | int, value: bool) -> None:
         """Set the fully_configured flag on a model vertex.
 
         Args:
-            model_id: ArangoDB ``_id`` of the model vertex.
+            model_id: Model identifier (e.g., 'effnet-v1' or int DB key).
             value: True to enable model for inference, False to disable.
 
         """
-        mark_model_fully_configured(self.db, model_id, value)
+        await mark_model_fully_configured(self.db, str(model_id), value)

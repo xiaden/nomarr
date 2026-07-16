@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
-import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import TYPE_CHECKING, Protocol
 
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
@@ -39,7 +38,7 @@ class ApplyProgressCallback(Protocol):
     ) -> None: ...
 
 
-def apply_calibration_wf(
+async def apply_calibration_wf(
     *,
     db: Database,
     paths: list[str],
@@ -98,9 +97,9 @@ def apply_calibration_wf(
     # --- Pre-compute small invariants once (cheap, shared across all chunks) ---
     _t0 = internal_ms()
     logger.info("[apply_calibration] Pre-computing batch context...")
-    heads = discover_heads(models_dir, db)
-    calibrations = load_calibrations_from_db_wf(db)
-    calibration_version = get_calibration_version(db)
+    heads = await discover_heads(models_dir, db)
+    calibrations = await load_calibrations_from_db_wf(db)
+    calibration_version = await get_calibration_version(db)
 
     _t_setup = (internal_ms().value - _t0.value) / 1000
     n_chunks = math.ceil(total / prefetch_chunk_size)
@@ -109,7 +108,7 @@ def apply_calibration_wf(
         f"{total} files in {n_chunks} chunk(s) of {prefetch_chunk_size}"
     )
 
-    def _process_file(file_path: str, ctx: BatchContext) -> bool:
+    async def _process_file(file_path: str, ctx: BatchContext) -> bool:
         """Process a single file (runs in thread pool)."""
         try:
             params = WriteCalibratedTagsParams(
@@ -119,7 +118,7 @@ def apply_calibration_wf(
                 version_tag_key=version_tag_key,
                 calibrate_heads=calibrate_heads,
             )
-            write_calibrated_tags_wf(db=db, params=params, batch_ctx=ctx)
+            await write_calibrated_tags_wf(db=db, params=params, batch_ctx=ctx)
             return True
         except Exception as e:
             logger.warning(f"Failed to write calibrated tags for {file_path}: {e}", exc_info=True)
@@ -128,10 +127,18 @@ def apply_calibration_wf(
     # --- Chunk loop: process → flush ---
     success_count = 0
     fail_count = 0
-    completed_count = [0]
-    completed_lock = threading.Lock()
+    completed_count = 0
 
     _t_io_total = 0.0
+
+    # Use asyncio.Semaphore for concurrency control instead of ThreadPoolExecutor.
+    # This avoids the anti-pattern of submitting async functions to a thread pool
+    # where the returned coroutine is never awaited.
+    sem = asyncio.Semaphore(max_write_workers)
+
+    async def _process_with_semaphore(file_path: str, ctx: BatchContext) -> bool:
+        async with sem:
+            return await _process_file(file_path, ctx)
 
     for chunk_start in range(0, total, prefetch_chunk_size):
         chunk_paths = paths[chunk_start : chunk_start + prefetch_chunk_size]
@@ -150,28 +157,24 @@ def apply_calibration_wf(
         )
 
         _t_io_start = internal_ms()
-        futures_map = {}
-        with ThreadPoolExecutor(max_workers=max_write_workers) as executor:
-            for file_path in chunk_paths:
-                fut = executor.submit(_process_file, file_path, batch_ctx)
-                futures_map[fut] = file_path
+        tasks = [_process_with_semaphore(fp, batch_ctx) for fp in chunk_paths]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
 
-            for fut in as_completed(futures_map):
-                file_path = futures_map[fut]
-                ok = fut.result()
-                if ok:
-                    success_count += 1
-                else:
-                    fail_count += 1
-                with completed_lock:
-                    completed_count[0] += 1
-                    done_so_far = completed_count[0]
-                if on_progress is not None:
-                    on_progress(
-                        completed_files=done_so_far,
-                        total_files=total,
-                        current_file=file_path,
-                    )
+        for file_path, result in zip(chunk_paths, results, strict=False):
+            if isinstance(result, BaseException):
+                logger.warning(f"Failed to write calibrated tags for {file_path}: {result}")
+                fail_count += 1
+            elif result:
+                success_count += 1
+            else:
+                fail_count += 1
+            completed_count += 1
+            if on_progress is not None:
+                on_progress(
+                    completed_files=completed_count,
+                    total_files=total,
+                    current_file=file_path,
+                )
 
         _t_io_chunk = (internal_ms().value - _t_io_start.value) / 1000
         _t_io_total += _t_io_chunk
@@ -183,7 +186,7 @@ def apply_calibration_wf(
                 f"flushing {len(batch_ctx.pending_mood_tags)} mood tag writes..."
             )
             try:
-                save_mood_tags_batch(db, batch_ctx.pending_mood_tags)
+                await save_mood_tags_batch(db, batch_ctx.pending_mood_tags)
             except Exception as e:
                 logger.warning(f"[apply_calibration] Batch mood tag flush failed: {e}", exc_info=True)
 
@@ -193,7 +196,7 @@ def apply_calibration_wf(
                 f"flushing {len(batch_ctx.pending_calibration_hashes)} calibration hash updates..."
             )
             try:
-                update_file_calibration_hashes_batch(db, batch_ctx.pending_calibration_hashes)
+                await update_file_calibration_hashes_batch(db, batch_ctx.pending_calibration_hashes)  # type: ignore[arg-type]  # TODO(migration): component expects list[str], should be list[int]
             except Exception as e:
                 logger.warning(f"[apply_calibration] Batch calibration hash flush failed: {e}", exc_info=True)
 

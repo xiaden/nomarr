@@ -8,6 +8,7 @@ This module handles:
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_admin_comp import (
@@ -39,7 +40,7 @@ class LibraryAdminMixin:
     db: Database
     file_watcher_service: FileWatcherService | None
 
-    def _get_library_or_error(self, library_id: str) -> dict[str, Any]:
+    async def _get_library_or_error(self, library_id: int) -> dict[str, Any]:
         """Get a library by ID or raise an error.
 
         Libraries are used only to determine scan roots. This method retrieves
@@ -56,7 +57,7 @@ class LibraryAdminMixin:
             ValueError: If library does not exist
 
         """
-        result = get_library_record(self.db, library_id)
+        result = await get_library_record(self.db, int(library_id))
         if result is None:
             msg = f"Library not found: {library_id}"
             raise ValueError(msg)
@@ -71,7 +72,7 @@ class LibraryAdminMixin:
         """
         return self.cfg.library_root is not None
 
-    def list_libraries(self, enabled_only: bool = False) -> list[LibraryDict]:
+    async def list_libraries(self, enabled_only: bool = False) -> list[LibraryDict]:
         """List all configured libraries.
 
         Args:
@@ -81,22 +82,22 @@ class LibraryAdminMixin:
             List of LibraryDict DTOs with file/folder counts
 
         """
-        libraries = list_library_records(self.db, enabled_only=enabled_only)
+        libraries = await list_library_records(self.db, enabled_only=enabled_only)
 
         # Get file/folder counts for all libraries
-        counts = get_library_counts(self.db)
+        counts = await get_library_counts(self.db)
 
         result = []
         for lib in libraries:
             # Augment with counts (default to 0 if not in counts dict)
-            lib_counts = counts.get(lib._id, {"file_count": 0, "folder_count": 0})
+            lib_counts = counts.get(lib.id, {"file_count": 0, "folder_count": 0})
             lib.file_count = lib_counts["file_count"]
             lib.folder_count = lib_counts["folder_count"]
             result.append(lib)
 
         return result
 
-    def get_library(self, library_id: str) -> LibraryDict:
+    def get_library(self, library_id: int) -> LibraryDict:
         """Get a library by ID.
 
         Args:
@@ -109,10 +110,10 @@ class LibraryAdminMixin:
             ValueError: If library not found
 
         """
-        library = self._get_library_or_error(library_id)
+        library = asyncio.run(self._get_library_or_error(library_id))
         return LibraryDict(**library)
 
-    def create_library(
+    async def create_library(
         self,
         name: str | None,
         root_path: str,
@@ -139,7 +140,7 @@ class LibraryAdminMixin:
             LibraryDict DTO for the created library record.
 
         """
-        library_id = create_library(
+        library_id = await create_library(
             db=self.db,
             base_library_root=self.cfg.library_root,
             name=name,
@@ -150,23 +151,23 @@ class LibraryAdminMixin:
             library_auto_write=library_auto_write,
         )
 
-        library = self._get_library_or_error(library_id)
+        library = await self._get_library_or_error(library_id)
         return LibraryDict(**library)
 
-    def update_library_root(self, library_id: str, root_path: str) -> LibraryDict:
+    async def update_library_root(self, library_id: int, root_path: str) -> LibraryDict:
         """Update a library's root path."""
-        update_library_root(
+        await update_library_root(
             db=self.db,
             base_library_root=self.cfg.library_root,
             library_id=library_id,
             root_path=root_path,
         )
-        updated = self._get_library_or_error(library_id)
+        updated = await self._get_library_or_error(library_id)
         return LibraryDict(**updated)
 
     def update_library(
         self,
-        library_id: str,
+        library_id: int,
         *,
         name: str | None = None,
         root_path: str | None = None,
@@ -191,10 +192,10 @@ class LibraryAdminMixin:
 
         """
         # Validate library exists
-        self._get_library_or_error(library_id)
+        asyncio.run(self._get_library_or_error(library_id))
 
         if root_path is not None:
-            self.update_library_root(library_id, root_path)
+            asyncio.run(self.update_library_root(library_id, root_path))
 
         if (
             name is not None
@@ -214,7 +215,7 @@ class LibraryAdminMixin:
 
         return self.get_library(library_id)
 
-    def delete_library(self, library_id: str) -> bool:
+    async def delete_library(self, library_id: int) -> bool:
         """Stop file watching for a library and delete it.
 
         Args:
@@ -222,14 +223,15 @@ class LibraryAdminMixin:
 
         Returns:
             True if the library was deleted, False if it was not found.
+
         """
-        if self.file_watcher_service is not None and library_id in self.file_watcher_service.observers:
-            self.file_watcher_service.stop_watching_library(library_id)
-        return delete_library(db=self.db, library_id=library_id)
+        if self.file_watcher_service is not None and str(library_id) in self.file_watcher_service.observers:
+            self.file_watcher_service.stop_watching_library(str(library_id))
+        return await delete_library(db=self.db, library_id=int(library_id))
 
     def update_library_metadata(
         self,
-        library_id: str,
+        library_id: int,
         *,
         name: str | None = None,
         is_enabled: bool | None = None,
@@ -257,21 +259,24 @@ class LibraryAdminMixin:
 
         Raises:
             ValueError: If the library does not exist.
+
         """
-        self._get_library_or_error(library_id)
-        UpdateLibraryMetadataComp(self.db).update(
-            library_id,
-            name=name,
-            is_enabled=is_enabled,
-            watch_mode=watch_mode,
-            file_write_mode=file_write_mode,
-            library_auto_write=library_auto_write,
+        asyncio.run(self._get_library_or_error(library_id))
+        asyncio.run(
+            UpdateLibraryMetadataComp(self.db).update(
+                library_id,
+                name=name,
+                is_enabled=is_enabled,
+                watch_mode=watch_mode,
+                file_write_mode=file_write_mode,
+                library_auto_write=library_auto_write,
+            )
         )
 
-        updated = self._get_library_or_error(library_id)
+        updated = asyncio.run(self._get_library_or_error(library_id))
         return LibraryDict(**updated)
 
-    def clear_library_data(self) -> None:
+    async def clear_library_data(self) -> None:
         """Clear all library data (files, tags, scan queue).
 
         Wipes all library files, tags, edges, vectors, scan records, and
@@ -280,5 +285,6 @@ class LibraryAdminMixin:
 
         Raises:
             RuntimeError: If a library scan is currently running.
+
         """
-        clear_library_data(db=self.db, library_root=self.cfg.library_root)
+        await clear_library_data(db=self.db, library_root=self.cfg.library_root)

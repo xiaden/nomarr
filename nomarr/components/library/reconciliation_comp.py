@@ -13,15 +13,14 @@ from nomarr.helpers.constants.file_states import (
     STATE_WRITTEN,
 )
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.schema import CollectionNames
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
-def claim_files_for_reconciliation(
+async def claim_files_for_reconciliation(
     db: Database,
-    library_id: str,
+    library_id: int,
     worker_id: str,
     batch_size: int = 100,
     lease_ms: int = 60000,
@@ -42,15 +41,16 @@ def claim_files_for_reconciliation(
     Returns:
         The raw song documents that were successfully claimed for the
         worker.
+
     """
-    stale_ids = get_stale_file_ids(db, library_id=library_id)
+    stale_ids = await get_stale_file_ids(db, library_id=library_id)
     if not stale_ids:
         return []
 
     candidates = [
         candidate
         for file_id in stale_ids
-        if (candidate := cast("dict[str, Any] | None", db.library.get_file(file_id))) is not None
+        if (candidate := cast("dict[str, Any] | None", await db.library.get_file(file_id))) is not None
     ]
 
     claimed: list[dict[str, Any]] = []
@@ -59,44 +59,43 @@ def claim_files_for_reconciliation(
         if len(claimed) >= batch_size:
             break
 
-        file_id = str(candidate["_id"])
-        file_key = str(candidate["_key"])
+        file_id = str(candidate["id"])
+        file_key = str(candidate["id"])
         claim_key = f"claim_reconcile_{file_key}"
         payload = {
-            "_key": claim_key,
+            "key": claim_key,
             "file_id": file_id,
             "worker_id": worker_id,
             "claimed_at": now,
             "claim_type": "reconcile",
         }
 
-        if try_insert_or_steal_claim(db, payload, now, lease_ms):
+        if await try_insert_or_steal_claim(db, payload, now, lease_ms):
             claimed.append(candidate)
 
     return claimed
 
 
-def set_file_written(db: Database, file_key: str) -> None:
-    """Advance processing state transitions after a successful tag write."""
-    if file_key.startswith(f"{CollectionNames.LIBRARY_FILES.value}/"):
-        file_id = file_key
-    else:
-        file_id = f"{CollectionNames.LIBRARY_FILES.value}/{file_key}"
+async def set_file_written(db: Database, file_key: str) -> None:
+    """Advance processing state transitions after a successful tag write.
 
-    transition_file_state(db, [file_id], STATE_NOT_WRITTEN, STATE_WRITTEN)
-    transition_file_state(db, [file_id], STATE_TAGS_NOT_FRESH, STATE_TAGS_CURRENT)
-    db.app.release_claim(file_id)
-
-
-def release_claim(db: Database, file_key: str) -> None:
-    """Release a reconciliation claim without changing projection state."""
-    if file_key.startswith(f"{CollectionNames.LIBRARY_FILES.value}/"):
-        file_id = file_key
-    else:
-        file_id = f"{CollectionNames.LIBRARY_FILES.value}/{file_key}"
-    db.app.release_claim(file_id)
+    PostgreSQL uses integer IDs; file_key is the string representation of the ID.
+    """
+    file_id = int(file_key)
+    await transition_file_state(db, [file_id], STATE_NOT_WRITTEN, STATE_WRITTEN)
+    await transition_file_state(db, [file_id], STATE_TAGS_NOT_FRESH, STATE_TAGS_CURRENT)
+    await db.app.release_claim(file_id)
 
 
-def count_files_needing_reconciliation(db: Database, library_id: str) -> int:
+async def release_claim(db: Database, file_key: str) -> None:
+    """Release a reconciliation claim without changing projection state.
+
+    PostgreSQL uses integer IDs; file_key is the string representation of the ID.
+    """
+    file_id = int(file_key)
+    await db.app.release_claim(file_id)
+
+
+async def count_files_needing_reconciliation(db: Database, library_id: int) -> int:
     """Count files that are still in the ``tags_not_fresh`` state."""
-    return len(get_stale_file_ids(db, library_id=library_id))
+    return len(await get_stale_file_ids(db, library_id=library_id))

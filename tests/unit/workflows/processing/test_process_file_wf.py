@@ -5,20 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from nomarr.components.ml.inference.ml_backbone_embed_comp import BackboneEmbedding, BackboneEmbeddingResult
 from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult, ProcessHeadPredictionsResult, RawOutputStream
 from nomarr.helpers.dto.processing_dto import DeferredOutputStreamWrite, ProcessorConfig
-from nomarr.persistence.schema import CollectionNames
 from nomarr.workflows.processing.process_file_wf import process_file_workflow
 
 
 @pytest.mark.unit
 @pytest.mark.mocked
-def test_process_file_workflow_packages_resolved_output_streams_and_skips_missing_indexes() -> None:
+async def test_process_file_workflow_packages_resolved_output_streams_and_skips_missing_indexes() -> None:
     """Resolved output-index mappings become deferred writes; missing ones are skipped."""
     config = ProcessorConfig(
         models_dir="models",
@@ -39,13 +38,13 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
         ),
     )
-    mock_db = MagicMock()
-    library_path = MagicMock()
+    mock_db = AsyncMock()
+    library_path = AsyncMock()
     library_path.is_valid.return_value = True
     library_path.absolute = Path("/music/song.flac")
     library_path.library_id = "libraries/lib1"
     embed_result = BackboneEmbeddingResult(
-        embeddings=[BackboneEmbedding(backbone="bb1", heads=[head_model], embeddings=MagicMock())],
+        embeddings=[BackboneEmbedding(backbone="bb1", heads=[head_model], embeddings=AsyncMock())],
         errors={},
         timings={},
     )
@@ -69,7 +68,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
         patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
         patch(
             "nomarr.workflows.processing.process_file_wf.load_audio_mono",
-            return_value=LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=120.0),
+            return_value=LoadAudioMonoResult(waveform=AsyncMock(), sample_rate=16000, duration=120.0),
         ),
         patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
         patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
@@ -82,12 +81,12 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
         ) as build_output_index_map_mock,
         patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value="timing-summary"),
     ):
-        result = process_file_workflow(
+        result = await process_file_workflow(
             path="song.flac",
             config=config,
             cache=cache,
             db=mock_db,
-            file_id=f"{CollectionNames.LIBRARY_FILES.value}/file-1",
+            file_id=1,
         )
 
     build_output_index_map_mock.assert_called_once_with(mock_db)

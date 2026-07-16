@@ -92,7 +92,7 @@ def _init_cuda_context() -> None:
         logger.warning("[vram_probe] CUDA context warming failed", exc_info=True)
 
 
-def _probe_single_model(
+async def _probe_single_model(
     model: BaseONNXModel,
     probe_waveform: np.ndarray | None,
 ) -> int | None:
@@ -115,6 +115,7 @@ def _probe_single_model(
 
     Returns:
         Peak VRAM delta in bytes, or ``None`` if the model failed to load or run.
+
     """
     _poll_interval_s = 0.05  # 50 ms — nvidia-smi updates ~100 ms, so this oversamples
 
@@ -136,7 +137,7 @@ def _probe_single_model(
 
     try:
         try:
-            model.load("gpu")
+            await model.load("gpu")
         except (RuntimeError, OSError):
             logger.warning("[vram_probe] Failed to load %s on GPU", model._path, exc_info=True)
             return None
@@ -156,13 +157,13 @@ def _probe_single_model(
         try:
             if probe_waveform is not None:
                 # Backbone: run() handles mel-spectrogram preprocessing internally
-                model.run(probe_waveform)
+                await model.run(probe_waveform)
             else:
                 # Head: input_dim is populated by load(); generate synthetic embeddings
                 input_dim: int | None = getattr(model, "input_dim", None)
                 if input_dim:
                     embeddings = np.zeros((10, input_dim), dtype=np.float32)
-                    model.run(embeddings)
+                    await model.run(embeddings)
                 else:
                     logger.warning(
                         "[vram_probe] Head %s has no input_dim after load — skipping run",
@@ -196,7 +197,7 @@ def _probe_single_model(
     return delta_bytes
 
 
-def probe_all_models(db: Database, models_dir: str) -> None:
+async def probe_all_models(db: Database, models_dir: str) -> None:
     """Probe every backbone and head model and store VRAM measurements in meta.
 
     Runs sequentially: only one model is live on the GPU at a time.  Warms the
@@ -206,6 +207,7 @@ def probe_all_models(db: Database, models_dir: str) -> None:
     Args:
         db: Database instance (used to write ``meta`` keys).
         models_dir: Root directory containing backbone sub-directories.
+
     """
     backbones = discover_backbone_models(models_dir)
     heads = discover_head_models_no_db(models_dir)
@@ -229,10 +231,10 @@ def probe_all_models(db: Database, models_dir: str) -> None:
 
     results: list[str] = []
     for model, waveform in all_models:
-        delta = _probe_single_model(model, waveform)
+        delta = await _probe_single_model(model, waveform)
         delta_with_headroom = int(delta * 1.1) if delta is not None else None
         value = str(delta_with_headroom) if delta_with_headroom is not None else str(sys.maxsize)
-        db.app.update_config_option(f"{_META_PREFIX}{model._path}", {"value": value})
+        await db.app.update_config_option(f"{_META_PREFIX}{model._path}", {"value": value})
         readable = _fmt_bytes(delta_with_headroom) if delta_with_headroom is not None else "unmeasured"
         results.append(f"  {model._path} -> {readable}")
 
@@ -247,7 +249,7 @@ def probe_all_models(db: Database, models_dir: str) -> None:
     )
 
 
-def has_model_vram_measurements(db: Database) -> bool:
+async def has_model_vram_measurements(db: Database) -> bool:
     """Return True if any per-model VRAM measurements exist in meta.
 
     Args:
@@ -255,24 +257,26 @@ def has_model_vram_measurements(db: Database) -> bool:
 
     Returns:
         True if at least one ``ml_model_vram:*`` key is present.
+
     """
-    docs = cast("list[dict[str, Any]]", db.app.list_config_options(prefix=_META_PREFIX))
+    docs = cast("list[dict[str, Any]]", await db.app.list_config_options(prefix=_META_PREFIX))
     return bool(docs)
 
 
-def clear_model_vram_measurements(db: Database) -> None:
+async def clear_model_vram_measurements(db: Database) -> None:
     """Delete all per-model VRAM measurements from meta.
 
     Args:
         db: Database instance.
+
     """
-    existing_docs = cast("list[dict[str, Any]]", db.app.list_config_options(prefix=_META_PREFIX))
+    existing_docs = cast("list[dict[str, Any]]", await db.app.list_config_options(prefix=_META_PREFIX))
     removed = 0
     for doc in existing_docs:
         key = doc.get("_key")
         if not isinstance(key, str) or not key:
             continue
-        db.app.remove_config_option(key)
+        await db.app.remove_config_option(key)
         removed += 1
     logger.info("[vram_probe] Cleared %d VRAM measurement(s)", removed)
 
@@ -290,6 +294,7 @@ def _make_probe_waveform() -> np.ndarray:
 
     Returns:
         Float32 array of shape ``(1_440_000,)`` normalised to [-1, 1].
+
     """
     rng = np.random.default_rng(seed=42)  # deterministic for reproducibility
     return rng.uniform(-1.0, 1.0, size=16000 * 90).astype(np.float32)

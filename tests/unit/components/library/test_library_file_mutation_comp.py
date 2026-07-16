@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -18,76 +18,70 @@ from nomarr.components.library.library_file_mutation_comp import (
     upsert_batch,
     upsert_library_file,
 )
-from nomarr.persistence.schema import CollectionNames
 
 
 class TestUpsertBatch:
     """Tests for batch library-file mutation writes."""
 
     @pytest.mark.unit
-    def test_empty_input_returns_empty_list_without_db_calls(self) -> None:
-        mock_db = MagicMock()
+    async def test_empty_input_returns_empty_list_without_db_calls(self) -> None:
+        mock_db = AsyncMock()
 
-        result = upsert_batch(mock_db, [])
+        result = await upsert_batch(mock_db, [])
 
         assert result == []
         mock_db.library.add_files_to_library.assert_not_called()
 
     @pytest.mark.unit
-    def test_batch_groups_payloads_by_library_and_preserves_input_order(self) -> None:
-        mock_db = MagicMock()
+    async def test_batch_groups_payloads_by_library_and_preserves_input_order(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.add_files_to_library.side_effect = [
-            [f"{CollectionNames.LIBRARY_FILES.value}/rock-existing", f"{CollectionNames.LIBRARY_FILES.value}/rock-new"],
-            [f"{CollectionNames.LIBRARY_FILES.value}/jazz-new"],
+            [f"{'library_files'}/rock-existing", f"{'library_files'}/rock-new"],
+            [f"{'library_files'}/jazz-new"],
         ]
         file_docs: list[dict[str, Any]] = [
             {
-                "library_id": "libraries/rock",
+                "library_id": 1,
                 "path": "C:/music/existing.mp3",
-                "library_key": "rock",
                 "normalized_path": "existing.mp3",
                 "file_size": 111,
                 "modified_time": 1000,
             },
             {
-                "library_id": "libraries/jazz",
+                "library_id": 2,
                 "path": "C:/music/jazz.mp3",
-                "library_key": "jazz",
                 "normalized_path": "jazz.mp3",
                 "file_size": 222,
                 "modified_time": 2000,
             },
             {
-                "library_id": "libraries/rock",
+                "library_id": 1,
                 "path": "C:/music/new.mp3",
-                "library_key": "rock",
                 "normalized_path": "new.mp3",
                 "file_size": 333,
                 "modified_time": 3000,
             },
         ]
 
-        result = upsert_batch(mock_db, file_docs)
+        result = await upsert_batch(mock_db, file_docs)
 
         assert result == [
-            f"{CollectionNames.LIBRARY_FILES.value}/rock-existing",
-            f"{CollectionNames.LIBRARY_FILES.value}/jazz-new",
-            f"{CollectionNames.LIBRARY_FILES.value}/rock-new",
+            f"{'library_files'}/rock-existing",
+            f"{'library_files'}/jazz-new",
+            f"{'library_files'}/rock-new",
         ]
         assert mock_db.library.add_files_to_library.call_args_list == [
             call(
-                "libraries/rock",
+                1,
                 [
                     {
                         "path": "C:/music/existing.mp3",
-                        "library_key": "rock",
                         "normalized_path": "existing.mp3",
                         "file_size": 111,
                         "modified_time": 1000,
                     },
                     {
                         "path": "C:/music/new.mp3",
-                        "library_key": "rock",
                         "normalized_path": "new.mp3",
                         "file_size": 333,
                         "modified_time": 3000,
@@ -95,11 +89,10 @@ class TestUpsertBatch:
                 ],
             ),
             call(
-                "libraries/jazz",
+                2,
                 [
                     {
                         "path": "C:/music/jazz.mp3",
-                        "library_key": "jazz",
                         "normalized_path": "jazz.mp3",
                         "file_size": 222,
                         "modified_time": 2000,
@@ -109,8 +102,8 @@ class TestUpsertBatch:
         ]
 
     @pytest.mark.unit
-    def test_batch_requires_library_id_for_each_doc(self) -> None:
-        mock_db = MagicMock()
+    async def test_batch_requires_library_id_for_each_doc(self) -> None:
+        mock_db = AsyncMock()
         file_docs: list[dict[str, Any]] = [
             {
                 "library_id": None,
@@ -129,7 +122,7 @@ class TestUpsertBatch:
         ]
 
         with pytest.raises(ValueError, match="library_id is required for upsert_batch"):
-            upsert_batch(mock_db, file_docs)
+            await upsert_batch(mock_db, file_docs)
 
         mock_db.library.add_files_to_library.assert_not_called()
 
@@ -138,19 +131,19 @@ class TestDeleteLibraryFile:
     """Tests for single-file deletion cleanup."""
 
     @pytest.mark.unit
-    def test_deletes_file_id_via_library_intent(self) -> None:
-        mock_db = MagicMock()
+    async def test_deletes_file_id_via_library_intent(self) -> None:
+        mock_db = AsyncMock()
 
-        delete_library_file(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/123")
+        await delete_library_file(mock_db, 123)
 
-        mock_db.library.remove_file.assert_called_once_with(f"{CollectionNames.LIBRARY_FILES.value}/123")
+        mock_db.library.remove_file.assert_called_once_with(123)
         mock_db.library.remove_file_by_path.assert_not_called()
 
     @pytest.mark.unit
-    def test_resolves_path_delete_via_path_intent(self) -> None:
-        mock_db = MagicMock()
+    async def test_resolves_path_delete_via_path_intent(self) -> None:
+        mock_db = AsyncMock()
 
-        delete_library_file(mock_db, "C:/music/song.mp3")
+        await delete_library_file(mock_db, "C:/music/song.mp3")
 
         mock_db.library.remove_file_by_path.assert_called_once_with("C:/music/song.mp3")
         mock_db.library.remove_file.assert_not_called()
@@ -160,15 +153,15 @@ class TestBulkDeleteFiles:
     """Tests for bulk deletion cleanup."""
 
     @pytest.mark.unit
-    def test_bulk_delete_resolves_paths_and_removes_each_found_file_once(self) -> None:
-        mock_db = MagicMock()
+    async def test_bulk_delete_resolves_paths_and_removes_each_found_file_once(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.find_file_by_path_any_library.side_effect = [
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/a"},
+            {"_id": f"{'library_files'}/a"},
             None,
-            {"_id": f"{CollectionNames.LIBRARY_FILES.value}/c"},
+            {"_id": f"{'library_files'}/c"},
         ]
 
-        result = bulk_delete_files(mock_db, ["C:/music/a.mp3", "C:/music/missing.mp3", "C:/music/c.mp3"])
+        result = await bulk_delete_files(mock_db, ["C:/music/a.mp3", "C:/music/missing.mp3", "C:/music/c.mp3"])
 
         assert result == 2
         assert mock_db.library.find_file_by_path_any_library.call_args_list == [
@@ -182,11 +175,11 @@ class TestBulkDeleteFiles:
         ]
 
     @pytest.mark.unit
-    def test_bulk_delete_returns_zero_when_no_paths_match(self) -> None:
-        mock_db = MagicMock()
+    async def test_bulk_delete_returns_zero_when_no_paths_match(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.find_file_by_path_any_library.return_value = None
 
-        result = bulk_delete_files(mock_db, ["C:/music/missing.mp3"])
+        result = await bulk_delete_files(mock_db, ["C:/music/missing.mp3"])
 
         assert result == 0
         mock_db.library.remove_file_by_path.assert_not_called()
@@ -196,9 +189,9 @@ class TestUpsertLibraryFile:
     """Tests for single-file insert/update writes."""
 
     @pytest.mark.unit
-    def test_adds_file_to_library_with_expected_payload(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.add_file_to_library.return_value = f"{CollectionNames.LIBRARY_FILES.value}/123"
+    async def test_adds_file_to_library_with_expected_payload(self) -> None:
+        mock_db = AsyncMock()
+        mock_db.library.add_file_to_library.return_value = f"{'library_files'}/123"
         mock_path = MagicMock()
         mock_path.is_valid.return_value = True
         mock_path.relative = "relative/song.mp3"
@@ -212,7 +205,7 @@ class TestUpsertLibraryFile:
             ) as mock_library_key_from_ref,
         ):
             mock_now_ms.return_value.value = 1000
-            result = upsert_library_file(
+            result = await upsert_library_file(
                 mock_db,
                 mock_path,
                 "libraries/1",
@@ -220,7 +213,7 @@ class TestUpsertLibraryFile:
                 modified_time=5678,
             )
 
-        assert result == f"{CollectionNames.LIBRARY_FILES.value}/123"
+        assert result == f"{'library_files'}/123"
         mock_library_key_from_ref.assert_called_once_with("libraries/1")
         mock_db.library.add_file_to_library.assert_called_once_with(
             "libraries/1",
@@ -238,15 +231,15 @@ class TestUpsertLibraryFile:
         )
 
     @pytest.mark.unit
-    def test_raises_value_error_for_invalid_path(self) -> None:
-        mock_db = MagicMock()
+    async def test_raises_value_error_for_invalid_path(self) -> None:
+        mock_db = AsyncMock()
         mock_path = MagicMock()
         mock_path.is_valid.return_value = False
         mock_path.status = "invalid"
         mock_path.reason = "bad path"
 
         with pytest.raises(ValueError, match=r"Cannot upsert invalid path \(invalid\): bad path"):
-            upsert_library_file(
+            await upsert_library_file(
                 mock_db,
                 mock_path,
                 "libraries/1",
@@ -261,14 +254,14 @@ class TestUpdateFilePath:
     """Tests for moved-file path updates."""
 
     @pytest.mark.unit
-    def test_updates_path_and_core_metadata(self) -> None:
-        mock_db = MagicMock()
+    async def test_updates_path_and_core_metadata(self) -> None:
+        mock_db = AsyncMock()
 
         with patch("nomarr.components.library.library_file_mutation_comp.now_ms") as mock_now_ms:
             mock_now_ms.return_value.value = 2000
-            update_file_path(
+            await update_file_path(
                 mock_db,
-                f"{CollectionNames.LIBRARY_FILES.value}/123",
+                f"{'library_files'}/123",
                 "C:/music/new-song.mp3",
                 file_size=4321,
                 modified_time=8765,
@@ -276,11 +269,11 @@ class TestUpdateFilePath:
             )
 
         mock_db.library.update_library_file_path.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/123",
+            f"{'library_files'}/123",
             "C:/music/new-song.mp3",
         )
-        mock_db.library.update_file.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/123",
+        mock_db.library.file_repo.update_file.assert_called_once_with(
+            f"{'library_files'}/123",
             {
                 "file_size": 4321,
                 "modified_time": 8765,
@@ -291,22 +284,22 @@ class TestUpdateFilePath:
         )
 
     @pytest.mark.unit
-    def test_includes_normalized_path_when_provided(self) -> None:
-        mock_db = MagicMock()
+    async def test_includes_normalized_path_when_provided(self) -> None:
+        mock_db = AsyncMock()
 
         with patch("nomarr.components.library.library_file_mutation_comp.now_ms") as mock_now_ms:
             mock_now_ms.return_value.value = 2000
-            update_file_path(
+            await update_file_path(
                 mock_db,
-                f"{CollectionNames.LIBRARY_FILES.value}/123",
+                f"{'library_files'}/123",
                 "C:/music/new-song.mp3",
                 file_size=4321,
                 modified_time=8765,
                 normalized_path="relative/new-song.mp3",
             )
 
-        mock_db.library.update_file.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/123",
+        mock_db.library.file_repo.update_file.assert_called_once_with(
+            f"{'library_files'}/123",
             {
                 "file_size": 4321,
                 "modified_time": 8765,
@@ -322,14 +315,14 @@ class TestUpdateFileModifiedTime:
     """Tests for modified-time updates after file writes."""
 
     @pytest.mark.unit
-    def test_updates_modified_time_on_normalized_file_id(self) -> None:
-        mock_db = MagicMock()
+    async def test_updates_modified_time_on_normalized_file_id(self) -> None:
+        mock_db = AsyncMock()
 
-        update_file_modified_time(mock_db, "abc123", 7777)
+        await update_file_modified_time(mock_db, "abc123", 7777)
 
-        mock_db.library.update_file.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/abc123",
-            {"modified_time": 7777},
+        mock_db.library.update_library_file_modified_time.assert_called_once_with(
+            "abc123",
+            7777,
         )
 
 
@@ -337,44 +330,38 @@ class TestGetFileLibraryKey:
     """Tests for resolving a file's owning library key."""
 
     @pytest.mark.unit
-    def test_returns_library_key_when_file_exists(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.get_library_ids_for_files.return_value = {
-            f"{CollectionNames.LIBRARY_FILES.value}/abc123": "libraries/lib_key"
-        }
+    async def test_returns_library_key_when_file_exists(self) -> None:
+        mock_db = AsyncMock()
+        mock_db.library.get_library_ids_for_files.return_value = {123: 456}
 
-        result = get_file_library_key(mock_db, "abc123")
+        result = await get_file_library_key(mock_db, 123)
 
-        assert result == "lib_key"
-        mock_db.library.get_library_ids_for_files.assert_called_once_with(
-            [f"{CollectionNames.LIBRARY_FILES.value}/abc123"]
-        )
+        assert result == 456
+        mock_db.library.get_library_ids_for_files.assert_called_once_with([123])
 
     @pytest.mark.unit
-    def test_returns_none_when_file_is_missing(self) -> None:
-        mock_db = MagicMock()
+    async def test_returns_none_when_file_is_missing(self) -> None:
+        mock_db = AsyncMock()
         mock_db.library.get_library_ids_for_files.return_value = {}
 
-        result = get_file_library_key(mock_db, "abc123")
+        result = await get_file_library_key(mock_db, 123)
 
         assert result is None
-        mock_db.library.get_library_ids_for_files.assert_called_once_with(
-            [f"{CollectionNames.LIBRARY_FILES.value}/abc123"]
-        )
+        mock_db.library.get_library_ids_for_files.assert_called_once_with([123])
 
 
 class TestSetChromaprint:
     """Tests for chromaprint persistence."""
 
     @pytest.mark.unit
-    def test_updates_chromaprint_on_normalized_file_id(self) -> None:
-        mock_db = MagicMock()
+    async def test_updates_chromaprint_on_normalized_file_id(self) -> None:
+        mock_db = AsyncMock()
 
-        set_chromaprint(mock_db, "abc123", "chromaprint-value")
+        await set_chromaprint(mock_db, "abc123", "chromaprint-value")
 
-        mock_db.library.update_file.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/abc123",
-            {"chromaprint": "chromaprint-value"},
+        mock_db.library.set_library_file_chromaprint.assert_called_once_with(
+            "abc123",
+            "chromaprint-value",
         )
 
 
@@ -382,14 +369,14 @@ class TestUpdateLastTaggedAt:
     """Tests for tag-timestamp updates."""
 
     @pytest.mark.unit
-    def test_updates_last_tagged_at_with_current_timestamp(self) -> None:
-        mock_db = MagicMock()
+    async def test_updates_last_tagged_at_with_current_timestamp(self) -> None:
+        mock_db = AsyncMock()
 
         with patch("nomarr.components.library.library_file_mutation_comp.now_ms") as mock_now_ms:
             mock_now_ms.return_value.value = 9999
-            update_last_tagged_at(mock_db, f"{CollectionNames.LIBRARY_FILES.value}/123")
+            await update_last_tagged_at(mock_db, f"{'library_files'}/123")
 
-        mock_db.library.update_file.assert_called_once_with(
-            f"{CollectionNames.LIBRARY_FILES.value}/123",
-            {"last_tagged_at": 9999},
+        mock_db.library.update_library_file_last_tagged_at.assert_called_once_with(
+            f"{'library_files'}/123",
+            9999,
         )

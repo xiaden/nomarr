@@ -13,8 +13,8 @@ from nomarr.components.library.library_file_mutation_comp import update_file_pat
 from nomarr.components.library.library_file_query_comp import find_move_candidate_by_chromaprint
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 from nomarr.components.metadata.entity_seeding_comp import (
+    _build_song_tag_entries,
     _extract_entity_tags,
-    seed_song_entities_from_tags,
 )
 from nomarr.persistence import Database
 
@@ -28,7 +28,7 @@ class FileMove:
 
     old_path: str
     new_path: str
-    file_id: str  # DB _id of the moved file
+    file_id: int  # DB _id of the moved file
     chromaprint: str
     old_duration: float | None
     new_duration: float | None
@@ -54,7 +54,7 @@ _EMPTY_MOVE_RESULT = MoveDetectionResult(
 )
 
 
-def detect_file_moves(
+async def detect_file_moves(
     files_to_remove: list[dict[str, Any]],
     new_file_entries: list[dict[str, Any]],
     db: Database,
@@ -94,7 +94,7 @@ def detect_file_moves(
     logger.info(f"Checking {len(new_file_entries)} new files for moves against {len(files_to_remove)} removed files...")
 
     # Sort removed files by ID for deterministic matching when duplicates exist
-    files_to_remove.sort(key=lambda f: f["_id"])
+    files_to_remove.sort(key=lambda f: f["id"])
 
     # Build set of removed-file durations for fast pre-filtering.
     # A new file can only be a move if its duration is within 1 s of some
@@ -135,7 +135,7 @@ def detect_file_moves(
 
         # Compute chromaprint for new file
         try:
-            library_path_for_audio = build_library_path_from_input(new_path, db)
+            library_path_for_audio = await build_library_path_from_input(new_path, db)
             if not library_path_for_audio.is_valid():
                 continue
 
@@ -167,7 +167,7 @@ def detect_file_moves(
                         move = FileMove(
                             old_path=removed_file["path"],
                             new_path=new_path,
-                            file_id=removed_file["_id"],
+                            file_id=removed_file["id"],
                             chromaprint=new_chromaprint,
                             old_duration=removed_duration,
                             new_duration=new_duration,
@@ -204,7 +204,7 @@ def detect_file_moves(
     )
 
 
-def apply_detected_moves(
+async def apply_detected_moves(
     moves: list[FileMove],
     metadata_map: dict[str, dict[str, Any]],
     db: Database,
@@ -237,7 +237,7 @@ def apply_detected_moves(
             # new_path not under library_root; skip normalization
             computed_normalized_path = None
 
-        update_file_path(
+        await update_file_path(
             db,
             file_id=move.file_id,
             new_path=move.new_path,
@@ -251,7 +251,10 @@ def apply_detected_moves(
         if new_metadata:
             try:
                 entity_tags = _extract_entity_tags(new_metadata)
-                seed_song_entities_from_tags(db, move.file_id, entity_tags)
+                entries = _build_song_tag_entries(str(move.file_id), entity_tags)
+                if entries:
+                    for entry in entries:
+                        await db.library.replace_file_tags(int(entry["song_id"]), entry["tags"])
             except RuntimeError as e:
                 logger.warning(
                     "Failed to update entities for moved file %s: %s",
@@ -264,9 +267,9 @@ def apply_detected_moves(
     return applied
 
 
-def detect_file_move_via_db(
+async def detect_file_move_via_db(
     new_file_entry: dict[str, Any],
-    library_id: str,
+    library_id: int,
     db: Database,
 ) -> FileMove | None:
     """Check whether ``new_file_entry`` is a moved version of an existing DB file.
@@ -281,7 +284,7 @@ def detect_file_move_via_db(
     new_path = new_file_entry["path"]
 
     try:
-        library_path = build_library_path_from_input(new_path, db)
+        library_path = await build_library_path_from_input(new_path, db)
         if not library_path.is_valid():
             return None
         chromaprint = compute_chromaprint_for_file(library_path)
@@ -292,7 +295,7 @@ def detect_file_move_via_db(
     if not chromaprint:
         return None
 
-    candidate = find_move_candidate_by_chromaprint(db, library_id, chromaprint)
+    candidate = await find_move_candidate_by_chromaprint(db, library_id, chromaprint)
     if candidate is None:
         return None
 
@@ -317,7 +320,7 @@ def detect_file_move_via_db(
     return FileMove(
         old_path=candidate["path"],
         new_path=new_path,
-        file_id=candidate["_id"],
+        file_id=candidate["id"],
         chromaprint=chromaprint,
         old_duration=removed_duration,
         new_duration=new_duration,

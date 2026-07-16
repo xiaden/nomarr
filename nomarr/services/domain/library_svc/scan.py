@@ -7,6 +7,7 @@ This module handles:
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import logging
 from collections.abc import Callable
@@ -37,6 +38,32 @@ if TYPE_CHECKING:
     from .config import LibraryServiceConfig
 
 
+# Keep strong references to fire-and-forget asyncio tasks scheduled by
+# ``_run_async_hook`` so they aren't garbage collected before completion.
+_background_tasks: set[asyncio.Task[Any]] = set()
+
+
+def _run_async_hook(coro_or_result: Any) -> None:
+    """Run an async hook result, handling both coroutine and non-coroutine cases.
+
+    When the hook returns a coroutine (production), this runs it via
+    ``asyncio.run()`` if no event loop is active, or schedules it on the
+    running loop.  When the hook is mocked and returns a non-coroutine
+    (tests), this is a no-op — the mock's side-effect has already recorded
+    the call.
+    """
+    if not asyncio.iscoroutine(coro_or_result):
+        return  # Mock in tests — call already recorded
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        asyncio.run(coro_or_result)
+    else:
+        task = loop.create_task(coro_or_result)
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
+
+
 class LibraryScanMixin:
     """Mixin providing library scanning methods."""
 
@@ -44,7 +71,7 @@ class LibraryScanMixin:
     db: Database
     background_tasks: Any | None
 
-    def start_quick_scan(self, library_id: str) -> StartScanResult:
+    async def start_quick_scan(self, library_id: int) -> StartScanResult:
         """Start a quick (incremental) library scan.
 
         Validates the library synchronously then dispatches the scan as a
@@ -61,9 +88,12 @@ class LibraryScanMixin:
             LibraryAlreadyScanningError: If library is already being scanned
 
         """
-        scan_setup_workflow(self.db, library_id, scan_type="quick")
+        await scan_setup_workflow(self.db, library_id, scan_type="quick")
         task_id = f"scan_library_{library_id}"
-        on_complete = functools.partial(on_scan_complete_pipeline_hook, self.db, library_id)
+
+        def on_complete():
+            return _run_async_hook(on_scan_complete_pipeline_hook(self.db, int(library_id)))
+
         if self.background_tasks is None:
             msg = "Background task service is not available"
             raise RuntimeError(msg)
@@ -72,7 +102,7 @@ class LibraryScanMixin:
             fn=functools.partial(
                 scan_library_quick_workflow,
                 db=self.db,
-                library_id=library_id,
+                library_id=int(library_id),
                 tagger_version=self.cfg.tagger_version,
             ),
             on_complete=on_complete,
@@ -87,7 +117,7 @@ class LibraryScanMixin:
             job_ids=[task_id],
         )
 
-    def start_full_scan(self, library_id: str, skip_validation_autorepair: bool = False) -> StartScanResult:
+    async def start_full_scan(self, library_id: int, skip_validation_autorepair: bool = False) -> StartScanResult:
         """Start a full library scan.
 
         Validates the library synchronously then dispatches the scan as a
@@ -107,7 +137,7 @@ class LibraryScanMixin:
             LibraryAlreadyScanningError: If library is already being scanned
 
         """
-        scan_setup_workflow(self.db, library_id, scan_type="full")
+        await scan_setup_workflow(self.db, library_id, scan_type="full")
         task_id = f"scan_library_{library_id}"
         # Repair scans must not change ML pipeline state — they exist to re-extract
         # tags, not to trigger a new ML pass.  The skip_validation_autorepair flag
@@ -115,7 +145,10 @@ class LibraryScanMixin:
         # so the ML axis stays at whichever state it was already in.
         on_complete: Callable[[], None] | None = None
         if not skip_validation_autorepair:
-            on_complete = functools.partial(on_scan_complete_pipeline_hook, self.db, library_id)
+
+            def on_complete():
+                return _run_async_hook(on_scan_complete_pipeline_hook(self.db, int(library_id)))
+
         if self.background_tasks is None:
             msg = "Background task service is not available"
             raise RuntimeError(msg)
@@ -124,7 +157,7 @@ class LibraryScanMixin:
             fn=functools.partial(
                 scan_library_full_workflow,
                 db=self.db,
-                library_id=library_id,
+                library_id=int(library_id),
                 tagger_version=self.cfg.tagger_version,
                 models_dir=self.cfg.models_dir,
                 namespace=self.cfg.namespace,
@@ -142,7 +175,7 @@ class LibraryScanMixin:
             job_ids=[task_id],
         )
 
-    def cancel_scan(self, library_id: str | None = None) -> bool:
+    def cancel_scan(self, library_id: int | None = None) -> bool:
         """Cancel the currently running scan.
 
         Note: Cancellation support not yet implemented for direct scans.
@@ -164,7 +197,7 @@ class LibraryScanMixin:
         logger.warning("[LibraryService] Scan cancellation not yet implemented for direct scans")
         return False
 
-    def repair_library_tags(self, library_id: str) -> StartScanResult:
+    async def repair_library_tags(self, library_id: int) -> StartScanResult:
         """Mark all files for tag re-hydration and start a full scan.
 
         Transitions every file in the library to the ``not_hydrated``
@@ -183,14 +216,14 @@ class LibraryScanMixin:
             LibraryAlreadyScanningError: If library is already being scanned
 
         """
-        resolve_library_for_scan(self.db, library_id)
-        files_queued = bulk_set_not_hydrated(self.db, library_id)
+        await resolve_library_for_scan(self.db, int(library_id))
+        files_queued = await bulk_set_not_hydrated(self.db, int(library_id))
         logger.info("[LibraryService] Marked %d files for tag re-hydration in library %s", files_queued, library_id)
-        scan_result = self.start_full_scan(library_id, skip_validation_autorepair=True)
+        scan_result = await self.start_full_scan(library_id, skip_validation_autorepair=True)
         scan_result.files_queued = files_queued
         return scan_result
 
-    def get_status(self, library_id: str | None = None) -> LibraryScanStatusResult:
+    async def get_status(self, library_id: int | None = None) -> LibraryScanStatusResult:
         """Get current library scan status.
 
         Args:
@@ -212,10 +245,10 @@ class LibraryScanMixin:
                 library_path=self.cfg.library_root,
                 enabled=self.background_tasks is not None,
             )
-        resolve_library_for_scan(self.db, library_id)  # Validate library exists
-        scan_state = get_scan_state(self.db, library_id)
+        await resolve_library_for_scan(self.db, int(library_id))  # Validate library exists
+        scan_state = await get_scan_state(self.db, int(library_id))
         try:
-            pipeline_state = get_pipeline_state(self.db, library_id)
+            pipeline_state = await get_pipeline_state(self.db, int(library_id))
         except ValueError:
             pipeline_state = None
         scan_status = _pipeline_state_to_scan_status(pipeline_state, scan_state)
@@ -235,7 +268,7 @@ class LibraryScanMixin:
             scan_error=scan_error,
         )
 
-    def get_scan_history(self, limit: int = 100) -> list[dict[str, Any]]:
+    async def get_scan_history(self, limit: int = 100) -> list[dict[str, Any]]:
         """Get recent library scan history from library records.
 
         Note: Queue-based job history removed in favor of library.scanned_at field.
@@ -248,11 +281,11 @@ class LibraryScanMixin:
             List of scan info dicts with library_id, name, scanned_at, scan_status
 
         """
-        return get_library_scan_histories(self.db, limit=limit)
+        return await get_library_scan_histories(self.db, limit=limit)
 
-    def validate_library_tags(
+    async def validate_library_tags(
         self,
-        library_id: str,
+        library_id: int,
         auto_repair: bool = True,
     ) -> dict[str, Any]:
         """Validate tag completeness for files in a library.
@@ -269,11 +302,11 @@ class LibraryScanMixin:
             Validation summary dict (files_checked, incomplete_files, etc.)
 
         """
-        resolve_library_for_scan(self.db, library_id)
-        return validate_library_tags_workflow(
+        await resolve_library_for_scan(self.db, int(library_id))
+        return await validate_library_tags_workflow(
             db=self.db,
             models_dir=self.cfg.models_dir,
-            library_id=library_id,
+            library_id=int(library_id),
             namespace=self.cfg.namespace,
             auto_repair=auto_repair,
         )

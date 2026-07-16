@@ -28,19 +28,21 @@ class PlaylistImportService:
         >>> service = PlaylistImportService(db, config_service)
         >>> result = service.convert_playlist("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
         >>> print(result.match_rate)  # 0.92 = 92% matched
+
     """
 
     def __init__(self, db: Database, config_service: ConfigService) -> None:
         """Initialize PlaylistImportService.
 
         Args:
-            db: ArangoDB database instance
+            db: PostgreSQL database instance
             config_service: Live configuration provider (for Spotify credentials)
+
         """
         self._db = db
         self._config_service = config_service
 
-    def convert_playlist(
+    async def convert_playlist(
         self,
         playlist_url: str,
         *,
@@ -64,11 +66,12 @@ class PlaylistImportService:
 
         Raises:
             PlaylistConversionError: If URL is invalid, API fails, or no library exists
+
         """
-        return convert_playlist_workflow(
+        return await convert_playlist_workflow(
             self._db,
             playlist_url,
-            library_id=library_id,
+            library_id=int(library_id) if library_id is not None else None,
             spotify_client_id=self._config_service.get("spotify_client_id"),
             spotify_client_secret=self._config_service.get("spotify_client_secret"),
         )
@@ -78,6 +81,7 @@ class PlaylistImportService:
 
         Returns:
             True if both client_id and client_secret are set
+
         """
         return bool(self._config_service.get("spotify_client_id") and self._config_service.get("spotify_client_secret"))
 
