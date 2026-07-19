@@ -11,14 +11,15 @@ import time
 from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import Table, delete, func, insert, select, text, update
+from sqlalchemy.orm import Session, scoped_session
 
 from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
 from nomarr.helpers.vector_params_helper import get_ef_search
 from nomarr.persistence.models.embedding import Embedding
+from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
-    from sqlalchemy.ext.asyncio import AsyncSession
 
 _T = cast("Table", Embedding.__table__)
 
@@ -58,12 +59,12 @@ class VectorRepo:
     lifecycle management, and maintenance operations (delete/truncate).
     """
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: scoped_session[Session]) -> None:
         self._session = session
 
     # ── insert ──────────────────────────────────────────────────
 
-    async def insert_embedding(
+    def insert_embedding(
         self,
         file_id: int,
         backbone_id: str,
@@ -79,34 +80,36 @@ class VectorRepo:
         ``num_segments`` and ``segmentation_hash`` are ``None`` — populated
         later by the segmentation analysis pipeline.
         """
-        now = int(time.time())
-        stmt = (
-            insert(_T)
-            .values(
-                file_id=file_id,
-                backbone_id=backbone_id,
-                model_id=model_id,
-                embed_dim=len(embedding_vector),
-                model_suite_hash="",
-                num_segments=None,
-                segmentation_hash=None,
-                embedding=embedding_vector,
-                genres=genres,
-                tier="hot",
-                created_at=now,
-                updated_at=now,
-            )
-            .returning(_T)
-        )
-        result = await self._session.execute(stmt)
-        await self._session.commit()
-        row = result.fetchone()
-        assert row is not None  # RETURNING always yields a row on success
-        return _row_to_embedding_record(row)
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                now = int(time.time())
+                stmt = (
+                    insert(_T)
+                    .values(
+                        file_id=file_id,
+                        backbone_id=backbone_id,
+                        model_id=model_id,
+                        embed_dim=len(embedding_vector),
+                        model_suite_hash="",
+                        num_segments=None,
+                        segmentation_hash=None,
+                        embedding=embedding_vector,
+                        genres=genres,
+                        tier="hot",
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    .returning(_T)
+                )
+                result = self._session.execute(stmt)
+                row = result.fetchone()
+            self._session.commit()
+            assert row is not None  # RETURNING always yields a row on success
+            return _row_to_embedding_record(row)
 
     # ── ANN search ──────────────────────────────────────────────
 
-    async def find_nearest(
+    def find_nearest(
         self,
         embedding: list[float],
         backbone_id: str,
@@ -123,110 +126,124 @@ class VectorRepo:
         Args:
             embedding: Query embedding vector.
             backbone_id: Backbone identifier to filter cold-tier rows.
-            limit: Maximum number of results to return.
+            limit: Maximum number of results to return (default: 10).
             ef_search: HNSW query-time search width.  When ``None``, computed
                 via :func:`~nomarr.helpers.vector_params_helper.get_ef_search`
                 with a medium-collection default.
 
         """
-        if ef_search is None:
-            ef_search = get_ef_search(0)  # sensible default for unknown size
-        await self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
-        await self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
+        with map_persistence_exceptions():
+            if ef_search is None:
+                ef_search = get_ef_search(0)  # sensible default for unknown size
+            self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
+            self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
 
-        distance_expr = _T.c.embedding.op("<=>")(embedding)
-        stmt = (
-            select(
-                _T.c.file_id,
-                _T.c.backbone_id,
-                distance_expr.label("distance"),
+            distance_expr = _T.c.embedding.op("<=>")(embedding)
+            stmt = (
+                select(
+                    _T.c.file_id,
+                    _T.c.backbone_id,
+                    distance_expr.label("distance"),
+                )
+                .where(
+                    _T.c.tier == "cold",
+                    _T.c.backbone_id == backbone_id,
+                )
+                .order_by(distance_expr)
+                .limit(limit)
             )
-            .where(
-                _T.c.tier == "cold",
-                _T.c.backbone_id == backbone_id,
-            )
-            .order_by(distance_expr)
-            .limit(limit)
-        )
-        result = await self._session.execute(stmt)
-        return [_row_to_similar_result(r) for r in result.all()]
+            result = self._session.execute(stmt)
+            return [_row_to_similar_result(r) for r in result.all()]
 
     # ── tier lifecycle ──────────────────────────────────────────
 
-    async def drain_hot_to_cold(self, backbone_id: str) -> int:
+    def drain_hot_to_cold(self, backbone_id: str) -> int:
         """Move all hot-tier embeddings to cold for a given backbone.
 
         Single UPDATE statement — no document copying.  The partial HNSW
         index picks up newly-cold rows on next VACUUM.  Returns the
         number of rows updated.
         """
-        now = int(time.time())
-        stmt = (
-            update(_T)
-            .where(
-                _T.c.backbone_id == backbone_id,
-                _T.c.tier == "hot",
-            )
-            .values(tier="cold", updated_at=now)
-        )
-        result = await self._session.execute(stmt)
-        await self._session.commit()
-        return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                now = int(time.time())
+                stmt = (
+                    update(_T)
+                    .where(
+                        _T.c.backbone_id == backbone_id,
+                        _T.c.tier == "hot",
+                    )
+                    .values(tier="cold", updated_at=now)
+                )
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime
 
     # ── queries ─────────────────────────────────────────────────
 
-    async def get_embeddings_for_file(self, file_id: int) -> list[EmbeddingRecord]:
+    def get_embeddings_for_file(self, file_id: int) -> list[EmbeddingRecord]:
         """Return all embeddings (all backbones) for a given file."""
-        stmt = select(_T).where(_T.c.file_id == file_id)
-        result = await self._session.execute(stmt)
-        return [_row_to_embedding_record(r) for r in result.all()]
+        with map_persistence_exceptions():
+            stmt = select(_T).where(_T.c.file_id == file_id)
+            result = self._session.execute(stmt)
+            return [_row_to_embedding_record(r) for r in result.all()]
 
-    async def count_cold_embeddings(self, backbone_id: str) -> int:
+    def count_cold_embeddings(self, backbone_id: str) -> int:
         """Count cold-tier embeddings for a given backbone."""
-        stmt = (
-            select(func.count())
-            .select_from(_T)
-            .where(
-                _T.c.tier == "cold",
-                _T.c.backbone_id == backbone_id,
+        with map_persistence_exceptions():
+            stmt = (
+                select(func.count())
+                .select_from(_T)
+                .where(
+                    _T.c.tier == "cold",
+                    _T.c.backbone_id == backbone_id,
+                )
             )
-        )
-        result = await self._session.execute(stmt)
-        return result.scalar() or 0
+            result = self._session.execute(stmt)
+            return result.scalar() or 0
 
-    async def get_embedding_stats(self, backbone_id: str) -> dict[str, int]:
+    def get_embedding_stats(self, backbone_id: str) -> dict[str, int]:
         """Return hot and cold embedding counts for a given backbone."""
-        stmt = select(_T.c.tier, func.count().label("cnt")).where(_T.c.backbone_id == backbone_id).group_by(_T.c.tier)
-        result = await self._session.execute(stmt)
-        counts: dict[str, int] = {"hot_count": 0, "cold_count": 0}
-        for row in result.all():
-            m = row._mapping
-            tier = m["tier"]
-            cnt = m["cnt"]
-            if tier == "hot":
-                counts["hot_count"] = cnt
-            elif tier == "cold":
-                counts["cold_count"] = cnt
-        return counts
+        with map_persistence_exceptions():
+            stmt = (
+                select(_T.c.tier, func.count().label("cnt")).where(_T.c.backbone_id == backbone_id).group_by(_T.c.tier)
+            )
+            result = self._session.execute(stmt)
+            counts: dict[str, int] = {"hot_count": 0, "cold_count": 0}
+            for row in result.all():
+                m = row._mapping
+                tier = m["tier"]
+                cnt = m["cnt"]
+                if tier == "hot":
+                    counts["hot_count"] = cnt
+                elif tier == "cold":
+                    counts["cold_count"] = cnt
+            return counts
 
     # ── delete / truncate ───────────────────────────────────────
 
-    async def delete_all_embeddings(self) -> None:
+    def delete_all_embeddings(self) -> None:
         """Delete all rows from the ``embeddings`` table."""
-        await self._session.execute(delete(_T))
-        await self._session.commit()
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                self._session.execute(delete(_T))
+            self._session.commit()
 
-    async def delete_embeddings_for_file(self, file_id: int) -> None:
+    def delete_embeddings_for_file(self, file_id: int) -> None:
         """Delete all embeddings for a given file."""
-        stmt = delete(_T).where(_T.c.file_id == file_id)
-        await self._session.execute(stmt)
-        await self._session.commit()
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                stmt = delete(_T).where(_T.c.file_id == file_id)
+                self._session.execute(stmt)
+            self._session.commit()
 
-    async def truncate_embeddings(self) -> None:
+    def truncate_embeddings(self) -> None:
         """Truncate the ``embeddings`` table (full reset).
 
         Uses ``TRUNCATE TABLE`` for performance on full resets — distinct
         from ``delete_all_embeddings`` only in semantic intent.
         """
-        await self._session.execute(text("TRUNCATE TABLE embeddings"))
-        await self._session.commit()
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                self._session.execute(text("TRUNCATE TABLE embeddings"))
+            self._session.commit()
