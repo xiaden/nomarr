@@ -48,8 +48,8 @@ api_app = FastAPI(title="Nomarr", version="1.2", lifespan=lifespan)
 
 
 @api_app.exception_handler(Exception)
-async def exception_handler(request, exc: Exception):
-    logger.exception(f"[API] Exception: {exc}")
+async def exception_handler(_request, exc: Exception):
+    logger.error(f"[API] Exception: {exc}", exc_info=exc)
     return JSONResponse(status_code=500, content={"error": str(exc)})
 
 

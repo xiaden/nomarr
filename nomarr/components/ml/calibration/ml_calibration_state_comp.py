@@ -10,13 +10,13 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any, cast
 
-from nomarr.components.library.library_file_state_comp import (
+from nomarr.components.library.library_records_comp import list_library_records
+from nomarr.components.library.library_song_state_comp import (
     bulk_set_not_calibrated,
     bulk_set_not_vectors_extracted,
     get_calibration_status_by_library,
-    transition_file_state,
+    transition_song_state,
 )
-from nomarr.components.library.library_records_comp import list_library_records
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
 from nomarr.helpers.time_helper import now_ms
 
@@ -93,7 +93,7 @@ def save_calibration_state(
     """
     _key = _make_calibration_state_key(head_name, label)
     doc = {
-        "_key": _key,
+        "key": _key,
         "head_name": head_name,
         "label": label,
         "calibration_def_hash": calibration_def_hash,
@@ -108,8 +108,7 @@ def save_calibration_state(
     }
     db.ml.replace_calibration_state(
         model_id=model_id,
-        key=_key,
-        payload={key: value for key, value in doc.items() if key != "_key"},
+        payload={key: value for key, value in doc.items() if key != "key"},
     )
 
 
@@ -185,7 +184,8 @@ def create_calibration_history_snapshot(
         "p95_delta": p95_delta,
         "n_delta": n_delta,
     }
-    return cast("str", db.ml.add_calibration_history(payload=doc))
+    result = db.ml.add_calibration_history(payload=doc)
+    return cast("str", result)
 
 
 def get_latest_calibration_history_snapshot(
@@ -224,7 +224,7 @@ def delete_old_calibration_history_snapshots(
         key=lambda snapshot: cast("int", snapshot.get("snapshot_at", 0)),
         reverse=True,
     )
-    stale_ids = [cast("str", snapshot["id"]) for snapshot in ordered_snapshots[keep_count:] if "_id" in snapshot]
+    stale_ids = [cast("str", snapshot["id"]) for snapshot in ordered_snapshots[keep_count:] if "id" in snapshot]
     if not stale_ids:
         return 0
 
@@ -270,7 +270,7 @@ def update_file_calibration_hash(
     file_id: int,
 ) -> None:
     """Mark a single library file as calibrated."""
-    transition_file_state(db, [file_id], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
+    transition_song_state(db, [file_id], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
 
 
 def update_file_calibration_hashes_batch(
@@ -281,11 +281,11 @@ def update_file_calibration_hashes_batch(
 
     Args:
         db: Database instance
-        file_ids: List of file _id values (e.g. ``song/abc123``).
+        file_ids: List of file id values (e.g. ``123``).
 
     """
     for file_id in file_ids:
-        transition_file_state(db, [file_id], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
+        transition_song_state(db, [file_id], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
 
 
 def compute_reconciliation_info(
@@ -350,8 +350,8 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
 
     """
     # Truncate calibration data
-    db.ml.maintenance.truncate_calibration_states()
-    db.ml.maintenance.truncate_calibration_history()
+    db.ml.truncate_calibration_states()
+    db.ml.truncate_calibration_history()
 
     # Clear calibration meta keys
     meta_keys_cleared = 0

@@ -24,6 +24,7 @@ from nomarr.components.library.scan_lifecycle_comp import (
     get_library_scan_histories,
     get_scanning_library_ids,
     is_library_scanning,
+    is_scan_stale,
     mark_scan_completed,
     mark_scan_started,
     on_scan_complete_pipeline_hook,
@@ -58,19 +59,19 @@ class TestBootstrapFileStateEdges:
     @pytest.mark.unit
     def test_ml_tagged_type_creates_edge_via_transition(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.list_file_docs_in_state.side_effect = lambda state: list(
+        mock_db.library.list_song_docs_in_state.side_effect = lambda state: list(
             [{"id": 123}] if state == STATE_NOT_PROCESSED else []
         )
-        mock_db.app.get_file_states_for_files.return_value = {}
+        mock_db.app.get_song_states_for_songs.return_value = {}
         bootstraps = [
             {"normalized_path": "/music/song.mp3", "type": "ml_tagged"},
         ]
         file_id_by_path = {"/music/song.mp3": 123}
         result = bootstrap_file_state_edges(mock_db, bootstraps, file_id_by_path)
         assert result == 1
-        mock_db.app.remove_file_states.assert_called_once_with([123])
-        mock_db.app.add_file_states.assert_called_once_with([123], STATE_PROCESSED)
-        mock_db.app.transition_file_states.assert_not_called()
+        mock_db.app.remove_song_state.assert_called_once_with([123], STATE_NOT_PROCESSED)
+        mock_db.app.remove_song_states.assert_not_called()
+        mock_db.app.add_song_states.assert_called_once_with([123], STATE_PROCESSED)
 
     @pytest.mark.unit
     def test_unknown_bootstrap_type_is_skipped(self) -> None:
@@ -81,9 +82,8 @@ class TestBootstrapFileStateEdges:
         file_id_by_path = {"/music/song.mp3": 123}
         result = bootstrap_file_state_edges(mock_db, bootstraps, file_id_by_path)
         assert result == 0
-        mock_db.library.remove_file_states.assert_not_called()
-        mock_db.library.add_file_states.assert_not_called()
-        mock_db.library.transition_file_states.assert_not_called()
+        mock_db.app.remove_song_states.assert_not_called()
+        mock_db.app.add_song_states.assert_not_called()
 
     @pytest.mark.unit
     def test_file_not_in_file_id_by_path_is_skipped(self) -> None:
@@ -94,9 +94,8 @@ class TestBootstrapFileStateEdges:
         file_id_by_path = {"/music/other.mp3": 456}
         result = bootstrap_file_state_edges(mock_db, bootstraps, file_id_by_path)
         assert result == 0
-        mock_db.library.remove_file_states.assert_not_called()
-        mock_db.library.add_file_states.assert_not_called()
-        mock_db.library.transition_file_states.assert_not_called()
+        mock_db.app.remove_song_states.assert_not_called()
+        mock_db.app.add_song_states.assert_not_called()
 
 
 class TestIsLibraryScanning:
@@ -297,16 +296,16 @@ class TestScanStateHelpers:
     @pytest.mark.mocked
     def test_ensure_scan_state_inserts_default_doc_and_edge_when_missing(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.get_scan.side_effect = [None, {"id": 1, "library_key": "1"}]
+        mock_db.library.get_scan.side_effect = [None, {"id": 1, "key": "1"}]
 
         result = ensure_scan_state(mock_db, 1)
 
         mock_db.library.add_scan.assert_called_once()
         assert mock_db.library.add_scan.call_args.args[0] == 1
         inserted_doc = mock_db.library.add_scan.call_args.args[1]
-        assert inserted_doc["_key"] == "1"
-        assert inserted_doc["library_key"] == "1"
-        assert result["library_key"] == "1"
+        assert inserted_doc["key"] == "1"
+        assert "library_key" not in inserted_doc
+        assert result["key"] == "1"
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -322,22 +321,16 @@ class TestScanStateHelpers:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_get_scan_state_repairs_legacy_row_missing_library_key(self) -> None:
+    def test_get_scan_state_returns_scan_doc_directly_without_repair(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.get_scan.side_effect = [
-            {"id": 1, "status": "idle"},
-            {"id": 1, "status": "idle"},
-            {"id": 1, "library_key": "1", "status": "idle"},
-        ]
+        mock_db.library.get_scan.return_value = {"id": 1, "status": "idle"}
 
         result = get_scan_state(mock_db, 1)
 
-        mock_db.library.get_scan.assert_any_call(1)
-        mock_db.library.remove_scan.assert_called_once_with(1)
-        repaired_doc = mock_db.library.add_scan.call_args.args[1]
-        assert repaired_doc["library_key"] == "1"
-        assert result is not None
-        assert result["library_key"] == "1"
+        mock_db.library.get_scan.assert_called_once_with(1)
+        mock_db.library.remove_scan.assert_not_called()
+        mock_db.library.add_scan.assert_not_called()
+        assert result == {"id": 1, "status": "idle"}
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -362,18 +355,39 @@ class TestScanStateHelpers:
     def test_update_scan_progress_delegates_to_database_facade(self) -> None:
         mock_db = MagicMock()
 
-        update_scan_progress(
-            mock_db,
-            1,
-            progress=5,
-            total=12,
-            scan_error="boom",
-        )
+        with patch("nomarr.components.library.scan_lifecycle_comp.now_ms") as mock_now_ms:
+            mock_now_ms.return_value.value = 123
+            update_scan_progress(mock_db, 1, progress=5, total=12, scan_error="boom")
 
         mock_db.library.update_scan.assert_called_once_with(
             1,
-            {"progress": 5, "total": 12, "scan_error": "boom"},
+            {"heartbeat_at": 123, "progress": 5, "total": 12, "scan_error": "boom"},
         )
+
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_is_scan_stale_uses_recent_heartbeat(self) -> None:
+        mock_db = MagicMock()
+        mock_db.app.get_pipeline_state.return_value = {SCAN_STATE_FIELD: SCAN_IN_PROGRESS}
+        mock_db.library.get_scan.return_value = {
+            "started_at": 100,
+            "heartbeat_at": 290_000,
+        }
+
+        with patch("nomarr.components.library.scan_lifecycle_comp.now_ms") as mock_now_ms:
+            mock_now_ms.return_value.value = 300_000
+            assert is_scan_stale(mock_db, 1, timeout_ms=20_000) is False
+
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_is_scan_stale_falls_back_to_started_at(self) -> None:
+        mock_db = MagicMock()
+        mock_db.app.get_pipeline_state.return_value = {SCAN_STATE_FIELD: SCAN_IN_PROGRESS}
+        mock_db.library.get_scan.return_value = {"started_at": 100}
+
+        with patch("nomarr.components.library.scan_lifecycle_comp.now_ms") as mock_now_ms:
+            mock_now_ms.return_value.value = 301
+            assert is_scan_stale(mock_db, 1, timeout_ms=200) is True
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -404,12 +418,13 @@ class TestFolderCacheHelpers:
                 existing_folder_id=10,
             )
 
-        inserted_doc = mock_db.library.add_library_folder.call_args.args[1]
+        inserted_doc = mock_db.library.replace_library_folder.call_args.args[2]
         assert inserted_doc["path"] == "Rock"
-        assert inserted_doc["library_key"] == "1"
+        assert "library_key" not in inserted_doc
         assert inserted_doc["mtime"] == 123
         assert inserted_doc["file_count"] == 7
         assert inserted_doc["last_scanned_at"] == 456
+        mock_db.library.replace_library_folder.assert_called_once_with(1, 10, inserted_doc)
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -434,20 +449,25 @@ class TestRemoveDeletedFiles:
     """Tests for remove_deleted_files."""
 
     def test_remove_deleted_files_delegates_cleanup_to_remove_file(self) -> None:
-        """remove_deleted_files resolves file ids and delegates deletion to library.remove_file."""
+        """remove_deleted_files resolves file ids and delegates deletion to library.remove_song."""
         mock_db = MagicMock()
         paths = ["/music/a.mp3", "/music/b.mp3", "/music/c.mp3"]
-        mock_db.library.find_file_by_path_any_library.side_effect = [
+        mock_db.library.get_song_by_path.side_effect = [
             {"id": 1},
             {"id": 2},
             None,
         ]
 
-        result = remove_deleted_files(mock_db, paths)
+        result = remove_deleted_files(mock_db, 7, paths)
 
-        assert mock_db.library.remove_file.call_args_list == [
+        assert mock_db.library.remove_song.call_args_list == [
             call(1),
             call(2),
+        ]
+        assert mock_db.library.get_song_by_path.call_args_list == [
+            call("/music/a.mp3", 7),
+            call("/music/b.mp3", 7),
+            call("/music/c.mp3", 7),
         ]
         assert result == 2
 
@@ -455,10 +475,10 @@ class TestRemoveDeletedFiles:
         """remove_deleted_files skips lookup and deletion when no file paths are supplied."""
         mock_db = MagicMock()
 
-        result = remove_deleted_files(mock_db, [])
+        result = remove_deleted_files(mock_db, 7, [])
 
-        mock_db.library.find_file_by_path_any_library.assert_not_called()
-        mock_db.library.remove_file.assert_not_called()
+        mock_db.library.get_song_by_path.assert_not_called()
+        mock_db.library.remove_song.assert_not_called()
         assert result == 0
 
 
@@ -524,7 +544,7 @@ class TestOnScanCompletePipelineHook:
 
     def test_transitions_ml_axis_when_files_exist(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.list_library_file_ids.return_value = ["file1", "file2"]
+        mock_db.library.list_library_song_ids.return_value = ["file1", "file2"]
 
         with patch(
             "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_axis"
@@ -540,7 +560,7 @@ class TestOnScanCompletePipelineHook:
 
     def test_transitions_ml_axis_when_no_files(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.list_library_file_ids.return_value = []
+        mock_db.library.list_library_song_ids.return_value = []
 
         with patch(
             "nomarr.components.library.scan_lifecycle_comp.transition_pipeline_axis"
@@ -569,9 +589,9 @@ class TestSnapshotExistingFiles:
 
         with (
             patch(
-                "nomarr.components.library.library_scan_file_ops_comp.list_library_files",
+                "nomarr.components.library.library_scan_file_ops_comp.list_songs",
                 return_value=(files, 2),
-            ) as mock_list_library_files,
+            ) as mock_list_songs,
             patch(
                 "nomarr.components.library.library_scan_file_ops_comp.library_has_tagged_files",
                 return_value=True,
@@ -580,7 +600,7 @@ class TestSnapshotExistingFiles:
             result = snapshot_existing_files(mock_db, 1)
 
         assert result == ({"a.mp3": files[0], "b.mp3": files[1]}, True)
-        mock_list_library_files.assert_called_once_with(mock_db, limit=1_000_000, offset=0)
+        mock_list_songs.assert_called_once_with(mock_db, limit=1_000_000, offset=0)
         mock_library_has_tagged_files.assert_called_once_with(mock_db, 1)
 
     def test_returns_empty_snapshot_when_library_has_no_files(self) -> None:
@@ -588,9 +608,9 @@ class TestSnapshotExistingFiles:
 
         with (
             patch(
-                "nomarr.components.library.library_scan_file_ops_comp.list_library_files",
+                "nomarr.components.library.library_scan_file_ops_comp.list_songs",
                 return_value=([], 0),
-            ) as mock_list_library_files,
+            ) as mock_list_songs,
             patch(
                 "nomarr.components.library.library_scan_file_ops_comp.library_has_tagged_files",
                 return_value=False,
@@ -599,7 +619,7 @@ class TestSnapshotExistingFiles:
             result = snapshot_existing_files(mock_db, 1)
 
         assert result == ({}, False)
-        mock_list_library_files.assert_called_once_with(mock_db, limit=1_000_000, offset=0)
+        mock_list_songs.assert_called_once_with(mock_db, limit=1_000_000, offset=0)
         mock_library_has_tagged_files.assert_called_once_with(mock_db, 1)
 
 

@@ -1,4 +1,4 @@
-"""Recency-weighted taste-profile computation from Navidrome play history."""
+"""Recency-weighted taste-profile computation from caller-provided play history (Navidrome plugin/request boundary)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
-from nomarr.components.navidrome.navidrome_graph_comp import get_top_navidrome_plays
 from nomarr.components.tagging.tag_query_comp import get_tag_values_grouped_by_file
 from nomarr.helpers.time_helper import now_ms
 
@@ -25,23 +24,28 @@ def compute_taste_profile(
     top_plays: list[TrackPlayData] | None = None,
     backbone_id: str | None = None,
     half_life_days: float = 30.0,
-    top_n: int = 200,
     pp_max_clusters: int = 10,
     plays: list[TrackPlayData] | None = None,
 ) -> TasteProfile | None:
-    """Compute a recency-weighted taste profile from play data.
+    """Compute a recency-weighted taste profile from caller-provided play data.
 
-    Groups tracks by genre tag, builds per-genre weighted-average centroid
-    clusters, then returns the top ``pp_max_clusters`` clusters sorted by
-    total recency weight.
+    Play history is REQUIRED from the caller (Navidrome plugin / API request
+    boundary); Nomarr never reads it from local persistence. Groups tracks by
+    genre tag, builds per-genre weighted-average centroid clusters, then
+    returns the top ``pp_max_clusters`` clusters sorted by total recency
+    weight.
 
-    Returns a :class:`TasteProfile` dict with ``clusters``, or ``None`` if
-    insufficient play data with embeddings is available.
+    Returns a :class:`TasteProfile` dict with ``clusters``, or ``None`` if no
+    play data was provided or insufficient plays with embeddings are available.
     """
     # Accept plays from either kwarg (prefer top_plays then plays)
     resolved_plays_raw: list[TrackPlayData] | None = top_plays or plays
     if resolved_plays_raw is None:
-        resolved_plays_raw = get_top_navidrome_plays(db, user_id, top_n)
+        logger.info(
+            "[navidrome] No play data provided for user %s — cannot build taste profile",
+            user_id,
+        )
+        return None
 
     if not resolved_plays_raw:
         logger.info("[navidrome] No play data for user %s — cannot build taste profile", user_id)
@@ -78,8 +82,8 @@ def compute_taste_profile(
         if len(genre_plays) < 3:
             continue
 
-        # Get vectors for this genre's files by querying per file_id.
-        # Note: db.ml.list_file_vectors() returns EmbeddingRecord which does
+        # Get vectors for this genre's files by querying per song_id.
+        # Note: db.ml.list_song_vectors() returns EmbeddingRecord which does
         # not currently include the "vector" field — this is a known
         # persistence-layer gap tracked in S2 scope.
         resolved_backbone = backbone_id or "default"
@@ -87,10 +91,10 @@ def compute_taste_profile(
 
         vector_map: dict[int, list[float]] = {}
         for fid in genre_file_id_list:
-            results = db.ml.list_file_vectors(resolved_backbone, int(fid))
+            results = db.ml.list_song_vectors(resolved_backbone, int(fid))
             for doc in results:
-                if doc.get("file_id"):
-                    vector_map[doc["file_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
+                if doc.get("song_id"):
+                    vector_map[doc["song_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
 
         paired: list[tuple[TrackPlayData, list[float]]] = []
         for play in genre_plays:
@@ -135,10 +139,10 @@ def compute_taste_profile(
 
             ut_vector_map: dict[int, list[float]] = {}
             for fid in ut_file_ids:
-                ut_results = db.ml.list_file_vectors(resolved_backbone, int(fid))
+                ut_results = db.ml.list_song_vectors(resolved_backbone, int(fid))
                 for doc in ut_results:
-                    if doc.get("file_id"):
-                        ut_vector_map[doc["file_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
+                    if doc.get("song_id"):
+                        ut_vector_map[doc["song_id"]] = doc["embedding"]  # type: ignore[typeddict-item]
 
             ut_paired: list[tuple[TrackPlayData, list[float]]] = []
             for play in untagged_plays:

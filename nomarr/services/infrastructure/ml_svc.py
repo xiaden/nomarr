@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nomarr.components.ml.onnx.ml_discovery_comp import (
     discover_backbones,
@@ -23,7 +23,9 @@ from nomarr.components.ml.onnx.ml_model_registry_comp import (
 )
 from nomarr.components.ml.resources.ml_vram_probe_comp import clear_model_vram_measurements
 from nomarr.helpers.dto.ml_head_dto import HeadInfo
-from nomarr.persistence.db import Database
+
+if TYPE_CHECKING:
+    from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +145,7 @@ class MLService:
             label: Human-readable tag label for this activation.
 
         """
-        update_model_output_label(self.db, file_id=0, model_id=str(model_id), output_id=str(output_id), label=label)
+        update_model_output_label(self.db, song_id=0, model_id=str(model_id), output_id=str(output_id), label=label)
 
     def mark_model_configured(self, model_id: str | int, value: bool) -> None:
         """Set the fully_configured flag on a model vertex.

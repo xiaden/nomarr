@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from nomarr.components.library.library_file_query_comp import get_files_by_ids_with_tags
+from nomarr.components.library.library_song_query_comp import get_songs_by_ids_with_tags
 from nomarr.components.navidrome.descriptor_match_comp import build_track_descriptor
 from nomarr.components.navidrome.subsonic_client_comp import SubsonicClient
 from nomarr.components.navidrome.templates_comp import generate_template_files, get_template_summary
@@ -93,7 +93,7 @@ class NavidromeService:
             counts available for smart playlist construction.
 
         """
-        stats = preview_tag_stats_workflow(self._db, namespace=self.cfg.namespace)
+        stats = preview_tag_stats_workflow(self._db)
         return PreviewTagStatsResult(stats=stats)
 
     def get_tag_values(self, name: str) -> list[str]:
@@ -165,7 +165,6 @@ class NavidromeService:
 
         """
         playlist_structure = generate_smart_playlist_workflow(
-            db=self._db,
             query=query,
             playlist_name=playlist_name,
             comment=comment,
@@ -190,14 +189,8 @@ class NavidromeService:
 
     def generate_template_files(
         self,
-        template_id: str,
-        output_dir: str,
     ) -> GenerateTemplateFilesResult:
         """Generate playlist files from a Navidrome template.
-
-        Args:
-            template_id: Identifier of the template to generate from.
-            output_dir: Directory where generated playlist files are written.
 
         Returns:
             GenerateTemplateFilesResult DTO with count of generated files.
@@ -217,8 +210,8 @@ class NavidromeService:
         root, resolved from the file records).  When the ``m3u_output_path``
         config key is set, the M3U file is also saved server-side.
 
-        Does **not** push to Navidrome — call
-        :meth:`push_static_playlist` explicitly for that.
+        Does **not** push to Navidrome — the backend push path was removed;
+        playlist delivery is plugin-mediated.
 
         Args:
             file_ids: List of library file document IDs (max 200).
@@ -369,16 +362,11 @@ class NavidromeService:
             ValueError: If seed descriptor cannot resolve or no vector exists.
 
         """
-        group_size: int = self._config_service.get("vector_group_size", 15)
-        thoroughness: int = self._config_service.get("vector_search_thoroughness", 10)
-
         return find_similar_tracks(
             seed_descriptor=cast("TrackDescriptor", seed_descriptor),
             count=count,
             backbone_id=backbone_id,
             db=self._db,
-            vector_group_size=group_size,
-            vector_search_thoroughness=thoroughness,
         )
 
     # ------------------------------------------------------------------
@@ -472,7 +460,7 @@ class NavidromeService:
         if not file_ids:
             return {}
 
-        file_docs = get_files_by_ids_with_tags(self._db, [int(fid) for fid in file_ids])
+        file_docs = get_songs_by_ids_with_tags(self._db, [int(fid) for fid in file_ids])
         descriptors_by_file_id: dict[str, TrackDescriptor] = {}
         for file_doc in file_docs:
             file_id = file_doc.get("id")

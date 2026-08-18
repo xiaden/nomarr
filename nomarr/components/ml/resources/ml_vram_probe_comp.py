@@ -1,7 +1,7 @@
 """Per-model VRAM probe component.
 
 Measures the actual VRAM consumed by each ONNX model on the current GPU and stores
-results in the ``meta`` collection as:
+results in the ``meta`` table as:
 
     ``ml_model_vram:{model_path}`` -> bytes (str), or ``str(sys.maxsize)`` if not measured
 
@@ -31,10 +31,10 @@ from nomarr.components.platform.resource_monitor_comp import (
     get_vram_usage_mb,
     reset_telemetry_cache,
 )
-from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_base import BaseONNXModel
+    from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
 
@@ -273,7 +273,7 @@ def clear_model_vram_measurements(db: Database) -> None:
     existing_docs = cast("list[dict[str, Any]]", db.app.list_config_options(prefix=_META_PREFIX))
     removed = 0
     for doc in existing_docs:
-        key = doc.get("_key")
+        key = doc.get("key")
         if not isinstance(key, str) or not key:
             continue
         db.app.remove_config_option(key)

@@ -39,13 +39,13 @@ components/
 │
   ├── library/
 │   ├── file_batch_scanner_comp.py     # Batch file scanning
-│   ├── file_sync_comp.py              # File synchronization
-│   ├── file_tags_comp.py              # File tag operations
+│   ├── song_sync_comp.py              # Song sync operations
+│   ├── song_tags_comp.py              # Song tag operations
 │   ├── folder_analysis_comp.py        # Folder structure analysis
 │   ├── library_admin_comp.py          # Library CRUD
-│   ├── library_file_mutation_comp.py  # File insert/update/delete, batch ops
-│   ├── library_file_query_comp.py     # File query operations
-│   ├── library_file_state_comp.py     # File state transitions and membership
+│   ├── library_song_mutation_comp.py  # Song insert/update/delete, batch ops
+│   ├── library_song_query_comp.py     # Song query operations
+│   ├── library_song_state_comp.py     # Song state transitions and membership
 │   ├── library_id_comp.py             # Library ID normalization
 │   ├── library_records_comp.py        # Library record CRUD and queries
 │   ├── library_root_comp.py           # Root path operations
@@ -114,10 +114,8 @@ components/
   ├── navidrome/
 │   ├── descriptor_match_comp.py       # Track descriptor build and resolve
 │   ├── m3u_comp.py                    # M3U playlist generation
-│   ├── navidrome_graph_comp.py        # Navidrome track/file edge management
 │   ├── playlist_builder_comp.py        # Smart playlist building
 │   ├── subsonic_client_comp.py         # Subsonic API client
-│   ├── subsonic_crawl_comp.py          # Subsonic library crawling
 │   ├── tag_query_comp.py              # Tag-based song queries
 │   ├── taste_profile_comp.py          # User taste profiling
 │   └── templates_comp.py              # Playlist template handling

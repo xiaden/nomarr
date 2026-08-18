@@ -11,7 +11,7 @@ import logging
 from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
-from nomarr.components.library.library_file_query_comp import get_library_stats, list_library_files
+from nomarr.components.library.library_song_query_comp import get_library_stats, list_songs
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -29,13 +29,13 @@ def reconcile_library_paths(
 ) -> ReconcileResult:
     """Re-validate all library paths against current configuration.
 
-    This component scans the songs collection and re-validates each path
+    This component scans the songs table and re-validates each path
     using build_library_path_from_db() to check against current config.
     Useful after library root changes or library deletions.
 
     Args:
         db: Database instance
-        library_id: Library document _id to scope reconciliation to
+        library_id: Library document id to scope reconciliation to
         policy: What to do with invalid paths:
             - "dry_run": Only report, don't modify database
             - "mark_invalid": Keep files but log warnings
@@ -61,7 +61,7 @@ def reconcile_library_paths(
     logger.info(f"[reconcile_library_paths] Found {total_count} files to validate")
     offset = 0
     while True:
-        files, _ = list_library_files(db, library_id=library_id, limit=batch_size, offset=offset)
+        files, _ = list_songs(db, library_id=library_id, limit=batch_size, offset=offset)
         if not files:
             break
         logger.debug(f"[reconcile_library_paths] Processing batch at offset {offset} ({len(files)} files)")
@@ -130,7 +130,7 @@ def _handle_invalid_path(
         logger.warning(f"[reconcile_library_paths] Invalid path ({status}): {file_path} - {reason}")
     elif policy == "delete_invalid":
         try:
-            db.library.remove_file_by_path(file_path)
+            db.library.remove_song_by_path(file_path)
             result["deleted_files"] += 1
             logger.info(f"[reconcile_library_paths] Deleted invalid path ({status}): {file_path} - {reason}")
         except RuntimeError as e:

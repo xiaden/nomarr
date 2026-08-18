@@ -10,16 +10,15 @@ import hashlib
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
-from nomarr.components.library.library_file_query_comp import (
+from nomarr.components.library.library_song_query_comp import (
     get_existing_file_paths,
-    list_library_files,
+    list_songs,
 )
-from nomarr.components.library.library_file_state_comp import (
-    initialize_file_states_batch,
+from nomarr.components.library.library_song_state_comp import (
+    initialize_song_states_batch,
     library_has_tagged_files,
-    transition_file_state,
+    transition_song_state,
 )
-from nomarr.components.library.library_id_comp import library_key_from_ref
 from nomarr.helpers.constants.file_states import STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.helpers.exceptions import DatabaseStateError
 from nomarr.helpers.time_helper import now_ms
@@ -36,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 
 def _folder_key(library_id: int, folder_path: str) -> str:
-    """Generate the legacy-stable folder ``_key`` from library id and relative path."""
+    """Generate the legacy-stable folder ``key`` from library id and relative path."""
     composite = f"{library_id}/{folder_path}"
     return hashlib.md5(composite.encode("utf-8")).hexdigest()
 
@@ -54,9 +53,8 @@ def _folder_doc(
 ) -> dict[str, Any]:
     """Build the folder-cache document persisted for quick scans."""
     return {
-        "_key": _folder_key(library_id, folder_path),
+        "key": _folder_key(library_id, folder_path),
         "path": folder_path,
-        "library_key": library_key_from_ref(str(library_id)),
         "mtime": mtime,
         "file_count": file_count,
         "last_scanned_at": now_ms().value,
@@ -79,7 +77,7 @@ def _upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[int]:
     # Identify which paths already exist before upserting so state edges are
     # only initialised for genuinely new files.  Re-initialising an existing
     # file would silently re-insert the negative-side edges for every axis
-    # (e.g. not_tagged), overwriting transitions that have already occurred
+    # (e.g. not_processed), overwriting transitions that have already occurred
     # and pushing those files backwards through the pipeline.
     paths = [d["path"] for d in clean_docs if "path" in d]
     existing_paths = get_existing_file_paths(db, paths)
@@ -89,7 +87,7 @@ def _upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[int]:
         msg = "All docs in a scan batch must share the same integer library_id"
         raise ValueError(msg)
 
-    file_ids = db.library.add_files_to_library(library_id, clean_docs)
+    file_ids = db.library.add_songs_to_library(library_id, clean_docs)
 
     # Repair existing files whose state edges are missing (e.g. interrupted prior scan).
     # Using insert-ignoring semantics means already-transitioned edges are untouched.
@@ -97,10 +95,10 @@ def _upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[int]:
         file_id for file_id, doc in zip(file_ids, clean_docs, strict=True) if doc.get("path") in existing_paths
     ]
     if existing_file_ids:
-        missing_state_ids = [fid for fid in existing_file_ids if db.app.get_file_state(fid) is None]
+        missing_state_ids = [fid for fid in existing_file_ids if db.app.get_song_state(fid) is None]
         if missing_state_ids:
             logger.warning("[scan] Repairing %d file(s) with missing state edges", len(missing_state_ids))
-            initialize_file_states_batch(db, missing_state_ids)
+            initialize_song_states_batch(db, missing_state_ids)
 
     return file_ids
 
@@ -118,7 +116,7 @@ def snapshot_existing_files(
 
     Returns (existing_files_dict, has_tagged_files).
     """
-    files_tuple = list_library_files(db, limit=1_000_000, offset=0)
+    files_tuple = list_songs(db, limit=1_000_000, offset=0)
     existing_files_dict: dict[str, dict[str, Any]] = {f["path"]: f for f in files_tuple[0]}
     has_tagged_files = library_has_tagged_files(db, library_id)
     return existing_files_dict, has_tagged_files
@@ -155,7 +153,7 @@ def bootstrap_file_state_edges(
     edge_bootstraps: list[dict[str, Any]],
     file_id_by_path: dict[str, int],
 ) -> int:
-    """Create ml_tagged state edges for files that should skip ML tagging.
+    """Create ml_tagged state edges for songs that should skip ML tagging.
 
     Returns the number of edges created.
     """
@@ -167,23 +165,27 @@ def bootstrap_file_state_edges(
             continue
 
         if bootstrap["type"] == "ml_tagged":
-            transition_file_state(db, [file_id], STATE_NOT_PROCESSED, STATE_PROCESSED)
+            transition_song_state(db, [file_id], STATE_NOT_PROCESSED, STATE_PROCESSED)
             count += 1
     return count
 
 
-def remove_deleted_files(db: Database, paths: list[str]) -> int:
+def remove_deleted_files(db: Database, library_id: int, paths: list[str]) -> int:
     """Bulk-delete files that are no longer on disk.
+
+    Paths are resolved within the scanning library.  Relative paths can be
+    shared by multiple libraries, so an unscoped lookup could delete another
+    library's song.
 
     Returns the number of files deleted.
     """
     file_ids = [
         file_doc["id"]
         for path in paths
-        if (file_doc := cast("dict[str, Any] | None", db.library.find_file_by_path_any_library(path))) is not None
+        if (file_doc := cast("dict[str, Any] | None", db.library.get_song_by_path(path, library_id))) is not None
     ]
     for file_id in file_ids:
-        db.library.remove_file(file_id)
+        db.library.remove_song(file_id)
 
     return len(file_ids)
 
@@ -212,26 +214,22 @@ def save_folder_record(
 ) -> None:
     """Upsert a folder cache record (keyed deterministically by library/path)."""
     folder_doc = _folder_doc(library_id, rel_path, mtime, file_count)
-    folder_key = folder_doc["_key"]
+    folder_key = folder_doc["key"]
 
-    # Remove any existing folder with the same deterministic _key before
-    # inserting (add_library_folder is INSERT, not UPSERT).
+    # Replace in one transaction so a failed insert cannot leave the cache
+    # missing after the old record has been deleted.
     if existing_folder_id:
-        db.library.remove_library_folder(library_id, existing_folder_id)
+        db.library.replace_library_folder(library_id, existing_folder_id, folder_doc)
     else:
-        # Try to find and remove a pre-existing folder with the same key
-        try:
-            existing = db.library.list_folders_for_library(library_id)
-            for folder in cast("list[dict[str, Any]]", existing):
-                if folder.get("_key") == folder_key:
-                    fid = folder.get("id")
-                    if fid:
-                        db.library.remove_library_folder(library_id, fid)
-                    break
-        except Exception:
-            pass  # best-effort cleanup
-
-    db.library.add_library_folder(library_id, folder_doc)
+        existing = db.library.list_folders_for_library(library_id)
+        for folder in cast("list[dict[str, Any]]", existing):
+            if folder.get("key") == folder_key:
+                fid = folder.get("id")
+                if fid:
+                    db.library.replace_library_folder(library_id, fid, folder_doc)
+                break
+        else:
+            db.library.add_library_folder(library_id, folder_doc)
 
 
 def cleanup_stale_folders(

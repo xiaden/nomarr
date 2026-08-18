@@ -14,7 +14,7 @@ class PlaylistQueryError(Exception):
 
 
 class LibraryNotFoundError(ValueError):
-    """Raised when a library document cannot be found by its ID."""
+    """Raised when a library row cannot be found by its ID."""
 
 
 class LibraryAlreadyScanningError(ValueError):
@@ -67,7 +67,3 @@ class DatabaseStateError(Exception):
 
     def __init__(self, message: str | None = None) -> None:
         super().__init__(message)
-
-
-class FacadeMisuseWarning(FutureWarning):
-    """Warning for direct repo access bypassing intent facades."""

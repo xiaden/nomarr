@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
-from nomarr.components.library.library_file_mutation_comp import update_file_modified_time
+from nomarr.components.library.library_song_mutation_comp import update_song_modified_time
 from nomarr.components.library.reconciliation_comp import set_file_written
 from nomarr.components.processing.file_write_comp import (
     get_file_for_writing,
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 class WriteResult:
     """Result from write_file_tags_workflow."""
 
-    file_key: str  # Document _key of the file
+    file_key: str  # Document id of the file
     tags_written: int  # Number of tags written to file
     tags_filtered: int  # Number of tags filtered out by mode
     success: bool  # Whether write succeeded
@@ -107,7 +107,6 @@ def write_file_tags_workflow(
     db: Database,
     file_key: str,
     target_mode: str,
-    calibration_hash: str | None,
     has_calibration: bool,
     namespace: str = "nom",
 ) -> WriteResult:
@@ -119,9 +118,8 @@ def write_file_tags_workflow(
 
     Args:
         db: Database instance
-        file_key: Document _key of the file to write
+        file_key: Document id of the file to write
         target_mode: Desired write mode ("none", "minimal", "full")
-        calibration_hash: Current calibration hash
         has_calibration: Whether calibration exists (affects mood tag filtering)
         namespace: Tag namespace (default: "nom")
 
@@ -222,7 +220,7 @@ def write_file_tags_workflow(
 
         # Sync mtime in DB so scanner skips this file on next scan
         if result.new_mtime_ms is not None:
-            update_file_modified_time(db, file_id, result.new_mtime_ms)
+            update_song_modified_time(db, file_id, result.new_mtime_ms)
 
         # Update file projection state in database
         set_file_written(db, file_key)

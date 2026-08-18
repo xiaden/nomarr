@@ -10,9 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, func, select, update
+from sqlalchemy import Table, delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session, scoped_session
 
 from nomarr.helpers.dto.repo_dto import (
     HealthRow,
@@ -43,6 +42,7 @@ from nomarr.persistence.sql.primitives import (
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
+    from sqlalchemy.orm import Session, scoped_session
 
 _L = cast("Table", Lock.__table__)
 _H = cast("Table", Health.__table__)
@@ -270,24 +270,25 @@ class AppRepository:
             self._session.commit()
             return int(row._mapping["id"])
 
-    def claim_file(self, file_id: int, worker_id: str, payload: dict[str, Any]) -> None:
-        """Record a worker's claim on a file."""
+    def claim_file(self, song_id: int, worker_id: str, payload: dict[str, Any]) -> None:
+        """Record a worker's claim on a song."""
         with map_persistence_exceptions():
             with self._session.begin_nested():
                 data = {
                     "worker_id": worker_id,
-                    "key": str(file_id),
+                    "key": f"claim_{song_id}",
                     "value": payload,
                     "claimed_at": payload.get("claimed_at", 0),
                 }
                 insert_one(_WC, data, session=self._session)
             self._session.commit()
 
-    def release_claim(self, file_id: int) -> None:
-        """Release a file claim by its key (``str(file_id)``)."""
+    def release_claim(self, song_id: int) -> None:
+        """Release a song claim by its deterministic claim key."""
         with map_persistence_exceptions():
             with self._session.begin_nested():
-                stmt = delete(_WC).where(_WC.c.key == str(file_id))
+                keys = (f"claim_{song_id}", f"claim_reconcile_{song_id}")
+                stmt = delete(_WC).where(_WC.c.key.in_(keys))
                 self._session.execute(stmt)
             self._session.commit()
 
@@ -302,12 +303,12 @@ class AppRepository:
             self._session.commit()
             return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
 
-    def delete_claims_for_files(self, file_ids: list[int]) -> int:
-        """Delete claims for the given file ids (stored as ``key`` strings)."""
+    def delete_claims_for_songs(self, song_ids: list[int]) -> int:
+        """Delete claims for the given song ids (stored as ``key`` strings)."""
         with map_persistence_exceptions():
-            if not file_ids:
+            if not song_ids:
                 return 0
-            str_ids = [str(fid) for fid in file_ids]
+            str_ids = [key for sid in song_ids for key in (f"claim_{sid}", f"claim_reconcile_{sid}")]
             with self._session.begin_nested():
                 stmt = delete(_WC).where(_WC.c.key.in_(str_ids))
                 result = self._session.execute(stmt)
@@ -351,11 +352,19 @@ class AppRepository:
     # ── VRAM promises ───────────────────────────────────────────
 
     def upsert_vram_promise(self, payload: dict[str, Any]) -> None:
-        """Insert-or-update a VRAM promise keyed on ``id``."""
+        """Insert-or-update a VRAM promise keyed on ``id``.
+
+        When ``payload`` has no ``id`` (e.g. a fresh promise from
+        ``AppDb.promise_vram``), the row is plain-inserted and ``id`` is
+        filled by the autoincrement column.
+        """
         with map_persistence_exceptions():
             with self._session.begin_nested():
-                promise_id = payload["id"]
-                upsert_by_field(_VP, "id", promise_id, payload, session=self._session)
+                if "id" not in payload:
+                    self._session.execute(insert(_VP).values(**payload))
+                else:
+                    promise_id = payload["id"]
+                    upsert_by_field(_VP, "id", promise_id, payload, session=self._session)
             self._session.commit()
 
     def get_vram_promises(self) -> list[dict[str, Any]]:
@@ -370,6 +379,33 @@ class AppRepository:
             with self._session.begin_nested():
                 delete_by_key(_VP, promise_id, session=self._session)
             self._session.commit()
+
+    def delete_vram_promise_by_worker_model(self, worker_id: str, model_path: str) -> int:
+        """Delete all VRAM promises for a worker+model pair; return row count.
+
+        Runs the delete in a single transaction that first locks the matching
+        rows with ``SELECT ... FOR UPDATE``. This eliminates the read-
+        modify-write race of the old adapter release (list-all, match,
+        delete-by-id): concurrent releases can no longer miss rows. SQLite
+        ignores ``FOR UPDATE`` (no-op) — the atomic no-stale semantics are
+        still exercised by the concurrent integration test; true row-locking
+        requires PostgreSQL (Docker, deferred).
+        """
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                stmt = (
+                    select(_VP.c.id)
+                    .where(_VP.c.worker_id == worker_id, _VP.c.model_path == model_path)
+                    .with_for_update()
+                )
+                rows = self._session.execute(stmt).all()
+                ids = [row[0] for row in rows]
+                deleted = 0
+                if ids:
+                    result = self._session.execute(delete(_VP).where(_VP.c.id.in_(ids)))
+                    deleted = int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
+            self._session.commit()
+            return deleted
 
     # ── Worker restart policy ───────────────────────────────────
 

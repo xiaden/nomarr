@@ -1,3 +1,9 @@
+"""ML persistence sub-facade (``MlDb``).
+
+Groups model, output-stream, vector, and calibration persistence into a single
+intent facade wired as ``db.ml``.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -6,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import text
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session, scoped_session
+
     from nomarr.helpers.dto.calibration_repo_dto import CalibrationHistoryRecord, CalibrationStateRecord
     from nomarr.helpers.dto.embedding_stream_repo_dto import EmbeddingStreamRecord
     from nomarr.helpers.dto.model_repo_dto import ModelRecord
@@ -20,64 +28,19 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class MlMaintenanceDb:
-    """Maintenance-only companion surface for ML persistence operations.
-
-    Wired as ``MlDb.maintenance`` by Part A. Destructive, reset, repair,
-    and diagnostics-only operations belong here, not on the routine top-level
-    ``MlDb`` surface. Parts D/E add new maintenance methods here and clean
-    up any remaining top-level shims.
-    """
-
-    def __init__(
-        self,
-        *,
-        vector_repo: VectorRepo,
-        model_repo: ModelRepo,
-        calibration_repo: CalibrationRepo,
-    ) -> None:
-        """Initialise the maintenance facade.
-
-        All repository parameters are required and are provided by the parent
-        ``MlDb`` constructor — there is no direct caller for
-        ``MlMaintenanceDb`` outside of the ``MlDb.maintenance`` property.
-        """
-        self._vector_repo = vector_repo
-        self._model_repo = model_repo
-        self._calibration_repo = calibration_repo
-
-    def truncate_vectors_in_collection(self, collection_name: str) -> None:
-        """Truncate all embeddings.
-
-        ``collection_name`` is accepted for backwards compatibility but ignored —
-        PostgreSQL uses a single ``embeddings`` table.
-        """
-        self._vector_repo.truncate_embeddings()
-
-    def truncate_vector_collection(self, collection_name: str) -> None:
-        """Compatibility shim for `truncate_vectors_in_collection`."""
-        self.truncate_vectors_in_collection(collection_name)
-
-    def truncate_calibration_states(self) -> None:
-        """Truncate all calibration state rows."""
-        self._calibration_repo.truncate_states()
-
-    def truncate_calibration_history(self) -> None:
-        """Truncate all calibration history rows."""
-        self._calibration_repo.truncate_history()
-
-
 class MlDb:
     """Persistence sub-facade for ML model, stream, and vector operations.
 
     Routine callers use the normalized ML intent methods on this facade.
-    Maintenance operations live on ``.maintenance`` (an ``MlMaintenanceDb``
-    instance) instead of the routine top-level API.
+    Destructive maintenance operations (``truncate_vectors_in_collection``,
+    ``truncate_calibration_states``, ``truncate_calibration_history``) are
+    exposed directly on this facade.
     """
 
     def __init__(
         self,
         *,
+        session: scoped_session[Session],
         vector_repo: VectorRepo | None = None,
         model_repo: ModelRepo | None = None,
         output_repo: OutputRepo | None = None,
@@ -92,22 +55,42 @@ class MlDb:
         are asserted as non-None at the end of construction because they are
         required by the routine top-level API.
 
-        A ``MlMaintenanceDb`` companion is attached as ``self.maintenance``
-        for destructive/reset/diagnostics operations.
+        Destructive maintenance operations (``truncate_vectors_in_collection``,
+        ``truncate_calibration_states``, ``truncate_calibration_history``) are
+        exposed directly on this facade.
         """
         self._vector_repo = vector_repo
         self._model_repo = model_repo
         self._output_repo = output_repo
         self._calibration_repo = calibration_repo
         self._embedding_stream_repo = embedding_stream_repo
+        self._session = session
         assert vector_repo is not None, "VectorRepo is required"
         assert model_repo is not None, "ModelRepo is required"
         assert calibration_repo is not None, "CalibrationRepo is required"
-        self.maintenance: MlMaintenanceDb = MlMaintenanceDb(
-            vector_repo=vector_repo,
-            model_repo=model_repo,
-            calibration_repo=calibration_repo,
-        )
+
+    # ------------------------------------------------------------------
+    # Maintenance methods (destructive reset/repair)
+    # ------------------------------------------------------------------
+
+    def truncate_vectors_in_collection(self, _collection_name: str) -> None:
+        """Truncate all embeddings.
+
+        ``collection_name`` is accepted for backwards compatibility but ignored —
+        PostgreSQL uses a single ``embeddings`` table.
+        """
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        self._vector_repo.truncate_embeddings()
+
+    def truncate_calibration_states(self) -> None:
+        """Truncate all calibration state rows."""
+        assert self._calibration_repo is not None, "CalibrationRepo not wired"
+        self._calibration_repo.truncate_states()
+
+    def truncate_calibration_history(self) -> None:
+        """Truncate all calibration history rows."""
+        assert self._calibration_repo is not None, "CalibrationRepo not wired"
+        self._calibration_repo.truncate_history()
 
     # ------------------------------------------------------------------
     # Canonical routine top-level methods aligned with the DD contract
@@ -117,7 +100,7 @@ class MlDb:
         """Return all registered vector collection names."""
         return ["embeddings"]
 
-    def clear_vector_collection(self, collection_name: str) -> None:
+    def clear_vector_collection(self, _collection_name: str) -> None:
         """Remove all vectors from the embeddings table.
 
         ``collection_name`` is accepted for backwards compatibility but ignored —
@@ -126,19 +109,19 @@ class MlDb:
         assert self._vector_repo is not None, "VectorRepo not wired"
         self._vector_repo.delete_all_embeddings()
 
-    def list_output_streams_for_file(self, file_id: int) -> list[ModelOutputRecord]:
-        """Return all canonical output stream records linked to one file."""
+    def list_output_streams_for_song(self, song_id: int) -> list[ModelOutputRecord]:
+        """Return all canonical output stream records linked to one song."""
         assert self._output_repo is not None, "OutputRepo not wired"
-        return self._output_repo.get_outputs_for_file(file_id)
+        return self._output_repo.get_outputs_for_song(song_id)
 
-    def list_file_vectors(self, collection_name: str, file_id: int) -> list[EmbeddingRecord]:
-        """Return all embedding records stored for one file.
+    def list_song_vectors(self, _collection_name: str, song_id: int) -> list[EmbeddingRecord]:
+        """Return all embedding records stored for one song.
 
         ``collection_name`` is accepted for backwards compatibility but ignored —
         PostgreSQL uses a single ``embeddings`` table with a ``backbone_id`` column.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.get_embeddings_for_file(file_id)
+        return self._vector_repo.get_embeddings_for_song(song_id)
 
     def search_vectors(
         self,
@@ -272,27 +255,27 @@ class MlDb:
         history = self._calibration_repo.get_history(model_id)
         return len(history)
 
-    def replace_embedding_stream_for_file(
+    def replace_embedding_stream_for_song(
         self,
-        file_id: int,
+        song_id: int,
         backbone: str,
         stream_payload: dict[str, Any],
     ) -> EmbeddingStreamRecord:
-        """Upsert an embedding stream for a (file, backbone) pair.
+        """Upsert an embedding stream for a (song, backbone) pair.
 
         Returns the persisted ``EmbeddingStreamRecord``.
         """
         assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        return self._embedding_stream_repo.upsert_stream(file_id, backbone, stream_payload)
+        return self._embedding_stream_repo.upsert_stream(song_id, backbone, stream_payload)
 
-    def get_embedding_stream_for_file(
+    def get_embedding_stream_for_song(
         self,
-        file_id: int,
+        song_id: int,
         backbone: str,
     ) -> EmbeddingStreamRecord | None:
-        """Return the embedding stream for ``(file_id, backbone)``, or ``None``."""
+        """Return the embedding stream for ``(song_id, backbone)``, or ``None``."""
         assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        return self._embedding_stream_repo.get_stream(file_id, backbone)
+        return self._embedding_stream_repo.get_stream(song_id, backbone)
 
     def list_embedding_streams_by_backbone(
         self,
@@ -305,21 +288,21 @@ class MlDb:
         assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
         return self._embedding_stream_repo.list_by_backbone(backbone, limit=limit, offset=offset)
 
-    def remove_embedding_streams_for_file(self, file_id: int) -> None:
-        """Delete all embedding streams linked to one file."""
+    def remove_embedding_streams_for_song(self, song_id: int) -> None:
+        """Delete all embedding streams linked to one song."""
         assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        self._embedding_stream_repo.delete_for_file(file_id)
+        self._embedding_stream_repo.delete_for_song(song_id)
 
     # ------------------------------------------------------------------
     # Promoted intent-complete write methods
     # ------------------------------------------------------------------
 
-    def replace_output_streams_for_file(
+    def replace_output_streams_for_song(
         self,
-        file_id: int,
+        song_id: int,
         stream_payloads: list[dict[str, Any]],
     ) -> None:
-        """Replace all canonical output streams for one file (delete-then-insert).
+        """Replace all canonical output streams for one song (delete-then-insert).
 
         .. note::
            The delete and each insert commit independently via their repos.
@@ -328,26 +311,26 @@ class MlDb:
            (e.g. a facade-level ``begin/commit`` wrapper) for atomicity.
         """
         assert self._output_repo is not None, "OutputRepo not wired"
-        self._output_repo.delete_outputs_for_file(file_id)
+        self._output_repo.delete_outputs_for_song(song_id)
         for payload in stream_payloads:
             self._output_repo.store_output_stream(
-                file_id=file_id,
+                song_id=song_id,
                 model_id=payload["model_id"],
                 status=payload["status"],
             )
 
-    def remove_output_streams_for_file(self, file_id: int) -> None:
-        """Delete all canonical output streams linked to one file."""
+    def remove_output_streams_for_song(self, song_id: int) -> None:
+        """Delete all canonical output streams linked to one song."""
         assert self._output_repo is not None, "OutputRepo not wired"
-        self._output_repo.delete_outputs_for_file(file_id)
+        self._output_repo.delete_outputs_for_song(song_id)
 
-    def replace_file_vectors(
+    def replace_song_vectors(
         self,
         collection_name: str,
-        file_id: int,
+        song_id: int,
         vector_payloads: list[dict[str, Any]],
     ) -> None:
-        """Replace all vector rows for one file (delete-then-insert).
+        """Replace all vector rows for one song (delete-then-insert).
 
         ``collection_name`` is accepted for backwards compatibility but ignored —
         PostgreSQL uses a single ``embeddings`` table.
@@ -359,7 +342,7 @@ class MlDb:
            for atomicity.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        self._vector_repo.delete_embeddings_for_file(file_id)
+        self._vector_repo.delete_embeddings_for_song(song_id)
         for payload in vector_payloads:
             # Require embedding_vector (or fallback key 'embedding') — no silent
             # empty-list default, which would cause a confusing DB dimension error.
@@ -367,39 +350,39 @@ class MlDb:
             if embedding_vector is None:
                 embedding_vector = payload["embedding"]
             self._vector_repo.insert_embedding(
-                file_id=file_id,
+                song_id=song_id,
                 backbone_id=payload.get("backbone_id", collection_name),
                 model_id=payload["model_id"],
                 embedding_vector=embedding_vector,
                 genres=payload.get("genres"),
             )
 
-    def remove_file_vectors(self, collection_name: str, file_id: int) -> None:
-        """Delete all vector rows for one file.
+    def remove_song_vectors(self, _collection_name: str, song_id: int) -> None:
+        """Delete all vector rows for one song.
 
         ``collection_name`` is accepted for backwards compatibility but ignored.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        self._vector_repo.delete_embeddings_for_file(file_id)
+        self._vector_repo.delete_embeddings_for_song(song_id)
 
-    def remove_vectors_for_files(self, collection_name: str, file_ids: list[int]) -> None:
-        """Delete all vector rows for each file_id in file_ids.
+    def remove_vectors_for_songs(self, _collection_name: str, song_ids: list[int]) -> None:
+        """Delete all vector rows for each song_id in song_ids.
 
         .. note::
-           TODO: N+1 — loops ``delete_embeddings_for_file`` per file_id.
-           VectorRepo has no batch-delete-by-file-ids method yet.  Add a
-           single ``DELETE … WHERE file_id = ANY(…)`` to VectorRepo for
+           TODO: N+1 — loops ``delete_embeddings_for_song`` per song_id.
+           VectorRepo has no batch-delete-by-song-ids method yet.  Add a
+           single ``DELETE … WHERE song_id = ANY(…)`` to VectorRepo for
            production scaling.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        for fid in file_ids:
-            self._vector_repo.delete_embeddings_for_file(fid)
+        for sid in song_ids:
+            self._vector_repo.delete_embeddings_for_song(sid)
 
     def replace_model_output(
         self,
-        file_id: int,
+        song_id: int,
         model_id: str,
-        output_key: str,
+        _output_key: str,
         payload: dict[str, Any],
     ) -> ModelOutputRecord:
         """Store one model output and return the persisted record.
@@ -409,7 +392,7 @@ class MlDb:
         """
         assert self._output_repo is not None, "OutputRepo not wired"
         return self._output_repo.store_model_output(
-            file_id=file_id,
+            song_id=song_id,
             model_id=model_id,
             output_data=payload,
         )
@@ -432,12 +415,10 @@ class MlDb:
     def replace_calibration_state(
         self,
         model_id: str,
-        key: str,
         payload: dict[str, Any],
     ) -> CalibrationStateRecord:
         """Upsert calibration state for a model.
 
-        ``key`` is accepted for backwards compatibility but ignored —
         PostgreSQL uses auto-generated integer primary keys.
         """
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
@@ -472,7 +453,7 @@ class MlDb:
         assert self._vector_repo is not None, "VectorRepo not wired"
         return self._vector_repo.get_embedding_stats(backbone_id)
 
-    def has_embedding_index(self, backbone_id: str) -> bool:
+    def has_embedding_index(self, _backbone_id: str) -> bool:
         """Return whether the backbone has an ANN index.
 
         The partial HNSW index is created once by the schema migration and
@@ -482,7 +463,7 @@ class MlDb:
         """
         return True
 
-    def index_backbone_embeddings(self, backbone_id: str, embed_dim: int = 0, nlists: int = 0) -> int:
+    def index_backbone_embeddings(self, backbone_id: str, _embed_dim: int = 0, _nlists: int = 0) -> int:
         """Drain hot embeddings to cold tier for a backbone.
 
         ``embed_dim`` and ``nlists`` are accepted for backwards compatibility
@@ -495,14 +476,11 @@ class MlDb:
     def rebuild_backbone_embedding_index(
         self,
         backbone_id: str,
-        embed_dim: int = 0,
-        nlists: int = 0,
     ) -> None:
         """Rebuild the ANN index for a backbone.
 
         PostgreSQL manages the partial HNSW index automatically — no manual
-        rebuild is needed.  ``embed_dim`` and ``nlists`` are accepted for
-        backwards compatibility but ignored.
+        rebuild is needed.
         """
         logger.info(
             "PostgreSQL-managed HNSW index for backbone %s — no manual rebuild needed",
@@ -513,7 +491,7 @@ class MlDb:
     # Vector index management methods (Phase 3 — consumer facade)
     # ------------------------------------------------------------------
 
-    def has_vector_index(self, backbone_id: str) -> bool:
+    def has_vector_index(self, _backbone_id: str) -> bool:
         """Check if the cold HNSW index exists in the PostgreSQL catalog.
 
         The partial HNSW index (``ix_embeddings_cold_hnsw``) is created once
@@ -527,7 +505,7 @@ class MlDb:
         )
         return bool(result.scalar())
 
-    def build_vector_index(self, embed_dim: int) -> None:
+    def build_vector_index(self, _embed_dim: int) -> None:
         """No-op — PG manages the cold HNSW index automatically via schema migration.
 
         ``embed_dim`` is accepted for API compatibility but ignored.
@@ -540,7 +518,7 @@ class MlDb:
             "PG partial HNSW index (ix_embeddings_cold_hnsw) is managed by the schema migration — drop is a no-op.",
         )
 
-    def rebuild_vector_index(self, embed_dim: int) -> None:
+    def rebuild_vector_index(self, _embed_dim: int) -> None:
         """Rebuild the cold HNSW index via ``REINDEX INDEX CONCURRENTLY``.
 
         ``embed_dim`` is accepted for API compatibility but ignored — the
@@ -557,7 +535,7 @@ class MlDb:
     def backfill_genres(self, backbone_id: str) -> int:
         """Count embeddings that need genre backfilling.
 
-        Full genre backfill requires joining with the library_files tag data,
+        Full genre backfill requires joining with the songs tag data,
         which is outside MlDb's scope.  This method counts the rows with
         ``genres IS NULL`` for the given backbone and returns the count.
 

@@ -16,11 +16,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.components.library.file_batch_scanner_comp import scan_folder_files
 from nomarr.components.library.folder_analysis_comp import discover_library_folders
-from nomarr.components.library.library_file_query_comp import (
-    get_files_for_folder,
-    get_folder_rel_paths,
-)
-from nomarr.components.library.library_file_state_comp import transition_file_state
 from nomarr.components.library.library_root_comp import validate_library_root
 from nomarr.components.library.library_scan_file_ops_comp import (
     cleanup_stale_folders,
@@ -30,6 +25,11 @@ from nomarr.components.library.library_scan_file_ops_comp import (
     upsert_scanned_files,
 )
 from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
+from nomarr.components.library.library_song_query_comp import (
+    get_folder_rel_paths,
+    get_songs_for_folder,
+)
+from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.scan_lifecycle_comp import (
     mark_scan_completed,
     mark_scan_started,
@@ -73,12 +73,12 @@ def scan_library_full_workflow(
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
         tagger_version: Model suite hash for version comparison
         models_dir: Path to ML models (enables tag validation when provided)
         namespace: Tag namespace (default ``"nom"``)
         skip_validation_autorepair: If True, tag validation will not auto-repair
-            incomplete files by transitioning them to not_tagged. Used during
+            incomplete files by transitioning them to not_processed. Used during
             repair operations to avoid triggering ML reruns.
 
     Returns:
@@ -105,7 +105,7 @@ def scan_library_full_workflow(
     try:
         # Step 2 — Pre-scan DB lookups
         db_folder_paths = get_folder_rel_paths(db, library_id)
-        file_count = db.library.count_files_for_library(library_id)
+        file_count = db.library.count_songs_for_library(library_id)
         cached_folders = get_cached_folders(db, library_id)
 
         # Step 3 — Discover folders on disk
@@ -124,10 +124,9 @@ def scan_library_full_workflow(
             stats["folders_scanned"] += 1
             for attempt in range(2):
                 try:
-                    existing_for_folder = get_files_for_folder(db, library_id, folder.rel_path)
+                    existing_for_folder = get_songs_for_folder(db, library_id, folder.rel_path)
                     batch = scan_folder_files(
                         folder_path=Path(folder.abs_path),
-                        folder_rel_path=folder.rel_path,
                         library_root=library_root,
                         library_id=str(library_id),
                         existing_files=existing_for_folder,
@@ -148,8 +147,8 @@ def scan_library_full_workflow(
                         file_ids = cast(
                             "list[int]", upsert_scanned_files(db, batch.file_entries, batch.edge_bootstraps)
                         )
-                        transition_file_state(db, file_ids, STATE_NOT_SCANNED, STATE_SCANNED)
-                        transition_file_state(db, file_ids, STATE_ERRORED, STATE_NOT_ERRORED)
+                        transition_song_state(db, file_ids, STATE_NOT_SCANNED, STATE_SCANNED)
+                        transition_song_state(db, file_ids, STATE_ERRORED, STATE_NOT_ERRORED)
                         # Reset hydrated → not_hydrated for modified files
                         # so the tag extraction worker re-extracts their audio tags.
                         # New files already get not_hydrated from state bootstrap.
@@ -159,7 +158,7 @@ def scan_library_full_workflow(
                             if e["path"] not in new_paths
                         ]
                         if modified_file_ids:
-                            transition_file_state(db, modified_file_ids, STATE_HYDRATED, STATE_NOT_HYDRATED)
+                            transition_song_state(db, modified_file_ids, STATE_HYDRATED, STATE_NOT_HYDRATED)
                         new_file_ids = [
                             fid for fid, e in zip(file_ids, batch.file_entries, strict=True) if e["path"] in new_paths
                         ]
@@ -168,7 +167,7 @@ def scan_library_full_workflow(
                     # Files in DB for this folder no longer on disk → delete
                     deleted_paths = [p for p in existing_for_folder if p not in batch.discovered_paths]
                     if deleted_paths:
-                        stats["files_removed"] += remove_deleted_files(db, deleted_paths)
+                        stats["files_removed"] += remove_deleted_files(db, library_id, deleted_paths)
 
                     cached_folder = cached_folders.get(folder.rel_path)
                     save_folder_record(
@@ -198,9 +197,9 @@ def scan_library_full_workflow(
 
         # Step 6 — Delete files from folders that vanished entirely from disk
         for folder_rel_path in vanished_folder_paths:
-            vanished_files = get_files_for_folder(db, library_id, folder_rel_path)
+            vanished_files = get_songs_for_folder(db, library_id, folder_rel_path)
             if vanished_files:
-                stats["files_removed"] += remove_deleted_files(db, list(vanished_files.keys()))
+                stats["files_removed"] += remove_deleted_files(db, library_id, list(vanished_files.keys()))
 
         # Step 7 — Clean up stale folder records
         cleanup_stale_folders(db, library_id, discovered_folder_paths)
