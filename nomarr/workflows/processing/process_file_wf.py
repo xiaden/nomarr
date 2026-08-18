@@ -12,7 +12,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
-from nomarr.components.library.library_file_mutation_comp import bulk_delete_files
+from nomarr.components.library.library_song_mutation_comp import bulk_delete_songs
 from nomarr.components.ml.audio.ml_audio_comp import (
     AudioLoadCrashError,
     AudioLoadShutdownError,
@@ -21,7 +21,6 @@ from nomarr.components.ml.audio.ml_audio_comp import (
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
 from nomarr.components.ml.inference.ml_backbone_embed_comp import compute_backbone_embeddings
 from nomarr.components.ml.inference.ml_head_pipeline_comp import run_heads
-from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
 from nomarr.components.ml.onnx.ml_discovery_comp import compute_model_suite_hash
 from nomarr.components.ml.onnx.ml_model_registry_comp import build_model_output_index_map
 from nomarr.components.ml.resources.ml_timing_comp import build_timing_summary
@@ -38,6 +37,7 @@ from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
+    from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
     from nomarr.persistence.db import Database
 
 
@@ -57,7 +57,7 @@ def process_file_workflow(
         path: Path to the audio file.
         config: Processing configuration (models_dir, namespace, tagger_version, etc.).
         db: Database instance. Required for path resolution and metadata writes.
-        file_id: song document _id. Avoids path-based lookup when provided.
+        file_id: song document id. Avoids path-based lookup when provided.
         cache: ONNXModelCache instance. Required; auto-warmed if not already warm.
 
     Returns:
@@ -72,7 +72,7 @@ def process_file_workflow(
     if not library_path.is_valid():
         if library_path.status == "not_found":
             logger.warning(f"[process_file_workflow] File no longer exists on disk, cleaning up: {path}")
-            bulk_delete_files(db, [path])
+            bulk_delete_songs(db, [path])
             return ProcessFileResult(
                 file_path=path,
                 elapsed=0,
@@ -119,8 +119,9 @@ def process_file_workflow(
         raise
     except AudioLoadCrashError as e:
         logger.error(f"[processor] Audio load crashed for {path}: {e}")
-        bulk_delete_files(db, [path])
-        logger.info(f"[processor] Deleted invalid file: {path}")
+        # A decoder crash may be transient or recoverable.  Preserve the song
+        # row and its associated tags/state/vectors for a later retry; only a
+        # confirmed missing file is cleaned up during path validation above.
         elapsed = round((internal_ms().value - start_all.value) / 1000, 2)
         return ProcessFileResult(
             file_path=path,

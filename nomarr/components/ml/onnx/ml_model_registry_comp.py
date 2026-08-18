@@ -10,10 +10,10 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING, Any, cast
 
-from nomarr.helpers.dto.model_repo_dto import ModelRecord
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dto.model_repo_dto import ModelRecord
     from nomarr.persistence.db import Database
 
 
@@ -156,7 +156,7 @@ def list_fully_labeled_model_outputs(db: Database, model_id: str) -> list[dict[s
     return [doc for doc in list_model_outputs_for_model(db, model_id) if bool(doc.get("fully_labeled"))]
 
 
-def ensure_model_outputs(db: Database, file_id: int, model_id: str, output_count: int) -> list[dict[str, Any]]:
+def ensure_model_outputs(db: Database, song_id: int, model_id: str, output_count: int) -> list[dict[str, Any]]:
     """Ensure all expected output vertices exist for a model."""
     for output_index in range(output_count):
         output_key = _output_key(model_id, output_index)
@@ -171,19 +171,19 @@ def ensure_model_outputs(db: Database, file_id: int, model_id: str, output_count
             payload["label"] = existing.get("label")
             payload["fully_labeled"] = existing.get("fully_labeled", False)
 
-        db.ml.replace_model_output(file_id, model_id, output_key, payload)
+        db.ml.replace_model_output(song_id, model_id, output_key, payload)
 
     return list_model_outputs_for_model(db, model_id)
 
 
-def update_model_output_label(db: Database, file_id: int, model_id: str, output_id: str, label: str) -> None:
+def update_model_output_label(db: Database, song_id: int, model_id: str, output_id: str, label: str) -> None:
     """Write label metadata for one output vertex."""
     existing_output = db.ml.get_model_output(output_id)  # type: ignore[arg-type]
     if not isinstance(existing_output, dict):
         return
 
     db.ml.replace_model_output(
-        file_id,
+        song_id,
         model_id,
         output_id,
         {

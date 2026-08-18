@@ -79,7 +79,7 @@ def generate_playlists(
         pp_max_clusters: Maximum number of genre clusters for taste profile computation.
 
     Returns:
-        List of generated playlists with ``song/_id`` track lists.
+        List of generated playlists with ``song_id`` track lists.
 
     """
     # Step 1: Compute taste profile from caller-provided play data
@@ -89,7 +89,6 @@ def generate_playlists(
         top_plays=top_plays,
         backbone_id=backbone_id,
         half_life_days=half_life_days,
-        top_n=top_n,
         pp_max_clusters=pp_max_clusters,
     )
     if profile is None:
@@ -113,7 +112,6 @@ def generate_playlists(
     # TODO(S6): NavidromePersonalPlaylistContext.played_file_ids should be list[int]
     ctx = NavidromePersonalPlaylistContext(
         backbone_id=backbone_id,
-        library_key="",
         clusters=profile["clusters"],
         max_songs=max_songs,
         played_file_ids=played_file_ids,  # type: ignore[typeddict-item]

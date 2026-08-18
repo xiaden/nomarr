@@ -5,16 +5,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_records_comp import get_library_record, list_watchable_library_records
-from nomarr.helpers.dto.library_dto import LibraryDict
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dto.library_dto import LibraryDict
     from nomarr.persistence.db import Database
 
 
 def list_watchable_libraries(db: Database) -> list[dict[str, Any]]:
     """Return libraries eligible for file watching.
 
-    Projects to ``{"_id", "root_path", "watch_mode"}``.
+    Projects to ``{"id", "root_path", "watch_mode"}``.
     """
     libraries = list_watchable_library_records(db)
     return [_project_watchable_library(library) for library in libraries]

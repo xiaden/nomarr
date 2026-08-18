@@ -12,7 +12,9 @@ from pydantic import BaseModel
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_tagging_service
-from nomarr.services.domain.tagging_svc import TaggingService
+from nomarr.services.domain.tagging_svc import (
+    TaggingService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+)
 
 logger = logging.getLogger(__name__)
 
@@ -266,8 +268,8 @@ async def update_file_tags(
     """Replace all tags for a file+name with new values."""
     try:
         result = await asyncio.to_thread(
-            tagging_service.update_file_tags,
-            file_id=file_id,
+            tagging_service.update_song_tags,
+            song_id=file_id,
             name=request.name,
             values=request.values,
         )

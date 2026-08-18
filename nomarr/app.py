@@ -237,7 +237,7 @@ class Application:
             return
         logger.debug("[Application] Starting...")
         logger.debug("[Application] Cleaning ephemeral runtime state...")
-        self.db.app.maintenance.truncate_health()
+        self.db.app.truncate_health()
         self.db.app.update_health(
             "app",
             {
@@ -360,6 +360,8 @@ class Application:
         )
         recovery_counts = pipeline_svc.recover_stale_states()
         logger.debug("[Application] Recovered pipeline stale states on startup: %s", recovery_counts)
+        recovered_scans = pipeline_svc.recover_stale_heartbeats()
+        logger.debug("[Application] Recovered stale library scans on startup: %d", recovered_scans)
         # Vector services (search and maintenance)
         from nomarr.services.domain.vector_maintenance_svc import VectorMaintenanceService
         from nomarr.services.domain.vector_search_svc import VectorSearchService
@@ -433,7 +435,7 @@ class Application:
         )
         logger.debug("[Application] Started successfully")
 
-    def _on_tagger_worker_count_changed(self, key: str, value: Any) -> None:
+    def _on_tagger_worker_count_changed(self, _config_key: str, _config_value: Any) -> None:
         """Handle live changes to tagger_worker_count config.
 
         Computes the delta between desired and current worker count, then
@@ -501,7 +503,7 @@ class Application:
                 {"status": "stopping", "exit_code": 0},
             )
             logger.info("[Application] Cleaning ephemeral runtime state...")
-            self.db.app.maintenance.truncate_health()
+            self.db.app.truncate_health()
         except Exception as e:
             logger.warning(f"[Application] DB unavailable during shutdown (expected if containers stopping): {e}")
         self._running = False

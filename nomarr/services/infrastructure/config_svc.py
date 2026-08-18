@@ -12,7 +12,6 @@ import dataclasses
 import logging
 import os
 import threading
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
@@ -30,6 +29,8 @@ from nomarr.helpers.dto.processing_dto import ProcessorConfig
 from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
 
 # ======================================================================

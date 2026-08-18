@@ -7,7 +7,6 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
 from multiprocessing.connection import Connection, wait
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +25,8 @@ from .deadline_ops import DeadlineOpsMixin
 from .state_transition_ops import StateTransitionOpsMixin
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)

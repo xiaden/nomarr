@@ -47,7 +47,7 @@ def is_library_scanning(db: Database, library_id: int) -> bool:
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
 
     Returns:
         ``True`` when the library scan_state equals ``scanning``;
@@ -66,7 +66,7 @@ def resolve_library_for_scan(db: Database, library_id: int) -> LibraryDict:
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
 
     Returns:
         ``LibraryDict`` domain object
@@ -94,7 +94,7 @@ def check_interrupted_scan(db: Database, library_id: int) -> tuple[bool, str | N
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
 
     Returns:
         Tuple of (was_interrupted, scan_type).  *scan_type* is ``"quick"``
@@ -114,7 +114,7 @@ def get_scanning_library_ids(db: Database) -> list[LibraryDict]:
         db: Database instance.
 
     Returns:
-        List of ``LibraryDict`` objects, deduplicated by ``_id``.
+        List of ``LibraryDict`` objects, deduplicated by ``id``.
 
     """
     raw_ids = cast(
@@ -141,7 +141,7 @@ def transition_to_scanning(db: Database, library_id: int) -> None:
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
 
     """
     transition_pipeline_axis(db, library_id, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)  # type: ignore[arg-type]
@@ -190,16 +190,18 @@ def mark_scan_started(db: Database, library_id: int, scan_type: str) -> None:
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
         scan_type: ``"quick"`` or ``"full"``
 
     """
+    started_at = now_ms().value
     db.library.add_scan(
         library_id,
         {
             "scan_type": scan_type,
             "status": "in_progress",
-            "started_at": now_ms().value,
+            "started_at": started_at,
+            "heartbeat_at": started_at,
         },
     )
 
@@ -209,7 +211,7 @@ def mark_scan_completed(db: Database, library_id: int) -> None:
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
 
     """
     db.library.update_scan(
@@ -236,7 +238,7 @@ def update_scan_progress(
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
         status: Scan status (``'idle'``, ``'scanning'``, ``'complete'``, ``'error'``)
         progress: Files processed so far
         total: Total files to scan
@@ -244,6 +246,9 @@ def update_scan_progress(
 
     """
     payload: dict[str, Any] = {}
+    # A progress update is also the scan heartbeat.  Keep this separate from
+    # started_at so scan duration and the API's start time remain immutable.
+    payload["heartbeat_at"] = now_ms().value
     if status is not None:
         payload["status"] = status
     if progress is not None:
@@ -261,7 +266,7 @@ def is_scan_stale(db: Database, library_id: int, timeout_ms: int = 300_000) -> b
 
     Args:
         db: Database instance.
-        library_id: Library document ``_id``.
+        library_id: Library document ``id``.
         timeout_ms: Maximum allowed duration in milliseconds (default 5 min).
 
     Returns:
@@ -278,12 +283,14 @@ def is_scan_stale(db: Database, library_id: int, timeout_ms: int = 300_000) -> b
     if not scan:
         return False
 
-    started_at = scan.get("started_at")
-    if not isinstance(started_at, int):
+    heartbeat_at = scan.get("heartbeat_at")
+    if not isinstance(heartbeat_at, int):
+        heartbeat_at = scan.get("started_at")
+    if not isinstance(heartbeat_at, int):
         return False
 
     now_val: int = now_ms().value
-    elapsed = now_val - started_at
+    elapsed = now_val - heartbeat_at
     return elapsed > timeout_ms
 
 
@@ -295,10 +302,10 @@ def on_scan_complete_pipeline_hook(db: Database, library_id: int) -> None:
 
     Args:
         db: Database instance
-        library_id: Library document ``_id``
+        library_id: Library document ``id``
 
     """
-    file_count = len(db.library.list_library_file_ids(library_id))
+    file_count = len(db.library.list_library_song_ids(library_id))
     next_state = ML_IN_PROGRESS if file_count > 0 else ML_NOT_PROCESSED
     current = get_pipeline_state(db, library_id)
     if current.get(ML_STATE_FIELD) != next_state:

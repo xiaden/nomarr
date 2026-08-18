@@ -78,11 +78,11 @@ class WorkerDeathOpsMixin:
             logger.warning("[WorkerSystemService] Failed to reset restart count for %s", component_id, exc_info=True)
 
     def _handle_worker_death(self, component_id: str) -> None:
-        released_file_ids = release_claims_for_worker(self.db, component_id)
-        if released_file_ids:
+        released_song_ids = release_claims_for_worker(self.db, component_id)
+        if released_song_ids:
             logger.info(
                 "[WorkerSystemService] Released %d claim(s) for dead worker %s - files will be reprocessed",
-                len(released_file_ids),
+                len(released_song_ids),
                 component_id,
             )
         try:
