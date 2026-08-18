@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import SongRow, TagRow
@@ -115,6 +115,48 @@ class SongTagRepository:
                 )
                 self._session.execute(stmt)
             self._session.commit()
+
+    def replace_song_tags_batch(self, edges: list[dict[str, Any]]) -> None:
+        """Set-based full-replace of song↔tag edges across many songs.
+
+        Takes *edges* as a flat list of ``{"song_id", "tag_id",
+        "confidence", "source"}`` dicts (callers MUST resolve ``tag_id``
+        beforehand — this repo never looks tags up by name/value).  For every
+        affected song the existing edges are deleted and the supplied edges are
+        bulk-inserted in ONE statement each (full-replace semantics, so a retry
+        yields the same assignments).  Input rows are deduplicated by
+        ``(song_id, tag_id)``.
+
+        UoW-safe: never commits internally — the caller's unit of work owns
+        the transaction.  No per-song/per-tag loop on the hot path.
+
+        Args:
+            edges: Flat list of edge dicts.  ``confidence`` defaults to
+                   ``1.0`` and ``source`` to ``"nomarr"`` when omitted.
+
+        """
+        if not edges:
+            return
+        now_ms = int(time.time() * 1000)
+        # Dedupe by (song_id, tag_id) and group per song.
+        deduped: dict[tuple[int, int], dict[str, Any]] = {}
+        for e in edges:
+            key = (int(e["song_id"]), int(e["tag_id"]))
+            deduped.setdefault(
+                key,
+                {
+                    "song_id": key[0],
+                    "tag_id": key[1],
+                    "confidence": float(e.get("confidence", 1.0)),
+                    "source": str(e.get("source", "nomarr")),
+                    "created_at": now_ms,
+                },
+            )
+        rows = list(deduped.values())
+        song_ids = list(dict.fromkeys(int(e["song_id"]) for e in edges))
+
+        self._session.execute(delete(_ST).where(_ST.c.song_id.in_(song_ids)))
+        self._session.execute(pg_insert(_ST).values(rows))
 
     def replace_song_tags(self, song_id: int, tags: list[dict[str, Any]]) -> None:
         """Delete all existing tag assignments for a song and insert new ones."""
@@ -301,9 +343,20 @@ class SongTagRepository:
         """Re-point song-tag assignments from *source_tag_id* to *target_tag_id*."""
         with map_persistence_exceptions():
             with self._session.begin_nested():
+                target_edges = _ST.alias("target_song_tags")
                 stmt = update(_ST).where(_ST.c.tag_id == source_tag_id)
                 if song_ids is not None:
                     stmt = stmt.where(_ST.c.song_id.in_(song_ids))
+                stmt = stmt.where(
+                    ~exists(
+                        select(1)
+                        .select_from(target_edges)
+                        .where(
+                            target_edges.c.song_id == _ST.c.song_id,
+                            target_edges.c.tag_id == target_tag_id,
+                        )
+                    )
+                )
                 stmt = stmt.values(tag_id=target_tag_id)
                 self._session.execute(stmt)
             self._session.commit()

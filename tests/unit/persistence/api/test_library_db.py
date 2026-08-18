@@ -29,6 +29,7 @@ def _make_library_db() -> tuple[LibraryDb, MagicMock, MagicMock, MagicMock, Magi
         song_repo=song_repo,
         folder_repo=folder_repo,
         song_state_repo=song_state_repo,
+        song_hydration_repo=MagicMock(),
     )
     tags = LibraryTagsDb(session=MagicMock(), tag_repo=tag_repo, song_tag_repo=song_tag_repo)
     scans = LibraryScansDb(session=MagicMock(), scan_repo=scan_repo)
@@ -114,10 +115,30 @@ def test_add_library_delegates() -> None:
     db, library_repo, *_ = _make_library_db()
     library_repo.add_library = MagicMock(return_value=sentinel.lib_id)
 
-    result = db.add_library(sentinel.payload)
+    result = db.create_library(
+        name="main",
+        root_path="/music",
+        is_enabled=True,
+        watch_mode="off",
+        file_write_mode="full",
+        library_auto_write=False,
+        created_at=1,
+        updated_at=1,
+    )
 
     assert result is sentinel.lib_id
-    library_repo.add_library.assert_called_once_with(sentinel.payload)
+    library_repo.add_library.assert_called_once_with(
+        {
+            "name": "main",
+            "root_path": "/music",
+            "is_enabled": True,
+            "watch_mode": "off",
+            "file_write_mode": "full",
+            "library_auto_write": False,
+            "created_at": 1,
+            "updated_at": 1,
+        }
+    )
 
 
 @pytest.mark.unit
@@ -179,9 +200,9 @@ def test_update_library_delegates() -> None:
     db, library_repo, *_ = _make_library_db()
     library_repo.update_library = MagicMock()
 
-    db.update_library(1, sentinel.fields)
+    db.rename_library(1, "renamed", updated_at=2)
 
-    library_repo.update_library.assert_called_once_with(1, sentinel.fields)
+    library_repo.update_library.assert_called_once_with(1, {"name": "renamed", "updated_at": 2})
 
 
 @pytest.mark.unit
@@ -383,10 +404,10 @@ def test_list_existing_song_paths_delegates() -> None:
     db, _, song_repo, *_ = _make_library_db()
     song_repo.list_existing_song_paths = MagicMock(return_value=["/a.mp3"])
 
-    result = db.list_existing_song_paths(["/a.mp3", "/b.mp3"])
+    result = db.list_existing_song_paths(1, ["/a.mp3", "/b.mp3"])
 
     assert result == ["/a.mp3"]
-    song_repo.list_existing_song_paths.assert_called_once_with(["/a.mp3", "/b.mp3"])
+    song_repo.list_existing_song_paths.assert_called_once_with(1, ["/a.mp3", "/b.mp3"])
 
 
 # ── Song mutations ────────────────────────────────────────────────────────
@@ -394,13 +415,14 @@ def test_list_existing_song_paths_delegates() -> None:
 
 @pytest.mark.unit
 def test_add_song_to_library_returns_first_id() -> None:
-    db, _, song_repo, *_ = _make_library_db()
+    db, _, song_repo, *_, song_state_repo = _make_library_db()
     song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
 
     result = db.add_song_to_library(1, {"path": "/a.mp3"})
 
     assert result == 42
     song_repo.upsert_songs_for_library.assert_called_once_with(1, [{"path": "/a.mp3"}])
+    song_state_repo.ensure_song_state.assert_called_once_with(42, "not_processed")
 
 
 @pytest.mark.unit
@@ -427,6 +449,7 @@ def test_add_songs_to_library_ensures_state_for_new_songs() -> None:
     result = db.add_songs_to_library(1, payloads, initial_state="pending")
 
     assert result == [10, 20, 30]
+    song_repo.list_existing_song_paths.assert_called_once_with(1, ["/existing.mp3", "/new1.mp3", "/new2.mp3"])
     song_repo.upsert_songs_for_library.assert_called_once_with(1, payloads)
     # Only new songs (path not in existing_paths) get ensure_song_state
     assert song_state_repo.ensure_song_state.call_count == 2
@@ -444,6 +467,7 @@ def test_add_songs_to_library_skips_state_for_existing_paths() -> None:
     payloads = [{"path": "/a.mp3"}, {"path": "/b.mp3"}]
     db.add_songs_to_library(1, payloads, initial_state="pending")
 
+    song_repo.list_existing_song_paths.assert_called_once_with(1, ["/a.mp3", "/b.mp3"])
     song_state_repo.ensure_song_state.assert_not_called()
 
 
@@ -462,6 +486,7 @@ def test_update_songs_reconciles_added_updated_removed() -> None:
     assert result["added"] == 3
     assert result["updated"] == 0
     assert result["removed"] == 2
+    song_repo.list_existing_song_paths.assert_called_once_with(1, ["/a.mp3", "/b.mp3", "/c.mp3"])
     song_repo.remove_songs.assert_called_once_with([4, 5])
 
 
@@ -536,16 +561,6 @@ def test_update_library_song_last_tagged_at_delegates() -> None:
     db.update_library_song_last_tagged_at(10, 5555)
 
     song_repo.update_song.assert_called_once_with(10, {"last_tagged_at": 5555})
-
-
-@pytest.mark.unit
-def test_update_song_fields_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.update_song = MagicMock()
-
-    db.update_song_fields(10, {"duration_seconds": 120.5})
-
-    song_repo.update_song.assert_called_once_with(10, {"duration_seconds": 120.5})
 
 
 @pytest.mark.unit
@@ -872,11 +887,13 @@ def test_replace_selected_tag_references_passes_song_ids() -> None:
 
 @pytest.mark.unit
 def test_remove_song_tags_all_tags() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
+    db, _, _, _, _, tag_repo, song_tag_repo, _ = _make_library_db()
+    song_tag_repo.replace_song_tags = MagicMock()
     tag_repo.cleanup_orphaned_tags = MagicMock()
 
     db.remove_song_tags(10)
 
+    song_tag_repo.replace_song_tags.assert_called_once_with(10, [])
     tag_repo.cleanup_orphaned_tags.assert_called_once_with()
 
 
@@ -993,29 +1010,22 @@ def test_add_scan_merges_library_id() -> None:
 
 
 @pytest.mark.unit
-def test_update_scan_when_exists() -> None:
+def test_record_scan_progress_translates_progress_fields() -> None:
     db, _, _, _, scan_repo, *_ = _make_library_db()
     scan_repo.get_scan_record = MagicMock(return_value={"id": 42})
     scan_repo.update_scan = MagicMock()
 
-    db.update_scan(1, {"status": "done"})
+    db.scans.record_scan_progress(1, heartbeat_at=123, progress=5, total=12, scan_error="boom")
 
-    scan_repo.get_scan_record.assert_called_once_with(1)
-    scan_repo.update_scan.assert_called_once_with(42, {"status": "done"})
-    scan_repo.create_scan.assert_not_called()
-
-
-@pytest.mark.unit
-def test_update_scan_creates_when_not_exists() -> None:
-    db, _, _, _, scan_repo, *_ = _make_library_db()
-    scan_repo.get_scan_record = MagicMock(return_value=None)
-    scan_repo.create_scan = MagicMock(return_value=99)
-
-    db.update_scan(1, {"status": "done"})
-
-    scan_repo.get_scan_record.assert_called_once_with(1)
-    scan_repo.create_scan.assert_called_once_with({"status": "done", "library_id": 1})
-    scan_repo.update_scan.assert_not_called()
+    scan_repo.update_scan.assert_called_once_with(
+        42,
+        {
+            "heartbeat_at": 123,
+            "files_processed": 5,
+            "files_found": 12,
+            "error": "boom",
+        },
+    )
 
 
 @pytest.mark.unit
@@ -1042,6 +1052,29 @@ def test_remove_scan_noop_when_not_exists() -> None:
     scan_repo.delete_scan_record.assert_not_called()
 
 
+# ── Song hydration (transactional intent) ────────────────────────────────
+
+
+@pytest.mark.unit
+def test_hydrate_song_delegates_to_song_hydration_repo() -> None:
+    db, hydration_repo = _make_songs_db_with_hydration()
+
+    db.hydrate_song(sentinel.input)
+
+    hydration_repo.hydrate_song.assert_called_once_with(sentinel.input)
+
+
+@pytest.mark.unit
+def test_hydrate_songs_batch_delegates_and_returns_count() -> None:
+    db, hydration_repo = _make_songs_db_with_hydration()
+    hydration_repo.hydrate_songs_batch = MagicMock(return_value=5)
+
+    result = db.hydrate_songs_batch([sentinel.a, sentinel.b], chunk_size=3)
+
+    assert result == 5
+    hydration_repo.hydrate_songs_batch.assert_called_once_with([sentinel.a, sentinel.b], chunk_size=3)
+
+
 # ── Sub-facade maintenance surfaces ───────────────────────────────────────
 
 
@@ -1054,8 +1087,22 @@ def _make_songs_db() -> tuple[LibrarySongsDb, MagicMock, MagicMock]:
         song_repo=song_repo,
         folder_repo=folder_repo,
         song_state_repo=song_state_repo,
+        song_hydration_repo=MagicMock(),
     )
     return db, song_repo, folder_repo
+
+
+def _make_songs_db_with_hydration() -> tuple[LibrarySongsDb, MagicMock]:
+    """Build a songs sub-facade with a controllable song_hydration_repo mock."""
+    song_hydration_repo = MagicMock()
+    db = LibrarySongsDb(
+        session=MagicMock(),
+        song_repo=MagicMock(),
+        folder_repo=MagicMock(),
+        song_state_repo=MagicMock(),
+        song_hydration_repo=song_hydration_repo,
+    )
+    return db, song_hydration_repo
 
 
 def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock]:

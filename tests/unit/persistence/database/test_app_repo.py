@@ -144,6 +144,37 @@ class TestAppRepository:
         assert result["status"] == "unhealthy"
         assert result["last_seen"] == 1000  # unchanged
 
+    def test_update_health_creates_row_and_ignores_unknown_fields(self, pg_session) -> None:
+        """Runtime health writes create rows and ignore unknown fields."""
+        repo = AppRepository(pg_session)
+
+        repo.update_health(
+            "worker1",
+            {
+                "status": "healthy",
+                "last_seen": 2000,
+                "component_type": "worker",
+            },
+        )
+
+        result = repo.get_health("worker1")
+        assert result is not None
+        assert result["worker_id"] == "worker1"
+        assert result["status"] == "healthy"
+        assert result["last_seen"] == 2000
+
+    def test_upsert_health_creates_and_updates_row_without_unique_constraint(self, pg_session) -> None:
+        """upsert_health should work when worker_id has no unique constraint."""
+        repo = AppRepository(pg_session)
+
+        repo.upsert_health("worker1", {"status": "healthy", "last_seen": 1000})
+        repo.upsert_health("worker1", {"status": "unhealthy", "last_seen": 2000})
+
+        result = repo.get_health("worker1")
+        assert result is not None
+        assert result["status"] == "unhealthy"
+        assert result["last_seen"] == 2000
+
     # ── Meta ────────────────────────────────────────────────────
 
     def test_get_meta(self, pg_session) -> None:
@@ -301,6 +332,14 @@ class TestAppRepository:
         repo.release_claim(2)
         claims = repo.list_claims()
         assert not any(c["key"] == "claim_2" for c in claims)
+
+    def test_release_claim_by_song_ignores_owner(self, pg_session) -> None:
+        """Expired claim stealing should remove a claim owned by another worker."""
+        repo = AppRepository(pg_session)
+        repo.claim_file(3, "worker1", {"status": "processing", "claimed_at": 1000})
+        repo.release_claim_by_song(3)
+        claims = repo.list_claims()
+        assert not any(c["key"] == "claim_3" for c in claims)
 
     def test_delete_claims_for_workers(self, pg_session) -> None:
         """delete_claims_for_workers should delete claims for workers."""

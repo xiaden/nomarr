@@ -73,8 +73,8 @@ class AppDb:
     # Routine top-level methods already aligned with the DD contract
     # ------------------------------------------------------------------
 
-    def get_song_state(self, song_id: int) -> str | None:
-        return self._song_state_repo.get_song_state(song_id)
+    def get_song_states(self, song_id: int) -> set[str]:
+        return self._song_state_repo.get_song_states(song_id)
 
     def get_song_states_for_songs(self, song_ids: list[int]) -> dict[int, set[str]]:
         return self._song_state_repo.get_song_states_for_songs(song_ids)
@@ -98,8 +98,7 @@ class AppDb:
             self._song_state_repo.assign_state(song_id, state)
 
     def replace_song_states(self, song_ids: list[int], state: str) -> None:
-        self._song_state_repo.remove_states_for_songs(song_ids)
-        self.add_song_states(song_ids, state)
+        self._song_state_repo.replace_state_for_songs(song_ids, state)
 
     def remove_song_states(self, song_ids: list[int]) -> None:
         if not song_ids:
@@ -136,7 +135,11 @@ class AppDb:
         return self._app_repo.get_lock(resource_id)
 
     def add_lock(self, payload: dict) -> str:
-        return self._app_repo.insert_lock(payload)
+        """Add a lock using its resource key and JSON ownership payload."""
+        resource_id = payload.get("document_reference") or payload.get("resource_id")
+        if not isinstance(resource_id, str):
+            raise ValueError("lock payload must include a resource identifier")
+        return self._app_repo.insert_lock({"key": resource_id, "value": payload})
 
     def list_locks(self) -> list[LockRow]:
         return self._app_repo.list_locks()
@@ -150,11 +153,32 @@ class AppDb:
     def acquire_lock(self, resource_id: str, payload: dict) -> bool:
         return self._app_repo.acquire_lock(resource_id, payload)
 
-    def add_claim(self, payload: dict) -> int:
+    def claim_song(
+        self,
+        song_id: int,
+        worker_id: str,
+        *,
+        claim_type: str | None = None,
+        claimed_at: int = 0,
+    ) -> int:
+        """Claim a song for a worker without exposing storage payloads."""
+        key = f"claim_{claim_type}_{song_id}" if claim_type else f"claim_{song_id}"
+        payload = {
+            "key": key,
+            "worker_id": worker_id,
+            "file_id": song_id,
+            "claimed_at": claimed_at,
+        }
+        if claim_type is not None:
+            payload["claim_type"] = claim_type
         return self._app_repo.insert_worker_claim(payload)
 
-    def remove_claim(self, song_id: int) -> None:
-        self._app_repo.release_claim(song_id)
+    def remove_claim(self, worker_id: str, song_id: int, claim_type: str = "process") -> None:
+        self._app_repo.release_claim(worker_id, song_id, claim_type)
+
+    def remove_claim_by_song(self, song_id: int, claim_type: str = "process") -> None:
+        """Remove a song claim regardless of its current worker owner."""
+        self._app_repo.release_claim_by_song(song_id, claim_type)
 
     def remove_claims(
         self,
@@ -197,9 +221,9 @@ class AppDb:
     def upsert_health(self, component_id: str, fields: dict) -> None:
         self._app_repo.upsert_health(component_id, fields)
 
-    def release_claim(self, song_id: int) -> None:
-        """Release the worker claim for one song (alias for remove_claim)."""
-        self.remove_claim(song_id)
+    def release_claim(self, worker_id: str, song_id: int, claim_type: str = "process") -> None:
+        """Release one worker's claim for a song."""
+        self.remove_claim(worker_id, song_id, claim_type)
 
     def upsert_migration(self, name: str, fields: dict) -> None:
         self._app_repo.upsert_migration(name, fields)

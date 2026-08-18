@@ -198,7 +198,7 @@ def discover_next_untagged_file(
         claimed_ids: set[int] = set()
         for c in claims:
             with contextlib.suppress(ValueError, KeyError):
-                claimed_ids.add(int(c["key"]))
+                claimed_ids.add(int(c["file_id"]))
         candidate_ids -= claimed_ids
     candidate_docs = [doc for doc in untagged_files if doc.get("id") in candidate_ids]
     if not candidate_docs:
@@ -233,7 +233,7 @@ def discover_next_file_needing_tags(
         claimed_ids: set[int] = set()
         for c in claims:
             with contextlib.suppress(ValueError, KeyError):
-                claimed_ids.add(int(c["key"]))
+                claimed_ids.add(int(c["file_id"]))
         candidate_ids -= claimed_ids
     candidate_docs = [doc for doc in pending_files if doc.get("id") in candidate_ids]
     if not candidate_docs:
@@ -322,8 +322,7 @@ def library_has_tagged_files(db: Database, library_id: int) -> bool:
 
 def song_has_tagged_state(db: Database, song_id: int) -> bool:
     """Return whether one song currently has the tagged-state edge."""
-    state = db.app.get_song_state(song_id)
-    return state == STATE_PROCESSED
+    return STATE_PROCESSED in db.app.get_song_states(song_id)
 
 
 def get_songs_with_incomplete_tags(

@@ -129,22 +129,22 @@ def sqlite_app_db() -> AppDb:
 
 class TestAppDbFileStateMethods:
     @pytest.mark.unit
-    def test_get_file_state_delegates_to_song_state_repo(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
-        mock_song_state_repo.get_song_state.return_value = "queued"
+    def test_get_file_states_delegates_to_song_state_repo(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
+        mock_song_state_repo.get_song_states.return_value = {"queued", "written"}
 
-        result = app_db.get_song_state(42)
+        result = app_db.get_song_states(42)
 
-        assert result == "queued"
-        mock_song_state_repo.get_song_state.assert_called_once_with(42)
+        assert result == {"queued", "written"}
+        mock_song_state_repo.get_song_states.assert_called_once_with(42)
 
     @pytest.mark.unit
-    def test_get_file_state_returns_none_when_no_state(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
-        mock_song_state_repo.get_song_state.return_value = None
+    def test_get_file_states_returns_empty_set_when_no_state(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
+        mock_song_state_repo.get_song_states.return_value = set()
 
-        result = app_db.get_song_state(99)
+        result = app_db.get_song_states(99)
 
-        assert result is None
-        mock_song_state_repo.get_song_state.assert_called_once_with(99)
+        assert result == set()
+        mock_song_state_repo.get_song_states.assert_called_once_with(99)
 
     @pytest.mark.unit
     def test_get_file_states_for_files_delegates(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
@@ -297,13 +297,13 @@ class TestAppDbLockMethods:
 
     @pytest.mark.unit
     def test_add_lock_delegates_to_insert_lock(self, app_db: AppDb, mock_app_repo: MagicMock) -> None:
-        payload = {"resource_id": "scan:1"}
+        payload = {"document_reference": "scan:1", "holder": "w1", "expires_at": 123}
         mock_app_repo.insert_lock.return_value = "scan:1"
 
         result = app_db.add_lock(payload)
 
         assert result == "scan:1"
-        mock_app_repo.insert_lock.assert_called_once_with(payload)
+        mock_app_repo.insert_lock.assert_called_once_with({"key": "scan:1", "value": payload})
 
     @pytest.mark.unit
     def test_list_locks_delegates(self, app_db: AppDb, mock_app_repo: MagicMock) -> None:
@@ -327,7 +327,7 @@ class TestAppDbLockMethods:
 
         app_db.upsert_lock("scan:1", payload)
 
-        mock_app_repo.upsert_lock.assert_called_once_with("scan:1", payload)
+        mock_app_repo.upsert_lock.assert_called_once_with("scan:1", {"value": payload})
 
     @pytest.mark.unit
     def test_acquire_lock_returns_true_on_success(self, app_db: AppDb, mock_app_repo: MagicMock) -> None:
@@ -336,7 +336,7 @@ class TestAppDbLockMethods:
         result = app_db.acquire_lock("scan:1", {"owner": "w1"})
 
         assert result is True
-        mock_app_repo.acquire_lock.assert_called_once_with("scan:1", {"owner": "w1"})
+        mock_app_repo.acquire_lock.assert_called_once_with("scan:1", {"value": {"owner": "w1"}})
 
     @pytest.mark.unit
     def test_acquire_lock_returns_false_on_conflict(self, app_db: AppDb, mock_app_repo: MagicMock) -> None:

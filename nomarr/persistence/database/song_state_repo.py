@@ -13,8 +13,14 @@ import time
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Table, delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from nomarr.helpers.constants.file_states import ALL_STATE_VERTICES, STATE_PROCESSED
+from nomarr.helpers.constants.file_states import (
+    ALL_STATE_VERTICES,
+    STATE_HYDRATED,
+    STATE_NOT_HYDRATED,
+    STATE_PROCESSED,
+)
 from nomarr.helpers.dto.repo_dto import SongStateAssignmentRow, SongStateRow
 from nomarr.persistence.models.song_state import SongState
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
@@ -56,13 +62,12 @@ class SongStateRepository:
     def __init__(self, session: scoped_session[Session]) -> None:
         self._session = session
 
-    def get_song_state(self, song_id: int) -> str | None:
-        """Return the state *name* for a song, or ``None``."""
+    def get_song_states(self, song_id: int) -> set[str]:
+        """Return all state names assigned to one song."""
         with map_persistence_exceptions():
             stmt = select(_S.c.name).join(_A, _S.c.id == _A.c.state_id).where(_A.c.song_id == song_id)
             result = self._session.execute(stmt)
-            row = result.fetchone()
-            return row[0] if row else None
+            return {row[0] for row in result.all()}
 
     def get_song_states_for_songs(self, song_ids: list[int]) -> dict[int, set[str]]:
         """Return ``{song_id: {state_names}}`` for a batch of song ids."""
@@ -116,6 +121,86 @@ class SongStateRepository:
                 }
                 insert_one(_A, payload, session=self._session)
             self._session.commit()
+
+    def replace_state_for_songs(self, song_ids: list[int], state: str) -> None:
+        """Atomically replace all state assignments for the given songs.
+
+        The delete and insert share one transaction so a retry cannot leave a
+        song without a state.  Existing assignments are ignored to make the
+        operation idempotent after a partially completed retry.
+        """
+        with map_persistence_exceptions():
+            if not song_ids:
+                return
+
+            with self._session.begin_nested():
+                state_stmt = select(_S.c.id).where(_S.c.name == state)
+                state_row = self._session.execute(state_stmt).fetchone()
+                if state_row is None:
+                    msg = f"Unknown song state: {state!r}"
+                    raise ValueError(msg)
+
+                unique_song_ids = list(dict.fromkeys(song_ids))
+                self._session.execute(delete(_A).where(_A.c.song_id.in_(unique_song_ids)))
+                assignment_rows = [
+                    {
+                        "song_id": song_id,
+                        "state_id": state_row[0],
+                        "created_at": int(time.time() * 1000),
+                    }
+                    for song_id in unique_song_ids
+                ]
+                self._session.execute(
+                    pg_insert(_A).values(assignment_rows).on_conflict_do_nothing(index_elements=["song_id", "state_id"])
+                )
+            self._session.commit()
+
+    def transition_to_hydrated(self, song_ids: list[int]) -> None:
+        """Atomically transition songs to ``hydrated`` without dropping other axes.
+
+        For every song in *song_ids* this removes any ``not_hydrated``
+        assignment (only if present) and establishes ``hydrated``.  All other
+        state axes (processed, scanned, calibrated, …) are left untouched — it
+        deliberately does NOT use :meth:`replace_state_for_songs` (which
+        wipes every axis).  Idempotent: re-running on already-hydrated songs
+        yields the same final assignments (insert is conflict-safe).
+
+        Set-based: one query resolves the two state ids, one delete clears
+        ``not_hydrated``, one bulk insert establishes ``hydrated``.
+
+        UoW-safe: never commits internally — the caller's unit of work owns
+        the transaction.
+
+        Args:
+            song_ids: Songs to transition to ``hydrated``.
+
+        """
+        unique_song_ids = list(dict.fromkeys(song_ids))
+        if not unique_song_ids:
+            return
+
+        # Resolve both state names → ids in ONE query.
+        state_stmt = select(_S.c.name, _S.c.id).where(_S.c.name.in_([STATE_HYDRATED, STATE_NOT_HYDRATED]))
+        state_ids: dict[str, int] = {str(name): int(sid) for name, sid in self._session.execute(state_stmt)}
+        hydrated_id = state_ids.get(STATE_HYDRATED)
+        not_hydrated_id = state_ids.get(STATE_NOT_HYDRATED)
+
+        # Drop not_hydrated membership only (other axes preserved).
+        if not_hydrated_id is not None:
+            self._session.execute(
+                delete(_A).where(
+                    _A.c.song_id.in_(unique_song_ids),
+                    _A.c.state_id == not_hydrated_id,
+                )
+            )
+
+        # Establish hydrated (conflict-safe ⇒ idempotent).
+        if hydrated_id is not None:
+            now_ms = int(time.time() * 1000)
+            rows = [{"song_id": sid, "state_id": hydrated_id, "created_at": now_ms} for sid in unique_song_ids]
+            self._session.execute(
+                pg_insert(_A).values(rows).on_conflict_do_nothing(index_elements=["song_id", "state_id"])
+            )
 
     def remove_states_for_songs(self, song_ids: list[int]) -> None:
         """Delete all state assignments for the given song ids."""

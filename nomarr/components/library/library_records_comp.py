@@ -38,17 +38,18 @@ def create_library_record(
     _validate_file_write_mode(file_write_mode)
 
     timestamp = now_ms().value
-    payload = {
-        "name": name,
-        "root_path": root_path,
-        "is_enabled": is_enabled,
-        "watch_mode": watch_mode,
-        "file_write_mode": file_write_mode,
-        "library_auto_write": library_auto_write,
-        "created_at": timestamp,
-        "updated_at": timestamp,
-    }
-    result = db.library.add_library(payload)
+    result = db.library.add_library(
+        {
+            "name": name,
+            "root_path": root_path,
+            "is_enabled": is_enabled,
+            "watch_mode": watch_mode,
+            "file_write_mode": file_write_mode,
+            "library_auto_write": library_auto_write,
+            "created_at": timestamp,
+            "updated_at": timestamp,
+        }
+    )
     return cast("int", result)
 
 
@@ -117,6 +118,9 @@ def update_library_record(
     if "file_write_mode" in fields and fields["file_write_mode"] is not None:
         _validate_file_write_mode(cast("str", fields["file_write_mode"]))
 
+    # Send all changes through one repository transaction.  The old per-field
+    # calls committed independently, so a later failure could leave a library
+    # only partially updated.
     db.library.update_library(library_id, update_fields)
 
 
