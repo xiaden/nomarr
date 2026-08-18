@@ -80,7 +80,7 @@ class TestCreateLibraryRecord:
     @pytest.mark.unit
     def test_inserts_constructor_record_with_defaults(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.add_library.return_value = "libraries/1"
+        mock_db.library.create_library.return_value = "libraries/1"
 
         with patch("nomarr.components.library.library_records_comp.now_ms") as mock_now_ms:
             mock_now_ms.return_value = MagicMock(value=123456789)
@@ -91,17 +91,15 @@ class TestCreateLibraryRecord:
             )
 
         assert result == "libraries/1"
-        mock_db.library.add_library.assert_called_once_with(
-            {
-                "name": "Main",
-                "root_path": "D:/Music",
-                "is_enabled": True,
-                "watch_mode": "off",
-                "file_write_mode": "full",
-                "library_auto_write": False,
-                "created_at": 123456789,
-                "updated_at": 123456789,
-            }
+        mock_db.library.create_library.assert_called_once_with(
+            name="Main",
+            root_path="D:/Music",
+            is_enabled=True,
+            watch_mode="off",
+            file_write_mode="full",
+            library_auto_write=False,
+            created_at=123456789,
+            updated_at=123456789,
         )
 
 
@@ -187,6 +185,29 @@ class TestListLibraryRecords:
         mock_db.library.list_libraries.assert_called_once_with(enabled_only=False)
 
     @pytest.mark.unit
+    def test_maps_repository_columns_to_library_intent_fields(self) -> None:
+        mock_db = MagicMock()
+        mock_db.library.list_libraries.return_value = [
+            {
+                "id": 1,
+                "name": "Test Library",
+                "path": "/tmp",
+                "library_type": "music",
+                "auto_tag": 1,
+                "auto_curate": 1,
+                "created_at": 0,
+                "updated_at": 0,
+            }
+        ]
+
+        result = list_library_records(mock_db, include_scan=False)
+
+        assert result[0].root_path == "/tmp"
+        assert result[0].is_enabled is True
+        assert result[0].watch_mode == "event"
+        assert result[0].library_auto_write is True
+
+    @pytest.mark.unit
     def test_merges_scan_state_for_enabled_only_records(self) -> None:
         mock_db = MagicMock()
         enabled_docs = [self._make_lib(id=1)]
@@ -264,8 +285,22 @@ class TestUpdateLibraryRecord:
             {
                 "updated_at": 222333444,
                 "name": "Renamed",
+                "auto_tag": 1,
                 "watch_mode": "poll",
             },
+        )
+
+    @pytest.mark.unit
+    def test_persists_file_write_mode(self) -> None:
+        mock_db = MagicMock()
+
+        with patch("nomarr.components.library.library_records_comp.now_ms") as mock_now_ms:
+            mock_now_ms.return_value = MagicMock(value=222333444)
+            update_library_record(mock_db, 1, file_write_mode="minimal")
+
+        mock_db.library.update_library.assert_called_once_with(
+            1,
+            {"updated_at": 222333444, "file_write_mode": "minimal"},
         )
 
 

@@ -1,7 +1,7 @@
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { Alert, Box, Button, IconButton } from "@mui/material";
-import { DataGrid } from "@mui/x-data-grid";
+import { DataGrid, useGridApiRef } from "@mui/x-data-grid";
 import type {
   GridColDef,
   GridRowSelectionModel,
@@ -41,30 +41,43 @@ export function TagValueGrid({ name, prefix }: TagValueGridProps): React.JSX.Ele
 
   const [expandedTagId, setExpandedTagId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedTagsById, setSelectedTagsById] = useState<Map<string, TagValueItem>>(
+    () => new Map()
+  );
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const apiRef = useGridApiRef();
 
   const paginationModel = { page, pageSize };
 
-  const expandedTag = expandedTagId
-    ? (rows.find((r) => r.id === expandedTagId) ?? null)
-    : null;
-
-  const selectedTags = rows.filter((r) => selectedIds.includes(r.id));
+  // Keep the selected row data independently of the current server-side page.
+  // Otherwise changing pages drops the source data needed by the merge dialog.
+  const selectedTags = selectedIds
+    .map((id) => selectedTagsById.get(id))
+    .filter((tag): tag is TagValueItem => tag !== undefined);
   const canMerge =
     selectedTags.length >= 2 &&
     selectedTags.every((t) => t.name === selectedTags[0]?.name);
 
-  const handleToggleExpand = useCallback((tagId: string) => {
-    setExpandedTagId((prev) => (prev === tagId ? null : tagId));
+  const handleToggleExpand = useCallback((tag: TagValueItem) => {
+    setExpandedTagId((prev) => (prev === tag.id ? null : tag.id));
   }, []);
 
   const processRowUpdate = useCallback(
     async (newRow: TagValueItem, oldRow: TagValueItem): Promise<TagValueItem> => {
       if (newRow.value === oldRow.value) return oldRow;
-      await rename(newRow.id, newRow.value);
-      return newRow;
+      try {
+        await rename(newRow.id, newRow.value);
+        return newRow;
+      } catch (error) {
+        const gridApi = apiRef.current;
+        if (gridApi) {
+          gridApi.updateRows([oldRow]);
+          gridApi.stopCellEditMode({ id: oldRow.id, field: "value" });
+        }
+        throw error;
+      }
     },
-    [rename]
+    [apiRef, rename]
   );
 
   const columns = useMemo<GridColDef<TagValueItem>[]>(
@@ -85,7 +98,7 @@ export function TagValueGrid({ name, prefix }: TagValueGridProps): React.JSX.Ele
               size="small"
               onClick={(e) => {
                 e.stopPropagation();
-                handleToggleExpand(row.id);
+                handleToggleExpand(row);
               }}
               aria-label={isExpanded ? "Collapse songs" : "Expand songs"}
             >
@@ -141,6 +154,7 @@ export function TagValueGrid({ name, prefix }: TagValueGridProps): React.JSX.Ele
         </Box>
       )}
       <DataGrid<TagValueItem>
+        apiRef={apiRef}
         rows={rows}
         columns={columns}
         rowCount={total}
@@ -150,13 +164,26 @@ export function TagValueGrid({ name, prefix }: TagValueGridProps): React.JSX.Ele
           setPage(model.page);
           setPageSize(model.pageSize);
         }}
-        pageSizeOptions={[25, 50, 100]}
-        checkboxSelection
-        disableRowSelectionOnClick
-        rowSelectionModel={{ type: 'include', ids: new Set(selectedIds) } as GridRowSelectionModel}
-        onRowSelectionModelChange={(model: GridRowSelectionModel) => {
-          setSelectedIds([...model.ids].map(String));
-        }}
+         pageSizeOptions={[25, 50, 100]}
+         checkboxSelection
+         keepNonExistentRowsSelected
+         disableRowSelectionOnClick
+         rowSelectionModel={{ type: 'include', ids: new Set(selectedIds) } as GridRowSelectionModel}
+         onRowSelectionModelChange={(model: GridRowSelectionModel) => {
+           const nextSelectedIds = [...model.ids].map(String);
+           setSelectedIds(nextSelectedIds);
+           setSelectedTagsById((previous) => {
+             const next = new Map(previous);
+             for (const row of rows) {
+               if (nextSelectedIds.includes(row.id)) {
+                 next.set(row.id, row);
+               } else {
+                 next.delete(row.id);
+               }
+             }
+             return next;
+           });
+         }}
         isRowSelectable={(params) => {
           const row = params.row as TagValueItem;
           return !row.name.startsWith("nom:");
@@ -184,13 +211,18 @@ export function TagValueGrid({ name, prefix }: TagValueGridProps): React.JSX.Ele
           },
         }}
       />
-      {expandedTag && (
-        <SongListPanel
-          tagId={expandedTag.id}
-          tagValue={expandedTag.value}
-          refetchTagValues={refetch}
-        />
-      )}
+      {(() => {
+        const expandedTag = rows.find((row) => row.id === expandedTagId);
+        return expandedTag ? (
+          <Box key={expandedTag.id}>
+            <SongListPanel
+              tagId={expandedTag.id}
+              tagValue={expandedTag.value}
+              refetchTagValues={refetch}
+            />
+          </Box>
+        ) : null;
+      })()}
       {mergeDialogOpen && (
         <MergeDialog
           key={selectedIds.join(",")}
