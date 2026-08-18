@@ -80,12 +80,12 @@ def _upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[int]:
     # (e.g. not_processed), overwriting transitions that have already occurred
     # and pushing those files backwards through the pipeline.
     paths = [d["path"] for d in clean_docs if "path" in d]
-    existing_paths = get_existing_file_paths(db, paths)
-
     library_id = library_ids[0]
     if not isinstance(library_id, int) or not all(lid == library_id for lid in library_ids):
         msg = "All docs in a scan batch must share the same integer library_id"
         raise ValueError(msg)
+
+    existing_paths = get_existing_file_paths(db, library_id, paths)
 
     file_ids = db.library.add_songs_to_library(library_id, clean_docs)
 
@@ -95,7 +95,7 @@ def _upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[int]:
         file_id for file_id, doc in zip(file_ids, clean_docs, strict=True) if doc.get("path") in existing_paths
     ]
     if existing_file_ids:
-        missing_state_ids = [fid for fid in existing_file_ids if db.app.get_song_state(fid) is None]
+        missing_state_ids = [fid for fid in existing_file_ids if not db.app.get_song_states(fid)]
         if missing_state_ids:
             logger.warning("[scan] Repairing %d file(s) with missing state edges", len(missing_state_ids))
             initialize_song_states_batch(db, missing_state_ids)
