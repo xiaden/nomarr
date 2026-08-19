@@ -265,12 +265,12 @@ class LibraryFileWithTagsResponse(BaseModel):
     artist: str | None
     album: str | None
     title: str | None
-    calibration: str | None
+    calibration_version: str | None = None
     scanned_at: int | None
     last_tagged_at: int | None
-    tagged: int
+    tagged: bool
     tagged_version: str | None
-    skip_auto_tag: int
+    skip_auto_tag: bool
     created_at: str | None
     updated_at: str | None
     tags: list[FileTagResponse]
@@ -301,7 +301,7 @@ class SearchFilesResponse(BaseModel):
                     artist=f.artist,
                     album=f.album,
                     title=f.title,
-                    calibration=f.calibration,
+                    calibration_version=f.calibration_version,
                     scanned_at=f.scanned_at,
                     last_tagged_at=f.last_tagged_at,
                     tagged=f.tagged,

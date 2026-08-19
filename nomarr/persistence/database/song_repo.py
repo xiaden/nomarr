@@ -42,9 +42,9 @@ def _row_to_dto(row: Row) -> SongRow:
         modified_time=m["modified_time"],
         duration_seconds=m["duration_seconds"],
         chromaprint=m["chromaprint"],
-        needs_tagging=m["needs_tagging"],
-        is_valid=m["is_valid"],
-        tagged=m["tagged"],
+        needs_tagging=bool(m["needs_tagging"]),
+        is_valid=bool(m["is_valid"]),
+        tagged=bool(m["tagged"]),
         calibration_hash=m["calibration_hash"],
         write_claimed_by=m["write_claimed_by"],
         last_tagged_at=m["last_tagged_at"],
@@ -91,7 +91,7 @@ class SongRepository:
         delete the wrong song, so ambiguous matches are treated as missing.
         """
         with map_persistence_exceptions():
-            stmt = select(_T).where(_T.c.path == path).limit(2)
+            stmt = select(_T).where(_T.c.path == path).order_by(_T.c.id).limit(2)
             result = self._session.execute(stmt)
             rows = result.all()
             return _row_to_dto(rows[0]) if len(rows) == 1 else None

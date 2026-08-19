@@ -62,9 +62,9 @@ from nomarr.components.tagging.tagging_reconstruction_comp import (
 )
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.tags_dataclass import Tags
     from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
-    from nomarr.helpers.dto.tags_dto import Tags
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ class BatchContext:
     calibrations: dict[str, Any]
     calibration_version: str | None
     output_stream_lookup: dict[str, tuple[str, str]] | None = None
-    pending_mood_tags: list[tuple[int, Tags]] = field(default_factory=list)
+    pending_mood_tags: list[tuple[int, Tags | None]] = field(default_factory=list)
     pending_calibration_hashes: list[int] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
@@ -102,7 +102,7 @@ def write_calibrated_tags_wf(
     params: WriteCalibratedTagsParams,
     *,
     batch_ctx: BatchContext | None = None,
-) -> None:
+) -> bool:
     """Update mood-* tags in the database by re-applying calibration.
 
     DB-only operation — does NOT write to audio files on disk.
@@ -135,7 +135,8 @@ def write_calibrated_tags_wf(
             deferred to the batch flush.
 
     Returns:
-        None (updates DB in-place)
+        ``True`` when tags were queued or written; ``False`` when no
+        calibrated output was available.
 
     Raises:
         FileNotFoundError: If file not found in library database
@@ -178,7 +179,8 @@ def write_calibrated_tags_wf(
         output_lookup=output_stream_lookup,
     )
     if not output_streams:
-        return
+        logger.warning("[calibrated_tags] No output streams found for %s", file_path)
+        return False
 
     head_outputs = reconstruct_head_outputs_from_streams(
         output_streams=output_streams,
@@ -186,14 +188,15 @@ def write_calibrated_tags_wf(
         calibrations=calibrations,
     )
     if not head_outputs:
-        return
+        logger.warning("[calibrated_tags] No calibrated outputs reconstructed for %s", file_path)
+        return False
     mood_tags = aggregate_mood_tags(head_outputs)
-    # mood_tags may be empty when all labels conflict or scores are below threshold.
-    # Empty is a valid calibration result — we still write it (to clear stale tiers)
+    # mood_tags may be None when all labels conflict or scores are below threshold.
+    # None is a valid calibration result — we still write it (to clear stale tiers)
     # and update calibration_hash so the file is not re-queued on every apply run.
     if not mood_tags:
         logger.debug(
-            "[calibrated_tags] No mood tags produced for %s — writing empty tiers and marking hash",
+            "[calibrated_tags] No mood tags produced for %s — writing None tiers and marking hash",
             file_path,
         )
 
@@ -211,3 +214,4 @@ def write_calibrated_tags_wf(
             update_file_calibration_hash(db, song_id)
             logger.debug("[calibrated_tags] Updated calibration_hash for %s", file_path)
         logger.debug("[calibrated_tags] Updated mood tags in DB for %s", file_path)
+    return True
