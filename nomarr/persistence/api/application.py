@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.time_helper import now_ms
+
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
@@ -94,8 +96,9 @@ class AppDb:
         return self._song_state_repo.count_songs_in_state(state)
 
     def add_song_states(self, song_ids: list[int], state: str) -> None:
-        for song_id in song_ids:
-            self._song_state_repo.assign_state(song_id, state)
+        if not song_ids:
+            return
+        self._song_state_repo.assign_states(song_ids, state)
 
     def replace_song_states(self, song_ids: list[int], state: str) -> None:
         self._song_state_repo.replace_state_for_songs(song_ids, state)
@@ -159,9 +162,11 @@ class AppDb:
         worker_id: str,
         *,
         claim_type: str | None = None,
-        claimed_at: int = 0,
+        claimed_at: int | None = None,
     ) -> int:
         """Claim a song for a worker without exposing storage payloads."""
+        if claimed_at is None:
+            claimed_at = now_ms().value
         key = f"claim_{claim_type}_{song_id}" if claim_type else f"claim_{song_id}"
         payload = {
             "key": key,
@@ -173,10 +178,10 @@ class AppDb:
             payload["claim_type"] = claim_type
         return self._app_repo.insert_worker_claim(payload)
 
-    def remove_claim(self, worker_id: str, song_id: int, claim_type: str = "process") -> None:
+    def remove_claim(self, worker_id: str, song_id: int, claim_type: str | None = None) -> None:
         self._app_repo.release_claim(worker_id, song_id, claim_type)
 
-    def remove_claim_by_song(self, song_id: int, claim_type: str = "process") -> None:
+    def remove_claim_by_song(self, song_id: int, claim_type: str | None = None) -> None:
         """Remove a song claim regardless of its current worker owner."""
         self._app_repo.release_claim_by_song(song_id, claim_type)
 
@@ -193,15 +198,10 @@ class AppDb:
             song_ids: Optional song ids whose claims should be removed.
 
         Returns:
-            Total number of claims removed across both filters.
+            Total number of unique claims removed across both filters.
 
         """
-        removed = 0
-        if worker_ids:
-            removed += self._app_repo.delete_claims_for_workers(worker_ids)
-        if song_ids:
-            removed += self._app_repo.delete_claims_for_songs(song_ids)
-        return removed
+        return self._app_repo.delete_claims(worker_ids=worker_ids, song_ids=song_ids)
 
     def list_claims(self) -> list[WorkerClaimRow]:
         return self._app_repo.list_claims()
@@ -221,7 +221,7 @@ class AppDb:
     def upsert_health(self, component_id: str, fields: dict) -> None:
         self._app_repo.upsert_health(component_id, fields)
 
-    def release_claim(self, worker_id: str, song_id: int, claim_type: str = "process") -> None:
+    def release_claim(self, worker_id: str, song_id: int, claim_type: str | None = None) -> None:
         """Release one worker's claim for a song."""
         self.remove_claim(worker_id, song_id, claim_type)
 

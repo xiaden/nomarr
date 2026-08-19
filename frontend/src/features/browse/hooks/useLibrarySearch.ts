@@ -150,6 +150,7 @@ export function useLibrarySearch(
     async (q: string) => {
       // Cancel any in-flight request
       abortRef.current?.abort();
+      abortRef.current = null;
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -194,6 +195,7 @@ export function useLibrarySearch(
 
     if (!query.trim()) {
       // Clear immediately when query is emptied
+      abortRef.current?.abort();
       setResults(null);
       setActiveQuery("");
       setLoading(false);
@@ -208,6 +210,9 @@ export function useLibrarySearch(
 
     return () => {
       if (debounceRef.current !== null) clearTimeout(debounceRef.current);
+      // A query change supersedes the current request immediately, rather
+      // than waiting for the next debounced search to start.
+      abortRef.current?.abort();
     };
   }, [query, executeSearch]);
 

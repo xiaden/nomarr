@@ -84,12 +84,17 @@ class SongRepository:
             return _row_to_dto(row) if row else None
 
     def get_song_by_path_unscoped(self, path: str) -> SongRow | None:
-        """Fetch a song by path across all libraries."""
+        """Fetch a song by path when it is unique across all libraries.
+
+        An unscoped lookup is used by path-based deletion.  Returning an
+        arbitrary row when libraries contain the same relative path could
+        delete the wrong song, so ambiguous matches are treated as missing.
+        """
         with map_persistence_exceptions():
-            stmt = select(_T).where(_T.c.path == path).limit(1)
+            stmt = select(_T).where(_T.c.path == path).limit(2)
             result = self._session.execute(stmt)
-            row = result.fetchone()
-            return _row_to_dto(row) if row else None
+            rows = result.all()
+            return _row_to_dto(rows[0]) if len(rows) == 1 else None
 
     def get_song_by_normalized_path(self, library_id: int, normalized_path: str) -> SongRow | None:
         """Fetch a song by normalized path within a specific library."""
@@ -134,10 +139,10 @@ class SongRepository:
                 return []
             with self._session.begin_nested():
                 rows_data = [{**p, "library_id": library_id} for p in payloads]
+                columns = set().union(*(row.keys() for row in rows_data))
+                rows_data = [{column: row.get(column) for column in columns} for row in rows_data]
                 insert_stmt = pg_insert(_T).values(rows_data)
-                set_clause = {
-                    col: insert_stmt.excluded[col] for col in rows_data[0] if col not in ("library_id", "path")
-                }
+                set_clause = {col: insert_stmt.excluded[col] for col in columns if col not in ("library_id", "path")}
                 stmt = insert_stmt.on_conflict_do_update(
                     constraint="uq_songs_library_path",
                     set_=set_clause,
@@ -301,6 +306,18 @@ class SongRepository:
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
+    def get_song_ids_by_paths(self, library_id: int, paths: list[str]) -> dict[str, int]:
+        """Return song IDs keyed by path within a library."""
+        with map_persistence_exceptions():
+            if not paths:
+                return {}
+            stmt = select(_T.c.path, _T.c.id).where(
+                _T.c.library_id == library_id,
+                _T.c.path.in_(paths),
+            )
+            result = self._session.execute(stmt)
+            return {row[0]: row[1] for row in result.all()}
+
     def find_song_by_chromaprint(self, library_id: int, chromaprint: str) -> SongRow | None:
         """Find a song by chromaprint within a library."""
         with map_persistence_exceptions():
@@ -316,9 +333,10 @@ class SongRepository:
         """Return songs whose path starts with the given folder relative path."""
         with map_persistence_exceptions():
             prefix = folder_rel_path.rstrip("/") + "/"
+            escaped_prefix = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
-                _T.c.path.like(prefix + "%"),
+                _T.c.path.like(escaped_prefix + "%", escape="\\"),
             )
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]

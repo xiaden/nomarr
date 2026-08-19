@@ -7,14 +7,16 @@ embeddings.
 
 from __future__ import annotations
 
-import time
 from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import Table, delete, func, insert, select, text, update
 
 from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
+from nomarr.helpers.time_helper import now_ms
 from nomarr.helpers.vector_params_helper import get_ef_search
 from nomarr.persistence.models.embedding import Embedding
+from nomarr.persistence.models.song_tag import SongTag
+from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
@@ -82,7 +84,7 @@ class VectorRepo:
         """
         with map_persistence_exceptions():
             with self._session.begin_nested():
-                now = int(time.time())
+                now = now_ms().value
                 stmt = (
                     insert(_T)
                     .values(
@@ -166,7 +168,7 @@ class VectorRepo:
         """
         with map_persistence_exceptions():
             with self._session.begin_nested():
-                now = int(time.time())
+                now = now_ms().value
                 stmt = (
                     update(_T)
                     .where(
@@ -181,10 +183,19 @@ class VectorRepo:
 
     # ── queries ─────────────────────────────────────────────────
 
-    def get_embeddings_for_song(self, song_id: int) -> list[EmbeddingRecord]:
-        """Return all embeddings (all backbones) for a given song."""
+    def get_embeddings_for_song(
+        self,
+        song_id: int,
+        backbone_id: str,
+        tier: str = "cold",
+    ) -> list[EmbeddingRecord]:
+        """Return embeddings for a song, backbone, and tier."""
         with map_persistence_exceptions():
-            stmt = select(_T).where(_T.c.song_id == song_id)
+            stmt = select(_T).where(
+                _T.c.song_id == song_id,
+                _T.c.backbone_id == backbone_id,
+                _T.c.tier == tier,
+            )
             result = self._session.execute(stmt)
             return [_row_to_embedding_record(r) for r in result.all()]
 
@@ -219,6 +230,51 @@ class VectorRepo:
                 elif tier == "cold":
                     counts["cold_count"] = cnt
             return counts
+
+    def has_cold_hnsw_index(self) -> bool:
+        """Return whether the shared cold-tier HNSW index exists."""
+        with map_persistence_exceptions():
+            result = self._session.execute(
+                text("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'ix_embeddings_cold_hnsw')"),
+            )
+            return bool(result.scalar())
+
+    def rebuild_cold_hnsw_index(self) -> None:
+        """Rebuild the shared cold-tier HNSW index outside a transaction."""
+        with map_persistence_exceptions():
+            engine = self._session.get_bind()
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+                connection.execute(text("REINDEX INDEX CONCURRENTLY ix_embeddings_cold_hnsw"))
+
+    def count_missing_genres(self, backbone_id: str) -> int:
+        """Count embeddings missing genres for a backbone."""
+        with map_persistence_exceptions():
+            stmt = select(func.count()).select_from(_T).where(_T.c.backbone_id == backbone_id, _T.c.genres.is_(None))
+            result = self._session.execute(stmt)
+            return int(result.scalar() or 0)
+
+    def backfill_genres(self, backbone_id: str) -> int:
+        """Populate missing cold embedding genres from the song genre tags."""
+        with map_persistence_exceptions():
+            genre_values = (
+                select(func.array_agg(Tag.value))
+                .select_from(SongTag.__table__.join(Tag.__table__, SongTag.tag_id == Tag.id))
+                .where(SongTag.song_id == _T.c.song_id, Tag.name == "genre")
+                .scalar_subquery()
+            )
+            stmt = (
+                update(_T)
+                .where(
+                    _T.c.backbone_id == backbone_id,
+                    _T.c.tier == "cold",
+                    _T.c.genres.is_(None),
+                    genre_values.is_not(None),
+                )
+                .values(genres=genre_values, updated_at=now_ms().value)
+            )
+            result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount or 0)
 
     # ── delete / truncate ───────────────────────────────────────
 

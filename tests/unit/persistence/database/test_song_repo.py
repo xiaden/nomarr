@@ -126,6 +126,18 @@ class TestSongRepository:
         assert result is not None
         assert result["path"] == "/music/global.mp3"
 
+    def test_get_song_by_path_unscoped_returns_none_for_duplicate_path(self, pg_session) -> None:
+        """An ambiguous path must not select an arbitrary library's song."""
+        first_library_id = _create_library(pg_session)
+        second_library_id = _create_library(pg_session)
+        _create_song(pg_session, first_library_id, "/music/duplicate.mp3")
+        _create_song(pg_session, second_library_id, "/music/duplicate.mp3")
+        repo = SongRepository(pg_session)
+
+        result = repo.get_song_by_path_unscoped("/music/duplicate.mp3")
+
+        assert result is None
+
     def test_get_song_by_normalized_path(self, pg_session) -> None:
         """get_song_by_normalized_path should find song by normalized path."""
         lib_id = _create_library(pg_session)
@@ -238,11 +250,15 @@ class TestSongRepository:
                 "tagged": 0,
                 "scanned_at": 1000,
                 "created_at": 1000,
+                "chromaprint": "later-fingerprint",
             },
         ]
         ids = repo.upsert_songs_for_library(lib_id, payloads)
         assert len(ids) == 2
         assert all(isinstance(i, int) for i in ids)
+        result = repo.get_song_by_path("/music/batch2.mp3", lib_id)
+        assert result is not None
+        assert result["chromaprint"] == "later-fingerprint"
 
     def test_update_song(self, pg_session) -> None:
         """update_song should modify specified fields."""
@@ -371,6 +387,17 @@ class TestSongRepository:
         result = repo.list_songs_for_folder(lib_id, "/music/folder")
         assert len(result) == 2
         assert all(s["path"].startswith("/music/folder/") for s in result)
+
+    def test_list_songs_for_folder_escapes_like_wildcards(self, pg_session) -> None:
+        """Folder wildcard characters should be matched literally."""
+        lib_id = _create_library(pg_session)
+        _create_song(pg_session, lib_id, "/music/100%_complete/file1.mp3")
+        _create_song(pg_session, lib_id, "/music/100Xacomplete/file2.mp3")
+        repo = SongRepository(pg_session)
+
+        result = repo.list_songs_for_folder(lib_id, "/music/100%_complete")
+
+        assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
 
     def test_list_tracks_for_matching(self, pg_session) -> None:
         """list_tracks_for_matching should return songs ordered by id."""

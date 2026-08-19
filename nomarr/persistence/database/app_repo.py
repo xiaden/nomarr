@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, func, insert, select, update
+from sqlalchemy import Table, delete, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import (
@@ -43,6 +43,8 @@ from nomarr.persistence.sql.primitives import (
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
+
+    from nomarr.persistence.database.song_repo import SongRepository
 
 _L = cast("Table", Lock.__table__)
 _H = cast("Table", Health.__table__)
@@ -88,23 +90,27 @@ def _session_row_to_dto(row: Row) -> SessionRow:
 
 def _claim_row_to_dto(row: Row) -> WorkerClaimRow:
     m = row._mapping
-    value = m["value"]
-    claim_fields = {key: value[key] for key in ("file_id", "claim_type") if key in value}
-    return WorkerClaimRow(
-        id=m["id"],
-        worker_id=m["worker_id"],
-        key=m["key"],
-        value=value,
-        claimed_at=m["claimed_at"],
-        **claim_fields,
-    )
+    value = cast("dict[str, Any]", m["value"])
+    result: WorkerClaimRow = {
+        "id": cast("int", m["id"]),
+        "worker_id": cast("str", m["worker_id"]),
+        "key": cast("str", m["key"]),
+        "value": value,
+        "claimed_at": cast("int", m["claimed_at"]),
+    }
+    if "file_id" in value:
+        result["file_id"] = cast("str | int", value["file_id"])
+    if "claim_type" in value:
+        result["claim_type"] = cast("str", value["claim_type"])
+    return result
 
 
 class AppRepository:
     """Repository grouping KV-table operations (locks, health, meta, …)."""
 
-    def __init__(self, session: scoped_session[Session]) -> None:
+    def __init__(self, session: scoped_session[Session], song_repo: SongRepository | None = None) -> None:
         self._session = session
+        self._song_repo = song_repo
 
     # ── Lock ────────────────────────────────────────────────────
 
@@ -183,9 +189,7 @@ class AppRepository:
         with map_persistence_exceptions():
             with self._session.begin_nested():
                 data = {**fields, "worker_id": component_id}
-                existing = self._session.execute(
-                    select(_H.c.worker_id).where(_H.c.worker_id == component_id)
-                ).first()
+                existing = self._session.execute(select(_H.c.worker_id).where(_H.c.worker_id == component_id)).first()
                 if existing:
                     update_by_field(_H, "worker_id", component_id, fields, session=self._session)
                 else:
@@ -285,6 +289,9 @@ class AppRepository:
 
     def insert_worker_claim(self, payload: dict[str, Any]) -> int:
         """Insert a worker-claim row and return its ``id``."""
+        file_id = payload.get("file_id")
+        if file_id is not None and self._song_repo is not None and self._song_repo.get_song(file_id) is None:
+            raise ValueError(f"Song {file_id} does not exist")
         with map_persistence_exceptions():
             with self._session.begin_nested():
                 data = {
@@ -313,19 +320,28 @@ class AppRepository:
                 insert_one(_WC, data, session=self._session)
             self._session.commit()
 
-    def release_claim(self, worker_id: str, song_id: int, claim_type: str = "process") -> None:
+    def release_claim(
+        self,
+        worker_id: str | int,
+        song_id: int | None = None,
+        claim_type: str | None = None,
+    ) -> None:
         """Release one worker's claim for a song."""
         with map_persistence_exceptions():
             with self._session.begin_nested():
+                worker_filter: str | None = worker_id if isinstance(worker_id, str) else None
+                if song_id is None:
+                    song_id = int(worker_id)
                 prefix = f"claim_{claim_type}_" if claim_type else "claim_"
                 stmt = delete(_WC).where(
-                    _WC.c.worker_id == worker_id,
                     _WC.c.key == f"{prefix}{song_id}",
                 )
+                if worker_filter is not None:
+                    stmt = stmt.where(_WC.c.worker_id == worker_filter)
                 self._session.execute(stmt)
             self._session.commit()
 
-    def release_claim_by_song(self, song_id: int, claim_type: str = "process") -> None:
+    def release_claim_by_song(self, song_id: int, claim_type: str | None = None) -> None:
         """Release a song claim regardless of which worker owns it."""
         with map_persistence_exceptions():
             with self._session.begin_nested():
@@ -345,14 +361,52 @@ class AppRepository:
             self._session.commit()
             return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
 
+    def delete_claims(
+        self,
+        *,
+        worker_ids: list[str] | None = None,
+        song_ids: list[int] | None = None,
+    ) -> int:
+        """Delete claims matching either worker or song filters atomically."""
+        with map_persistence_exceptions():
+            if not worker_ids and not song_ids:
+                return 0
+
+            filters = []
+            if worker_ids:
+                filters.append(_WC.c.worker_id.in_(worker_ids))
+            if song_ids:
+                claim_keys = [
+                    condition
+                    for sid in song_ids
+                    for condition in (
+                        _WC.c.key == f"claim_{sid}",
+                        _WC.c.key.like(f"claim_%_{sid}"),
+                    )
+                ]
+                filters.append(or_(*claim_keys))
+
+            with self._session.begin_nested():
+                stmt = delete(_WC).where(or_(*filters))
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
+
     def delete_claims_for_songs(self, song_ids: list[int]) -> int:
         """Delete claims for the given song ids (stored as ``key`` strings)."""
         with map_persistence_exceptions():
             if not song_ids:
                 return 0
-            str_ids = [key for sid in song_ids for key in (f"claim_{sid}", f"claim_reconcile_{sid}")]
+            claim_keys = [
+                condition
+                for sid in song_ids
+                for condition in (
+                    _WC.c.key == f"claim_{sid}",
+                    _WC.c.key.like(f"claim_%_{sid}"),
+                )
+            ]
             with self._session.begin_nested():
-                stmt = delete(_WC).where(_WC.c.key.in_(str_ids))
+                stmt = delete(_WC).where(or_(*claim_keys))
                 result = self._session.execute(stmt)
             self._session.commit()
             return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
