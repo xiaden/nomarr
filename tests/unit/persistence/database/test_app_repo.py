@@ -317,6 +317,15 @@ class TestAppRepository:
         assert isinstance(claim_id, int)
         assert claim_id > 0
 
+    def test_insert_worker_claim_rejects_missing_song(self, pg_session) -> None:
+        repo = AppRepository(pg_session)
+        from unittest.mock import MagicMock
+        repo._song_repo = MagicMock()
+        repo._song_repo.get_song.return_value = None
+
+        with pytest.raises(ValueError, match="Song 999 does not exist"):
+            repo.insert_worker_claim({"worker_id": "w1", "key": "k", "file_id": 999})
+
     def test_claim_file(self, pg_session) -> None:
         """claim_file should record a worker's claim."""
         repo = AppRepository(pg_session)
@@ -340,6 +349,14 @@ class TestAppRepository:
         repo.release_claim_by_song(3)
         claims = repo.list_claims()
         assert not any(c["key"] == "claim_3" for c in claims)
+
+    def test_release_claim_removes_untyped_claim(self, pg_session) -> None:
+        """The default release path removes claims created without a type."""
+        repo = AppRepository(pg_session)
+        repo.claim_file(4, "worker1", {"status": "processing", "claimed_at": 1000})
+        repo.release_claim("worker1", 4)
+        claims = repo.list_claims()
+        assert not any(c["key"] == "claim_4" for c in claims)
 
     def test_delete_claims_for_workers(self, pg_session) -> None:
         """delete_claims_for_workers should delete claims for workers."""
@@ -380,16 +397,50 @@ class TestAppRepository:
         repo.insert_worker_claim(
             {
                 "worker_id": "worker1",
+                "key": "claim_custom_type_20",
+                "value": {},
+                "claimed_at": 1000,
+            }
+        )
+        repo.insert_worker_claim(
+            {
+                "worker_id": "worker1",
                 "key": "claim_21",
                 "value": {},
                 "claimed_at": 1000,
             }
         )
         deleted = repo.delete_claims_for_songs([20])
-        assert deleted == 1
+        assert deleted == 2
         claims = repo.list_claims()
         assert not any(c["key"] == "claim_20" for c in claims)
+        assert not any(c["key"] == "claim_custom_type_20" for c in claims)
         assert any(c["key"] == "claim_21" for c in claims)
+
+    def test_delete_claims_deduplicates_overlapping_worker_and_song_filters(self, pg_session) -> None:
+        """Overlapping filters delete each matching claim once in one transaction."""
+        repo = AppRepository(pg_session)
+        repo.insert_worker_claim(
+            {
+                "worker_id": "worker1",
+                "key": "claim_20",
+                "value": {},
+                "claimed_at": 1000,
+            }
+        )
+        repo.insert_worker_claim(
+            {
+                "worker_id": "worker1",
+                "key": "claim_21",
+                "value": {},
+                "claimed_at": 1000,
+            }
+        )
+
+        deleted = repo.delete_claims(worker_ids=["worker1"], song_ids=[20])
+
+        assert deleted == 2
+        assert repo.list_claims() == []
 
     def test_steal_claim(self, pg_session) -> None:
         """steal_claim should update expired claims."""

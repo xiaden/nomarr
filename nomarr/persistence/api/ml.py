@@ -9,8 +9,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import text
-
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
@@ -54,8 +52,8 @@ class MlDb:
         All repository parameters are ``Optional`` to support the phased
         migration to PostgreSQL — ``db.py`` wires SQL repos
         incrementally.  ``vector_repo``, ``model_repo``, and ``calibration_repo``
-        are asserted as non-None at the end of construction because they are
-        required by the routine top-level API.
+        are required by the routine top-level API and are validated during
+        construction.
 
         Destructive maintenance operations (``truncate_vectors_in_collection``,
         ``truncate_calibration_states``, ``truncate_calibration_history``) are
@@ -68,9 +66,12 @@ class MlDb:
         self._embedding_stream_repo = embedding_stream_repo
         self._ml_inference_repo = ml_inference_repo
         self._session = session
-        assert vector_repo is not None, "VectorRepo is required"
-        assert model_repo is not None, "ModelRepo is required"
-        assert calibration_repo is not None, "CalibrationRepo is required"
+        if vector_repo is None:
+            raise ValueError("VectorRepo is required")
+        if model_repo is None:
+            raise ValueError("ModelRepo is required")
+        if calibration_repo is None:
+            raise ValueError("CalibrationRepo is required")
 
     # ------------------------------------------------------------------
     # Maintenance methods (destructive reset/repair)
@@ -117,14 +118,14 @@ class MlDb:
         assert self._output_repo is not None, "OutputRepo not wired"
         return self._output_repo.list_output_streams_for_song(song_id)
 
-    def list_song_vectors(self, _collection_name: str, song_id: int) -> list[EmbeddingRecord]:
-        """Return all embedding records stored for one song.
+    def list_song_vectors(self, collection_name: str, song_id: int, *, tier: str = "cold") -> list[EmbeddingRecord]:
+        """Return embedding records for one song, backbone, and tier.
 
-        ``collection_name`` is accepted for backwards compatibility but ignored —
-        PostgreSQL uses a single ``embeddings`` table with a ``backbone_id`` column.
+        ``collection_name`` is the backbone identifier. PostgreSQL uses a single
+        ``embeddings`` table with a ``backbone_id`` column.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.get_embeddings_for_song(song_id)
+        return self._vector_repo.get_embeddings_for_song(song_id, collection_name, tier)
 
     def search_vectors(
         self,
@@ -486,10 +487,7 @@ class MlDb:
         not used — the index covers all cold-tier rows regardless of backbone.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        result = self._vector_repo._session.execute(
-            text("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'ix_embeddings_cold_hnsw')"),
-        )
-        return bool(result.scalar())
+        return self._vector_repo.has_cold_hnsw_index()
 
     def build_vector_index(self, _embed_dim: int) -> None:
         """No-op — PG manages the cold HNSW index automatically via schema migration.
@@ -511,34 +509,21 @@ class MlDb:
         index dimension is fixed at schema creation time.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        try:
-            self._vector_repo._session.execute(text("REINDEX INDEX CONCURRENTLY ix_embeddings_cold_hnsw"))
-            logger.info("Successfully rebuilt cold HNSW index (ix_embeddings_cold_hnsw).")
-        except Exception:
-            logger.exception("Failed to rebuild cold HNSW index (ix_embeddings_cold_hnsw).")
-            raise
+        self._vector_repo.rebuild_cold_hnsw_index()
+        logger.info("Successfully rebuilt cold HNSW index (ix_embeddings_cold_hnsw).")
 
     def backfill_genres(self, backbone_id: str) -> int:
-        """Count embeddings that need genre backfilling.
-
-        Full genre backfill requires joining with the songs tag data,
-        which is outside MlDb's scope.  This method counts the rows with
-        ``genres IS NULL`` for the given backbone and returns the count.
+        """Backfill missing genres on cold embeddings for a backbone.
 
         Returns:
-            Number of embedding rows with NULL genres for this backbone.
+            Number of embedding rows updated with genre data.
 
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        result = self._vector_repo._session.execute(
-            text("SELECT COUNT(*) FROM embeddings WHERE backbone_id = :backbone_id AND genres IS NULL"),
-            {"backbone_id": backbone_id},
-        )
-        count = int(result.scalar() or 0)
+        count = self._vector_repo.backfill_genres(backbone_id)
         if count > 0:
-            logger.warning(
-                "backfill_genres: %d embeddings for backbone '%s' have NULL genres. "
-                "Full genre backfill requires the library facade (not available in MlDb scope).",
+            logger.info(
+                "backfill_genres: updated %d embeddings for backbone '%s'.",
                 count,
                 backbone_id,
             )
