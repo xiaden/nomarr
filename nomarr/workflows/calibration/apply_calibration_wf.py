@@ -7,12 +7,14 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Protocol
 
+from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     get_calibration_version,
     update_file_calibration_hashes_batch,
 )
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.components.processing.file_write_comp import save_mood_tags_batch
+from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
 from nomarr.helpers.time_helper import internal_ms
@@ -80,7 +82,8 @@ def apply_calibration_wf(
             write size at the cost of more flush cycles.
 
     Returns:
-        ApplyCalibrationResult with processed/failed/total counts
+        ApplyCalibrationResult with processed/failed/total counts. Its message
+        includes the failed count and retry eligibility.
 
     """
     total = len(paths)
@@ -118,8 +121,7 @@ def apply_calibration_wf(
                 version_tag_key=version_tag_key,
                 calibrate_heads=calibrate_heads,
             )
-            write_calibrated_tags_wf(db=db, params=params, batch_ctx=ctx)
-            return True
+            return write_calibrated_tags_wf(db=db, params=params, batch_ctx=ctx)
         except Exception as e:
             logger.warning(f"Failed to write calibrated tags for {file_path}: {e}", exc_info=True)
             return False
@@ -178,7 +180,10 @@ def apply_calibration_wf(
             _t_io_chunk = (internal_ms().value - _t_io_start.value) / 1000
             _t_io_total += _t_io_chunk
 
-            # Flush deferred DB writes for this chunk
+            # Persist DB updates before marking files stale for file write-back.
+            # Any mood-tag or calibration-hash failure leaves the file eligible
+            # for a later retry and avoids projecting a partial DB update.
+            writes_succeeded = True
             if batch_ctx.pending_mood_tags:
                 logger.debug(
                     f"[apply_calibration] Chunk {chunk_num}/{n_chunks}: "
@@ -187,17 +192,30 @@ def apply_calibration_wf(
                 try:
                     save_mood_tags_batch(db, batch_ctx.pending_mood_tags)
                 except Exception as e:
+                    writes_succeeded = False
+                    failed_writes = len(batch_ctx.pending_mood_tags)
+                    success_count -= failed_writes
+                    fail_count += failed_writes
                     logger.warning(f"[apply_calibration] Batch mood tag flush failed: {e}", exc_info=True)
 
-            if batch_ctx.pending_calibration_hashes:
+            if writes_succeeded and batch_ctx.pending_calibration_hashes:
                 logger.debug(
                     f"[apply_calibration] Chunk {chunk_num}/{n_chunks}: "
                     f"flushing {len(batch_ctx.pending_calibration_hashes)} calibration hash updates..."
                 )
                 try:
-                    update_file_calibration_hashes_batch(db, batch_ctx.pending_calibration_hashes)  # type: ignore[arg-type]  # TODO(migration): component expects list[str], should be list[int]
+                    update_file_calibration_hashes_batch(db, batch_ctx.pending_calibration_hashes)
                 except Exception as e:
+                    writes_succeeded = False
+                    failed_writes = len(batch_ctx.pending_calibration_hashes)
+                    success_count -= failed_writes
+                    fail_count += failed_writes
                     logger.warning(f"[apply_calibration] Batch calibration hash flush failed: {e}", exc_info=True)
+
+            if writes_succeeded:
+                for song_id, _ in batch_ctx.pending_mood_tags:
+                    if STATE_TAGS_CURRENT in db.app.get_song_states(song_id):
+                        transition_song_state(db, [song_id], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
 
             logger.debug(f"[apply_calibration] Chunk {chunk_num}/{n_chunks} done in {_t_io_chunk:.2f}s I/O")
 
@@ -213,5 +231,5 @@ def apply_calibration_wf(
         processed=success_count,
         failed=fail_count,
         total=total,
-        message=f"Wrote calibrated tags to {success_count}/{total} files",
+        message=f"Wrote calibrated tags to {success_count}/{total} files ({fail_count} failed; eligible for retry)",
     )

@@ -24,10 +24,9 @@ if TYPE_CHECKING:
 
 _T = cast("Table", LibraryScan.__table__)
 
-# Columns on the ``library_scans`` table — any payload key that is not a
-# column (e.g. legacy ``key``/``files_total``/``completed_at``/``scan_heartbeat``)
-# is dropped at the write boundary so ``insert_one`` never receives an unknown
-# column (which would raise a compile error on strict insert).
+# Columns on the ``library_scans`` table.  Payloads use the canonical
+# ``LibraryScanRow`` names; unknown keys are dropped at the write boundary so
+# ``insert_one`` never receives an unknown column.
 _SCAN_COLUMNS: frozenset[str] = frozenset(_T.columns.keys())
 
 
@@ -72,6 +71,23 @@ class ScanRepository:
         """Fetch the most recent scan record for a library."""
         with map_persistence_exceptions():
             stmt = select(_T).where(_T.c.library_id == library_id).order_by(_T.c.id.desc()).limit(1)
+            result = self._session.execute(stmt)
+            row = result.fetchone()
+            return _row_to_dto(row) if row else None
+
+    def get_latest_successful_scan(self, library_id: int) -> LibraryScanRow | None:
+        """Fetch the latest completed scan with a non-null finish time.
+
+        Results are ordered by ``finished_at`` descending, with the row id as
+        a deterministic tie-breaker for scans completed in the same millisecond.
+        """
+        with map_persistence_exceptions():
+            stmt = (
+                select(_T)
+                .where(_T.c.library_id == library_id, _T.c.status == "completed", _T.c.finished_at.is_not(None))
+                .order_by(_T.c.finished_at.desc(), _T.c.id.desc())
+                .limit(1)
+            )
             result = self._session.execute(stmt)
             row = result.fetchone()
             return _row_to_dto(row) if row else None

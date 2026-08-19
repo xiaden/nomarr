@@ -7,14 +7,14 @@ import { get, post } from "./client";
 export interface FileTag {
   key: string;
   value: string;
-  type: string;
+  tag_type: string;
   is_nomarr: boolean;
 }
 
 export interface LibraryFile {
-  file_id: string;
+  file_id: number;
   path: string;
-  library_id: string;
+  library_id: number | null;
   file_size?: number;
   modified_time?: number;
   duration_seconds?: number;

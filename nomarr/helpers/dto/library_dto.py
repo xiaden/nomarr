@@ -55,8 +55,8 @@ class LibraryDict:
     name: str
     root_path: str
     is_enabled: bool
-    created_at: str | int  # Can be ISO string or Unix timestamp (ms)
-    updated_at: str | int  # Can be ISO string or Unix timestamp (ms)
+    created_at: int  # Unix timestamp (ms), matching the persistence row
+    updated_at: int  # Unix timestamp (ms), matching the persistence row
     watch_mode: Literal["off", "event", "poll"] = "off"  # File watching mode (default: off)
     file_write_mode: Literal["none", "minimal", "full"] = "full"  # Tag write mode (default: full)
     library_auto_write: bool = False
@@ -106,7 +106,12 @@ class UpdateLibraryFromTagsParams:
 
 @dataclass
 class FileTag:
-    """Single tag for a library file."""
+    """Library/API contract, NOT a domain or persistence representation.
+
+    Carries no persistence identifiers, namespace provenance, confidence, or
+    storage timestamps. Produced from row-shaped inputs by the library mapper
+    ``nomarr.components.library.tag_mapping_comp``.
+    """
 
     key: str
     value: str
@@ -127,12 +132,12 @@ class LibrarySongWithTags:
     artist: str | None
     album: str | None
     title: str | None
-    calibration: str | None
+    calibration_version: str | None
     scanned_at: int | None
     last_tagged_at: int | None
-    tagged: int
+    tagged: bool
     tagged_version: str | None
-    skip_auto_tag: int
+    skip_auto_tag: bool
     created_at: str | None
     updated_at: str | None
     tags: list[FileTag]
@@ -166,7 +171,13 @@ class SearchFilesResult:
 
 
 def map_song_with_tags_to_dto(file_dict: dict[str, Any]) -> LibrarySongWithTags:
-    """Convert a raw file dictionary (with tags) to LibrarySongWithTags DTO."""
+    """Convert a raw file dictionary to a LibrarySongWithTags DTO.
+
+    ``file_dict["tags"]`` is expected to be a list of library-owned ``FileTag``
+    objects already projected by the shared row-to-``FileTag`` mapper
+    (``nomarr.components.library.tag_mapping_comp``); they are passed through
+    unchanged rather than built from raw dict rows here.
+    """
     return LibrarySongWithTags(
         id=file_dict["id"],
         path=file_dict["path"],
@@ -177,7 +188,7 @@ def map_song_with_tags_to_dto(file_dict: dict[str, Any]) -> LibrarySongWithTags:
         artist=file_dict.get("artist"),
         album=file_dict.get("album"),
         title=file_dict.get("title"),
-        calibration=file_dict.get("calibration"),
+        calibration_version=file_dict.get("calibration_hash"),
         scanned_at=file_dict.get("scanned_at"),
         last_tagged_at=file_dict.get("last_tagged_at"),
         tagged=file_dict.get("tagged", False),
@@ -185,15 +196,7 @@ def map_song_with_tags_to_dto(file_dict: dict[str, Any]) -> LibrarySongWithTags:
         skip_auto_tag=file_dict.get("skip_auto_tag", 0),
         created_at=file_dict.get("created_at"),
         updated_at=file_dict.get("updated_at"),
-        tags=[
-            FileTag(
-                key=tag["key"],
-                value=tag["value"],
-                tag_type=tag["type"],
-                is_nomarr=tag["is_nomarr"],
-            )
-            for tag in file_dict.get("tags", [])
-        ],
+        tags=list(file_dict.get("tags", [])),
     )
 
 
