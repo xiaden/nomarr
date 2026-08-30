@@ -10,6 +10,7 @@ import logging
 from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.components.library.library_song_state_comp import discover_next_untagged_file
+from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.exceptions import DuplicateEntityError
 from nomarr.helpers.time_helper import now_ms
 
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
-_TAGGED_STATE_ID = "tagged"
+_TAGGED_STATE_ID = STATE_PROCESSED
 
 
 def _claim_key(file_id: str | int) -> str:
@@ -114,29 +115,14 @@ def try_insert_or_steal_claim(
     try:
         db.app.claim_song(file_id, worker_id, claim_type=claim_type, claimed_at=claimed_at)
     except DuplicateEntityError:
-        file_id = int(payload["file_id"])
-        all_claims = _get_all_claims(db)
-        existing_claim = next(
-            (claim for claim in all_claims if str(claim.get("file_id")) == str(file_id)),
-            None,
+        return db.app.steal_claim(
+            file_id,
+            worker_id,
+            claim_type=claim_type,
+            claimed_at=claimed_at,
+            now=now,
+            lease_ms=lease_ms,
         )
-        if existing_claim is None:
-            try:
-                db.app.claim_song(file_id, worker_id, claim_type=claim_type, claimed_at=claimed_at)
-            except DuplicateEntityError:
-                return False
-            return True
-
-        claimed_at = int(existing_claim.get("claimed_at", 0))
-        if claimed_at > now - lease_ms:
-            return False
-
-        db.app.remove_claim_by_song(int(file_id), claim_type)
-        try:
-            db.app.claim_song(file_id, worker_id, claim_type=claim_type, claimed_at=claimed_at)
-        except DuplicateEntityError:
-            return False
-        return True
     return True
 
 
@@ -178,12 +164,12 @@ def cleanup_stale_claims(db: Database, heartbeat_timeout_ms: int) -> int:
     stale_song_ids: set[int] = set()
     candidate_song_ids = sorted({int(claim["file_id"]) for claim in active_ml_claims})
     if candidate_song_ids:
-        song_docs = cast("list[dict[str, Any]]", db.library.list_songs_by_ids(candidate_song_ids))
+        song_docs = [song.to_dict() for song in db.library.list_songs_by_ids(candidate_song_ids)]
         existing_song_ids = {doc["id"] for doc in song_docs if "id" in doc}
 
         tagged_song_ids = {
             song_doc["id"]
-            for song_doc in cast("list[dict[str, Any]]", db.app.list_song_docs_in_state(_TAGGED_STATE_ID))
+            for song_doc in (song.to_dict() for song in db.app.songs_with_state(STATE_PROCESSED))
             if "id" in song_doc and song_doc["id"] in candidate_song_ids
         }
         stale_song_ids = {

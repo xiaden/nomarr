@@ -14,7 +14,32 @@ from nomarr.components.workers.worker_discovery_comp import (
     release_claims_for_worker,
     try_insert_or_steal_claim,
 )
+from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.exceptions import DuplicateEntityError
+
+
+def _song(**overrides: object) -> Song:
+    base: dict = {
+        "song_id": 1,
+        "library_id": 1,
+        "folder_id": None,
+        "path": "/music/song.mp3",
+        "normalized_path": "song.mp3",
+        "file_size": 100,
+        "modified_time": 1000,
+        "duration_seconds": None,
+        "chromaprint": None,
+        "needs_tagging": False,
+        "is_valid": True,
+        "tagged": False,
+        "calibration_hash": None,
+        "write_claimed_by": None,
+        "last_tagged_at": None,
+        "scanned_at": None,
+        "created_at": 1000,
+    }
+    base.update(overrides)
+    return Song(**base)
 
 
 class TestDiscoverNextFile:
@@ -75,10 +100,10 @@ class TestTryInsertOrStealClaim:
         return DuplicateEntityError()
 
     @pytest.mark.unit
-    def test_steals_expired_claim_without_using_new_owner_for_release(self) -> None:
+    def test_forwards_steal_to_facade_on_duplicate_claim(self) -> None:
         mock_db = MagicMock()
-        mock_db.app.claim_song.side_effect = [DuplicateEntityError(), 1]
-        mock_db.app.list_claims.return_value = [{"file_id": 123, "worker_id": "worker-a", "claimed_at": 1000}]
+        mock_db.app.claim_song.side_effect = DuplicateEntityError()
+        mock_db.app.steal_claim.return_value = True
 
         result = try_insert_or_steal_claim(
             mock_db,
@@ -88,9 +113,69 @@ class TestTryInsertOrStealClaim:
         )
 
         assert result is True
-        mock_db.app.remove_claim_by_song.assert_called_once_with(123, None)
+        mock_db.app.steal_claim.assert_called_once_with(
+            123,
+            "worker-b",
+            claim_type=None,
+            claimed_at=5000,
+            now=5000,
+            lease_ms=1000,
+        )
+        mock_db.app.list_claims.assert_not_called()
+        mock_db.app.remove_claim_by_song.assert_not_called()
         mock_db.app.remove_claim.assert_not_called()
-        assert mock_db.app.claim_song.call_count == 2
+        assert mock_db.app.claim_song.call_count == 1
+
+    @pytest.mark.unit
+    def test_forwards_typed_steal_to_facade_on_duplicate_claim(self) -> None:
+        mock_db = MagicMock()
+        mock_db.app.claim_song.side_effect = DuplicateEntityError()
+        mock_db.app.steal_claim.return_value = True
+
+        result = try_insert_or_steal_claim(
+            mock_db,
+            {
+                "file_id": 123,
+                "worker_id": "worker-c",
+                "claim_type": "reconcile",
+                "claimed_at": 5000,
+            },
+            now=5000,
+            lease_ms=1000,
+        )
+
+        assert result is True
+        mock_db.app.steal_claim.assert_called_once_with(
+            123,
+            "worker-c",
+            claim_type="reconcile",
+            claimed_at=5000,
+            now=5000,
+            lease_ms=1000,
+        )
+
+    @pytest.mark.unit
+    def test_returns_false_when_facade_steal_fails(self) -> None:
+        mock_db = MagicMock()
+        mock_db.app.claim_song.side_effect = DuplicateEntityError()
+        mock_db.app.steal_claim.return_value = False
+
+        result = try_insert_or_steal_claim(
+            mock_db,
+            {
+                "file_id": 123,
+                "worker_id": "worker-c",
+                "claim_type": "reconcile",
+                "claimed_at": 5000,
+            },
+            now=5000,
+            lease_ms=1000,
+        )
+
+        assert result is False
+        mock_db.app.steal_claim.assert_called_once()
+        mock_db.app.list_claims.assert_not_called()
+        mock_db.app.remove_claim_by_song.assert_not_called()
 
     @pytest.mark.unit
     def test_returns_false_when_duplicate_insert_raises(self) -> None:
@@ -144,11 +229,11 @@ class TestCleanupStaleClaims:
             {"worker_id": "worker:active", "last_seen": 9001},
         ]
         mock_db.library.list_songs_by_ids.return_value = [
-            {"id": 3},
+            _song(song_id=3),
         ]
         mock_db.app.list_song_docs_in_state.return_value = [
-            {"id": 3},
-            {"id": 999},
+            _song(song_id=3),
+            _song(song_id=999),
         ]
         mock_db.app.remove_claims.side_effect = [1, 2]
 

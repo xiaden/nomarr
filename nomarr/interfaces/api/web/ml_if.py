@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.id_codec import decode_path_id
+from nomarr.interfaces.api.id_codec import decode_library_name
 from nomarr.interfaces.api.types.info_types import WorkStatusResponse
 from nomarr.interfaces.api.types.ml_types import (
     MarkConfiguredRequest,
@@ -23,6 +23,21 @@ from nomarr.services.infrastructure.ml_svc import MLService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/machine-learning", tags=["Machine Learning"])
+
+
+async def _resolve_optional_library(
+    library_service: LibraryService,
+    raw_name: str | None,
+):
+    """Resolve an optional URL-encoded natural library name to a domain ``Library``.
+
+    Returns ``None`` when absent/blank (global scope) or when the library does
+    not exist.
+    """
+    if not raw_name:
+        return None
+    name = decode_library_name(raw_name)
+    return await asyncio.to_thread(library_service.get_library_by_name, name)
 
 
 class RecentFileItem(BaseModel):
@@ -65,9 +80,8 @@ async def ml_get_model_outputs(
     ml_service: Annotated[MLService, Depends(get_ml_service)],
 ) -> list[MlModelOutputResponse]:
     """Return all output activation vertices for a model."""
-    decoded_model_id = decode_path_id(model_id)
     try:
-        docs = await asyncio.to_thread(ml_service.get_model_outputs, str(decoded_model_id))
+        docs = await asyncio.to_thread(ml_service.get_model_outputs, model_id)
         return [MlModelOutputResponse.from_doc(doc) for doc in docs]
     except Exception as e:
         logger.exception("[ml_if] Failed to get model outputs for %s", model_id)
@@ -91,13 +105,11 @@ async def ml_update_output_label(
     ml_service: Annotated[MLService, Depends(get_ml_service)],
 ) -> UpdateOutputLabelResponse:
     """Assign a human-readable label to a model output activation."""
-    decoded_model_id = decode_path_id(model_id)
-    decoded_output_id = decode_path_id(output_id)
     try:
         await asyncio.to_thread(
             ml_service.update_output_label,
-            model_id=decoded_model_id,
-            output_id=decoded_output_id,
+            model_id=model_id,
+            output_id=output_id,
             label=body.label,
         )
         return UpdateOutputLabelResponse(status="updated")
@@ -123,9 +135,8 @@ async def ml_mark_model_configured(
     ml_service: Annotated[MLService, Depends(get_ml_service)],
 ) -> MarkConfiguredResponse:
     """Set the fully_configured flag on a model, enabling or disabling it for inference."""
-    decoded_model_id = decode_path_id(model_id)
     try:
-        await asyncio.to_thread(ml_service.mark_model_configured, model_id=decoded_model_id, value=body.value)
+        await asyncio.to_thread(ml_service.mark_model_configured, model_id=model_id, value=body.value)
         return MarkConfiguredResponse(status="updated", fully_configured=str(body.value).lower())
     except Exception as e:
         logger.exception("[ml_if] Failed to mark model configured for %s", model_id)
@@ -196,7 +207,8 @@ async def web_recent_activity(
     Returns files sorted by scanned_at descending.
     """
     try:
-        files = await asyncio.to_thread(library_service.get_recently_processed, limit=limit, library_id=library_id)
+        library = await _resolve_optional_library(library_service, library_id)
+        files = await asyncio.to_thread(library_service.get_recently_processed, limit=limit, library=library)
         return RecentFilesResponse(files=[RecentFileItem(**file_doc) for file_doc in files])
     except Exception as e:
         logger.exception("[ml_if] Failed to get recent activity")
