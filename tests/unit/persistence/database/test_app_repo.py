@@ -12,6 +12,7 @@ from nomarr.helpers.exceptions import DuplicateEntityError
 from nomarr.persistence.database.app_repo import AppRepository
 from nomarr.persistence.models.health import Health
 from nomarr.persistence.models.worker_claim import WorkerClaim
+from nomarr.persistence.models.worker_restart_policy import WorkerRestartPolicy
 
 
 @pytest.mark.unit
@@ -320,6 +321,7 @@ class TestAppRepository:
     def test_insert_worker_claim_rejects_missing_song(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         from unittest.mock import MagicMock
+
         repo._song_repo = MagicMock()
         repo._song_repo.get_song.return_value = None
 
@@ -455,7 +457,12 @@ class TestAppRepository:
         )
         # Steal claim that expired (claimed_at + lease_ms < now)
         result = repo.steal_claim(
-            {"worker_id": "worker2", "value": {"status": "stolen"}},
+            {
+                "key": "30",
+                "worker_id": "worker2",
+                "value": {"status": "stolen"},
+                "claimed_at": 5000,
+            },
             now=5000,
             lease_ms=1000,
         )
@@ -464,6 +471,28 @@ class TestAppRepository:
         stolen = next((c for c in claims if c["key"] == "30"), None)
         assert stolen is not None
         assert stolen["worker_id"] == "worker2"
+
+    def test_steal_claim_only_updates_targeted_expired_claim(self, pg_session) -> None:
+        """A steal cannot update a different claim or an active claim."""
+        repo = AppRepository(pg_session)
+        repo.insert_worker_claim({"worker_id": "worker1", "key": "claim_31", "value": {}, "claimed_at": 1000})
+        repo.insert_worker_claim({"worker_id": "worker1", "key": "claim_32", "value": {}, "claimed_at": 4900})
+
+        result = repo.steal_claim(
+            {
+                "key": "claim_32",
+                "worker_id": "worker2",
+                "value": {},
+                "claimed_at": 5000,
+            },
+            now=5000,
+            lease_ms=1000,
+        )
+
+        assert result is False
+        claims = {claim["key"]: claim for claim in repo.list_claims()}
+        assert claims["claim_31"]["worker_id"] == "worker1"
+        assert claims["claim_32"]["worker_id"] == "worker1"
 
     def test_list_claims(self, pg_session) -> None:
         """list_claims should return all claims."""
@@ -637,14 +666,26 @@ class TestAppRepository:
         assert not any(p["id"] == 4 for p in result)
 
     # ── Worker restart policy ───────────────────────────────────
-    # Note: WorkerRestartPolicy doesn't have unique constraint on component_id
-    # so upsert methods won't work. Testing only the read methods.
 
     def test_get_worker_restart_policy_nonexistent(self, pg_session) -> None:
         """get_worker_restart_policy should return None for missing component."""
         repo = AppRepository(pg_session)
         result = repo.get_worker_restart_policy("nonexistent")
         assert result is None
+
+    def test_upsert_worker_restart_policy_insert_and_update(self, pg_session) -> None:
+        """Restart policy writes insert once and update the same component row."""
+        repo = AppRepository(pg_session)
+
+        repo.upsert_worker_restart_policy("worker-1", {"restart_count": 1})
+        repo.upsert_worker_restart_policy("worker-1", {"restart_count": 2, "failed": True})
+
+        result = repo.get_worker_restart_policy("worker-1")
+        assert result == {"restart_count": 2, "failed": True}
+        rows = pg_session.execute(
+            select(WorkerRestartPolicy).where(WorkerRestartPolicy.component_id == "worker-1")
+        ).all()
+        assert len(rows) == 1
 
     # ── maintenance ─────────────────────────────────────────────
 

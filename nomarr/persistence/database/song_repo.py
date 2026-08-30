@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, case, delete, func, select, update
+from sqlalchemy import Table, and_, case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import SongRow
@@ -306,6 +306,24 @@ class SongRepository:
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
+    def get_song_ids_by_normalized_paths(self, identities: list[tuple[int, str]]) -> dict[tuple[int, str], int]:
+        """Resolve ``(library_id, normalized_path)`` natural keys to song primary keys.
+
+        Set-based: one query for the whole batch (no per-song lookup loop).
+        Returns ``{(library_id, normalized_path): song_id}``. This is the
+        storage-side resolver the tag facade uses to translate domain
+        ``SongIdentity`` values into internal song primary keys.
+        """
+        if not identities:
+            return {}
+        conditions = [
+            and_(_T.c.library_id == library_id, _T.c.normalized_path == normalized_path)
+            for (library_id, normalized_path) in identities
+        ]
+        stmt = select(_T.c.library_id, _T.c.normalized_path, _T.c.id).where(or_(*conditions))
+        result = self._session.execute(stmt)
+        return {(row[0], row[1]): row[2] for row in result.all()}
+
     def get_song_ids_by_paths(self, library_id: int, paths: list[str]) -> dict[str, int]:
         """Return song IDs keyed by path within a library."""
         with map_persistence_exceptions():
@@ -330,13 +348,21 @@ class SongRepository:
             return _row_to_dto(row) if row else None
 
     def list_songs_for_folder(self, library_id: int, folder_rel_path: str) -> list[SongRow]:
-        """Return songs whose path starts with the given folder relative path."""
+        """Return songs whose relative path is beneath the requested folder."""
         with map_persistence_exceptions():
+            if folder_rel_path in ("", "."):
+                stmt = select(_T).where(
+                    _T.c.library_id == library_id,
+                    ~_T.c.normalized_path.like("%/%"),
+                )
+                result = self._session.execute(stmt)
+                return [_row_to_dto(r) for r in result.all()]
+
             prefix = folder_rel_path.rstrip("/") + "/"
             escaped_prefix = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
-                _T.c.path.like(escaped_prefix + "%", escape="\\"),
+                _T.c.normalized_path.like(escaped_prefix + "%", escape="\\"),
             )
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]

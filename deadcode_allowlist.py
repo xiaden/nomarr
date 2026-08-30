@@ -344,10 +344,6 @@ def bootstrap_states():
     pass  # File state initialization
 
 
-def cancel_scan():
-    pass  # Scan control
-
-
 def clear_all_states():
     pass  # File state management
 
@@ -774,10 +770,6 @@ def logout():
 
 def recover_stale_heartbeats():
     pass  # Heartbeat recovery
-
-
-def steal_claim():
-    pass  # Claim stealing
 
 
 # ---------------------------------------------------------------------------

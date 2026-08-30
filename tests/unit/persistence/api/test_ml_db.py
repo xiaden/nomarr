@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, sentinel
 
 import pytest
 
+from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
 from nomarr.persistence.api.ml import MlDb
 
 
@@ -95,12 +96,19 @@ def test_add_vector_collection_removed() -> None:
 
 
 @pytest.mark.unit
-def test_list_vector_collection_names_returns_embeddings() -> None:
-    db, _, _, _, _, _ = _make_ml_db()
+def test_list_vector_collection_names_returns_registered_backbones() -> None:
+    db, _, model_repo, _, _, _ = _make_ml_db()
+    model_repo.list_models = MagicMock(
+        return_value=[
+            {"backbone_id": "musicnn"},
+            {"backbone_id": "effnet"},
+            {"backbone_id": "musicnn"},
+        ]
+    )
 
     result = db.list_vector_collection_names()
 
-    assert result == ["embeddings"]
+    assert result == ["effnet", "musicnn"]
 
 
 @pytest.mark.unit
@@ -111,13 +119,24 @@ def test_list_vector_namespaces_removed() -> None:
 
 
 @pytest.mark.unit
-def test_list_output_streams_for_song_delegates_to_output_repo() -> None:
+def test_list_output_streams_for_song_maps_repository_rows_to_domain() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.list_output_streams_for_song = MagicMock(return_value=sentinel.result)
+    output_repo.list_output_streams_for_song = MagicMock(
+        return_value=[
+            {
+                "id": 12,
+                "song_id": 1,
+                "output_id": "out-1",
+                "output_index": 2,
+                "values": [0.1, 0.2],
+                "created_at": 123,
+            }
+        ]
+    )
 
     result = db.list_output_streams_for_song(1)
 
-    assert result is sentinel.result
+    assert result == [OutputStream(output_id="out-1", output_index=2, values=[0.1, 0.2])]
     output_repo.list_output_streams_for_song.assert_called_once_with(1)
 
 
@@ -129,9 +148,7 @@ def test_list_song_vectors_delegates_to_vector_repo() -> None:
     result = db.list_song_vectors("vectors_track_hot__model__lib", 1)
 
     assert result is sentinel.result
-    vector_repo.get_embeddings_for_song.assert_called_once_with(
-        1, "vectors_track_hot__model__lib", "cold"
-    )
+    vector_repo.get_embeddings_for_song.assert_called_once_with(1, "vectors_track_hot__model__lib", "cold")
 
 
 @pytest.mark.unit
@@ -239,10 +256,10 @@ def test_get_model_output_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
     output_repo.get_output = MagicMock(return_value=sentinel.result)
 
-    result = db.get_model_output(1)
+    result = db.get_model_output("output1")
 
     assert result is sentinel.result
-    output_repo.get_output.assert_called_once_with(1)
+    output_repo.get_output.assert_called_once_with("output1")
 
 
 @pytest.mark.unit
@@ -317,7 +334,7 @@ def test_truncate_calibration_history_delegates_to_calibration_repo() -> None:
 def test_replace_song_inference_results_delegates_to_aggregate_repo() -> None:
     db, _, _, _, _, _ = _make_ml_db()
     vectors = [{"model_id": "model_a", "embedding_vector": [0.1, 0.2]}]
-    output_streams = [{"output_id": "head_0", "values": [0.9, 0.1]}]
+    output_streams = [OutputStreamWrite(output_id="head_0", values=[0.9, 0.1])]
 
     db.replace_song_inference_results(42, "openl3", vectors=vectors, output_streams=output_streams)
 
@@ -327,7 +344,7 @@ def test_replace_song_inference_results_delegates_to_aggregate_repo() -> None:
         song_id=42,
         backbone="openl3",
         vectors=vectors,
-        output_streams=output_streams,
+        output_streams=[{"output_id": "head_0", "values": [0.9, 0.1], "output_index": None}],
     )
 
 
@@ -341,7 +358,7 @@ def test_replace_song_inference_results_makes_single_aggregate_call() -> None:
     # repository aggregate, and NO independent destructive repo calls from the facade.
     db._ml_inference_repo.replace_song_inference_results.assert_called_once()
     vector_repo.delete_embeddings_for_song.assert_not_called()
-    output_repo.delete_outputs_for_song.assert_not_called()
+    output_repo.delete_output_streams_for_song.assert_not_called()
 
 
 @pytest.mark.unit
@@ -402,6 +419,8 @@ def test_add_calibration_history_unpacks_payload() -> None:
     result = db.add_calibration_history(payload)
 
     assert result is sentinel.history_record
+    # record_history(model_id, event, data) has no output_id parameter —
+    # calibration history rows carry model_id only, not a fake output key.
     calibration_repo.record_history.assert_called_once_with(
         model_id="model1",
         event="calibrated",
@@ -443,9 +462,9 @@ def test_remove_vectors_for_songs_deletes_each_song_id() -> None:
     db.remove_vectors_for_songs("openl3", [10, 20, 30])
 
     assert vector_repo.delete_embeddings_for_song.call_count == 3
-    vector_repo.delete_embeddings_for_song.assert_any_call(10)
-    vector_repo.delete_embeddings_for_song.assert_any_call(20)
-    vector_repo.delete_embeddings_for_song.assert_any_call(30)
+    vector_repo.delete_embeddings_for_song.assert_any_call(10, "openl3")
+    vector_repo.delete_embeddings_for_song.assert_any_call(20, "openl3")
+    vector_repo.delete_embeddings_for_song.assert_any_call(30, "openl3")
 
 
 @pytest.mark.unit
@@ -579,18 +598,39 @@ def test_remove_embedding_streams_for_song_delegates_to_embedding_stream_repo() 
 
 
 @pytest.mark.unit
-def test_replace_model_output_delegates_to_output_repo_ignoring_output_key() -> None:
+def test_replace_model_output_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
     output_repo.store_model_output = MagicMock(return_value=sentinel.result)
-    payload = {"genre": "rock", "confidence": 0.95}
+    payload = {"genre": "rock", "confidence": 0.95, "output_index": 3, "label": "rock", "fully_labeled": True}
 
-    result = db.replace_model_output(42, "model1", "legacy_key", payload)
+    result = db.replace_model_output("model1", "legacy_key", payload)
 
     assert result is sentinel.result
     output_repo.store_model_output.assert_called_once_with(
-        song_id=42,
         model_id="model1",
+        output_id="legacy_key",
         output_data=payload,
+        output_index=3,
+        label="rock",
+        fully_labeled=True,
+    )
+
+
+@pytest.mark.unit
+def test_replace_model_output_defaults_metadata_when_absent() -> None:
+    db, _, _, output_repo, _, _ = _make_ml_db()
+    output_repo.store_model_output = MagicMock(return_value=sentinel.result)
+    payload = {"genre": "rock"}
+
+    db.replace_model_output("model1", "output_1", payload)
+
+    output_repo.store_model_output.assert_called_once_with(
+        model_id="model1",
+        output_id="output_1",
+        output_data=payload,
+        output_index=None,
+        label=None,
+        fully_labeled=False,
     )
 
 
@@ -599,29 +639,30 @@ def test_remove_model_output_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
     output_repo.delete_output = MagicMock()
 
-    db.remove_model_output(7)
+    db.remove_model_output("output_1")
 
-    output_repo.delete_output.assert_called_once_with(7)
+    output_repo.delete_output.assert_called_once_with("output_1")
 
 
 @pytest.mark.unit
 def test_remove_model_outputs_for_model_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.delete_outputs_for_model = MagicMock(return_value=5)
+    output_repo.delete_outputs_for_model = MagicMock(return_value=["o1", "o2"])
 
     result = db.remove_model_outputs_for_model("model1")
 
-    assert result == 5
+    assert result == ["o1", "o2"]
     output_repo.delete_outputs_for_model.assert_called_once_with("model1")
 
 
 @pytest.mark.unit
 def test_remove_output_streams_for_song_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.delete_output_streams_for_song = MagicMock()
+    output_repo.delete_output_streams_for_song = MagicMock(return_value=3)
 
-    db.remove_output_streams_for_song(42)
+    result = db.remove_output_streams_for_song(42)
 
+    assert result == 3
     output_repo.delete_output_streams_for_song.assert_called_once_with(42)
 
 
@@ -669,13 +710,13 @@ def test_remove_calibration_state_delegates_to_calibration_repo() -> None:
 
 
 @pytest.mark.unit
-def test_remove_song_vectors_delegates_to_vector_repo_ignoring_collection_name() -> None:
+def test_remove_song_vectors_delegates_backbone_scope_to_vector_repo() -> None:
     db, vector_repo, _, _, _, _ = _make_ml_db()
     vector_repo.delete_embeddings_for_song = MagicMock()
 
     db.remove_song_vectors("vectors_track_hot__model__lib", 42)
 
-    vector_repo.delete_embeddings_for_song.assert_called_once_with(42)
+    vector_repo.delete_embeddings_for_song.assert_called_once_with(42, "vectors_track_hot__model__lib")
 
 
 # ---------------------------------------------------------------------------
@@ -744,3 +785,14 @@ def test_get_embedding_stats_delegates_to_vector_repo() -> None:
 
     assert result is sentinel.result
     vector_repo.get_embedding_stats.assert_called_once_with("openl3")
+
+
+@pytest.mark.unit
+def test_get_embedding_stats_delegates_library_scope_to_vector_repo() -> None:
+    db, vector_repo, _, _, _, _ = _make_ml_db()
+    vector_repo.get_embedding_stats = MagicMock(return_value=sentinel.result)
+
+    result = db.get_embedding_stats("openl3", library_id=7)
+
+    assert result is sentinel.result
+    vector_repo.get_embedding_stats.assert_called_once_with("openl3", library_id=7)

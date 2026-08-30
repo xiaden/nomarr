@@ -73,21 +73,53 @@ class TestOutputRepo:
 
     def test_store_model_output(self, pg_session) -> None:
         """store_model_output should insert and return the output record."""
-        lib_id = _insert_library(pg_session)
-        song_id = _insert_song(pg_session, lib_id)
+        _insert_library(pg_session)
         _insert_model(pg_session, "out_model_1")
 
         repo = OutputRepo(pg_session)
         record = repo.store_model_output(
-            song_id=song_id,
             model_id="out_model_1",
+            output_id="output_1",
             output_data={"genre": "rock", "confidence": 0.9},
         )
         assert record["id"] > 0
-        assert record["song_id"] == song_id
+        assert record["output_id"] == "output_1"
         assert record["model_id"] == "out_model_1"
         assert record["output_data"]["genre"] == "rock"
         assert record["created_at"] > 0
+
+    def test_store_model_output_updates_existing_by_output_id(self, pg_session) -> None:
+        """Storing again with the same output_id updates the row, not a second insert."""
+        _insert_library(pg_session)
+        _insert_model(pg_session, "upsert_model")
+
+        repo = OutputRepo(pg_session)
+        first = repo.store_model_output(
+            model_id="upsert_model",
+            output_id="output_1",
+            output_data={"genre": "rock"},
+            output_index=0,
+            label=None,
+            fully_labeled=False,
+        )
+        updated = repo.store_model_output(
+            model_id="upsert_model",
+            output_id="output_1",
+            output_data={"genre": "jazz"},
+            output_index=0,
+            label="moody",
+            fully_labeled=True,
+        )
+
+        assert updated["id"] == first["id"]
+        assert updated["output_id"] == "output_1"
+        assert updated["output_data"]["genre"] == "jazz"
+        assert updated["label"] == "moody"
+        assert updated["fully_labeled"] is True
+        # Upserting an existing output must preserve the original created_at
+        assert updated["created_at"] == first["created_at"]
+        assert len(repo.list_model_outputs("upsert_model")) == 1
+        assert repo.get_output("output_1")["output_data"]["genre"] == "jazz"
 
     def test_store_output_stream(self, pg_session) -> None:
         """store_output_stream should insert and return the canonical stream record."""
@@ -159,17 +191,16 @@ class TestOutputRepo:
 
     def test_get_output_existing(self, pg_session) -> None:
         """get_output should return the record for an existing output id."""
-        lib_id = _insert_library(pg_session)
-        song_id = _insert_song(pg_session, lib_id)
+        _insert_library(pg_session)
         _insert_model(pg_session, "get_model")
 
         repo = OutputRepo(pg_session)
         stored = repo.store_model_output(
-            song_id=song_id,
             model_id="get_model",
+            output_id="get_output",
             output_data={"key": "value"},
         )
-        result = repo.get_output(stored["id"])
+        result = repo.get_output("get_output")
         assert result is not None
         assert result["id"] == stored["id"]
         assert result["output_data"]["key"] == "value"
@@ -177,91 +208,55 @@ class TestOutputRepo:
     def test_get_output_nonexistent(self, pg_session) -> None:
         """get_output should return None for a missing output id."""
         repo = OutputRepo(pg_session)
-        result = repo.get_output(999999)
+        result = repo.get_output("missing")
         assert result is None
 
-    def test_get_outputs_for_song(self, pg_session) -> None:
-        """get_outputs_for_song should return all outputs for a song."""
-        lib_id = _insert_library(pg_session)
-        song_id = _insert_song(pg_session, lib_id)
-        _insert_model(pg_session, "file_model_a")
-        _insert_model(pg_session, "file_model_b")
-
-        repo = OutputRepo(pg_session)
-        repo.store_model_output(song_id, "file_model_a", {"a": 1})
-        repo.store_model_output(song_id, "file_model_b", {"b": 2})
-
-        results = repo.get_outputs_for_song(song_id)
-        assert len(results) == 2
-        model_ids = {r["model_id"] for r in results}
-        assert model_ids == {"file_model_a", "file_model_b"}
-
     def test_list_model_outputs(self, pg_session) -> None:
-        """list_model_outputs should return all outputs for a model."""
-        lib_id = _insert_library(pg_session)
-        song_id_1 = _insert_song(pg_session, lib_id)
-        stmt = (
-            insert(Song)
-            .values(
-                library_id=lib_id,
-                path="/music/test/file2.mp3",
-                normalized_path="/music/test/file2.mp3",
-                file_size=2048,
-                modified_time=2000,
-                created_at=2000,
-            )
-            .returning(Song.id)
-        )
-        result = pg_session.execute(stmt)
-        song_id_2 = result.scalar_one()
+        """list_model_outputs should return all outputs for a model, ordered by index."""
+        _insert_library(pg_session)
         _insert_model(pg_session, "list_model")
 
         repo = OutputRepo(pg_session)
-        repo.store_model_output(song_id_1, "list_model", {"f": 1})
-        repo.store_model_output(song_id_2, "list_model", {"f": 2})
+        repo.store_model_output("list_model", "list_a", {"f": 1}, output_index=0)
+        repo.store_model_output("list_model", "list_b", {"f": 2}, output_index=1)
 
         results = repo.list_model_outputs("list_model")
         assert len(results) == 2
+        assert [r["output_id"] for r in results] == ["list_a", "list_b"]
+
+    def test_list_model_outputs_orders_by_output_index(self, pg_session) -> None:
+        """list_model_outputs should order rows by output_index ascending."""
+        _insert_library(pg_session)
+        _insert_model(pg_session, "order_model")
+
+        repo = OutputRepo(pg_session)
+        repo.store_model_output("order_model", "late", {"f": 3}, output_index=2)
+        repo.store_model_output("order_model", "early", {"f": 1}, output_index=0)
+
+        results = repo.list_model_outputs("order_model")
+        assert [r["output_id"] for r in results] == ["early", "late"]
 
     def test_delete_output(self, pg_session) -> None:
         """delete_output should remove a single output by id."""
-        lib_id = _insert_library(pg_session)
-        song_id = _insert_song(pg_session, lib_id)
+        _insert_library(pg_session)
         _insert_model(pg_session, "del_model")
 
         repo = OutputRepo(pg_session)
-        stored = repo.store_model_output(song_id, "del_model", {"x": 1})
-        repo.delete_output(stored["id"])
-        result = repo.get_output(stored["id"])
+        repo.store_model_output("del_model", "delete_output", {"x": 1})
+        repo.delete_output("delete_output")
+        result = repo.get_output("delete_output")
         assert result is None
 
     def test_delete_outputs_for_model(self, pg_session) -> None:
-        """delete_outputs_for_model should remove all outputs for a model."""
-        lib_id = _insert_library(pg_session)
-        song_id = _insert_song(pg_session, lib_id)
+        """delete_outputs_for_model should remove all outputs for a model and return their ids."""
+        _insert_library(pg_session)
         _insert_model(pg_session, "del_fm")
 
         repo = OutputRepo(pg_session)
-        repo.store_model_output(song_id, "del_fm", {"a": 1})
-        repo.store_model_output(song_id, "del_fm", {"b": 2})
+        repo.store_model_output("del_fm", "delete_a", {"a": 1})
+        repo.store_model_output("del_fm", "delete_b", {"b": 2})
 
         deleted = repo.delete_outputs_for_model("del_fm")
-        assert deleted == 2
+        assert deleted == ["delete_a", "delete_b"]
         results = repo.list_model_outputs("del_fm")
-        assert results == []
-
-    def test_delete_outputs_for_song(self, pg_session) -> None:
-        """delete_outputs_for_song should remove all outputs for a song."""
-        lib_id = _insert_library(pg_session)
-        song_id = _insert_song(pg_session, lib_id)
-        _insert_model(pg_session, "del_ff_a")
-        _insert_model(pg_session, "del_ff_b")
-
-        repo = OutputRepo(pg_session)
-        repo.store_model_output(song_id, "del_ff_a", {"a": 1})
-        repo.store_model_output(song_id, "del_ff_b", {"b": 2})
-
-        deleted = repo.delete_outputs_for_song(song_id)
-        assert deleted == 2
-        results = repo.get_outputs_for_song(song_id)
         assert results == []
