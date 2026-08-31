@@ -7,17 +7,35 @@ intent facade wired as ``db.ml``.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
+from nomarr.helpers.time_helper import now_ms
+
+# This mapper edit accompanies the concurrent ML facade migration: keeping the
+# conversion here makes the table repository's storage DTOs unable to escape.
+from nomarr.persistence.mappers.calibration_mapper import (
+    calibration_history_from_record,
+    calibration_history_payload,
+    calibration_state_from_joined_record,
+    calibration_state_from_record,
+    calibration_state_payload,
+)
+from nomarr.persistence.mappers.model_mapper import (
+    registered_model_from_record,
+    registered_model_insert_payload,
+)
+from nomarr.persistence.mappers.output_mapper import model_output_from_record
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
-    from nomarr.helpers.dto.calibration_repo_dto import CalibrationHistoryRecord, CalibrationStateRecord
+    from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
+    from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
+    from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
+    from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
     from nomarr.helpers.dto.model_repo_dto import ModelRecord
-    from nomarr.helpers.dto.output_repo_dto import ModelOutputRecord
     from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
     from nomarr.persistence.database.calibration_repo import CalibrationRepo
     from nomarr.persistence.database.embedding_stream_repo import EmbeddingStreamRepository
@@ -29,13 +47,36 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class MlMaintenanceDb:
+    """Destructive whole-table resets for ``db.ml.maintenance``.
+
+    Calibration state/history truncation is an explicit maintenance act and is
+    therefore kept out of the routine calibration intent surface on ``MlDb``.
+    Sibling destructive resets that predate the maintenance split
+    (``truncate_vectors_in_collection``) remain directly on ``MlDb``.
+    """
+
+    def __init__(self, calibration_repo: CalibrationRepo) -> None:
+        self._calibration_repo = calibration_repo
+
+    def truncate_calibration_states(self) -> None:
+        """Truncate all calibration states (whole-table reset)."""
+        self._calibration_repo.truncate_states()
+
+    def truncate_calibration_history(self) -> None:
+        """Truncate all calibration history snapshots (whole-table reset)."""
+        self._calibration_repo.truncate_history()
+
+
 class MlDb:
-    """Persistence sub-facade for ML model, stream, and vector operations.
+    """Persistence sub-facade for ML model, stream, vector, and calibration operations.
 
     Routine callers use the normalized ML intent methods on this facade.
-    Destructive maintenance operations (``truncate_vectors_in_collection``,
-    ``truncate_calibration_states``, ``truncate_calibration_history``) are
-    exposed directly on this facade.
+    Destructive whole-table resets for calibration state/history live under
+    ``maintenance`` (``db.ml.maintenance.truncate_calibration_states``,
+    ``db.ml.maintenance.truncate_calibration_history``).  Sibling destructive
+    resets that predate the maintenance split
+    (``truncate_vectors_in_collection``) remain directly on this facade.
     """
 
     def __init__(
@@ -57,9 +98,9 @@ class MlDb:
         are required by the routine top-level API and are validated during
         construction.
 
-        Destructive maintenance operations (``truncate_vectors_in_collection``,
-        ``truncate_calibration_states``, ``truncate_calibration_history``) are
-        exposed directly on this facade.
+        Destructive calibration resets live under ``maintenance``
+        (``db.ml.maintenance.truncate_calibration_states`` and
+        ``db.ml.maintenance.truncate_calibration_history``).
         """
         self._vector_repo = vector_repo
         self._model_repo = model_repo
@@ -74,6 +115,8 @@ class MlDb:
             raise ValueError("ModelRepo is required")
         if calibration_repo is None:
             raise ValueError("CalibrationRepo is required")
+        assert calibration_repo is not None, "CalibrationRepo not wired"
+        self.maintenance = MlMaintenanceDb(calibration_repo)
 
     # ------------------------------------------------------------------
     # Maintenance methods (destructive reset/repair)
@@ -88,16 +131,6 @@ class MlDb:
         assert self._vector_repo is not None, "VectorRepo not wired"
         self._vector_repo.truncate_embeddings()
 
-    def truncate_calibration_states(self) -> None:
-        """Truncate all calibration state rows."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        self._calibration_repo.truncate_states()
-
-    def truncate_calibration_history(self) -> None:
-        """Truncate all calibration history rows."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        self._calibration_repo.truncate_history()
-
     # ------------------------------------------------------------------
     # Canonical routine top-level methods aligned with the DD contract
     # ------------------------------------------------------------------
@@ -110,7 +143,7 @@ class MlDb:
         authoritative source for available backbone identifiers.
         """
         assert self._model_repo is not None, "ModelRepo not wired"
-        return sorted({model["backbone_id"] for model in self._model_repo.list_models()})
+        return sorted({model.backbone_id for model in self.list_models()})
 
     def clear_vector_collection(self, _collection_name: str) -> None:
         """Remove all vectors from the embeddings table.
@@ -164,117 +197,200 @@ class MlDb:
         assert self._vector_repo is not None, "VectorRepo not wired"
         return self._vector_repo.find_nearest(query_vector, backbone_id=collection_name, limit=limit)
 
-    def get_model(self, model_id: str) -> ModelRecord | None:
-        """Return the ml_models record for model_id, or None if absent."""
+    def get_model(self, model_id: str) -> RegisteredModel | None:
+        """Return the registered model for ``model_id``, or None if absent."""
         assert self._model_repo is not None, "ModelRepo not wired"
-        return self._model_repo.get_model(model_id)
+        record = self._model_repo.get_model(model_id)
+        return registered_model_from_record(record) if record else None
 
-    def get_model_by_type(self, type_str: str) -> ModelRecord | None:
-        """Return the ml_models record whose model_type matches, or None.
+    def get_model_by_path(self, path: str) -> RegisteredModel | None:
+        """Return the registered model for ``path``, or None if absent."""
+        assert self._model_repo is not None, "ModelRepo not wired"
+        record = self._model_repo.get_model_by_path(path)
+        return registered_model_from_record(record) if record else None
 
-        Replaces the former ``get_model_by_path`` — the relational schema
-        uses ``model_type`` rather than a filesystem path.
+    def get_model_by_type(self, model_type: str) -> RegisteredModel | None:
+        """Return the registered model whose ``model_type`` matches."""
+        assert self._model_repo is not None, "ModelRepo not wired"
+        record = self._model_repo.get_model_by_type(model_type)
+        return registered_model_from_record(record) if record else None
+
+    def register_model(
+        self,
+        *,
+        path: str,
+        backbone: str,
+        head_type: str,
+        model_stem: str,
+        output_count: int,
+        source: str = "discovered",
+        head_release_date: str = "",
+        embedder_release_date: str = "",
+    ) -> RegisteredModel:
+        """Insert or update one registered model and return its domain object.
+
+        The model's stable identity is derived from ``path``.  User-state flags
+        (``fully_configured``/``is_known``) are preserved across re-registration.
         """
         assert self._model_repo is not None, "ModelRepo not wired"
-        return self._model_repo.get_model_by_type(type_str)
+        timestamp = now_ms().value
+        existing = self._model_repo.get_model_by_path(path)
+        if existing is None:
+            fully_configured = False
+            is_known = False
+            registered_at: int | None = timestamp
+        else:
+            fully_configured = bool(existing.get("fully_configured", False))
+            is_known = bool(existing.get("is_known", False))
+            registered_at = existing.get("registered_at", timestamp)
+        payload = registered_model_insert_payload(
+            path=path,
+            model_id=existing.get("id") if existing is not None else None,
+            backbone=backbone,
+            head_type=head_type,
+            model_stem=model_stem,
+            output_count=output_count,
+            source=source,
+            head_release_date=head_release_date,
+            embedder_release_date=embedder_release_date,
+            fully_configured=fully_configured,
+            is_known=is_known,
+            registered_at=registered_at,
+        )
+        record = self._model_repo.upsert_model(payload)
+        return registered_model_from_record(record)
 
-    def add_model(self, payload: dict[str, Any]) -> ModelRecord:
-        """Upsert a model row and return the persisted ModelRecord."""
-        assert self._model_repo is not None, "ModelRepo not wired"
-        return self._model_repo.upsert_model(payload)
+    def mark_model_fully_configured(self, model_id: str, value: bool) -> None:
+        """Set the ``fully_configured`` flag on one registered model.
 
-    def update_model(self, model_id: str, fields: dict[str, Any]) -> None:
-        """Apply field updates to an existing ml_models row."""
+        Silently no-ops when the model is absent (preserves prior behaviour).
+        """
         assert self._model_repo is not None, "ModelRepo not wired"
-        self._model_repo.update_model(model_id, fields)
+        if self._model_repo.get_model(model_id) is None:
+            return
+        self._model_repo.update_model(model_id, {"fully_configured": int(value)})
+
+    def mark_model_known(self, model_id: str, value: bool) -> None:
+        """Set the ``is_known`` flag on one registered model.
+
+        Silently no-ops when the model is absent (preserves prior behaviour).
+        """
+        assert self._model_repo is not None, "ModelRepo not wired"
+        if self._model_repo.get_model(model_id) is None:
+            return
+        self._model_repo.update_model(model_id, {"is_known": int(value)})
 
     def remove_model(self, model_id: str) -> None:
-        """Delete one ml_models row by id."""
+        """Delete one registered model by id."""
         assert self._model_repo is not None, "ModelRepo not wired"
         self._model_repo.delete_model(model_id)
 
-    def list_models(self) -> list[ModelRecord]:
-        """Return all ml_models records."""
+    def list_models(self) -> list[RegisteredModel]:
+        """Return all registered models as domain objects."""
         assert self._model_repo is not None, "ModelRepo not wired"
-        return self._model_repo.list_models()
+        return [registered_model_from_record(r) for r in self._model_repo.list_models()]
+
+    def build_model_output_index_map(self) -> dict[str, dict[int, str]]:
+        """Return ``{model_path: {output_index: output_id}}`` across registered models."""
+        result: dict[str, dict[int, str]] = {}
+        for model in self.list_models():
+            for output in self.list_model_outputs(model.id):
+                if output.output_index is not None:
+                    result.setdefault(model.path, {})[output.output_index] = output.output_id
+        return result
 
     def count_models(self) -> int:
-        """Return the total number of registered ml_models rows."""
+        """Return the total number of registered models."""
         assert self._model_repo is not None, "ModelRepo not wired"
         return self._model_repo.count_models()
 
-    def list_models_by_ids(self, model_ids: list[str]) -> list[ModelRecord]:
-        """Return ml_models records whose ids are in model_ids."""
-        assert self._model_repo is not None, "ModelRepo not wired"
-        return self._model_repo.get_models_by_ids(model_ids)
+    def get_model_output(self, output_id: str) -> ModelOutput | None:
+        """Return one model output by stable output identity, or None.
 
-    def get_model_output(self, output_id: str) -> ModelOutputRecord | None:
-        """Return one ml_model_outputs record by stable output identity, or None."""
+        Maps the repository row to a domain :class:`ModelOutput` so callers never
+        depend on storage row fields (integer PK, raw JSONB blob, timestamps).
+        """
         assert self._output_repo is not None, "OutputRepo not wired"
-        return self._output_repo.get_output(output_id)
+        record = self._output_repo.get_output(output_id)
+        return model_output_from_record(record) if record else None
 
-    def list_model_outputs(self, model_id: str) -> list[ModelOutputRecord]:
-        """Return all ml_model_outputs records linked to one model, ordered by index."""
+    def list_model_outputs(self, model_id: str) -> list[ModelOutput]:
+        """Return all model outputs linked to one model, ordered by index, as domain objects."""
         assert self._output_repo is not None, "OutputRepo not wired"
-        return self._output_repo.list_model_outputs(model_id)
+        return [model_output_from_record(record) for record in self._output_repo.list_model_outputs(model_id)]
 
-    def get_calibration_state(self, model_id: str) -> CalibrationStateRecord | None:
-        """Return the calibration state for model_id, or None if absent."""
+    def get_calibration_state(self, model_id: str) -> CalibrationState | None:
+        """Return the calibration state owned by a stable model identity."""
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.get_state(model_id)
+        record = self._calibration_repo.get_state(model_id)
+        return calibration_state_from_record(record) if record else None
 
-    def get_calibration_state_view(self, head_name: str, label: str) -> CalibrationStateRecord | None:
-        """Return a calibration state by logical (head_name, label) identity.
+    def get_calibration_state_view(self, model_id: str, head_name: str, label: str) -> CalibrationState | None:
+        """Return a calibration state by its model, head, and label identity.
 
-        Scans all calibration states and filters by composite key in Python
-        since CalibrationRepo indexes by model_id only.
-
-        .. note::
-           For production scaling, a dedicated DB query should be added to
-           CalibrationRepo (e.g. ``get_state_by_head_and_label``) to avoid
-           the full-table scan.
+        The state is located by the stable model identity and its logical
+        head/label calibration identity — never by a storage primary key.
         """
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        states = self._calibration_repo.list_states()
-        for state in states:
-            sd = state["state_data"]
-            if sd.get("head_name") == head_name and sd.get("label") == label:
-                return state
-        return None
+        record = self._calibration_repo.get_state_by_identity(model_id, head_name, label)
+        return calibration_state_from_record(record) if record else None
 
-    def list_calibration_states(self) -> list[CalibrationStateRecord]:
-        """Return all calibration state records."""
+    def list_calibration_states(self) -> list[CalibrationState]:
+        """Return calibration states as domain objects."""
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.list_states()
+        return [calibration_state_from_record(r) for r in self._calibration_repo.list_states()]
 
-    def list_calibration_history_snapshots(self, calibration_key: str) -> list[CalibrationHistoryRecord]:
-        """Return all calibration history records for one model.
+    def list_calibration_history(self, model_id: str, head_name: str, label: str) -> list[CalibrationHistorySnapshot]:
+        """Return calibration history snapshots for one model/head/label, newest first.
 
-        ``calibration_key`` maps to ``model_id`` in the relational schema.
+        Records are mapped through the persistence mapper into domain
+        :class:`CalibrationHistorySnapshot` values so no row id, ``event``, or
+        JSONB ``data`` envelope is ever surfaced to callers.
         """
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.get_history(calibration_key)
+        return [
+            calibration_history_from_record(record)
+            for record in self._calibration_repo.list_calibration_history(model_id, head_name, label)
+        ]
 
-    def add_calibration_history(self, payload: dict[str, Any]) -> CalibrationHistoryRecord:
-        """Insert a calibration history event and return the persisted record."""
+    def add_calibration_history(self, snapshot: CalibrationHistorySnapshot) -> None:
+        """Persist one calibration history snapshot under its natural identity.
+
+        Accepts the domain snapshot and returns ``None`` — no generated row id
+        or event/data envelope is ever returned to callers.  The metrics payload
+        is built here and the repository owns event/envelope construction and
+        persistence; callers never manage transactions or storage internals.  A
+        stable ``output_id`` in the snapshot is preserved verbatim (string-only).
+        """
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.record_history(
-            model_id=payload["model_id"],
-            event=payload["event"],
-            data=payload.get("data", {}),
+        metrics = calibration_history_payload(snapshot)
+        self._calibration_repo.add_calibration_history_snapshot(
+            model_id=snapshot.model_id,
+            head_name=snapshot.head_name,
+            label=snapshot.label,
+            snapshot_at=snapshot.snapshot_at,
+            metrics=metrics,
         )
 
-    def count_calibration_history(self, model_id: str) -> int:
-        """Return the number of calibration history entries for one model.
+    def get_latest_calibration_history_snapshot(
+        self,
+        model_id: str,
+        head_name: str,
+        label: str,
+    ) -> CalibrationHistorySnapshot | None:
+        """Return the single newest calibration history snapshot for one identity, or None."""
+        assert self._calibration_repo is not None, "CalibrationRepo not wired"
+        record = self._calibration_repo.get_latest_calibration_history_snapshot(model_id, head_name, label)
+        return calibration_history_from_record(record) if record else None
 
-        .. note::
-           TODO: CalibrationRepo has no ``count_history`` method — this
-           fetches all rows and counts in Python.  Add a ``COUNT(*)`` query
-           to CalibrationRepo for production scaling.
+    def count_calibration_history(self, model_id: str, head_name: str, label: str) -> int:
+        """Return the count of calibration history snapshots for one identity.
+
+        Delegates to the repository's database-side count — no Python-side
+        fetch-and-len.
         """
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        history = self._calibration_repo.get_history(model_id)
-        return len(history)
+        return self._calibration_repo.count_calibration_history(model_id, head_name, label)
 
     def replace_embedding_stream_for_song(
         self,
@@ -347,9 +463,12 @@ class MlDb:
         Args:
             song_id: Song whose output streams are replaced and whose vectors
                 (scoped to *backbone*) are replaced.
-            backbone: Backbone identifier scoping vector deletion/insertion.
+            backbone: Authoritative backbone identifier scoping vector
+                deletion and insertion.
             vectors: Canonical vector payloads
                 ``{embedding_vector | embedding, model_id, backbone_id?, genres?}``.
+                If ``backbone_id`` is present, it must match ``backbone``;
+                otherwise the repository raises ``ValueError`` before mutation.
             output_streams: Domain commands describing the output streams to
                 replace.
         """
@@ -394,24 +513,30 @@ class MlDb:
     def replace_model_output(
         self,
         model_id: str,
-        output_key: str,
-        payload: dict[str, Any],
-    ) -> ModelOutputRecord:
-        """Store one model output and return the persisted record.
+        output_id: str,
+        *,
+        output_index: int | None = None,
+        label: str | None = None,
+        fully_labeled: bool = False,
+    ) -> ModelOutput:
+        """Store one model output vertex and return its domain representation.
 
-        ``output_key`` is the stable output identity generated by the model
-        registry.  ``payload`` may carry ``output_index``, ``label``, and
-        ``fully_labeled`` metadata.
+        ``output_id`` is the stable output identity from the model registry.
+        The caller supplies domain metadata only; the raw ``output_data`` JSONB
+        blob, integer primary key, and timestamps stay inside persistence.
         """
         assert self._output_repo is not None, "OutputRepo not wired"
-        return self._output_repo.store_model_output(
+        record = self._output_repo.store_model_output(
             model_id=model_id,
-            output_id=output_key,
-            output_data=payload,
-            output_index=payload.get("output_index"),
-            label=payload.get("label"),
-            fully_labeled=bool(payload.get("fully_labeled", False)),
+            output_id=output_id,
+            # output_data is a legacy JSONB column with no domain meaning; the
+            # typed metadata lives in the dedicated output_index/label/fully_labeled columns.
+            output_data={},
+            output_index=output_index,
+            label=label,
+            fully_labeled=fully_labeled,
         )
+        return model_output_from_record(record)
 
     def remove_model_output(self, output_id: str) -> None:
         """Delete one model output by stable output identity."""
@@ -423,46 +548,48 @@ class MlDb:
         assert self._output_repo is not None, "OutputRepo not wired"
         return self._output_repo.delete_outputs_for_model(model_id)
 
-    def list_all_calibration_states_with_models(self) -> list[dict[str, Any]]:
-        """Return all calibration states enriched with their owning model metadata."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.list_states_with_models()
+    def list_calibration_states_with_models(self) -> list[tuple[CalibrationState, RegisteredModel]]:
+        """Return each calibration state paired with its owning registered model.
 
-    def replace_calibration_state(
+        Both the calibration state and its owning model are returned as domain
+        values, keyed by the stable model identity.
+        """
+        assert self._calibration_repo is not None, "CalibrationRepo not wired"
+        return [
+            (
+                calibration_state_from_joined_record(joined),
+                registered_model_from_record(cast("ModelRecord", joined)),
+            )
+            for joined in self._calibration_repo.list_states_with_models()
+        ]
+
+    def replace_calibration_state(self, state: CalibrationState) -> CalibrationState:
+        """Create or replace a calibration state using domain semantics."""
+        assert self._calibration_repo is not None, "CalibrationRepo not wired"
+        record = self._calibration_repo.set_state(state.model_id, state_data=calibration_state_payload(state))
+        return calibration_state_from_record(record)
+
+    def remove_calibration_state(self, state: CalibrationState) -> None:
+        """Delete a calibration state by stable model/head/label identity."""
+        assert self._calibration_repo is not None, "CalibrationRepo not wired"
+        self._calibration_repo.delete_state(state.model_id, state.head_name, state.label)
+
+    def remove_calibration_history(
         self,
         model_id: str,
-        payload: dict[str, Any],
-    ) -> CalibrationStateRecord:
-        """Upsert calibration state for a model.
+        head_name: str,
+        label: str,
+        keep_count: int,
+    ) -> int:
+        """Retain the newest ``keep_count`` snapshots for one identity and delete the rest.
 
-        PostgreSQL uses auto-generated integer primary keys.
+        ``keep_count`` is the number of newest snapshots retained; ``keep_count=0``
+        deletes all snapshots for the identity.  A negative ``keep_count`` raises
+        ``ValueError`` (mirrors the repository's retention intent).  Returns the
+        number of entries removed.
         """
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.set_state(model_id, state_data=payload)
-
-    def remove_calibration_state(self, calibration_id: int) -> None:
-        """Delete one calibration state by primary key.
-
-        ``calibration_id`` is now an ``int`` (PostgreSQL PK).
-        Edge deletion (model_has_calibration) is no longer needed.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        self._calibration_repo.delete_state(calibration_id)
-
-    def remove_calibration_history_for_model(self, model_id: str) -> None:
-        """Delete all calibration history entries for one model."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        self._calibration_repo.delete_history_for_model(model_id)
-
-    def remove_calibration_history_entries(self, entry_ids: list[str]) -> None:
-        """Delete calibration history entries by ID list.
-
-        Entry IDs are converted from ``str`` to ``int`` for the PostgreSQL
-        ``calibration_history.id`` integer primary key.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        int_ids: list[int] = [int(e) for e in entry_ids]
-        self._calibration_repo.delete_history_entries(int_ids)
+        return self._calibration_repo.remove_calibration_history(model_id, head_name, label, keep_count)
 
     def get_embedding_stats(self, backbone_id: str, library_id: int | None = None) -> dict[str, int]:
         """Return hot_count and cold_count for a backbone, optionally by library."""

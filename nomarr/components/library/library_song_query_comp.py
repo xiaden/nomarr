@@ -130,12 +130,12 @@ def _get_songs_by_ids(db: Database, song_ids: list[int]) -> list[dict[str, Any]]
     return [song.to_dict() for song in db.library.list_songs_by_ids(song_ids)]
 
 
-def _get_all_library_songs(db: Database, limit: int | None = DEFAULT_LIMIT) -> list[dict[str, Any]]:
+def _get_all_library_songs(db: Database, limit: int | None = None) -> list[dict[str, Any]]:
     """Return songs across all libraries, optionally capped after aggregation.
 
     The intent-level facade has no global ``list_songs`` (song listing requires a
-    ``library_id``), so the full listing is assembled by iterating the
-    known libraries and collecting every song before applying the global cap.
+    ``library_id``), so the full listing is assembled by iterating the known
+    libraries and collecting every song before applying an optional cap.
     """
     songs: list[dict[str, Any]] = []
     for library in db.library.list_libraries():
@@ -170,6 +170,16 @@ def _is_numeric_target_value(value: float | str) -> bool:
     return is_numeric_tag_value(value)
 
 
+def _tag_key_namespace(tag_key: str) -> str:
+    """Return the persistence namespace for a search tag key.
+
+    Nomarr ML keys carry a ``nom:`` prefix in their stored ``name`` and live in
+    the ``nom`` namespace (see song_hydration_repo ``_expand_tag_rows``); every
+    other key is an ordinary tag in the ``default`` namespace.
+    """
+    return "nom" if tag_key.startswith("nom:") else "default"
+
+
 def _tags_for_song(db: Database, song_id: int) -> list[FileTag]:
     song_identity = db.library.resolve_song_identity(song_id)
     if song_identity is None:
@@ -187,11 +197,6 @@ def _tags_by_name(db: Database, name: str) -> list[TagRef]:
 
 def _tags_by_name_value(db: Database, name: str, value: str) -> list[TagRef]:
     return [identity for identity in _tags_by_name(db, name) if identity.value == value]
-
-
-def _library_id_from_file_doc(file_doc: dict[str, Any]) -> int | None:
-    library_id = file_doc.get("library_id")
-    return library_id if isinstance(library_id, int) else None
 
 
 def _hydrate_files_with_tags(db: Database, file_docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -357,7 +362,7 @@ def list_songs(
 
 def get_tagged_file_paths(db: Database) -> list[str]:
     """Return absolute paths for songs currently in the processed state."""
-    tagged_songs = db.app.songs_with_state(STATE_PROCESSED, limit=DEFAULT_LIMIT)
+    tagged_songs = db.app.songs_with_state(STATE_PROCESSED, limit=None)
     return [song.path for song in tagged_songs if isinstance(song.path, str)]
 
 
@@ -424,12 +429,12 @@ def search_songs_with_tags(
         _intersect(tag_matched)
 
     if tagged_only:
-        tagged_ids = set(db.app.song_ids_with_state(STATE_PROCESSED, limit=DEFAULT_LIMIT))
+        tagged_ids = set(db.app.song_ids_with_state(STATE_PROCESSED, limit=None))
         _intersect(tagged_ids)
 
     if candidate_ids is None:
-        # No filters active — load all songs up to the hard cap.
-        file_docs = _get_all_library_songs(db, DEFAULT_LIMIT)
+        # No filters active — load the complete universe before pagination.
+        file_docs = _get_all_library_songs(db, limit=None)
     elif not candidate_ids:
         return [], 0
     else:
@@ -642,12 +647,12 @@ def clear_library_data(db: Database) -> None:
             delete_output_streams(db, song_id)
         db.library.remove_pipeline_state(library)
     # Link/junction tables
-    db.library.truncate_song_tag_assignments()
+    db.library.admin_truncate_song_tag_assignments()
     db.app.truncate_song_state_edges()
     db.library.truncate_song_links()
     db.library.truncate_folder_links()
     # Core tables
-    db.library.truncate_tags()
+    db.library.admin_truncate_tags()
     db.library.truncate_songs()
     db.library.truncate_folders()
     db.library.truncate_scan_records()
@@ -674,7 +679,7 @@ def search_songs_by_tag(
         # tie-break by tag id), and applies offset/limit before any rows reach
         # Python. Only the SQL-returned page is hydrated.
         numeric_target = float(target_value)
-        identity = TagRef(name=tag_key, value=numeric_target)
+        identity = TagRef(name=tag_key, value=numeric_target, namespace=_tag_key_namespace(tag_key))
         rows = db.library.find_songs_with_numeric_tag(identity, limit=limit, offset=offset)
         if not rows:
             return []
@@ -691,7 +696,7 @@ def search_songs_by_tag(
             results.append(hydrated_file)
         return results
 
-    identity = TagRef(name=tag_key, value=str(target_value))
+    identity = TagRef(name=tag_key, value=str(target_value), namespace=_tag_key_namespace(tag_key))
     file_docs = [song.to_dict() for song in db.library.find_songs_with_tag(identity, limit=None)]
     file_docs = hydrate_songs_with_metadata(db, file_docs)
     file_docs.sort(key=_library_song_sort_key)
@@ -705,15 +710,16 @@ def search_songs_by_tag(
 
 
 def count_songs_by_tag(db: Database, tag_key: str, target_value: float | str) -> int:
-    """Count songs matching a tag-value filter."""
+    """Count songs matching a tag-value filter, scoped to the key's namespace."""
+    namespace = _tag_key_namespace(tag_key)
     if _is_numeric_target_value(target_value):
         # Numeric count is a separate uncapped ``COUNT(DISTINCT song_id)`` SQL
         # intent sharing the numeric search predicate (ADR-045); it must agree
         # with the searchable result universe even beyond the legacy 1000-edge
         # cap, so it never materializes tags/edges in Python.
-        return db.library.count_songs_by_numeric_tag(tag_key, float(target_value))
+        return db.library.count_songs_by_numeric_tag(tag_key, float(target_value), namespace=namespace)
 
-    return db.library.count_songs_by_tag(tag_key, str(target_value))
+    return db.library.count_songs_by_tag(tag_key, str(target_value), namespace=namespace)
 
 
 def get_songs_by_chromaprint(
@@ -778,7 +784,7 @@ def get_tracks_for_matching(db: Database, library: Library | None = None) -> lis
     tags_by_identity = db.library.list_song_tags_for_songs(list(identity_map.values())) if identity_map else {}
     isrc_by_file = {
         song_id: next(
-            (assignment.value for assignment in assignments if assignment.name == "isrc"),
+            (assignment.value for assignment in assignments if assignment.name == "nom:isrc"),
             None,
         )
         for identity, assignments in tags_by_identity.items()

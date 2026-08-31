@@ -50,8 +50,8 @@ export interface LibraryCalibrationStatus {
 }
 
 export interface CalibrationStatus {
-  global_version: string;
-  last_run: number;
+  global_version: string | null;
+  last_run: number | null;
   libraries: LibraryCalibrationStatus[];
 }
 
@@ -132,14 +132,13 @@ export interface HeadHistogramResponse {
   head_name: string;
   label: string;
   histogram_bins: HistogramBin[];
-  p5: number;
-  p95: number;
+  p5: number | null;
+  p95: number | null;
   n: number;
   histogram_spec: HistogramSpec;
-  calibration_def_hash?: string;
-  version?: number;
-  underflow_count?: number;
-  overflow_count?: number;
+  calibration_def_hash: string | null;
+  underflow_count: number | null;
+  overflow_count: number | null;
 }
 
 export interface AllCalibrationStatesResponse {
@@ -156,12 +155,14 @@ export async function getAllHistograms(): Promise<AllCalibrationStatesResponse> 
 
 export interface ClearCalibrationResponse {
   files_updated: number;
-  meta_keys_cleared: number;
+  bookkeeping_values_cleared: number;
 }
 
 /**
  * Clear all calibration data from the database.
- * Truncates calibration collections, clears meta keys, and nulls file calibration hashes.
+ * Truncates db.ml calibration state/history, clears the calibration bookkeeping values
+ * (via db.app.clear_calibration_metadata()), and transitions all library files to the
+ * not-calibrated and not-vectors-extracted states.
  */
 export async function clearCalibration(): Promise<ClearCalibrationResponse> {
   return del("/api/web/calibration");

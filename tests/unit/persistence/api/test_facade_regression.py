@@ -25,6 +25,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
     TagRef,
     TagUsage,
 )
+from nomarr.persistence.api.library import LibraryDb
 from nomarr.persistence.api.library_tags import LibraryTagsDb
 
 _LIBRARY = LibraryIdentity(name="TestLib", root_path="/music")
@@ -69,7 +70,7 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock, MagicMock, Mag
 class TestReplaceIdempotence:
     def test_replace_song_tags_is_deterministic(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_or_create_tags_batch.return_value = {("artist", "X", ""): 5}
+        tag_repo.get_or_create_tags_batch.return_value = {("default", "artist", "X"): 5}
         assignments = [_assignment()]
         expected = [{"song_id": 7, "tag_id": 5, "confidence": 1.0, "source": "nomarr"}]
 
@@ -84,8 +85,8 @@ class TestReplaceIdempotence:
     def test_replace_song_tags_resolves_set_based_no_per_tag_loop(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_or_create_tags_batch.return_value = {
-            ("artist", "X", ""): 5,
-            ("genre", "Rock", ""): 6,
+            ("default", "artist", "X"): 5,
+            ("default", "genre", "Rock"): 6,
         }
 
         db.replace_song_tags(
@@ -94,7 +95,10 @@ class TestReplaceIdempotence:
         )
 
         tag_repo.get_or_create_tags_batch.assert_called_once_with(
-            [{"name": "artist", "value": "X", "namespace": ""}, {"name": "genre", "value": "Rock", "namespace": ""}]
+            [
+                {"namespace": "default", "name": "artist", "value": "X"},
+                {"namespace": "default", "name": "genre", "value": "Rock"},
+            ]
         )
         song_tag_repo.replace_song_tags.assert_called_once()
 
@@ -111,8 +115,8 @@ class TestReplaceIdempotence:
 class TestRelinkDuplicateSafe:
     def test_maps_moved_skipped_orphaned_counts(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("old", "A", ""): 1}
-        tag_repo.get_or_create_tags_batch.return_value = {("new", "B", ""): 2}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
+        tag_repo.get_or_create_tags_batch.return_value = {("default", "new", "B"): 2}
         song_tag_repo.relink_song_tags.return_value = {"moved": 3, "skipped": 2, "source_orphaned": 1}
 
         result = db.relink_tags(_tag("old", "A"), _tag("new", "B"))
@@ -123,8 +127,8 @@ class TestRelinkDuplicateSafe:
 
     def test_scoped_relink_resolves_song_ids(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("old", "A", ""): 1}
-        tag_repo.get_or_create_tags_batch.return_value = {("new", "B", ""): 2}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
+        tag_repo.get_or_create_tags_batch.return_value = {("default", "new", "B"): 2}
         song_tag_repo.relink_song_tags.return_value = {"moved": 1, "skipped": 0, "source_orphaned": 0}
 
         db.relink_tags(_tag("old", "A"), _tag("new", "B"), songs=[_song()])
@@ -154,7 +158,7 @@ class TestRemoveAndOrphanCleanup:
 
     def test_remove_specific_identities_resolves_and_cleans(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("artist", "X", ""): 5}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 5}
 
         db.remove_song_tags(_song(), [_tag()])
 
@@ -175,7 +179,7 @@ class TestRemoveAndOrphanCleanup:
         tag_repo.get_orphaned_tag_ids.return_value = [1, 2, 3]
         tag_repo.delete_tags_by_ids.return_value = 3
 
-        result = db.cleanup_orphaned_tags()
+        result = db.admin_cleanup_orphaned_tags()
 
         assert isinstance(result, TagCleanupResult)
         assert (result.deleted, result.orphaned) == (3, 3)
@@ -185,10 +189,63 @@ class TestRemoveAndOrphanCleanup:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = []
 
-        result = db.cleanup_orphaned_tags()
+        result = db.admin_cleanup_orphaned_tags()
 
         assert result == TagCleanupResult(deleted=0, orphaned=0)
         tag_repo.delete_tags_by_ids.assert_not_called()
+
+
+@pytest.mark.unit
+class TestCountOrphanedTags:
+    """Count-only orphan-discovery read intent (dry_run preview)."""
+
+    def test_returns_scalar_count(self) -> None:
+        db, tag_repo, _, _, _ = _make_tags_db()
+        tag_repo.get_orphaned_tag_ids.return_value = [1, 2, 3]
+
+        result = db.count_orphaned_tags()
+
+        assert result == 3
+        assert isinstance(result, int)
+        # count-only: discovers orphans but never deletes
+        tag_repo.delete_tags_by_ids.assert_not_called()
+
+    def test_zero_when_no_orphans(self) -> None:
+        db, tag_repo, _, _, _ = _make_tags_db()
+        tag_repo.get_orphaned_tag_ids.return_value = []
+
+        assert db.count_orphaned_tags() == 0
+        tag_repo.delete_tags_by_ids.assert_not_called()
+
+    def test_never_deletes_any_tag(self) -> None:
+        db, tag_repo, _, _, _ = _make_tags_db()
+        tag_repo.get_orphaned_tag_ids.return_value = [7]
+
+        db.count_orphaned_tags()
+
+        tag_repo.delete_tags_by_ids.assert_not_called()
+
+
+@pytest.mark.unit
+class TestLibraryDbCountForwarder:
+    """``LibraryDb.count_orphaned_tags`` mirrors the sub-facade exactly."""
+
+    def test_forwards_count_only_and_never_deletes(self) -> None:
+        tags = MagicMock(spec=LibraryTagsDb)
+        tags.count_orphaned_tags.return_value = 4
+        library = LibraryDb(
+            session=MagicMock(),
+            songs=MagicMock(),
+            tags=tags,
+            scans=MagicMock(),
+            regions=MagicMock(),
+        )
+
+        result = library.count_orphaned_tags()
+
+        assert result == 4
+        tags.count_orphaned_tags.assert_called_once_with()
+        tags.admin_cleanup_orphaned_tags.assert_not_called()
 
 
 @pytest.mark.unit
@@ -225,7 +282,9 @@ class TestSearchesAndStatistics:
         assert isinstance(result[0], SongTagMatch)
         assert result[0].matched_tag == "118.0"
         assert result[0].distance == 2.0
-        song_tag_repo.search_songs_by_numeric_tag.assert_called_once_with("nom:bpm", "118", limit=5, offset=0)
+        song_tag_repo.search_songs_by_numeric_tag.assert_called_once_with(
+            "nom:bpm", "118", namespace="default", limit=5, offset=0
+        )
 
     def test_list_tags_returns_domain_identities(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
@@ -250,9 +309,12 @@ class TestSearchesAndStatistics:
 
     def test_list_tag_value_frequencies_batched(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_tag_value_frequencies_batch.return_value = {"genre": [("Rock", 10), ("Pop", 5)]}
+        tag_repo.get_tag_value_frequencies_batch.return_value = {
+            "genre": [("default", "Rock", 10), ("default", "Pop", 5)]
+        }
 
         result = db.list_tag_value_frequencies(["genre"], limit=100)
 
+        # The facade reduces the namespace-bearing repo result to (value, count).
         assert result == {"genre": [("Rock", 10), ("Pop", 5)]}
         tag_repo.get_tag_value_frequencies_batch.assert_called_once_with(["genre"], limit=100)

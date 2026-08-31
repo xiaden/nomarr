@@ -44,7 +44,8 @@ from nomarr.helpers.constants.file_states import (
     STATE_SCANNED,
 )
 from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STATE_FIELD
-from nomarr.helpers.time_helper import internal_ms, now_ms
+from nomarr.helpers.exceptions import TaskCancelledError
+from nomarr.helpers.time_helper import internal_s, now_ms
 from nomarr.workflows.library.validate_library_tags_wf import validate_library_tags_workflow
 from nomarr.workflows.metadata.cleanup_orphaned_entities_wf import cleanup_orphaned_entities_workflow
 
@@ -57,7 +58,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class ScanCancelledError(Exception):
+class ScanCancelledError(TaskCancelledError):
     """Raised when a cooperative scan cancellation is requested."""
 
 
@@ -92,6 +93,8 @@ def scan_library_full_workflow(
         skip_validation_autorepair: If True, tag validation will not auto-repair
             incomplete files by transitioning them to not_processed. Used during
             repair operations to avoid triggering ML reruns.
+        stop_event: Cooperative cancellation signal. When set, the scan aborts
+            at the next folder checkpoint and raises ``ScanCancelledError``.
 
     Returns:
         Dict with scan statistics (files_discovered, files_added,
@@ -99,20 +102,24 @@ def scan_library_full_workflow(
         files_skipped, scan_duration_s, warnings, scan_id)
 
     Raises:
+        ScanCancelledError: If ``stop_event`` is set mid-scan. The scan records
+            the cancellation as a scan error and resets the scan axis to
+            ``not_scanned`` before re-raising.
         ValueError: If library not found
         OSError: If library root is inaccessible
 
     """
-    start_time = internal_ms()
+    start_time = internal_s()
     stats: dict[str, int] = defaultdict(int)
     warnings: list[str] = []
     scan_id = f"{library.name}_{now_ms()}"
 
-    # Step 1 — Resolve library and validate root
-    library = resolve_library_for_scan(db, library)
-    library_root = Path(library.root_path).resolve()
-    validate_library_root(library_root)
     try:
+        # Step 1 — Resolve library and validate root
+        library = resolve_library_for_scan(db, library)
+        library_root = Path(library.root_path).resolve()
+        validate_library_root(library_root)
+
         # Step 2 — Pre-scan DB lookups
         db_folder_paths = get_folder_rel_paths(db, library)
         file_count = db.library.count_songs_for_library(library)
@@ -255,7 +262,7 @@ def scan_library_full_workflow(
                 warnings.append(f"Tag validation error: {e}")
 
         # Step 10 — Finalize
-        scan_duration = internal_ms().value - start_time.value
+        scan_duration = internal_s().value - start_time.value
         mark_scan_completed(db, library)
         update_scan_progress(
             db,
@@ -266,7 +273,7 @@ def scan_library_full_workflow(
         )
 
         logger.info(
-            "Full scan complete in %.1fms: folders=%d, added=%d, updated=%d, skipped=%d, removed=%d, failed=%d",
+            "Full scan complete in %.1fs: folders=%d, added=%d, updated=%d, skipped=%d, removed=%d, failed=%d",
             scan_duration,
             stats["folders_scanned"],
             stats["files_added"],
@@ -281,14 +288,20 @@ def scan_library_full_workflow(
     except Exception as e:
         if isinstance(e, ScanCancelledError):
             logger.info("Full scan cancelled for library %s", library.name)
-            update_scan_progress(db, library, status="error", scan_error=str(e))
+            try:
+                update_scan_progress(db, library, status="error", scan_error=str(e))
+            except Exception:
+                logger.exception("Failed to record scan error after cancellation for library %s", library.name)
             try:
                 transition_pipeline_axis(db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
             except Exception:
                 logger.exception("Failed to reset scan axis after cancellation for library %s", library.name)
             raise
         logger.error("Full scan crashed: %s", e, exc_info=True)
-        update_scan_progress(db, library, scan_error=str(e))
+        try:
+            update_scan_progress(db, library, scan_error=str(e))
+        except Exception:
+            logger.exception("Failed to record scan error after scan failure for library %s", library.name)
         try:
             transition_pipeline_axis(db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
         except Exception:

@@ -435,7 +435,7 @@ def test_get_tagged_file_paths_reads_processed_songs_from_app_facade() -> None:
 
     assert result == ["D:/Music/a.flac", "D:/Music/b.flac"]
 
-    db.app.songs_with_state.assert_called_once_with(STATE_PROCESSED, limit=DEFAULT_LIMIT)
+    db.app.songs_with_state.assert_called_once_with(STATE_PROCESSED, limit=None)
 
 
 @pytest.mark.unit
@@ -719,7 +719,7 @@ def test_get_tracks_for_matching_filters_valid_files_and_projects_isrc() -> None
 
     db.library.resolve_song_identities.return_value = {1: identity}
 
-    db.library.list_song_tags_for_songs.return_value = {identity: (SongTagAssignment(name="isrc", value="ABC123"),)}
+    db.library.list_song_tags_for_songs.return_value = {identity: (SongTagAssignment(name="nom:isrc", value="ABC123"),)}
 
     metadata = {1: {"title": "Song", "artist": "Artist", "album": "Album"}}
 
@@ -758,7 +758,7 @@ def test_get_tracks_for_matching_scopes_to_library_and_projects_isrc() -> None:
 
     db.library.resolve_song_identities.return_value = {1: identity}
 
-    db.library.list_song_tags_for_songs.return_value = {identity: (SongTagAssignment(name="isrc", value="XYZ789"),)}
+    db.library.list_song_tags_for_songs.return_value = {identity: (SongTagAssignment(name="nom:isrc", value="XYZ789"),)}
 
     metadata = {1: {"title": "Song", "artist": "Artist", "album": "Album"}}
 
@@ -824,7 +824,7 @@ def test_clear_library_data_truncates_all_facades() -> None:
         call({"id": 3}),
     ]
 
-    db.library.truncate_song_tag_assignments.assert_called_once_with()
+    db.library.admin_truncate_song_tag_assignments.assert_called_once_with()
 
     db.app.truncate_song_state_edges.assert_called_once_with()
 
@@ -832,7 +832,7 @@ def test_clear_library_data_truncates_all_facades() -> None:
 
     db.library.truncate_folder_links.assert_called_once_with()
 
-    db.library.truncate_tags.assert_called_once_with()
+    db.library.admin_truncate_tags.assert_called_once_with()
 
     db.library.truncate_songs.assert_called_once_with()
 
@@ -892,7 +892,7 @@ def test_search_songs_with_tags_filters_and_hydrates_page() -> None:
     ]
     db.library.list_tags.assert_called_once_with(name="genre", limit=None)
     db.library.find_songs_with_tag.assert_called_once_with(TagRef(name="genre", value="rock"), limit=None)
-    db.app.song_ids_with_state.assert_called_once_with(STATE_PROCESSED, limit=DEFAULT_LIMIT)
+    db.app.song_ids_with_state.assert_called_once_with(STATE_PROCESSED, limit=None)
     db.library.list_songs_by_ids.assert_called_once_with([1])
     db.library.list_song_tags_for_songs.assert_called_once_with([identity])
 
@@ -906,7 +906,7 @@ def test_count_files_by_tag_uses_library_facade_for_string_and_numeric_modes() -
     string_count = count_songs_by_tag(db, "genre", "rock")
 
     assert string_count == 2
-    db.library.count_songs_by_tag.assert_called_once_with("genre", "rock")
+    db.library.count_songs_by_tag.assert_called_once_with("genre", "rock", namespace="default")
 
     # Numeric branch: dedicated uncapped SQL count intent, no tag/edge materialization.
     db = make_db()
@@ -915,7 +915,7 @@ def test_count_files_by_tag_uses_library_facade_for_string_and_numeric_modes() -
     numeric_count = count_songs_by_tag(db, "nom:bpm", 120.0)
 
     assert numeric_count == 7
-    db.library.count_songs_by_numeric_tag.assert_called_once_with("nom:bpm", 120.0)
+    db.library.count_songs_by_numeric_tag.assert_called_once_with("nom:bpm", 120.0, namespace="nom")
     db.library.count_songs_by_tag.assert_not_called()
 
 
@@ -951,7 +951,7 @@ def test_search_files_by_tag_numeric_sorts_by_distance_and_hydrates_tags() -> No
     assert result[0]["matched_tag"] == {"key": "nom:bpm", "value": 121.0}
     assert result[1]["matched_tag"] == {"key": "nom:bpm", "value": 118.0}
     db.library.find_songs_with_numeric_tag.assert_called_once_with(
-        TagRef(name="nom:bpm", value=120.0), limit=1, offset=0
+        TagRef(name="nom:bpm", value=120.0, namespace="nom"), limit=1, offset=0
     )
     # Legacy capped materialization path is dead for numeric search.
     db.library.count_songs_by_tag.assert_not_called()
@@ -1031,7 +1031,7 @@ def test_search_files_by_tag_numeric_empty_page_returns_empty() -> None:
 
     assert result == []
     db.library.find_songs_with_numeric_tag.assert_called_once_with(
-        TagRef(name="nom:bpm", value=120.0), limit=10, offset=0
+        TagRef(name="nom:bpm", value=120.0, namespace="nom"), limit=10, offset=0
     )
     db.library.count_songs_by_tag.assert_not_called()
     db.library.list_tags.assert_not_called()
@@ -1100,16 +1100,76 @@ def test_get_sample_normalized_path_returns_first_value() -> None:
 
 
 @pytest.mark.unit
-def test_find_move_candidate_by_chromaprint_normalizes_library_id() -> None:
+def test_find_move_candidate_by_chromaprint_passes_library_domain_object() -> None:
 
     db = make_db()
+
+    library = Library(name="main", root_path="/music")
 
     candidate = _song(song_id=9, path="D:/Music/cand.flac", normalized_path="cand.flac", chromaprint="abc123")
 
     db.library.find_library_song_by_chromaprint.return_value = candidate
 
-    result = find_move_candidate_by_chromaprint(db, 9, "abc123")
+    result = find_move_candidate_by_chromaprint(db, library, "abc123")
 
     assert result == candidate.to_dict()
 
-    db.library.find_library_song_by_chromaprint.assert_called_once_with(9, "abc123")
+    db.library.find_library_song_by_chromaprint.assert_called_once_with(library, "abc123")
+
+
+@pytest.mark.unit
+def test_search_songs_with_tags_unfiltered_paginates_beyond_default_limit() -> None:
+    """Broad searches include songs after the former 1,000-song cap."""
+    db = make_db()
+    songs = [
+        _song(song_id=song_id, path=f"D:/Music/s{song_id}.flac", normalized_path=f"s{song_id}.flac")
+        for song_id in range(DEFAULT_LIMIT + 1)
+    ]
+    db.library.list_libraries.return_value = [{"id": 1}]
+    db.library.list_songs.return_value = songs
+
+    with (
+        patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+            side_effect=lambda _db, docs: docs,
+        ),
+        patch(
+            "nomarr.components.library.library_song_query_comp._hydrate_files_with_tags",
+            side_effect=lambda _db, docs: docs,
+        ),
+    ):
+        rows, total = search_songs_with_tags(db, limit=1, offset=DEFAULT_LIMIT)
+
+    assert rows == [songs[-1].to_dict()]
+    assert total == DEFAULT_LIMIT + 1
+    db.library.list_songs.assert_called_once_with({"id": 1}, limit=None)
+
+
+@pytest.mark.unit
+def test_search_songs_with_tags_tagged_only_paginates_beyond_default_limit() -> None:
+    """Tagged-only searches use every processed song id, not only the first 1,000."""
+    db = make_db()
+    song_ids = list(range(DEFAULT_LIMIT + 1))
+    songs = [
+        _song(song_id=song_id, path=f"D:/Music/s{song_id}.flac", normalized_path=f"s{song_id}.flac")
+        for song_id in song_ids
+    ]
+    db.app.song_ids_with_state.return_value = song_ids
+    db.library.list_songs_by_ids.return_value = songs
+
+    with (
+        patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+            side_effect=lambda _db, docs: docs,
+        ),
+        patch(
+            "nomarr.components.library.library_song_query_comp._hydrate_files_with_tags",
+            side_effect=lambda _db, docs: docs,
+        ),
+    ):
+        rows, total = search_songs_with_tags(db, tagged_only=True, limit=1, offset=DEFAULT_LIMIT)
+
+    assert rows == [songs[-1].to_dict()]
+    assert total == DEFAULT_LIMIT + 1
+    db.app.song_ids_with_state.assert_called_once_with(STATE_PROCESSED, limit=None)
+    db.library.list_songs_by_ids.assert_called_once_with(song_ids)

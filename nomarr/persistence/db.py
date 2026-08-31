@@ -83,7 +83,12 @@ class Database:
         self._song_state_repo = SongStateRepository(self._scoped)
         self._pipeline_repo = PipelineRepository(self._scoped)
         self._song_repo = SongRepository(self._scoped)
-        self._app_repo = AppRepository(self._scoped, song_repo=self._song_repo)
+        self._app_repo = AppRepository(
+            self._scoped,
+            song_repo=self._song_repo,
+            library_repo=self._library_repo,
+            song_state_repo=self._song_state_repo,
+        )
         self._folder_repo = FolderRepository(self._scoped)
         self._tag_repo = TagRepository(self._scoped)
         self._song_tag_repo = SongTagRepository(self._scoped)
@@ -179,12 +184,12 @@ class Database:
         self._pg_engine.dispose()
 
     def get_version(self) -> str | None:
-        """Return the current schema version from the config table."""
+        """Return the current schema version."""
         return self.app.get_schema_version()
 
     def set_version(self, version: str) -> None:
-        """Update the schema version in the config table."""
-        self.app.update_config_option("version", {"value": version})
+        """Persist the schema version."""
+        self.app.set_schema_version(version)
 
     # ------------------------------------------------------------------
     # Tag boundary resolver (P3, song-tag correction)

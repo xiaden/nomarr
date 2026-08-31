@@ -7,7 +7,7 @@ only from ``typing`` and ``datetime``.
 
 from __future__ import annotations
 
-from typing import NotRequired, TypedDict
+from typing import TypedDict
 
 
 class LibraryRow(TypedDict):
@@ -93,20 +93,16 @@ class LibraryScanRow(TypedDict):
 class TagRow(TypedDict):
     """Single row from the ``tags`` table.
 
-    ``confidence`` and ``tier`` are legacy columns: kept for schema
-    stability, never populated by any code path. ML scores live on
-    ``tag_model_output`` (see DD-song-domain-repair Q5).
+    ``tags`` carries exactly the reusable identity ``(id, namespace, name,
+    value)`` with uniqueness over the complete ``(namespace, name, value)``.
+    Relationship metadata (confidence, source, assignment timestamps) is owned
+    by the ``song_tags`` edge, not the ``tags`` row.
     """
 
     id: int
+    namespace: str
     name: str
     value: str
-    namespace: str
-    parent_tag_id: int | None
-    source: str
-    confidence: float | None
-    tier: int | None
-    created_at: int
 
 
 class SongTagRow(TypedDict):
@@ -138,7 +134,7 @@ class MetaRow(TypedDict):
 
 
 class LockRow(TypedDict):
-    """Single row from the ``locks`` KV table."""
+    """Internal repository row for lock persistence."""
 
     key: str
     value: dict
@@ -159,18 +155,6 @@ class SessionRow(TypedDict):
     id: str
     data: dict
     expires_at: int
-
-
-class WorkerClaimRow(TypedDict):
-    """Single row from the ``worker_claims`` table."""
-
-    id: int
-    worker_id: str
-    key: str
-    value: dict
-    claimed_at: int
-    file_id: NotRequired[str | int]
-    claim_type: NotRequired[str]
 
 
 class SongStateRow(TypedDict):
@@ -205,5 +189,4 @@ __all__ = [
     "SongStateRow",
     "SongTagRow",
     "TagRow",
-    "WorkerClaimRow",
 ]

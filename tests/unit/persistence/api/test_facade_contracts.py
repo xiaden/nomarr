@@ -63,12 +63,35 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock, MagicMock, Mag
 @pytest.mark.unit
 class TestCompleteTagRefResolved:
     def test_get_tag_matches_complete_identity_value(self) -> None:
-        # get_tag resolves by (name, namespace) row and compares the value so the
-        # returned identity is the complete natural key.
+        # get_tag resolves the full (name, value, namespace) natural key exactly.
         tags, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_tag_by_name.return_value = {"name": "artist", "value": "X", "namespace": ""}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
+        tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": ""}]
         assert tags.get_tag(TagRef(name="artist", value="X")) == TagRef("artist", "X")
         assert tags.get_tag(TagRef(name="artist", value="Z")) is None
+
+    def test_get_tag_resolves_exact_value_for_shared_name_namespace(self) -> None:
+        """get_tag returns the exact tag per value of a shared (name, namespace)."""
+        tags, tag_repo, _, _, _ = _make_tags_db()
+        rows = {
+            11: {"name": "artist", "value": "X", "namespace": ""},
+            12: {"name": "artist", "value": "Y", "namespace": ""},
+        }
+        tag_repo.get_tag_ids_by_identities.return_value = {
+            ("default", "artist", "X"): 11,
+            ("default", "artist", "Y"): 12,
+        }
+        tag_repo.get_tags_by_ids.side_effect = lambda ids: [rows[i] for i in ids]
+        assert tags.get_tag(TagRef(name="artist", value="X")) == TagRef("artist", "X")
+        assert tags.get_tag(TagRef(name="artist", value="Y")) == TagRef("artist", "Y")
+        assert tags.get_tag(TagRef(name="artist", value="Z")) is None
+
+    def test_get_tag_preserves_explicit_nom_namespace(self) -> None:
+        """A ``nom`` tag read keeps its distinct namespace — never normalized to ``default``."""
+        tags, tag_repo, _, _, _ = _make_tags_db()
+        tag_repo.get_tag_ids_by_identities.return_value = {("nom", "artist", "X"): 11}
+        tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": "nom"}]
+        assert tags.get_tag(TagRef(name="artist", value="X", namespace="nom")) == TagRef("artist", "X", "nom")
 
     def test_ensure_tag_returns_identity_never_id(self) -> None:
         tags, tag_repo, _, _, _ = _make_tags_db()
@@ -123,7 +146,7 @@ class TestMissingTargetsAreSafe:
 
     def test_get_tag_returns_none_when_tag_missing(self) -> None:
         tags, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_tag_by_name.return_value = None
+        tag_repo.get_tag_ids_by_identities.return_value = {}
         assert tags.get_tag(TagRef(name="artist", value="X")) is None
 
     def test_relink_returns_zero_when_source_tag_missing(self) -> None:
@@ -147,16 +170,16 @@ class TestSetBasedResolution:
             SongTagAssignment(name="year", value=1999),
         ]
         tag_repo.get_or_create_tags_batch.return_value = {
-            ("artist", "X", ""): 1,
-            ("genre", "Jazz", "nom"): 2,
-            ("year", "1999", ""): 3,
+            ("default", "artist", "X"): 1,
+            ("nom", "genre", "Jazz"): 2,
+            ("default", "year", "1999"): 3,
         }
         tags.replace_song_tags(_song(), assignments)
         # One set-based call for the whole batch — never a per-tag loop.
         tag_repo.get_or_create_tags_batch.assert_called_once()
         call_rows = tag_repo.get_or_create_tags_batch.call_args[0][0]
         assert len(call_rows) == 3
-        assert {"name": "artist", "value": "X", "namespace": ""} in call_rows
+        assert {"namespace": "default", "name": "artist", "value": "X"} in call_rows
         # Edges reference the resolved tag ids + provenance.
         edges = song_tag_repo.replace_song_tags.call_args[0][1]
         assert len(edges) == 3
@@ -164,7 +187,7 @@ class TestSetBasedResolution:
 
     def test_remove_song_tags_resolves_identities_in_one_batch(self) -> None:
         tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("artist", "X", ""): 1}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 1}
         tags.remove_song_tags(_song(), [TagRef("artist", "X"), TagRef("missing", "Y")])
         # One set-based lookup; unresolved identities are skipped.
         tag_repo.get_tag_ids_by_identities.assert_called_once()
@@ -172,8 +195,8 @@ class TestSetBasedResolution:
 
     def test_relink_resolves_songs_set_based(self) -> None:
         tags, tag_repo, song_tag_repo, song_repo, library_repo = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("old", "A", ""): 1}
-        tag_repo.get_or_create_tags_batch.return_value = {("new", "B", ""): 2}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
+        tag_repo.get_or_create_tags_batch.return_value = {("default", "new", "B"): 2}
         library_repo.get_library_ids_by_natural_keys.return_value = {("TestLib", "/music"): 1}
         song_repo.get_song_ids_by_normalized_paths.return_value = {(1, "a.mp3"): 7}
         song_tag_repo.relink_song_tags.return_value = {"moved": 2, "skipped": 1, "source_orphaned": 1}
@@ -194,9 +217,21 @@ class TestTypedResultsAndUoW:
         tags, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = [3, 4]
         tag_repo.delete_tags_by_ids.return_value = 2
-        result = tags.cleanup_orphaned_tags()
+        result = tags.admin_cleanup_orphaned_tags()
         assert isinstance(result, TagCleanupResult)
         assert (result.deleted, result.orphaned) == (2, 2)
+
+    def test_count_orphaned_tags_is_count_only_read_intent(self) -> None:
+        """count_orphaned_tags returns a plain int and never deletes (dry_run)."""
+        tags, tag_repo, _, _, _ = _make_tags_db()
+        tag_repo.get_orphaned_tag_ids.return_value = [3, 4]
+
+        result = tags.count_orphaned_tags()
+
+        assert result == 2
+        assert isinstance(result, int)
+        # non-destructive: no deletion, no storage-id/row/edge leak to caller
+        tag_repo.delete_tags_by_ids.assert_not_called()
 
     def test_find_songs_with_tag_returns_domain_songs(self) -> None:
         tags, _, song_tag_repo, _, _ = _make_tags_db()
@@ -247,7 +282,7 @@ class TestIdempotenceAndEmptySemantics:
 
     def test_repeated_replace_produces_identical_edges(self) -> None:
         tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_or_create_tags_batch.return_value = {("artist", "X", ""): 1}
+        tag_repo.get_or_create_tags_batch.return_value = {("default", "artist", "X"): 1}
         assignments = [SongTagAssignment(name="artist", value="X", confidence=0.9)]
 
         tags.replace_song_tags(_song(), assignments)

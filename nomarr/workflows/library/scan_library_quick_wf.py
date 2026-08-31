@@ -44,6 +44,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_SCANNED,
 )
 from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STATE_FIELD
+from nomarr.helpers.exceptions import TaskCancelledError
 from nomarr.helpers.time_helper import internal_s, now_ms
 from nomarr.workflows.metadata.cleanup_orphaned_entities_wf import cleanup_orphaned_entities_workflow
 
@@ -56,7 +57,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class ScanCancelledError(Exception):
+class ScanCancelledError(TaskCancelledError):
     """Raised when a cooperative scan cancellation is requested."""
 
 
@@ -83,6 +84,8 @@ def scan_library_quick_workflow(
         db: Database instance
         library: Domain ``Library`` (natural identity) to scan
         tagger_version: Model suite hash for version comparison
+        stop_event: Cooperative cancellation signal. When set, the scan aborts
+            at the next folder checkpoint and raises ``ScanCancelledError``.
 
     Returns:
         Dict with scan statistics (files_discovered, files_added,
@@ -90,6 +93,9 @@ def scan_library_quick_workflow(
         files_failed, scan_duration_s, warnings, scan_id)
 
     Raises:
+        ScanCancelledError: If ``stop_event`` is set mid-scan. The scan records
+            the cancellation as a scan error and resets the scan axis to
+            ``not_scanned`` before re-raising.
         ValueError: If library not found
         OSError: If library root is inaccessible
 
@@ -99,11 +105,12 @@ def scan_library_quick_workflow(
     warnings: list[str] = []
     scan_id = f"{library.name}_{now_ms()}"
 
-    # Step 1 — Resolve library and validate root
-    library = resolve_library_for_scan(db, library)
-    library_root = Path(library.root_path).resolve()
-    validate_library_root(library_root)
     try:
+        # Step 1 — Resolve library and validate root
+        library = resolve_library_for_scan(db, library)
+        library_root = Path(library.root_path).resolve()
+        validate_library_root(library_root)
+
         # Step 2 — Pre-scan DB lookups
         db_folder_paths = get_folder_rel_paths(db, library)
         cached_folders = get_cached_folders(db, library)
@@ -250,14 +257,20 @@ def scan_library_quick_workflow(
     except Exception as e:
         if isinstance(e, ScanCancelledError):
             logger.info("Quick scan cancelled for library %s", library.name)
-            update_scan_progress(db, library, status="error", scan_error=str(e))
+            try:
+                update_scan_progress(db, library, status="error", scan_error=str(e))
+            except Exception:
+                logger.exception("Failed to record scan error after cancellation for library %s", library.name)
             try:
                 transition_pipeline_axis(db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
             except Exception:
                 logger.exception("Failed to reset scan axis after cancellation for library %s", library.name)
             raise
         logger.error("Quick scan crashed: %s", e, exc_info=True)
-        update_scan_progress(db, library, scan_error=str(e))
+        try:
+            update_scan_progress(db, library, scan_error=str(e))
+        except Exception:
+            logger.exception("Failed to record scan error after scan failure for library %s", library.name)
         try:
             transition_pipeline_axis(db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
         except Exception:

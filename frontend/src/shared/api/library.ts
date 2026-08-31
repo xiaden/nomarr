@@ -72,7 +72,7 @@ export async function list(enabledOnly = false): Promise<Library[]> {
 }
 
 /**
- * Get a specific library by ID.
+ * Get a specific library by its natural library name (wire identity).
  */
 export async function getLibrary(id: string): Promise<Library> {
   // `id` is the natural library name (wire identity); URL-encode as a path segment.
@@ -201,12 +201,15 @@ export async function writeTags(
 
 export interface LibraryPipelineStatus {
   library_id: string;
-  state: string;
+  scan_state: string;
+  ml_state: string;
+  calibration_state: string;
+  tag_write_state: string;
   untagged_count: number | null;
   uncalibrated_count: number | null;
   pending_write_count: number | null;
   library_auto_write: boolean;
-  file_write_mode: "none" | "minimal" | "full";
+  file_write_mode: string;
 }
 
 /**
@@ -277,7 +280,6 @@ export interface VectorStatsItem {
 }
 
 export interface LibraryVectorStatsResponse {
-  library_key: string;
   stats: VectorStatsItem[];
 }
 
@@ -293,7 +295,7 @@ export async function getLibraryVectorStats(libraryId: string): Promise<LibraryV
 // ────────────────────────────────────────────────────────────────────────────────
 
 export interface ErroredFileItem {
-  file_id: string;
+  file_id: number;
   path: string;
   duration_seconds: number | null;
   artist: string | null;

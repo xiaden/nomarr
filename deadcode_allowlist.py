@@ -253,10 +253,6 @@ def probe():
     pass  # VRAM probe entry point
 
 
-def _promise_key():
-    pass  # Internal VRAM helper
-
-
 # ---------------------------------------------------------------------------
 # 5. Pydantic Settings attributes (accessed via model_dump(), dict(), etc.)
 # ---------------------------------------------------------------------------
@@ -412,10 +408,6 @@ def get_root_folders():
     pass  # Root folder listing
 
 
-def get_tag_by_name():
-    pass  # Tag lookup
-
-
 def get_tagged_library_paths():
     pass  # Tag path retrieval
 
@@ -513,7 +505,7 @@ def get_embedding_output_node():
     pass  # ONNX model inspection
 
 
-def get_embedding_stream_for_file():
+def get_embedding_stream_for_song():
     pass  # Embedding stream
 
 
@@ -535,10 +527,6 @@ def has_embedding_index():
 
 def list_embedding_streams_by_backbone():
     pass  # Stream listing
-
-
-def list_models_by_ids():
-    pass  # Model listing
 
 
 def ml_get_model_outputs():
@@ -577,7 +565,7 @@ def reconstruct_head_outputs_from_stats():
     pass  # Output reconstruction
 
 
-def remove_embedding_streams_for_file():
+def remove_embedding_streams_for_song():
     pass  # Stream removal
 
 
@@ -589,7 +577,7 @@ def remove_output_streams_for_file():
     pass  # Stream removal
 
 
-def replace_embedding_stream_for_file():
+def replace_embedding_stream_for_song():
     pass  # Stream replacement
 
 
@@ -606,10 +594,6 @@ def verify_hot_empty():
 
 
 # Calibration components
-def compare_calibrations():
-    pass  # Calibration comparison
-
-
 def count_calibration_history():
     pass  # History counting
 
@@ -658,8 +642,8 @@ def import_calibration_state_from_json():
     pass  # State import
 
 
-def remove_calibration_history_for_model():
-    pass  # History removal
+def list_calibration_history():
+    pass  # History listing
 
 
 def start_apply_calibration():
@@ -786,10 +770,6 @@ def __getattr__(name: str):
 # ---------------------------------------------------------------------------
 # 9. Helper functions (used by other modules)
 # ---------------------------------------------------------------------------
-def decode_library_id():
-    pass  # ID decoding
-
-
 def get_component_ids():
     pass  # Component ID retrieval
 
@@ -925,10 +905,6 @@ def _interleave_per_cluster():
     pass  # Cluster interleaving
 
 
-def _library_id_from_file_doc():
-    pass  # ID extraction
-
-
 def _normalize_file_id():
     pass  # ID normalization
 
@@ -972,10 +948,6 @@ def _tokenize_query():
 # ---------------------------------------------------------------------------
 class HealthComp:
     pass  # Health check component class
-
-
-class _LibrarySnapshot:
-    pass  # Internal snapshot class
 
 
 # ---------------------------------------------------------------------------

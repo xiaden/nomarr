@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from nomarr.helpers.time_helper import now_ms
 
@@ -56,53 +56,16 @@ def upsert_library_song(
     )
 
 
-def delete_library_song(db: Database, song_id: int | str, library_id: int | None = None) -> None:
+def delete_library_song(db: Database, path: str, library: Library) -> None:
     """Delete a library-song document and its edges.
 
-    Accepts a song ID (integer) or a raw file path (resolved via path lookup).
-    No-op if the file is not found.
+    The song is addressed by its natural ``(library, path)`` identity — the
+    composite key the ``songs`` table guarantees unique. The storage primary key
+    is never exposed to or interpreted by this component, so a numeric-looking
+    path is still treated as a path, never as a database id. No-op when no song
+    exists at the path.
     """
-    # Try to interpret as integer ID first
-    try:
-        int(song_id)
-        # It's a numeric ID, use it directly
-        db.library.remove_song(int(song_id))
-    except ValueError as err:
-        # Not an integer, treat as path
-        if library_id is None:
-            raise ValueError("library_id is required when deleting a song by path") from err
-        db.library.remove_song_by_path(str(song_id), library_id)
-
-
-def upsert_batch(db: Database, file_docs: list[dict[str, Any]]) -> list[int]:
-    """Batch-upsert library songs with ownership edges.
-
-    Each file_doc must include a ``library_id`` key. Returns id integers in
-    input order.
-    """
-    if not file_docs:
-        return []
-
-    grouped_docs: dict[int, list[tuple[int, dict[str, Any]]]] = {}
-    for index, file_doc in enumerate(file_docs):
-        library_id = file_doc.get("library_id")
-        if not isinstance(library_id, int):
-            msg = "library_id is required for upsert_batch"
-            raise ValueError(msg)
-        grouped_docs.setdefault(library_id, []).append(
-            (index, {k: v for k, v in file_doc.items() if k != "library_id"})
-        )
-
-    result = [0] * len(file_docs)
-    for library_id, entries in grouped_docs.items():
-        payloads = [payload for _, payload in entries]
-        song_ids = db.library.add_songs_to_library(library_id, payloads)
-        if len(song_ids) != len(entries):
-            msg = f"add_files_to_library() returned {len(song_ids)} ids for {len(entries)} payloads"
-            raise RuntimeError(msg)
-        for (index, _), song_id in zip(entries, song_ids, strict=True):
-            result[index] = song_id
-    return result
+    db.library.remove_song_by_path(path, library)
 
 
 def update_song_path(
@@ -130,21 +93,23 @@ def update_song_modified_time(db: Database, file_key: int, modified_time_ms: int
     db.library.update_library_song_modified_time(file_key, modified_time_ms)
 
 
-def bulk_delete_songs(db: Database, paths: list[str], library_id: int) -> int:
+def bulk_delete_songs(db: Database, paths: list[str], library: Library) -> int:
     """Delete multiple library-song documents by path in one library.
 
-    Silently skips paths with no matching document. Returns the number deleted.
+    Songs are addressed by their natural ``(library, path)`` identity; the
+    storage primary key is never interpreted by this component. Silently skips
+    paths with no matching document. Returns the number deleted.
     """
     if not paths:
         return 0
 
-    resolved = [path for path in paths if db.library.get_song_by_path(path, library_id) is not None]
+    resolved = [path for path in paths if db.library.get_song_by_path(path, library) is not None]
     matched_paths = list(dict.fromkeys(resolved))
     if not matched_paths:
         return 0
 
     for path in matched_paths:
-        db.library.remove_song_by_path(path, library_id)
+        db.library.remove_song_by_path(path, library)
     return len(matched_paths)
 
 

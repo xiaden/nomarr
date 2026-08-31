@@ -16,10 +16,10 @@ interfaces → services → workflows → components → (persistence / helpers)
 
 Persistence sits at the bottom of the dependency graph:
 
-- **Components** may call persistence directly
+- **Components, services, and workflows** may call the injected public intent facade (`db.library`, `db.app`, `db.ml`) for thin single-atomic-intent operations; components are the primary caller and may combine facade calls into heavier domain logic
 - **Persistence** may use helpers and low-level SQL utilities
 - **Persistence never imports** components, workflows, services, or interfaces
-- **Persistence returns raw rows and query results**; higher layers decide how to map or interpret them
+- **Persistence returns domain objects through the intent facades**; storage rows and row → domain mapping are persistence-owned and never cross the boundary (ADR-032/041)
 
 Persistence is responsible for data access, not orchestration or business policy.
 
@@ -134,7 +134,7 @@ It wraps operations such as:
 - library CRUD and library-domain queries
 - song and folder queries plus intent-level song lifecycle operations
 - tag lookup, replacement, aggregation, and cleanup routed through library-domain methods
-- maintenance-only routines (orphan cleanup, destructive resets) are flat on the facade: `db.library.list_orphaned_song_ids()`, `db.library.cleanup_orphaned_tags()` (returns a typed `TagCleanupResult`), `db.library.truncate_songs()`, `db.library.truncate_song_links()`, `db.library.truncate_folder_links()`, `db.library.truncate_folders()`, `db.library.truncate_tags()`, `db.library.truncate_song_tag_assignments()`, `db.library.truncate_scan_records()`
+- maintenance-only routines (orphan cleanup, destructive resets) are flat on the facade: `db.library.list_orphaned_song_ids()`, `db.library.count_orphaned_tags()` (count-only, non-destructive read intent — previews orphaned tags without deleting; `admin_cleanup_orphaned_tags()` is the sole destructive orphan-cleanup intent and returns a typed `TagCleanupResult`), `db.library.truncate_songs()`, `db.library.truncate_song_links()`, `db.library.truncate_folder_links()`, `db.library.truncate_folders()`, `db.library.admin_truncate_tags()`, `db.library.admin_truncate_song_tag_assignments()`, `db.library.truncate_scan_records()`
 
 **Sealed tag facade** (`LibraryTagsDb` via `db.library.tags`, and its forwarders on `db.library`): tags and songs are addressed by **natural domain identity**, never integer tag/song ids. `get_tag`/`ensure_tag` take/return `TagRef`; `list_tags_for_song` takes a `SongIdentity` and returns `SongTagAssignment` values; reads return typed domain objects (`TagRef`, `SongTagAssignment`, `TagUsage`, `RelinkResult`, `TagCleanupResult`, `Song`, `SongTagMatch`) — no `TagRow`/`SongRow`/raw-dict projections, and no integer tag-id facade contracts. Storage ids resolve internally (set-based), and the facade exposes no transaction context (repos own short internal transactions).
 
@@ -142,9 +142,9 @@ Use `db.library` when the caller thinks in terms of libraries, songs, folders, a
 
 **Row → domain conversion is persistence-owned.** All row/dict → domain conversion (e.g. `song_tag_mapper.tag_identity_from_row`, `song_tag_assignment_from_row`, `tag_usage_from_row`, `song_from_row`, `song_tag_match_from_row`) lives in `persistence/mappers/` and is called *inside* the facade sub-facades. Higher layers never construct storage row shapes, edge dicts, or table/primary-key payloads.
 
-**Identity bridge (song-side).** `db.library.resolve_song_identity(song_id: int) -> SongIdentity | None` and `db.library.resolve_song_identities(song_ids) -> Mapping[int, SongIdentity]` (with `resolve_library_identity(s)` / `resolve_library_identities(s)`) are the *only* documented int→domain conversion point at the library boundary. They exist for callers that hold a legacy storage song id (e.g. read a `Song.song_id` and need the natural identity for a song-tag operation). `HydrateSongInput.song_id: int` is the sole documented narrow semantic handle; `FileTag` and `(file_id, tag_value)` analytics tuples are interface/physical-file projections allowed at the boundary.
+**Identity bridge.** The sanctioned int→domain conversion points for callers holding opaque legacy storage handles are the song-side adapters `db.library.resolve_song_identity(song_id: int) -> SongIdentity | None` and `db.library.resolve_song_identities(song_ids) -> Mapping[int, SongIdentity]` (with `resolve_library_identity(s)` / `resolve_library_identities(s)`), plus the tag-side root-database adapters `Database.resolve_tag_identity(tag_id: int) -> TagRef | None` and `Database.resolve_tag_identities(tag_ids: Sequence[int]) -> Mapping[int, TagRef]`. They exist for callers that hold a legacy storage id — e.g. read a `Song.song_id` and need the natural identity for a song-tag operation, or receive an opaque external tag handle and need the natural `TagRef`. `HydrateSongInput.song_id: int` is the sole documented narrow semantic handle; `FileTag` and `(file_id, tag_value)` analytics tuples are interface/physical-file projections allowed at the boundary.
 
-**Removed legacy tag methods.** The sealed tag facade no longer exposes any of: `search_songs_by_tag`/`search_songs_by_tag_contains`/`search_songs_by_tag_pattern` (use `find_songs_with_tag`/`_contains`/`_pattern`), `list_song_ids_for_tag_id`, `list_song_tag_edges`, `list_tags_by_name` (use `list_tags(name=...)`), `delete_tags_by_ids` (use `cleanup_orphaned_tags`), `find_or_create_tag` (use `ensure_tag(TagRef)`), `replace_tag_references`/`replace_selected_tag_references` (use `relink_tags(source, target, songs)`), and `list_orphaned_tag_ids`. These must not reappear as facade methods; the sabotage suites `tests/sabotage/test_song_tag_facade_boundary.py` and `tests/sabotage/test_sealed_tag_facade_boundary.py` enforce this.
+**Removed legacy tag methods.** The sealed tag facade no longer exposes any of: `search_songs_by_tag`/`search_songs_by_tag_contains`/`search_songs_by_tag_pattern` (use `find_songs_with_tag`/`_contains`/`_pattern`), `list_song_ids_for_tag_id`, `list_song_tag_edges`, `list_tags_by_name` (use `list_tags(name=...)`), `delete_tags_by_ids` (use `admin_cleanup_orphaned_tags`), `find_or_create_tag` (use `ensure_tag(TagRef)`), `replace_tag_references`/`replace_selected_tag_references` (use `relink_tags(source, target, songs)`), and `list_orphaned_tag_ids`. These must not reappear as facade methods; the sabotage suites `tests/sabotage/test_song_tag_facade_boundary.py` and `tests/sabotage/test_sealed_tag_facade_boundary.py` enforce this.
 
 **Sealed library-region facade** (`LibraryRegionsDb` via `db.library.regions`, and its forwarders on `db.library`): library CRUD and pipeline state address libraries by **natural `(name, root_path)` identity** (ADR-032/041). All methods take/return domain `Library` values — the storage row's `id`/`path`/`library_type`/`auto_tag`/`auto_curate` columns never cross the boundary. `create_library(Library) -> Library`, `get_library(Library)`, `get_library_by_name(str)`, `list_libraries(*, enabled_only)`, `update_library(Library, LibraryUpdate) -> Library` (a **typed `LibraryUpdate` command**, never an arbitrary storage-column dict), and `remove_library(Library) -> bool`. Pipeline state is row-backed inside persistence with a single canonical owner: `get_pipeline_state(Library) -> LibraryPipelineState`, `set_pipeline_axis(Library, axis, state)` (validates axis + pole via `VALID_PIPELINE_TRANSITIONS`), and `get_libraries_in_axis_state(axis, state) -> list[Library]` — no `pipeline_states` row payloads leak. `remove_library` delegates the FK cascade delete to the repository; the facade performs no tag/song teardown of its own. `list_library_keys` (generated-id enumeration) was **removed** from the facade. Duplicate-insert policy is persistence-owned: `create_library` does not upsert/reject, it forwards to `add_library`. The facade exposes no transaction/session context (UoW lives in the repos).
 
@@ -165,7 +165,35 @@ It wraps operations such as:
 - song state reads and state-oriented intents
 - scan and pipeline-state persistence hidden behind app-domain methods
 - locks, claims, health, migration/config, and VRAM promise persistence
-- maintenance-only routines on `db.app` (truncation, resets): `db.app.truncate_song_state_edges()`, `db.app.truncate_worker_claims()`, `db.app.truncate_health()`
+- worker claims as domain intents (ADR-046): `db.app.add_claim(WorkerClaim, *, now_ms=None, lease_ms=None) -> bool`
+  (insert or atomic expired replacement; insert-only when `lease_ms is None`),
+  `db.app.remove_claim(WorkerClaimIdentity) -> bool` (exact ownership),
+  `db.app.remove_claims(ClaimRemovalRequest) -> int` (returns rows removed; preserves
+  active reconcile claims; releases errored/retry-eligible and stale-worker claims),
+  `db.app.list_claims() -> list[WorkerClaim]`, `db.app.count_claims() -> int` — callers
+  take/return frozen domain `WorkerClaim`/`WorkerClaimIdentity`/`ClaimRemovalRequest`
+  and never see storage rows, `claim_...` keys, or JSON payloads
+- the meta-backed semantic surface — all exposed as domain-intent methods that
+  take/return **domain values**, never storage rows, keys, or `{"value": ...}`
+  payloads (ADR-032/041/046):
+  - user configuration: `get/set/list/remove_config_option` — `set_config_option(key, value)`
+    takes a scalar/domain value and rejects storage-payload dicts
+  - schema version: `get_schema_version()` / `set_schema_version(version)`
+  - credentials: `get/set_api_key`, `get/set_admin_password_hash`
+  - calibration bookkeeping: `get/set_calibration_version`,
+    `get/set_calibration_last_run`, `clear_calibration_metadata()` (atomic)
+  - model VRAM limits: `get/set_model_vram_limit(model_path, limit_bytes)`,
+    `list_model_vram_limits()`, `clear_model_vram_limits()`
+  - capacity estimates: `get/set/remove_capacity_estimate(model_set_hash, estimate)`
+  - GPU resource snapshots: `get/set_gpu_resource_snapshot(snapshot)`
+  - worker-control state: `get/set_worker_system_enabled(enabled)`
+
+  The generic meta key/value representation is a **repository-internal** detail
+  (`app_repo.py`): the raw meta primitives (`_get_meta`, `_upsert_meta`,
+  `_delete_meta`, `_list_meta_keys_by_prefix`) and the storage prefixes
+  (`config_`, `ml_model_vram:`, `capacity_estimate:`) never cross the facade
+  boundary.
+- maintenance-only routines on `db.app` (truncation, resets): `db.app.truncate_song_state_edges()`, `db.app.maintenance.delete_all_worker_claims()`, `db.app.truncate_health()`
 - **Navidrome data is never persisted locally.** Nomarr does not store Navidrome tracks, song↔Navidrome-ID mappings, or playcounts in its database. Navidrome play data arrives only through the plugin/request boundary (e.g. the personal-playlists request's `top_plays`) and is used transiently for taste-profile computation; song↔Navidrome-ID resolution and playcounts are owned by the Navidrome plugin, not by Nomarr's persistence layer.
 
 Use `db.app` for coordination data and operational state rather than music-library content.
@@ -178,7 +206,7 @@ It wraps operations such as:
 
 - ML output stream, vector, model, model-output, and calibration intents
 - runtime vector-collection registration/query surfaces routed through ML-domain methods
-- maintenance-only routines on `db.ml` (truncation, resets): `db.ml.truncate_vectors_in_collection(...)`, `db.ml.truncate_calibration_states()`, `db.ml.truncate_calibration_history()`
+- maintenance-only routines on `db.ml` (truncation, resets): `db.ml.truncate_vectors_in_collection(...)`, `db.ml.maintenance.truncate_calibration_states()`, `db.ml.maintenance.truncate_calibration_history()`
 
 Use `db.ml` when the caller works with embeddings, models, output streams, or calibration artifacts.
 
@@ -254,9 +282,9 @@ This means:
 - Callers should work through repository classes and `sql/primitives.py` rather than issuing raw SQL
 - `Database.__init__` wraps the session factory in `scoped_session`, giving each thread its own `Session`; `Database.close()` calls `scoped.remove()` to clean up the thread-local session, then `engine.dispose()` to release all pooled connections
 
-### Escape hatch: raw SQL
+### Escape hatch: raw SQL (persistence-internal only)
 
-For advanced queries or DDL work that repositories do not yet wrap, callers can use `Session.execute(text("..."))` directly:
+For advanced queries or DDL work that repositories do not yet wrap, **persistence-internal** code can use `Session.execute(text("..."))` directly:
 
 ```python
 from sqlalchemy import text
@@ -264,7 +292,7 @@ from sqlalchemy import text
 result = session.execute(text("SELECT version()"))
 ```
 
-This is the escape hatch — prefer intent facades and repository methods for routine work.
+This escape hatch is **persistence-internal only**. Higher layers (components, services, workflows) must not drop to raw SQL or open their own sessions/transactions; they call the public intent facades (`db.library`, `db.app`, `db.ml`) and route an un-wrapped capability through a new or extended intent-facade method.
 
 ---
 
@@ -300,12 +328,12 @@ within the named collection.
 Prefer intent-level calls from higher layers:
 
 ```python
-library = db.library.get_library(library_id)
-songs = db.library.list_songs(library_id, limit=100)
+library = db.library.get_library_by_name("Main Library")
+songs = db.library.list_songs(library, limit=100)
 streams = db.ml.list_output_streams_for_song(song_id)
 ```
 
-Within higher layers, do **not** drop to raw SQL just because the session is available, and do **not** open your own transactions for ordinary writes. Facade write methods execute directly; the underlying repositories own their own short internal transactions (AR-SDR-4). Just call the write method:
+Within higher layers, do **not** drop to raw SQL just because a session is available, and do **not** open your own transactions for ordinary writes. Facade write methods execute directly; the underlying repositories own their own short internal transactions (AR-SDR-4). Just call the write method:
 
 ```python
 song = db.library.get_song(song_id)
@@ -313,21 +341,17 @@ db.library.replace_song_tags(
     SongIdentity(library=LibraryIdentity(name="TestLib", root_path="/music"), normalized_path="track.mp3"),
     [SongTagAssignment(name="genre", value="rock", namespace="nom")],
 )
-db.library.update_scan(library_id, {"status": "complete"})
-db.app.replace_song_states(song_ids, "processing")
+db.library.complete_scan(library, finished_at)
+db.app.set_song_state(song_ids, "processing")
 ```
 
-Use raw SQL access only for capabilities that are not already wrapped:
-
-```python
-result = session.execute(text("SELECT version()"))
-```
+Higher layers must not use raw SQL or open sessions/transactions; route an un-wrapped capability through a new or extended intent-facade method. Raw SQL (`session.execute(text(...))`) is a persistence-internal escape hatch only.
 
 The rule of thumb is simple:
 
-- **Domain intent first** → `db.library`, `db.app`, `db.ml`
-- **Persistence internals second** → repository classes inside `nomarr.persistence`
-- **Raw SQL last** → `session.execute(text(...))`
+- **Domain intent first** → `db.library`, `db.app`, `db.ml` — the only persistence surface components, services, and workflows may call
+- **Persistence internals second** → repository classes and SQL primitives inside `nomarr.persistence` — persistence-internal code only
+- **Raw SQL last** → `session.execute(text(...))` — persistence-internal escape hatch only
 
 ---
 

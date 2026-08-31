@@ -7,8 +7,7 @@ so they never touch persistence directly.
 from __future__ import annotations
 
 import logging
-import re
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_records_comp import list_library_records
 from nomarr.components.library.library_song_state_comp import (
@@ -18,6 +17,8 @@ from nomarr.components.library.library_song_state_comp import (
     transition_song_state,
 )
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
+from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
+from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -26,32 +27,27 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _make_calibration_state_key(head_name: str, label: str) -> str:
-    """Build the deterministic calibration state key."""
-    raw = f"{head_name}:{label}"
-    return re.sub(r"[^a-zA-Z0-9_:.@()+,=;$!*'%-]", "_", raw)
-
-
 def count_recent_calibration_states(db: Database, threshold: int) -> int:
     """Count calibration state records updated at or after ``threshold``."""
-    docs = db.ml.list_calibration_states()
-    return sum(1 for doc in docs if isinstance(doc.get("updated_at"), int) and int(doc["updated_at"]) >= threshold)
+    states = db.ml.list_calibration_states()
+    return sum(1 for state in states if state.updated_at is not None and state.updated_at >= threshold)
 
 
 def get_latest_calibration_state_updated_at(db: Database) -> int | None:
     """Return the most recent non-null ``updated_at`` timestamp."""
-    docs = db.ml.list_calibration_states()
-    timestamps = [value for doc in docs if isinstance((value := doc.get("updated_at")), int)]
+    states = db.ml.list_calibration_states()
+    timestamps = [state.updated_at for state in states if state.updated_at is not None]
     return max(timestamps) if timestamps else None
 
 
 def load_calibration_state(
     db: Database,
+    model_id: str,
     head_name: str,
     label: str,
-) -> dict[str, Any] | None:
-    """Load one calibration state record by its logical identity."""
-    return cast("dict[str, Any] | None", db.ml.get_calibration_state_view(head_name, label))
+) -> CalibrationState | None:
+    """Load one calibration state by its logical (model, head, label) identity."""
+    return db.ml.get_calibration_state_view(model_id, head_name, label)
 
 
 # ---------------------------------------------------------------------------
@@ -78,7 +74,7 @@ def save_calibration_state(
 
     Args:
         db: Database instance
-        model_id: Integer ID of the parent model row
+        model_id: Stable model identity
         head_name: Head name (e.g., "mood_happy")
         label: Label to calibrate (e.g., "happy")
         calibration_def_hash: MD5 hash of calibration definition
@@ -91,32 +87,28 @@ def save_calibration_state(
         histogram_bins: Sparse histogram bins
 
     """
-    _key = _make_calibration_state_key(head_name, label)
-    doc = {
-        "key": _key,
-        "head_name": head_name,
-        "label": label,
-        "calibration_def_hash": calibration_def_hash,
-        "histogram": histogram_spec,
-        "histogram_bins": histogram_bins,
-        "p5": p5,
-        "p95": p95,
-        "n": sample_count,
-        "underflow_count": underflow_count,
-        "overflow_count": overflow_count,
-        "updated_at": now_ms().value,
-    }
-    db.ml.replace_calibration_state(
+    state = CalibrationState(
         model_id=model_id,
-        payload={key: value for key, value in doc.items() if key != "key"},
+        head_name=head_name,
+        label=label,
+        calibration_def_hash=calibration_def_hash,
+        histogram=histogram_spec,
+        histogram_bins=histogram_bins,
+        p5=p5,
+        p95=p95,
+        sample_count=sample_count,
+        underflow_count=underflow_count,
+        overflow_count=overflow_count,
+        updated_at=now_ms().value,
     )
+    db.ml.replace_calibration_state(state)
 
 
 def load_all_calibration_states(
     db: Database,
-) -> list[dict[str, Any]]:
-    """Return every calibration state record enriched with model metadata."""
-    return db.ml.list_all_calibration_states_with_models()
+) -> list[CalibrationState]:
+    """Return every calibration state as a domain value."""
+    return [state for state, _model in db.ml.list_calibration_states_with_models()]
 
 
 def load_calibration_lookup(db: Database) -> dict[str, dict[str, Any]]:
@@ -128,10 +120,10 @@ def load_calibration_lookup(db: Database) -> dict[str, dict[str, Any]]:
 
     calibrations: dict[str, dict[str, Any]] = {}
     for state in calibration_states:
-        label = state.get("label")
-        p5 = state.get("p5")
-        p95 = state.get("p95")
-        calibration_def_hash = state.get("calibration_def_hash")
+        label = state.label
+        p5 = state.p5
+        p95 = state.p95
+        calibration_def_hash = state.calibration_def_hash
         if label and p5 is not None and p95 is not None:
             calibrations[str(label)] = {
                 "p5": p5,
@@ -145,23 +137,23 @@ def load_calibration_lookup(db: Database) -> dict[str, dict[str, Any]]:
 
 def delete_calibration_state(
     db: Database,
+    model_id: str,
     head_name: str,
     label: str,
 ) -> None:
-    """Delete one calibration state record and its edge."""
-    calibration_doc = load_calibration_state(db, head_name, label)
+    """Delete one calibration state record."""
+    calibration_doc = load_calibration_state(db, model_id, head_name, label)
     if calibration_doc is None:
         return
 
-    calibration_id = calibration_doc.get("id")
-    if calibration_id is None:
-        return
-    db.ml.remove_calibration_state(calibration_id=int(calibration_id))
+    db.ml.remove_calibration_state(calibration_doc)
 
 
 def create_calibration_history_snapshot(
     db: Database,
-    calibration_key: str,
+    model_id: str,
+    head_name: str,
+    label: str,
     p5: float,
     p95: float,
     sample_count: int,
@@ -170,94 +162,74 @@ def create_calibration_history_snapshot(
     p5_delta: float | None = None,
     p95_delta: float | None = None,
     n_delta: int | None = None,
-) -> str:
-    """Insert a calibration history snapshot."""
-    doc = {
-        "calibration_key": calibration_key,
-        "snapshot_at": now_ms().value,
-        "p5": p5,
-        "p95": p95,
-        "n": sample_count,
-        "underflow_count": underflow_count,
-        "overflow_count": overflow_count,
-        "p5_delta": p5_delta,
-        "p95_delta": p95_delta,
-        "n_delta": n_delta,
-    }
-    result = db.ml.add_calibration_history(payload=doc)
-    return cast("str", result)
+) -> None:
+    """Record one calibration history snapshot for a model/head/label identity."""
+    snapshot = CalibrationHistorySnapshot(
+        model_id=model_id,
+        head_name=head_name,
+        label=label,
+        snapshot_at=now_ms().value,
+        p5=p5,
+        p95=p95,
+        sample_count=sample_count,
+        underflow_count=underflow_count,
+        overflow_count=overflow_count,
+        p5_delta=p5_delta,
+        p95_delta=p95_delta,
+        n_delta=n_delta,
+    )
+    db.ml.add_calibration_history(snapshot)
 
 
 def get_latest_calibration_history_snapshot(
     db: Database,
-    calibration_key: str,
-) -> dict[str, Any] | None:
-    """Return the newest history snapshot for one calibration key."""
-    snapshots = cast(
-        "list[dict[str, Any]]",
-        db.ml.list_calibration_history_snapshots(calibration_key=calibration_key),
-    )
-    if not snapshots:
-        return None
-
-    return max(
-        snapshots,
-        key=lambda snapshot: cast("int", snapshot.get("snapshot_at", 0)),
-    )
+    model_id: str,
+    head_name: str,
+    label: str,
+) -> CalibrationHistorySnapshot | None:
+    """Return the newest history snapshot for one model/head/label identity."""
+    return db.ml.get_latest_calibration_history_snapshot(model_id, head_name, label)
 
 
 def delete_old_calibration_history_snapshots(
     db: Database,
-    calibration_key: str,
+    model_id: str,
+    head_name: str,
+    label: str,
     keep_count: int = 100,
 ) -> int:
-    """Delete old history snapshots, keeping the newest ``keep_count`` rows."""
-    snapshots = cast(
-        "list[dict[str, Any]]",
-        db.ml.list_calibration_history_snapshots(calibration_key=calibration_key),
-    )
-    if len(snapshots) <= keep_count:
-        return 0
+    """Delete old history snapshots, retaining the newest ``keep_count`` rows.
 
-    ordered_snapshots = sorted(
-        snapshots,
-        key=lambda snapshot: cast("int", snapshot.get("snapshot_at", 0)),
-        reverse=True,
-    )
-    stale_ids = [cast("str", snapshot["id"]) for snapshot in ordered_snapshots[keep_count:] if "id" in snapshot]
-    if not stale_ids:
-        return 0
-
-    db.ml.remove_calibration_history_entries(entry_ids=stale_ids)
-    return len(stale_ids)
+    Delegates to the repository's natural-identity retention intent, which
+    removes everything beyond the newest ``keep_count`` snapshots for the
+    identity and returns the number of rows removed.
+    """
+    return db.ml.remove_calibration_history(model_id, head_name, label, keep_count)
 
 
 # ---------------------------------------------------------------------------
-# Meta: calibration version / last-run
+# Calibration bookkeeping
 # ---------------------------------------------------------------------------
 
 
 def get_calibration_version(db: Database) -> str | None:
     """Return the current global calibration version hash, or ``None``."""
-    calibration_doc = db.app.get_config_option(key="calibration_version")
-    return None if calibration_doc is None else calibration_doc.value
+    return db.app.get_calibration_version()
 
 
 def set_calibration_version(db: Database, version_hash: str) -> None:
     """Set the global calibration version hash."""
-    db.app.update_config_option(key="calibration_version", payload={"value": version_hash})
+    db.app.set_calibration_version(version_hash)
 
 
 def get_calibration_last_run(db: Database) -> int | None:
     """Return the timestamp (ms) of the last calibration run, or ``None``."""
-    last_run_doc = db.app.get_config_option(key="calibration_last_run")
-    last_run_str = None if last_run_doc is None else last_run_doc.value
-    return int(last_run_str) if last_run_str else None
+    return db.app.get_calibration_last_run()
 
 
 def set_calibration_last_run(db: Database, timestamp: str) -> None:
     """Record the timestamp of the last calibration run."""
-    db.app.update_config_option(key="calibration_last_run", payload={"value": timestamp})
+    db.app.set_calibration_last_run(timestamp)
 
 
 # ---------------------------------------------------------------------------
@@ -338,30 +310,29 @@ def compute_reconciliation_info(
 def clear_all_calibration_data(db: Database) -> dict[str, int]:
     """Remove all calibration data from the database.
 
-    Truncates calibration_state and calibration_history collections,
-    removes calibration meta keys, and transitions all library files to the
-    not calibrated and not vectors extracted states.
+    Truncates the calibration_state and calibration_history tables,
+    clears the calibration bookkeeping values, and transitions all library
+    files to the not calibrated and not vectors extracted states.
 
     Args:
         db: Database instance
 
     Returns:
-        Summary containing ``files_updated`` and ``meta_keys_cleared``.
+        Summary containing ``files_updated`` and ``bookkeeping_values_cleared``.
 
     """
-    # Truncate calibration data
-    db.ml.truncate_calibration_states()
-    db.ml.truncate_calibration_history()
+    # Multi-domain thin sanctioned sequence (ADR-046): the destructive ML table
+    # resets live under maintenance, app bookkeeping on the app facade, and the
+    # library state transitions via components. Each call is one atomic intent;
+    # no single ML operation replaces this because it spans three sub-facades.
+    db.ml.maintenance.truncate_calibration_states()
+    db.ml.maintenance.truncate_calibration_history()
 
-    # Clear calibration meta keys
-    meta_keys_cleared = 0
-    for key in ("calibration_version", "calibration_last_run"):
-        if db.app.get_config_option(key=key) is not None:
-            db.app.remove_config_option(key=key)
-            meta_keys_cleared += 1
+    # Clear calibration bookkeeping atomically (returns the number removed)
+    bookkeeping_values_cleared = db.app.clear_calibration_metadata()
 
     # Mark all files as not calibrated and not vectors extracted
     files_updated = bulk_set_not_calibrated(db)
     bulk_set_not_vectors_extracted(db)
 
-    return {"files_updated": files_updated, "meta_keys_cleared": meta_keys_cleared}
+    return {"files_updated": files_updated, "bookkeeping_values_cleared": bookkeeping_values_cleared}

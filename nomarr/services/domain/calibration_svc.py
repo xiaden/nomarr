@@ -33,6 +33,7 @@ from nomarr.workflows.calibration.generate_calibration_wf import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
     from nomarr.persistence.db import Database
     from nomarr.services.infrastructure.background_tasks_svc import BackgroundTaskService
 
@@ -497,7 +498,8 @@ class CalibrationService:
         """Get stored histogram bins for a specific label.
 
         Args:
-            model_key: Model identifier (e.g., "effnet-20220825")
+            model_key: Model identifier (e.g., "0123456789abcdef", a 16-hex
+                RegisteredModel.id)
             head_name: Head name (e.g., "mood_happy")
             label: Label name (e.g., "happy", "male")
 
@@ -517,7 +519,7 @@ class CalibrationService:
             ValueError: If no calibration state found for label
 
         """
-        state = load_calibration_state(self._db, head_name, label)
+        state = load_calibration_state(self._db, model_key, head_name, label)
         if not state:
             raise ValueError(f"No calibration state found for {model_key}:{head_name}:{label}")
 
@@ -525,14 +527,14 @@ class CalibrationService:
             "model_key": model_key,
             "head_name": head_name,
             "label": label,
-            "histogram_bins": state.get("histogram_bins", []),
-            "p5": state.get("p5"),
-            "p95": state.get("p95"),
-            "n": state.get("n"),
-            "histogram_spec": state.get("histogram", {}),
+            "histogram_bins": state.histogram_bins or [],
+            "p5": state.p5,
+            "p95": state.p95,
+            "n": state.sample_count,
+            "histogram_spec": state.histogram,
         }
 
-    def get_all_calibration_states(self) -> list[dict[str, Any]]:
+    def get_all_calibration_states(self) -> list[CalibrationState]:
         """Get all calibration states with histogram bins.
 
         Returns:
@@ -546,11 +548,13 @@ class CalibrationService:
     def clear_calibration(self) -> dict[str, int]:
         """Clear all calibration data from the database.
 
-        Removes calibration_state, calibration_history, meta keys,
-        and nulls calibration_hash on all library files.
+        Removes ``db.ml`` calibration state/history, the calibration
+        bookkeeping values (via ``db.app.clear_calibration_metadata()``),
+        and transitions all library files to the not-calibrated and
+        not-vectors-extracted states.
 
         Returns:
-            Summary: {files_updated, meta_keys_cleared}
+            Summary: {files_updated, bookkeeping_values_cleared}
 
         Raises:
             RuntimeError: If calibration generation is currently running.

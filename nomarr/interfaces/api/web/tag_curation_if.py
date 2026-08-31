@@ -1,24 +1,20 @@
 """Tag curation endpoints for web UI."""
 
-from __future__ import annotations
-
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.id_codec import decode_library_name
+from nomarr.interfaces.api.id_codec import decode_library_name, decode_path_id
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_tagging_service
+from nomarr.services.domain.library_svc import LibraryService
 from nomarr.services.domain.tagging_svc import (
-    TaggingService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    TaggingService,  # FastAPI resolves Annotated[...] at route registration
 )
-
-if TYPE_CHECKING:
-    from nomarr.services.domain.library_svc import LibraryService
 
 logger = logging.getLogger(__name__)
 
@@ -256,8 +252,12 @@ async def commit_pending_tags(
     request: CommitRequest,
     tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
     library_service: Annotated[
-        LibraryService, Depends(get_library_service)
-    ],  # LibraryService is TYPE_CHECKING-only; quoted so FastAPI resolves Depends at route registration (P6-S4 API fix; sibling overwrote unquoted form — keep quoted)
+        "LibraryService", Depends(get_library_service)
+    ],  # LibraryService is a RUNTIME import above (not TYPE_CHECKING-only), so
+    #  FastAPI can resolve this Annotated dependency when it analyzes routes at
+    #  registration. Keep the runtime import; the quoted form is equivalent to
+    #  the unquoted form here and neither is what fixes the 3 TestCommitPendingTags
+    #  422s — the runtime-resolvable import is.
 ) -> CommitResponse:
     """Commit pending tag writes to files."""
     try:
@@ -298,6 +298,11 @@ async def update_file_tags(
     tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
 ) -> UpdateFileTagsResponse:
     """Replace all tags for a file+name with new values."""
+    # Boundary validation gate mirroring songs_if GET /file/{file_id}/tag: reject
+    # non-numeric IDs with 400 before reaching the service. The response model's
+    # ``file_id`` is a string, so the validated (digit-string) ID is forwarded to the
+    # service, which echoes it verbatim into the response.
+    decode_path_id(file_id)
     try:
         result = await asyncio.to_thread(
             tagging_service.update_song_tags,

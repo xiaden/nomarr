@@ -135,15 +135,55 @@ class TestTagDomainBaseline:
         assert isinstance(assignment, SongTagAssignment)
         assert assignment.name == "artist"
         assert assignment.value == "X"
+        assert assignment.namespace == "default"  # blank ordinary row normalizes
         assert assignment.confidence == 0.9
         assert assignment.source == "nomarr"
         assert assignment.song == song
 
+    def test_list_tags_for_song_preserves_nom_namespace(self) -> None:
+        """A ``nom`` row maps to a domain assignment carrying ``namespace == 'nom'``."""
+        tags, _, song_tag_repo = _make_tags_db()
+        song_tag_repo.get_tags_for_song.return_value = [
+            {"name": "genre", "value": "Rock", "namespace": "nom", "confidence": 0.7, "source": "user"}
+        ]
+        result = tags.list_tags_for_song(_song())
+        assignment = result[0]
+        assert isinstance(assignment, SongTagAssignment)
+        assert assignment.namespace == "nom"
+        assert assignment.confidence == 0.7
+        assert assignment.source == "user"
+
+    def test_domain_values_expose_no_removed_metadata_or_storage_ids(self) -> None:
+        """ADR-032/041: domain TagRef/SongTagAssignment carry only domain fields.
+
+        No removed ``tags`` metadata (tier/created_at/parent_tag_id) and no
+        storage primary keys (tag_id/song_id) cross the facade boundary; the
+        only sanctioned edge provenance (confidence/source) is retained.
+        """
+        import dataclasses
+
+        tag_ref_fields = {f.name for f in dataclasses.fields(TagRef)}
+        assert tag_ref_fields == {"name", "value", "namespace"}
+
+        assignment_fields = {f.name for f in dataclasses.fields(SongTagAssignment)}
+        assert not ({"song_id", "tag_id", "tier", "created_at", "parent_tag_id"} & assignment_fields)
+        assert {"confidence", "source", "name", "value", "namespace"} <= assignment_fields
+
     def test_get_tag_returns_tag_identity(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
-        tag_repo.get_tag_by_name.return_value = {"name": "artist", "value": "X", "namespace": ""}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
+        tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": ""}]
         result = tags.get_tag(TagRef(name="artist", value="X"))
-        assert result == TagRef(name="artist", value="X", namespace="")
+        assert result == TagRef(name="artist", value="X", namespace="default")
+        assert result.namespace == "default"
+
+    def test_get_tag_preserves_nom_namespace(self) -> None:
+        tags, tag_repo, _ = _make_tags_db()
+        tag_repo.get_tag_ids_by_identities.return_value = {("nom", "artist", "X"): 11}
+        tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": "nom"}]
+        result = tags.get_tag(TagRef(name="artist", value="X", namespace="nom"))
+        assert result == TagRef(name="artist", value="X", namespace="nom")
+        assert result.namespace == "nom"
 
     def test_ensure_tag_returns_tag_identity(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
@@ -218,7 +258,8 @@ class TestForwarderDomainIdentity:
 
     def test_forwarder_get_tag_accepts_tag_identity(self) -> None:
         db, _, tag_repo, _ = _make_library_db()
-        tag_repo.get_tag_by_name.return_value = {"name": "artist", "value": "X", "namespace": ""}
+        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
+        tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": ""}]
         # LibraryDb is the intent facade itself; methods are exposed directly.
         result = db.get_tag(TagRef(name="artist", value="X"))
         assert isinstance(result, TagRef), "spec: forwarder get_tag must accept/return TagRef"
@@ -261,3 +302,57 @@ class TestSongCommandContracts:
     def test_song_sync_result_is_domain_counts(self) -> None:
         result = SongSyncResult(added=1, updated=2, removed=0)
         assert (result.added, result.updated, result.removed) == (1, 2, 0)
+
+
+# ── root-path guard (P2-S3): LibraryIdentity.root_path may be None ──────────
+# ``LibraryIdentity.root_path`` is ``str | None``; the tag facade must guard the
+# None case (scalar + set-based batch) rather than loosening the repository's
+# required non-null ``root_path`` contract. Songs whose library has no
+# root_path resolve to nothing — never to a fabricated nullable lookup.
+
+
+@pytest.mark.unit
+class TestRootPathNoneGuard:
+    """LibraryIdentity with ``root_path=None`` is guarded in scalar + batch paths."""
+
+    def test_scalar_resolution_omits_none_root_path(self) -> None:
+        tags, tag_repo, song_tag_repo = _make_tags_db()
+        song = SongIdentity(library=LibraryIdentity(name="TestLib", root_path=None), normalized_path="a.mp3")
+
+        result = tags.list_tags_for_song(song)
+
+        assert result == ()
+        # No library/song lookup is attempted — the repository is never reached.
+        tag_repo.list_tags.assert_not_called()
+        song_tag_repo.get_tags_for_song.assert_not_called()
+
+    def test_batch_resolution_skips_none_root_path_songs(self) -> None:
+        tags, _, song_tag_repo = _make_tags_db()
+        with_path = _song("a.mp3")
+        without_path = SongIdentity(
+            library=LibraryIdentity(name="TestLib", root_path=None),
+            normalized_path="b.mp3",
+        )
+        song_tag_repo.get_genre_tags_for_songs.return_value = [{"name": "genre", "value": "Jazz", "namespace": ""}]
+
+        result = tags.list_genre_tags_for_songs([with_path, without_path])
+
+        # Only the resolvable (root_path present) song contributes results; the
+        # None-root song is silently skipped and never reaches the repo.
+        assert result
+        assert all(isinstance(a, SongTagAssignment) for a in result)
+        song_tag_repo.get_genre_tags_for_songs.assert_called_once()
+
+    def test_set_based_map_omits_none_root_path_keys(self) -> None:
+        tags, _, _ = _make_tags_db()
+        with_path = _song("a.mp3")
+        without_path = SongIdentity(
+            library=LibraryIdentity(name="TestLib", root_path=None),
+            normalized_path="b.mp3",
+        )
+
+        resolved = tags._resolve_song_ids_map([with_path, without_path])
+
+        # Set-based resolver drops None-root identities; the resolvable one maps.
+        assert set(resolved) == {with_path}
+        assert without_path not in resolved
