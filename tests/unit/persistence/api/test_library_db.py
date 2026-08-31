@@ -196,7 +196,7 @@ def test_exposes_library_maintenance_surface() -> None:
     # storage-id maintenance methods (delete_tags_by_ids / list_orphaned_tag_ids)
     # are removed per the song-tag hard-cut.
     assert hasattr(db, "list_orphaned_song_ids")
-    assert hasattr(db, "cleanup_orphaned_tags")
+    assert hasattr(db, "admin_cleanup_orphaned_tags")
     assert not hasattr(db, "delete_tags_by_ids")
     assert not hasattr(db, "list_orphaned_tag_ids")
     assert not hasattr(db, "list_song_tag_edges")
@@ -205,8 +205,8 @@ def test_exposes_library_maintenance_surface() -> None:
     assert hasattr(db, "truncate_song_links")
     assert hasattr(db, "truncate_folder_links")
     assert hasattr(db, "truncate_folders")
-    assert hasattr(db, "truncate_tags")
-    assert hasattr(db, "truncate_song_tag_assignments")
+    assert hasattr(db, "admin_truncate_tags")
+    assert hasattr(db, "admin_truncate_song_tag_assignments")
     assert hasattr(db, "truncate_scan_records")
 
     # Forwarders route to the correct sub-facade repo
@@ -214,7 +214,7 @@ def test_exposes_library_maintenance_surface() -> None:
     song_repo.list_orphaned_song_ids.assert_called_once_with()
 
     tag_repo.get_orphaned_tag_ids = MagicMock(return_value=[])
-    db.cleanup_orphaned_tags()
+    db.admin_cleanup_orphaned_tags()
     tag_repo.get_orphaned_tag_ids.assert_called_once_with()
 
     db.truncate_songs()
@@ -229,10 +229,10 @@ def test_exposes_library_maintenance_surface() -> None:
     db.truncate_folders()
     folder_repo.truncate_folders.assert_called_once_with()
 
-    db.truncate_tags()
+    db.admin_truncate_tags()
     tag_repo.truncate_tags.assert_called_once_with()
 
-    db.truncate_song_tag_assignments()
+    db.admin_truncate_song_tag_assignments()
     song_tag_repo.truncate_song_tag_assignments.assert_called_once_with()
 
     # LibraryMaintenanceDb no longer exists
@@ -588,12 +588,13 @@ def test_remove_song_by_path_returns_silently_when_not_found() -> None:
 @pytest.mark.unit
 def test_get_tag_accepts_tag_identity() -> None:
     db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.get_tag_by_name = MagicMock(return_value={"name": "artist", "value": "X", "namespace": ""})
+    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("default", "artist", "X"): 5})
+    tag_repo.get_tags_by_ids = MagicMock(return_value=[{"name": "artist", "value": "X", "namespace": ""}])
 
     result = db.get_tag(_tag())
 
     assert result == _tag()
-    tag_repo.get_tag_by_name.assert_called_once_with("artist", "")
+    tag_repo.get_tag_ids_by_identities.assert_called_once()
 
 
 @pytest.mark.unit
@@ -609,6 +610,33 @@ def test_ensure_tag_returns_tag_identity() -> None:
 
 
 @pytest.mark.unit
+def test_get_tag_preserves_nom_namespace() -> None:
+    db, _, _, _, _, tag_repo, *_ = _make_library_db()
+    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("nom", "artist", "X"): 5})
+    tag_repo.get_tags_by_ids = MagicMock(return_value=[{"name": "artist", "value": "X", "namespace": "nom"}])
+
+    result = db.get_tag(_tag("artist", "X", namespace="nom"))
+
+    assert result == _tag("artist", "X", namespace="nom")
+    assert result.namespace == "nom"
+    tag_repo.get_tag_ids_by_identities.assert_called_once_with([{"namespace": "nom", "name": "artist", "value": "X"}])
+
+
+@pytest.mark.unit
+def test_domain_tag_identities_hide_storage_ids() -> None:
+    """TagRef/TagUsage returned by the facade carry no storage primary keys (ADR-032/041)."""
+    db, _, _, _, _, tag_repo, *_ = _make_library_db()
+    tag_repo.list_tags = MagicMock(return_value=[{"id": 7, "name": "artist", "value": "X", "namespace": ""}])
+
+    result = db.list_tags()
+
+    assert isinstance(result[0], TagRef)
+    assert not hasattr(result[0], "id")
+    assert not hasattr(result[0], "tag_id")
+    assert result[0].namespace == "default"
+
+
+@pytest.mark.unit
 def test_find_songs_with_tag_returns_domain_songs() -> None:
     db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
     song_tag_repo.search_songs_by_tag = MagicMock(return_value=[_song_row()])
@@ -618,7 +646,7 @@ def test_find_songs_with_tag_returns_domain_songs() -> None:
     assert len(result) == 1
     assert isinstance(result[0], Song)
     assert result[0].song_id == 10
-    song_tag_repo.search_songs_by_tag.assert_called_once_with("genre", "Rock", limit=10, offset=0)
+    song_tag_repo.search_songs_by_tag.assert_called_once_with("genre", "Rock", namespace="default", limit=10, offset=0)
 
 
 @pytest.mark.unit
@@ -630,7 +658,9 @@ def test_find_songs_with_tag_contains_returns_domain_songs() -> None:
 
     assert len(result) == 1
     assert isinstance(result[0], Song)
-    song_tag_repo.search_songs_by_tag_contains.assert_called_once_with("nom:mood-strict", "happy", limit=5)
+    song_tag_repo.search_songs_by_tag_contains.assert_called_once_with(
+        "nom:mood-strict", "happy", namespace="default", limit=5
+    )
 
 
 @pytest.mark.unit
@@ -642,7 +672,9 @@ def test_find_songs_with_tag_pattern_returns_domain_songs() -> None:
 
     assert len(result) == 1
     assert isinstance(result[0], Song)
-    song_tag_repo.search_songs_by_tag_pattern.assert_called_once_with("artist", "%Beatles%", limit=5)
+    song_tag_repo.search_songs_by_tag_pattern.assert_called_once_with(
+        "artist", "%Beatles%", namespace="default", limit=5
+    )
 
 
 @pytest.mark.unit
@@ -657,7 +689,9 @@ def test_find_songs_with_numeric_tag_returns_domain_matches() -> None:
 
     assert len(result) == 1
     assert isinstance(result[0], SongTagMatch)
-    song_tag_repo.search_songs_by_numeric_tag.assert_called_once_with("nom:bpm", "120", limit=5, offset=20)
+    song_tag_repo.search_songs_by_numeric_tag.assert_called_once_with(
+        "nom:bpm", "120", namespace="default", limit=5, offset=20
+    )
 
 
 @pytest.mark.unit
@@ -774,7 +808,7 @@ def test_count_songs_by_tag_delegates() -> None:
     song_tag_repo.count_songs_by_tag = MagicMock(return_value=15)
 
     assert db.count_songs_by_tag("genre", "Rock") == 15
-    song_tag_repo.count_songs_by_tag.assert_called_once_with("genre", "Rock")
+    song_tag_repo.count_songs_by_tag.assert_called_once_with("genre", "Rock", namespace="default")
 
 
 @pytest.mark.unit
@@ -783,19 +817,21 @@ def test_count_songs_by_numeric_tag_delegates() -> None:
     song_tag_repo.count_songs_by_numeric_tag = MagicMock(return_value=7)
 
     assert db.count_songs_by_numeric_tag("nom:bpm", 120.0) == 7
-    song_tag_repo.count_songs_by_numeric_tag.assert_called_once_with("nom:bpm", 120.0)
+    song_tag_repo.count_songs_by_numeric_tag.assert_called_once_with("nom:bpm", 120.0, namespace="default")
 
 
 @pytest.mark.unit
 def test_replace_song_tags_resolves_set_based() -> None:
     db, _, song_repo, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
     song_repo.get_song_by_normalized_path = MagicMock(return_value={"id": 7})
-    tag_repo.get_or_create_tags_batch = MagicMock(return_value={("artist", "X", ""): 5})
+    tag_repo.get_or_create_tags_batch = MagicMock(return_value={("default", "artist", "X"): 5})
     song_tag_repo.replace_song_tags = MagicMock()
 
     db.replace_song_tags(_song(), [_assignment()])
 
-    tag_repo.get_or_create_tags_batch.assert_called_once_with([{"name": "artist", "value": "X", "namespace": ""}])
+    tag_repo.get_or_create_tags_batch.assert_called_once_with(
+        [{"namespace": "default", "name": "artist", "value": "X"}]
+    )
     song_tag_repo.replace_song_tags.assert_called_once_with(
         7,
         [{"song_id": 7, "tag_id": 5, "confidence": 1.0, "source": "nomarr"}],
@@ -815,8 +851,8 @@ def test_replace_song_tags_noop_when_song_missing() -> None:
 @pytest.mark.unit
 def test_relink_tags_returns_relink_result() -> None:
     db, _, _, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("artist", "X", ""): 5})
-    tag_repo.get_or_create_tags_batch = MagicMock(return_value={("artist", "Y", ""): 6})
+    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("default", "artist", "X"): 5})
+    tag_repo.get_or_create_tags_batch = MagicMock(return_value={("default", "artist", "Y"): 6})
     song_repo_handle = db._songs._song_repo
     song_repo_handle.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 7})
     song_tag_repo.relink_song_tags = MagicMock(return_value={"moved": 3, "skipped": 1, "source_orphaned": 1})
@@ -855,7 +891,7 @@ def test_remove_song_tags_all_tags() -> None:
 def test_remove_song_tags_specific_identities() -> None:
     db, _, song_repo, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
     song_repo.get_song_by_normalized_path = MagicMock(return_value={"id": 7})
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("artist", "X", ""): 5})
+    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("default", "artist", "X"): 5})
     song_tag_repo.remove_tags_from_song = MagicMock()
     tag_repo.cleanup_orphaned_tags = MagicMock()
 
@@ -871,7 +907,7 @@ def test_cleanup_orphaned_tags_returns_typed_result() -> None:
     tag_repo.get_orphaned_tag_ids = MagicMock(return_value=[1, 2, 3])
     tag_repo.delete_tags_by_ids = MagicMock(return_value=3)
 
-    result = db.cleanup_orphaned_tags()
+    result = db.admin_cleanup_orphaned_tags()
 
     assert result == TagCleanupResult(deleted=3, orphaned=3)
     tag_repo.get_orphaned_tag_ids.assert_called_once_with()
@@ -883,12 +919,13 @@ def test_list_tag_value_frequencies_calls_batch() -> None:
     db, _, _, _, _, tag_repo, *_ = _make_library_db()
     tag_repo.get_tag_value_frequencies_batch = MagicMock(
         return_value={
-            "genre": [("Rock", 10), ("Pop", 5)],
+            "genre": [("default", "Rock", 10), ("default", "Pop", 5)],
         }
     )
 
     result = db.list_tag_value_frequencies(["genre"], limit=100)
 
+    # The facade reduces the namespace-bearing repo result to (value, count).
     assert result == {"genre": [("Rock", 10), ("Pop", 5)]}
     tag_repo.get_tag_value_frequencies_batch.assert_called_once_with(["genre"], limit=100)
 
@@ -1156,7 +1193,7 @@ def test_maintenance_cleanup_orphaned_tags() -> None:
     tag_repo.get_orphaned_tag_ids = MagicMock(return_value=[1])
     tag_repo.delete_tags_by_ids = MagicMock(return_value=1)
 
-    result = db.cleanup_orphaned_tags()
+    result = db.admin_cleanup_orphaned_tags()
 
     assert result == TagCleanupResult(deleted=1, orphaned=1)
 
@@ -1206,7 +1243,7 @@ def test_maintenance_truncate_tags() -> None:
     db, tag_repo, _ = _make_tags_db()
     tag_repo.truncate_tags = MagicMock()
 
-    db.truncate_tags()
+    db.admin_truncate_tags()
 
     tag_repo.truncate_tags.assert_called_once_with()
 
@@ -1216,7 +1253,7 @@ def test_maintenance_truncate_song_tag_assignments() -> None:
     db, _, song_tag_repo = _make_tags_db()
     song_tag_repo.truncate_song_tag_assignments = MagicMock()
 
-    db.truncate_song_tag_assignments()
+    db.admin_truncate_song_tag_assignments()
 
     song_tag_repo.truncate_song_tag_assignments.assert_called_once_with()
 

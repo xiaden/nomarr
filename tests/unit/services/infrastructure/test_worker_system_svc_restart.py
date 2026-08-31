@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.workers import RestartDecision
+from nomarr.helpers.dataclasses.app_dataclasses import WorkerRestartPolicy
 from nomarr.helpers.dto.health_dto import StatusChangeContext
 from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
 
@@ -14,7 +15,6 @@ def mock_db():
     """Provide mock Database."""
     db = MagicMock()
     db.app = MagicMock()
-    db.app.get_meta.return_value = None
     db.app.get_worker_restart_policy.return_value = None
     return db
 
@@ -91,13 +91,9 @@ class TestOnStatusChangeRestartLogic:
             reason="Under restart limit",
         )
         mock_db.app.get_worker_restart_policy = MagicMock(
-            return_value={
-                "component_id": "worker_1",
-                "restart_count": 2,
-                "last_restart_wall_ms": 1234567890,
-            }
+            return_value=WorkerRestartPolicy(restart_count=2, last_restart_wall_ms=1234567890)
         )
-        mock_db.app.update_worker_restart_policy = MagicMock()
+        mock_db.app.record_worker_restart = MagicMock()
 
         with patch("threading.Timer") as mock_timer_class:
             mock_timer = MagicMock()
@@ -122,11 +118,8 @@ class TestOnStatusChangeRestartLogic:
             assert "worker_1" in worker_service._pending_restart_timers
             assert worker_service._pending_restart_timers["worker_1"] == mock_timer
 
-            # Verify restart count incremented
-            mock_db.app.update_worker_restart_policy.assert_called_once()
-            update_args, _ = mock_db.app.update_worker_restart_policy.call_args
-            assert update_args[0] == "worker_1"
-            assert update_args[1]["restart_count"] == 3
+            # Verify restart count incremented through the intent facade
+            mock_db.app.record_worker_restart.assert_called_once_with("worker_1")
 
     @patch(
         "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_worker_promises",
@@ -146,24 +139,17 @@ class TestOnStatusChangeRestartLogic:
             reason="Too many restarts",
         )
         mock_db.app.get_worker_restart_policy = MagicMock(
-            return_value={
-                "component_id": "worker_2",
-                "restart_count": 5,
-                "last_restart_wall_ms": 1234567890,
-            }
+            return_value=WorkerRestartPolicy(restart_count=5, last_restart_wall_ms=1234567890)
         )
-        mock_db.app.update_worker_restart_policy = MagicMock()
+        mock_db.app.mark_worker_restart_failed = MagicMock()
 
         worker_service.on_status_change("worker_2", "healthy", "dead", StatusChangeContext())
 
         # Verify health monitor called
         worker_service.health_monitor.set_failed.assert_called_once_with("worker_2")
 
-        # Verify DB persistence
-        mock_db.app.update_worker_restart_policy.assert_called_once()
-        update_args, _ = mock_db.app.update_worker_restart_policy.call_args
-        assert update_args[0] == "worker_2"
-        assert update_args[1]["failure_reason"] == "Restart limit exceeded"
+        # Verify DB persistence through the intent facade
+        mock_db.app.mark_worker_restart_failed.assert_called_once_with("worker_2", "Restart limit exceeded")
 
         # Verify no timer scheduled
         assert "worker_2" not in worker_service._pending_restart_timers
@@ -185,14 +171,9 @@ class TestOnStatusChangeRestartLogic:
             reason="Under restart limit",
         )
         mock_db.app.get_worker_restart_policy = MagicMock(
-            return_value={
-                "component_id": "worker_3",
-                "restart_count": 1,
-                "last_restart_wall_ms": 1234567890,
-            }
+            return_value=WorkerRestartPolicy(restart_count=1, last_restart_wall_ms=1234567890)
         )
-        mock_db.app.upsert_worker_restart_policy = MagicMock()
-        mock_db.app.update_worker_restart_policy = MagicMock()
+        mock_db.app.record_worker_restart = MagicMock()
 
         with patch("threading.Timer") as mock_timer_class:
             # First crash - create timer
@@ -229,7 +210,7 @@ class TestRestartWorkerHelper:
 
     def test_restart_worker_skips_when_disabled(self, worker_service, mock_db):
         """When worker system disabled during backoff, skips restart."""
-        mock_db.app.get_meta.return_value = {"key": "worker_enabled", "value": "false"}  # disabled
+        worker_service._worker_enabled = False  # disabled
 
         worker_service._restart_worker("worker_0")
 
@@ -239,7 +220,7 @@ class TestRestartWorkerHelper:
     @patch("nomarr.services.infrastructure.workers.discovery_worker.create_discovery_worker")
     def test_restart_worker_spawns_replacement(self, mock_create_worker, worker_service, mock_db):
         """When enabled, spawns replacement worker and registers with health monitor."""
-        mock_db.app.get_config_option.return_value = {"key": "worker_enabled", "value": "true"}  # enabled
+        worker_service._worker_enabled = True  # enabled
         mock_worker = MagicMock()
         mock_worker.worker_id = "worker_1"
         mock_worker.health_pipe = MagicMock()

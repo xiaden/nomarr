@@ -37,6 +37,19 @@ from nomarr.persistence.mappers.song_tag_mapper import (
     tag_usage_from_row,
 )
 
+
+def _ordinary_namespace(namespace: str) -> str:
+    """Normalize an empty ordinary namespace to the literal ``default``.
+
+    ``tags`` rows are stored with ``namespace NOT NULL``; the ordinary
+    namespace is the literal ``"default"``. ``TagRef`` normalizes blank
+    ordinary namespaces to ``default`` at construction; natural keys built here
+    are normalized again so no empty namespace can reach a stored
+    ``(namespace, name, value)`` predicate.
+    """
+    return namespace or "default"
+
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -85,9 +98,12 @@ class LibraryTagsDb:
         it is first resolved to a library primary key, then the song's
         normalized path is resolved within that library.
         """
+        root_path = song.library.root_path
+        if root_path is None:
+            return None
         library_row = self._library_repo.get_library_by_natural_key(
             song.library.name,
-            song.library.root_path,
+            root_path,
         )
         if library_row is None:
             return None
@@ -102,17 +118,21 @@ class LibraryTagsDb:
         """
         if not songs:
             return {}
-        library_id_map = self._library_repo.get_library_ids_by_natural_keys(
-            list({(s.library.name, s.library.root_path) for s in songs})
-        )
-        resolved = [s for s in songs if (s.library.name, s.library.root_path) in library_id_map]
+        identity_keys: dict[SongIdentity, tuple[str, str]] = {}
+        for s in songs:
+            root_path = s.library.root_path
+            if root_path is None:
+                continue
+            identity_keys[s] = (s.library.name, root_path)
+        library_id_map = self._library_repo.get_library_ids_by_natural_keys(list(set(identity_keys.values())))
+        resolved = [s for s in identity_keys if identity_keys[s] in library_id_map]
         song_id_map = self._song_repo.get_song_ids_by_normalized_paths(
-            [(library_id_map[(s.library.name, s.library.root_path)], s.normalized_path) for s in resolved]
+            [(library_id_map[identity_keys[s]], s.normalized_path) for s in resolved]
         )
         return {
-            s: song_id_map[(library_id_map[(s.library.name, s.library.root_path)], s.normalized_path)]
+            s: song_id_map[(library_id_map[identity_keys[s]], s.normalized_path)]
             for s in resolved
-            if (library_id_map[(s.library.name, s.library.root_path)], s.normalized_path) in song_id_map
+            if (library_id_map[identity_keys[s]], s.normalized_path) in song_id_map
         }
 
     def _resolve_song_ids(self, songs: Sequence[SongIdentity]) -> list[int]:
@@ -124,10 +144,27 @@ class LibraryTagsDb:
     # ------------------------------------------------------------------
 
     def get_tag(self, identity: TagRef) -> TagRef | None:
-        """Find a tag by its complete domain identity, never exposing its database ID."""
-        row = self._tag_repo.get_tag_by_name(identity.name, identity.namespace)
-        if row is None or row["value"] != str(identity.value):
+        """Find a tag by its complete domain identity, never exposing its database ID.
+
+        Matches the full ``(name, value, namespace)`` natural key exactly. The
+        identity is resolved set-based via ``get_tag_ids_by_identities`` (not the
+        value-blind name+namespace-only fetch), then the
+        matching row is read by primary key, so a shared ``(name, namespace)``
+        pair with multiple values resolves to the exact tag for each value and
+        ``None`` for a non-matching value.
+        """
+        namespace = _ordinary_namespace(identity.namespace)
+        tag_ids = self._tag_repo.get_tag_ids_by_identities(
+            [{"namespace": namespace, "name": identity.name, "value": str(identity.value)}]
+        )
+        key = (namespace, identity.name, str(identity.value))
+        tag_id = tag_ids.get(key)
+        if tag_id is None:
             return None
+        rows = self._tag_repo.get_tags_by_ids([tag_id])
+        if not rows:
+            return None
+        row = rows[0]
         return TagRef(name=row["name"], value=row["value"], namespace=row["namespace"])
 
     def ensure_tag(self, identity: TagRef) -> TagRef:
@@ -227,18 +264,19 @@ class LibraryTagsDb:
             grouped[identity].append(song_tag_assignment_from_batch_row(row, identity))
         return {ident: tuple(assignments) for ident, assignments in grouped.items()}
 
-    def count_songs_by_tag(self, tag_key: str, target_value: str) -> int:
-        """Count songs that have a tag with the given key and value."""
-        return self._song_tag_repo.count_songs_by_tag(tag_key, target_value)
+    def count_songs_by_tag(self, tag_key: str, target_value: str, *, namespace: str = "default") -> int:
+        """Count songs that have a tag with the given key and value in *namespace*."""
+        return self._song_tag_repo.count_songs_by_tag(tag_key, target_value, namespace=namespace)
 
-    def count_songs_by_numeric_tag(self, tag_key: str, target_value: float | str) -> int:
-        """Count distinct songs with a numeric *tag_key* tag.
+    def count_songs_by_numeric_tag(self, tag_key: str, target_value: float | str, *, namespace: str = "default") -> int:
+        """Count distinct songs with a numeric *tag_key* tag in *namespace*.
 
         Delegates to the uncapped ``COUNT(DISTINCT song_id)`` repository intent,
-        which uses the same tag-key and safe-numeric predicate as the paged
-        numeric search (no edge limit, no dependence on the paged query).
+        which uses the same tag-key, namespace, and safe-numeric predicate as
+        the paged numeric search (no edge limit, no dependence on the paged
+        query).
         """
-        return self._song_tag_repo.count_songs_by_numeric_tag(tag_key, target_value)
+        return self._song_tag_repo.count_songs_by_numeric_tag(tag_key, target_value, namespace=namespace)
 
     def find_songs_with_numeric_tag(
         self,
@@ -251,6 +289,7 @@ class LibraryTagsDb:
         rows = self._song_tag_repo.search_songs_by_numeric_tag(
             identity.name,
             str(identity.value),
+            namespace=_ordinary_namespace(identity.namespace),
             limit=limit,
             offset=offset,
         )
@@ -269,6 +308,7 @@ class LibraryTagsDb:
             for row in self._song_tag_repo.search_songs_by_tag(
                 identity.name,
                 str(identity.value),
+                namespace=_ordinary_namespace(identity.namespace),
                 limit=limit,
                 offset=offset,
             )
@@ -286,6 +326,7 @@ class LibraryTagsDb:
             for row in self._song_tag_repo.search_songs_by_tag_contains(
                 identity.name,
                 str(identity.value),
+                namespace=_ordinary_namespace(identity.namespace),
                 limit=limit,
             )
         )
@@ -297,10 +338,17 @@ class LibraryTagsDb:
         *,
         limit: int | None = None,
     ) -> tuple[Song, ...]:
-        """Return domain songs whose tag value matches an ILIKE *pattern*."""
+        """Return domain songs whose tag value matches an ILIKE *pattern*.
+
+        Ordinary name-only pattern search: entity tag names (artist/album/
+        title/…) are always looked up in the ``default`` namespace. This is not
+        an exact identity-equality claim; it is a value-pattern projection.
+        """
         return tuple(
             song_from_row(row)
-            for row in self._song_tag_repo.search_songs_by_tag_pattern(tag_name, pattern, limit=limit)
+            for row in self._song_tag_repo.search_songs_by_tag_pattern(
+                tag_name, pattern, namespace="default", limit=limit
+            )
         )
 
     # ------------------------------------------------------------------
@@ -321,12 +369,14 @@ class LibraryTagsDb:
         song_id = self._resolve_song_id(song)
         if song_id is None:
             return
-        tag_rows = [{"name": a.name, "value": str(a.value), "namespace": a.namespace} for a in assignments]
+        tag_rows = [
+            {"namespace": _ordinary_namespace(a.namespace), "name": a.name, "value": str(a.value)} for a in assignments
+        ]
         tag_ids = self._tag_repo.get_or_create_tags_batch(tag_rows)
         edges = [
             {
                 "song_id": song_id,
-                "tag_id": tag_ids[(a.name, str(a.value), a.namespace)],
+                "tag_id": tag_ids[(_ordinary_namespace(a.namespace), a.name, str(a.value))],
                 "confidence": a.confidence,
                 "source": a.source,
             }
@@ -350,17 +400,19 @@ class LibraryTagsDb:
         typed ``RelinkResult``; a source tag that does not exist yields
         ``RelinkResult(0, 0, 0)``.
         """
+        source_ns = _ordinary_namespace(source.namespace)
         source_ids = self._tag_repo.get_tag_ids_by_identities(
-            [{"name": source.name, "value": str(source.value), "namespace": source.namespace}]
+            [{"namespace": source_ns, "name": source.name, "value": str(source.value)}]
         )
-        source_key = (source.name, str(source.value), source.namespace)
+        source_key = (source_ns, source.name, str(source.value))
         source_id = source_ids.get(source_key)
         if source_id is None:
             return RelinkResult(moved=0, skipped=0, source_orphaned=0)
+        target_ns = _ordinary_namespace(target.namespace)
         target_ids = self._tag_repo.get_or_create_tags_batch(
-            [{"name": target.name, "value": str(target.value), "namespace": target.namespace}]
+            [{"namespace": target_ns, "name": target.name, "value": str(target.value)}]
         )
-        target_id = target_ids[(target.name, str(target.value), target.namespace)]
+        target_id = target_ids[(target_ns, target.name, str(target.value))]
         song_ids = self._resolve_song_ids(songs) if songs is not None else None
         counts = self._song_tag_repo.relink_song_tags(source_id, target_id, song_ids=song_ids)
         return RelinkResult(
@@ -374,10 +426,15 @@ class LibraryTagsDb:
         song: SongIdentity,
         identities: Sequence[TagRef] | None = None,
     ) -> None:
-        """Remove tag edges for one song and clean up orphaned tags.
+        """Remove tag edges for one song and run a DB-wide orphaned-tag cleanup.
 
         ``identities`` is optional: when ``None`` all tag edges for the song are
         removed. Resolves the identities set-based without creating tags.
+
+        Side effect: after every per-song removal a DB-wide
+        ``cleanup_orphaned_tags()`` is run to preserve provenance cleanup (tags
+        that lost their last song assignment are deleted). This behavior is
+        intentional and unchanged.
         """
         song_id = self._resolve_song_id(song)
         if song_id is None:
@@ -386,35 +443,57 @@ class LibraryTagsDb:
             self._song_tag_repo.replace_song_tags(song_id, [])
         else:
             tag_ids = self._tag_repo.get_tag_ids_by_identities(
-                [{"name": i.name, "value": str(i.value), "namespace": i.namespace} for i in identities]
+                [
+                    {"namespace": _ordinary_namespace(i.namespace), "name": i.name, "value": str(i.value)}
+                    for i in identities
+                ]
             )
             resolved = [
-                tag_ids[(i.name, str(i.value), i.namespace)]
+                tag_ids[(_ordinary_namespace(i.namespace), i.name, str(i.value))]
                 for i in identities
-                if (i.name, str(i.value), i.namespace) in tag_ids
+                if (_ordinary_namespace(i.namespace), i.name, str(i.value)) in tag_ids
             ]
             if resolved:
                 self._song_tag_repo.remove_tags_from_song(song_id, resolved)
         self._tag_repo.cleanup_orphaned_tags()
 
     def list_tag_value_frequencies(self, tag_names: list[str], limit: int) -> dict[str, list[tuple[str, int]]]:
-        """Return value frequency distributions for the given tag names."""
-        return self._tag_repo.get_tag_value_frequencies_batch(tag_names, limit=limit)
+        """Return value frequency distributions for the given tag names.
+
+        The repository result is namespace-bearing; this facade reduces it to
+        ``(value, count)`` pairs at its documented display boundary.
+        """
+        batch = self._tag_repo.get_tag_value_frequencies_batch(tag_names, limit=limit)
+        return {name: [(value, count) for (_namespace, value, count) in pairs] for name, pairs in batch.items()}
 
     # ------------------------------------------------------------------
     # Maintenance
     # ------------------------------------------------------------------
 
-    def cleanup_orphaned_tags(self) -> TagCleanupResult:
-        """Delete orphaned tags (no song assignment) and report the outcome."""
+    def count_orphaned_tags(self) -> int:
+        """Count orphaned tags (no song assignment) without deleting any.
+
+        Non-destructive read intent backing ``dry_run=True`` previews. Set-based
+        over the persistence-private ``get_orphaned_tag_ids`` primitive; returns
+        a plain scalar count (``0`` when none), never storage ids, rows, or edge
+        dictionaries. No tag is deleted and no transaction context is exposed.
+        """
+        return len(self._tag_repo.get_orphaned_tag_ids())
+
+    def admin_cleanup_orphaned_tags(self) -> TagCleanupResult:
+        """Delete orphaned tags (no song assignment) and report the outcome.
+
+        Sole destructive orphan-cleanup intent. Use ``count_orphaned_tags()``
+        for a non-destructive preview.
+        """
         orphaned_ids = self._tag_repo.get_orphaned_tag_ids()
         deleted = self._tag_repo.delete_tags_by_ids(orphaned_ids) if orphaned_ids else 0
         return TagCleanupResult(deleted=deleted, orphaned=len(orphaned_ids))
 
-    def truncate_tags(self) -> None:
+    def admin_truncate_tags(self) -> None:
         """Remove all tag rows."""
         return self._tag_repo.truncate_tags()
 
-    def truncate_song_tag_assignments(self) -> None:
+    def admin_truncate_song_tag_assignments(self) -> None:
         """Remove all song-to-tag assignment edges."""
         return self._song_tag_repo.truncate_song_tag_assignments()

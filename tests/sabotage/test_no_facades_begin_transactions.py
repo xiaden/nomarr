@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import pytest
 
+from nomarr.helpers.dataclasses.library_dataclass import Library
+
 # ---------------------------------------------------------------------------
 # Test 1: FacadeMisuseError is no longer importable
 # ---------------------------------------------------------------------------
@@ -33,7 +35,7 @@ class TestFacadeMisuseErrorRemoved:
     def test_facade_misuse_error_not_importable(self):
         """Importing FacadeMisuseError from nomarr.helpers.exceptions raises ImportError."""
         with pytest.raises(ImportError):
-            from nomarr.helpers.exceptions import FacadeMisuseError  # noqa: F401
+            exec("from nomarr.helpers.exceptions import FacadeMisuseError", {})
 
 
 # ---------------------------------------------------------------------------
@@ -52,14 +54,9 @@ class TestWriteMethodsWorkWithoutTransaction:
     @pytest.mark.requires_database
     def test_write_method_succeeds_without_transaction(self, db, seed_data):
         """Calling a WRITE facade method without transaction() succeeds."""
-        result = db.library.add_library(
-            {
-                "name": "SabotageTestLib",
-                "path": "/tmp/sabotage_test",
-                "library_type": "music",
-            }
-        )
-        assert isinstance(result, int), "add_library should return an integer ID"
+        library = Library(name="SabotageTestLib", root_path="/tmp/sabotage_test")
+        result = db.library.create_library(library)
+        assert result.name == library.name
         db.library.remove_library(result)
 
 
@@ -117,8 +114,8 @@ class TestReadMethodsWorkWithoutTransaction:
         assert isinstance(result, list), "READ methods should return results without requiring transaction()"
 
         # get_library is also a READ method
-        lib_id = seed_data["libraries"][0]
-        lib = db.library.get_library(lib_id)
+        library = seed_data["libraries"][0]
+        lib = db.library.get_library(library)
         assert lib is not None, "get_library should return a result for a valid library ID"
 
 
@@ -151,7 +148,7 @@ class TestFacadeMethodsReturnDomainObjects:
 
         # Check that the result has expected domain fields
         # (TypedDict or dataclass with these keys/attributes)
-        expected_fields = {"id", "name", "path"}
+        expected_fields = {"name", "root_path"}
         if isinstance(result, dict):
             actual_keys = set(result.keys())
         else:
@@ -162,6 +159,61 @@ class TestFacadeMethodsReturnDomainObjects:
         assert not missing_fields, (
             f"Facade method return value missing expected domain fields: {missing_fields}. "
             f"Actual keys/attrs: {actual_keys}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 7: AppDb exposes no legacy claim method / transaction surface (Phase 3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.sabotage_check
+class TestAppDbHasNoLegacyClaimSurface:
+    """AppDb (and AppMaintenanceDb) expose no legacy claim method or txn surface.
+
+    The canonical claims intent surface is add_claim / remove_claim /
+    remove_claims / list_claims / count_claims plus the all-claims reset under
+    maintenance.delete_all_worker_claims. No legacy insert/release/steal/truncate
+    name, no compatibility alias, and no transaction() guard may resurface
+    (CONTRACTS.md / TASK-worker-claims-intent-facade-A-correction Phase 3).
+    """
+
+    def test_app_db_exposes_no_legacy_claim_method(self) -> None:
+        from nomarr.persistence.api.application import AppDb
+
+        for name in (
+            "insert_worker_claim",
+            "claim_file",
+            "release_claim",
+            "release_claim_by_song",
+            "delete_claims_for_workers",
+            "delete_claims_for_songs",
+            "delete_claims",
+            "steal_claim",
+            "aggregate_worker_claims",
+            "count_worker_claims",
+            "truncate_worker_claims",
+            "claim_song",
+            "try_insert_or_steal_claim",
+            "remove_claim_by_song",
+        ):
+            assert not hasattr(AppDb, name), f"AppDb must not expose a '{name}' claim method (CONTRACTS.md)."
+        assert not hasattr(AppDb, "transaction"), "AppDb must not expose a transaction() method."
+        assert not hasattr(AppDb, "_require_transaction"), "AppDb must not expose _require_transaction."
+
+    def test_app_db_has_no_top_level_all_claims_delete(self) -> None:
+        from nomarr.persistence.api.application import AppDb
+
+        assert not hasattr(AppDb, "delete_all_worker_claims"), (
+            "delete_all_worker_claims must live only under db.app.maintenance."
+        )
+
+    def test_maintenance_db_exposes_only_delete_all_worker_claims(self) -> None:
+        from nomarr.persistence.api.application import AppMaintenanceDb
+
+        claim_names = {name for name in dir(AppMaintenanceDb) if "claim" in name.lower()}
+        assert claim_names == {"delete_all_worker_claims"}, (
+            f"AppMaintenanceDb must expose only delete_all_worker_claims, got: {sorted(claim_names)}"
         )
 
 
@@ -188,16 +240,7 @@ class TestFacadeMethodsAcceptDomainIdentifiers:
         Checks that add_library accepts a dict with 'name', 'path', 'library_type'.
         This verifies the API contract — callers pass domain payloads.
         """
-        # add_library should accept a domain-shaped payload (dict with name, path)
-        # This is the current API shape and should continue to work
-        payload = {
-            "name": "DomainShapeTestLib",
-            "path": "/tmp/domain_shape_test",
-            "library_type": "music",
-        }
-
-        # Verify the method accepts this payload shape and returns an integer ID
-        result = db.library.add_library(payload)
-        assert isinstance(result, int), "add_library should return an integer ID"
-        # Cleanup
+        library = Library(name="DomainShapeTestLib", root_path="/tmp/domain_shape_test")
+        result = db.library.create_library(library)
+        assert result.name == library.name
         db.library.remove_library(result)

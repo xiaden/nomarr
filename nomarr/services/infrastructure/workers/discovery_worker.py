@@ -69,13 +69,23 @@ def _check_idle_pipeline_completion(db: Database, health_pipe: multiprocessing.c
     completed = find_ml_complete_libraries(db, INTERNAL_CALIBRATION_MIN_FILES)
     transitions_fired = 0
     for result in completed:
-        library_id = result["library_id"]
+        library = result["library"]
         tagged_count = result["tagged_count"]
-        # Mark ML axis as complete
-        transition_pipeline_axis(db, library_id, ML_STATE_FIELD, ML_COMPLETE)
-        # If enough files, mark calibration axis as needing work
-        if tagged_count >= INTERNAL_CALIBRATION_MIN_FILES:
-            transition_pipeline_axis(db, library_id, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
+        try:
+            # Mark ML axis as complete
+            transition_pipeline_axis(db, library, ML_STATE_FIELD, ML_COMPLETE)
+            # If enough files, mark calibration axis as needing work
+            if tagged_count >= INTERNAL_CALIBRATION_MIN_FILES:
+                transition_pipeline_axis(db, library, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
+        except (LookupError, ValueError) as exc:
+            logger.warning(
+                "Could not complete idle pipeline for library %s (%s): %s",
+                library.name,
+                library.root_path,
+                exc,
+                exc_info=True,
+            )
+            continue
         transitions_fired += 1
     if transitions_fired > 0 and health_pipe is not None:
         try:
@@ -279,18 +289,8 @@ class DiscoveryWorker(multiprocessing.Process):
             logger.warning("[%s] Failed to clear stale VRAM promises at startup", self.worker_id, exc_info=True)
         config = ProcessorConfig(**self.processor_config_dict)
         self._current_status = "healthy"
-        db.app.update_health(
-            self.worker_id,
-            {
-                "component_type": "worker",
-                "status": "starting",
-                "last_heartbeat": now_ms().value,
-            },
-        )
-        db.app.update_health(
-            self.worker_id,
-            {"status": "healthy", "error": None, "last_heartbeat": now_ms().value},
-        )
+        db.app.update_health(self.worker_id, status="starting", last_seen=now_ms().value)
+        db.app.update_health(self.worker_id, status="healthy", last_seen=now_ms().value)
         logger.info(
             "[%s] Discovery worker started (pid=%s, tier=%d, prefer_gpu=%s)",
             self.worker_id,
@@ -340,8 +340,8 @@ class DiscoveryWorker(multiprocessing.Process):
             promises = fleet["promises"]
             device_lookup = {m._path: (m._device or "cpu").upper() for m in onnx_cache._all_models()}
             promise_rows = [
-                f"  {p.get('worker_id', '?'):<20}  {os.path.basename(p.get('model_path', '?')):<40}  "
-                f"{p.get('promised_mb', 0):.0f} MB  [{device_lookup.get(p.get('model_path', ''), 'UNKNOWN')}]"
+                f"  {p.worker_id:<20}  {os.path.basename(p.model_path):<40}  "
+                f"{p.promised_mb:.0f} MB  [{device_lookup.get(p.model_path, 'UNKNOWN')}]"
                 for p in promises
             ]
             logger.info(
@@ -508,10 +508,7 @@ class DiscoveryWorker(multiprocessing.Process):
                         logger.debug("[%s] Sent idle frame to main process", self.worker_id)
                     logger.debug("[%s] No work found, sleeping %.1fs", self.worker_id, IDLE_SLEEP_S)
                     onnx_cache, cache_warmed = self._evict_idle_cache(onnx_cache, last_work_time, cache_warmed)
-                    try:
-                        _check_idle_pipeline_completion(db, self._health_pipe)
-                    except Exception:
-                        logger.warning("[%s] _check_idle_pipeline_completion failed", self.worker_id, exc_info=True)
+                    _check_idle_pipeline_completion(db, self._health_pipe)
                     time.sleep(IDLE_SLEEP_S)
                     continue
 
@@ -568,7 +565,7 @@ class DiscoveryWorker(multiprocessing.Process):
                     logger.exception("[%s] Pending write failed during shutdown", self.worker_id)
             write_executor.shutdown(wait=True)
             logger.info("[%s] Discovery worker stopping (processed %d files)", self.worker_id, files_processed)
-            db.app.update_health(self.worker_id, {"status": "stopping"})
+            db.app.update_health(self.worker_id, status="stopping", last_seen=now_ms().value)
             try:
                 from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_worker_promises
 

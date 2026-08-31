@@ -3,11 +3,17 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, sentinel
+from unittest.mock import MagicMock, call, sentinel
 
 import pytest
 
+from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
+from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
+from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
+from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
+from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
+from nomarr.helpers.dto.calibration_repo_dto import CalibrationStateJoined
 from nomarr.persistence.api.ml import MlDb
 
 
@@ -56,18 +62,27 @@ def test_exposes_ml_maintenance_surface() -> None:
     db, vector_repo, _, _, calibration_repo, _ = _make_ml_db()
 
     assert hasattr(db, "truncate_vectors_in_collection")
-    assert hasattr(db, "truncate_calibration_states")
-    assert hasattr(db, "truncate_calibration_history")
     assert not hasattr(db, "truncate_vector_collection")
     assert not hasattr(db, "truncate_vector_edges")
 
     db.truncate_vectors_in_collection("vectors_track_hot__model__lib")
     vector_repo.truncate_embeddings.assert_called_once_with()
 
-    db.truncate_calibration_states()
+    # Calibration whole-table resets live on db.ml.maintenance (canonical).
+    assert hasattr(db, "maintenance")
+    assert hasattr(db.maintenance, "truncate_calibration_states")
+    assert hasattr(db.maintenance, "truncate_calibration_history")
+
+    # Destructive resets are NOT on the routine db.ml surface: the deprecated
+    # forwarding shims were removed (Plan E). Truncation is reachable only via
+    # db.ml.maintenance, which routes to the calibration repository directly.
+    assert not hasattr(db, "truncate_calibration_states")
+    assert not hasattr(db, "truncate_calibration_history")
+
+    db.maintenance.truncate_calibration_states()
     calibration_repo.truncate_states.assert_called_once_with()
 
-    db.truncate_calibration_history()
+    db.maintenance.truncate_calibration_history()
     calibration_repo.truncate_history.assert_called_once_with()
 
 
@@ -83,6 +98,20 @@ def test_removed_unsanctioned_raw_helpers_are_not_exposed() -> None:
     assert not hasattr(db, "upsert_calibration_state")
     assert not hasattr(db, "delete_calibration_history_for_model")
     assert not hasattr(db, "get_model_has_calibration_edges_by_ids")
+
+    # Phase 1-2 removed raw/row-shaped calibration helpers are NOT exposed.
+    assert not hasattr(db, "list_all_calibration_states_with_models")
+    assert not hasattr(db, "list_calibration_history_snapshots")
+    assert not hasattr(db, "remove_calibration_history_for_model")
+    assert not hasattr(db, "remove_calibration_history_entries")
+
+    # Destructive calibration reset is maintenance-only: the deprecated
+    # forwarding shims were removed from the routine surface in Plan E.
+    assert not hasattr(db, "truncate_calibration_states")
+    assert not hasattr(db, "truncate_calibration_history")
+
+    # The canonical 3-arg model-scoped identity lookup remains exposed.
+    assert hasattr(db, "get_calibration_state_view")
 
 
 @pytest.mark.unit
@@ -100,9 +129,60 @@ def test_list_vector_collection_names_returns_registered_backbones() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
     model_repo.list_models = MagicMock(
         return_value=[
-            {"backbone_id": "musicnn"},
-            {"backbone_id": "effnet"},
-            {"backbone_id": "musicnn"},
+            {
+                "id": "musicnn-id",
+                "model_type": "head",
+                "backbone_id": "musicnn",
+                "enabled": 1,
+                "created_at": 1,
+                "updated_at": 2,
+                "path": "musicnn.onnx",
+                "backbone": "musicnn",
+                "head_type": "classifier",
+                "model_stem": "m",
+                "output_count": 1,
+                "fully_configured": 0,
+                "is_known": 0,
+                "source": "discovered",
+                "head_release_date": "",
+                "embedder_release_date": "",
+            },
+            {
+                "id": "effnet-id",
+                "model_type": "head",
+                "backbone_id": "effnet",
+                "enabled": 1,
+                "created_at": 1,
+                "updated_at": 2,
+                "path": "effnet.onnx",
+                "backbone": "effnet",
+                "head_type": "classifier",
+                "model_stem": "e",
+                "output_count": 1,
+                "fully_configured": 0,
+                "is_known": 0,
+                "source": "discovered",
+                "head_release_date": "",
+                "embedder_release_date": "",
+            },
+            {
+                "id": "musicnn-id-2",
+                "model_type": "head",
+                "backbone_id": "musicnn",
+                "enabled": 1,
+                "created_at": 1,
+                "updated_at": 2,
+                "path": "musicnn-2.onnx",
+                "backbone": "musicnn",
+                "head_type": "classifier",
+                "model_stem": "m2",
+                "output_count": 1,
+                "fully_configured": 0,
+                "is_known": 0,
+                "source": "discovered",
+                "head_release_date": "",
+                "embedder_release_date": "",
+            },
         ]
     )
 
@@ -147,7 +227,7 @@ def test_list_song_vectors_delegates_to_vector_repo() -> None:
 
     result = db.list_song_vectors("vectors_track_hot__model__lib", 1)
 
-    assert result is sentinel.result
+    assert result == sentinel.result
     vector_repo.get_embeddings_for_song.assert_called_once_with(1, "vectors_track_hot__model__lib", "cold")
 
 
@@ -164,47 +244,202 @@ def test_search_vectors_delegates_to_vector_repo() -> None:
 
 
 @pytest.mark.unit
-def test_get_model_delegates_to_model_repo() -> None:
+def test_get_model_maps_repository_record_to_domain() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
-    model_repo.get_model = MagicMock(return_value=sentinel.result)
+    model_repo.get_model = MagicMock(
+        return_value={
+            "id": "model1",
+            "model_type": "classifier",
+            "backbone_id": "effnet",
+            "enabled": 1,
+            "created_at": 1,
+            "updated_at": 2,
+            "path": "models/foo.onnx",
+            "backbone": "effnet",
+            "head_type": "classifier",
+            "model_stem": "foo",
+            "output_count": 2,
+            "fully_configured": 1,
+            "is_known": 0,
+            "source": "known",
+            "head_release_date": "",
+            "embedder_release_date": "",
+        }
+    )
 
     result = db.get_model("model1")
 
-    assert result is sentinel.result
+    assert result == RegisteredModel(
+        id="model1",
+        path="models/foo.onnx",
+        model_type="classifier",
+        backbone_id="effnet",
+        backbone="effnet",
+        head_type="classifier",
+        model_stem="foo",
+        output_count=2,
+        fully_configured=True,
+        is_known=False,
+        source="known",
+        head_release_date="",
+        embedder_release_date="",
+    )
     model_repo.get_model.assert_called_once_with("model1")
 
 
 @pytest.mark.unit
-def test_get_model_by_type_delegates_to_model_repo() -> None:
+def test_get_model_by_path_maps_repository_record_to_domain() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
-    model_repo.get_model_by_type = MagicMock(return_value=sentinel.result)
+    model_repo.get_model_by_path = MagicMock(
+        return_value={
+            "id": "model1",
+            "model_type": "classifier",
+            "backbone_id": "effnet",
+            "enabled": 1,
+            "created_at": 1,
+            "updated_at": 2,
+            "path": "models/foo.onnx",
+            "backbone": "effnet",
+            "head_type": "classifier",
+            "model_stem": "foo",
+            "output_count": 2,
+            "fully_configured": 0,
+            "is_known": 0,
+            "source": "known",
+        }
+    )
 
-    result = db.get_model_by_type("genre")
+    result = db.get_model_by_path("models/foo.onnx")
 
-    assert result is sentinel.result
-    model_repo.get_model_by_type.assert_called_once_with("genre")
+    assert result is not None
+    assert result.id == "model1"
+    assert result.path == "models/foo.onnx"
+    model_repo.get_model_by_path.assert_called_once_with("models/foo.onnx")
 
 
 @pytest.mark.unit
-def test_add_model_upserts_via_model_repo() -> None:
+def test_get_model_by_type_is_separate_from_path_lookup() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
-    payload = {"model_type": "genre", "path": "models/foo.onnx"}
-    model_repo.upsert_model = MagicMock(return_value=sentinel.result)
+    model_repo.get_model_by_type = MagicMock(return_value=None)
 
-    result = db.add_model(payload)
-
-    assert result is sentinel.result
-    model_repo.upsert_model.assert_called_once_with(payload)
+    assert db.get_model_by_type("classifier") is None
+    model_repo.get_model_by_type.assert_called_once_with("classifier")
+    model_repo.get_model_by_path.assert_not_called()
 
 
 @pytest.mark.unit
-def test_update_model_delegates_to_model_repo() -> None:
+def test_register_model_maps_complete_required_storage_payload() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
-    model_repo.update_model = MagicMock()
+    model_repo.get_model_by_path = MagicMock(return_value=None)
+    model_repo.upsert_model = MagicMock(
+        return_value={
+            "id": "model1",
+            "model_type": "sigmoid",
+            "backbone_id": "effnet",
+            "enabled": 1,
+            "created_at": 1,
+            "updated_at": 2,
+            "path": "models/foo.onnx",
+            "backbone": "effnet",
+            "head_type": "sigmoid",
+            "model_stem": "foo",
+            "output_count": 2,
+            "fully_configured": 0,
+            "is_known": 0,
+            "source": "known",
+        }
+    )
 
-    db.update_model("model1", {"fully_configured": True})
+    result = db.register_model(
+        path="models/foo.onnx",
+        backbone="effnet",
+        head_type="sigmoid",
+        model_stem="foo",
+        output_count=2,
+        source="known",
+    )
 
-    model_repo.update_model.assert_called_once_with("model1", {"fully_configured": True})
+    payload = model_repo.upsert_model.call_args.args[0]
+    assert payload["path"] == "models/foo.onnx"
+    assert payload["model_type"] == "sigmoid"
+    assert payload["backbone_id"] == "effnet"
+    assert payload["backbone"] == "effnet"
+    assert payload["head_type"] == "sigmoid"
+    assert payload["output_count"] == 2
+    assert payload["fully_configured"] == 0
+    assert payload["is_known"] == 0
+    assert result.path == "models/foo.onnx"
+
+
+@pytest.mark.unit
+def test_register_model_preserves_existing_flags_for_idempotent_path_registration() -> None:
+    db, _, model_repo, _, _, _ = _make_ml_db()
+    existing = {
+        "id": "existing-id",
+        "model_type": "old-head",
+        "backbone_id": "old-backbone",
+        "enabled": 1,
+        "created_at": 1,
+        "updated_at": 2,
+        "path": "models/foo.onnx",
+        "fully_configured": 1,
+        "is_known": 1,
+        "registered_at": 42,
+    }
+    model_repo.get_model_by_path = MagicMock(return_value=existing)
+    model_repo.upsert_model = MagicMock(
+        return_value={
+            **existing,
+            "id": "existing-id",
+            "model_type": "sigmoid",
+            "backbone_id": "effnet",
+            "backbone": "effnet",
+            "head_type": "sigmoid",
+            "model_stem": "foo",
+            "output_count": 2,
+            "source": "known",
+        }
+    )
+
+    result = db.register_model(
+        path="models/foo.onnx",
+        backbone="effnet",
+        head_type="sigmoid",
+        model_stem="foo",
+        output_count=2,
+    )
+
+    assert result.path == "models/foo.onnx"
+    payload = model_repo.upsert_model.call_args.args[0]
+    assert payload["id"] == "existing-id"
+    assert payload["fully_configured"] == 1
+    assert payload["is_known"] == 1
+    assert payload["registered_at"] == 42
+    model_repo.get_model_by_path.assert_called_once_with("models/foo.onnx")
+
+
+@pytest.mark.unit
+def test_model_mutation_methods_expose_domain_operations() -> None:
+    db, _, model_repo, _, _, _ = _make_ml_db()
+    model_repo.get_model.return_value = {"id": "model1"}
+
+    db.mark_model_fully_configured("model1", True)
+    db.mark_model_known("model1", False)
+
+    assert model_repo.update_model.call_args_list == [
+        call("model1", {"fully_configured": 1}),
+        call("model1", {"is_known": 0}),
+    ]
+
+
+def test_model_mutation_methods_noop_for_missing_model() -> None:
+    db, _, model_repo, _, _, _ = _make_ml_db()
+    model_repo.get_model.return_value = None
+
+    db.mark_model_fully_configured("missing", True)
+    db.mark_model_known("missing", True)
+
+    model_repo.update_model.assert_not_called()
 
 
 @pytest.mark.unit
@@ -218,13 +453,36 @@ def test_remove_model_delegates_to_model_repo() -> None:
 
 
 @pytest.mark.unit
-def test_list_models_delegates_to_model_repo() -> None:
+def test_list_models_maps_repository_records_to_domain() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
-    model_repo.list_models = MagicMock(return_value=sentinel.result)
+    model_repo.list_models = MagicMock(
+        return_value=[
+            {
+                "id": "model1",
+                "model_type": "classifier",
+                "backbone_id": "effnet",
+                "enabled": 1,
+                "created_at": 1,
+                "updated_at": 2,
+                "path": "models/foo.onnx",
+                "backbone": "effnet",
+                "head_type": "classifier",
+                "model_stem": "foo",
+                "output_count": 2,
+                "fully_configured": 0,
+                "is_known": 1,
+                "source": "known",
+                "head_release_date": "",
+                "embedder_release_date": "",
+            }
+        ]
+    )
 
     result = db.list_models()
 
-    assert result is sentinel.result
+    assert result[0].id == "model1"
+    assert result[0].fully_configured is False
+    assert result[0].is_known is True
     model_repo.list_models.assert_called_once_with()
 
 
@@ -240,58 +498,89 @@ def test_count_models_delegates_to_model_repo() -> None:
 
 
 @pytest.mark.unit
-def test_list_models_by_ids_delegates_to_model_repo() -> None:
-    db, _, model_repo, _, _, _ = _make_ml_db()
-    model_ids = ["model1", "model2"]
-    model_repo.get_models_by_ids = MagicMock(return_value=sentinel.result)
-
-    result = db.list_models_by_ids(model_ids)
-
-    assert result is sentinel.result
-    model_repo.get_models_by_ids.assert_called_once_with(model_ids)
-
-
-@pytest.mark.unit
 def test_get_model_output_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.get_output = MagicMock(return_value=sentinel.result)
+    output_repo.get_output = MagicMock(
+        return_value={
+            "id": 1,
+            "output_id": "output1",
+            "model_id": "model1",
+            "output_data": {},
+            "created_at": 123,
+            "output_index": 2,
+            "label": "rock",
+            "fully_labeled": True,
+        }
+    )
 
     result = db.get_model_output("output1")
 
-    assert result is sentinel.result
+    assert result == ModelOutput(output_id="output1", output_index=2, label="rock", fully_labeled=True)
     output_repo.get_output.assert_called_once_with("output1")
 
 
 @pytest.mark.unit
 def test_list_model_outputs_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.list_model_outputs = MagicMock(return_value=sentinel.result)
+    output_repo.list_model_outputs = MagicMock(
+        return_value=[
+            {
+                "id": 1,
+                "output_id": "a",
+                "model_id": "model1",
+                "output_data": {},
+                "created_at": 123,
+                "output_index": 0,
+                "label": "mood",
+                "fully_labeled": True,
+            },
+            {
+                "id": 2,
+                "output_id": "b",
+                "model_id": "model1",
+                "output_data": {},
+                "created_at": 124,
+                "output_index": 1,
+                "label": None,
+                "fully_labeled": False,
+            },
+        ]
+    )
 
     result = db.list_model_outputs("model1")
 
-    assert result is sentinel.result
+    assert result == [
+        ModelOutput(output_id="a", output_index=0, label="mood", fully_labeled=True),
+        ModelOutput(output_id="b", output_index=1, label=None, fully_labeled=False),
+    ]
     output_repo.list_model_outputs.assert_called_once_with("model1")
 
 
 @pytest.mark.unit
 def test_get_calibration_state_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.get_state = MagicMock(return_value=sentinel.result)
+    calibration_repo.get_state = MagicMock(
+        return_value={
+            "model_id": "model1",
+            "state_data": {"head_name": "genre", "label": "rock", "p5": 0.0, "p95": 1.0},
+            "updated_at": 1,
+        }
+    )
 
     result = db.get_calibration_state("model1")
 
-    assert result is sentinel.result
+    assert result == CalibrationState(model_id="model1", head_name="genre", label="rock", updated_at=1, p5=0.0, p95=1.0)
     calibration_repo.get_state.assert_called_once_with("model1")
 
 
 @pytest.mark.unit
 def test_list_calibration_states_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.list_states = MagicMock(return_value=sentinel.result)
+    calibration_repo.list_states = MagicMock(return_value=[])
 
     result = db.list_calibration_states()
 
-    assert result is sentinel.result
+    assert result == []
     calibration_repo.list_states.assert_called_once_with()
 
 
@@ -310,7 +599,7 @@ def test_truncate_calibration_states_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
     calibration_repo.truncate_states = MagicMock()
 
-    db.truncate_calibration_states()
+    db.maintenance.truncate_calibration_states()
 
     calibration_repo.truncate_states.assert_called_once_with()
 
@@ -320,7 +609,7 @@ def test_truncate_calibration_history_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
     calibration_repo.truncate_history = MagicMock()
 
-    db.truncate_calibration_history()
+    db.maintenance.truncate_calibration_history()
 
     calibration_repo.truncate_history.assert_called_once_with()
 
@@ -380,67 +669,106 @@ def test_ml_db_exposes_no_facade_transaction_api() -> None:
 @pytest.mark.unit
 def test_get_calibration_state_view_returns_matching_state() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    state_a = {"state_data": {"head_name": "genre", "label": "rock"}, "id": 1}
-    state_b = {"state_data": {"head_name": "mood", "label": "happy"}, "id": 2}
-    calibration_repo.list_states = MagicMock(return_value=[state_a, state_b])
+    state_b = {
+        "state_data": {"head_name": "mood", "label": "happy"},
+        "id": 2,
+        "model_id": "model2",
+        "updated_at": 1,
+    }
+    calibration_repo.get_state_by_identity = MagicMock(return_value=state_b)
 
-    result = db.get_calibration_state_view("mood", "happy")
+    result = db.get_calibration_state_view("model2", "mood", "happy")
 
-    assert result is state_b
+    assert result == CalibrationState(model_id="model2", head_name="mood", label="happy", updated_at=1, p5=0.0, p95=1.0)
+    calibration_repo.get_state_by_identity.assert_called_once_with("model2", "mood", "happy")
 
 
 @pytest.mark.unit
 def test_get_calibration_state_view_returns_none_when_no_match() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    state_a = {"state_data": {"head_name": "genre", "label": "rock"}, "id": 1}
-    calibration_repo.list_states = MagicMock(return_value=[state_a])
+    calibration_repo.get_state_by_identity = MagicMock(return_value=None)
 
-    result = db.get_calibration_state_view("mood", "happy")
+    result = db.get_calibration_state_view("model2", "mood", "happy")
 
     assert result is None
+    calibration_repo.get_state_by_identity.assert_called_once_with("model2", "mood", "happy")
 
 
 @pytest.mark.unit
-def test_get_calibration_state_view_returns_none_for_empty_list() -> None:
+def test_add_calibration_history_delegates_snapshot_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.list_states = MagicMock(return_value=[])
+    calibration_repo.add_calibration_history_snapshot = MagicMock()
 
-    result = db.get_calibration_state_view("genre", "rock")
+    result = db.add_calibration_history(
+        CalibrationHistorySnapshot(
+            model_id="model1",
+            head_name="mood",
+            label="happy",
+            snapshot_at=1000,
+            p5=0.1,
+            p95=0.9,
+            sample_count=100,
+            underflow_count=0,
+            overflow_count=0,
+        )
+    )
 
     assert result is None
-
-
-@pytest.mark.unit
-def test_add_calibration_history_unpacks_payload() -> None:
-    db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.record_history = MagicMock(return_value=sentinel.history_record)
-    payload = {"model_id": "model1", "event": "calibrated", "data": {"accuracy": 0.95}}
-
-    result = db.add_calibration_history(payload)
-
-    assert result is sentinel.history_record
-    # record_history(model_id, event, data) has no output_id parameter —
-    # calibration history rows carry model_id only, not a fake output key.
-    calibration_repo.record_history.assert_called_once_with(
+    calibration_repo.add_calibration_history_snapshot.assert_called_once_with(
         model_id="model1",
-        event="calibrated",
-        data={"accuracy": 0.95},
+        head_name="mood",
+        label="happy",
+        snapshot_at=1000,
+        metrics={
+            "p5": 0.1,
+            "p95": 0.9,
+            "sample_count": 100,
+            "underflow_count": 0,
+            "overflow_count": 0,
+        },
     )
 
 
 @pytest.mark.unit
-def test_add_calibration_history_defaults_data_to_empty_dict() -> None:
+def test_add_calibration_history_includes_optional_fields() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.record_history = MagicMock(return_value=sentinel.history_record)
-    payload = {"model_id": "model1", "event": "reset"}
+    calibration_repo.add_calibration_history_snapshot = MagicMock()
 
-    result = db.add_calibration_history(payload)
+    result = db.add_calibration_history(
+        CalibrationHistorySnapshot(
+            model_id="model1",
+            head_name="mood",
+            label="happy",
+            snapshot_at=1000,
+            p5=0.1,
+            p95=0.9,
+            sample_count=100,
+            underflow_count=0,
+            overflow_count=0,
+            p5_delta=-0.05,
+            p95_delta=0.1,
+            n_delta=10,
+            output_id="a1b2c3d4e5f60718",
+        )
+    )
 
-    assert result is sentinel.history_record
-    calibration_repo.record_history.assert_called_once_with(
+    assert result is None
+    calibration_repo.add_calibration_history_snapshot.assert_called_once_with(
         model_id="model1",
-        event="reset",
-        data={},
+        head_name="mood",
+        label="happy",
+        snapshot_at=1000,
+        metrics={
+            "p5": 0.1,
+            "p95": 0.9,
+            "sample_count": 100,
+            "underflow_count": 0,
+            "overflow_count": 0,
+            "p5_delta": -0.05,
+            "p95_delta": 0.1,
+            "n_delta": 10,
+            "output_id": "a1b2c3d4e5f60718",
+        },
     )
 
 
@@ -500,25 +828,25 @@ def test_index_backbone_embeddings_ignores_extra_args() -> None:
 
 
 @pytest.mark.unit
-def test_count_calibration_history_returns_length() -> None:
+def test_count_calibration_history_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.get_history = MagicMock(return_value=[sentinel.h1, sentinel.h2, sentinel.h3])
+    calibration_repo.count_calibration_history = MagicMock(return_value=3)
 
-    result = db.count_calibration_history("model1")
+    result = db.count_calibration_history("model1", "mood", "happy")
 
     assert result == 3
-    calibration_repo.get_history.assert_called_once_with("model1")
+    calibration_repo.count_calibration_history.assert_called_once_with("model1", "mood", "happy")
 
 
 @pytest.mark.unit
 def test_count_calibration_history_returns_zero_for_empty() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.get_history = MagicMock(return_value=[])
+    calibration_repo.count_calibration_history = MagicMock(return_value=0)
 
-    result = db.count_calibration_history("model1")
+    result = db.count_calibration_history("model1", "mood", "happy")
 
     assert result == 0
-    calibration_repo.get_history.assert_called_once_with("model1")
+    calibration_repo.count_calibration_history.assert_called_once_with("model1", "mood", "happy")
 
 
 # ---------------------------------------------------------------------------
@@ -529,23 +857,22 @@ def test_count_calibration_history_returns_zero_for_empty() -> None:
 @pytest.mark.unit
 def test_replace_embedding_stream_for_song_delegates_to_embedding_stream_repo() -> None:
     db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.upsert_stream = MagicMock(return_value=sentinel.result)
-    payload = {"status": "success", "frame_count": 100}
+    embedding_stream_repo.upsert_stream = MagicMock(return_value={"backbone": "openl3", "patches_emb": b"\x00\x01"})
 
-    result = db.replace_embedding_stream_for_song(42, "openl3", payload)
+    result = db.replace_embedding_stream_for_song(42, "openl3", b"\x00\x01")
 
-    assert result is sentinel.result
-    embedding_stream_repo.upsert_stream.assert_called_once_with(42, "openl3", payload)
+    assert result == EmbeddingStream(backbone="openl3", patches_emb=b"\x00\x01")
+    embedding_stream_repo.upsert_stream.assert_called_once_with(42, "openl3", b"\x00\x01")
 
 
 @pytest.mark.unit
 def test_get_embedding_stream_for_song_delegates_to_embedding_stream_repo() -> None:
     db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.get_stream = MagicMock(return_value=sentinel.result)
+    embedding_stream_repo.get_stream = MagicMock(return_value={"backbone": "openl3", "patches_emb": b"\xab"})
 
     result = db.get_embedding_stream_for_song(42, "openl3")
 
-    assert result is sentinel.result
+    assert result == EmbeddingStream(backbone="openl3", patches_emb=b"\xab")
     embedding_stream_repo.get_stream.assert_called_once_with(42, "openl3")
 
 
@@ -563,22 +890,30 @@ def test_get_embedding_stream_for_song_returns_none_when_absent() -> None:
 @pytest.mark.unit
 def test_list_embedding_streams_by_backbone_default_params() -> None:
     db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.list_by_backbone = MagicMock(return_value=sentinel.result)
+    embedding_stream_repo.list_by_backbone = MagicMock(return_value=[{"backbone": "openl3", "patches_emb": b"\x01"}])
 
     result = db.list_embedding_streams_by_backbone("openl3")
 
-    assert result is sentinel.result
+    assert result == [EmbeddingStream(backbone="openl3", patches_emb=b"\x01")]
     embedding_stream_repo.list_by_backbone.assert_called_once_with("openl3", limit=50, offset=0)
 
 
 @pytest.mark.unit
 def test_list_embedding_streams_by_backbone_custom_pagination() -> None:
     db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.list_by_backbone = MagicMock(return_value=sentinel.result)
+    embedding_stream_repo.list_by_backbone = MagicMock(
+        return_value=[
+            {"backbone": "openl3", "patches_emb": b"\x01"},
+            {"backbone": "openl3", "patches_emb": b"\x02"},
+        ]
+    )
 
     result = db.list_embedding_streams_by_backbone("openl3", limit=10, offset=20)
 
-    assert result is sentinel.result
+    assert result == [
+        EmbeddingStream(backbone="openl3", patches_emb=b"\x01"),
+        EmbeddingStream(backbone="openl3", patches_emb=b"\x02"),
+    ]
     embedding_stream_repo.list_by_backbone.assert_called_once_with("openl3", limit=10, offset=20)
 
 
@@ -600,16 +935,32 @@ def test_remove_embedding_streams_for_song_delegates_to_embedding_stream_repo() 
 @pytest.mark.unit
 def test_replace_model_output_delegates_to_output_repo() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.store_model_output = MagicMock(return_value=sentinel.result)
-    payload = {"genre": "rock", "confidence": 0.95, "output_index": 3, "label": "rock", "fully_labeled": True}
+    output_repo.store_model_output = MagicMock(
+        return_value={
+            "id": 9,
+            "output_id": "legacy_key",
+            "model_id": "model1",
+            "output_data": {},
+            "created_at": 123,
+            "output_index": 3,
+            "label": "rock",
+            "fully_labeled": True,
+        }
+    )
 
-    result = db.replace_model_output("model1", "legacy_key", payload)
+    result = db.replace_model_output(
+        "model1",
+        "legacy_key",
+        output_index=3,
+        label="rock",
+        fully_labeled=True,
+    )
 
-    assert result is sentinel.result
+    assert result == ModelOutput(output_id="legacy_key", output_index=3, label="rock", fully_labeled=True)
     output_repo.store_model_output.assert_called_once_with(
         model_id="model1",
         output_id="legacy_key",
-        output_data=payload,
+        output_data={},
         output_index=3,
         label="rock",
         fully_labeled=True,
@@ -619,15 +970,26 @@ def test_replace_model_output_delegates_to_output_repo() -> None:
 @pytest.mark.unit
 def test_replace_model_output_defaults_metadata_when_absent() -> None:
     db, _, _, output_repo, _, _ = _make_ml_db()
-    output_repo.store_model_output = MagicMock(return_value=sentinel.result)
-    payload = {"genre": "rock"}
+    output_repo.store_model_output = MagicMock(
+        return_value={
+            "id": 10,
+            "output_id": "output_1",
+            "model_id": "model1",
+            "output_data": {},
+            "created_at": 123,
+            "output_index": None,
+            "label": None,
+            "fully_labeled": False,
+        }
+    )
 
-    db.replace_model_output("model1", "output_1", payload)
+    result = db.replace_model_output("model1", "output_1")
 
+    assert result == ModelOutput(output_id="output_1", output_index=None, label=None, fully_labeled=False)
     output_repo.store_model_output.assert_called_once_with(
         model_id="model1",
         output_id="output_1",
-        output_data=payload,
+        output_data={},
         output_index=None,
         label=None,
         fully_labeled=False,
@@ -672,36 +1034,96 @@ def test_remove_output_streams_for_song_delegates_to_output_repo() -> None:
 
 
 @pytest.mark.unit
-def test_list_all_calibration_states_with_models_delegates_to_calibration_repo() -> None:
+def test_list_calibration_states_with_models_maps_to_domain_pairs() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.list_states_with_models = MagicMock(return_value=sentinel.result)
+    joined = CalibrationStateJoined(
+        model_id="model2",
+        state_data={"head_name": "mood", "label": "happy", "p5": 0.1, "p95": 0.9, "n": 5},
+        updated_at=7,
+        id="model2",
+        path="/models/mood.onnx",
+        model_type="classification",
+        backbone_id="clip",
+        backbone="CLIP",
+        head_type="linear",
+        model_stem="mood",
+        output_count=3,
+        fully_configured=1,
+        is_known=1,
+        source="discovered",
+        head_release_date="",
+        embedder_release_date="",
+    )
+    calibration_repo.list_states_with_models = MagicMock(return_value=[joined])
 
-    result = db.list_all_calibration_states_with_models()
+    result = db.list_calibration_states_with_models()
 
-    assert result is sentinel.result
+    assert result == [
+        (
+            CalibrationState(
+                model_id="model2", head_name="mood", label="happy", updated_at=7, p5=0.1, p95=0.9, sample_count=5
+            ),
+            RegisteredModel(
+                id="model2",
+                path="/models/mood.onnx",
+                model_type="classification",
+                backbone_id="clip",
+                backbone="CLIP",
+                head_type="linear",
+                model_stem="mood",
+                output_count=3,
+                fully_configured=True,
+                is_known=True,
+                source="discovered",
+                head_release_date="",
+                embedder_release_date="",
+            ),
+        )
+    ]
     calibration_repo.list_states_with_models.assert_called_once_with()
 
 
 @pytest.mark.unit
 def test_replace_calibration_state_delegates_to_calibration_repo_ignoring_key() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.set_state = MagicMock(return_value=sentinel.result)
-    payload = {"head_name": "genre", "label": "rock"}
+    calibration_repo.set_state = MagicMock(
+        return_value={
+            "model_id": "model1",
+            "state_data": {"head_name": "genre", "label": "rock"},
+            "updated_at": 1,
+        }
+    )
+    state = CalibrationState(model_id="model1", head_name="genre", label="rock")
 
-    result = db.replace_calibration_state("model1", payload)
+    result = db.replace_calibration_state(state)
 
-    assert result is sentinel.result
-    calibration_repo.set_state.assert_called_once_with("model1", state_data=payload)
+    assert result == CalibrationState(model_id="model1", head_name="genre", label="rock", updated_at=1, p5=0.0, p95=1.0)
+    calibration_repo.set_state.assert_called_once_with(
+        "model1",
+        state_data={
+            "head_name": "genre",
+            "label": "rock",
+            "calibration_def_hash": "",
+            "histogram": {},
+            "histogram_bins": None,
+            "p5": None,
+            "p95": None,
+            "n": 0,
+            "underflow_count": 0,
+            "overflow_count": 0,
+        },
+    )
 
 
 @pytest.mark.unit
 def test_remove_calibration_state_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
     calibration_repo.delete_state = MagicMock()
+    state = CalibrationState(model_id="model1", head_name="genre", label="rock")
 
-    db.remove_calibration_state(3)
+    db.remove_calibration_state(state)
 
-    calibration_repo.delete_state.assert_called_once_with(3)
+    calibration_repo.delete_state.assert_called_once_with("model1", "genre", "rock")
 
 
 # ---------------------------------------------------------------------------
@@ -725,40 +1147,123 @@ def test_remove_song_vectors_delegates_backbone_scope_to_vector_repo() -> None:
 
 
 @pytest.mark.unit
-def test_list_calibration_history_snapshots_delegates_to_calibration_repo() -> None:
+def test_list_calibration_history_delegates_to_calibration_repo() -> None:
     db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.get_history = MagicMock(return_value=sentinel.result)
+    calibration_repo.list_calibration_history = MagicMock(
+        return_value=[
+            {
+                "id": 7,
+                "model_id": "model1",
+                "event": "calibration_snapshot",
+                "data": {
+                    "head_name": "mood",
+                    "label": "happy",
+                    "p5": 0.1,
+                    "p95": 0.9,
+                    "sample_count": 100,
+                    "underflow_count": 0,
+                    "overflow_count": 0,
+                    "output_id": "a1b2c3d4e5f60718",
+                },
+                "created_at": 1500,
+            }
+        ]
+    )
 
-    result = db.list_calibration_history_snapshots("model1")
+    result = db.list_calibration_history("model1", "mood", "happy")
 
-    assert result is sentinel.result
-    calibration_repo.get_history.assert_called_once_with("model1")
+    assert result == [
+        CalibrationHistorySnapshot(
+            model_id="model1",
+            head_name="mood",
+            label="happy",
+            snapshot_at=1500,
+            p5=0.1,
+            p95=0.9,
+            sample_count=100,
+            underflow_count=0,
+            overflow_count=0,
+            output_id="a1b2c3d4e5f60718",
+        )
+    ]
+    calibration_repo.list_calibration_history.assert_called_once_with("model1", "mood", "happy")
+
+
+@pytest.mark.unit
+def test_get_latest_calibration_history_snapshot_delegates_and_maps() -> None:
+    db, _, _, _, calibration_repo, _ = _make_ml_db()
+    calibration_repo.get_latest_calibration_history_snapshot = MagicMock(
+        return_value={
+            "id": 8,
+            "model_id": "model1",
+            "event": "calibration_snapshot",
+            "data": {
+                "head_name": "mood",
+                "label": "happy",
+                "p5": 0.2,
+                "p95": 0.8,
+                "sample_count": 50,
+                "underflow_count": 1,
+                "overflow_count": 2,
+            },
+            "created_at": 2000,
+        }
+    )
+
+    result = db.get_latest_calibration_history_snapshot("model1", "mood", "happy")
+
+    assert result == CalibrationHistorySnapshot(
+        model_id="model1",
+        head_name="mood",
+        label="happy",
+        snapshot_at=2000,
+        p5=0.2,
+        p95=0.8,
+        sample_count=50,
+        underflow_count=1,
+        overflow_count=2,
+    )
+    calibration_repo.get_latest_calibration_history_snapshot.assert_called_once_with("model1", "mood", "happy")
+
+
+@pytest.mark.unit
+def test_get_latest_calibration_history_snapshot_returns_none_when_absent() -> None:
+    db, _, _, _, calibration_repo, _ = _make_ml_db()
+    calibration_repo.get_latest_calibration_history_snapshot = MagicMock(return_value=None)
+
+    result = db.get_latest_calibration_history_snapshot("model1", "mood", "happy")
+
+    assert result is None
+    calibration_repo.get_latest_calibration_history_snapshot.assert_called_once_with("model1", "mood", "happy")
+
+
+@pytest.mark.unit
+def test_remove_calibration_history_delegates_and_returns_removed_count() -> None:
+    db, _, _, _, calibration_repo, _ = _make_ml_db()
+    calibration_repo.remove_calibration_history = MagicMock(return_value=2)
+
+    result = db.remove_calibration_history("model1", "mood", "happy", keep_count=3)
+
+    assert result == 2
+    calibration_repo.remove_calibration_history.assert_called_once_with("model1", "mood", "happy", 3)
+
+
+@pytest.mark.unit
+def test_remove_calibration_history_propagates_negative_keep_count() -> None:
+    db, _, _, _, calibration_repo, _ = _make_ml_db()
+    calibration_repo.remove_calibration_history = MagicMock(
+        side_effect=ValueError("keep_count must be non-negative, got -1")
+    )
+
+    with pytest.raises(ValueError, match="keep_count must be non-negative"):
+        db.remove_calibration_history("model1", "mood", "happy", keep_count=-1)
+
+    calibration_repo.remove_calibration_history.assert_called_once_with("model1", "mood", "happy", -1)
 
 
 # ---------------------------------------------------------------------------
 # Group 6: Formerly-NotImplemented methods (now delegated in PostgreSQL)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_remove_calibration_history_for_model_delegates_to_calibration_repo() -> None:
-    db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.delete_history_for_model = MagicMock()
-
-    db.remove_calibration_history_for_model("model1")
-
-    calibration_repo.delete_history_for_model.assert_called_once_with("model1")
-
-
-@pytest.mark.unit
-def test_remove_calibration_history_entries_delegates_to_calibration_repo() -> None:
-    db, _, _, _, calibration_repo, _ = _make_ml_db()
-    calibration_repo.delete_history_entries = MagicMock()
-
-    db.remove_calibration_history_entries([1, 2])
-
-    # Entry IDs are converted from str to int before delegation
-    calibration_repo.delete_history_entries.assert_called_once_with([1, 2])
 
 
 @pytest.mark.unit

@@ -360,11 +360,11 @@ class LibraryDb:
     ) -> Mapping[SongIdentity, tuple[SongTagAssignment, ...]]:
         return self._tags.list_song_tags_for_songs(songs, name_starts_with=name_starts_with)
 
-    def count_songs_by_tag(self, tag_key: str, target_value: str) -> int:
-        return self._tags.count_songs_by_tag(tag_key, target_value)
+    def count_songs_by_tag(self, tag_key: str, target_value: str, *, namespace: str = "default") -> int:
+        return self._tags.count_songs_by_tag(tag_key, target_value, namespace=namespace)
 
-    def count_songs_by_numeric_tag(self, tag_key: str, target_value: float | str) -> int:
-        return self._tags.count_songs_by_numeric_tag(tag_key, target_value)
+    def count_songs_by_numeric_tag(self, tag_key: str, target_value: float | str, *, namespace: str = "default") -> int:
+        return self._tags.count_songs_by_numeric_tag(tag_key, target_value, namespace=namespace)
 
     def find_songs_with_numeric_tag(
         self,
@@ -434,14 +434,23 @@ class LibraryDb:
     # Maintenance forwarding (tags)
     # ------------------------------------------------------------------
 
-    def cleanup_orphaned_tags(self) -> TagCleanupResult:
-        return self._tags.cleanup_orphaned_tags()
+    def count_orphaned_tags(self) -> int:
+        """Count orphaned tags (no song assignment) without deleting any.
 
-    def truncate_tags(self) -> None:
-        return self._tags.truncate_tags()
+        Non-destructive count-only read intent backing ``dry_run=True`` previews;
+        returns a plain scalar count (``0`` when none), never storage ids, rows, or
+        edge dictionaries. No tag is deleted and no transaction context is exposed.
+        """
+        return self._tags.count_orphaned_tags()
 
-    def truncate_song_tag_assignments(self) -> None:
-        return self._tags.truncate_song_tag_assignments()
+    def admin_cleanup_orphaned_tags(self) -> TagCleanupResult:
+        return self._tags.admin_cleanup_orphaned_tags()
+
+    def admin_truncate_tags(self) -> None:
+        return self._tags.admin_truncate_tags()
+
+    def admin_truncate_song_tag_assignments(self) -> None:
+        return self._tags.admin_truncate_song_tag_assignments()
 
     # ------------------------------------------------------------------
     # Scan forwarding (scans)

@@ -17,9 +17,10 @@ ADR-032/041):
   (``list_tags_by_name`` / ``search_songs_by_tag`` MAY exist as component /
   service / API wrapper *names* — those are the sanctioned higher-layer
   functions wrapping the facade — but never as facade methods.)
-- No specific repository/table module is imported above persistence. The only
-  permitted persistence touch in components/services/workflows is the type-only
-  ``from nomarr.persistence import Database`` (DI wiring).
+- No specific repository/table module is imported above persistence. Components,
+  services, and workflows may touch persistence only through the injected public
+  ``Database`` intent facades from ``nomarr.persistence.db``; interfaces and
+  helpers must not import persistence.
 - Allowed int→domain exceptions, which must be preserved:
   - the identity bridge ``resolve_song_identity(song_id)`` (documented conversion
     point at the library boundary),
@@ -28,7 +29,13 @@ ADR-032/041):
     physical-file projections).
 
 The tests scan source code at test time and report violations. The scan scope is
-clean — all violations were resolved by Phase 6, and the suite is GREEN.
+clean — all violations here were resolved by Phase 6 and Plan C P1-S5b, which
+adds ``TestFacadeNeverImportsNamespaceFreeProjection``: the facade modules never
+import/use the namespace-dropping ``tags_from_tag_rows`` projection for
+assignment resolution or persistence (only namespace-bearing ``song_tag_mapper``
+paths may do so).
+
+Green claim is scoped to this file's scans.
 """
 
 from __future__ import annotations
@@ -179,7 +186,7 @@ class TestNoRepoImportAbovePersistence:
     """Components/services/workflows/interfaces never import repository modules."""
 
     def test_no_specific_repo_import_in_higher_layers(self) -> None:
-        """Only the type-only ``from nomarr.persistence import Database`` is allowed."""
+        """Higher layers use the injected public facade, not repository internals."""
         violations: list[tuple[str, int, str]] = []
         for directory in ABOVE_PERSISTENCE_DIRS:
             violations.extend(_scan_dir(directory, REPO_IMPORT_PATTERN))
@@ -212,7 +219,38 @@ class TestFacadeDoesNotImportRowDto:
 
 
 # ---------------------------------------------------------------------------
-# Test 5: Sanctioned int→domain exceptions are preserved
+# Test 5 (P1-S5b): Assignment paths never import the namespace-free projection
+# ---------------------------------------------------------------------------
+# ``tags_from_tag_rows`` is the documented namespace-free physical/analytics
+# boundary; resolving/persisting assignments must go through the namespace-
+# bearing ``song_tag_mapper`` (TagRef / SongTagAssignment). The facade modules
+# must therefore never import that namespace-dropping projection.
+
+NAMESPACE_FREE_IMPORT_PATTERN = re.compile(
+    r"\btags_from_tag_rows\b|from\s+nomarr\.persistence\.mappers\.tag_mapper\s+import"
+)
+
+
+@pytest.mark.sabotage_check
+class TestFacadeNeverImportsNamespaceFreeProjection:
+    """The tag facade never resolves/persists assignments via the namespace-free projection."""
+
+    def test_facade_modules_do_not_import_namespace_free_projection(self) -> None:
+        violations: list[tuple[str, int, str]] = []
+        for module in FACADE_MODULES:
+            for filepath, line_num, line_text in _scan_file_lines(module, NAMESPACE_FREE_IMPORT_PATTERN.search):
+                if line_text.lstrip().startswith("#"):
+                    continue
+                violations.append((filepath, line_num, line_text))
+        assert len(violations) == 0, (
+            "Assignment resolution/persistence must use the namespace-bearing "
+            "song_tag_mapper paths; the namespace-free tags_from_tag_rows "
+            f"projection must not be imported by the facade.\n{_format(violations)}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 6: Sanctioned int→domain exceptions are preserved
 # ---------------------------------------------------------------------------
 
 BRIDGE_SONG_PATTERN = re.compile(r"def\s+resolve_song_identity\s*\(")

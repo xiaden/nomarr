@@ -18,7 +18,6 @@ from nomarr.helpers.dto.repo_dto import (
     SongStateRow,
     SongTagRow,
     TagRow,
-    WorkerClaimRow,
 )
 
 
@@ -137,22 +136,19 @@ class TestTagRow:
 
     @pytest.mark.unit
     def test_can_create_with_all_fields(self) -> None:
-        """TagRow should be creatable with all required fields."""
+        """TagRow should be creatable with all (identity-only) fields."""
         row = TagRow(
             id=1,
+            namespace="genre",
             name="rock",
             value="rock",
-            namespace="genre",
-            parent_tag_id=None,
-            source="ml",
-            confidence=0.95,
-            tier="hot",
-            created_at=1000,
         )
         assert row["id"] == 1
-        assert row["name"] == "rock"
         assert row["namespace"] == "genre"
-        assert row["confidence"] == 0.95
+        assert row["name"] == "rock"
+        assert row["value"] == "rock"
+        # Identity-only: no removed metadata keys are carried on the row.
+        assert set(row.keys()) == {"id", "namespace", "name", "value"}
 
 
 @pytest.mark.unit
@@ -297,19 +293,20 @@ class TestSessionRow:
 
 
 @pytest.mark.unit
-class TestWorkerClaimRow:
-    """Tests for WorkerClaimRow TypedDict."""
+class TestTagIdentityDtoContract:
+    """Spec-first: TagRow carries only reusable identity; SongTagRow only edge metadata.
 
-    @pytest.mark.unit
-    def test_can_create_with_all_fields(self) -> None:
-        """WorkerClaimRow should be creatable with all required fields."""
-        row = WorkerClaimRow(
-            id=1,
-            worker_id="worker1",
-            key="task1",
-            value={"status": "processing"},
-            claimed_at=1000,
-        )
-        assert row["id"] == 1
-        assert row["worker_id"] == "worker1"
-        assert row["key"] == "task1"
+    Pins the immutable user ledger: ``TagRow`` exposes exactly ``id``,
+    ``namespace``, ``name``, ``value``; ``SongTagRow`` exposes exactly the
+    relationship metadata owned by the ``song_tags`` edge. ``TagRow`` exposes
+    exactly these fields and ``SongTagRow`` exactly the edge fields, matching
+    the implemented P3-S1 contract.
+    """
+
+    def test_tag_row_exposes_only_identity_fields(self) -> None:
+        fields = set(TagRow.__required_keys__) | set(TagRow.__optional_keys__)
+        assert fields == {"id", "namespace", "name", "value"}
+
+    def test_song_tag_row_exposes_only_edge_fields(self) -> None:
+        fields = set(SongTagRow.__required_keys__) | set(SongTagRow.__optional_keys__)
+        assert fields == {"id", "song_id", "tag_id", "confidence", "source", "created_at"}
