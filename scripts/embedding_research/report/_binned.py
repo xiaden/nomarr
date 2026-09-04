@@ -11,6 +11,7 @@ from ._base import (
     _H_SMALL,
     agg_label,
     apply_dark_theme,
+    flat_medoid_value,
     fmt,
     make_chart,
     make_panel,
@@ -59,7 +60,7 @@ def section_threshold_sweep(df: pd.DataFrame) -> dict:
     rendered as the primary chart.  Disc mean/variance/kurtosis charts are grouped
     inside a collapsible "Discrimination Diagnostics" panel.
     """
-    binned_df = df[df["strategy_type"].isin(["ptc", "ctp"])]
+    binned_df = df[df["strategy_type"] == "ptc"]
     flat_df = df[df["strategy_type"] == "global_pool"]
     if binned_df.empty:
         return make_section(
@@ -84,19 +85,15 @@ def section_threshold_sweep(df: pd.DataFrame) -> dict:
 
     subsections: list[dict] = []
     for backbone, bb in binned_df.groupby("backbone", sort=True):
-        # Flat baseline: mean ± std across all flat eval variants for this backbone.
+        # Flat baseline: the explicit medoid row for this backbone (never mean across flat strategies).
         flat_ref_mean: float | None = None
-        flat_ref_std: float | None = None
         if flat_df is not None and not flat_df.empty:
             flat_dc = (
                 "disc_general"
                 if ("disc_general" in flat_df.columns and flat_df["disc_general"].notna().any())
                 else "disc_score"
             )
-            fb = flat_df[flat_df["backbone"] == backbone][flat_dc].dropna()
-            if not fb.empty:
-                flat_ref_mean = float(fb.mean())
-                flat_ref_std = float(fb.std()) if len(fb) > 1 else 0.0
+            flat_ref_mean = flat_medoid_value(flat_df, backbone, flat_dc)
 
         # Aggregate: each full combinatorial is its own bin.
         has_map_general = "map_k_general" in bb.columns and bb["map_k_general"].notna().any()
@@ -223,25 +220,9 @@ def section_threshold_sweep(df: pd.DataFrame) -> dict:
                 line_dash="dash",
                 line_color="#f59e0b",
                 line_width=1.0,
-                annotation_text=f"flat mean {flat_ref_mean:.4f}",
+                annotation_text=f"medoid baseline {flat_ref_mean:.4f}",
                 annotation_font_color=_FONT_COLOR,
             )
-            if flat_ref_std and flat_ref_std > 0:
-                # Shade the flat ±1-std band.
-                x_range = sorted(agg["std_thresh"].dropna().unique().tolist())
-                if x_range:
-                    x_lo, x_hi = x_range[0], x_range[-1]
-                    fig_mean.add_shape(
-                        type="rect",
-                        x0=x_lo,
-                        x1=x_hi,
-                        y0=flat_ref_mean - flat_ref_std,
-                        y1=flat_ref_mean + flat_ref_std,
-                        fillcolor="#f59e0b",
-                        opacity=0.07,
-                        layer="below",
-                        line_width=0,
-                    )
 
         for fig, metric_label in [
             (fig_mean, f"mean {disc_col}"),
@@ -321,7 +302,7 @@ def section_threshold_sweep(df: pd.DataFrame) -> dict:
             "When MAP@k general data is available, a mean MAP@k sweep chart is shown as the primary chart; "
             "disc charts (mean ±std, variance, kurtosis) are grouped in a 'Discrimination Diagnostics' panel. "
             "Error bars on the mean chart show ±1 std. "
-            "Amber dashed line = flat baseline mean; shaded band = flat ±1 std."
+            "Amber dashed line = the explicit flat medoid baseline (global_pool:{backbone}:medoid)."
         ),
         subsections=subsections,
     )
@@ -656,7 +637,7 @@ def section_segment_counts(con) -> dict:
 
 def section_bin_mode_comparison(df: pd.DataFrame) -> dict:
     """Head-to-head: temporal_global vs temporal_perdim per backbone, using mean MAP@k general (falls back to disc)."""
-    binned_df = df[df["strategy_type"].isin(["ptc", "ctp"])]
+    binned_df = df[df["strategy_type"] == "ptc"]
     flat_df = df[df["strategy_type"] == "global_pool"]
     if binned_df.empty:
         return make_section(
@@ -702,21 +683,33 @@ def section_bin_mode_comparison(df: pd.DataFrame) -> dict:
                 if ("disc_general" in flat_df.columns and flat_df["disc_general"].notna().any())
                 else "disc_score"
             )
-            fb = flat_df[flat_df["backbone"] == backbone][flat_dc].dropna()
-            if not fb.empty:
-                flat_ref_mean = float(fb.mean())
+            flat_ref_mean = flat_medoid_value(flat_df, backbone, flat_dc)
 
-        # Re-aggregate per (bin_mode, std_thresh) — mean over all rep combos at each threshold.
-        thresh_mean = bb_full.groupby(["bin_mode", "std_thresh"], as_index=False, dropna=False)[map_col].mean()
+        # Per explicit configuration: each (bin_mode x std_thresh x rep_a x rep_b x
+        # agg_method) is its own configuration.  The mean below is only over the
+        # (sim_metric x k) evaluation variants WITHIN that config — it never averages
+        # across representation or aggregation dimensions.
+        cfg_cols = ["bin_mode", "std_thresh", "rep_a", "rep_b", "agg_method"]
+        present_cfg = [c for c in cfg_cols if c in bb_full.columns]
+        config_mean = bb_full.groupby(present_cfg, as_index=False, dropna=False)[map_col].mean()
 
-        g_scores = thresh_mean[thresh_mean["bin_mode"] == "temporal_global"].set_index("std_thresh")[map_col]
-        p_scores = thresh_mean[thresh_mean["bin_mode"] == "temporal_perdim"].set_index("std_thresh")[map_col]
+        # Pair temporal_global vs temporal_perdim per explicit configuration
+        # (threshold + rep_a + rep_b + agg_method), so each threshold stays its own
+        # configuration and every reduction/ambiguity variant stays visible.
+        pair_cols = [c for c in ("std_thresh", "rep_a", "rep_b", "agg_method") if c in present_cfg]
+        g_scores = config_mean[config_mean["bin_mode"] == "temporal_global"].set_index(pair_cols)[map_col]
+        p_scores = config_mean[config_mean["bin_mode"] == "temporal_perdim"].set_index(pair_cols)[map_col]
         common = sorted(set(g_scores.index) & set(p_scores.index))
-        g_wins = sum(1 for t in common if g_scores.get(t, 0) > p_scores.get(t, 0))
-        p_wins = sum(1 for t in common if p_scores.get(t, 0) > g_scores.get(t, 0))
+        g_wins = sum(1 for cfg in common if g_scores.get(cfg, 0) > p_scores.get(cfg, 0))
+        p_wins = sum(1 for cfg in common if p_scores.get(cfg, 0) > g_scores.get(cfg, 0))
         ties = len(common) - g_wins - p_wins
 
-        if g_wins > p_wins:
+        if not common:
+            verdict = (
+                "No matching (rep_a, rep_b, agg_method) configuration pairs found across bin "
+                "modes; comparison requires identical config identities at each threshold."
+            )
+        elif g_wins > p_wins:
             verdict = "temporal_global wins for this backbone."
         elif p_wins > g_wins:
             verdict = "temporal_perdim wins for this backbone."
@@ -724,47 +717,73 @@ def section_bin_mode_comparison(df: pd.DataFrame) -> dict:
             verdict = "Both modes perform equivalently for this backbone."
 
         g_above = (
-            sum(1 for t in g_scores.index if flat_ref_mean is not None and g_scores.get(t, 0) > flat_ref_mean)
+            sum(1 for val in g_scores.values if flat_ref_mean is not None and val > flat_ref_mean)
             if flat_ref_mean is not None
             else None
         )
         p_above = (
-            sum(1 for t in p_scores.index if flat_ref_mean is not None and p_scores.get(t, 0) > flat_ref_mean)
+            sum(1 for val in p_scores.values if flat_ref_mean is not None and val > flat_ref_mean)
             if flat_ref_mean is not None
             else None
         )
 
         detail_parts = [
             f"global wins {g_wins}, perdim wins {p_wins}, ties {ties} "
-            f"(out of {len(common)} thresholds, compared by mean {map_col})"
+            f"(out of {len(common)} matching per-config threshold pairs, compared by mean {map_col} "
+            "per explicit configuration)"
         ]
         if flat_ref_mean is not None:
             detail_parts.append(
-                f"global mean beats flat at {g_above}/{len(g_scores.index)} thresholds; "
-                f"perdim mean beats flat at {p_above}/{len(p_scores.index)} thresholds"
+                f"global mean beats flat at {g_above}/{len(g_scores.index)} configurations; "
+                f"perdim mean beats flat at {p_above}/{len(p_scores.index)} configurations"
             )
         detail_parts.append(verdict)
 
         fig = go.Figure()
-        for bm, grp in thresh_mean.groupby("bin_mode", sort=True):
-            g = grp.sort_values("std_thresh")
-            fig.add_trace(
-                go.Scatter(
-                    x=g["std_thresh"].tolist(),
-                    y=g[map_col].tolist(),
-                    mode="lines+markers",
-                    name=str(bm),
-                    line={"color": _LINE_COLORS_BM.get(str(bm), "#999"), "width": 1.5},
-                    marker={"size": 6},
+        # One solid global + one dashed perdim trace per explicit (rep_a, rep_b,
+        # agg_method) configuration, so every reduction/ambiguity variant stays visible
+        # and no two configurations are averaged together.
+        cfg_keys = (
+            config_mean[["rep_a", "rep_b", "agg_method"]]
+            .drop_duplicates()
+            .sort_values(["rep_a", "rep_b", "agg_method"])
+        )
+        for i, (_, cfg) in enumerate(cfg_keys.iterrows()):
+            ra, rb, am = cfg["rep_a"], cfg["rep_b"], cfg["agg_method"]
+            color = _REP_PALETTE[i % len(_REP_PALETTE)]
+            label = f"{rep_label(ra)}x{rep_label(rb)}/{agg_label(am)}"
+            mask = (config_mean["rep_a"] == ra) & (config_mean["rep_b"] == rb) & (config_mean["agg_method"] == am)
+            g_cfg = config_mean[mask & (config_mean["bin_mode"] == "temporal_global")].sort_values("std_thresh")
+            p_cfg = config_mean[mask & (config_mean["bin_mode"] == "temporal_perdim")].sort_values("std_thresh")
+            if not g_cfg.empty:
+                fig.add_trace(
+                    go.Scatter(
+                        x=g_cfg["std_thresh"].tolist(),
+                        y=g_cfg[map_col].tolist(),
+                        mode="lines+markers",
+                        name=f"global \u00b7 {label}",
+                        line={"color": color, "width": 1.5, "dash": "solid"},
+                        marker={"size": 6},
+                    )
                 )
-            )
+            if not p_cfg.empty:
+                fig.add_trace(
+                    go.Scatter(
+                        x=p_cfg["std_thresh"].tolist(),
+                        y=p_cfg[map_col].tolist(),
+                        mode="lines+markers",
+                        name=f"perdim \u00b7 {label}",
+                        line={"color": color, "width": 1.5, "dash": "dash"},
+                        marker={"size": 6},
+                    )
+                )
         if flat_ref_mean is not None:
             fig.add_hline(
                 y=flat_ref_mean,
                 line_dash="dash",
                 line_color="#f59e0b",
                 line_width=1.0,
-                annotation_text=f"flat mean {flat_ref_mean:.4f}",
+                annotation_text=f"medoid baseline {flat_ref_mean:.4f}",
                 annotation_font_color=_FONT_COLOR,
             )
         apply_dark_theme(fig)
@@ -797,9 +816,12 @@ def section_bin_mode_comparison(df: pd.DataFrame) -> dict:
         description=(
             "temporal_global: one std across all dimensions. "
             "temporal_perdim: per-dimension std, boundary where any dimension exceeds its own threshold. "
-            f"Y-axis shows mean {map_col} across all (rep_a x rep_b x agg_method x sim_metric x k) variants "
-            "at each threshold — no max-collapsing. "
-            "Amber dashed line = flat baseline mean."
+            f"Each (bin_mode x std_thresh x rep_a x rep_b x agg_method) is its own configuration; "
+            f"the Y-axis shows mean {map_col} over the (sim_metric x k) evaluation variants within "
+            "each configuration \u2014 never an average across representation or aggregation dimensions. "
+            "Global vs perdim are compared only for matching explicit configurations at each threshold, "
+            "so every reduction/ambiguity variant stays visible (solid = global, dashed = perdim per config). "
+            "Amber dashed line = the explicit flat medoid baseline (global_pool:{backbone}:medoid)."
         ),
         subsections=subsections,
     )
@@ -808,14 +830,14 @@ def section_bin_mode_comparison(df: pd.DataFrame) -> dict:
 def section_flat_binned_correlation(df: pd.DataFrame) -> dict:
     """Flat-binned rank correlation: does segmentation change the retrieval ranking?
 
-    Shows ``flat_binned_spearman`` (Spearman ρ between flat and binned retrieval rankings)
+    Shows ``flat_binned_spearman`` (Spearman rho between flat and binned retrieval rankings)
     and ``flat_binned_beneficial_reorder_rate`` (fraction of rank changes that are improvements)
     per backbone, grouped by strategy configuration.
 
     A Spearman close to 1.0 means the binned strategy preserves the flat ranking.
     A beneficial reorder rate > 0.5 means most rank changes are improvements.
     """
-    binned_df = df[df["strategy_type"].isin(["ptc", "ctp"])]
+    binned_df = df[df["strategy_type"] == "ptc"]
     if binned_df.empty:
         return make_section(
             "flat-binned-corr",
@@ -907,12 +929,12 @@ def section_flat_binned_correlation(df: pd.DataFrame) -> dict:
             apply_dark_theme(fig)
             fig.update_layout(
                 title={
-                    "text": f"{backbone} \u2014 flat-binned Spearman ρ vs threshold",
+                    "text": f"{backbone} \u2014 flat-binned Spearman rho vs threshold",
                     "font": {"color": _FONT_COLOR},
                 },
                 height=_H_MED,
                 xaxis_title="std_thresh",
-                yaxis_title="Spearman ρ",
+                yaxis_title="Spearman rho",
             )
             charts.append(make_chart(fig, id=f"fb_corr_{backbone}", title=f"{backbone} flat-binned correlation"))
 
@@ -951,7 +973,7 @@ def section_flat_binned_correlation(df: pd.DataFrame) -> dict:
         "Flat-Binned Rank Correlation",
         description=(
             "Does segmentation change the retrieval ranking compared to flat pooling? "
-            "Spearman ρ close to 1.0 means the binned strategy preserves the flat ranking. "
+            "Spearman rho close to 1.0 means the binned strategy preserves the flat ranking. "
             "Beneficial reorder rate > 0.5 means most rank changes are improvements. "
             "Statistics are computed over all (sim_metric x k) evaluation variants within each config."
         ),
