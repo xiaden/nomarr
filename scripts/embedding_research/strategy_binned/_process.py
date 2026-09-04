@@ -2,14 +2,32 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass as _dataclass
+from typing import TYPE_CHECKING
 from typing import NamedTuple as _NamedTuple
 
 import numpy as _np
 import scipy.stats as _scipy_stats
 
-from scripts.embedding_research import db as _db
+from scripts.embedding_research.scoring_harness import (
+    PRIMARY_COLLISION_POLICY as _PRIMARY_COLLISION_POLICY,
+)
+from scripts.embedding_research.scoring_harness import (
+    PRIMARY_TIE_POLICY as _PRIMARY_TIE_POLICY,
+)
+from scripts.embedding_research.scoring_harness import (
+    SegmentScoreInput as _SegmentScoreInput,
+)
+from scripts.embedding_research.scoring_harness import (
+    SegmentScoreTrace as _SegmentScoreTrace,
+)
+from scripts.embedding_research.scoring_harness import (
+    score_max_per_candidate_segment as _score_max_per_candidate_segment,
+)
+from scripts.embedding_research.scoring_harness import (
+    variant_name as _variant_name,
+)
 from scripts.embedding_research.similarity import compute_retrieval_metrics as _compute_retrieval_metrics
-from scripts.embedding_research.vector_types import UnitTensor as _UnitTensor
 
 try:
     from scripts.embedding_research.db._types import BinnedRetrievalRow as _BinnedRetrievalRow
@@ -101,57 +119,61 @@ except ImportError:
             )
 
 
-from ._constants import AGG_METHODS
+from ._constants import (
+    AGG_METHODS,
+)
+from ._constants import (
+    PRIMARY_SCORE_VARIANT as _PRIMARY_SCORE_VARIANT,
+)
+from ._constants import (
+    validate_score_variant as _validate_score_variant,
+)
+from ._weighted import (
+    bidirectional_weighted as _bidirectional_weighted,
+)
+from ._weighted import (
+    normalized_mean_pair_weighted as _normalized_mean_pair_weighted,
+)
+from ._weighted import (
+    target_weighted as _target_weighted,
+)
 
-
-def _compute_song_stats(
-    sid: str,
-    bins_list: list[dict],
-    backbone: str,
-    bin_mode: str,
-    std_thresh: float,
-    con,
-) -> None:
-    n_bins = len(bins_list)
-    weights = [b["weight"] for b in bins_list]
-    n_patches = sum(weights)
-    n_outliers = sum(b.get("outlier_count", 0) for b in bins_list)
-
-    _db.upsert_binned_song_stats(
-        con,
-        sid,
-        backbone,
-        bin_mode,
-        std_thresh,
-        {
-            "n_bins": n_bins,
-            "n_patches": n_patches,
-            "n_outliers": n_outliers,
-            "min_bin_size": min(weights),
-            "max_bin_size": max(weights),
-            "mean_bin_size": float(_np.mean(weights)),
-        },
-    )
+if TYPE_CHECKING:
+    from scripts.embedding_research.vector_types import UnitTensor as _UnitTensor
 
 
 def compute_agg_mats(
     norm_a: list[_UnitTensor],
     norm_b: list[_UnitTensor],
-    bin_counts: _np.ndarray,
+    weights_a: list[_np.ndarray],
+    weights_b: list[_np.ndarray],
     metric: str,
     *,
     progress=None,
 ) -> dict[str, _np.ndarray]:
-    """Compute pairwise aggregated similarity matrices for one (rep_a, rep_b, metric) pair.
+    """Compute pairwise weighted directional similarity matrices for one (rep_a, rep_b) pair.
+
+    Every **ordered** ``(i, j)`` song pair is evaluated independently, including
+    ``i == j`` (diagonal, from the same formula — never unconditionally set to
+    1.0) and ``i > j``.  No similarity matrix is mirrored: the forward matrix is
+    ``S_ij`` (source bins of song ``i`` under ``rep_a`` -> target bins of song
+    ``j`` under ``rep_b``) and the reverse matrix for the bidirectional reduction
+    is the separately computed ``S_ji`` (source bins of ``j`` under ``rep_a`` ->
+    target bins of ``i`` under ``rep_b``), which is *not* assumed symmetric with
+    ``S_ij`` because ``rep_a`` and ``rep_b`` are distinct representations.
 
     Parameters
     ----------
     norm_a, norm_b:
         Per-song bin vectors as UnitTensor, each ``[n_bins, D] float32``.  Rows
         are guaranteed unit-normalised by the UnitTensor setter (old cache files
-        are re-normalised on load in ``_analyze.py``).
-    bin_counts:
-        Number of bins per song ``[n_songs] float32``.
+        are re-normalised by the UnitTensor setter on load via
+        ``cache.binned_ptc.load_norm_pair`` / ``cache.binned_ctp.load_all_reps``).
+    weights_a, weights_b:
+        Per-song temporal patch-count weights, one entry per song; each entry is
+        the ``[n_bins]`` weight array of that song (``weights_a[i]`` weights
+        ``norm_a[i]`` source bins, ``weights_b[j]`` weights ``norm_b[j]`` target
+        bins).  Lengths must match the corresponding bin dimensions.
     metric:
         Only ``"cosine"`` is supported (l2 was removed).
     progress:
@@ -159,63 +181,173 @@ def compute_agg_mats(
 
     Returns
     -------
-    dict mapping each agg method name to an ``[n, n] float32`` matrix.
+    dict mapping each configured aggregate name to an ``[n, n] float32`` matrix.
+    ``target_weighted`` and ``normalized_mean_pair_weighted`` are directional;
+    ``bidirectional_weighted`` is symmetric by construction (it averages both
+    supplied directions).  Legacy generic reductions and ``agg_method=medoid``
+    are rejected here and at the validation boundary in ``_constants.py``.
     """
+    if metric != "cosine":
+        raise ValueError(f"Only metric='cosine' is supported, got {metric!r}")
     n = len(norm_a)
     agg_mats: dict[str, _np.ndarray] = {agg: _np.zeros((n, n), dtype=_np.float32) for agg in AGG_METHODS}
 
     # Unpack to ndarray once — UnitTensor setter already guarantees unit rows.
     data_a = [v.data for v in norm_a]
     data_b = [v.data for v in norm_b]
+    w_a = [_np.asarray(w, dtype=_np.float64) for w in weights_a]
+    w_b = [_np.asarray(w, dtype=_np.float64) for w in weights_b]
 
-    # Fast path: mean aggregation for cosine metric.
-    sums_a = _np.stack([da.sum(axis=0) for da in data_a])
-    sums_b = _np.stack([db.sum(axis=0) for db in data_b])
-    mean_mat = (sums_a @ sums_b.T) / _np.outer(bin_counts, bin_counts)
-    _np.fill_diagonal(mean_mat, 1.0)
-    if "mean" in agg_mats:
-        agg_mats["mean"] = mean_mat.astype(_np.float32)
-
-    loop_aggs = [agg for agg in AGG_METHODS if agg != "mean"]
-    if loop_aggs:
-        for i in range(n):
-            va = data_a[i]
-            js = list(range(i + 1, n))
-            if js:
-                vb_blocks = [data_b[j] for j in js]
-                sizes = [block.shape[0] for block in vb_blocks]
-                vb_cat = _np.concatenate(vb_blocks, axis=0)
-                sim_cat = (va @ vb_cat.T).astype(_np.float32)
-
-                start = 0
-                for j, width in zip(js, sizes, strict=False):
-                    end = start + width
-                    sim = sim_cat[:, start:end]
-                    start = end
-                    for agg in loop_aggs:
-                        if agg == "mean":
-                            val = float(sim.mean())
-                        elif agg == "median":
-                            val = float(_np.median(sim))
-                        elif agg == "medoid":
-                            raise ValueError(
-                                "agg_method=medoid is not implemented; use agg_method=median with rep_type=medoid."
-                            )
-                        elif agg == "max":
-                            val = float(sim.max())
-                        elif agg == "min":
-                            val = float(sim.min())
-                        else:
-                            raise ValueError(f"Unsupported agg_method: {agg}")
-                        agg_mats[agg][i, j] = val
-                        agg_mats[agg][j, i] = val
-            if progress is not None:
-                progress.update(1)
-
-        for agg in loop_aggs:
-            _np.fill_diagonal(agg_mats[agg], 1.0)
+    for i in range(n):
+        va = data_a[i]
+        wa = w_a[i]
+        for j in range(n):
+            vb = data_b[j]
+            # Forward similarity: source bins of i (rep_a) -> target bins of j (rep_b).
+            sim = (va @ vb.T).astype(_np.float32)
+            wb = w_b[j]
+            for agg in AGG_METHODS:
+                if agg == "target_weighted":
+                    val = _target_weighted(sim, wb)
+                elif agg == "normalized_mean_pair_weighted":
+                    val = _normalized_mean_pair_weighted(sim, wa, wb)
+                elif agg == "bidirectional_weighted":
+                    # Reverse S_ji: source bins of j (rep_a) -> target bins of i (rep_b).
+                    # Never derived by transposing the forward matrix.
+                    rev = (data_a[j] @ data_b[i].T).astype(_np.float32)
+                    val = _bidirectional_weighted(sim, rev, wb, wa)
+                else:
+                    raise ValueError(
+                        f"Unsupported agg_method: {agg}. Legacy generic reductions and agg_method=medoid are rejected."
+                    )
+                agg_mats[agg][i, j] = val
+        if progress is not None:
+            progress.update(1)
 
     return agg_mats
+
+
+@_dataclass(frozen=True)
+class ScoreVariantResult:
+    """Scalar retrieval matrix plus bounded per-pair provenance traces.
+
+    ``matrix[i, j]`` is the ``score_variant`` score for the **ordered** pair with
+    song ``i`` as source and song ``j`` as candidate (rows = source).  ``traces[i][j]``
+    is the matching ``SegmentScoreTrace``.  Reverse pairs (``[j, i]``) are computed
+    separately from the actual reverse arrays — never copied from a transpose.
+    The trace records are bounded (one per pair), so the pair-level provenance can
+    be summarised without ever persisting the raw ``n*n`` matrix into scalar rows.
+    """
+
+    score_variant: str
+    variant: str
+    tie_policy: str
+    collision_policy: str
+    matrix: _np.ndarray
+    traces: tuple[tuple[_SegmentScoreTrace, ...], ...]
+
+    @property
+    def n(self) -> int:
+        return int(self.matrix.shape[0])
+
+
+def compute_score_variant_mats(
+    norm_a: list[_UnitTensor],
+    norm_b: list[_UnitTensor],
+    weights_a: list[_np.ndarray],
+    weights_b: list[_np.ndarray],
+    metric: str,
+    *,
+    score_variant: str = _PRIMARY_SCORE_VARIANT,
+    tie_policy: str = _PRIMARY_TIE_POLICY,
+    collision_policy: str = _PRIMARY_COLLISION_POLICY,
+    progress=None,
+) -> ScoreVariantResult:
+    """Compute the primary ``max_per_candidate_segment`` score variant for one
+    ``(rep_a, rep_b)`` pair, returning both the scalar ``[n, n]`` matrix and the
+    bounded per-pair ``SegmentScoreTrace`` records.
+
+    Every ordered ``(i, j)`` pair (including ``i == j`` and ``i > j``) is scored
+    independently from the actual ``rep_a`` source bins of song ``i`` against the
+    ``rep_b`` candidate bins of song ``j``.  Reverse pairs are computed separately
+    from their own arrays — never by transposing or copying the forward matrix.
+
+    ``score_variant`` is validated against ``validate_score_variant`` so an
+    unlabelled generic mean/median/max/min/medoid aggregate cannot re-enter as a
+    primary scoring method.  The legacy weighted reductions are *not* implemented
+    here (they are opt-in hypotheses computed by ``compute_agg_mats``); requesting
+    one raises ``ValueError``.
+    """
+    if metric != "cosine":
+        raise ValueError(f"Only metric='cosine' is supported, got {metric!r}")
+    _validate_score_variant(score_variant)
+    if score_variant != _PRIMARY_SCORE_VARIANT:
+        raise ValueError(
+            f"compute_score_variant_mats implements only the primary "
+            f"{_PRIMARY_SCORE_VARIANT!r} variant, got {score_variant!r}; the legacy "
+            "weighted hypotheses are computed by compute_agg_mats."
+        )
+    n = len(norm_a)
+    data_a = [v.data for v in norm_a]
+    data_b = [v.data for v in norm_b]
+    w_a = [_np.asarray(w, dtype=_np.float64) for w in weights_a]
+    w_b = [_np.asarray(w, dtype=_np.float64) for w in weights_b]
+
+    matrix = _np.zeros((n, n), dtype=_np.float32)
+    traces: list[list[_SegmentScoreTrace]] = [[None for _ in range(n)] for _ in range(n)]  # type: ignore[misc]
+    for i in range(n):
+        for j in range(n):
+            trace = _score_max_per_candidate_segment(
+                _SegmentScoreInput(data_a[i], data_b[j], w_a[i], w_b[j]),
+                tie_policy=tie_policy,
+                collision_policy=collision_policy,
+            )
+            matrix[i, j] = float(trace.score)
+            traces[i][j] = trace
+        if progress is not None:
+            progress.update(1)
+
+    return ScoreVariantResult(
+        score_variant=score_variant,
+        variant=_variant_name(tie_policy, collision_policy),
+        tie_policy=tie_policy,
+        collision_policy=collision_policy,
+        matrix=matrix,
+        traces=tuple(tuple(row) for row in traces),
+    )
+
+
+def score_variant_trace_summary(result: ScoreVariantResult) -> dict[str, float]:
+    """Bounded, finite-only scalar summary of the per-pair traces.
+
+    Returns only finite scalar aggregates (pair counts, summed/mean numerators and
+    denominators, collision/winner/retained/dropped counts) — never the raw
+    ``n*n`` matrix or the per-pair contribution arrays.  This is the persisted
+    trace-provenance surface at the scalar-metrics DB/report boundary; the full
+    strategy key (whose ``agg_method`` carries the score-variant identity) is the
+    trace reference.
+    """
+    flat = [tr for row in result.traces for tr in row]
+    n_pairs = len(flat)
+    numerator = sum(float(tr.numerator) for tr in flat)
+    denominator = sum(float(tr.denominator) for tr in flat)
+    collisions = sum(len(tr.collisions) for tr in flat)
+    winners = sum(sum(count for _, count in tr.winner_counts) for tr in flat)
+    retained = sum(1 for tr in flat for c in tr.contributions if c.retained)
+    dropped = sum(1 for tr in flat for c in tr.contributions if not c.retained)
+    finite = all(tr.finite for tr in flat)
+    return {
+        "trace_n_pairs": float(n_pairs),
+        "trace_numerator_sum": float(numerator),
+        "trace_denominator_sum": float(denominator),
+        "trace_numerator_mean": float(numerator / n_pairs) if n_pairs else 0.0,
+        "trace_denominator_mean": float(denominator / n_pairs) if n_pairs else 0.0,
+        "trace_collision_count": float(collisions),
+        "trace_winner_count": float(winners),
+        "trace_retained_contributions": float(retained),
+        "trace_dropped_contributions": float(dropped),
+        "trace_finite": 1.0 if finite else 0.0,
+    }
 
 
 def compute_retrieval_rows(
@@ -314,42 +446,57 @@ def compute_retrieval_rows(
     return rows, per_head_rows
 
 
-def _process_group(
-    norm_a: list[_UnitTensor],
-    norm_b: list[_UnitTensor],
-    bin_counts: _np.ndarray,
+def compute_score_variant_retrieval_rows(
+    result: ScoreVariantResult,
     artists: list[str],
-    rep_a: str,
-    rep_b: str,
-    metric: str,
     backbone: str,
     bin_mode: str,
     std_thresh: float,
+    rep_a: str,
+    rep_b: str,
+    metric: str,
     k: int,
-    progress,
+    n_songs: int,
+    *,
     albums: list[str] | None = None,
     genres: list[str] | None = None,
-    head_scores: _np.ndarray | None = None,
+    head_scores: list[list[float]] | None = None,
     head_names: list[str] | None = None,
-    n_songs: int = 0,
-) -> tuple[list[_BinnedRetrievalRow], list[tuple]]:
-    """Legacy wrapper used by ``analyze_ctp``.  New code should call
-    ``compute_agg_mats`` + ``compute_retrieval_rows`` directly."""
-    # reps_a / reps_b are unused (computation operates on norms only)
-    agg_mats = compute_agg_mats(norm_a, norm_b, bin_counts, metric, progress=progress)
-    return compute_retrieval_rows(
-        agg_mats,
+) -> tuple[list[_BinnedRetrievalRow], list[tuple], dict[str, float]]:
+    """Derive retrieval rows from a primary score-variant result.
+
+    Returns ``(rows, per_head_rows, trace_summary)`` where ``rows`` carry
+    ``agg_method=result.score_variant`` (the explicit score-variant identity in
+    the retrieval-row DTO) and ``trace_summary`` is the bounded, finite-only
+    per-pair provenance summary (``score_variant_trace_summary``).  Reverse
+    directions were already computed separately by ``compute_score_variant_mats``
+    — never from a transpose.
+    """
+    metrics = _compute_retrieval_metrics(
+        result.matrix,
         artists,
-        backbone,
-        bin_mode,
-        std_thresh,
-        rep_a,
-        rep_b,
-        metric,
-        k,
-        n_songs,
+        k=k,
         albums=albums,
         genres=genres,
         head_scores=head_scores,
         head_names=head_names,
     )
+    metrics["n_songs"] = n_songs
+    rows: list[_BinnedRetrievalRow] = [
+        _BinnedRetrievalRow.from_metrics(
+            backbone,
+            bin_mode,
+            std_thresh,
+            rep_a,
+            rep_b,
+            metric,
+            result.score_variant,
+            k,
+            metrics,
+        )
+    ]
+    per_head_rows: list[tuple] = [
+        (backbone, bin_mode, std_thresh, rep_a, rep_b, metric, result.score_variant, k, h_name, corr)
+        for h_name, corr in metrics.get("per_head_corr", {}).items()
+    ]
+    return rows, per_head_rows, score_variant_trace_summary(result)

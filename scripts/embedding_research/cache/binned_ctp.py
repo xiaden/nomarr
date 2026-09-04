@@ -1,5 +1,10 @@
 """Filesystem cache for CTP-derived binned embeddings.
 
+**ARCHIVAL (read-only compatibility).** This module and its readers are a legacy copied-vector cache for
+GOLDEN COMPARISONS only. CTP is explicitly archival; the primary analysis path (catalog memberships +
+disposable search views, see ``common/catalog_analysis.py``) never reads these files and never falls
+back to them. Do not write new producers/consumers against this path.
+
 CTP (Classifier-Then-Pool) segments are driven by a head's score-stream
 STD-binning rather than embedding-space distance. The extra ``head`` dimension
 is encoded in the path so each head gets its own slice.
@@ -14,19 +19,23 @@ pool_{strategy}_norm  [n_bins, D] float32   — L2-normalised bin pooled vector
 weights               [n_bins]    int32      — patch count per bin
 outliers              [n_bins]    int32      — outlier count per bin
 
-The DB table ``binned_ctp_vecs`` has been removed; this module replaces it.
+This module replaces the legacy ``binned_ctp_vecs`` table; that table still exists in the schema
+DDL (``db/_schema.py``) but is unused — the filesystem cache is now the canonical store.
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from scripts.embedding_research.config import OUTPUT_ROOT as _OUTPUT_ROOT
 from scripts.embedding_research.helpers.binning import cache_semantics_tag as _cache_semantics_tag
 from scripts.embedding_research.helpers.binning import threshold_key as _threshold_key
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _log = logging.getLogger(__name__)
 

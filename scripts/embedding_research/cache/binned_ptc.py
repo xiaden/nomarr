@@ -1,5 +1,10 @@
 """Filesystem cache for PTC-derived binned embeddings (vecs + head activations).
 
+**ARCHIVAL (read-only compatibility).** This module and its readers are a legacy copied-bin cache for
+GOLDEN COMPARISONS only. The primary analysis path (catalog memberships + disposable search views,
+see ``common/catalog_analysis.py``) never reads these files and never falls back to them. Do not write
+new producers/consumers against this path.
+
 Each ``(backbone, bin_mode, std_thresh, song_id)`` combination is stored as a
 single ``.npz`` file:
 
@@ -25,7 +30,7 @@ analysis results and song metadata.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -35,6 +40,9 @@ from scripts.embedding_research.helpers.binning import threshold_key as _thresho
 from scripts.embedding_research.helpers.cache_utils import build_done_set as _build_done_set
 from scripts.embedding_research.helpers.cache_utils import missing_sids as _missing_sids
 from scripts.embedding_research.vector_types import UnitTensor
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _log = logging.getLogger(__name__)
 
