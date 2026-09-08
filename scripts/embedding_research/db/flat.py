@@ -1,81 +1,20 @@
-"""Flat-embedding pipeline scalar tables and filesystem-backed caches.
+"""Analyze/retrieval-metrics persistence tables.
 
-Pooled vectors and head activations are no longer stored in DuckDB — they
-live on the filesystem via cache modules. This module only handles
-scalar/metadata tables plus unified analyze metrics.
+The flat-pipeline filesystem head/activation caches (``upsert_head``,
+``head_strategy_done``, ``load_head_labels``) were deleted with the cache layer
+in the corrective-pass hard cut. This module now only hosts the active
+``analyze_metrics`` and ``song_retrieval_metrics`` persistence used by the
+catalog-analysis writer (``db.analyze_scope.write_catalog_analyze_rows``).
 """
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 if TYPE_CHECKING:
     import pandas as pd
-
-_log = logging.getLogger(__name__)
-
-
-# ── head activations (filesystem) ────────────────────────────────────────────
-# head_results was a DuckDB table that stored flat PTC/CTP softmax outputs.
-# All reads/writes now go through cache.flat_heads instead.
-
-
-def upsert_head(
-    song_id: str,
-    backbone: str,
-    head: str,
-    strategy: str,
-    pathway: str,
-    act: list[float],
-) -> None:
-    """Write a single head activation to the filesystem cache."""
-    import numpy as _np
-
-    from scripts.embedding_research.cache import flat_heads as _fh
-
-    _fh.save(backbone, head, strategy, pathway, song_id, _np.asarray(act, dtype=_np.float32))
-
-
-def head_strategy_done(song_id: str, backbone: str, head: str, strategy: str) -> bool:
-    """Return True iff both ptc and ctp activations are cached for this combination."""
-    from scripts.embedding_research.cache import flat_heads as _fh
-
-    return _fh.is_done(backbone, head, strategy, song_id)
-
-
-def load_head_labels(
-    sids: list[str],
-    backbone: str,
-    head: str,
-    strategy: str,
-    pathway: str,
-    label_names: list[str],
-) -> list[str] | None:
-    """Return per-song majority-class label for (head, strategy, pathway).
-
-    Returns None if >20% of songs are missing.
-    """
-    from scripts.embedding_research.cache import flat_heads as _fh
-
-    act_map = _fh.load_bulk(backbone, head, strategy, pathway, sids)
-
-    labels = []
-    missing = 0
-    for sid in sids:
-        act = act_map.get(sid)
-        if act is None:
-            missing += 1
-            labels.append("unknown")
-        else:
-            cls = int(np.argmax(act))
-            labels.append(label_names[cls] if cls < len(label_names) else f"class_{cls}")
-
-    if missing > 0.2 * len(sids):
-        return None
-    return labels
 
 
 # ── analyze_metrics ───────────────────────────────────────────────────────────
@@ -145,26 +84,29 @@ def write_analyze_metrics(
     k: int,
     metrics: dict,
     *,
-    run_id: str = "legacy",
+    run_id: str,
 ) -> None:
     """Write non-`None` aggregate analysis metrics for one ``(run_id, strategy_key, sim_metric, k)`` scope.
 
-    Since migration the table carries no PRIMARY KEY (DuckDB ART/WAL policy) so uniqueness is
-    asserted here at the application layer: within *run_id*, writing a strategy scope REPLACES
-    that run's prior rows for the same ``(strategy_key, sim_metric, k)`` (delete-then-insert in
-    the caller's transaction).  It never deletes or modifies rows of any other ``run_id``, so
-    Tier 1/2 baseline/corpus results (``run_id='legacy'``) and unrelated/retained runs are
-    preserved.  A call with no runnable rows is a no-op (nothing is deleted).
+    ``run_id`` is REQUIRED: the caller must supply the CURRENT run identity that produced these
+    rows.  There is no default and no legacy/baseline scope — ``analyze_metrics`` has one current
+    run-scoped meaning and every row is stamped with the run that wrote it.
+
+    The table carries no PRIMARY KEY (DuckDB ART/WAL policy) so uniqueness is asserted here at
+    the application layer: within *run_id*, writing a strategy scope REPLACES that run's prior
+    rows for the same ``(strategy_key, sim_metric, k)`` (delete-then-insert in the caller's
+    transaction).  It never deletes or modifies rows of any other ``run_id``, so retained /
+    unrelated runs are preserved.  A call with no runnable rows is a no-op (nothing is deleted).
 
     Args:
         con: DuckDB connection.
+        run_id: The current run identity that produced these rows (required).
         strategy_key: Strategy identifier.
-        strategy_type: Strategy type label (e.g. ``"global_pool"``/``"ptc"``/``"catalog"``).
+        strategy_type: Strategy type label (e.g. ``"catalog"``).
         sim_metric: Similarity metric name (e.g. ``"cosine"``).
         k: Retrieval cut-off.
         metrics: Metric values keyed by metric name; entries with `None` (or list/array)
-            values are skipped.  The default ``run_id='legacy'`` keeps the legacy full-matrix
-            path (``common.analyze``/``run.py``) byte-identical in effect post-migration.
+            values are skipped.
     """
     rows: list[tuple] = []
     for name, value in metrics.items():
@@ -182,7 +124,7 @@ def write_analyze_metrics(
             rows.append((run_id, strategy_key, strategy_type, sim_metric, k, name, float(value)))
     if not rows:
         return
-    # Replace only this run's own scope — never another run's (or the legacy baseline's) rows.
+    # Replace only this run's own scope — never another run's rows.
     con.execute(
         "DELETE FROM analyze_metrics WHERE run_id = ? AND strategy_key = ? AND sim_metric = ? AND k = ?",
         [run_id, strategy_key, sim_metric, k],
@@ -199,10 +141,9 @@ def load_analyze_metrics(con, *, run_id: str | None = None) -> pd.DataFrame:
 
     Args:
         con: DuckDB connection.
-        run_id: Optional run-scoped filter (post-migration reader contract).  When given, only rows
-            whose physical ``run_id`` column equals *run_id* are loaded (the row-level realization
-            of the Plan C/D scope bookkeeping).  When ``None``, the full table is loaded (default
-            read semantics — on a single-generation DB this is exactly the pre-migration view).
+        run_id: Optional run-scoped filter.  When given, only rows whose physical ``run_id``
+            column equals *run_id* are loaded (the row-level realization of the scope
+            bookkeeping).  When ``None``, the full (current run-scoped) table is loaded.
 
     Returns:
         A DataFrame pivoted on `metric` so each metric name becomes a column, sorted by

@@ -1,10 +1,12 @@
 """
 CLI entrypoint for the embedding research pipeline.
 
-Phase 4 explicit CLI.  The pipeline is decomposed into exactly eight phases:
+The CLI exposes EXACTLY twelve commands — eight phase verbs plus four maintenance
+commands:
 
   ingest  embed  infer-heads  catalog  catalog-report
   analyze  head-analysis  report
+  verify  reindex  cleanup  reset
 
 Only the first three phases (ingest, embed, infer-heads) may discover audio,
 load ONNX models, create ML sessions, or run inference.  The five derived
@@ -12,46 +14,53 @@ phases (catalog, catalog-report, analyze, head-analysis, report) are CPU-only:
 they consume only DuckDB catalog/registry rows, manifests, search views and
 frozen stream + head artifacts and never touch audio/models/ONNX/CUDA.
 
-Run one phase:
+Run one command:
 
-  python run.py <phase>
+  python run.py <command>
 
-where <phase> is one of the eight above.  Stratification is catalog input
-(config/corpus selection), NOT a separate phase.  Cleanup and reset are explicit
-SEPARATE maintenance operations (not pipeline phases):
+Stratification is catalog input (config/corpus selection), NOT a separate phase.
+Any unrecognized command — including the retired legacy names ``stratify``,
+``segment``, ``classify``, ``head`` — exits 2 as an ordinary unknown command.
+No named alias or compatibility rejection path special-cases them.
 
-  python run.py cleanup --scope {staging|views|dead|archival|analysis-run}
-                         [--run-id ID] [--confirm] [--dry-run]
-  python run.py reset [--binned-cache]
+Maintenance:
 
-First-time setup:
+  python run.py verify [--strict]           current-format manifest/digest/WAL audit
+  python run.py reindex                      rebuild registry rows from current manifests
+  python run.py cleanup --scope {staging|stray|views} [--dry-run]
+  python run.py reset --scope analysis [--dry-run]
 
-  python run.py --install
+A single local exclusive run lock guards every command that opens the research
+DB or mutates artifacts (all eight phases and the four maintenance commands).
+Lock contention exits nonzero (code 2).
 
-All configuration lives in research_config.toml next to this file.  Each phase
-is individually idempotent against the frozen DB/streams, and every invocation
-records an auditable run_provenance row (run_id is fresh per invocation).
+All configuration lives in research_config.toml next to this file.  Each phase is
+individually idempotent against the frozen DB/streams.  Each of the eight phases records an
+auditable run_provenance row (run_id is fresh per invocation) when it performs work; the four
+maintenance commands (verify/reindex/cleanup/reset) and a derived phase that skips for lack of
+a published catalog are not run_provenance producers.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
+import json
 import logging
-import shutil
-import subprocess
+import os
 import sys
+import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import duckdb
 import numpy as np
-from alive_progress import config_handler as _ap_config
 
-_ap_config.set_global(theme="musical")
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # Ensure the workspace root is on sys.path so the package resolves correctly
 # when run as `python run.py` inside the container.
@@ -59,799 +68,13 @@ _pkg_root = Path(__file__).resolve().parent.parent.parent  # /workspace
 if str(_pkg_root) not in sys.path:
     sys.path.insert(0, str(_pkg_root))
 
-from scripts.embedding_research import common, db, pooling
-from scripts.embedding_research.cache import binned_ctp, binned_ptc, flat_vecs
-from scripts.embedding_research.cache_identity import SCORING_SEMANTICS_VERSION
-from scripts.embedding_research.common.analyze import validate_binned_weights
-from scripts.embedding_research.config import BACKBONES, DB_PATH, HEAD_LABELS, HEADS, OUTPUT_ROOT, PATCHES_DIR
-from scripts.embedding_research.corpus import MatchingCorpusManifest, build_matching_corpus
-from scripts.embedding_research.helpers.binning import BIN_MODES, CTP_SCORE_THRESHOLDS
+from scripts.embedding_research.config import DB_PATH, OUTPUT_ROOT
+from scripts.embedding_research.helpers.binning import BIN_MODES
 from scripts.embedding_research.helpers.binning import DIST_THRESHOLDS as STD_THRESHOLDS
-from scripts.embedding_research.helpers.cache_utils import build_done_set as _build_done_set
 from scripts.embedding_research.helpers.toml import load_research_config as _load_research_config
 from scripts.embedding_research.helpers.toml import load_research_config_bytes as _load_raw_cfg
-from scripts.embedding_research.strategy_binned import _constants as _strategy_binned_constants
-from scripts.embedding_research.strategy_ctp import segment_fn as _ctp_seg_fn
-from scripts.embedding_research.strategy_global_pool import segment_fn as _gp_seg_fn
-from scripts.embedding_research.strategy_ptc import segment_fn as _ptc_seg_fn
-from scripts.embedding_research.vector_types import UnitTensor
 
-if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
-
-    from scripts.embedding_research.common.analyze import AnalyzeCfg
-
-_REQ = Path(__file__).parent / "requirements.txt"
 _log = logging.getLogger(__name__)
-
-
-PTC_STRATEGY_NAMES = _ptc_seg_fn.STRATEGY_NAMES
-# All possible CTP strategy names across every backbone — used by the analyze phase.
-# The segment phase must NOT use this; it calls _ctp_seg_fn.make_strategy_names(head_sessions.keys()) instead.
-_KNOWN_CTP_HEAD_NAMES: list[str] = sorted(
-    {head for head_map in HEADS.values() for head in head_map} or HEAD_LABELS.keys()
-)
-
-
-@dataclass
-class ModelCache:
-    """Holds all pre-loaded ONNX sessions for the full pipeline run.
-
-    backbone_sessions: backbone_name → session (needed by embed phase only).
-    head_sessions: backbone_name → head_name → session (needed by segment + classify).
-    run_in_batches_fn: shared batch runner for all head inference.
-    """
-
-    backbone_sessions: dict[str, Any] = field(default_factory=dict)
-    head_sessions: dict[str, dict[str, Any]] = field(default_factory=dict)
-    run_in_batches_fn: Callable[..., Any] | None = None
-
-
-def _build_model_cache(device: str) -> ModelCache:
-    """Load all backbone and head ONNX sessions once at pipeline startup.
-
-    Sessions are kept alive for the full pipeline duration (backbone sessions
-    are explicitly cleared after the embed phase; head sessions after classify).
-    """
-    from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE, _run_in_batches, create_session
-    from scripts.embedding_research.config import HEAD_VRAM_BYTES
-
-    cache = ModelCache()
-
-    def _run_in_batches_fn(predict_fn: Callable[[Any], Any], inputs: Any) -> Any:
-        return _run_in_batches(predict_fn, inputs, _BACKBONE_BATCH_SIZE)
-
-    cache.run_in_batches_fn = _run_in_batches_fn
-
-    from scripts.embedding_research.config import BACKBONES as _BB_CFG
-
-    _bb_parts: list[str] = []
-    for bb_name, bb_cfg in _BB_CFG.items():
-        mb = round((bb_cfg.get("vram_limit_bytes") or 0) / 1_048_576)
-        _bb_parts.append(f"{bb_name} ({mb}MB)" if mb else bb_name)
-    _log.info("[cache] Loading backbones: %s", ", ".join(_bb_parts))
-    for bb_name, bb_cfg in _BB_CFG.items():
-        try:
-            cache.backbone_sessions[bb_name] = create_session(
-                bb_cfg["path"],
-                device=device,
-                vram_limit_bytes=bb_cfg.get("vram_limit_bytes"),
-            )
-        except Exception as exc:
-            _log.error("[cache] Failed to load backbone %s: %s", bb_name, exc)
-    _log.info("[cache] Backbones loaded.")
-
-    _head_mb = round(HEAD_VRAM_BYTES / 1_048_576)
-    _head_parts: list[str] = []
-    for bb_name, head_map in HEADS.items():
-        cache.head_sessions[bb_name] = {}
-        _head_parts.extend(f"{bb_name}/{head_name} ({_head_mb}MB)" for head_name in head_map)
-    _log.info("[cache] Loading classifiers: %s", ", ".join(_head_parts))
-    for bb_name, head_map in HEADS.items():
-        for head_name, head_model_path in head_map.items():
-            try:
-                cache.head_sessions[bb_name][head_name] = create_session(
-                    head_model_path,
-                    device=device,
-                    vram_limit_bytes=HEAD_VRAM_BYTES,
-                )
-            except Exception as exc:
-                _log.error("[cache] Failed to load head %s/%s: %s", bb_name, head_name, exc)
-    _log.info("[cache] Classifiers loaded.")
-    return cache
-
-
-def _load_song_metadata(con: Any, sids: list[str]) -> tuple[list[str], list[str], list[str]]:
-    if con is None or not sids:
-        n = len(sids)
-        return ["unknown"] * n, ["unknown"] * n, ["unknown"] * n
-
-    rows = con.execute(
-        "SELECT song_id, artist, album, genre FROM songs WHERE song_id = ANY(?)",
-        [sids],
-    ).fetchall()
-    meta = {row[0]: (row[1] or "unknown", row[2] or "unknown", row[3] or "unknown") for row in rows}
-    unknown = ("unknown", "unknown", "unknown")
-    artists = [meta.get(sid, unknown)[0] for sid in sids]
-    albums = [meta.get(sid, unknown)[1] for sid in sids]
-    genres = [meta.get(sid, unknown)[2] for sid in sids]
-    return artists, albums, genres
-
-
-def _decode_ptc_strategy_name(strategy_name: str) -> tuple[str, float]:
-    prefix = "ptc_"
-    if not strategy_name.startswith(prefix):
-        raise ValueError(f"Unsupported PTC strategy name: {strategy_name}")
-
-    encoded = strategy_name[len(prefix) :]
-    for bin_mode in sorted(BIN_MODES, key=len, reverse=True):
-        marker = f"{bin_mode}_"
-        if encoded.startswith(marker):
-            return bin_mode, float(encoded[len(marker) :])
-
-    raise ValueError(f"Unknown PTC bin mode in strategy name: {strategy_name}")
-
-
-def _decode_ctp_strategy_name(strategy_name: str) -> tuple[str, float]:
-    prefix = "ctp_"
-    if not strategy_name.startswith(prefix):
-        raise ValueError(f"Unsupported CTP strategy name: {strategy_name}")
-
-    encoded = strategy_name[len(prefix) :]
-    try:
-        head_name, std_thresh_text = encoded.rsplit("_", 1)
-    except ValueError as exc:
-        raise ValueError(f"Malformed CTP strategy name: {strategy_name}") from exc
-
-    return head_name, float(std_thresh_text)
-
-
-def _global_pool_strategy_key(backbone: str, strategy_name: str, _extra: dict[str, Any]) -> str:
-    return f"global_pool:{backbone}:{strategy_name}"
-
-
-def _ptc_strategy_key(backbone: str, strategy_name: str, extra: dict[str, Any]) -> str:
-    bin_mode = str(extra.get("bin_mode") or _decode_ptc_strategy_name(strategy_name)[0])
-    std_thresh = float(extra.get("std_thresh", _decode_ptc_strategy_name(strategy_name)[1]))
-    return f"ptc:{backbone}:{bin_mode}:{std_thresh:.2f}:{extra['rep_a']}:{extra['rep_b']}:{extra['agg_method']}"
-
-
-def _ctp_strategy_key(backbone: str, strategy_name: str, extra: dict[str, Any]) -> str:
-    head_name, std_thresh = _decode_ctp_strategy_name(strategy_name)
-    return (
-        f"ctp:{backbone}:{extra.get('head', head_name)}:"
-        f"{float(extra.get('std_thresh', std_thresh)):.2f}:{extra['rep_a']}:{extra['rep_b']}:{extra['agg_method']}"
-    )
-
-
-def _load_global_pool_analyze_vecs(
-    backbone: str,
-    strategy_name: str,
-    con: Any,
-    extra_cfg: dict[str, Any],
-) -> tuple[Any, list[str], list[str], list[str], list[str]]:
-    vecs, sids, artists, albums, genres = flat_vecs.load_matrix(backbone, strategy_name, con)
-    manifest = _manifest_for(extra_cfg, backbone)
-    if manifest is not None:
-        # Restrict to the matching corpus in manifest (sorted) order so the flat
-        # baseline and candidates share the exact same deterministic corpus.
-        idx = {sid: i for i, sid in enumerate(sids)}
-        present = [sid for sid in manifest.song_ids if sid in idx]
-        keep = [idx[sid] for sid in present]
-        sids = present
-        artists = [artists[i] for i in keep]
-        albums = [albums[i] for i in keep]
-        genres = [genres[i] for i in keep]
-        vecs = vecs[keep]
-    return vecs, sids, artists, albums, genres
-
-
-def _load_ptc_analyze_vecs(
-    backbone: str,
-    strategy_name: str,
-    con: Any,
-    extra_cfg: dict[str, Any],
-) -> tuple[Any, list[str], list[str], list[str], list[str]]:
-    bin_mode, std_thresh = _decode_ptc_strategy_name(strategy_name)
-    rep_types = [str(rep) for rep in extra_cfg.get("rep_types", _strategy_binned_constants.REP_TYPES)]
-
-    # Discover in manifest order (or by cache listing when no manifest is wired)
-    # so the loader only ever yields songs belonging to the matching corpus.
-    manifest = _manifest_for(extra_cfg, backbone)
-    if manifest is not None:
-        discovery_order: list[str] = list(manifest.song_ids)
-    else:
-        discovery_order = binned_ptc.list_sids(backbone, bin_mode, std_thresh)
-
-    sids: list[str] = []
-    bin_counts: list[int] = []
-    weights: list[np.ndarray] = []
-    for sid in discovery_order:
-        stats_bins = binned_ptc.load_bin_stats(backbone, bin_mode, std_thresh, sid)
-        if not stats_bins:
-            continue
-        sids.append(sid)
-        bin_counts.append(len(stats_bins))
-        # Temporal patch-count weights: the number of raw patches pooled into each bin.
-        weights.append(np.array([b["weight"] for b in stats_bins], dtype=np.int32))
-
-    # Ordering contract: for every song the per-bin patch-count weight array, the
-    # ``rep_a`` bin vectors, and the ``rep_b`` bin vectors are built from the same
-    # ``stats_bins`` loop, so they are all ordered by the same ascending bin index
-    # and are co-indexed.  Validate before returning so any misalignment or zeroed
-    # weight array fails loudly instead of producing wrong weighted scores.
-    validate_binned_weights(weights, weights, bin_counts)
-
-    artists, albums, genres = _load_song_metadata(con, sids)
-    pairs: list[dict[str, Any]] = []
-    for rep_a in rep_types:
-        for rep_b in rep_types:
-            norm_a_all: list[Any] = []
-            norm_b_all: list[Any] = []
-            for sid in sids:
-                norm_a, norm_b = binned_ptc.load_norm_pair(backbone, bin_mode, std_thresh, sid, rep_a, rep_b)
-                norm_a_all.append(norm_a)
-                norm_b_all.append(norm_b)
-            pairs.append(
-                {
-                    "rep_a": rep_a,
-                    "rep_b": rep_b,
-                    "norm_a_all": norm_a_all,
-                    "norm_b_all": norm_b_all,
-                    "bin_counts": bin_counts,
-                    "weights_a": weights,
-                    "weights_b": weights,
-                    "weights": weights,
-                }
-            )
-
-    return {"pairs": pairs}, sids, artists, albums, genres
-
-
-def _load_ctp_analyze_vecs(
-    backbone: str,
-    strategy_name: str,
-    con: Any,
-    extra_cfg: dict[str, Any],
-) -> tuple[Any, list[str], list[str], list[str], list[str]]:
-    head_name, std_thresh = _decode_ctp_strategy_name(strategy_name)
-    rep_types = [str(rep) for rep in extra_cfg.get("rep_types", _strategy_binned_constants.REP_TYPES)]
-    manifest = _manifest_for(extra_cfg, backbone)
-    song_ids_arg: frozenset[str] | None = frozenset(manifest.song_ids) if manifest is not None else None
-    ctp_sids, _ctp_artists, song_data = binned_ctp.load_all_reps(con, backbone, head_name, std_thresh, song_ids_arg)
-
-    filtered_sids: list[str] = []
-    filtered_song_data: list[list[dict[str, Any]]] = []
-    for sid, bins in zip(ctp_sids, song_data, strict=False):
-        if not bins:
-            continue
-        if not all(f"vec_{rep}_norm" in bin_row for rep in rep_types for bin_row in bins):
-            continue
-        filtered_sids.append(sid)
-        filtered_song_data.append(bins)
-
-    n_dropped = len(ctp_sids) - len(filtered_sids)
-    if n_dropped > 0:
-        _log.warning(
-            "[%s/%s] _load_ctp_analyze_vecs: dropped %d/%d songs (empty bins or missing rep keys %s)",
-            backbone,
-            strategy_name,
-            n_dropped,
-            len(ctp_sids),
-            rep_types,
-        )
-
-    artists, albums, genres = _load_song_metadata(con, filtered_sids)
-    bin_counts = [len(song_bins) for song_bins in filtered_song_data]
-    # Temporal patch-count weights per song: the number of raw patches per bin.
-    weights = [np.array([b["weight"] for b in bins], dtype=np.int32) for bins in filtered_song_data]
-    # Ordering contract: ``weights`` are derived from the same per-song bin lists as
-    # ``norm_a_all``/``norm_b_all`` (each built by stacking rows in ``bins`` order),
-    # so weights, rep_a, and rep_b all share the same song/bin ordering and are
-    # co-indexed.  Validate before returning.
-    validate_binned_weights(weights, weights, bin_counts)
-    pairs: list[dict[str, Any]] = []
-    for rep_a in rep_types:
-        pairs.extend(
-            {
-                "rep_a": rep_a,
-                "rep_b": rep_b,
-                "norm_a_all": [
-                    UnitTensor(
-                        np.stack([np.asarray(bin_row[f"vec_{rep_a}_norm"], dtype=np.float32) for bin_row in bins])
-                    )
-                    for bins in filtered_song_data
-                ],
-                "norm_b_all": [
-                    UnitTensor(
-                        np.stack([np.asarray(bin_row[f"vec_{rep_b}_norm"], dtype=np.float32) for bin_row in bins])
-                    )
-                    for bins in filtered_song_data
-                ],
-                "bin_counts": bin_counts,
-                "weights_a": weights,
-                "weights_b": weights,
-                "weights": weights,
-            }
-            for rep_b in rep_types
-        )
-
-    return {"pairs": pairs}, filtered_sids, artists, albums, genres
-
-
-# Wires the global-pool strategy (mean/max pooling over all frames) into the shared analyze phase.
-GLOBAL_POOL_ANALYZE_CFG: AnalyzeCfg = {
-    "strategy_names": list(pooling.STRATEGIES.keys()),
-    "load_vecs_fn": _load_global_pool_analyze_vecs,
-    "db_write_fn": db.write_analyze_metrics,
-    "strategy_key_fn": _global_pool_strategy_key,
-    "strategy_type": "global_pool",
-    "extra_cfg": {},
-}
-
-# Wires the patch-to-centroid (PTC) binned strategy into the shared analyze phase.
-# The primary score variant is evaluated per selected temporal mode/threshold.
-PTC_ANALYZE_CFG: AnalyzeCfg = {
-    "strategy_names": [f"ptc_{bin_mode}_{std_thresh:.2f}" for bin_mode in BIN_MODES for std_thresh in STD_THRESHOLDS],
-    "load_vecs_fn": _load_ptc_analyze_vecs,
-    "db_write_fn": db.write_analyze_metrics,
-    "strategy_key_fn": _ptc_strategy_key,
-    "strategy_type": "ptc",
-    "extra_cfg": {
-        "rep_types": list(_strategy_binned_constants.REP_TYPES),
-        "score_variants": list(_strategy_binned_constants.SCORE_VARIANTS),
-    },
-}
-
-# Wires the centroid-to-patch (CTP) binned strategy (head-guided bins) into the shared analyze phase.
-CTP_ANALYZE_CFG: AnalyzeCfg = {
-    "strategy_names": [
-        f"ctp_{head_name}_{std_thresh:.2f}"
-        for head_name in _KNOWN_CTP_HEAD_NAMES
-        for std_thresh in CTP_SCORE_THRESHOLDS
-    ],
-    "load_vecs_fn": _load_ctp_analyze_vecs,
-    "db_write_fn": db.write_analyze_metrics,
-    "strategy_key_fn": _ctp_strategy_key,
-    "strategy_type": "ctp",
-    "extra_cfg": {"rep_types": list(_strategy_binned_constants.REP_TYPES)},
-}
-
-
-def _install() -> None:
-    _log.info("Installing dependencies from %s ...", _REQ)
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "--break-system-packages", "-r", str(_REQ)])
-    _log.info("Install complete.")
-
-
-def _reset_db() -> None:
-    """Delete the DuckDB file so the next run starts with a clean schema.
-
-    .npy sidecar patches are intentionally preserved — they are the raw backbone
-    outputs and are expensive to regenerate.  Everything else in the DB is
-    recomputable from those sidecars.
-    """
-    if DB_PATH.exists():
-        _log.info("Removing existing DB at %s", DB_PATH)
-        DB_PATH.unlink()
-        _wal = Path(str(DB_PATH) + ".wal")
-        if _wal.exists():
-            _wal.unlink()
-            _log.info("WAL file removed: %s", _wal)
-        _log.info("DB removed.  Sidecar patches at %s are preserved.", PATCHES_DIR)
-    else:
-        _log.info("No DB found at %s — nothing to remove.", DB_PATH)
-    _log.info(
-        "Reset complete.  Run 'embed classify analyze truncate report' (without --force) to"
-        " rebuild from the preserved .npy sidecars, or add 'embed --force' to also"
-        " regenerate the sidecars from audio."
-    )
-
-
-def _reset_cache_dirs(*, reset_optimizer: bool, reset_binned: bool) -> None:
-    """Delete reset-eligible cache directories.
-
-    The similarity-matrix cache (``cache/sim.py`` / ``cache/sim_pairs.py``) was
-    removed in Plan C (write-only, zero-caller), so there is no ``sim_cache`` to
-    reset.  Only the optimizer and binned PTC/CTP caches remain reset-eligible.
-    """
-    dirs: list[Path] = []
-    if reset_optimizer:
-        dirs.append(OUTPUT_ROOT / "optimizer")
-    if reset_binned:
-        dirs.extend([OUTPUT_ROOT / "cache" / "binned_ptc", OUTPUT_ROOT / "cache" / "binned_ctp"])
-
-    for d in dirs:
-        if d.exists():
-            _log.info("Removing cache dir: %s", d)
-            shutil.rmtree(d, ignore_errors=True)
-        else:
-            _log.info("Cache dir not present (skip): %s", d)
-
-
-def _build_ctp_segment_infra(
-    backbone_name: str,
-    *,
-    heads: list[str] | None,
-    device: str,
-) -> tuple[dict[str, object], Callable[[Callable[[np.ndarray], np.ndarray], np.ndarray], np.ndarray]]:
-    """Build ONNX head inference sessions and a run_in_batches_fn for CTP segmentation.
-    Sessions that fail to load are logged and excluded from the returned dict."""
-    from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE, _run_in_batches, create_session
-    from scripts.embedding_research.config import HEAD_VRAM_BYTES
-
-    head_map = {head: model for head, model in HEADS.get(backbone_name, {}).items() if heads is None or head in heads}
-    head_sessions: dict[str, object] = {}
-    for head_name, head_model_path in head_map.items():
-        try:
-            head_sessions[head_name] = create_session(
-                head_model_path,
-                device=device,
-                vram_limit_bytes=HEAD_VRAM_BYTES,
-            )
-        except Exception as exc:
-            _log.error("[%s/%s] Failed to load head: %s", backbone_name, head_name, exc)
-
-    def run_in_batches_fn(predict_fn: Callable[[np.ndarray], np.ndarray], inputs: np.ndarray) -> np.ndarray:
-        return _run_in_batches(predict_fn, inputs, _BACKBONE_BATCH_SIZE)
-
-    return head_sessions, run_in_batches_fn
-
-
-def _ingest_phase(con, cfg: dict) -> None:
-    from scripts.embedding_research.strategy_meta import ingest
-
-    ingest(con, limit=cfg["limit"], force=cfg["force"])
-
-
-def _embed_phase(con, cfg: dict) -> None:
-    common.embed.embed(
-        con,
-        song_ids=cfg["song_ids"],
-        force=cfg["force"],
-        backbones=cfg["backbones"],
-        device=cfg["device"],
-        backbone_sessions=cfg["cache"].backbone_sessions if cfg.get("cache") else None,
-    )
-
-
-def _stratify_phase(con, cfg: dict) -> None:
-    from scripts.embedding_research.common.stratify import run_stratify
-
-    raw_bytes = _load_raw_cfg()
-    config_hash = hashlib.sha256(raw_bytes).hexdigest()[:16]
-    before = len(cfg["song_ids"]) if cfg["song_ids"] is not None else "?"
-    stratified = run_stratify(con, cfg, config_hash)
-    cfg["song_ids"] = stratified
-    _log.info("[stratify] song_ids: %s → %d (config_hash=%s)", before, len(stratified), config_hash)
-
-
-def _segment_phase(con, cfg: dict) -> None:
-    _kw = {"song_ids": cfg["song_ids"], "force": cfg["force"], "backbones": cfg["backbones"]}
-    common.segment.segment(
-        con,
-        _gp_seg_fn.segment_fn,
-        cfg["flat_strategies"],
-        **_kw,
-        extra_cfg={"skip_check_fn": _gp_seg_fn.SKIP_CHECK_FN, "cache_write_fn": _gp_seg_fn.CACHE_WRITE_FN},
-    )
-    common.segment.segment(
-        con,
-        _ptc_seg_fn.make_segment_fn(con),
-        PTC_STRATEGY_NAMES,
-        **_kw,
-        extra_cfg={"skip_check_fn": _ptc_seg_fn.SKIP_CHECK_FN, "cache_write_fn": _ptc_seg_fn.CACHE_WRITE_FN},
-    )
-    # Deferred/archival CTP segmentation is phase-gated: with ``[archival_ctp]
-    # enabled=false`` (the default) NO CTP segment work runs here — no head
-    # sessions are built, no ``binned_ctp`` segment caches are written, and no
-    # CTP strategy rows are produced.  Empty CTP tables/caches are the expected
-    # correct state (DD U6: the phase-level zero-row gate accepts empty CTP
-    # tables as correct, not corruption).  Explicit opt-in re-enables it.
-    if _ctp_enabled():
-        cache: ModelCache | None = cfg.get("cache")
-        for backbone_name in list(cfg["backbones"]) if cfg["backbones"] is not None else list(HEADS):
-            if cache is not None:
-                head_sessions = cache.head_sessions.get(backbone_name, {})
-                run_in_batches_fn = cache.run_in_batches_fn
-            else:
-                head_sessions, run_in_batches_fn = _build_ctp_segment_infra(
-                    backbone_name, heads=cfg.get("heads"), device=cfg["device"]
-                )
-            if not head_sessions:
-                continue
-            common.segment.segment(
-                con,
-                _ctp_seg_fn.make_segment_fn(head_sessions, run_in_batches_fn),
-                _ctp_seg_fn.make_strategy_names(head_sessions.keys()),
-                song_ids=cfg["song_ids"],
-                force=cfg["force"],
-                backbones=[backbone_name],
-                extra_cfg={
-                    "skip_check_fn": _ctp_seg_fn.SKIP_CHECK_FN,
-                    "cache_write_fn": _ctp_seg_fn.CACHE_WRITE_FN,
-                },
-            )
-
-
-def _classify_phase(con, cfg: dict) -> None:
-    from scripts.embedding_research.classify import run_binned, run_flat
-
-    _cache: ModelCache | None = cfg.get("cache")
-    _head_sessions = _cache.head_sessions if _cache is not None else None
-
-    _log.info("  -> sub-phase: flat classify")
-    _t0 = time.perf_counter()
-    run_flat(
-        con,
-        song_ids=cfg["song_ids"],
-        force=cfg["force"],
-        backbones=cfg["backbones"],
-        heads=cfg["heads"],
-        device=cfg["device"],
-        head_sessions=_head_sessions,
-    )
-    _log.info("  <- sub-phase: flat classify done (%.0fs)", time.perf_counter() - _t0)
-
-    _log.info("  -> sub-phase: binned classify")
-    _t0 = time.perf_counter()
-    run_binned(
-        con,
-        song_ids=cfg["song_ids"],
-        force=cfg["force"],
-        backbones=cfg["backbones"],
-        heads=cfg["heads"],
-        device=cfg["device"],
-        thresholds_by_backbone=cfg.get("thresholds_by_backbone"),
-        head_sessions=_head_sessions,
-    )
-    _log.info("  <- sub-phase: binned classify done (%.0fs)", time.perf_counter() - _t0)
-
-
-def _manifest_for(extra_cfg: Mapping[str, Any] | None, backbone: str) -> MatchingCorpusManifest | None:
-    """Resolve the per-backbone matching corpus from an analyze extra_cfg."""
-    manifests = (extra_cfg or {}).get("matching_corpus") or {}
-    return manifests.get(backbone)  # type: ignore[return-value]
-
-
-def _ctp_enabled() -> bool:
-    """Return whether the deferred/archival CTP switch is enabled.
-
-    Reads ``[archival_ctp] enabled`` from research_config.toml.  Default is
-    disabled: CTP requirements, rows, and winner candidates are excluded from
-    the default primary corpus and primary report grid, while CTP segment
-    functions, caches, and archival loaders remain available for explicit
-    opt-in (set ``enabled = true``).
-    """
-    return bool(_load_research_config().get("archival_ctp", {}).get("enabled", False))
-
-
-def _corpus_requirements(backbone: str, flat_strategies: Sequence[str]) -> dict[str, list[str]]:
-    """Availability of every sidecar/bin/rep requirement for one backbone.
-
-    Follow-on primary algorithm: the matching corpus for a backbone is the
-    stratified candidate universe intersected with ``flat:medoid`` and every
-    selected PTC ``(bin_mode, threshold, rep_type=medoid, score_variant)``
-    sidecar, canonically sorted and hashed with the backbone plus eligibility
-    and scoring-semantics dimensions.  Each requirement maps a
-    namespace-separated label to the sorted list of song IDs for which that
-    sidecar/bin/rep is available on disk; a song is eligible only if it appears
-    in every requirement.  CTP is omitted from this intersection unless the
-    ``[archival_ctp]`` deferred/archival switch is explicitly enabled.
-    """
-    reqs: dict[str, list[str]] = {}
-    for strat in flat_strategies:
-        reqs[f"flat:{strat}"] = flat_vecs.list_done_sids(backbone, strat)
-    for bin_mode in BIN_MODES:
-        for std_thresh in STD_THRESHOLDS:
-            reqs[f"ptc:{bin_mode}:{std_thresh:.2f}"] = binned_ptc.list_sids(backbone, bin_mode, std_thresh)
-    if _ctp_enabled():
-        for head_name in _KNOWN_CTP_HEAD_NAMES:
-            for std_thresh in CTP_SCORE_THRESHOLDS:
-                cfg_dir = binned_ctp.config_dir(backbone, head_name, std_thresh)
-                reqs[f"ctp:{head_name}:{std_thresh:.2f}"] = sorted(_build_done_set(cfg_dir, suffix=".npz"))
-    return reqs
-
-
-def _build_backbone_manifests(cfg: Mapping[str, Any]) -> dict[str, MatchingCorpusManifest]:
-    """Deterministic per-backbone matching corpus over the candidate universe.
-
-    The corpus for a backbone is the sorted intersection of the stratified
-    candidate universe with ``flat:medoid`` and every selected PTC
-    ``(bin_mode, threshold, rep_type=medoid, score_variant)`` requirement
-    (CTP excluded unless the archival switch is enabled), so every compared
-    primary configuration runs on the exact same ``n_songs``.  The backbone,
-    membership, eligibility dimensions, scoring-semantics version, and boundary
-    configuration feed the stable corpus hash.
-    """
-    backbones = list(cfg.get("backbones") or BACKBONES)
-    flat_strategies = list(cfg.get("flat_strategies") or [])
-    candidate_ids = cfg.get("song_ids")
-    # Eligibility dimensions hashed with the backbone, membership, and scoring-
-    # semantics version: the scoring surface actually evaluated (score_variants),
-    # the per-bin representations, and the scoring-semantics version.  The
-    # per-config boundary configuration (PTC bin modes/thresholds) is already
-    # folded into the corpus hash via the sorted requirement labels.
-    eligibility: dict[str, object] = {
-        "rep_types": sorted(_strategy_binned_constants.REP_TYPES),
-        "score_variants": list(_strategy_binned_constants.SCORE_VARIANTS),
-        "scoring_semantics_version": SCORING_SEMANTICS_VERSION,
-        "k": cfg.get("k", 10),
-    }
-    manifests: dict[str, MatchingCorpusManifest] = {}
-    for backbone in backbones:
-        reqs = _corpus_requirements(backbone, flat_strategies)
-        if candidate_ids is not None:
-            universe: Collection[str] = candidate_ids
-        else:
-            universe = sorted({sid for avail in reqs.values() for sid in avail})
-        manifest = build_matching_corpus(backbone, universe, reqs, eligibility_inputs=eligibility)
-        manifests[backbone] = manifest
-        _log.info(
-            "[%s] matching corpus: %d songs hash=%s",
-            backbone,
-            len(manifest),
-            manifest.corpus_hash[:12],
-        )
-    return manifests
-
-
-def _analyze_phase(con, cfg: dict) -> None:
-    # LEGACY interim full-matrix analysis path (common.analyze) — retained until Plan E rewires run.py
-    # to the catalog-first primary path (common/catalog_analysis.py).  P3-S4: the old global
-    # `DELETE FROM analyze_metrics` is removed.  An analysis run only touches rows it owns.  With
-    # force=False (the default) common.analyze SKIPS every strategy already in its done_set — a second
-    # normal run writes nothing new and preserves those strategies' existing rows unchanged; only
-    # force=True or a cold (empty) analyze_metrics table triggers the per-strategy INSERT OR REPLACE
-    # (replacing that strategy's own (strategy_key, sim_metric, k) rows and clearing only that
-    # strategy's per-song rows).  baseline/corpus rows and unrelated retained runs
-    # (run_provenance.retained=True) are preserved.  The physical run_id migration and per-run row
-    # identification are owned by the reset/cleanup plan (Plan E); the run-scoped write/reader
-    # contract that prepares for it lives in db.analyze_scope.
-    _kw = {"song_ids": cfg["song_ids"], "force": cfg["force"], "backbones": cfg["backbones"], "k": cfg["k"]}
-    manifests = _build_backbone_manifests(cfg)
-    cfg["matching_corpus"] = manifests
-    _corpus_kw = {"matching_corpus": manifests}
-    _gp_cfg = dict(GLOBAL_POOL_ANALYZE_CFG)
-    _gp_cfg["strategy_names"] = cfg["flat_strategies"]
-    _gp_cfg["extra_cfg"] = dict(_gp_cfg["extra_cfg"], **_corpus_kw)
-    common.analyze.analyze(con, _gp_cfg, **_kw)
-    _ptc_cfg = dict(PTC_ANALYZE_CFG)
-    _ptc_cfg["extra_cfg"] = dict(_ptc_cfg["extra_cfg"], **_corpus_kw)
-    common.analyze.analyze(con, _ptc_cfg, **_kw)
-    # Deferred/archival CTP path: opt-in only, visibly separated from primary
-    # output.  Disabled by default so CTP rows never enter the primary grid.
-    if _ctp_enabled():
-        _ctp_cfg = dict(CTP_ANALYZE_CFG)
-        _ctp_cfg["extra_cfg"] = dict(_ctp_cfg["extra_cfg"], **_corpus_kw)
-        common.analyze.analyze(con, _ctp_cfg, **_kw)
-
-
-def _head_phase(con, cfg: dict) -> None:
-    """Optional shared-boundary head phase: pool EffNet PTC boundary head outputs.
-
-    Runs AFTER primary analysis (``analyze``) so the PTC boundaries/classification
-    prerequisites and the primary EffNet corpus manifest already exist.  It is
-    non-blocking: ``classify.run_shared_ptc_head_pooling`` returns a
-    :class:`HeadPhaseManifest` and never raises, so primary EffNet PTC-vs-medoid
-    analysis completes regardless of head-model/head-cache availability.  It never
-    deletes primary rows and never mutates the corpus.
-
-    The head phase operates on exactly the primary EffNet corpus songs that also
-    have head-cache availability (a clearly declared derived head-availability
-    subset).  LEGACY interim (Phase 1 D1): this glue remains callable through
-    Phase 4 and appends ONLY read-only archival provenance rows
-    (``run_id='legacy'`` with the legacy ``threshold`` populated and canonical-only
-    fields NULL).  It never dual-writes, never creates a canonical current row, and
-    never calls the canonical CPU runner/persistence.  The manifest is stored on
-    *cfg* for the report phase's status hook.
-    """
-    from scripts.embedding_research.classify import run_shared_ptc_head_pooling
-    from scripts.embedding_research.db.head_phase import (
-        append_head_phase_archival_rows,
-        build_archival_provenance_rows,
-    )
-
-    # Reference corpus: the primary EffNet matching-corpus manifest built during
-    # analyze.  The head phase is scoped to these songs (derived subset), so it
-    # never silently discovers a different set.
-    reference_song_ids: frozenset[str] | None = None
-    reference_corpus_hash: str | None = None
-    primary_manifests = cfg.get("matching_corpus") or {}
-    effnet_manifest = primary_manifests.get("effnet")
-    if effnet_manifest is None and primary_manifests:
-        effnet_manifest = next(iter(primary_manifests.values()))
-    if effnet_manifest is not None:
-        reference_song_ids = frozenset(effnet_manifest.song_ids)
-        reference_corpus_hash = effnet_manifest.corpus_hash
-
-    manifest = run_shared_ptc_head_pooling(
-        con,
-        song_ids=reference_song_ids,
-        backbones=cfg.get("backbones"),
-        heads=cfg.get("heads"),
-        force=cfg.get("force", False),
-    )
-    append_head_phase_archival_rows(
-        con,
-        build_archival_provenance_rows(manifest, reference_corpus_hash=reference_corpus_hash),
-    )
-    cfg["head_phase_manifest"] = manifest
-    if manifest.errors or (manifest.done == 0 and sum(r.n_pooled for r in manifest.results) == 0):
-        _log.warning(
-            "head phase produced no pooled output (done=%d skipped=%d errors=%d); "
-            "surfacing as a report warning; primary analysis is unaffected",
-            manifest.done,
-            manifest.skipped,
-            manifest.errors,
-        )
-
-
-def _report_phase(con, cfg: dict) -> None:
-    from scripts.embedding_research.config import REPORT_DIR
-    from scripts.embedding_research.report import run
-
-    # Minimal head-phase status hook (Plan B, Phase 2).  A head-phase failure or
-    # total-skip is surfaced as a report warning — it is NEVER a primary-row
-    # deletion or corpus mutation, and Phase 3 owns the full head-output report
-    # section.  Here we only warn so the operator sees the preparation status.
-    _manifest = cfg.get("head_phase_manifest")
-    if _manifest is not None:
-        if _manifest.errors:
-            _log.warning(
-                "head phase finished with %d error config(s); primary analysis is unaffected",
-                _manifest.errors,
-            )
-        if _manifest.done == 0 and sum(r.n_pooled for r in _manifest.results) == 0:
-            _log.warning(
-                "head phase produced no pooled output (skipped=%d errors=%d); "
-                "shared-boundary head outputs are unavailable in this report",
-                _manifest.skipped,
-                _manifest.errors,
-            )
-        else:
-            _log.info(
-                "head phase: done=%d skipped=%d errors=%d (reference EffNet corpus declared)",
-                _manifest.done,
-                _manifest.skipped,
-                _manifest.errors,
-            )
-
-    run(
-        con,
-        REPORT_DIR,
-        matching_corpora=cfg.get("matching_corpus"),
-        head_phase_manifest=cfg.get("head_phase_manifest"),
-    )
-
-
-# ---------------------------------------------------------------------------
-# LEGACY all-in-one orchestration (retired from the CLI in Phase 4).
-# ---------------------------------------------------------------------------
-# The run.py-owned orchestration functions above (`_ingest_phase` …
-# `_report_phase`) and the `_LEGACY_PHASES` map drove the old whole-pipeline
-# loop (ingest->embed->stratify->segment->classify->analyze->head->report) in a
-# single sequential pass.  The Phase 4 CLI below replaces that loop with the
-# eight explicit phases + cleanup/reset maintenance.  These legacy functions are
-# RETAINED — not deleted — because tests import their helpers (`_head_phase`,
-# `_load_global_pool_analyze_vecs`, `_ptc_strategy_key`, `_ctp_strategy_key`,
-# …) and because the D1 interim contract keeps classify.py's LEGACY
-# `run_shared_ptc_head_pooling` + head_pooling.py + the run.py `_head_phase`
-# archival glue callable through Phase 4 (archival-only; residual cleanup is
-# Plan F).  They are intentionally NOT wired into the new dispatch, so derived
-# phases cannot reach them.
-# ---------------------------------------------------------------------------
-
-_LEGACY_PHASES: dict[str, Callable[..., None]] = {
-    "ingest": _ingest_phase,
-    "embed": _embed_phase,
-    "stratify": _stratify_phase,
-    "segment": _segment_phase,
-    "classify": _classify_phase,
-    "analyze": _analyze_phase,
-    "head": _head_phase,
-    "report": _report_phase,
-}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -860,21 +83,23 @@ _LEGACY_PHASES: dict[str, Callable[..., None]] = {
 #
 # The CLI exposes EXACTLY eight phases: ingest, embed, infer-heads, catalog,
 # catalog-report, analyze, head-analysis, report — plus cleanup and reset as
-# EXPLICIT SEPARATE maintenance operations (wired to cleanup.py scopes / the
-# legacy reset helpers, not to the phase sequence).
+# EXPLICIT SEPARATE maintenance operations (wired to cleanup.py scopes,
+# not to the phase sequence).
 #
 # CPU/inference boundaries (DD): only the first three phases may discover audio,
 # load models, create ML sessions or run ONNX.  The five derived phases are
 # routed exclusively through the canonical CPU modules below; they never reach
 # the audio/model/ONNX/CUDA surfaces in this file (legacy orchestration,
-# model-cache builders) or classify.py/head_pooling.py.  Each derived-phase
-# runner below imports ONLY from CPU-only modules — see tests
+# model-cache builders).  The former classify.py/head_pooling.py live-ONNX
+# surfaces were DELETED in Plan E P1-S5 and no longer exist.  Each derived-phase
+# runner imports ONLY from CPU-only modules — see tests
 # test_phase4_dispatch_boundaries.py for the structural (phase-call-graph) proof.
 #
-# Stratification is catalog input/config generation, NOT a phase: the `catalog`
-# phase selects its corpus subset from the song registry using the [stratify]
-# budget/config (common.stratify.run_stratify) and then builds the segmentation
-# catalog over that subset.  There is no `stratify` CLI phase.
+# Corpus selection is catalog input, NOT a phase: the `catalog` phase catalogs the
+# FULL song registry (the legacy common.stratify subset-selection path was deleted in
+# the corrective-pass hard cut, so no config-level subset selection remains) and then
+# builds the segmentation catalog over that full corpus.  There is no `stratify` CLI
+# phase.
 #
 # run_id scheme: every phase records one auditable run_provenance row per
 # invocation.  run_id = "{phase}-{started_at_ms}" (INTEGER millisecond
@@ -883,7 +108,9 @@ _LEGACY_PHASES: dict[str, Callable[..., None]] = {
 # streams; catalog reuses config_id by canonical hash and replaces only that
 # config's rows; analyze writes run-scoped replace), so run_id is deliberately
 # NOT reused across invocations.  `--retained` opts a run into retained=true so
-# view/reset GC protects it.  embed / infer-heads / analyze record their own
+# `cleanup --scope views` GC protects the run's referenced view keyset dirs (view_refs).
+# `reset --scope analysis` removes the whole disposable tier (research.duckdb + views)
+# regardless — retention never survives reset.  embed / infer-heads / analyze record their own
 # run_provenance row(s) inside their canonical modules (single-source); ingest,
 # catalog, catalog-report, head-analysis and report have their row recorded
 # here by the CLI.
@@ -900,11 +127,6 @@ CLI_PHASES: tuple[str, ...] = (
     "report",
 )
 
-# Legacy phase names that previously mapped to opaque orchestration.  They are
-# NOT valid new-CLI phase names: selecting one is a clear error (never a silent
-# alias), per CONTRACTS.md CLI boundaries.
-LEGACY_PHASE_ALIASES: frozenset[str] = frozenset({"stratify", "segment", "classify", "head"})
-
 AUDIO_PHASES: frozenset[str] = frozenset({"ingest", "embed", "infer-heads"})
 DERIVED_PHASES: frozenset[str] = frozenset(CLI_PHASES) - AUDIO_PHASES
 
@@ -916,6 +138,7 @@ DERIVED_ALLOWED_IMPORT_ROOTS: frozenset[str] = frozenset(
     {
         # top-level CPU modules
         "catalog",
+        "catalog_binding",
         "catalog_identity",
         "catalog_report",
         "config",
@@ -925,6 +148,7 @@ DERIVED_ALLOWED_IMPORT_ROOTS: frozenset[str] = frozenset(
         "db.analyze_scope",
         "db.songs",
         "db.head_phase",
+        "db.incomplete_diagnostics",
         # common/* canonical CPU analysis modules
         "common.catalog_analysis",
         "common.head_analysis",
@@ -1014,12 +238,14 @@ def _mark_run_retained(con, run_id: str, phase: str) -> None:
 
 
 def _catalog_seg_configs(cfg: dict) -> list:
-    """Build the segmentation-config list for one pass over the [binning] grid.
+    """Build the segmentation-config list for one pass over the frozen binning grid.
 
     One :class:`~scripts.embedding_research.catalog.SegConfigInput` per
     (backbone, bin_mode, threshold) combination.  Backbones/bin-modes/thresholds
-    come from ``cfg`` (populated from research_config.toml ``[pipeline]`` /
-    ``[binning]`` by main; overridable in tests).
+    come from ``cfg``; main populates the bin modes/thresholds from the FROZEN
+    helpers/binning constants (``BIN_MODES`` / ``DIST_THRESHOLDS``) — the strict
+    loader rejects any ``research_config.toml`` ``[binning]`` section — and they are
+    overridable only in tests.
     """
     from scripts.embedding_research.catalog import SegConfigInput
 
@@ -1032,7 +258,7 @@ def _catalog_seg_configs(cfg: dict) -> list:
             bin_mode=bin_mode,
             threshold_configured=threshold,
             threshold_effective=threshold,
-            semantics="direct_l2",
+            semantics="direct_distance",
         )
         for backbone in backbones
         for bin_mode in bin_modes
@@ -1040,50 +266,34 @@ def _catalog_seg_configs(cfg: dict) -> list:
     ]
 
 
-def _catalog_corpus_song_ids(con, cfg: dict) -> list[str]:
+def _catalog_corpus_song_ids(con) -> list[str]:
     """Select the corpus subset the `catalog` phase catalogs.
 
-    Stratification is represented as catalog input/config generation (never a
-    standalone phase): with a positive ``[pipeline].limit`` the corpus is the
-    budgeted subset from ``common.stratify.run_stratify``; with the default
-    limit (0 = no cap) the corpus is the full song registry.  Falls back to the
-    full registry if stratification cannot select (defensive; never blocks).
+    Corpus selection is canonical ingestion only: the full song registry (the
+    set of songs with persisted ingest rows).  The legacy stratification path
+    (``common.stratify.run_stratify``) was deleted in the corrective-pass hard
+    cut; no config-level subset selection remains, so ``[pipeline].limit`` no
+    longer shrinks the cataloged corpus.
     """
     from scripts.embedding_research.db.songs import load_all_songs
 
-    registry = sorted(r["song_id"] for r in load_all_songs(con))
-    limit = cfg.get("limit")
-    if not limit:
-        return registry
-    try:
-        config_hash = cfg.get("config_hash") or ""
-        from scripts.embedding_research.common.stratify import run_stratify
-
-        selected = run_stratify(con, cfg, config_hash)
-        if selected:
-            return sorted(selected)
-    except Exception as exc:  # pragma: no cover - defensive
-        _log.warning("stratification could not select a corpus; using full registry: %s", exc)
-    return registry
+    return sorted(r["song_id"] for r in load_all_songs(con))
 
 
 def _analysis_corpus_song_ids(con, backbone: str) -> list[str]:
-    """The songs actually cataloged (seg_meta rows) for *backbone*'s canonical configs.
+    """The catalog-REQUESTED ``(song, backbone)`` population for *backbone* (pre-segmentation).
 
-    Derived `analyze` reads its corpus from the frozen catalog rows (the real
-    cataloged corpus) rather than re-selecting.
+    *con* is a COMPACT snapshot connection (``handle.con``).  The evaluation-corpus requested
+    population is the catalog's requested ``(song_id, backbone)`` surface — every distinct
+    song the catalog was built over for *backbone* (``catalog_song`` leaves under its
+    canonical ``seg_config`` rows) — resolved BEFORE ``seg_meta`` / representation
+    searchability.  A fully-silent requested song (``metadata_only`` ``catalog_song`` leaf,
+    no ``seg_meta`` rows) is retained in this requested set so the corpus resolution carries
+    it as excluded ``missing`` evidence rather than silently dropping it.
     """
-    rows = con.execute(
-        """
-        SELECT DISTINCT sm.song_id
-        FROM seg_meta sm
-        JOIN seg_config c ON c.config_id = sm.config_id
-        WHERE c.backbone = ? AND c.alias_of_config_id IS NULL
-        ORDER BY 1
-        """,
-        (backbone,),
-    ).fetchall()
-    return [r[0] for r in rows]
+    from scripts.embedding_research.catalog_identity import catalog_requested_song_ids
+
+    return list(catalog_requested_song_ids(con, backbone))
 
 
 # ── phase runners ──────────────────────────────────────────────────────────────
@@ -1100,8 +310,29 @@ def _run_ingest(con, cfg: dict, _run_id: str) -> dict:
 
 
 def _run_embed(con, cfg: dict, run_id: str) -> dict:
-    """embed: bounded backbone inference -> immutable streams/registry (AUDIO phase)."""
+    """embed: bounded backbone inference -> immutable streams/registry (AUDIO phase).
+
+    ``cfg['regenerate_masks']`` selects the CPU-only mask-regeneration submode, which
+    runs zero ONNX/model/session work and re-derives masks only when the current audio
+    fingerprint still equals the committed observation group's.
+    """
     from scripts.embedding_research.common.embed import embed as _embed
+    from scripts.embedding_research.common.embed import regenerate_masks as _regenerate_masks
+
+    if bool(cfg.get("regenerate_masks", False)):
+        tally = _regenerate_masks(
+            con,
+            backbones=cfg.get("backbones"),
+            run_id=run_id,
+        )
+        # Regeneration is CPU-only (no new stream rows); keep provenance minimal.
+        return {
+            "self_recorded": True,
+            "regenerated": tally["regenerated"],
+            "skipped": tally["skipped"],
+            "refused": tally["refused"],
+            "errors": tally["errors"],
+        }
 
     _embed(
         con,
@@ -1122,7 +353,6 @@ def _run_infer_heads(con, cfg: dict, run_id: str) -> dict:
         con,
         force=bool(cfg.get("force", False)),
         backbones=cfg.get("backbones"),
-        heads=cfg.get("heads"),
         device=cfg.get("device", "cpu"),
         run_id=run_id,
     )
@@ -1138,29 +368,122 @@ def _run_infer_heads(con, cfg: dict, run_id: str) -> dict:
 def _run_catalog(con, cfg: dict, run_id: str) -> dict:
     """catalog: verify streams, select corpus + configs, build seg catalog (CPU)."""
     from scripts.embedding_research.catalog import build_segmentation_catalog
-    from scripts.embedding_research.streams import StreamStore
+    from scripts.embedding_research.streams import (
+        StreamStore,
+        make_current_mask_resolver,
+        make_current_stream_resolver,
+    )
 
     out_root = cfg.get("output_root") or OUTPUT_ROOT
     configs = _catalog_seg_configs(cfg)
-    song_ids = _catalog_corpus_song_ids(con, cfg)
+    song_ids = _catalog_corpus_song_ids(con)
+    # Catalog producer contract: the catalog phase consumes the SAME complete committed
+    # observation group (immutable stream + aligned committed silence mask + commit/identity
+    # metadata) that FS reindex and every head-analysis read use.  One store is bound and the
+    # SOLE store-backed resolver is constructed per role: the current-stream resolver
+    # (``.load(song, backbone) -> float32[P,D] | None``) and the committed-mask resolver
+    # (``.load(song, backbone) -> uint8[P] | None``).  ``build_segmentation_catalog`` REFUSES
+    # (typed per-input ``MaskRefusalError``) any song whose committed mask is absent or
+    # invalid — silence is never inferred from a missing mask, and no ad-hoc or no-mask loader
+    # is ever passed here.
     store = StreamStore(con, output_root=str(out_root))
     build_segmentation_catalog(
-        con,
-        store,
+        make_current_stream_resolver(store),
+        make_current_mask_resolver(store),
         configs,
         song_ids,
+        output_root=out_root,
         run_id=run_id,
         verify=bool(cfg.get("verify", False)),
     )
+    # Durable publication: the catalog phase checkpoints/closes the staged snapshot, derives
+    # its manifest, and publishes it under ``catalogs/<catalog_id>/`` + ``catalogs/current.json``
+    # LAST (DD L268-287).  Derived phases select the catalog by current.json.
+    from scripts.embedding_research import catalog_storage as _cs
+
+    staging_dir = out_root / "catalogs" / f".staging-{run_id}"
+    derive_con = duckdb.connect(str(staging_dir / _cs.CATALOG_DB_FILE), read_only=True)
+    try:
+        manifest = _cs.derive_catalog_manifest(derive_con)
+    finally:
+        derive_con.close()
+    pub_handle = _cs.publish_catalog_snapshot(staging_dir, manifest=manifest)
+    _log.info("catalog: published current catalog_id=%s (song_count=%d)", pub_handle.catalog_id, len(song_ids))
+    pub_handle.close()
     return {"song_count": len(song_ids)}
 
 
-def _run_catalog_report(con, cfg: dict, _run_id: str) -> dict:
-    """catalog-report: render catalog configs/aliases/segments + provenance (CPU)."""
-    from scripts.embedding_research.catalog_identity import CATALOG_SEMANTICS_VERSION
-    from scripts.embedding_research.catalog_report import build_catalog_report, report_to_text
+def _open_derived_catalog(out_root, phase: str, *, verify: bool = False) -> object | None:
+    """Open the AUTHORITATIVE current catalog (``catalogs/current.json``) for a derived phase.
 
-    report = build_catalog_report(con, schema_version=CATALOG_SEMANTICS_VERSION)
+    Delegates to :func:`catalog_storage.open_current_catalog` (never rebuilds, never falls
+    back to newest-mtime staging).  ``verify=False`` still enforces selection by
+    ``current.json`` plus WAL-bearing / incomplete / structural / identity refusals cheaply;
+    ``verify=True`` additionally re-cross-checks the recorded manifest against live logical
+    state (the full-content rehash is owned by the standalone ``verify`` command and by
+    ``--verify`` derived runs).  Returns a :class:`CatalogHandle` the caller MUST
+    ``.close()``, or ``None`` for the true pre-catalog case (``current.json`` has never been
+    published because ``catalog`` has not run).  Every typed refusal of an EXISTING-but-unclean
+    current catalog (WAL-bearing / incomplete / corrupt / manifest-mismatch) is re-raised as a
+    :class:`_CatalogRefusalError` directing the operator to ``verify`` (which owns read-write
+    WAL recovery/checkpoint + corruption reporting).  Per DD L272-273 analysis/catalog-report/
+    head-analysis therefore refuse on an unclean current catalog instead of silently reading
+    a stale/newest candidate.
+    """
+    from scripts.embedding_research import catalog_storage as _cs
+
+    try:
+        return _cs.open_current_catalog(Path(out_root), verify=verify)
+    except _cs.CatalogMissingError:
+        # No current.json yet (``catalog`` never published) -> the pre-catalog warn/skip case.
+        return None
+    except _cs.CatalogWalError as exc:
+        raise _CatalogRefusalError(
+            f"phase {phase!r}: current catalog is WAL-bearing (not clean-closed): {exc}. "
+            "Run `verify` to recover/checkpoint it; a read-only analysis never recovers a WAL."
+        ) from exc
+    except _cs.CatalogIncompleteError as exc:
+        raise _CatalogRefusalError(
+            f"phase {phase!r}: current catalog is incomplete: {exc}. Run `verify` for details."
+        ) from exc
+    except _cs.CatalogCorruptionError as exc:
+        raise _CatalogRefusalError(
+            f"phase {phase!r}: current catalog is corrupt: {exc}. Run `verify` for details."
+        ) from exc
+    except _cs.CatalogMismatchError as exc:
+        raise _CatalogRefusalError(
+            f"phase {phase!r}: current catalog disagrees with its recorded manifest: {exc}. "
+            "Run `verify` to confirm corruption."
+        ) from exc
+
+
+def _warn_no_catalog(phase: str) -> None:
+    _log.warning(
+        "%s: no canonical catalog published yet (catalogs/current.json absent); run `catalog` first",
+        phase,
+    )
+
+
+def _run_catalog_report(_con, cfg: dict, _run_id: str) -> dict:
+    """catalog-report: render catalog configs/aliases/segments + provenance (CPU).
+
+    Reads the COMPACT snapshot: opens the current catalog handle and passes
+    ``catalog_report(handle.con, handle)`` (the §C handle form) so the fingerprint /
+    exact-search hash / catalog reads hit the compact tables.  When no compact snapshot
+    exists it warns and skips (never routes the research connection into the now-compact-only
+    readers).
+    """
+    from scripts.embedding_research.catalog_report import catalog_report, report_to_text
+
+    out_root = Path(cfg.get("output_root") or OUTPUT_ROOT)
+    handle = _open_derived_catalog(out_root, "catalog-report")
+    if handle is None:
+        _warn_no_catalog("catalog-report")
+        return {"song_count": 0}
+    try:
+        report = catalog_report(handle.con, handle)
+    finally:
+        handle.close()
     out_dir = Path(cfg.get("report_dir") or OUTPUT_ROOT)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "catalog_report.txt").write_text(report_to_text(report), encoding="utf-8")
@@ -1169,55 +492,332 @@ def _run_catalog_report(con, cfg: dict, _run_id: str) -> dict:
 
 
 def _run_analyze(con, cfg: dict, run_id: str) -> dict:
-    """analyze: gather disposable views + bounded exact scoring -> run-scoped metrics (CPU)."""
+    """analyze: gather disposable views + bounded exact scoring -> run-scoped metrics (CPU).
+
+    Two-connection model (S6/S8 established): the corpus + every catalog read
+    (configs / ``seg_meta`` / ``searchable_weight``) comes from the COMPACT snapshot
+    via ``handle.con``; the research *con* is retained for disposable
+    view/analyze-metrics/provenance writes.  Both the handle and *con* stay open
+    for the whole phase; the handle is closed in ``finally``.
+
+    The phase emits one leave-one-out scored ``analyze_metrics`` pass per current
+    SearchRepresentationClass (per-class scheduling), and — MANDATORILY, never behind any
+    config flag or argparse option — exactly ONE observed ``global_pool:{backbone}:medoid``
+    baseline row per successfully analyzed backbone, emitted AFTER the per-class loop, over
+    the SAME resolved evaluation corpus / scorer / ``k`` / sim_metric (``cosine``) / lenses as
+    the segmented class passes.  A requested backbone that cannot yield that observed baseline
+    (its evaluation corpus is not analyzable, or fewer than two searchable medoid songs make
+    leave-one-out undefined) FAILS the analyze scope with :class:`AnalyzeRefusalError` — never
+    a successful baseline-less scope and never a fabricated baseline vector.
+
+    One explicit :class:`~scripts.embedding_research.catalog_identity.EvaluationCorpusIdentity`
+    is resolved per backbone at this analyze boundary and threaded into every segmented class pass
+    and the whole-song baseline, so all passes share the SAME eligible population.  A sub-2 eligible
+    corpus (``eligible == False``) refuses the analyze scope (no partial complete outcome); a
+    segmented class whose representation loses an eligible song's searchable medoid is
+    ``not comparable`` — never an ``analyze_metrics`` row or a complete ``analyze_scope_v2`` line —
+    and is RETAINED to be persisted as a durable versioned diagnostic only after that backbone's
+    mandatory observed baseline succeeds (Plan B P2).
+
+    Invocation lifecycle (execution-reporting Plan B P1/P2): before the per-backbone loop the
+    invocation anchors its declared obligations via ``record_analyze_invocation`` (every requested
+    backbone that will actually be analyzed, each carrying that backbone's MANDATORY observed
+    ``global_pool:{backbone}:medoid`` baseline key) so the ledger starts ``running`` BEFORE any
+    segmented pass.  Within each backbone, per-class catalog-bound corpus resolution + segmented
+    analysis runs and every non-comparable representation is retained in a per-backbone pending
+    list.  Only after that backbone's mandatory observed ``global_pool:{backbone}:medoid`` baseline
+    succeeds (``run_and_persist_medoid_baseline`` returned non-None) is each retained non-comparable
+    result durably persisted via ``write_incomplete_analyze_diagnostic`` — never as an
+    ``analyze_metrics`` row or a complete ``analyze_scope_v2`` line.  After the WHOLE loop body
+    succeeds, ``terminalize_analyze_completed`` re-validates each declared baseline's
+    ``analyze_metrics`` evidence and raises (-> a ``failed`` analyze row) if any obligation is
+    unresolved, so a partial scope is never recorded as a clean completed invocation.  Any exception
+    mid-body (after an earlier class or on a later backbone) propagates past the terminalize point,
+    leaving the invocation open + a ``failed`` provenance row; partial evidence is never deleted.
+    """
     from scripts.embedding_research.common.catalog_analysis import (
+        AnalyzeRefusalError,
         CatalogAnalysisConfig,
         analyze_catalog_corpus,
+        resolve_head_ruler_labels,
+        run_and_persist_medoid_baseline,
     )
     from scripts.embedding_research.db.analyze_scope import write_catalog_analyze_rows
+    from scripts.embedding_research.db.incomplete_diagnostics import write_incomplete_analyze_diagnostic
     from scripts.embedding_research.db.songs import load_all_songs
     from scripts.embedding_research.streams import StreamStore
 
-    out_root = cfg.get("output_root") or OUTPUT_ROOT
-    store = StreamStore(con, output_root=str(out_root))
-    artists = {r["song_id"]: (r["artist"] or "unknown") for r in load_all_songs(con)}
-    total = 0
-    for backbone in cfg.get("backbones") or ["effnet"]:
-        song_ids = _analysis_corpus_song_ids(con, backbone)
-        if not song_ids:
-            _log.warning("analyze: no cataloged corpus for backbone %r — run `catalog` first", backbone)
-            continue
-        analysis_cfg = CatalogAnalysisConfig(
-            run_id=run_id,
-            backbone=backbone,
-            song_ids=tuple(song_ids),
-            artists=artists,
-            k=int(cfg.get("k", 10)),
+    out_root = Path(cfg.get("output_root") or OUTPUT_ROOT)
+    handle = _open_derived_catalog(out_root, "analyze")
+    if handle is None:
+        _warn_no_catalog("analyze")
+        return {"song_count": 0, "self_recorded": True}
+    try:
+        store = StreamStore(con, output_root=str(out_root))
+        # Ruler label sources (amended P3-S1) come from the PERSISTED ``songs`` table.  A null/blank
+        # artist or genre is a MISSING label for that ruler (a per-ruler exclusion) and is NEVER
+        # substituted with ``"unknown"`` — the historic ``(r["artist"] or "unknown")`` coercion is
+        # gone so a missing label is not fabricated into a same-artist relevance group.
+        _song_rows = load_all_songs(con)
+        artists = {r["song_id"]: r["artist"] for r in _song_rows}
+        genres = {r["song_id"]: r["genre"] for r in _song_rows}
+        total = 0
+        # Obligation-backed invocation lifecycle (execution-reporting Plan B P1): an analyze
+        # invocation records its declared obligations (every requested backbone that will be
+        # analyzed, plus that backbone's MANDATORY observed ``global_pool:{backbone}:medoid``
+        # baseline) as a RUNNING ledger record BEFORE any segmented pass, then terminalizes
+        # ``completed`` only after the whole phase body finishes with every obligation resolved.
+        # Scope/evidence rows are append-only and NEVER terminalize the invocation; any exception
+        # (after an earlier class or on a later backbone) propagates past the terminalize point,
+        # leaving the invocation open and a ``failed`` analyze provenance row in its place.
+        from scripts.embedding_research.db.analyze_scope import (
+            record_analyze_invocation,
+            terminalize_analyze_completed,
         )
-        result = analyze_catalog_corpus(store, con, analysis_cfg)
-        write_catalog_analyze_rows(con, run_id=run_id, result=result)
-        total += len(song_ids)
+
+        requested = cfg.get("backbones") or ["effnet"]
+        # A requested backbone is an obligation only when it has a cataloged corpus that will
+        # ACTUALLY be analyzed (mirrors the loop's eligibility gating): corpus-less backbones are
+        # skipped with a warning, and a sub-2-eligible corpus REFUSES below — so a backbone that
+        # will refuse is never claimed as an obligation and never leaves a ``complete`` invocation
+        # anchor behind (the whole run fails closed on the refused backbone instead).  Each
+        # obligation carries its backbone's MANDATORY observed ``global_pool:{backbone}:medoid``
+        # baseline key (the same literal the baseline writer persists under).
+        from scripts.embedding_research.catalog_identity import resolve_evaluation_corpus
+
+        _attempted: list[tuple[str, str]] = []
+        for _bb in requested:
+            _songs = _analysis_corpus_song_ids(handle.con, _bb)
+            if not _songs:
+                continue
+            _identity = resolve_evaluation_corpus(handle.con, store, _songs, backbone=_bb)
+            if not _identity.eligible:
+                continue
+            _attempted.append((str(_bb), f"global_pool:{_bb}:medoid"))
+        if _attempted:
+            record_analyze_invocation(con, run_id=run_id, backbones=_attempted)
+        for backbone in requested:
+            song_ids = _analysis_corpus_song_ids(handle.con, backbone)
+            if not song_ids:
+                _log.warning("analyze: no cataloged corpus for backbone %r — run `catalog` first", backbone)
+                continue
+            # Resolve the backbone's ONE explicit evaluation-corpus identity at the analyze boundary
+            # and reuse that SAME population (never re-derived from a later catalog or a disposable
+            # view keyset/content hash) across every segmented class pass and the whole-song baseline.
+            from scripts.embedding_research.catalog_identity import (
+                collapse_search_representations,
+                resolve_evaluation_corpus,
+            )
+
+            identity = resolve_evaluation_corpus(handle.con, store, song_ids, backbone=backbone)
+            if not identity.eligible:
+                # A sub-2 eligible corpus cannot yield the MANDATORY leave-one-out observed baseline.
+                # This is NOT a silent success: recording nothing and continuing would present a
+                # successful baseline-less scope for the requested backbone, so the analyze scope
+                # FAILS CLOSED (execution-reporting Plan A P2-S1) — never a fabricated baseline.
+                raise AnalyzeRefusalError(
+                    f"analyze: backbone {backbone!r} evaluation corpus has {identity.count} eligible "
+                    f"song(s) (need >= 2); the mandatory observed global-pool medoid baseline cannot be "
+                    f"computed — analyze scope refuses"
+                )
+            population = identity.song_ids
+            # Apparatus Plan A P1-S2: bind every derived phase to the catalog observation
+            # version.  Before ANY gathering/search, segmented class pass, or the mandatory
+            # observed global-medoid baseline for this backbone, verify the CURRENT committed
+            # observation group for every requested song matches the evidence the catalog
+            # recorded at build time EXACTLY; a superseded/newer/older/mismatched group is a
+            # typed refusal (never a silent rebind to another committed group).  The same
+            # fail-closed seam guards head analysis in ``_run_head_analysis``.
+            from scripts.embedding_research.catalog_binding import verify_catalog_observation_binding
+
+            verify_catalog_observation_binding(handle.con, store, backbone=backbone, song_ids=population)
+            # Head ruler (amended P3-S1): resolve the frozen committed semantic-head label for every
+            # eligible song ONCE per backbone (the committed head suite is representation-independent
+            # and identical across class passes and the medoid baseline).  EffNet-only and CPU-only;
+            # a song missing its marker-aligned committed suite/mask/binary head simply gets NO head
+            # label (excluded from the head ruler), while a present non-finite pooled value raises.
+            head_labels = resolve_head_ruler_labels(store, out_root, tuple(population), backbone=backbone)
+            # Per-class scheduling: each distinct current SearchRepresentationClass over this
+            # backbone's participating configs is analyzed as its OWN leave-one-out pass over only
+            # that class's canonical rows, persisted as its own analyze_scope strategy row.  Alias
+            # configs add zero passes and are never appended to any candidate union.
+            from scripts.embedding_research import catalog as _catalog
+
+            backbone_cids = {c.config_id for c in _catalog.compact_configs_by_backbone(handle.con, backbone)}
+            # Non-comparable representations for this backbone are RETAINED (execution-reporting Plan
+            # B P2): a skipped class is never an ``analyze_metrics`` row and never a complete
+            # ``analyze_scope_v2`` line — its only durable evidence is a versioned diagnostic, written
+            # ONLY after this backbone's mandatory observed baseline below succeeds (never on the
+            # refusal/failure path — fail closed, no orphan rows).
+            _pending_incomplete: list = []
+            for cls in collapse_search_representations(handle.con):
+                members = tuple(sorted(c for c in cls.config_ids if c in backbone_cids))
+                if not members:
+                    continue
+                analysis_cfg = CatalogAnalysisConfig(
+                    run_id=run_id,
+                    backbone=backbone,
+                    song_ids=population,
+                    artists=artists,
+                    genres=genres,
+                    head_labels=head_labels,
+                    k=int(cfg.get("k", 10)),
+                    config_ids=members,
+                    evaluation_corpus=identity,
+                )
+                result = analyze_catalog_corpus(store, handle.con, analysis_cfg, research_con=con)
+                if not result.comparable:
+                    # Missing-medoid invalidation (execution-reporting P1-S3): an eligible whole-song
+                    # song lost its searchable segment medoid in this representation (PTC absorption),
+                    # so this partial configuration is NOT recorded as a complete outcome.  It is
+                    # RETAINED and its diagnostic is persisted only after the mandatory baseline below
+                    # succeeds (Plan B P2) — never as an ``analyze_metrics`` row or a complete scope.
+                    _log.warning(
+                        "analyze: backbone %r representation config_ids=%s is not comparable; "
+                        "%d eligible song(s) lost a searchable medoid (%s) — not recorded as complete, "
+                        "diagnostic queued until the mandatory baseline succeeds",
+                        backbone,
+                        members,
+                        result.missing_count,
+                        ",".join(result.missing_song_ids),
+                    )
+                    _pending_incomplete.append(result)
+                    continue
+                write_catalog_analyze_rows(con, run_id=run_id, result=result)
+
+            # MANDATORY (execution-reporting Plan A P2): emit exactly ONE observed global-medoid
+            # baseline metric identity per successfully analyzed backbone, after the per-class loop.
+            # This is an ADDITIONAL scored retrieval pass — NOT a class: each searchable song is
+            # represented by its observed whole-song global medoid, zero-searchable songs are
+            # excluded, and the pass never unions with class candidates, adds no class execution, and
+            # is never a winner candidate.  It is persisted run-scoped under strategy_type !=
+            # 'catalog' so report's catalog-only query_analyze_metrics keeps excluding it from
+            # section_analysis; the winners loader reads it through a distinct path.  The baseline is
+            # MANDATORY and UNCONDITIONAL — there is no opt-in emit gate and no hidden config/fixture
+            # switch — so a backbone whose mandatory observed baseline cannot be produced
+            # (run_and_persist_medoid_baseline returns ``None``) FAILS CLOSED.
+            # Resolve the compact catalog anchor (id + manifest fingerprint) once per backbone so the
+            # mandatory baseline scope carries the same durable catalog identity as the class scopes.
+            # This FAILS CLOSED exactly like the class-scope identity resolution above (the
+            # catalog_class path refuses an incomplete anchor): a baseline scope is NEVER recorded
+            # with a partial anchor — catalog_id beside an EMPTY fingerprint — on the failure path
+            # the class scopes refuse.  A missing compact catalog_metadata singleton refuses, and a
+            # fingerprint-derivation failure PROPAGATES (no broad suppression/silent '' fallback) so
+            # the observed baseline cannot silently weaken its durable identity.
+            from scripts.embedding_research.catalog_identity import catalog_fingerprint
+
+            _meta = handle.con.execute(
+                "SELECT catalog_id, schema_version FROM catalog_metadata ORDER BY catalog_id LIMIT 1"
+            ).fetchone()
+            if _meta is None:
+                raise AnalyzeRefusalError(
+                    "analyze: cannot resolve the mandatory observed-baseline catalog anchor: "
+                    "compact catalog_metadata singleton is missing"
+                )
+            _cat_id = str(_meta[0])
+            _cat_fp = catalog_fingerprint(handle.con, schema_version=int(_meta[1]))
+            baseline_metrics = run_and_persist_medoid_baseline(
+                con,
+                store,
+                run_id=run_id,
+                backbone=backbone,
+                song_ids=population,
+                artists=artists,
+                genres=genres,
+                head_labels=head_labels,
+                k=int(cfg.get("k", 10)),
+                evaluation_corpus=identity,
+                catalog_id=_cat_id,
+                catalog_fingerprint=_cat_fp,
+            )
+            if baseline_metrics is None:
+                raise AnalyzeRefusalError(
+                    f"analyze: backbone {backbone!r} cannot produce the mandatory observed "
+                    f"global_pool:{backbone}:medoid baseline (fewer than two searchable medoid songs) "
+                    f"— analyze scope refuses"
+                )
+            # Plan B P2: this backbone's MANDATORY observed baseline succeeded, so every retained
+            # non-comparable representation is now durably persisted as a versioned, report-readable
+            # diagnostic (scoped replacement by ``(run_id, strategy_key, sim_metric, k)``).  If this
+            # backbone (or a later one) later fails, the Phase-1 invocation veto already excludes the
+            # whole run from clean completed-report selection, so these diagnostics are never rendered
+            # as a clean completed report.
+            for _inc in _pending_incomplete:
+                write_incomplete_analyze_diagnostic(
+                    con,
+                    run_id=run_id,
+                    result=_inc,
+                    baseline_corpus=identity,
+                    reason=(
+                        f"segmented representation is non-comparable: {_inc.missing_count} "
+                        f"eligible whole-song song(s) lost a searchable segment medoid in this "
+                        f"representation ({','.join(_inc.missing_song_ids)}); NOT recorded as a "
+                        "complete analyze_metrics/scope — its evidence is this diagnostic"
+                    ),
+                )
+            total += len(song_ids)
+    finally:
+        handle.close()
+    # Reaching here means every requested-and-attempted backbone completed its per-class passes
+    # AND emitted its MANDATORY observed medoid baseline (any failure would have raised earlier).
+    # Terminalize the invocation COMPLETED only now, after every obligation resolved; the
+    # terminalizer re-validates each declared backbone's baseline evidence and refuses (raises ->
+    # a ``failed`` analyze row) if any obligation is unresolved, so a partial scope is never
+    # recorded as a clean completed invocation.
+    if _attempted:
+        terminalize_analyze_completed(con, run_id=run_id)
     # analyze records its own run_provenance row via materialize/record_*_scope.
     return {"song_count": total, "self_recorded": True}
 
 
 def _run_head_analysis(con, cfg: dict, run_id: str) -> dict:
-    """head-analysis: CPU head pooling/medoid over memberships + shared PTC (CPU)."""
-    from scripts.embedding_research.common.head_analysis import run_shared_ptc_head_pooling
+    """head-analysis: CPU head pooling over exact compact M_g memberships (CPU).
+
+    Opens the latest COMPACT snapshot locally for catalog reads (the runner reconstructs
+    each segment's exact searchable ``M_g`` from compact ``seg_meta`` rows over the same
+    committed silence mask that built the catalog) and retains the research connection
+    ``con`` for the ``HeadStreamStore`` and coverage/skip provenance writes.  When no
+    compact snapshot exists it warns and skips (never routes the research connection into
+    the compact-only reader).  P1-S11 aligns preflight detection with this same resolver.
+    """
+    from scripts.embedding_research.common.head_analysis import run_shared_catalog_head_analysis
     from scripts.embedding_research.db.head_phase import (
         build_head_phase_provenance_rows,
         write_head_phase_provenance,
     )
-    from scripts.embedding_research.streams import HeadStreamStore
+    from scripts.embedding_research.streams import HeadStreamStore, StreamStore, make_current_mask_resolver
 
-    out_root = cfg.get("output_root") or OUTPUT_ROOT
+    out_root = Path(cfg.get("output_root") or OUTPUT_ROOT)
+    handle = _open_derived_catalog(out_root, "head-analysis")
+    if handle is None:
+        _warn_no_catalog("head-analysis")
+        return {"song_count": 0}
+    store = StreamStore(con, output_root=str(out_root))
+    mask_store = make_current_mask_resolver(store)
     head_store = HeadStreamStore(con, output_root=str(out_root))
-    manifest = run_shared_ptc_head_pooling(
-        con,
-        head_store,
-        run_id=run_id,
-        force=bool(cfg.get("force", False)),
-    )
+    # Apparatus Plan A P1-S2: bind shared head analysis to the catalog observation version
+    # BEFORE the runner gathers any head stream.  Shared catalog head analysis is an EffNet
+    # backbone phase, so bind every catalog-recorded EffNet song against its CURRENT committed
+    # group — a superseded/newer/older/mismatched group is a typed refusal.
+    from scripts.embedding_research.catalog_binding import verify_catalog_observation_binding
+
+    head_song_ids = [
+        str(r[0])
+        for r in handle.con.execute(
+            "SELECT DISTINCT song_id FROM observation_evidence WHERE backbone = 'effnet' ORDER BY song_id"
+        ).fetchall()
+    ]
+    if head_song_ids:
+        verify_catalog_observation_binding(handle.con, store, backbone="effnet", song_ids=head_song_ids)
+    try:
+        manifest = run_shared_catalog_head_analysis(
+            handle,
+            head_store,
+            mask_store=mask_store,
+            run_id=run_id,
+        )
+    finally:
+        handle.close()
     rows = build_head_phase_provenance_rows(manifest)
     write_head_phase_provenance(con, rows)
     _log.info(
@@ -1231,13 +831,151 @@ def _run_head_analysis(con, cfg: dict, run_id: str) -> dict:
     return {"song_count": len(manifest.song_ids)}
 
 
+def _completed_analyze_run_ids(con) -> list[str]:
+    """Completed ``analyze`` run ids present in ``run_provenance``, oldest first.
+
+    Completion is decided PER ``run_id`` by grouping every ``phase == 'analyze'`` provenance row
+    for that run (append-only ``run_provenance`` has no PK/UNIQUE on ``run_id``, so a run may hold
+    several same-phase rows — the analyze producer's own scope rows and wrapper recordings).  The
+    base predicate for a completed run is: it has at least one ``phase == 'analyze'`` row with
+    status ``complete``/``completed``, and NONE of its analyze rows has status ``failed``.  A single
+    failed analyze row vetoes the ENTIRE run, so a contradictory run carrying both completed analyze
+    rows and a later failed analyze row never surfaces as a completed scope and can never render
+    partial metrics as a completed report.  For an invocation-backed run (see below) this base
+    predicate is necessary but NOT sufficient — it must also be a clean all-obligation terminal
+    invocation.
+
+    Obligation-gated completion: an invocation-backed run (its analyze rows carry an
+    ``analyze_invocation_v1`` obligations record written by the Plan-B producer) is completed only when
+    that record is paired with a ``completed`` ``analyze_terminal_v1`` terminal record — scope/evidence
+    rows alone NEVER terminalize an invocation.  A pre-obligation run (no invocation record; e.g.
+    historical/synthetic scope-only rows) falls back to the historical scope-evidence predicate (>=1
+    ``complete``/``completed`` analyze row, no ``failed``), keeping such runs reportable exactly as
+    before.  This is the deterministic completion signal the report phase resolves — there is no status
+    column on ``analyze_metrics`` itself, so completion lives in ``run_provenance``.
+    The returned ids are deduplicated (one entry per completed run) and deterministically ordered:
+    ascending representative ``finished_at``/``started_at`` (integer ms; the existing fallback chain
+    ``finished_at or started_at or 0``, with the EARLIEST stamp among the run's non-failed
+    complete/completed analyze rows chosen as that run's representative) then ascending ``run_id``.
+    """
+    from scripts.embedding_research.db.analyze_scope import (
+        INVOCATION_MARKER_PREFIX,
+        TERMINAL_MARKER_PREFIX,
+        TERMINAL_OUTCOME_COMPLETED,
+    )
+    from scripts.embedding_research.db.provenance import read_run_provenance
+
+    analyze_rows = [r for r in read_run_provenance(con) if r["phase"] == "analyze"]
+
+    # Group every analyze row by run_id; a failed row vetoes the whole run.  Obligation/terminal
+    # marker lines may ride on any of the run's analyze rows (the Plan-B producer merges them into
+    # the same append-only row that carries the scope lines), so obligations-presence and the
+    # completed terminal are read from the rows' output lines, not from any status column.  The
+    # representative stamp is the earliest ``finished_at``/``started_at`` among the run's non-failed
+    # complete/completed analyze rows (unchanged for pre-obligation scope-only runs).
+    _buckets: dict[str, dict] = {}
+    for row in analyze_rows:
+        rid = str(row["run_id"])
+        bucket = _buckets.setdefault(
+            rid,
+            {"failed": False, "obligations_present": False, "terminal_completed": False},
+        )
+        if row["status"] == "failed":
+            bucket["failed"] = True
+            continue
+        if row["status"] in {"complete", "completed"}:
+            stamp = int(row.get("finished_at") or row.get("started_at") or 0)
+            if bucket.get("stamp") is None or stamp < bucket["stamp"]:
+                bucket["stamp"] = stamp
+        for _ln in (row.get("output_artifact_hashes") or "").splitlines():
+            _line = _ln.strip()
+            if not _line:
+                continue
+            if _line.startswith(INVOCATION_MARKER_PREFIX + "|"):
+                bucket["obligations_present"] = True
+            elif _line.startswith(TERMINAL_MARKER_PREFIX + "|"):
+                try:
+                    _outcome = json.loads(_line.split("|", 1)[1]).get("outcome")
+                except (ValueError, TypeError):
+                    _outcome = None
+                if _outcome == TERMINAL_OUTCOME_COMPLETED:
+                    bucket["terminal_completed"] = True
+
+    def _is_completed(bucket: dict) -> bool:
+        if bucket["failed"]:
+            return False
+        if bucket["obligations_present"]:
+            # Scopes/evidence never terminalize an invocation-backed run: it must carry the
+            # completed terminal (written only after every obligation resolved).
+            return bucket["terminal_completed"]
+        # Pre-obligation (historical/synthetic) scope-only run: existing scope-evidence predicate.
+        return bucket.get("stamp") is not None
+
+    completed = [
+        (rid, bucket["stamp"])
+        for rid, bucket in _buckets.items()
+        if _is_completed(bucket) and bucket.get("stamp") is not None
+    ]
+    completed.sort(key=lambda kv: (kv[1], kv[0]))
+    return [rid for rid, _stamp in completed]
+
+
+def _resolve_report_run_id(con, cfg: dict) -> str | None:
+    """Resolve the completed analyze scope the report phase renders.
+
+    Operates on the grouped per-run completion set from :func:`_completed_analyze_run_ids`: a run
+    counts as a completed analyze scope only when at least one of its ``analyze`` rows is
+    ``complete``/``completed`` AND none is ``failed`` — any failed analyze row vetoes the whole run
+    whatever its other rows claim, so a contradictory complete-plus-failed run is never resolvable.
+    Returns the run_id the report must be scoped to (never blends runs):
+
+    * ``cfg["report_run_id"]`` is honoured only when it names a completed analyze run; a
+      contradictory (or incomplete/bogus) run is not completed, so ``None`` is returned here and the
+      caller rejects the request (explicit-but-incomplete, fail closed).
+    * With no explicit request, the most recent CLEAN completed analyze run is returned — a newer
+      contradictory run falls through to the newest clean completed run.
+    * With no completed analyze run at all, ``None`` is returned (the caller renders an empty
+      report or rejects when run-scoped analyze rows are orphaned).
+    """
+    requested = cfg.get("report_run_id")
+    completed = _completed_analyze_run_ids(con)
+    if requested is not None:
+        return requested if requested in completed else None
+    return completed[-1] if completed else None
+
+
 def _run_report(con, cfg: dict, _run_id: str) -> dict:
-    """report: render results + provenance, never infers (CPU)."""
+    """report: render results + provenance, never infers (CPU).
+
+    Renders a single completed scope: ``cfg["report_run_id"]`` when it names a completed analyze
+    run, otherwise the most recent completed analyze run resolved deterministically from
+    ``run_provenance`` via the grouped per-run predicate — a run with any failed ``analyze`` row is
+    NOT completed (the failed row vetoes the whole run) and is therefore never selected and is
+    refused when named explicitly.  Incomplete scopes are rejected rather than silently blended
+    into a whole-set read — either run-scoped ``analyze_metrics`` rows with no completed analyze
+    scope, or an explicitly requested scope that is not a completed analyze run (including a
+    contradictory complete-plus-failed run).  An empty database (no run-scoped analyze rows)
+    renders an empty report, preserving the preflight-warned path.
+    """
     from scripts.embedding_research.config import REPORT_DIR as _REPORT_DIR
     from scripts.embedding_research.report import run as _report_run
 
     out_dir = Path(cfg.get("report_dir") or _REPORT_DIR)
-    _report_run(con, out_dir)
+    run_id = _resolve_report_run_id(con, cfg)
+    if run_id is None and (cfg.get("report_run_id") is not None or _has_analyze_metrics(con)):
+        if cfg.get("report_run_id") is not None:
+            msg = (
+                "phase 'report': requested report scope run_id="
+                f"{cfg['report_run_id']!r} is not a completed analyze scope; "
+                "run `analyze` to completion for that run"
+            )
+        else:
+            msg = (
+                "phase 'report': run-scoped analyze_metrics rows are present but no completed "
+                "analyze scope is recorded; run `analyze` to completion (refusing to blend runs)"
+            )
+        raise _MissingArtifactError(msg)
+    _report_run(con, out_dir, run_id=run_id)
     return {"song_count": 0, "output_artifact_hashes": "report.json,report.html"}
 
 
@@ -1260,27 +998,66 @@ _DERIVED_CONSUMER_PHASES = frozenset({"catalog-report", "analyze", "head-analysi
 
 
 def _has_canonical_catalog(con) -> bool:
-    """True when at least one canonical (non-alias) seg_config row exists."""
-    n = con.execute("SELECT count(*) FROM seg_config WHERE alias_of_config_id IS NULL").fetchone()[0]
+    """True when the COMPACT snapshot has at least one ``seg_config`` row.
+
+    *con* is the compact snapshot connection (``handle.con``); the snapshot stores only
+    canonical configs (no alias graph), so a present catalog is exactly a non-empty
+    ``seg_config``.
+    """
+    n = con.execute("SELECT count(*) FROM seg_config").fetchone()[0]
     return bool(n)
 
 
 def _has_analyze_metrics(con) -> bool:
-    """True when at least one non-legacy (run-scoped) analyze_metrics row exists."""
-    n = con.execute("SELECT count(*) FROM analyze_metrics WHERE run_id <> 'legacy'").fetchone()[0]
+    """True when at least one run-scoped ``analyze_metrics`` row exists.
+
+    Every ``analyze_metrics`` row is run-scoped (there is no pre-cut legacy partition), so the
+    presence of any row is the presence of run-scoped rows.
+    """
+    n = con.execute("SELECT count(*) FROM analyze_metrics").fetchone()[0]
     return bool(n)
 
 
 def _canonical_config_duplicates(con) -> int:
-    """Count of canonical seg_config identities (by canonical_config_hash) that collide."""
+    """Count of COMPACT seg_config identities (by canonical_config_hash) that collide.
+
+    *con* is the compact snapshot connection (``handle.con``); the snapshot holds only
+    canonical configs, so every ``seg_config`` row participates in identity collapse and
+    no ``alias_of_config_id`` filter applies.
+    """
     return int(
         con.execute(
             "SELECT count(*) FROM ("
             "  SELECT canonical_config_hash FROM seg_config"
-            "  WHERE alias_of_config_id IS NULL"
             "  GROUP BY canonical_config_hash HAVING count(*) > 1)"
         ).fetchone()[0]
     )
+
+
+def _incomplete_catalog_committed_groups(con, cfg) -> list[str]:
+    """Requested catalog input ``(song, backbone)`` pairs lacking a COMPLETE committed group.
+
+    A song/backbone is catalogable only when it has a complete committed observation group
+    (immutable stream + aligned committed silence mask + commit/identity marker) — the same
+    group-level READY predicate FS reindex and the runtime resolvers use.  Returns
+    ``"song:backbone"`` keys for every requested ``(song, backbone)`` whose committed group is
+    not ready, so the catalog preflight can refuse them before any catalog construction treats
+    an incomplete input as valid.  A registry row claiming ``ready`` never authorises a group.
+    """
+    from scripts.embedding_research.streams import StreamStore, observation_group_ready
+
+    out_root = Path(cfg.get("output_root") or OUTPUT_ROOT)
+    store = StreamStore(con, output_root=str(out_root))
+    songs = _catalog_corpus_song_ids(con)
+    if not songs:
+        return []
+    backbones = cfg.get("backbones") or ["effnet"]
+    return [
+        f"{song_id}:{backbone}"
+        for backbone in backbones
+        for song_id in songs
+        if not observation_group_ready(store, song_id, backbone)
+    ]
 
 
 def _preflight_derived_phase(con, phase: str, cfg: dict, *, db_path=None) -> list[str]:
@@ -1313,25 +1090,58 @@ def _preflight_derived_phase(con, phase: str, cfg: dict, *, db_path=None) -> lis
     # 1) rollback-only canary over every surviving PK/UNIQUE table.
     canary_report = run_rollback_canary(con)
     notes.append(f"canary ok: {len(canary_report.ok)} probed, {len(canary_report.empty)} empty")
-    # 2) required derived inputs (only consumers read catalog/analyze artifacts).
+    # 1b) the catalog PRODUCER consumes complete committed observation groups.  Before any
+    #     catalog construction, refuse (strict) / warn (verify) requested inputs that lack a
+    #     complete committed group (stream + aligned committed mask + commit marker) so an
+    #     incomplete input is never handed to build_segmentation_catalog as if it were valid.
+    if phase == "catalog":
+        gaps = _incomplete_catalog_committed_groups(con, cfg)
+        if gaps:
+            msg = (
+                f"phase 'catalog': {len(gaps)} requested input(s) lack a complete committed "
+                f"observation group (stream+aligned-mask+commit): {', '.join(gaps)}. Catalog "
+                "refuses incomplete inputs — run `embed` to publish complete committed groups."
+            )
+            if strict:
+                raise _MissingArtifactError(msg)
+            notes.append(f"warning: {msg}")
+        return notes
+    # 2) required derived inputs (only consumers read catalog/analyze artifacts).  The
+    #    catalog-presence / duplicate checks read the COMPACT snapshot (opened via the
+    #    shared resolver and closed here); only report's analyze_metrics probe reads the
+    #    research connection (disposable metrics live there).
     if phase in _DERIVED_CONSUMER_PHASES:
-        if not _has_canonical_catalog(con):
-            msg = f"phase {phase!r}: no canonical catalog (seg_config canonical rows) present"
+        try:
+            handle = _open_derived_catalog(Path(cfg.get("output_root") or OUTPUT_ROOT), phase)
+        except _CatalogRefusalError as exc:
+            # An unclean EXISTING current catalog is a hard refusal under --strict; under
+            # plain --verify it is recorded (the phase runner itself refuses unconditionally
+            # per DD L272-273).
             if strict:
-                raise _MissingArtifactError(msg)
-            notes.append(f"warning: {msg}")
-        elif phase == "report" and not _has_analyze_metrics(con):
-            msg = "phase 'report': no run-scoped analyze_metrics rows present to render"
-            if strict:
-                raise _MissingArtifactError(msg)
-            notes.append(f"warning: {msg}")
-        elif _canonical_config_duplicates(con):
-            msg = f"phase {phase!r}: unresolved duplicate canonical config identity"
-            if strict:
-                raise _DuplicateIdentityError(msg)
-            notes.append(f"warning: {msg}")
-        else:
-            notes.append(f"{phase}: reuse existing verified catalog/analyze inputs")
+                raise
+            notes.append(f"warning: {exc}")
+            return notes
+        try:
+            if handle is None:
+                msg = f"phase {phase!r}: no canonical catalog present (run `catalog` first)"
+                if strict:
+                    raise _MissingArtifactError(msg)
+                notes.append(f"warning: {msg}")
+            elif phase == "report" and not _has_analyze_metrics(con):
+                msg = "phase 'report': no run-scoped analyze_metrics rows present to render"
+                if strict:
+                    raise _MissingArtifactError(msg)
+                notes.append(f"warning: {msg}")
+            elif _canonical_config_duplicates(handle.con):
+                msg = f"phase {phase!r}: unresolved duplicate canonical config identity"
+                if strict:
+                    raise _DuplicateIdentityError(msg)
+                notes.append(f"warning: {msg}")
+            else:
+                notes.append(f"{phase}: reuse existing verified catalog/analyze inputs")
+        finally:
+            if handle is not None:
+                handle.close()
     return notes
 
 
@@ -1341,6 +1151,12 @@ class _MissingArtifactError(RuntimeError):
 
 class _DuplicateIdentityError(RuntimeError):
     """Raised under ``--verify --strict`` on an unresolved duplicate application identity."""
+
+
+class _CatalogRefusalError(RuntimeError):
+    """Raised when an EXISTING-but-unclean current catalog refuses to open (WAL/incomplete/
+    corrupt/mismatch).  Propagates as a phase refusal (exit 1) directing the operator to
+    ``verify``, per DD L272-273 — never falls back to a stale/newest staging candidate."""
 
 
 def _run_single_phase(con, phase: str, cfg: dict, *, db_path=None) -> None:
@@ -1457,40 +1273,112 @@ def _validate_verify_flags(verify: bool, strict: bool) -> None:
         raise SystemExit(2)
 
 
-def _resolve_command(cmd: str) -> str:
-    """Validate a CLI command string against the explicit phase/maintenance set.
+MAINTENANCE_COMMANDS: frozenset[str] = frozenset({"verify", "reindex", "cleanup", "reset"})
 
-    Returns the command unchanged when it is one of the eight phase names or a
-    maintenance keyword (``cleanup`` / ``reset``).  Retired legacy aliases and
-    unknown commands raise ``SystemExit(2)`` with an error naming the valid
-    phases — they are never silently aliased to a phase.
+
+def _run_lock_path(root: Path, db_path: Path) -> Path:
+    """Location of the single exclusive run lock for *root*/*db_path*.
+
+    Local output roots lock at ``OUTPUT_ROOT/.run-lock``.  When the output root
+    (or its device) is not local — e.g. a 9p share where an exclusive ``flock``
+    may be unreliable — the lock is placed under the local system temp dir,
+    keyed by a hash of the resolved research-DB path, so concurrent runs still
+    collide on one well-known local file.
     """
-    if cmd in LEGACY_PHASE_ALIASES:
+
+    def _dev(p: Path):
+        try:
+            return os.stat(p).st_dev
+        except OSError:
+            return None
+
+    root = Path(root).resolve()
+    db = Path(db_path).resolve()
+    local_tmp = Path(tempfile.gettempdir())
+    root_dev = _dev(root)
+    tmp_dev = _dev(local_tmp)
+    if root_dev is not None and tmp_dev is not None and root_dev != tmp_dev:
+        # Output root sits on a different (non-local) device — key the lock by
+        # the resolved DB path so all run.py invocations for this DB collide.
+        key = hashlib.sha256(str(db).encode("utf-8")).hexdigest()[:16]
+        return local_tmp / f"nomarr-embed-research-{key}.lock"
+    return root / ".run-lock"
+
+
+class _RunLock:
+    """Context manager: hold ONE exclusive advisory lock for the whole command.
+
+    Acquired (non-blocking) before any CLI branch that opens the research DB or
+    mutates artifacts — every phase and every maintenance command.  Contention
+    raises ``SystemExit(2)`` with a diagnostic (never proceeds concurrently).
+    Released on every exit path (success, error, exception) via ``__exit__``.
+    """
+
+    def __init__(self, root: Path, db_path: Path) -> None:
+        self._path = _run_lock_path(root, db_path)
+        self._fh = None
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def __enter__(self) -> _RunLock:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self._path, "w", encoding="utf-8")
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            _log.error(
+                "another embedding-research run holds the lock %s; refusing to proceed concurrently",
+                self._path,
+            )
+            raise SystemExit(2) from None
+        self._fh = fh
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        if self._fh is not None:
+            try:
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._fh.close()
+                self._fh = None
+        return False
+
+
+def _resolve_command(cmd: str) -> str:
+    """Validate a CLI command string against the explicit 12-command set.
+
+    Returns the command unchanged when it is one of the eight phase names or one
+    of the four maintenance keywords (``verify`` / ``reindex`` / ``cleanup`` /
+    ``reset``).  Any unrecognized command — including the retired legacy names
+    (``stratify``/``segment``/``classify``/``head``), which are now ordinary
+    unknown commands with no named alias or compatibility rejection path —
+    raises ``SystemExit(2)`` naming the valid commands.
+    """
+    if cmd not in CLI_PHASES and cmd not in MAINTENANCE_COMMANDS:
         _log.error(
-            "%r is a retired/legacy phase name and is not a valid new-CLI phase. Valid phases: %s",
+            "unknown command %r. Valid phases: %s. Maintenance: %s.",
             cmd,
             ", ".join(CLI_PHASES),
-        )
-        raise SystemExit(2)
-    if cmd not in CLI_PHASES and cmd not in ("cleanup", "reset"):
-        _log.error(
-            "unknown command %r. Valid phases: %s. Maintenance: cleanup, reset.",
-            cmd,
-            ", ".join(CLI_PHASES),
+            ", ".join(sorted(MAINTENANCE_COMMANDS)),
         )
         raise SystemExit(2)
     return cmd
 
 
 def main() -> None:
-    """Configure logging, parse CLI args, and execute one explicit phase or maintenance op."""
+    """Configure logging, parse CLI args, and execute one command under the run lock."""
     _fmt = logging.Formatter("%(asctime)s  %(levelname)-8s  %(message)s", datefmt="%H:%M:%S")
     _sh = logging.StreamHandler()
     _sh.setFormatter(_fmt)
     _log_dir = OUTPUT_ROOT
     _log_dir.mkdir(parents=True, exist_ok=True)
     _log_path = _log_dir / "post_pipeline_run.log"
-    _log_file_handle = open(_log_path, "w", encoding="utf-8", buffering=1)
+    # Process-lifetime handle: the StreamHandler below owns `_fh` and flushes on each
+    # record, so the file must stay open (and line-buffered) for main()'s whole run.
+    _log_file_handle = open(_log_path, "w", encoding="utf-8", buffering=1)  # noqa: SIM115
     _fh = logging.StreamHandler(_log_file_handle)
     _fh.setFormatter(_fmt)
     root = logging.getLogger()
@@ -1507,36 +1395,32 @@ def main() -> None:
         logging.getLogger(_noisy).setLevel(logging.WARNING)
 
     ap = argparse.ArgumentParser(
-        description="Embedding research CLI — exactly 8 phases + cleanup/reset maintenance.",
+        description="Embedding research CLI — 8 phases + verify/reindex/cleanup/reset maintenance.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
     ap.add_argument("command", nargs="?", default=None, help="phase or maintenance command (see below)")
-    ap.add_argument("--install", action="store_true", help="Install pip requirements then exit")
     ap.add_argument("--force", action="store_true", help="Recompute/override existing rows for this phase")
+    ap.add_argument(
+        "--regenerate-masks",
+        action="store_true",
+        help="embed submode: CPU-only re-derive of audio masks (no ONNX/session; refuses if audio changed)",
+    )
     ap.add_argument("--device", default=None, help="ONNX device (cpu|cuda) for audio phases")
-    ap.add_argument("--retained", action="store_true", help="Mark this run retained (protected from view/reset GC)")
+    ap.add_argument("--retained", action="store_true", help="Mark this run retained (protected from GC)")
     ap.add_argument("--verify", action="store_true", help="Verify artifacts/catalog while running (relevant phases)")
     ap.add_argument(
         "--strict",
         action="store_true",
-        help="With --verify: refuse the phase (nonzero exit) on corruption, unresolved "
-        "duplicates, missing required artifacts, or a failed post-crash canary. "
-        "--strict requires --verify.",
+        help="With --verify (phase runs): refuse the phase on corruption/duplicates/missing "
+        "artifacts.  Standalone verify command: force fresh full-digest validation.",
     )
-    ap.add_argument("--scope", choices=("staging", "views", "dead", "archival", "analysis-run"), help="cleanup scope")
-    ap.add_argument("--run-id", default=None, help="run_id (cleanup --scope analysis-run)")
-    ap.add_argument("--confirm", action="store_true", help="Confirm destructive cleanup")
-    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="cleanup: report without deleting")
-    ap.add_argument("--binned-cache", action="store_true", help="reset also clears binned ptc/ctp caches")
+    ap.add_argument("--scope", default=None, help="cleanup: staging|stray|views ; reset: analysis")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run", default=None, help="report without deleting")
     args = ap.parse_args()
-    _validate_verify_flags(verify=bool(args.verify), strict=bool(args.strict))
 
     try:
         cmd = args.command
-        if args.install:
-            _install()
-            return
         if cmd is None:
             ap.print_help()
             raise SystemExit(2)
@@ -1547,71 +1431,82 @@ def main() -> None:
 
         _require_supported_duckdb()
 
-        if cmd == "cleanup":
-            _cmd_cleanup(args)
-            return
-        if cmd == "reset":
-            if args.binned_cache:
-                _reset_db()
-                _reset_cache_dirs(reset_optimizer=False, reset_binned=True)
-            else:
-                _reset_db()
-            _log.info("reset complete")
-            return
+        # One exclusive run lock guards EVERY branch that opens the DB or mutates
+        # artifacts — all eight phases and the four maintenance commands.
+        with _RunLock(OUTPUT_ROOT, DB_PATH):
+            if cmd == "verify":
+                _cmd_verify(args)
+                return
+            if cmd == "reindex":
+                _cmd_reindex(args)
+                return
+            if cmd == "cleanup":
+                _cmd_cleanup(args)
+                return
+            if cmd == "reset":
+                _cmd_reset(args)
+                return
 
-        cfg = _build_run_config(args)
-        _log.info(
-            "Config: phase=%s limit=%s force=%s device=%s backbones=%s heads=%s retained=%s",
-            cmd,
-            cfg.get("limit"),
-            cfg.get("force"),
-            cfg.get("device"),
-            cfg.get("backbones"),
-            cfg.get("heads"),
-            cfg.get("retained"),
-        )
+            # ── pipeline phase ──────────────────────────────────────────────
+            _validate_verify_flags(verify=bool(args.verify), strict=bool(args.strict))
+            cfg = _build_run_config(args)
+            _log.info(
+                "Config: phase=%s force=%s device=%s backbones=%s heads=%s retained=%s",
+                cmd,
+                cfg.get("force"),
+                cfg.get("device"),
+                cfg.get("backbones"),
+                cfg.get("heads"),
+                cfg.get("retained"),
+            )
 
-        _watcher = _MemoryWatcher(interval=120.0)
-        _watcher.start()
-        try:
-            with duckdb.connect(str(DB_PATH)) as con:
-                from scripts.embedding_research import db as _db_mod
+            _watcher = _MemoryWatcher(interval=120.0)
+            _watcher.start()
+            try:
+                with duckdb.connect(str(DB_PATH)) as con:
+                    from scripts.embedding_research import db as _db_mod
 
-                _db_mod.ensure_schema(con)
-                _run_single_phase(con, cmd, cfg, db_path=str(DB_PATH))
-        finally:
-            _watcher.stop()
-            _log.info("Memory watcher stopped")
-            _log_file_handle.close()
+                    _db_mod.ensure_schema(con)
+                    _run_single_phase(con, cmd, cfg, db_path=str(DB_PATH))
+            finally:
+                _watcher.stop()
+                _log.info("Memory watcher stopped")
     except SystemExit:
-        _log_file_handle.close()
         raise
     except Exception as exc:
         _log.exception("command %r failed: %s", args.command, exc)
-        _log_file_handle.close()
         raise SystemExit(1) from exc
+    finally:
+        _log_file_handle.close()
 
 
 def _build_run_config(args) -> dict:
-    """Build the per-phase config dict from research_config.toml + CLI overrides."""
-    _toml = _load_research_config()
-    _pipe = _toml.get("pipeline", {})
-    _analysis = _toml.get("analysis", {})
-    _binning = _toml.get("binning", {})
-    _raw_limit = _pipe.get("limit", 0)
-    device = args.device or ("cpu" if not _pipe.get("device") else _pipe["device"])
+    """Build the per-phase config dict from the strict research config + CLI overrides.
+
+    Reads the typed :class:`~helpers.toml.CurrentResearchConfig` (Plan A P1-S3)
+    which exposes only the executable current ``[pipeline]`` / ``[analysis]``
+    sections.  The legacy ``[binning]``/``[archival_ctp]``/``[optimization]`` grids
+    were removed, so the legacy catalog sweep literals below are frozen constants
+    (``helpers.binning``), not config reads.
+    """
+    _cfg = _load_research_config()
+    _pipe = _cfg.pipeline
+    _analysis = _cfg.analysis
+    device = args.device or _pipe.device
     cfg: dict = {
-        "limit": int(_raw_limit) if _raw_limit else None,
-        "force": bool(args.force or _pipe.get("force", False)),
+        "limit": _pipe.limit or None,
+        "force": bool(args.force or _pipe.force),
+        "regenerate_masks": bool(getattr(args, "regenerate_masks", False)),
         "device": "gpu" if str(device).lower() in ("cuda", "gpu") else "cpu",
-        "backbones": _pipe.get("backbones") or None,  # None = all
-        "heads": _pipe.get("heads") or None,  # None = all
-        "k": int(_analysis.get("k", 10)),
-        "workers": int(_analysis.get("workers", 4)),
-        "blas_threads": int(_analysis.get("blas_threads", 1)) or None,
-        # catalog input generation: [binning] grid + [pipeline] corpus budget.
-        "catalog_bin_modes": list(_binning.get("bin_modes") or ["temporal_global"]),
-        "catalog_thresholds": [float(t) for t in (_binning.get("dist_thresholds") or [0.7])],
+        "backbones": list(_pipe.backbones) if _pipe.backbones else None,  # None = all
+        "heads": list(_pipe.heads) if _pipe.heads else None,  # None = all
+        "k": _analysis.k,
+        "workers": _analysis.workers,
+        "blas_threads": _analysis.blas_threads or None,
+        # catalog input generation: the removed [binning] grid is replaced by these
+        # frozen literals from helpers.binning (the strict schema has no binning sweep).
+        "catalog_bin_modes": list(BIN_MODES),
+        "catalog_thresholds": [float(t) for t in STD_THRESHOLDS],
         # derived phases read/write frozen artifacts under the configured output root.
         "output_root": OUTPUT_ROOT,
         "report_dir": OUTPUT_ROOT / "report",
@@ -1624,52 +1519,135 @@ def _build_run_config(args) -> dict:
     return cfg
 
 
-def _cmd_cleanup(args) -> None:
-    """Explicit maintenance: cleanup --scope <staging|views|dead|archival|analysis-run>.
+def _cmd_verify(args) -> None:
+    """``python run.py verify [--strict]`` — current-format artifact audit.
 
-    Wired to cleanup.py (P3-S2) scopes.  Analysis-run requires --run-id and --confirm;
-    archival requires --confirm.  No default/global delete of Tier 1/2 rows.
+    No DB mutation beyond verify-owned catalog WAL recovery/checkpoint.  Exits 1
+    when the audit finds refusals/corruption (0 on a clean verified tree).
+    """
+    from scripts.embedding_research.verify import verify_current_artifacts
+
+    report = verify_current_artifacts(OUTPUT_ROOT, strict=bool(args.strict))
+    _log.info(
+        "verify strict=%s verified=%d recovered=%d refusals=%d issues=%d",
+        bool(args.strict),
+        report.verified,
+        len(report.recovered),
+        len(report.refusals),
+        len(report.issues),
+    )
+    for _refusal in report.refusals:
+        _log.error("refusal: %s", _refusal)
+    for _issue in report.issues:
+        _log.warning("issue: %s", _issue)
+    if report.refusals or report.issues:
+        raise SystemExit(1)
+
+
+def _cmd_reindex(_args) -> None:
+    """``python run.py reindex`` — rebuild registry rows from current manifests.
+
+    Thin public wrapper over ``streams.reindex.reindex`` (which invokes
+    ``reconcile_current_manifests``).  CPU-only: never opens audio/models/sessions.
+    """
+    from scripts.embedding_research import db as _db_mod
+    from scripts.embedding_research.streams.reindex import reindex as _reindex_run
+
+    with duckdb.connect(str(DB_PATH)) as con:
+        _db_mod.ensure_schema(con)
+        report = _reindex_run(OUTPUT_ROOT, con)
+    _log.info(
+        "reindex scanned=%d rows_rebuilt=%d ready=%d orphan=%d issues=%d",
+        report.scanned,
+        report.rows_rebuilt,
+        report.ready,
+        report.orphan_payloads,
+        len(report.issues),
+    )
+    for _issue in report.issues:
+        _log.warning("reindex issue: %s", _issue)
+    if report.issues:
+        raise SystemExit(1)
+
+
+def _open_cleanup_con():
+    """Open a READ-ONLY ``research.duckdb`` connection for retention-aware view cleanup.
+
+    Returns ``None`` when the DB file is absent or cannot be opened read-only — the caller
+    then treats that as ``no retained refs`` (every existing view is GC-eligible).  The
+    connection is read-only, so ``cleanup --scope views`` can never take the run lock or
+    write to ``research.duckdb``.
+    """
+    try:
+        return duckdb.connect(str(DB_PATH), read_only=True)
+    except Exception:
+        return None
+
+
+def _cmd_cleanup(args) -> None:
+    """``python run.py cleanup --scope {staging|stray|views} [--dry-run]``.
+
+    Current-format-only report-then-remove.  staging/stray default to a report
+    (dry-run) so the destructive pass requires an explicit ``--dry-run=false``
+    at the module level; ``views`` removes by default unless ``--dry-run``.
     """
     from scripts.embedding_research import cleanup as _cleanup
 
     scope = args.scope
-    if scope is None:
-        _log.error("cleanup requires --scope {staging|views|dead|archival|analysis-run}")
+    if scope not in ("staging", "stray", "views"):
+        _log.error("cleanup requires --scope {staging|stray|views}; got %r", scope)
         raise SystemExit(2)
-    if scope == "staging":
-        report = _cleanup.cleanup_staging(OUTPUT_ROOT, dry_run=args.dry_run)
-    elif scope == "archival":
-        if not args.confirm:
-            _log.error("cleanup --scope archival is destructive; pass --confirm to proceed")
-            raise SystemExit(2)
-        report = _cleanup.cleanup_archival_caches(OUTPUT_ROOT, confirm=True, dry_run=args.dry_run)
-    else:
-        with duckdb.connect(str(DB_PATH)) as con:
-            from scripts.embedding_research import db as _db_mod
-
-            _db_mod.ensure_schema(con)
-            if scope == "views":
-                report = _cleanup.cleanup_views(con, OUTPUT_ROOT, dry_run=args.dry_run)
-            elif scope == "dead":
-                report = _cleanup.cleanup_dead_tables(con, dry_run=args.dry_run)
-            elif scope == "analysis-run":
-                if not args.run_id:
-                    _log.error("cleanup --scope analysis-run requires --run-id")
-                    raise SystemExit(2)
-                if not args.confirm:
-                    _log.error("cleanup --scope analysis-run is destructive; pass --confirm to proceed")
-                    raise SystemExit(2)
-                report = _cleanup.reset_analysis_run(con, args.run_id, override=True, dry_run=args.dry_run)
-            else:  # pragma: no cover - guarded by argparse choices
-                raise SystemExit(2)
+    dry = args.dry_run if args.dry_run is not None else (scope in ("staging", "stray"))
+    # ``views`` GC is retention-aware: it may delete only view keyset dirs NOT referenced by
+    # a retained run.  Open a READ-ONLY research.duckdb connection to read the protected
+    # ``run_provenance`` refs (a live DB is never required — absence == no retained refs ->
+    # every existing view is GC-eligible).  Never take the run lock; never write here.
+    con = None
+    if scope == "views":
+        con = _open_cleanup_con()
+    report = _cleanup.cleanup_current(OUTPUT_ROOT, con, scope=scope, dry_run=dry)
+    if con is not None:
+        con.close()
     _log.info(
         "cleanup scope=%s dry_run=%s removed=%d skipped=%d refused=%d",
         scope,
-        bool(args.dry_run),
+        dry,
         len(report.removed),
         len(report.skipped),
         len(report.refused),
     )
+    for _candidate in report.removed + report.skipped:
+        _log.info("  %s", _candidate)
+    for _refusal in report.refused:
+        _log.warning("refused: %s", _refusal)
+    if report.refused:
+        raise SystemExit(1)
+
+
+def _cmd_reset(args) -> None:
+    """``python run.py reset --scope analysis`` — drop the disposable analysis DB + views.
+
+    Removes ONLY the disposable ``research.duckdb`` (and WAL) plus the whole
+    ``views/`` tree (retained-run protection never survives reset — view_refs live in the
+    deleted research DB); Tier 1/2 payloads (corpus/, streams/, heads/,
+    audio_masks/, observation_commits/, catalogs/) are preserved byte-for-byte.
+    Any other scope is refused (nonzero).
+    """
+    from scripts.embedding_research.cleanup import reset_analysis
+
+    scope = args.scope or "analysis"
+    if scope != "analysis":
+        _log.error("reset requires --scope analysis; got %r", scope)
+        raise SystemExit(2)
+    dry = bool(args.dry_run)
+    report = reset_analysis(OUTPUT_ROOT, DB_PATH, dry_run=dry)
+    _log.info(
+        "reset scope=analysis dry_run=%s removed=%d",
+        dry,
+        len(report.removed),
+    )
+    for _candidate in report.removed:
+        _log.info("  %s", _candidate)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,11 @@ Two immutable value objects live here:
 * :class:`HeadStreamRecord` — the analogous complete, patch-aligned per-song
   head-activation stream (canonical head IDs/dimensions, alignment provenance).
 
-plus :class:`ReconcileReport` (the reconcile result type) and the small
-:mod:`streams` exception hierarchy.  Validation here is deliberately
+plus the digest-only Plan B Phase 2 record types :class:`MaskRecord` (the patch-aligned
+silence mask metadata), :class:`ObservationCommit` (the LAST-published observation-group
+marker), and :class:`ReindexReport` (the filesystem-authoritative reindex result), along
+with :class:`ReconcileReport` (the reconcile result type) and the small :mod:`streams`
+exception hierarchy.  Validation here is deliberately
 scope-limited to the *constrained* fields the ledger/DD pin (``dtype`` must be
 ``float32``, ``status`` must be in the lifecycle vocabulary, counts/dimensions/
 timestamps must be non-negative integers, ``fingerprint_sha256`` must be a
@@ -59,22 +62,35 @@ class DuplicateStreamError(StreamStoreError):
 
 
 class VerifyFailureError(StreamStoreError):
-    """A strict ``verify`` found corruption/missing/unresolved/incomplete artifacts.
+    """A strict ``verify`` found a registry cache row that cannot support a complete corpus.
 
-    Raised by the store-level ``verify(..., strict=True)`` entry point when the
-    reconciled registry cannot support a "complete corpus" claim: any registered row
-    that is not ``ready`` (missing/corrupt/never-promoted pending) or any rowless
-    final file classified ``legacy``/``stray`` (genuine unowned or unresolved files).
-    Preserved SUPERSEDED archived immutable bytes are NOT a strict failure — they are
-    the designed immutable-supersession archival outcome, cleaned via an explicit
-    ``--scope archival`` pass (Plan E), not corruption.  The CLI ``--verify --strict``
+    Raised by the store-level ``verify(..., strict=True)`` entry point when any
+    registered row is not ``ready`` after reconcile: a ``pending`` row that never
+    promoted, or a ``ready`` row whose current digest payload + self-describing
+    manifest no longer validate (missing/corrupt/incomplete current payloads or
+    manifests, or digest/shape/dtype/finite mismatches).  Reconcile never scans
+    rowless files and no supersession/legacy/archival classification exists, so those
+    conditions are never a strict failure here.  The CLI ``--verify --strict``
     exit-nonzero wiring is Plan E; this is the store-level seam it calls.
+    """
+
+
+class HeadSuiteCurrentError(StreamStoreError):
+    """A filesystem head-suite ``CURRENT`` marker is missing/malformed/stale/mismatched.
+
+    Raised by :func:`~scripts.embedding_research.streams.heads_current.resolve_current_head_suite`
+    (and surfaced as a reindex refusal) when a ``(song_id, backbone)`` current head-suite
+    selection cannot be honoured: no CURRENT marker, a malformed/invalid marker, a marker
+    whose referenced head payload/manifest is missing/corrupt/mismatched, or a marker whose
+    referenced committed stream is no longer the current committed stream (an older suite
+    is superseded and never selected).  Selection NEVER falls back to lexical or mtime
+    ordering of sibling head artifacts.
     """
 
 
 # ── Vocabulary / identity constants ───────────────────────────────────────────
 
-#: The only v1 payload dtype (float32 sidecar codec).
+#: The only v1 payload dtype (float32 payload codec).
 STREAM_DTYPE = "float32"
 
 #: Registry lifecycle statuses (DD: ``pending -> ready``; ``ready -> missing|corrupt``).
@@ -443,33 +459,176 @@ class HeadStreamRecord:
         return replace(self, status=validate_status(status))
 
 
+# ── Filesystem-authoritative CURRENT head-suite marker (Plan C P1-S4) ──────────
+
+
+@dataclass(frozen=True)
+class HeadSuiteCurrentMarker:
+    """Immutable filesystem marker binding the CURRENT selected head suite (contract C).
+
+    One fixed-path marker per ``(song_id, backbone)`` (published under ``heads/current/``
+    and atomically replaced on supersession) records the EXACT selection decision reindex
+    and the current-head resolver must honour — it is filesystem-authoritative and is
+    NEVER guessed by mtime or lexical order of sibling head artifacts.
+
+    The marker binds:
+
+    * the selected head payload root-relative ref + its 64-hex content digest
+      (``head_payload_ref`` / ``head_payload_sha256``);
+    * the committed backbone stream alignment (``stream_ref`` / ``stream_digest``) and
+      the ``alignment_token``/``alignment_version`` that tie the suite to that stream;
+    * the model-suite fingerprint (``model_suite_fingerprint`` = the head manifest's
+      ``backbone_model_hash``) and the head-set identity/semantics
+      (``head_set_fingerprint`` / ``head_set_semantics_version`` plus the canonical
+      ``head_ids``/``dim_by_head``/``patch_count`` — so dimensions are bound);
+    * a monotonically increasing ``generation`` and the ``created_at`` timestamp.
+
+    Instances are immutable and self-validating (identity grammar, root-relative refs,
+    digest fingerprints, alignment-token consistency, canonical head-set/dimension
+    serialization, generation/timestamp bounds).
+    """
+
+    song_id: str
+    backbone: str
+    head_payload_ref: str
+    head_payload_sha256: str
+    stream_ref: str
+    stream_digest: str
+    model_suite_fingerprint: str
+    head_set_fingerprint: str
+    head_set_semantics_version: str
+    alignment_token: str
+    alignment_version: str
+    head_ids: str
+    dim_by_head: str
+    patch_count: int
+    generation: int
+    created_at: int
+    marker_schema_version: str = "1"
+    kind: str = "head-current"
+
+    def __post_init__(self) -> None:
+        song_id = _require_text(self.song_id, "song_id")
+        backbone = _require_text(self.backbone, "backbone")
+        if "." in song_id:
+            raise ValueError(f"head-current song_id must be a dot-free token; got {song_id!r}")
+        head_payload_ref = validate_artifact_ref(self.head_payload_ref)
+        head_payload_sha256 = validate_fingerprint(self.head_payload_sha256)
+        if head_payload_ref.endswith(".json"):
+            raise ValueError(f"head_payload_ref must reference the digest payload; got {head_payload_ref!r}")
+        stream_ref = str(self.stream_ref)
+        if stream_ref:
+            stream_ref = validate_artifact_ref(stream_ref)
+            stream_digest = validate_fingerprint(self.stream_digest)
+        else:
+            if self.stream_digest:
+                raise ValueError("stream_digest must be empty when no committed stream is bound")
+            stream_digest = ""
+        model_fp = str(self.model_suite_fingerprint)
+        if model_fp and _FINGERPRINT_RE.match(model_fp) is None:
+            raise ValueError(f"model_suite_fingerprint must be empty or 64-hex; got {model_fp!r}")
+        head_set_fp = validate_fingerprint(self.head_set_fingerprint)
+        head_set_semantics = _require_text(self.head_set_semantics_version, "head_set_semantics_version")
+        alignment_token = str(self.alignment_token)
+        if alignment_token != f"{stream_ref}:{head_payload_ref}":
+            raise ValueError(
+                f"alignment_token must bind the referenced stream+head payload "
+                f"({stream_ref!r}:{head_payload_ref!r}); got {alignment_token!r}"
+            )
+        alignment_version = _require_text(self.alignment_version, "alignment_version")
+        head_ids = canonical_head_ids(parse_head_ids(self.head_ids))
+        dims = parse_dim_by_head(self.dim_by_head)
+        if set(dims) != set(parse_head_ids(head_ids)):
+            raise ValueError("head_ids and dim_by_head disagree on the head set in the CURRENT marker")
+        dim_by_head = canonical_dim_by_head(dims)
+        patch_count = _require_int(self.patch_count, "patch_count", minimum=1)
+        generation = _require_int(self.generation, "generation", minimum=1)
+        created = _require_int(self.created_at, "created_at")
+        if self.marker_schema_version != "1":
+            raise ValueError(f"unsupported marker_schema_version {self.marker_schema_version!r}")
+        if self.kind != "head-current":
+            raise ValueError(f"marker kind must be 'head-current'; got {self.kind!r}")
+        object.__setattr__(self, "song_id", song_id)
+        object.__setattr__(self, "backbone", backbone)
+        object.__setattr__(self, "head_payload_ref", head_payload_ref)
+        object.__setattr__(self, "head_payload_sha256", head_payload_sha256)
+        object.__setattr__(self, "stream_ref", stream_ref)
+        object.__setattr__(self, "stream_digest", stream_digest)
+        object.__setattr__(self, "model_suite_fingerprint", model_fp)
+        object.__setattr__(self, "head_set_fingerprint", head_set_fp)
+        object.__setattr__(self, "head_set_semantics_version", head_set_semantics)
+        object.__setattr__(self, "alignment_token", alignment_token)
+        object.__setattr__(self, "alignment_version", alignment_version)
+        object.__setattr__(self, "head_ids", head_ids)
+        object.__setattr__(self, "dim_by_head", dim_by_head)
+        object.__setattr__(self, "patch_count", patch_count)
+        object.__setattr__(self, "generation", generation)
+        object.__setattr__(self, "created_at", created)
+
+
+@dataclass(frozen=True)
+class HeadSuiteSelection:
+    """The result of a marker-validated current head-suite selection (contract C).
+
+    Returned by :func:`~scripts.embedding_research.streams.heads_current.resolve_current_head_suite`
+    ONLY when the CURRENT marker and every referenced artifact verify: ``marker`` is the
+    validated :class:`HeadSuiteCurrentMarker`, ``record`` is the :class:`HeadStreamRecord`
+    rehydrated from the marker-referenced head manifest (cross-checked against the marker's
+    bound identity/fingerprints/alignment/dimensions) and ``stream_ref``/``stream_digest``
+    are the CURRENT committed stream the suite is aligned to.  Older valid suites (not
+    referenced by the CURRENT marker) are superseded and never surface here.
+    """
+
+    song_id: str
+    backbone: str
+    marker: HeadSuiteCurrentMarker
+    record: HeadStreamRecord
+    stream_ref: str
+    stream_digest: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.marker, HeadSuiteCurrentMarker):
+            raise TypeError("HeadSuiteSelection.marker must be a HeadSuiteCurrentMarker")
+        if not isinstance(self.record, HeadStreamRecord):
+            raise TypeError("HeadSuiteSelection.record must be a HeadStreamRecord")
+        if self.marker.song_id != self.song_id or self.marker.backbone != self.backbone:
+            raise ValueError("HeadSuiteSelection marker/identity song_id/backbone mismatch")
+        if (
+            self.record.song_id != self.song_id
+            or self.record.backbone != self.backbone
+            or self.record.artifact_ref != self.marker.head_payload_ref
+            or self.record.fingerprint_sha256 != self.marker.head_payload_sha256
+            or self.record.patch_count != self.marker.patch_count
+        ):
+            raise ValueError("HeadSuiteSelection record does not match the CURRENT marker selection")
+        if self.stream_ref != self.marker.stream_ref or self.stream_digest != self.marker.stream_digest:
+            raise ValueError("HeadSuiteSelection committed stream does not match the CURRENT marker alignment")
+
+
 # ── ReconcileReport ───────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
 class ReconcileReport:
-    """Result of reconciling the registry against on-disk final artifacts.
+    """Result of reconciling registry cache rows against current filesystem artifacts.
 
     ``ready``/``missing``/``corrupt``/``pending`` are the post-pass persisted row
-    counts by status.  ``orphan`` is the number of final artifact files on disk that
-    no registry row references (the sum of ``superseded`` + ``legacy`` + ``stray``;
-    the field predates Phase 2 and retains its broad "any unreferenced final file"
-    meaning).  ``stale`` counts rows that were ``ready`` before this pass and are no
-    longer ``ready`` after it (a previously verified stream degraded).
+    counts by status.  Reconcile walks the registry ROWS (never scanning for rowless
+    files) and validates each referenced current digest payload + self-describing
+    manifest, promoting a ``pending`` row to ``ready`` only when fully valid, marking
+    a previously ``ready`` row ``missing``/``corrupt`` when its artifact no longer
+    validates, and refusing corrupt/incomplete artifacts and reporting any row that fails
+    to reach ready (a pending row with a valid manifest+payload promotes; one whose artifact
+    is absent/corrupt stays pending and is reported) — never emitting legacy status rows.  ``stale`` counts rows that were ``ready`` before this pass
+    and are no longer ``ready`` after it (a previously verified stream degraded).
 
-    Phase 2 immutable-supersession adds three finer orphan categories so a reconcile
-    never conflates an *expected* archived old artifact with a genuine problem:
-
-    * ``superseded`` — an old immutable artifact (bare or versioned) whose logical
-      identity ``(song_id, backbone)`` has a current registry row pointing at a newer
-      artifact.  Its bytes are intentionally preserved until explicit cleanup.
-    * ``legacy`` — a canonical bare-name pre-registry file whose identity has never
-      been registered.  Reported (never silently provenance-complete) until an
-      explicit legacy registration or a forced re-embed.
-    * ``stray`` — any other rowless final file (unparseable/unowned).
+    The ``orphan``/``superseded``/``legacy``/``stray`` fields are retained only as
+    registry/cache characterization: the legacy-adoption/supersession/rowless
+    classification machinery was deleted by Plan B, so reconcile never scans rowless
+    files and these counts are always 0.
 
     ``strict`` records whether the reconcile ran in strict ``--verify`` mode; issues
-    carry human-readable notes for any non-ready/orphan condition.
+    carry human-readable notes for any non-ready condition.
     """
 
     scanned: int = 0
@@ -487,11 +646,219 @@ class ReconcileReport:
 
     @property
     def clean(self) -> bool:
-        """True when every scanned row resolved to ``ready`` with no orphans.
+        """True when every scanned row resolved to ``ready`` with no issues.
 
         A strict caller still decides whether to treat the report as failure; this
-        only reports the unqualified readiness of the scanned registry.  Superseded,
-        legacy and stray files all count as orphans here (a corpus with un-cleaned
-        archived/legacy/stray files is not unqualifiedly clean).
+        only reports the unqualified readiness of the scanned registry.  The
+        orphan/superseded/legacy/stray counts are always 0 under current reconcile
+        (the rowless-classification machinery is deleted), so clean is purely
+        readiness of the scanned rows plus an empty issues list.
         """
         return self.scanned > 0 and self.ready == self.scanned and self.orphan == 0 and not self.issues
+
+
+# ── Post-migration digest-only record types (Plan B Phase 2) ──────────────────
+
+#: Root-relative reference grammar separator helpers for the immutable artifact
+#: layout.  A payload is ``<subdir>/<sid>.<backbone>.<64-hex>.npy|.npz`` and its
+#: self-describing manifest is the same digest name with a ``.json`` suffix.
+MANIFEST_SUFFIX = ".json"
+_PAYLOAD_SUFFIXES = (".npy", ".npz")
+
+
+def payload_to_manifest_ref(artifact_ref: str) -> str:
+    """The root-relative ``.json`` manifest ref for a digest payload artifact ref."""
+    if artifact_ref.startswith(("/", "../")) or ".." in artifact_ref.split("/"):
+        raise ValueError(f"artifact_ref must be root-relative; got {artifact_ref!r}")
+    for suffix in _PAYLOAD_SUFFIXES:
+        if artifact_ref.endswith(suffix):
+            return artifact_ref[: -len(suffix)] + MANIFEST_SUFFIX
+    raise ValueError(f"artifact_ref must end in a payload suffix; got {artifact_ref!r}")
+
+
+@dataclass(frozen=True)
+class MaskRecord:
+    """Immutable audio-derived silence mask metadata (uint8, 1 == searchable).
+
+    A mask shares the *stream logical identity* (song_id/backbone) of the observation
+    it annotates.  It is produced from production audio-derived machinery (S3) and is
+    never derived from a model/session/ONNX/CUDA at read time.  The payload is a
+    one-dimensional uint8 ``[patch_count]`` mask (``dimension == 1``); ``1`` marks
+    searchable patches.  Masks have no retained DuckDB registry table: their
+    authoritative form is the immutable digest-named ``.npy`` payload plus the
+    self-describing ``.json`` manifest.
+    """
+
+    song_id: str
+    backbone: str
+    artifact_ref: str
+    mask_sha256: str
+    patch_count: int
+    dimension: int = 1
+    dtype: str = "uint8"
+    format_version: str = "1"
+    mask_semantics_version: str = "1"
+    algorithm: str = ""
+    threshold_dbfs: float | None = None
+    min_silent_run_frames: int | None = None
+    hysteresis_frames: int | None = None
+    params_id: str = ""
+    audio_content_sha256: str = ""
+    preprocess_fn: str = ""
+    preprocess_version: str = ""
+    provenance_source: str = "mask"
+    run_id: str = ""
+    created_at: int | None = None
+    status: str = "pending"
+
+    def __post_init__(self) -> None:
+        validate_artifact_ref(self.artifact_ref)
+        validate_fingerprint(self.mask_sha256)
+        if not self.song_id or "." in self.song_id:
+            raise ValueError("mask song_id must be a dot-free token")
+        if not self.backbone:
+            raise ValueError("mask backbone must be non-empty")
+        if self.patch_count < 1:
+            raise ValueError("mask patch_count must be >= 1")
+        if self.dimension != 1:
+            raise ValueError(f"mask dimension must be 1; got {self.dimension}")
+        if self.dtype != "uint8":
+            raise ValueError(f"mask dtype must be uint8; got {self.dtype}")
+        if self.created_at is not None and self.created_at < 0:
+            raise ValueError("mask created_at must be non-negative")
+
+
+@dataclass(frozen=True)
+class ObservationCommit:
+    """Immutable observation-commit marker (the LAST-published artifact of a group).
+
+    A stream + audio-mask pair is ONE logical observation group.  The publication
+    protocol writes the individual payload + manifest artifacts first and stages the
+    ``observation_commits/<sid>.<bb>.<commit_sha256>.json`` marker LAST.  Registry-row
+    promotion (``reconcile``) is per artifact: a ``pending`` stream row promotes to
+    ``ready`` on that row's own referenced digest payload + manifest validation, with NO
+    commit-marker or mask check.  The FULL observation-group readiness — the commit marker
+    *and* every referenced stream/mask manifest + payload verified — is enforced only by
+    the ``observation_group_ready`` flow and by reindex (mirror :class:`ReconcileReport`).
+    This dataclass models the marker contents; the marker's digest name is the sha256 over the marker content
+    dict EXCLUDING its own ``commit_sha256`` field (the DD catalog-id pattern) — that
+    field is then added before the marker is serialized, so re-reading the marker
+    recomputes the same digest.
+    """
+
+    song_id: str
+    backbone: str
+    stream_ref: str
+    mask_ref: str | None
+    commit_sha256: str
+    alignment_token: str = ""
+    mask_semantics_version: str | None = None
+    group_format_version: str = "1"
+    audio_content_sha256: str = ""
+    run_id: str = ""
+    created_at: int | None = None
+    status: str = "ready"
+
+    def __post_init__(self) -> None:
+        if not self.song_id or "." in self.song_id:
+            raise ValueError("commit song_id must be a dot-free token")
+        if not self.backbone:
+            raise ValueError("commit backbone must be non-empty")
+        validate_artifact_ref(self.stream_ref)
+        if self.mask_ref is not None:
+            validate_artifact_ref(self.mask_ref)
+        validate_fingerprint(self.commit_sha256)
+        if self.created_at is not None and self.created_at < 0:
+            raise ValueError("commit created_at must be non-negative")
+        if self.status not in STREAM_STATUSES:
+            raise ValueError(f"invalid commit status {self.status!r}")
+
+
+@dataclass(frozen=True)
+class ObservationGroupIdentity:
+    """Immutable identity of ONE complete committed stream+mask observation group.
+
+    This is the typed identity a catalog/head/reindex consumer requires before it may
+    use a stream or its silence mask: the immutable embedding ``stream_ref`` plus its
+    ``stream_digest``, the aligned audio-derived ``mask_ref`` plus its ``mask_digest``,
+    the ``alignment_token`` that binds them as one group, the ``patch_count`` the stream
+    and mask agree on (their shared frame length), the ``audio_content_sha256``
+    fingerprint the mask manifest and the commit marker agree on, the
+    ``mask_semantics_version`` naming the uint8 mask grammar, the
+    ``group_format_version`` sealing the marker grammar, and the ``commit_sha256``
+    marker content digest that seals the group.
+
+    It is rehydrated ONLY from a valid current-format commit marker plus its referenced
+    current-format manifests/payloads (see ``StreamStore.load_committed_observation``);
+    it is never constructed from unverified inputs.  Instances are immutable.
+
+    ``patch_count`` and ``group_format_version`` make the identity the COMPLETE immutable
+    observation-version evidence that a compact catalog records per requested
+    ``(song_id, backbone)`` and that every catalog-derived phase re-verifies against the
+    current committed group (Plan A observation binding).
+    """
+
+    song_id: str
+    backbone: str
+    stream_ref: str
+    stream_digest: str
+    mask_ref: str
+    mask_digest: str
+    alignment_token: str
+    patch_count: int = 0
+    audio_content_sha256: str = ""
+    mask_semantics_version: str = ""
+    group_format_version: str = ""
+    commit_sha256: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.song_id or "." in self.song_id:
+            raise ValueError("observation group song_id must be a dot-free token")
+        if not self.backbone:
+            raise ValueError("observation group backbone must be non-empty")
+        stream_ref = validate_artifact_ref(self.stream_ref)
+        mask_ref = validate_artifact_ref(self.mask_ref)
+        stream_digest = validate_fingerprint(self.stream_digest)
+        mask_digest = validate_fingerprint(self.mask_digest)
+        audio_content_sha256 = validate_fingerprint(self.audio_content_sha256)
+        commit_sha256 = validate_fingerprint(self.commit_sha256)
+        alignment_token = _require_text(self.alignment_token, "alignment_token")
+        mask_semantics_version = _require_text(self.mask_semantics_version, "mask_semantics_version")
+        group_format_version = _require_text(self.group_format_version, "group_format_version")
+        if int(self.patch_count) <= 0:
+            raise ValueError("observation group patch_count must be a positive integer")
+        object.__setattr__(self, "stream_ref", stream_ref)
+        object.__setattr__(self, "mask_ref", mask_ref)
+        object.__setattr__(self, "stream_digest", stream_digest)
+        object.__setattr__(self, "mask_digest", mask_digest)
+        object.__setattr__(self, "audio_content_sha256", audio_content_sha256)
+        object.__setattr__(self, "commit_sha256", commit_sha256)
+        object.__setattr__(self, "alignment_token", alignment_token)
+        object.__setattr__(self, "mask_semantics_version", mask_semantics_version)
+        object.__setattr__(self, "group_format_version", group_format_version)
+        object.__setattr__(self, "patch_count", int(self.patch_count))
+
+
+@dataclass(frozen=True)
+class ReindexReport:
+    """Result of the filesystem-authoritative (re)index walk over current manifests.
+
+    The registry is a *rebuildable cache/index*, never the source of truth for
+    artifact existence or content.  A reindex walks only the current-format digest
+    manifests + observation-commit markers on disk and rebuilds registry rows from
+    them.  ``scanned`` = artifacts indexed, ``rows_rebuilt`` = registry cache rows
+    written/refreshed, ``ready`` = rows validated ready (manifest + payload all
+    verify), ``orphan_payloads`` = digest payload files with no validated manifest,
+    ``issues`` = human-readable notes for anything refused.
+    """
+
+    scanned: int = 0
+    rows_rebuilt: int = 0
+    ready: int = 0
+    orphan_payloads: int = 0
+    issues: tuple[str, ...] = ()
+
+    @property
+    def clean(self) -> bool:
+        """True when the walk indexed >=1 current artifact with no orphans/issues."""
+        return self.scanned > 0 and self.ready == self.scanned and self.orphan_payloads == 0 and not self.issues

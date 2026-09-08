@@ -104,18 +104,54 @@ def _unit(rng, n: int, d: int) -> np.ndarray:
     return (m / norms).astype(np.float32)
 
 
-def _build_corpus(con, out) -> StreamStore:
-    """Publish one ready effnet stream per song and build a verified catalog."""
+def _publish_committed_stream(store, song_id: str, matrix: np.ndarray, *, run_id: str, backbone: str = "effnet"):
+    """Publish a stream AND its complete committed observation group (all-searchable mask).
+
+    P1-S3: the store-backed current-stream resolver resolves ONLY complete committed
+    groups, so every helper that builds a catalog does so from the complete committed
+    groups published here, resolving the mask through the two-key store-backed seam
+    ``make_current_mask_resolver(store)`` (stream via ``make_current_stream_resolver``).
+    """
+    import hashlib as _hashlib
+
+    from scripts.embedding_research.streams.masks import MaskPayload
+
+    matrix = np.ascontiguousarray(matrix, dtype=np.float32)
+    record = store.publish(song_id, backbone, matrix, run_id=run_id)
+    store.publish_observation_group(
+        record,
+        MaskPayload(
+            song_id=song_id,
+            backbone=backbone,
+            patch_count=matrix.shape[0],
+            mask=np.ones(matrix.shape[0], dtype=np.uint8),
+            params_id="0" * 64,
+            audio_content_sha256=_hashlib.sha256(b"fixture-audio-content").hexdigest(),
+            run_id=run_id,
+            created_at=1,
+        ),
+    )
+    return record
+
+
+def _build_corpus(con, out) -> tuple[StreamStore, object]:
+    """Publish one ready effnet stream per song and build a VERIFIED COMPACT catalog.
+
+    Returns ``(store, handle)`` where *handle* is the open read-only compact snapshot handle
+    (caller must ``.close()`` it) whose ``.con`` the analysis reads from.
+    """
     from scripts.embedding_research import catalog
+    from scripts.embedding_research.catalog_storage import open_snapshot_file
+    from scripts.embedding_research.streams import make_current_mask_resolver, make_current_stream_resolver
 
     store = StreamStore(con, output_root=str(out))
     rng = np.random.default_rng(7)
     for song in _SONGS:
-        store.publish(song, "effnet", _unit(rng, 10, 6), run_id="run-embed")
+        _publish_committed_stream(store, song, _unit(rng, 10, 6), run_id="run-embed")
     store.reconcile()
     rep = catalog.build_segmentation_catalog(
-        con,
-        store,
+        make_current_stream_resolver(store),
+        make_current_mask_resolver(store),
         [
             catalog.SegConfigInput(
                 backbone="effnet",
@@ -125,17 +161,22 @@ def _build_corpus(con, out) -> StreamStore:
             )
         ],
         list(_SONGS),
-        "run-cat-1",
+        output_root=str(out),
+        run_id="run-cat-1",
         verify=True,
     )
     assert rep.verify_ok is True
-    return store
+    handle = open_snapshot_file(f"{out}/catalogs/.staging-run-cat-1/catalog.duckdb", read_only=True)
+    return store, handle
 
 
 def _run_full_analysis(con, tmp_path) -> ca.CatalogAnalysisResult:
-    store = _build_corpus(con, tmp_path / "out")
-    cfg = ca.CatalogAnalysisConfig(run_id="run-ann-1", backbone="effnet", song_ids=_SONGS, artists=_ARTISTS)
-    return ca.analyze_catalog_corpus(store, con, cfg)
+    store, handle = _build_corpus(con, tmp_path / "out")
+    try:
+        cfg = ca.CatalogAnalysisConfig(run_id="run-ann-1", backbone="effnet", song_ids=_SONGS, artists=_ARTISTS)
+        return ca.analyze_catalog_corpus(store, handle.con, cfg, research_con=con)
+    finally:
+        handle.close()
 
 
 # --------------------------------------------------------------------------- #
@@ -150,14 +191,17 @@ def test_full_analysis_exact_cpu_completes_with_zero_sentinel_calls(con, tmp_pat
     AND every installed sentinel recorded ZERO calls.  A sentinel firing would raise and
     fail the test — catching a sentinel exception is never a success path.
     """
-    store = _build_corpus(con, tmp_path / "out")
+    store, handle = _build_corpus(con, tmp_path / "out")
     counts = _install_sentinels(monkeypatch)
 
     cfg = ca.CatalogAnalysisConfig(run_id="run-ann-1", backbone="effnet", song_ids=_SONGS, artists=_ARTISTS)
-    result = ca.analyze_catalog_corpus(store, con, cfg)
+    try:
+        result = ca.analyze_catalog_corpus(store, handle.con, cfg, research_con=con)
 
-    assert result.finite is True
-    assert len(result.per_query) == len(_SONGS)
+        assert result.finite is True
+        assert len(result.per_query) == len(_SONGS)
+    finally:
+        handle.close()
     assert counts  # at least config.discover_audio is always guarded
     assert all(count == 0 for count in counts.values()), counts
 
