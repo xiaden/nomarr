@@ -1,475 +1,482 @@
-"""Generate a deterministic in-memory NARROW primary fixture report via the REAL builders.
+"""Deterministic synthetic report fixture generator (schema-v2, active catalog only).
 
-This environment has no ONNX models (``/app/models`` is absent) and no audio corpus
-(``/workspace/.devcontainer/test-media`` is empty), so the real ingest->embed->stratify->
-segment->classify->analyze pipeline cannot run end-to-end.  The pre-existing
-``research.duckdb`` is stale for the current report contract, so this script builds a
-**fully deterministic in-memory DuckDB** feeding the REAL report entry point
-(``report.run``) and every section builder.
+Research-only.  Builds an **in-memory** DuckDB over the *current* schema
+(``db._schema.ensure_schema``), seeds it entirely from synthetic data, runs the live
+``report.run`` path, and writes the external fixture ``report.json`` under
+``config.REPORT_DIR``.
 
-The default primary fixture is NARROW (follow-on contract):
+The generated report is a **synthetic fixture** for the schema-v2
+report/validator contract.  It is produced from deterministic in-memory data — it is
+NOT the output of a real audio/model/corpus run, performs no inference at generation
+time, and must never be cited as empirical retrieval evidence.  The emitted report
+carries an explicit synthetic-fixture warning to that effect (validated by
+``validate_fixture_report``).
 
-* backbone: ``effnet`` only;
-* flat baseline: ``medoid`` only (``flat_strategies=["medoid"]``) — the explicit
-  ``global_pool:effnet:medoid`` baseline;
-* PTC representation: ``rep=medoid`` only (no median / no alternative reps);
-* PTC boundary configurations: every configured (bin_mode, threshold), each reported
-  separately — never collapsed or averaged across thresholds;
-* primary score variant: ``max_per_candidate_segment`` (carried in the strategy-key
-  ``agg_method`` position, i.e. ``ptc:effnet:{bin_mode}:{thresh:.2f}:medoid:medoid:max_per_candidate_segment``);
-* similarity: cosine on unit vectors;
-* comparison: every PTC configuration versus the observed ``global_pool:effnet:medoid``
-  baseline for the same backbone.
+The fixture exercises the schema-v2 contract:
+  * EXACTLY the seven sections ``summary`` / ``corpus`` / ``analysis`` / ``winners`` /
+    ``head-analysis`` / ``provenance`` / ``efficiency``;
+  * active ``analyze_metrics`` rows with ``strategy_type = 'catalog'`` for deterministic
+    EffNet AND MusicNN backbone populations (two catalog classes each, across K);
+  * catalog strategy keys (``catalog:{backbone}:max_per_candidate_segment:v1:{keyset}``),
+    finite metrics, active run ids + hashes, and sorted alias ids (equal representations
+    counted once);
+  * canonical head provenance (``boundary_source='catalog'`` /
+    ``head_pool_variant='shared_catalog_boundary'``) for the EffNet backbone;
+  * an active songs corpus; and
+  * retained ``phase_timings`` restricted to the eight exact CLI phase names.
 
-MusicNN and CTP are **excluded from the default primary fixture**.  They are added only
-under the explicit opt-in flag ``--include-musicnn-ctp`` (or
-``build_fixture_con(include_musicnn_ctp=True)``).  CTP ``analyze_metrics`` rows, when
-present, are never primary winner candidates — ``report._winners.section_winners``
-filters ``strategy_type == "ctp"`` out of winner selection.  Archival CTP reference
-tables (``ptc_ctp_rows``, ``head_sim_corr``, ``binned_classify_ctp``, ``truncation``)
-remain loaded as archival data for the archival note / head-sim sections, but CTP never
-appears as a primary ``analyze_metrics`` row in the DEFAULT fixture and never as a winner
-row anywhere.
+It never inserts any removed table and never emits forbidden legacy vocabulary.
 
-Every primary PTC row carries the primary score-variant identity in the strategy key and
-the full bounded trace-summary scalars (``trace_n_pairs`` … ``trace_finite``) as
-``analyze_metrics`` metric rows — mirroring ``score_variant_trace_summary``'s flattened
-shape — so decoded winner rows carry finite trace fields.  A shared-boundary head-phase
-provenance record (``boundary_source="effnet_ptc"``,
-``head_pool_variant="shared_effnet_ptc_boundary"``) is written so the
-``head-output-shared-ptc-boundary`` section renders a real per-threshold coverage table.
-
-It then writes ``report.json`` + ``report.html`` to the configured report output
-directory (``{OUTPUT_ROOT}/report``).
-
-.. warning::
-   This is a deterministic DEMO / fixture report.  Every metric value is synthetic.
-   It must NOT be read as a measured corpus conclusion.  No embed / segment /
-   classify / analyze step was executed.
+Corpus-identity surface (Plan C complete-corpus): each seeded segmented class and observed
+``global_pool:{backbone}:medoid`` baseline carries the comparable BASE ``evaluation_corpus_*``
+identity only — backbone/song_ids/corpus_hash/count/eligible/comparable (all the fixture sets
+eligible + comparable) on its ``analyze_scope_v2`` provenance line.  It does NOT seed the full
+13-column digest/evidence surface: ``_fixture_corpus`` leaves ``completeness`` at its default
+``False`` and all the Plan C digest proofs (membership-set digests, observation-binding digest,
+completeness/integrity) empty/``None`` — the 11-table generator DB has no
+``observation_evidence`` table, so a genuine observation binding is unrepresentable there.  The
+``completeness=True`` complete-evidence surface is proven instead by the deterministic
+real-writer seam test (``tests/test_deterministic_fixture_outputs.py``), not by this synthetic
+generator.
 """
 
 from __future__ import annotations
 
-import argparse
 import hashlib
+import json
 import sys
 from pathlib import Path
 
+# Ensure the research tree is importable whether this runs under pytest (repo root on
+# sys.path) or as ``python -m scripts.embedding_research.generate_fixture_report``.
+_PKG_DIR = Path(__file__).resolve().parent
+_ROOT = _PKG_DIR.parents[1]  # repo root (parent of scripts/)
+for _p in (_ROOT, _PKG_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
 import duckdb
 
-# Make the repository-root ``scripts`` package importable, like run.py does.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-
+from scripts.embedding_research.baseline import MEDOID_STRATEGY_TYPE, medoid_strategy_key_for
+from scripts.embedding_research.catalog_identity import (
+    EVALUATION_CORPUS_SEMANTICS_VERSION,
+    EvaluationCorpusIdentity,
+)
 from scripts.embedding_research.config import REPORT_DIR
-from scripts.embedding_research.corpus import MatchingCorpusManifest
-from scripts.embedding_research.db._schema import ensure_schema, require_supported_duckdb
+from scripts.embedding_research.db import write_analyze_metrics
+from scripts.embedding_research.db._schema import ensure_schema, upsert_phase_timing
+from scripts.embedding_research.db.analyze_scope import (
+    SCOPE_KIND_OBSERVED_BASELINE,
+    AnalyzeScopeIdentity,
+    ScopeMemberIdentity,
+    record_analyze_run_scope,
+    write_catalog_analyze_rows,
+)
 from scripts.embedding_research.db.head_phase import HeadPhaseProvenanceRow, write_head_phase_provenance
+from scripts.embedding_research.db.provenance import write_run_provenance
+from scripts.embedding_research.db.songs import upsert_song
 from scripts.embedding_research.report import run as report_run
 
-# Primary backbone in the DEFAULT fixture (follow-on contract: effnet only).
-DEFAULT_BACKBONES = ["effnet"]
+#: The eight exact CLI phase names (run.CLI_PHASES) allowed in fixture phase_timings.
+PHASE_NAMES: tuple[str, ...] = (
+    "ingest",
+    "embed",
+    "infer-heads",
+    "catalog",
+    "catalog-report",
+    "analyze",
+    "head-analysis",
+    "report",
+)
 
-# Flat strategies in the DEFAULT fixture: medoid only.
-FLAT_STRATEGIES = ["medoid"]
+#: Deterministic backbone populations for the fixture (each seeded with its own classes).
+FIXTURE_BACKBONES: tuple[str, ...] = ("effnet", "musicnn")
 
-# PTC boundary configurations: every configured (bin_mode, threshold), reported separately.
-PTC_BIN_MODES = ["temporal_global", "temporal_perdim"]
-PTC_THRESHOLDS = [1.0, 1.1]
+_SCORE_VARIANT = "max_per_candidate_segment"
+_SEMANTICS_VERSION = 1
 
-# Primary score-variant identity carried in the strategy-key agg position.
-PRIMARY_SCORE_VARIANT = "max_per_candidate_segment"
-
-# Reps in the DEFAULT primary fixture: medoid only.
-REP_MEDOID = "medoid"
-
-# Explicit opt-in dimensions (never in the DEFAULT primary fixture).
-MUSICNN_BACKBONES = ["musicnn"]
-CTP_HEADS = ["genre", "mood_happy"]
-CTP_THRESHOLDS = [0.10]
-
-# Evaluation K values.
-K_VALUES = [5, 10]
-SIM_METRIC = "cosine"
-
-# Heads for the shared-boundary head-phase provenance record (effnet only).
-HEAD_PHASE_HEADS = ["genre", "mood_happy"]
-
-# Metric columns inserted into analyze_metrics (drives the decoded pivot).
-METRICS = [
-    "disc_general",
-    "disc_artist",
-    "disc_genre",
-    "disc_head",
-    "disc_score",
-    "mean_within",
-    "mean_cross",
-    "map_k",
-    "mrr",
-    "ndcg_k",
-    "recall_k",
-    "recall_k_genre",
-    "precision_k_genre",
-    "map_k_artist",
-    "ndcg_k_artist",
-    "recall_k_artist",
-    "map_k_genre",
-    "mrr_genre",
-    "ndcg_k_genre",
-    "map_k_head",
-    "mrr_head",
-    "ndcg_k_head",
-    "recall_k_head",
-    "map_k_general",
-    "flat_binned_spearman",
-    "flat_binned_beneficial_reorder_rate",
-]
-
-# Bounded trace-summary scalars persisted alongside the primary PTC rows (mirrors the
-# shape of ``score_variant_trace_summary``).  All finite, deterministic synthetic values.
-TRACE_METRICS = {
-    "trace_n_pairs": 10.0,
-    "trace_numerator_sum": 8.5,
-    "trace_denominator_sum": 9.0,
-    "trace_numerator_mean": 0.9444,
-    "trace_denominator_mean": 1.0,
-    "trace_collision_count": 1.0,
-    "trace_winner_count": 3.0,
-    "trace_retained_contributions": 3.0,
-    "trace_dropped_contributions": 0.0,
-    "trace_finite": 1.0,
+# Synthetic-warning emitted into the report (schema-v2 provenance/warnings surface).
+SYNTHETIC_WARNING: dict = {
+    "level": "info",
+    "message": "SYNTHETIC FIXTURE — no empirical retrieval claim.",
+    "detail": (
+        "This report was generated by generate_fixture_report.py from deterministic "
+        "in-memory (current-schema) synthetic catalog data for the EffNet and MusicNN "
+        "backbone populations. It is a fixture for the schema-v2 report/validator "
+        "contract — NOT the output of a real audio/model/corpus run — and must not be "
+        "cited as empirical retrieval evidence."
+    ),
 }
 
 
-# The metric family a column belongs to (used to pick a deterministic winner so every
-# configured PTC (bin_mode, threshold) wins at least one family -> non-trivial factor summary).
-def _metric_family(metric: str) -> str:
-    if metric.startswith("disc_"):
-        return "discrimination"
-    if metric.startswith("map"):
-        return "MAP"
-    if metric.startswith("mrr"):
-        return "MRR"
-    if metric.startswith("ndcg"):
-        return "NDCG"
-    if metric.startswith(("recall", "precision")):
-        return "Recall"
-    if metric.startswith(("mean", "var", "kurt")):
-        return "similarity"
-    return "other"
+def _catalog_key(backbone: str, keyset: str) -> str:
+    return f"catalog:{backbone}:{_SCORE_VARIANT}:v{_SEMANTICS_VERSION}:{keyset}"
 
 
-# Which configured PTC (bin_mode, threshold) is engineered to win each metric family.
-# Each of the four (bin_mode, threshold) configs wins at least one family, so every
-# configured threshold appears across the winner rows (per-threshold non-collapse).
-_CONFIG_WINNER_FAMILY: dict[tuple[str, float], frozenset[str]] = {
-    ("temporal_global", 1.0): frozenset({"MAP"}),
-    ("temporal_global", 1.1): frozenset({"MRR"}),
-    ("temporal_perdim", 1.0): frozenset({"NDCG"}),
-    ("temporal_perdim", 1.1): frozenset({"Recall", "discrimination"}),
-}
+# Deterministic fixture identities (analyze_scope_v2).  Every seeded class and its backbone's
+# observed-medoid baseline are REAL catalog_class / observed_baseline scopes sharing the same
+# per-backbone catalog anchor AND the same comparable evaluation-corpus identity, so the winners
+# delta gate (which has NO identity-less structural fallback) forms matched per-cell deltas.
+_FIXTURE_SONGS = ("s1", "s2", "s3", "s4", "s5")
+_FIXTURE_BIN_MODE = "temporal_global"
+_FIXTURE_THRESHOLD = 0.5
 
 
-# Deterministic per-backbone base values for each metric family + K.
-def _base_value(backbone: str, family: str, k: int) -> float:
-    seed = int(hashlib.sha256(f"{backbone}|{family}|{k}".encode()).hexdigest()[:8], 16)
-    return 0.35 + 0.35 * (seed % 1000) / 1000.0  # deterministic in [0.35, 0.70]
+def _fixture_catalog(backbone: str) -> tuple[str, str]:
+    """(catalog_id, catalog_fingerprint) deterministic per backbone."""
+    catalog_id = f"catalog-{backbone}-fixture-0000"
+    fingerprint = hashlib.sha256(f"fixture-catalog:{backbone}".encode()).hexdigest()
+    return catalog_id, fingerprint
 
 
-def _metric_value(backbone: str, metric: str, k: int) -> float:
-    """A plausible metric value; flat_binned correlation columns are binned-only."""
-    return round(_base_value(backbone, _metric_family(metric), k), 4)
-
-
-def _insert_metrics(con, strategy_key: str, strategy_type: str, k: int, metric_values: dict) -> None:
-    """Insert analyze_metrics rows for every non-None (metric, value) pair."""
-    rows = []
-    for name, value in metric_values.items():
-        if value is None:
-            continue
-        rows.append((strategy_key, strategy_type, SIM_METRIC, k, name, float(value)))
-    con.executemany(
-        "INSERT INTO analyze_metrics (strategy_key, strategy_type, sim_metric, k, metric, value) VALUES (?,?,?,?,?,?)",
-        rows,
+def _fixture_corpus(backbone: str) -> EvaluationCorpusIdentity:
+    """The comparable evaluation-corpus identity shared by every seeded {backbone} scope."""
+    return EvaluationCorpusIdentity(
+        backbone=backbone,
+        song_ids=_FIXTURE_SONGS,
+        corpus_hash=hashlib.sha256(f"fixture-eval-corpus:{backbone}".encode()).hexdigest()[:16],
+        count=len(_FIXTURE_SONGS),
+        eligible=True,
+        comparable=True,
+        missing_song_ids=(),
+        missing_count=0,
+        missing_digest=None,
+        semantics_version=EVALUATION_CORPUS_SEMANTICS_VERSION,
     )
 
 
-def _load_flat_global_pool(con, backbones: list[str]) -> None:
-    """Insert flat global_pool medoid baseline rows (the explicit per-backbone baseline)."""
-    for backbone in backbones:
-        for strategy in FLAT_STRATEGIES:
-            for k in K_VALUES:
-                key = f"global_pool:{backbone}:{strategy}"
-                metrics = {
-                    m: _metric_value(backbone, m, k)
-                    for m in METRICS
-                    if m not in ("flat_binned_spearman", "flat_binned_beneficial_reorder_rate")
-                }
-                _insert_metrics(con, key, "global_pool", k, metrics)
+def _fixture_rep_hash(backbone: str, config_ids: tuple[int, ...]) -> str:
+    """Deterministic durable semantic representation hash for a class (stable across K/metric)."""
+    payload = f"fixture-rep:{backbone}:" + ",".join(str(c) for c in sorted(config_ids))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def _load_binned(con, backbones: list[str]) -> None:
-    """Insert PTC primary rows: every (bin_mode, threshold) at rep=medoid with the
-    primary ``max_per_candidate_segment`` score-variant identity in the strategy key,
-    plus the bounded finite trace-summary scalars."""
-    for backbone in backbones:
-        for bin_mode in PTC_BIN_MODES:
-            for thresh in PTC_THRESHOLDS:
-                key = f"ptc:{backbone}:{bin_mode}:{thresh:.2f}:{REP_MEDOID}:{REP_MEDOID}:{PRIMARY_SCORE_VARIANT}"
-                winning = _CONFIG_WINNER_FAMILY[(bin_mode, thresh)]
-                for k in K_VALUES:
-                    metrics: dict = {
-                        m: round(
-                            _metric_value(backbone, m, k) + (0.055 if _metric_family(m) in winning else 0.02),
-                            4,
-                        )
-                        for m in METRICS
-                        if m not in ("flat_binned_spearman", "flat_binned_beneficial_reorder_rate")
-                    }
-                    metrics.update(TRACE_METRICS)
-                    _insert_metrics(con, key, "ptc", k, metrics)
-
-
-def _load_ctp_analyze(con, backbones: list[str]) -> None:
-    """OPT-IN archival CTP analyze rows (never primary winner candidates).
-
-    section_winners filters ``strategy_type == 'ctp'`` out of winner selection, so these
-    rows are never primary winner/delta candidates even when present.
-    """
-    for backbone in backbones:
-        for head in CTP_HEADS:
-            for thresh in CTP_THRESHOLDS:
-                key = f"ctp:{backbone}:{head}:{thresh:.2f}:{REP_MEDOID}:{REP_MEDOID}:{PRIMARY_SCORE_VARIANT}"
-                for k in K_VALUES:
-                    metrics: dict = {
-                        m: round(_metric_value(backbone, m, k) + 0.03, 4)
-                        for m in METRICS
-                        if m not in ("flat_binned_spearman", "flat_binned_beneficial_reorder_rate")
-                    }
-                    metrics.update(TRACE_METRICS)
-                    _insert_metrics(con, key, "ctp", k, metrics)
-
-
-def _load_songs(con) -> None:
-    """A small non-degenerate corpus: multiple artists with >1 song each."""
-    songs = [
-        ("aa11", "/m/effnet/one.m4a", "Artist A", "Album A", "Song One", "rock"),
-        ("aa12", "/m/effnet/two.m4a", "Artist A", "Album A", "Song Two", "rock"),
-        ("bb21", "/m/effnet/three.m4a", "Artist B", "Album B", "Song Three", "jazz"),
-        ("bb22", "/m/effnet/four.m4a", "Artist B", "Album B", "Song Four", "jazz"),
-        ("cc31", "/m/effnet/five.m4a", "Artist C", "Album C", "Song Five", "classical"),
-    ]
-    con.executemany(
-        "INSERT INTO songs (song_id, path, artist, album, title, genre) VALUES (?,?,?,?,?,?)",
-        songs,
-    )
-
-
-def _load_phase_timings(con) -> None:
-    rows = [
-        ("fixture-run-2026", "ingest", 12.0),
-        ("fixture-run-2026", "embed", 301.5),
-        ("fixture-run-2026", "stratify", 2.3),
-        ("fixture-run-2026", "segment", 88.7),
-        ("fixture-run-2026", "classify", 45.2),
-        ("fixture-run-2026", "analyze", 19.8),
-        ("fixture-run-2026", "report", 3.1),
-    ]
-    con.executemany("INSERT INTO phase_timings (run_ts, phase, elapsed_s) VALUES (?,?,?)", rows)
-
-
-def _load_bin_stats(con) -> None:
-    rows = [
-        (f"s{i}", backbone, bin_mode, thresh, 4 + int(thresh * 2), 40, 2, 2, 8, 6.0)
-        for backbone in ["effnet"]
-        for bin_mode in PTC_BIN_MODES
-        for thresh in PTC_THRESHOLDS
-        for i in range(5)
-    ]
-    con.executemany(
-        "INSERT INTO binned_song_stats (song_id, backbone, bin_mode, std_thresh, n_bins, "
-        "n_patches, n_outliers, min_bin_size, max_bin_size, mean_bin_size) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        rows,
-    )
-
-
-def _load_binned_classify_ctp(con) -> None:
-    rows = [
-        (f"s{i}", "effnet", head, bin_mode, thresh, bid, b"\x00", 10)
-        for head in CTP_HEADS
-        for bin_mode in PTC_BIN_MODES
-        for thresh in CTP_THRESHOLDS
-        for i in range(5)
-        for bid in range(4)
-    ]
-    con.executemany(
-        "INSERT INTO binned_classify_ctp (song_id, backbone, head, bin_mode, std_thresh, bin_id, act, weight) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        rows,
-    )
-
-
-def _load_head_sim_corr(con) -> None:
-    rows = [
-        ("effnet", bin_mode, 0.10, "medoid", "medoid", SIM_METRIC, agg, 10, head, 0.42)
-        for head in CTP_HEADS
-        for bin_mode in PTC_BIN_MODES
-        for agg in ["max_per_candidate_segment"]
-    ]
-    con.executemany(
-        "INSERT INTO head_sim_corr_rows (backbone, bin_mode, std_thresh, rep_a, rep_b, sim_metric, "
-        "agg_method, k, head, corr) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        rows,
-    )
-
-
-def _load_ptc_ctp_rows(con) -> None:
-    rows = []
-    for head in CTP_HEADS:
-        for agg in ["max_per_candidate_segment"]:
-            label = f"ctp:{head}:temporal_global:0.10:medoid:medoid:{agg}"
-            ptc_d = 0.55
-            ctp_d = 0.60
-            rows.append(("effnet", head, label, ptc_d, ctp_d, ctp_d - ptc_d, 0.5, 0.58, 0.08))
-    con.executemany(
-        "INSERT INTO ptc_ctp_rows (backbone, head, strategy, ptc_disc, ctp_disc, delta_disc, "
-        "ptc_map, ctp_map, delta_map) VALUES (?,?,?,?,?,?,?,?,?)",
-        rows,
-    )
-
-
-def _load_truncation(con) -> None:
-    rows = [("effnet", bin_mode, thresh, 0.5, 0.62, 0.12) for bin_mode in PTC_BIN_MODES for thresh in PTC_THRESHOLDS]
-    con.executemany(
-        "INSERT INTO truncation_robustness_rows (backbone, bin_mode, std_thresh, flat_mean_sim, "
-        "binned_mean_sim, truncation_robustness_delta) VALUES (?,?,?,?,?,?)",
-        rows,
-    )
-
-
-def _manifests(include_musicnn_ctp: bool) -> dict[str, MatchingCorpusManifest]:
-    """Deterministic per-backbone matching-corpus manifests (5-song fixture corpus)."""
-    song_ids = ("aa11", "aa12", "bb21", "bb22", "cc31")
-    out: dict[str, MatchingCorpusManifest] = {}
-    for backbone in DEFAULT_BACKBONES:
-        corpus_hash = hashlib.sha256(f"fixture-matching-corpus:{backbone}".encode()).hexdigest()[:16]
-        out[backbone] = MatchingCorpusManifest(
-            song_ids=song_ids,
-            corpus_hash=corpus_hash,
-            backbone=backbone,
+def _fixture_members(config_ids: tuple[int, ...]) -> tuple[ScopeMemberIdentity, ...]:
+    """Ordered per-config member evidence (configured/effective threshold, bin, exact segmentation)."""
+    return tuple(
+        ScopeMemberIdentity(
+            config_id=c,
+            threshold_configured=_FIXTURE_THRESHOLD,
+            threshold_effective=_FIXTURE_THRESHOLD,
+            bin_mode=_FIXTURE_BIN_MODE,
+            exact_segmentation_hash=hashlib.sha256(f"fixture-member:{c}".encode()).hexdigest(),
         )
-    if include_musicnn_ctp:
-        for backbone in MUSICNN_BACKBONES:
-            corpus_hash = hashlib.sha256(f"fixture-matching-corpus:{backbone}".encode()).hexdigest()[:16]
-            out[backbone] = MatchingCorpusManifest(
-                song_ids=song_ids,
-                corpus_hash=corpus_hash,
-                backbone=backbone,
-            )
-    return out
+        for c in config_ids
+    )
 
 
-def _load_head_phase_provenance(con, effnet_hash: str) -> None:
-    """Write the canonical shared-boundary head-phase provenance (effnet only).
+# ---------------------------------------------------------------------------
+# Seeding
+# ---------------------------------------------------------------------------
 
-    Canonical current rows (D3): boundary_source="effnet_ptc",
-    head_pool_variant="shared_effnet_ptc_boundary", status=done, finite, the legacy
-    threshold NULL, reference_corpus_hash == the effnet fixture corpus hash, and
-    n_pooled <= n_songs.  A deterministic synthetic ``seg_config`` id is used per
-    (bin_mode, threshold_configured/threshold_effective) so rows render as canonical.
+
+def _seed_songs(con) -> None:
+    songs = [
+        ("s1", "/audio/a/s1.flac", "Alice", "Songs of Alice", "One", "jazz"),
+        ("s2", "/audio/a/s2.flac", "Alice", "Songs of Alice", "Two", "jazz"),
+        ("s3", "/audio/b/s3.flac", "Bob", "Bob Tracks", "Three", "rock"),
+        ("s4", "/audio/b/s4.flac", "Bob", "Bob Tracks", "Four", "rock"),
+        ("s5", "/audio/c/s5.flac", "Carol", "Carol EP", "Five", "folk"),
+    ]
+    for song_id, path, artist, album, title, genre in songs:
+        upsert_song(con, song_id, path, artist, album, title, genre)
+
+
+def _seed_run_provenance(con, run_id: str) -> None:
+    """Seed one active run's provenance history across all eight CLI phases.
+
+    The ``analyze`` row is seeded with empty ``output_artifact_hashes`` so the catalog
+    writer's run-scope bookkeeping appends its ``analyze_scope_v2`` lines to that single
+    row (the real persistence path the report provenance scope-mapping consumes).
     """
-    # Deterministic synthetic config ids per (bin_mode, threshold).
-    config_ids: dict[tuple[str, float], int] = {
-        pair: idx for idx, pair in enumerate(((b, t) for b in PTC_BIN_MODES for t in PTC_THRESHOLDS), start=1)
+    base = 1_700_000_000_000  # stable integer-ms anchor (deterministic)
+    command = {
+        "ingest": "python run.py ingest",
+        "embed": "python run.py embed",
+        "infer-heads": "python run.py infer-heads",
+        "catalog": "python run.py catalog",
+        "catalog-report": "python run.py catalog-report",
+        "analyze": "python run.py analyze",
+        "head-analysis": "python run.py head-analysis",
+        "report": "python run.py report",
     }
+    for idx, phase in enumerate(PHASE_NAMES):
+        started = base + idx * 2_000
+        write_run_provenance(
+            con,
+            run_id=run_id,
+            phase=phase,
+            status="completed",
+            started_at=started,
+            finished_at=started + 1_500,
+            input_artifact_hashes="",  # analyze scope lines are appended by the writer
+            output_artifact_hashes="",
+            config_hash="abc123def4567890",
+            song_count=5,
+            warning_count=0,
+            command_line=command[phase],
+        )
+
+
+def _seed_catalog_classes(con, run_id: str) -> None:
+    """Seed active catalog analysis rows for EffNet and MusicNN populations.
+
+    Each backbone gets TWO catalog classes over K in {5, 10}, so the winners section has a
+    deterministic winner/delta/factor story per backbone.  EffNet class ``effnet:aa`` uses
+    ``config_ids=(1, 5)`` to exercise sorted alias ids (equal representations counted once).
+    Class metrics use the SUFFIXED artist vocabulary (map_k_artist/mrr_artist) plus the
+    ``n_queries_*`` counts the real analyze writer emits.
+    """
+    classes = [
+        # EffNet population — two classes, one with an alias (1 canonical + 5 alias).
+        {
+            "backbone": "effnet",
+            "keyset": "aa",
+            "config_ids": (1, 5),
+            "view": "viewhash-effnet-aa",
+            "metrics": {"map_k_artist": 0.55, "mrr_artist": 0.45},
+        },
+        {
+            "backbone": "effnet",
+            "keyset": "bb",
+            "config_ids": (3,),
+            "view": "viewhash-effnet-bb",
+            "metrics": {"map_k_artist": 0.82, "mrr_artist": 0.71},
+        },
+        # MusicNN population — independent two-class story.
+        {
+            "backbone": "musicnn",
+            "keyset": "mm",
+            "config_ids": (1,),
+            "view": "viewhash-musicnn-mm",
+            "metrics": {"map_k_artist": 0.66, "mrr_artist": 0.58},
+        },
+        {
+            "backbone": "musicnn",
+            "keyset": "m2",
+            "config_ids": (2,),
+            "view": "viewhash-musicnn-m2",
+            "metrics": {"map_k_artist": 0.61, "mrr_artist": 0.52},
+        },
+    ]
+    for k in (5, 10):
+        for cls in classes:
+            _persist_catalog_class(
+                con,
+                run_id=run_id,
+                backbone=cls["backbone"],
+                keyset=cls["keyset"],
+                k=k,
+                config_ids=cls["config_ids"],
+                view_content_hash=cls["view"],
+                metrics=cls["metrics"],
+            )
+
+
+def _persist_catalog_class(
+    con,
+    *,
+    run_id: str,
+    backbone: str,
+    keyset: str,
+    k: int,
+    config_ids: tuple[int, ...],
+    view_content_hash: str,
+    metrics: dict[str, float],
+) -> None:
+    from scripts.embedding_research.common.catalog_analysis import CatalogAnalysisResult
+
+    strategy_key = _catalog_key(backbone, keyset)
+    # The real analyze writer emits per-ruler ``n_queries_*`` EAV counts alongside the scored
+    # suffixed keys; mirror that so the fixture exercises the n_queries_* exclusion from the
+    # baseline/winner-delta machinery (these fixture classes are artist-ruler-scored only).
+    metrics_with_counts = dict(metrics)
+    metrics_with_counts.update({"n_queries_artist": 5.0, "n_queries_genre": 0.0, "n_queries_head": 0.0})
+    # A REAL catalog_class scope: durable catalog anchor + semantic representation hash (stable
+    # across K/metric) + ordered per-config member evidence + the shared comparable evaluation
+    # corpus.  The corrective hard cut removed the identity-less structural fixture path, so a
+    # class row must carry a complete v2 identity to persist and to match its backbone baseline.
+    catalog_id, catalog_fingerprint = _fixture_catalog(backbone)
+    corpus = _fixture_corpus(backbone)
+    result = CatalogAnalysisResult(
+        run_id=run_id,
+        backbone=backbone,
+        config_ids=config_ids,
+        representation_classes=(),
+        k=k,
+        view_content_hash=view_content_hash,
+        score_variant=_SCORE_VARIANT,
+        scoring_semantics_version=_SEMANTICS_VERSION,
+        strategy_key=strategy_key,
+        finite=True,
+        metrics=metrics_with_counts,
+        per_song={},
+        per_query=(),
+        n_queries=0,
+        n_candidate_rows=0,
+        evaluation_corpus=corpus,
+        comparable=True,
+        missing_song_ids=(),
+        missing_count=0,
+        missing_digest=None,
+        catalog_id=catalog_id,
+        catalog_fingerprint=catalog_fingerprint,
+        search_representation_hash=_fixture_rep_hash(backbone, config_ids),
+        view_keyset_hash=keyset[:16],
+        members=_fixture_members(config_ids),
+    )
+    write_catalog_analyze_rows(con, run_id=run_id, result=result)
+
+
+def _seed_medoid_baselines(con, run_id: str) -> None:
+    """Seed each backbone's observed global-medoid baseline rows (one per k, run-scoped).
+
+    The winners/deltas section under the observed-medoid contract emits a winner/delta row per
+    (backbone, k, metric) cell ONLY when a medoid baseline row shares that exact scope.  Each
+    backbone gets a deterministic ``global_pool:{backbone}:medoid`` row (map_k/mrr, cosine) for
+    every k that has segmented classes, persisted run-scoped under ``MEDOID_STRATEGY_TYPE`` —
+    the same writer/schema the MANDATORY analyze producer (run.py, Plan A P2) uses, with no
+    config identity (a baseline, never a class).  Each baseline row also records its
+    ``analyze_scope_v2`` provenance line TAGGED ``observed_baseline`` (scope_kind) carrying the
+    backbone's catalog anchor and the shared comparable evaluation-corpus identity — mirroring
+    ``run_and_persist_medoid_baseline`` — so the report delta gate matches it against the
+    backbone's classes under the matching-only (no structural fallback) contract.
+    """
+    medoid_metrics = {
+        "effnet": {"map_k_artist": 0.5, "mrr_artist": 0.4},
+        "musicnn": {"map_k_artist": 0.5, "mrr_artist": 0.4},
+    }
+    for backbone, metrics in medoid_metrics.items():
+        metrics_with_counts = dict(metrics)
+        metrics_with_counts.update({"n_queries_artist": 5.0, "n_queries_genre": 0.0, "n_queries_head": 0.0})
+        catalog_id, catalog_fingerprint = _fixture_catalog(backbone)
+        corpus = _fixture_corpus(backbone)
+        for k in (5, 10):
+            write_analyze_metrics(
+                con,
+                medoid_strategy_key_for(backbone),
+                MEDOID_STRATEGY_TYPE,
+                "cosine",
+                k,
+                metrics_with_counts,
+                run_id=run_id,
+            )
+            record_analyze_run_scope(
+                con,
+                run_id=run_id,
+                identity=AnalyzeScopeIdentity(
+                    strategy_key=medoid_strategy_key_for(backbone),
+                    sim_metric="cosine",
+                    k=k,
+                    backbone=backbone,
+                    scope_kind=SCOPE_KIND_OBSERVED_BASELINE,
+                    catalog_id=catalog_id,
+                    catalog_fingerprint=catalog_fingerprint,
+                    score_variant=_SCORE_VARIANT,
+                    scoring_semantics_version=_SEMANTICS_VERSION,
+                    evaluation_corpus_hash=corpus.corpus_hash,
+                    evaluation_corpus_count=int(corpus.count),
+                    evaluation_corpus_comparable=bool(corpus.comparable),
+                    evaluation_corpus_missing_count=int(corpus.missing_count),
+                    evaluation_corpus_missing_digest=corpus.missing_digest or "",
+                    evaluation_corpus_semantics_version=int(corpus.semantics_version),
+                    evaluation_corpus_eligible=bool(corpus.eligible),
+                    evaluation_corpus_eligible_digest=corpus.eligible_digest or "",
+                    evaluation_corpus_requested_count=int(corpus.requested_count),
+                    evaluation_corpus_requested_digest=corpus.requested_digest or "",
+                    evaluation_corpus_observation_digest=corpus.observation_digest or "",
+                    evaluation_corpus_complete=bool(corpus.completeness),
+                    evaluation_corpus_integrity=corpus.integrity or "",
+                ),
+            )
+
+
+def _seed_head_provenance(con, run_id: str) -> None:
+    """Canonical EffNet head-phase provenance (the head-analysis surface is EffNet-only)."""
     rows = [
         HeadPhaseProvenanceRow(
-            run_id="fixture",
-            config_id=config_ids[(bin_mode, thresh)],
+            run_id=run_id,
+            config_id=1,
             backbone="effnet",
             head=head,
-            bin_mode=bin_mode,
-            threshold_configured=thresh,
-            threshold_effective=thresh,
-            semantics="direct_l2",
+            bin_mode="temporal_global",
+            threshold_configured=0.7,
+            threshold_effective=0.7,
+            semantics="direct_distance",
             status="done",
             n_songs=5,
             n_pooled=5,
             finite=True,
-            reference_corpus_hash=effnet_hash,
+            reference_corpus_hash="ref-corpus-effnet",
         )
-        for head in HEAD_PHASE_HEADS
-        for bin_mode in PTC_BIN_MODES
-        for thresh in PTC_THRESHOLDS
+        for head in ("genre", "mood_happy")
     ]
     write_head_phase_provenance(con, rows)
 
 
-def build_fixture_con(include_musicnn_ctp: bool = False) -> duckdb.DuckDBPyConnection:
-    """Build the fully deterministic in-memory DuckDB for the (narrow) fixture.
+def _seed_phase_timings(con, run_id: str) -> None:
+    # Retained phase_timings hold ONLY the eight exact CLI phase names. Two run_ts values
+    # (the active run + one historical run) so the report's efficiency section renders its
+    # timing-history pivot alongside the per-phase bar chart.
+    elapsed = {
+        "ingest": 1.2,
+        "embed": 3.4,
+        "infer-heads": 2.1,
+        "catalog": 4.5,
+        "catalog-report": 0.8,
+        "analyze": 5.0,
+        "head-analysis": 1.1,
+        "report": 0.2,
+    }
+    for run_ts in ("fixture-v2-previous", run_id):
+        for phase in PHASE_NAMES:
+            upsert_phase_timing(con, run_ts, phase, elapsed[phase])
 
-    Default: effnet-only primary (medoid flat + medoid PTC with the primary
-    max_per_candidate_segment score).  With ``include_musicnn_ctp=True`` it also adds the
-    MusicNN independent primary rows and archival CTP analyze rows (never winners).
-    """
+
+# ---------------------------------------------------------------------------
+# Assembly
+# ---------------------------------------------------------------------------
+
+
+def build_fixture_con() -> duckdb.DuckDBPyConnection:
+    """Build and seed an in-memory, current-schema DuckDB connection (no file writes)."""
     con = duckdb.connect(":memory:")
     ensure_schema(con)
-    # ensure_schema does not create ptc_ctp_rows; create it for section_head_value.
-    con.execute(
-        "CREATE TABLE IF NOT EXISTS ptc_ctp_rows ("
-        "backbone VARCHAR, head VARCHAR, strategy VARCHAR, ptc_disc DOUBLE, ctp_disc DOUBLE, "
-        "delta_disc DOUBLE, ptc_map DOUBLE, ctp_map DOUBLE, delta_map DOUBLE)"
-    )
-
-    backbones = list(DEFAULT_BACKBONES)
-    if include_musicnn_ctp:
-        backbones += MUSICNN_BACKBONES
-
-    _load_flat_global_pool(con, backbones)
-    _load_binned(con, backbones)
-    if include_musicnn_ctp:
-        _load_ctp_analyze(con, DEFAULT_BACKBONES)
-    _load_songs(con)
-    _load_phase_timings(con)
-    _load_bin_stats(con)
-    _load_binned_classify_ctp(con)
-    _load_head_sim_corr(con)
-    _load_ptc_ctp_rows(con)
-    _load_truncation(con)
-
-    manifests = _manifests(include_musicnn_ctp)
-    effnet_hash = manifests["effnet"].corpus_hash
-    _load_head_phase_provenance(con, effnet_hash)
-
-    return con, manifests
+    run_id = "fixture-v2-run"
+    _seed_songs(con)
+    _seed_run_provenance(con, run_id)
+    _seed_catalog_classes(con, run_id)
+    _seed_medoid_baselines(con, run_id)
+    _seed_head_provenance(con, run_id)
+    _seed_phase_timings(con, run_id)
+    return con
 
 
-def main() -> None:
-    require_supported_duckdb()
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--include-musicnn-ctp",
-        action="store_true",
-        help=(
-            "OPT-IN: also add MusicNN independent primary rows and archival CTP "
-            "analyze_metrics rows to the fixture.  CTP rows are never primary winners. "
-            "Default (no flag) writes the narrow effnet-only primary fixture."
-        ),
-    )
-    args = parser.parse_args()
+def _inject_synthetic_warning(report_path: Path) -> None:
+    """Append the synthetic-fixture warning to the emitted ``report.json``.
 
-    con, matching_corpora = build_fixture_con(include_musicnn_ctp=args.include_musicnn_ctp)
-
-    report_dir = REPORT_DIR
-    report_dir.mkdir(parents=True, exist_ok=True)
-    report_run(con, report_dir, matching_corpora=matching_corpora)
-
-    print("Fixture report written to:", report_dir)
-    print("  report.json ->", report_dir / "report.json")
-    print("  report.html ->", report_dir / "report.html")
-    con.close()
+    ``report.run`` owns single-source assembly; the generator adds the fixture-only
+    warning afterward so the generic report generator stays DB->report pure.
+    """
+    data = json.loads(report_path.read_text(encoding="utf-8"))
+    warnings = data.setdefault("warnings", [])
+    if not any(w.get("message") == SYNTHETIC_WARNING["message"] for w in warnings):
+        warnings.append(SYNTHETIC_WARNING)
+    report_path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
-if __name__ == "__main__":
+def main(report_dir: Path = REPORT_DIR) -> Path:
+    """Regenerate the external schema-v2 fixture ``report.json`` under *report_dir*."""
+    con = build_fixture_con()
+    try:
+        report_run(con, report_dir)
+    finally:
+        con.close()
+    report_path = report_dir / "report.json"
+    _inject_synthetic_warning(report_path)
+    print(f"Fixture report written: {report_path}")
+    return report_path
+
+
+if __name__ == "__main__":  # pragma: no cover - CLI entry
     main()
