@@ -31,7 +31,6 @@ class HydrateSongInput:
     persistence facade owns storing all of it atomically and idempotently.
 
     Attributes:
-        song_id: Library song row primary key to hydrate.
         parsed_nom_tags: Mapping of tag name → values for ``nom:``-prefixed
             parsed tags. Values may be strings or numbers.
         entity_tags: Mapping of entity/tag relationship name → values (e.g.
@@ -45,11 +44,13 @@ class HydrateSongInput:
         duration_seconds: Optional duration to store. Persistence treats this
             as one-shot: it must not overwrite an already-present duration.
 
+    Song identity is supplied separately by the locator-addressed
+    persistence intent; this payload contains only parsed values.
+
     The dataclass is frozen (immutable) and holds no extraction logic or
     database-row state.
     """
 
-    song_id: int
     parsed_nom_tags: Mapping[str, Sequence[str | int | float]]
     entity_tags: Mapping[str, Sequence[str | int | float]]
     metadata_cache: Mapping[str, str | int | float | list[str] | None]

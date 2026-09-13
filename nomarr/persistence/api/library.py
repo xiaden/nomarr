@@ -3,8 +3,8 @@
 ``LibraryDb`` is the caller-facing entry point for the library persistence
 surface. It holds no logic of its own: every public method delegates to one
 of four domain-identity sub-facades (``songs``, ``tags``, ``scans``,
-``regions``) per DD-persistence-intent-facade-rebuild §Phase 1 (namespaced
-forwarding), plus a public maintenance nested sub-facade,
+``regions``) through namespaced domain forwarding, plus a public maintenance nested
+sub-facade,
 ``db.library.maintenance``, for destructive whole-library resets. Callers
 keep using ``db.library.method()`` unchanged.
 
@@ -12,7 +12,7 @@ keep using ``db.library.method()`` unchanged.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -27,12 +27,16 @@ if TYPE_CHECKING:
         LibraryUpdate,
     )
     from nomarr.helpers.dataclasses.song_command_dataclass import (
+        ChromaprintValue,
+        FieldWriteResult,
         LibraryIdentity,
         SongIdentity,
         SongPathUpdate,
+        SongRemoval,
         SongUpsertInput,
     )
     from nomarr.helpers.dataclasses.song_dataclass import Song, SongTagMatch
+    from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
     from nomarr.helpers.dataclasses.song_tag_dataclass import (
         RelinkResult,
         SongTagAssignment,
@@ -149,6 +153,14 @@ class LibraryDb:
         """Get a library by its name."""
         return self._regions.get_library_by_name(name)
 
+    def get_library_by_uuid(self, library_uuid: str) -> Library | None:
+        """Get a library by its immutable ``library_uuid`` identity (ADR-049).
+
+        The persistence-side anchor for SongLocator library resolution; integer
+        ``libraries.id`` stays private to this layer.
+        """
+        return self._regions.get_library_by_uuid(library_uuid)
+
     def list_libraries(self, *, enabled_only: bool = False) -> list[Library]:
         """List all libraries, optionally filtering to enabled only."""
         return self._regions.list_libraries(enabled_only=enabled_only)
@@ -181,50 +193,48 @@ class LibraryDb:
     # Song / folder forwarding (songs)
     # ------------------------------------------------------------------
 
-    def get_song(self, song_id: int) -> Song | None:
-        return self._songs.get_song(song_id)
-
-    # Numeric-handle identity bridge (P3, song-tag correction) — non-tag
-    # forwarders delegating to the song-side bridge on ``LibrarySongsDb``.
-
-    def resolve_song_identity(self, song_id: int) -> SongIdentity | None:
-        return self._songs.resolve_song_identity(song_id)
-
-    def resolve_song_identities(self, song_ids: Sequence[int]) -> Mapping[int, SongIdentity]:
-        return self._songs.resolve_song_identities(song_ids)
-
-    def resolve_library_identity(self, library_id: int) -> LibraryIdentity | None:
-        return self._songs.resolve_library_identity(library_id)
-
-    def resolve_library_identities(self, library_ids: Sequence[int]) -> Mapping[int, LibraryIdentity]:
-        return self._songs.resolve_library_identities(library_ids)
+    def get_song(self, identity: SongIdentity) -> Song | None:
+        return self._songs.get_song(identity)
 
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
         return self._songs.get_song_by_path(path, library)
 
-    def get_song_by_normalized_path(self, normalized_path: str, library: Library) -> Song | None:
-        return self._songs.get_song_by_normalized_path(normalized_path, library)
+    def get_song_by_normalized_path(
+        self,
+        library: LibraryIdentity,
+        normalized_path: str,
+    ) -> Song | None:
+        return self._songs.get_song_by_normalized_path(library, normalized_path)
 
     def find_song_by_path_any_library(self, path: str) -> Song | None:
         return self._songs.find_song_by_path_any_library(path)
 
-    def list_songs_by_ids(self, song_ids: list[int]) -> list[Song]:
-        return self._songs.list_songs_by_ids(song_ids)
+    def list_songs_by_identity(self, identities: Sequence[SongIdentity]) -> list[Song]:
+        return self._songs.list_songs_by_identity(identities)
 
-    def list_songs(self, library: Library, *, limit: int | None = None) -> list[Song]:
+    def list_songs(self, library: LibraryIdentity, *, limit: int | None = None) -> list[Song]:
         return self._songs.list_songs(library, limit=limit)
+
+    def list_songs_with_state(
+        self,
+        state: str,
+        *,
+        library: LibraryIdentity | None = None,
+        order_by_activity: bool = False,
+        limit: int | None = None,
+    ) -> list[SongStateCandidate]:
+        return self._songs.list_songs_with_state(
+            state,
+            library=library,
+            order_by_activity=order_by_activity,
+            limit=limit,
+        )
 
     def count_songs(self, library: Library) -> int:
         return self._songs.count_songs(library)
 
-    def get_library_ids_for_songs(self, song_ids: list[int]) -> dict[int, int]:
-        return self._songs.get_library_ids_for_songs(song_ids)
-
     def count_recently_tagged(self, cutoff_ms: int) -> int:
         return self._songs.count_recently_tagged(cutoff_ms)
-
-    def list_library_song_ids(self, library: Library, *, limit: int | None = None) -> list[int]:
-        return self._songs.list_library_song_ids(library, limit=limit)
 
     def count_songs_for_library(self, library: Library) -> int:
         return self._songs.count_songs_for_library(library)
@@ -239,38 +249,37 @@ class LibraryDb:
     def add_song_to_library(self, command: SongUpsertInput) -> SongIdentity:
         return self._songs.add_song_to_library(command)
 
-    def add_songs_to_library(
-        self,
-        library: Library,
-        payloads: list[dict[str, Any]],
-    ) -> list[int]:
-        # Preserve the concurrent Song-domain facade migration; state
-        # initialization is now an internal persistence intent.
-        return self._songs.add_songs_to_library(library, payloads)
+    def add_songs_to_library_batch(self, commands: Sequence[SongUpsertInput]) -> list[SongIdentity]:
+        """Forward the create-only, single-transaction atomic song batch upsert."""
+        return self._songs.add_songs_to_library_batch(commands)
 
-    def update_songs(
-        self,
-        library: Library,
-        payloads: list[dict[str, Any]],
-        *,
-        remove_missing: bool = True,
-    ) -> dict[str, int]:
-        return self._songs.update_songs(library, payloads, remove_missing=remove_missing)
+    def move_library_song(self, command: SongPathUpdate) -> SongIdentity | None:
+        """Forward one atomic Song move to the songs intent facade (ADR-048).
 
-    def move_library_song(self, command: SongPathUpdate) -> None:
+        Thin root-facade forwarder: one persistence intent addressed by the source
+        locator ``command.song_identity``. Returns the destination
+        ``SongIdentity`` on success, or ``None`` when the source locator is
+        stale/missing. No id, row, repository, session, or transaction is exposed.
+        """
         return self._songs.move_library_song(command)
 
-    def update_library_song_modified_time(self, song_id: int, modified_time_ms: int) -> None:
-        return self._songs.update_library_song_modified_time(song_id, modified_time_ms)
+    def update_song_calibration_hash(self, song: SongIdentity, calibration_hash: str) -> bool:
+        return self._songs.update_song_calibration_hash(song, calibration_hash)
 
-    def set_library_song_chromaprint(self, song_id: int, chromaprint: str) -> None:
-        return self._songs.set_library_song_chromaprint(song_id, chromaprint)
+    def update_song_calibration_hashes(self, updates: Sequence[tuple[SongIdentity, str]]) -> int:
+        return self._songs.update_song_calibration_hashes(updates)
 
-    def update_library_song_last_tagged_at(self, song_id: int, tagged_at_ms: int) -> None:
-        return self._songs.update_library_song_last_tagged_at(song_id, tagged_at_ms)
+    def set_modified_time(self, song: SongIdentity, modified_time_ms: int) -> FieldWriteResult:
+        return self._songs.set_modified_time(song, modified_time_ms)
 
-    def remove_song(self, song_id: int) -> None:
-        return self._songs.remove_song(song_id)
+    def set_last_tagged(self, song: SongIdentity, tagged_at_ms: int) -> FieldWriteResult:
+        return self._songs.set_last_tagged(song, tagged_at_ms)
+
+    def set_chromaprint(self, song: SongIdentity, value: ChromaprintValue) -> FieldWriteResult:
+        return self._songs.set_chromaprint(song, value)
+
+    def remove_song(self, command: SongRemoval) -> bool:
+        return self._songs.remove_song(command)
 
     def remove_song_by_path(self, path: str, library: Library) -> None:
         return self._songs.remove_song_by_path(path, library)
@@ -315,8 +324,9 @@ class LibraryDb:
     # Maintenance forwarding (songs)
     # ------------------------------------------------------------------
 
-    def list_orphaned_song_ids(self) -> list[int]:
-        return self._songs.list_orphaned_song_ids()
+    def prune_orphaned_songs(self) -> int:
+        """Delete all songs whose owning library no longer exists; return count."""
+        return self._songs.prune_orphaned_songs()
 
     def truncate_songs(self) -> None:
         return self._songs.truncate_songs()

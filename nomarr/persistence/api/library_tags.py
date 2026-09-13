@@ -19,9 +19,15 @@ song-tag migration contract, 2026-08-30):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
+    CalibrationMoodMarker,
+    MoodAssignments,
+    MoodBatchResult,
+    MoodReplacementCommand,
+    MoodWriteResult,
     RelinkResult,
     SongTagAssignment,
     TagCleanupResult,
@@ -37,6 +43,9 @@ from nomarr.persistence.mappers.song_tag_mapper import (
     tag_usage_from_row,
 )
 
+#: Hard upper bound on one mood replacement batch, validated before any SQL.
+_MAX_MOOD_BATCH_COMMANDS = 1000
+
 
 def _ordinary_namespace(namespace: str) -> str:
     """Normalize an empty ordinary namespace to the literal ``default``.
@@ -51,8 +60,6 @@ def _ordinary_namespace(namespace: str) -> str:
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from sqlalchemy.orm import Session, scoped_session
 
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -92,47 +99,36 @@ class LibraryTagsDb:
     # ------------------------------------------------------------------
 
     def _resolve_song_id(self, song: SongIdentity) -> int | None:
-        """Resolve one song natural key to its storage id, or ``None`` if absent.
+        """Resolve one song locator to its storage id, or ``None`` if absent.
 
-        ``SongIdentity.library`` is a natural ``LibraryIdentity`` reference, so
-        it is first resolved to a library primary key, then the song's
-        normalized path is resolved within that library.
+        ``SongIdentity.library`` is a UUID ``LibraryIdentity`` (ADR-049), so it
+        is first resolved to a library primary key by ``library_uuid``, then the
+        song's normalized path is resolved within that library. The integer id
+        never crosses this facade.
         """
-        root_path = song.library.root_path
-        if root_path is None:
-            return None
-        library_row = self._library_repo.get_library_by_natural_key(
-            song.library.name,
-            root_path,
-        )
+        library_row = self._library_repo.get_library_by_uuid(song.library.library_uuid)
         if library_row is None:
             return None
         row = self._song_repo.get_song_by_normalized_path(library_row["id"], song.normalized_path)
         return row["id"] if row is not None else None
 
     def _resolve_song_ids_map(self, songs: Sequence[SongIdentity]) -> dict[SongIdentity, int]:
-        """Resolve a batch of song natural keys to storage ids, keyed by identity.
+        """Resolve a batch of song locators to storage ids, keyed by identity.
 
-        Set-based: libraries are resolved in one query and songs in one query —
-        no per-song/per-library SQL loop in the facade (P2-S6).
+        Set-based: libraries are resolved by ``library_uuid`` in one query and
+        songs in one query — no per-song/per-library SQL loop in the facade.
         """
         if not songs:
             return {}
-        identity_keys: dict[SongIdentity, tuple[str, str]] = {}
-        for s in songs:
-            root_path = s.library.root_path
-            if root_path is None:
-                continue
-            identity_keys[s] = (s.library.name, root_path)
-        library_id_map = self._library_repo.get_library_ids_by_natural_keys(list(set(identity_keys.values())))
-        resolved = [s for s in identity_keys if identity_keys[s] in library_id_map]
+        library_uuid_map = self._library_repo.get_library_ids_by_uuids(list({s.library.library_uuid for s in songs}))
+        resolved = [s for s in songs if s.library.library_uuid in library_uuid_map]
         song_id_map = self._song_repo.get_song_ids_by_normalized_paths(
-            [(library_id_map[identity_keys[s]], s.normalized_path) for s in resolved]
+            [(library_uuid_map[s.library.library_uuid], s.normalized_path) for s in resolved]
         )
         return {
-            s: song_id_map[(library_id_map[identity_keys[s]], s.normalized_path)]
+            s: song_id_map[(library_uuid_map[s.library.library_uuid], s.normalized_path)]
             for s in resolved
-            if (library_id_map[identity_keys[s]], s.normalized_path) in song_id_map
+            if (library_uuid_map[s.library.library_uuid], s.normalized_path) in song_id_map
         }
 
     def _resolve_song_ids(self, songs: Sequence[SongIdentity]) -> list[int]:
@@ -385,6 +381,66 @@ class LibraryTagsDb:
         # Repo-owned short transaction: commits the pending tag inserts from
         # get_or_create_tags_batch together with the edge replacement.
         self._song_tag_repo.replace_song_tags(song_id, edges)
+
+    def replace_mood_tags(
+        self,
+        song: SongIdentity,
+        assignments: MoodAssignments | None,
+        marker: CalibrationMoodMarker,
+    ) -> MoodWriteResult:
+        """Replace one song's three mood tiers and marker in one owner transaction."""
+        command = MoodReplacementCommand(song=song, assignments=assignments, marker=marker)
+        result = self.replace_mood_tags_batch((command,))
+        published = LibraryTagsDb._mood_value_count(assignments) if result.status in {"UPDATED", "UNCHANGED"} else 0
+        return MoodWriteResult(result.status, published)
+
+    @staticmethod
+    def _mood_value_count(assignments: MoodAssignments | None) -> int:
+        """Count canonical mood values published by a replacement (0 for ``None``)."""
+        if assignments is None:
+            return 0
+        return sum(len(values) for _tier, values in assignments.tiers)
+
+    def replace_mood_tags_batch(
+        self,
+        commands: Sequence[MoodReplacementCommand],
+    ) -> MoodBatchResult:
+        """Validate a bounded mood batch and delegate the complete intent once.
+
+        Tier-3 semantic owner only: input validation and duplicate folding happen
+        before any SQL, and the complete batch intent is delegated to the Tier-2
+        tag repository in exactly one call. The repository owns locator
+        resolution, mood/marker SQL, the single transaction, commit/rollback,
+        exception mapping, poisoned-session disposal, and bounded retry.
+        """
+        try:
+            normalized = LibraryTagsDb._normalize_mood_commands(commands)
+        except (TypeError, ValueError):
+            return MoodBatchResult("INVALID_VALUE")
+        if not normalized:
+            return MoodBatchResult("UNCHANGED")
+        return self._song_tag_repo.replace_mood_tags_batch(normalized)
+
+    @staticmethod
+    def _normalize_mood_commands(
+        commands: Sequence[MoodReplacementCommand],
+    ) -> tuple[MoodReplacementCommand, ...]:
+        if isinstance(commands, (str, bytes)) or not isinstance(commands, Sequence):
+            raise TypeError("mood commands must be a sequence")
+        if len(commands) > _MAX_MOOD_BATCH_COMMANDS:
+            raise ValueError("mood batch exceeds bound")
+        unique: dict[SongIdentity, MoodReplacementCommand] = {}
+        order: list[SongIdentity] = []
+        for command in commands:
+            if not isinstance(command, MoodReplacementCommand):
+                raise TypeError("invalid mood command")
+            previous = unique.get(command.song)
+            if previous is None:
+                unique[command.song] = command
+                order.append(command.song)
+            elif previous != command:
+                raise ValueError("conflicting mood locator")
+        return tuple(unique[identity] for identity in order)
 
     def relink_tags(
         self,

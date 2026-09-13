@@ -1,0 +1,8 @@
+{
+  "plan": "TASK-song-domain-identity-boundary-completion",
+  "authority": "ADR-048 and DD-song-domain-completion-and-repository-hygiene.md",
+  "required_allowlist_fields": ["owner", "boundary", "reason", "positive_test", "non_propagation", "removal_condition"],
+  "allowlisted_resolvers": [],
+  "allowlisted_integer_adapters": [],
+  "residual_owners": [{"residual": "persistence-private SongRepository ID/path joins and tests", "owner": "persistence", "stop_condition": "must remain private"}]
+}

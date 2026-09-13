@@ -711,10 +711,6 @@ def delete_song_tags():
     pass  # Tag deletion
 
 
-def get_nomarr_tags_bulk():
-    pass  # Bulk tag retrieval
-
-
 def show_multiple():
     pass  # Multi-tag display
 
@@ -860,10 +856,6 @@ def update_config():
 
 def update_pipeline_state():
     pass  # Pipeline state update
-
-
-def update_songs():
-    pass  # Song update
 
 
 def update_write_mode():
