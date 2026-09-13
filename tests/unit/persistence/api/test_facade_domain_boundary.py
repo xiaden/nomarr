@@ -55,7 +55,7 @@ from nomarr.persistence.api.library_tags import LibraryTagsDb
 
 # ── constructors ────────────────────────────────────────────────────────────
 
-_TEST_LIBRARY = LibraryIdentity(name="TestLib", root_path="/music")
+_TEST_LIBRARY = LibraryIdentity(library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", name="TestLib", root_path="/music")
 
 
 def _song(normalized_path: str = "a.mp3") -> SongIdentity:
@@ -67,11 +67,11 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock]:
     song_tag_repo = MagicMock()
     song_repo = MagicMock()
     library_repo = MagicMock()
-    # Default natural-key resolution: library identity -> library_id 1 and
+    # Default UUID resolution (ADR-049): library_uuid -> library_id 1 and
     # normalized path -> song_id 7, so tag reads resolve without per-test setup.
-    # Both the single-key and set-based (P2-S6) resolvers are stubbed.
-    library_repo.get_library_by_natural_key.return_value = {"id": 1}
-    library_repo.get_library_ids_by_natural_keys.return_value = {("TestLib", "/music"): 1}
+    # Both the scalar and set-based resolvers are stubbed.
+    library_repo.get_library_by_uuid.return_value = {"id": 1}
+    library_repo.get_library_ids_by_uuids.return_value = {_TEST_LIBRARY.library_uuid: 1}
     song_repo.get_song_by_normalized_path.return_value = {"id": 7}
     song_repo.get_song_ids_by_normalized_paths.return_value = {(1, "a.mp3"): 7}
     tags = LibraryTagsDb(
@@ -89,8 +89,8 @@ def _make_library_db() -> tuple[LibraryDb, LibraryTagsDb, MagicMock, MagicMock]:
     song_tag_repo = MagicMock()
     song_repo = MagicMock()
     library_repo = MagicMock()
-    library_repo.get_library_by_natural_key.return_value = {"id": 1}
-    library_repo.get_library_ids_by_natural_keys.return_value = {("TestLib", "/music"): 1}
+    library_repo.get_library_by_uuid.return_value = {"id": 1}
+    library_repo.get_library_ids_by_uuids.return_value = {_TEST_LIBRARY.library_uuid: 1}
     song_repo.get_song_by_normalized_path.return_value = {"id": 7}
     song_repo.get_song_ids_by_normalized_paths.return_value = {(1, "a.mp3"): 7}
     tags = LibraryTagsDb(
@@ -306,7 +306,9 @@ class TestSongCommandContracts:
     def test_song_upsert_input_carries_natural_library_identity(self) -> None:
         # The command is scoped by natural LibraryIdentity, not a storage ID.
         upsert = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
-        assert upsert.library == LibraryIdentity(name="TestLib", root_path="/music")
+        assert upsert.library == LibraryIdentity(
+            library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", name="TestLib", root_path="/music"
+        )
         # scan stays optional so command construction without scan is representable.
         assert upsert.scan is None
         assert upsert.last_tagged_at is None
@@ -330,44 +332,40 @@ class TestSongCommandContracts:
             SongUpsertInput(library=_TEST_LIBRARY, path="   ")
 
     def test_song_path_update_and_removal_carry_identity(self) -> None:
-        # SongPathUpdate is the atomic move command addressed by the stable Song
-        # application/entity identity (ADR-047 §2/§8) — NOT the natural
-        # ``(library, normalized_path)`` locator identity, which changes during
-        # the move. It carries the destination ``new_path`` plus a full
-        # ``SongScanUpdate`` scan snapshot.
+        # SongPathUpdate is the atomic move command addressed by the SOURCE
+        # locator ``SongIdentity(library, normalized_path)`` (ADR-048) — a
+        # mutable, request-scoped locator, NOT a stable application identity and
+        # never a generated row id. It carries the destination ``new_path`` plus
+        # a full ``SongScanUpdate`` snapshot (whose ``normalized_path`` is the
+        # DESTINATION normalized path, distinct from the source locator's).
+        source = SongIdentity(library=_TEST_LIBRARY, normalized_path="old/a.mp3")
         command = SongPathUpdate(
-            song_id=7,
-            new_path="/music/b.mp3",
-            scan=SongScanUpdate(
-                normalized_path="b.mp3",
-                file_size=100,
-                modified_time=1000,
-            ),
+            song_identity=source,
+            new_path="/music/new/b.mp3",
+            scan=SongScanUpdate(normalized_path="new/b.mp3", file_size=100, modified_time=1000),
         )
-        assert command.song_id == 7
-        assert command.new_path == "/music/b.mp3"
-        assert command.scan.normalized_path == "b.mp3"
-        # The old natural-locator identity surface (song_identity) is gone.
-        assert not hasattr(command, "song_identity")
+        assert command.song_identity is source
+        assert command.song_identity.normalized_path == "old/a.mp3"  # source normalized path
+        assert command.new_path == "/music/new/b.mp3"
+        assert command.scan.normalized_path == "new/b.mp3"  # destination normalized path
+        # The stable-song-id surface is gone.
+        assert not hasattr(command, "song_id")
 
         identity = _song()
         assert SongRemoval(song_identity=identity).song_identity == identity
 
-    def test_song_path_update_uses_stable_song_id_not_natural_locator(self) -> None:
-        # The command addresses the existing row by the stable Song identity.
-        # ``library``/``path``/``normalized_path`` are mutable locators and never
-        # form the lifetime identity; a natural SongIdentity is not part of the
-        # command shape.
+    def test_song_path_update_addresses_by_source_locator_not_stable_id(self) -> None:
+        # The command addresses the existing row by its current source locator
+        # (library + source normalized_path). No generated id / row / library_id
+        # / integer fallback is part of the command shape.
         SongPathUpdate(
-            song_id=7,
+            song_identity=_song("old/a.mp3"),
             new_path="/music/b.mp3",
-            scan=SongScanUpdate(
-                normalized_path="b.mp3",
-                file_size=100,
-                modified_time=1000,
-            ),
+            scan=SongScanUpdate(normalized_path="b.mp3", file_size=100, modified_time=1000),
         )
-        assert {f.name for f in dataclasses.fields(SongPathUpdate)} == {"song_id", "new_path", "scan"}
+        field_names = {f.name for f in dataclasses.fields(SongPathUpdate)}
+        assert field_names == {"song_identity", "new_path", "scan"}
+        assert not (field_names & {"song_id", "library_id", "folder_id"})
 
     def test_song_path_update_carries_full_destination_scan_data(self) -> None:
         # The complete scan snapshot (every required atomic field) is carried so
@@ -380,7 +378,7 @@ class TestSongCommandContracts:
             is_valid=True,
             scanned_at=5555,
         )
-        command = SongPathUpdate(song_id=7, new_path="/music/sub/b.mp3", scan=scan)
+        command = SongPathUpdate(song_identity=_song("a.mp3"), new_path="/music/sub/b.mp3", scan=scan)
         assert command.scan is scan
         assert command.scan.normalized_path == "sub/b.mp3"
         assert command.scan.file_size == 4321
@@ -393,29 +391,18 @@ class TestSongCommandContracts:
         # scanned_at None means persistence applies its own default (current
         # time); components never fabricate a storage timestamp.
         command = SongPathUpdate(
-            song_id=7,
+            song_identity=_song("a.mp3"),
             new_path="/music/b.mp3",
             scan=SongScanUpdate(normalized_path="b.mp3", file_size=100, modified_time=1000),
         )
         assert command.scan.scanned_at is None
 
-    def test_song_path_update_rejects_invalid_song_id(self) -> None:
-        # song_id must be a positive int — not a bool, not <= 0.
-        with pytest.raises(ValueError, match="song_id"):
+    def test_song_path_update_rejects_non_source_song_identity(self) -> None:
+        # The source field must be a SongIdentity locator — not an int/bool/str
+        # row-id stand-in (a regression back to stable song_id addressing).
+        with pytest.raises(TypeError, match="SongIdentity"):
             SongPathUpdate(
-                song_id=True,
-                new_path="/music/b.mp3",
-                scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
-            )
-        with pytest.raises(ValueError, match="song_id"):
-            SongPathUpdate(
-                song_id=0,
-                new_path="/music/b.mp3",
-                scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
-            )
-        with pytest.raises(ValueError, match="song_id"):
-            SongPathUpdate(
-                song_id="7",  # type: ignore[arg-type]
+                song_identity=7,  # type: ignore[arg-type]
                 new_path="/music/b.mp3",
                 scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
             )
@@ -423,37 +410,37 @@ class TestSongCommandContracts:
     def test_song_path_update_rejects_blank_destination_and_scan_shape(self) -> None:
         with pytest.raises(ValueError, match="new_path"):
             SongPathUpdate(
-                song_id=7,
+                song_identity=_song("a.mp3"),
                 new_path="   ",
                 scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
             )
         with pytest.raises(TypeError):
-            SongPathUpdate(song_id=7, new_path="/music/b.mp3", scan="not-a-scan")  # type: ignore[arg-type]
-        # A blank normalized_path, when present, is rejected.
+            SongPathUpdate(song_identity=_song("a.mp3"), new_path="/music/b.mp3", scan="not-a-scan")  # type: ignore[arg-type]
+        # A blank destination normalized_path, when present, is rejected.
         with pytest.raises(ValueError, match="normalized_path"):
             SongPathUpdate(
-                song_id=7,
+                song_identity=_song("a.mp3"),
                 new_path="/music/b.mp3",
                 scan=SongScanUpdate(normalized_path="   ", file_size=1, modified_time=1),
             )
 
-    def test_song_path_update_does_not_leak_storage_row_beyond_song_identity(self) -> None:
-        # The intentionally adopted stable Song identity (song_id) is the only
-        # id-bearing field; no repository row / library_id / folder_id / SQL
-        # payload shape is exposed.
+    def test_song_path_update_does_not_leak_storage_row_beyond_source_locator(self) -> None:
+        # The command carries only the natural source locator identity; no
+        # repository row, library_id, folder_id, song_id, or SQL payload shape is
+        # exposed.
         command = SongPathUpdate(
-            song_id=7,
+            song_identity=_song("a.mp3"),
             new_path="/music/b.mp3",
             scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
         )
+        assert not hasattr(command, "song_id")
         assert not hasattr(command, "library_id")
         assert not hasattr(command, "folder_id")
-        assert not hasattr(command, "song_identity")
         assert not hasattr(command.scan, "id")
 
     def test_song_path_update_is_frozen_value_object(self) -> None:
         command = SongPathUpdate(
-            song_id=7,
+            song_identity=_song("a.mp3"),
             new_path="/music/b.mp3",
             scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
         )
@@ -465,55 +452,65 @@ class TestSongCommandContracts:
         assert (result.added, result.updated, result.removed) == (1, 2, 0)
 
 
-# ── root-path guard (P2-S3): LibraryIdentity.root_path may be None ──────────
-# ``LibraryIdentity.root_path`` is ``str | None``; the tag facade must guard the
-# None case (scalar + set-based batch) rather than loosening the repository's
-# required non-null ``root_path`` contract. Songs whose library has no
-# root_path resolve to nothing — never to a fabricated nullable lookup.
+# ── unknown-library guard (ADR-049) ─────────────────────────────────────────
+# ``SongIdentity.library`` is addressed by the immutable ``library_uuid``; the
+# tag facade must guard the case where that UUID does not resolve (scalar +
+# set-based batch) rather than fabricating a lookup. Songs whose library UUID is
+# unknown resolve to nothing — never to a fabricated nullable lookup.
 
 
-@pytest.mark.unit
-class TestRootPathNoneGuard:
-    """LibraryIdentity with ``root_path=None`` is guarded in scalar + batch paths."""
+class TestUnknownLibraryUuidGuard:
+    """A SongIdentity whose library_uuid is unknown is guarded in scalar + batch paths."""
 
-    def test_scalar_resolution_omits_none_root_path(self) -> None:
+    def test_scalar_resolution_omits_unknown_library_uuid(self) -> None:
         tags, tag_repo, song_tag_repo = _make_tags_db()
-        song = SongIdentity(library=LibraryIdentity(name="TestLib", root_path=None), normalized_path="a.mp3")
+        tags._library_repo.get_library_by_uuid.return_value = None
+        song = SongIdentity(
+            library=LibraryIdentity(
+                library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="TestLib", root_path="/music"
+            ),
+            normalized_path="a.mp3",
+        )
 
         result = tags.list_tags_for_song(song)
 
         assert result == ()
-        # No library/song lookup is attempted — the repository is never reached.
+        # No song lookup is attempted once the library UUID is unknown.
         tag_repo.list_tags.assert_not_called()
         song_tag_repo.get_tags_for_song.assert_not_called()
 
-    def test_batch_resolution_skips_none_root_path_songs(self) -> None:
+    def test_batch_resolution_skips_unknown_library_uuid_songs(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
         with_path = _song("a.mp3")
-        without_path = SongIdentity(
-            library=LibraryIdentity(name="TestLib", root_path=None),
+        unknown = SongIdentity(
+            library=LibraryIdentity(
+                library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="Other", root_path="/other"
+            ),
             normalized_path="b.mp3",
         )
-        song_tag_repo.get_genre_tags_for_songs.return_value = [{"name": "genre", "value": "Jazz", "namespace": ""}]
+        song_tag_repo.get_tags_for_songs_batch.return_value = [
+            {"song_id": 7, "tag_id": 1, "tag_name": "artist", "tag_value": "X", "namespace": "", "confidence": 1.0}
+        ]
 
-        result = tags.list_genre_tags_for_songs([with_path, without_path])
+        result = tags.list_song_tags_for_songs([with_path, unknown])
 
-        # Only the resolvable (root_path present) song contributes results; the
-        # None-root song is silently skipped and never reaches the repo.
-        assert result
-        assert all(isinstance(a, SongTagAssignment) for a in result)
-        song_tag_repo.get_genre_tags_for_songs.assert_called_once()
+        # Only the resolvable (known UUID) song contributes results; the unknown
+        # library song is silently skipped and never reaches the repo.
+        assert set(result) == {with_path}
+        song_tag_repo.get_tags_for_songs_batch.assert_called_once()
 
-    def test_set_based_map_omits_none_root_path_keys(self) -> None:
+    def test_set_based_map_omits_unknown_library_uuid_keys(self) -> None:
         tags, _, _ = _make_tags_db()
         with_path = _song("a.mp3")
-        without_path = SongIdentity(
-            library=LibraryIdentity(name="TestLib", root_path=None),
+        unknown = SongIdentity(
+            library=LibraryIdentity(
+                library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="Other", root_path="/other"
+            ),
             normalized_path="b.mp3",
         )
 
-        resolved = tags._resolve_song_ids_map([with_path, without_path])
+        resolved = tags._resolve_song_ids_map([with_path, unknown])
 
-        # Set-based resolver drops None-root identities; the resolvable one maps.
+        # Set-based resolver drops unknown-UUID identities; the resolvable one maps.
         assert set(resolved) == {with_path}
-        assert without_path not in resolved
+        assert unknown not in resolved

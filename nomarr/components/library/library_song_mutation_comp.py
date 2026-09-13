@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nomarr.helpers.dataclasses.song_command_dataclass import (
+    ChromaprintValue,
     LibraryIdentity,
     SongIdentity,
     SongPathUpdate,
@@ -12,6 +13,10 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongUpsertInput,
 )
 from nomarr.helpers.time_helper import now_ms
+
+# Provenance carried by DB-derived chromaprint handles at this inbound adapter
+# boundary. Caller-supplied provenance remains an explicit typed value when present.
+_CHROMAPRINT_PROVENANCE = "decoder:v1"
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -56,8 +61,14 @@ def upsert_library_song(
         msg = f"Cannot upsert invalid path ({path.status}): {path.reason}"
         raise ValueError(msg)
 
+    if library.library_uuid is None:
+        raise ValueError(f"Library {library.name!r} has no library_uuid")
     command = SongUpsertInput(
-        library=LibraryIdentity(name=library.name, root_path=library.root_path),
+        library=LibraryIdentity(
+            library_uuid=library.library_uuid,
+            name=library.name,
+            root_path=library.root_path,
+        ),
         path=str(path.absolute),
         scan=SongScanUpdate(
             normalized_path=str(path.relative),
@@ -82,23 +93,24 @@ def delete_library_song(db: Database, path: str, library: Library) -> None:
     db.library.remove_song_by_path(path, library)
 
 
-def update_song_path(db: Database, command: SongPathUpdate) -> None:
+def update_song_path(db: Database, command: SongPathUpdate) -> SongIdentity | None:
     """Atomically move a Song to a new path with its complete scan metadata.
 
     Component-level adapter over the single public move intent. The caller
     (move detection) constructs one complete ``SongPathUpdate`` addressed by the
-    stable Song application identity and carrying the destination path plus the
-    full scan data; this adapter forwards it in exactly one ``db.library``
-    move-intent call. It does not resolve locators, open transactions, call
-    repositories, or retain the old two-call path-plus-scan choreography —
-    persistence owns the single atomic update (all fields or none).
+    **source locator** ``SongIdentity(library, normalized_path)`` (ADR-048) and
+    carrying the destination path plus the full scan data; this adapter forwards
+    it in exactly one ``db.library`` move-intent call. It does not resolve
+    locators, open transactions, call repositories, or retain the old two-call
+    path-plus-scan choreography — persistence owns the single atomic update (all
+    fields or none).
+
+    Returns the destination ``SongIdentity`` when the move commits, or ``None``
+    when the source locator is stale/missing (a safe no-op miss). After a
+    successful move the source locator no longer resolves; callers that reseed
+    tags must use the returned destination locator, not the source.
     """
-    db.library.move_library_song(command)
-
-
-def update_song_modified_time(db: Database, file_key: int, modified_time_ms: int) -> None:
-    """Update the stored modified-time after a successful file write."""
-    db.library.update_library_song_modified_time(file_key, modified_time_ms)
+    return db.library.move_library_song(command)
 
 
 def bulk_delete_songs(db: Database, paths: list[str], library: Library) -> int:
@@ -121,20 +133,29 @@ def bulk_delete_songs(db: Database, paths: list[str], library: Library) -> int:
     return len(matched_paths)
 
 
-def get_song_library_key(db: Database, song_id: int) -> int | None:
-    """Return the owning library id for a song id.
+def set_chromaprint(db: Database, song: SongIdentity, chromaprint: str) -> None:
+    """Persist a chromaprint fingerprint for one song.
 
-    PostgreSQL returns integer library ids directly (no ``libraries/`` prefix).
+    Locator-addressed delegation: the caller supplies the semantic
+    ``SongIdentity`` and the write delegates to the guarded locator-addressed
+    ``set_chromaprint`` intent. ``expected_absent=False`` preserves the prior
+    unconditional-replace behavior for DB-derived fingerprints; provenance
+    travels with the value. A locator that does not resolve is a
+    missing-locator no-op: no write occurs and no error is raised (mirroring the
+    facade's ``MISSING_LOCATOR`` outcome).
     """
-    library_ids = db.library.get_library_ids_for_songs([song_id])
-    return library_ids.get(song_id)
+    db.library.set_chromaprint(
+        song,
+        ChromaprintValue(chromaprint, _CHROMAPRINT_PROVENANCE, expected_absent=False),
+    )
 
 
-def set_chromaprint(db: Database, song_id: int, chromaprint: str) -> None:
-    """Persist a chromaprint fingerprint for one song."""
-    db.library.set_library_song_chromaprint(song_id, chromaprint)
+def update_last_tagged_at(db: Database, song: SongIdentity) -> None:
+    """Record the wall-clock time at which a song was tagged.
 
-
-def update_last_tagged_at(db: Database, song_id: int) -> None:
-    """Record the wall-clock time at which a song was tagged."""
-    db.library.update_library_song_last_tagged_at(song_id, now_ms().value)
+    Locator-addressed delegation: the caller supplies the semantic
+    ``SongIdentity`` and the write delegates directly to ``set_last_tagged``. A
+    locator that does not resolve is a missing-locator no-op: no write occurs and
+    no error is raised (mirroring the facade's ``MISSING_LOCATOR`` outcome).
+    """
+    db.library.set_last_tagged(song, now_ms().value)

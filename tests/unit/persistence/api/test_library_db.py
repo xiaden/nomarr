@@ -1,8 +1,7 @@
 # mypy: disable-error-code=func-returns-value
 """Unit tests for ``LibraryDb`` delegation to the four sub-facades.
 
-Rewritten in Phase 6 of ``TASK-song-intent-facade-correction-A`` to the sealed
-domain contracts (per ADR-032/041/043 and the song-domain-repair ledger):
+These tests cover the sealed domain contracts (per ADR-032/041/043):
 
 - Library-facing methods accept/return ``Library`` / ``LibraryUpdate`` /
   ``LibraryPipelineState`` / ``LibraryFolder`` / ``LibraryScan`` domain values;
@@ -10,13 +9,13 @@ domain contracts (per ADR-032/041/043 and the song-domain-repair ledger):
 - Tag-facing methods accept/return ``TagRef`` / ``SongTagAssignment`` /
   ``TagUsage`` / ``RelinkResult`` / ``TagCleanupResult``; song identity is the
   natural ``SongIdentity`` (never a PostgreSQL ``song_id``).
-- The identity bridge (``resolve_song_identity``/``resolve_library_identity``)
-  is the documented int→natural-identity conversion point.
+- Library identity conversion remains a persistence-internal library-handle
+  operation; song identity crosses the facade only as ``SongIdentity``.
 """
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, sentinel
+from unittest.mock import MagicMock, call, sentinel
 
 import pytest
 
@@ -28,13 +27,17 @@ from nomarr.helpers.dataclasses.library_domain_dataclasses import (
     LibraryUpdate,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import (
+    ChromaprintValue,
+    FieldWriteResult,
     LibraryIdentity,
     SongIdentity,
     SongPathUpdate,
+    SongRemoval,
     SongScanUpdate,
     SongUpsertInput,
 )
 from nomarr.helpers.dataclasses.song_dataclass import Song, SongTagMatch
+from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     RelinkResult,
     SongTagAssignment,
@@ -73,6 +76,7 @@ _SONG_ROW: dict = {
 
 _LIBRARY_ROW: dict = {
     "id": 1,
+    "library_uuid": "de131b32-af5c-5a84-8874-58e3dc0e2dcd",
     "name": "TestLib",
     "path": "/music",
     "library_type": "music",
@@ -87,6 +91,42 @@ _LIBRARY_ROW: dict = {
 
 def _song_row() -> dict:
     return dict(_SONG_ROW)
+
+
+def test_scalar_locator_intents_validate_and_delegate_typed_results() -> None:
+    db, _library_repo, song_repo, *_ = _make_library_db()
+    identity = SongIdentity(LibraryIdentity("de131b32-af5c-5a84-8874-58e3dc0e2dcd"), "a.mp3")
+    song_repo.set_modified_time_by_locator.return_value = "UPDATED"
+    song_repo.set_last_tagged_by_locator.return_value = "UNCHANGED"
+    song_repo.set_chromaprint_by_locator.return_value = "STALE_VALUE"
+
+    modified = db.set_modified_time(identity, 1000)
+    tagged = db.set_last_tagged(identity, 1000)
+    chromaprint = db.set_chromaprint(identity, ChromaprintValue("AQID", "decoder-v1"))
+
+    assert modified == FieldWriteResult("UPDATED")
+    assert tagged == FieldWriteResult("UNCHANGED")
+    assert chromaprint == FieldWriteResult("STALE_VALUE")
+    assert db.set_modified_time(identity, -1) == FieldWriteResult("INVALID_VALUE")
+    assert db.set_last_tagged(identity, True) == FieldWriteResult("INVALID_VALUE")
+    song_repo.set_modified_time_by_locator.assert_called_once_with(1, "a.mp3", 1000)
+    song_repo.set_last_tagged_by_locator.assert_called_once_with(1, "a.mp3", 1000)
+    song_repo.set_chromaprint_by_locator.assert_called_once_with(
+        1, "a.mp3", "AQID", expected_value=None, expected_absent=True
+    )
+
+
+def test_scalar_locator_intents_missing_locator_do_not_write() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid.return_value = None
+    identity = SongIdentity(LibraryIdentity("missing"), "a.mp3")
+
+    assert db.set_modified_time(identity, 1) == FieldWriteResult("MISSING_LOCATOR")
+    assert db.set_last_tagged(identity, 1) == FieldWriteResult("MISSING_LOCATOR")
+    assert db.set_chromaprint(identity, ChromaprintValue("AQID", "decoder-v1")) == FieldWriteResult("MISSING_LOCATOR")
+    song_repo.set_modified_time_by_locator.assert_not_called()
+    song_repo.set_last_tagged_by_locator.assert_not_called()
+    song_repo.set_chromaprint_by_locator.assert_not_called()
 
 
 def _library_row() -> dict:
@@ -114,7 +154,8 @@ def _make_library_db() -> tuple[
     pipeline_repo = MagicMock()
     # Default natural-key resolution for the canonical _LIB: library -> id 1.
     library_repo.get_library_by_natural_key.return_value = {"id": 1}
-    library_repo.get_library_ids_by_natural_keys.return_value = {("TestLib", "/music"): 1}
+    library_repo.get_library_by_uuid.return_value = {"id": 1, "library_uuid": "de131b32-af5c-5a84-8874-58e3dc0e2dcd"}
+    library_repo.get_library_ids_by_uuids.return_value = {"de131b32-af5c-5a84-8874-58e3dc0e2dcd": 1}
     songs = LibrarySongsDb(
         session=MagicMock(),
         song_repo=song_repo,
@@ -158,8 +199,8 @@ def _make_library_db() -> tuple[
     )
 
 
-_TEST_LIBRARY = LibraryIdentity(name="TestLib", root_path="/music")
-_LIB = Library(name="TestLib", root_path="/music")
+_TEST_LIBRARY = LibraryIdentity(library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", name="TestLib", root_path="/music")
+_LIB = Library(library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", name="TestLib", root_path="/music")
 
 
 def _song(normalized_path: str = "a.mp3") -> SongIdentity:
@@ -198,8 +239,11 @@ def test_exposes_library_maintenance_surface() -> None:
 
     # Maintenance surface is forwarded at the LibraryDb top level; legacy
     # storage-id maintenance methods (delete_tags_by_ids / list_orphaned_tag_ids)
-    # are removed per the song-tag hard-cut.
-    assert hasattr(db, "list_orphaned_song_ids")
+    # are removed per the song-tag hard-cut, and the id-disclosing
+    # list_orphaned_song_ids is removed in favor of the count-only
+    # prune_orphaned_songs intent (no generated IDs above persistence).
+    assert hasattr(db, "prune_orphaned_songs")
+    assert not hasattr(db, "list_orphaned_song_ids")
     assert hasattr(db, "admin_cleanup_orphaned_tags")
     assert not hasattr(db, "delete_tags_by_ids")
     assert not hasattr(db, "list_orphaned_tag_ids")
@@ -213,8 +257,10 @@ def test_exposes_library_maintenance_surface() -> None:
     assert hasattr(db, "admin_truncate_song_tag_assignments")
     assert hasattr(db, "truncate_scan_records")
 
-    # Forwarders route to the correct sub-facade repo
-    db.list_orphaned_song_ids()
+    # Forwarders route to the correct sub-facade repo; the count-only prune
+    # intent privately consumes the repo's orphan handles and never exposes them.
+    song_repo.list_orphaned_song_ids = MagicMock(return_value=[])
+    db.prune_orphaned_songs()
     song_repo.list_orphaned_song_ids.assert_called_once_with()
 
     tag_repo.get_orphaned_tag_ids = MagicMock(return_value=[])
@@ -411,16 +457,54 @@ def test_get_libraries_in_axis_state_returns_domain() -> None:
 
 
 @pytest.mark.unit
-def test_get_song_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.get_song = MagicMock(return_value=_song_row())
+def test_get_song_by_locator_delegates() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    song_repo.get_song_by_normalized_path = MagicMock(return_value=_song_row())
 
-    result = db.get_song(10)
+    result = db.get_song(_song())
 
     assert isinstance(result, Song)
-    assert result.song_id == 10
+    assert not hasattr(result, "song_id")  # generated songs.id stays persistence-private
     assert result.path == "/music/a.mp3"
-    song_repo.get_song.assert_called_once_with(10)
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
+    song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
+
+
+@pytest.mark.unit
+def test_get_song_by_locator_missing_library_is_none() -> None:
+    # A locator whose owning library cannot be resolved is a deterministic
+    # ``None`` miss (ADR-048), not an error and not an integer fallback.
+    db, library_repo, song_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+    song_repo.get_song_by_normalized_path = MagicMock()
+
+    assert db.get_song(_song()) is None
+    song_repo.get_song_by_normalized_path.assert_not_called()
+
+
+@pytest.mark.unit
+def test_get_song_by_locator_unknown_uuid_is_none() -> None:
+    # A locator whose UUID is not registered is a deterministic ``None`` miss;
+    # root_path is mutable metadata and no longer gates resolution.
+    db, library_repo, song_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+    song_repo.get_song_by_normalized_path = MagicMock()
+    identity = SongIdentity(
+        library=LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="TestLib", root_path=None),
+        normalized_path="a.mp3",
+    )
+
+    assert db.get_song(identity) is None
+    library_repo.get_library_by_uuid.assert_called_once_with("08042357-9a97-5066-a9bf-bcab3b77ec8b")
+    song_repo.get_song_by_normalized_path.assert_not_called()
+
+
+@pytest.mark.unit
+def test_get_song_by_locator_missing_song_is_none() -> None:
+    db, _, song_repo, *_ = _make_library_db()
+    song_repo.get_song_by_normalized_path = MagicMock(return_value=None)
+
+    assert db.get_song(_song()) is None
 
 
 @pytest.mark.unit
@@ -431,9 +515,32 @@ def test_get_song_by_path_delegates_with_library_scope() -> None:
     result = db.get_song_by_path("/music/song.mp3", _LIB)
 
     assert isinstance(result, Song)
-    assert result.song_id == 10
-    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
+    assert not hasattr(result, "song_id")  # generated songs.id stays persistence-private
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
     song_repo.get_song_by_path.assert_called_once_with("/music/song.mp3", 1)
+
+
+@pytest.mark.unit
+def test_get_song_by_normalized_path_locator_delegates() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    song_repo.get_song_by_normalized_path = MagicMock(return_value=_song_row())
+
+    result = db.get_song_by_normalized_path(_TEST_LIBRARY, "a.mp3")
+
+    assert isinstance(result, Song)
+    assert not hasattr(result, "song_id")
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
+    song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
+
+
+@pytest.mark.unit
+def test_get_song_by_normalized_path_missing_library_is_none() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+    song_repo.get_song_by_normalized_path = MagicMock()
+
+    assert db.get_song_by_normalized_path(_TEST_LIBRARY, "a.mp3") is None
+    song_repo.get_song_by_normalized_path.assert_not_called()
 
 
 @pytest.mark.unit
@@ -444,21 +551,60 @@ def test_find_song_by_path_any_library_delegates() -> None:
     result = db.find_song_by_path_any_library("/music/song.mp3")
 
     assert isinstance(result, Song)
-    assert result.song_id == 10
+    assert not hasattr(result, "song_id")  # generated songs.id stays persistence-private
     song_repo.get_song_by_path_unscoped.assert_called_once_with("/music/song.mp3")
 
 
 @pytest.mark.unit
-def test_list_songs_by_ids_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.get_songs_by_ids = MagicMock(return_value=[_song_row()])
+def test_list_songs_by_identity_delegates_order_preserving() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    song_repo.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 10, (1, "b.mp3"): 11})
+    row_a, row_b = _song_row(), _song_row()
+    row_b["id"], row_b["path"], row_b["normalized_path"] = 11, "/music/b.mp3", "b.mp3"
+    song_repo.get_songs_by_ids = MagicMock(return_value=[row_a, row_b])
 
-    result = db.list_songs_by_ids([1, 2, 3])
+    result = db.list_songs_by_identity([_song("a.mp3"), _song("b.mp3")])
 
-    assert len(result) == 1
-    assert isinstance(result[0], Song)
-    assert result[0].song_id == 10
-    song_repo.get_songs_by_ids.assert_called_once_with([1, 2, 3])
+    assert [r.path for r in result] == ["/music/a.mp3", "/music/b.mp3"]
+    for r in result:
+        assert isinstance(r, Song)
+        assert not hasattr(r, "song_id")  # generated songs.id stays persistence-private
+        assert not hasattr(r, "library_id")
+    library_repo.get_library_ids_by_uuids.assert_called_once_with(["de131b32-af5c-5a84-8874-58e3dc0e2dcd"])
+    song_repo.get_song_ids_by_normalized_paths.assert_called_once_with([(1, "a.mp3"), (1, "b.mp3")])
+    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
+
+
+@pytest.mark.unit
+def test_list_songs_by_identity_empty_is_empty() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+
+    assert db.list_songs_by_identity([]) == []
+    library_repo.get_library_ids_by_uuids.assert_not_called()
+    song_repo.get_song_ids_by_normalized_paths.assert_not_called()
+    song_repo.get_songs_by_ids.assert_not_called()
+
+
+@pytest.mark.unit
+def test_list_songs_by_identity_omits_missing_library_and_song() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    # Library natural keys resolve only for TestLib; the "ghost" library is
+    # unresolvable and omitted. Only a.mp3 exists as a song row.
+    library_repo.get_library_ids_by_uuids = MagicMock(return_value={"de131b32-af5c-5a84-8874-58e3dc0e2dcd": 1})
+    song_repo.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 10})
+    row_a = _song_row()
+    song_repo.get_songs_by_ids = MagicMock(return_value=[row_a])
+    ghost = SongIdentity(
+        library=LibraryIdentity(library_uuid="7c44ca4f-53b3-5fbc-8297-59907f30eede", name="Ghost", root_path="/ghost"),
+        normalized_path="c.mp3",
+    )
+
+    result = db.list_songs_by_identity([_song("a.mp3"), ghost, _song("missing.mp3")])
+
+    assert [r.path for r in result] == ["/music/a.mp3"]
+    # Both TestLib locators are resolved as targets (missing.mp3 just has no
+    # row); the unresolvable Ghost library is never queried.
+    song_repo.get_song_ids_by_normalized_paths.assert_called_once_with([(1, "a.mp3"), (1, "missing.mp3")])
 
 
 @pytest.mark.unit
@@ -466,12 +612,24 @@ def test_list_songs_delegates_with_library_scope() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     song_repo.list_songs = MagicMock(return_value=[_song_row()])
 
-    result = db.list_songs(_LIB)
+    result = db.list_songs(_TEST_LIBRARY)
 
     assert len(result) == 1
     assert isinstance(result[0], Song)
-    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
+    assert not hasattr(result[0], "song_id")
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
     song_repo.list_songs.assert_called_once_with(1, limit=None)
+
+
+@pytest.mark.unit
+def test_list_songs_unknown_library_raises() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+    song_repo.list_songs = MagicMock()
+
+    with pytest.raises(LookupError):
+        db.list_songs(_TEST_LIBRARY)
+    song_repo.list_songs.assert_not_called()
 
 
 @pytest.mark.unit
@@ -486,11 +644,11 @@ def test_count_songs_delegates_with_library_scope() -> None:
 
 
 @pytest.mark.unit
-def test_get_library_ids_for_songs_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
+def test_private_song_repository_get_library_ids_preserves_mapping() -> None:
+    _db, _, song_repo, *_ = _make_library_db()
     song_repo.get_library_ids_for_songs = MagicMock(return_value=sentinel.mapping)
 
-    result = db.get_library_ids_for_songs([10, 20])
+    result = song_repo.get_library_ids_for_songs([10, 20])
 
     assert result is sentinel.mapping
     song_repo.get_library_ids_for_songs.assert_called_once_with([10, 20])
@@ -508,40 +666,24 @@ def test_count_recently_tagged_delegates() -> None:
 
 
 @pytest.mark.unit
-def test_list_library_song_ids_delegates_with_library_scope() -> None:
-    db, _library_repo, song_repo, *_ = _make_library_db()
+def test_private_song_repository_lists_library_song_ids_with_scope() -> None:
+    _db, _library_repo, song_repo, *_ = _make_library_db()
     song_repo.list_library_song_ids = MagicMock(return_value=[1, 2, 3])
 
-    result = db.list_library_song_ids(_LIB)
+    result = song_repo.list_library_song_ids(1, limit=None)
 
     assert result == [1, 2, 3]
     song_repo.list_library_song_ids.assert_called_once_with(1, limit=None)
 
 
-# ── Identity bridge (song-tag correction, P3) ─────────────────────────────
+# ── Identity boundary ─────────────────────────────────────────────────────
 
 
 @pytest.mark.unit
-def test_resolve_song_identity_bridge() -> None:
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.get_songs_by_ids = MagicMock(return_value=[_song_row()])
-    db._songs._library_repo.get_libraries_by_ids = MagicMock(return_value=[_library_row()])
-
-    identity = db.resolve_song_identity(10)
-
-    assert identity == _song()
-    assert identity is not None
-    assert isinstance(identity.library, LibraryIdentity)
-
-
-@pytest.mark.unit
-def test_resolve_library_identity_bridge() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.get_libraries_by_ids = MagicMock(return_value=[_library_row()])
-
-    identity = db.resolve_library_identity(1)
-
-    assert identity == _TEST_LIBRARY
+def test_library_identity_is_supplied_semantically() -> None:
+    assert _TEST_LIBRARY.library_uuid
+    assert _TEST_LIBRARY.name == "TestLib"
+    assert _TEST_LIBRARY.root_path == "/music"
 
 
 # ── Song mutations ────────────────────────────────────────────────────────
@@ -550,7 +692,9 @@ def test_resolve_library_identity_bridge() -> None:
 @pytest.mark.unit
 def test_add_song_to_library_delegates_typed_command() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
     song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
     scan = SongScanUpdate(
         normalized_path="a.mp3",
         file_size=100,
@@ -571,7 +715,7 @@ def test_add_song_to_library_delegates_typed_command() -> None:
     assert isinstance(result, SongIdentity)
     assert result == SongIdentity(library=_TEST_LIBRARY, normalized_path="a.mp3")
     assert not isinstance(result, int)
-    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
     song_repo.upsert_songs_for_library.assert_called_once_with(
         1,
         [
@@ -586,13 +730,16 @@ def test_add_song_to_library_delegates_typed_command() -> None:
                 "last_tagged_at": 2000,
             }
         ],
+        commit=False,
     )
 
 
 @pytest.mark.unit
 def test_add_song_to_library_initializes_states_with_private_id() -> None:
     db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
     song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
     scan = SongScanUpdate(
         normalized_path="a.mp3",
         file_size=100,
@@ -603,14 +750,16 @@ def test_add_song_to_library_initializes_states_with_private_id() -> None:
     result = db.add_song_to_library(command)
 
     assert result == SongIdentity(library=_TEST_LIBRARY, normalized_path="a.mp3")
-    # State init is driven by the private returned song id and stays internal.
-    song_state_repo.initialize_song_states.assert_called_once_with([42])
+    # State init is driven by the path-resolved private song id and stays internal.
+    song_state_repo.initialize_song_states.assert_called_once_with([42], commit=False)
 
 
 @pytest.mark.unit
 def test_add_song_to_library_defaults_scanned_at_when_scan_omits_it() -> None:
     db, _, song_repo, *_ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
     song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
     scan = SongScanUpdate(
         normalized_path="a.mp3",
         file_size=100,
@@ -633,7 +782,7 @@ def test_add_song_to_library_defaults_scanned_at_when_scan_omits_it() -> None:
 @pytest.mark.unit
 def test_add_song_to_library_missing_library_raises_lookup_error() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=None)
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
     command = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
 
     with pytest.raises(LookupError, match="does not exist"):
@@ -642,24 +791,29 @@ def test_add_song_to_library_missing_library_raises_lookup_error() -> None:
 
 
 @pytest.mark.unit
-def test_add_song_to_library_none_root_path_is_unresolvable() -> None:
+def test_add_song_to_library_unknown_uuid_is_unresolvable() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
-    command = SongUpsertInput(library=LibraryIdentity(name="TestLib"), path="/music/a.mp3")
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+    command = SongUpsertInput(
+        library=LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="TestLib"),
+        path="/music/a.mp3",
+    )
 
     with pytest.raises(LookupError, match="does not exist"):
         db.add_song_to_library(command)
-    library_repo.get_library_by_natural_key.assert_not_called()
+    library_repo.get_library_by_uuid.assert_called_once_with("08042357-9a97-5066-a9bf-bcab3b77ec8b")
     song_repo.upsert_songs_for_library.assert_not_called()
 
 
 @pytest.mark.unit
 def test_add_song_to_library_empty_repo_result_raises_runtime_error() -> None:
     db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
     song_repo.upsert_songs_for_library = MagicMock(return_value=[])
     scan = SongScanUpdate(normalized_path="a.mp3", file_size=100, modified_time=1000)
     command = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3", scan=scan)
 
-    with pytest.raises(RuntimeError, match="expected one song id"):
+    with pytest.raises(RuntimeError, match="unexpected row count"):
         db.add_song_to_library(command)
     song_state_repo.initialize_song_states.assert_not_called()
 
@@ -669,7 +823,9 @@ def test_add_song_to_library_state_init_exception_propagates_without_exposing_id
     """A state-initialization failure propagates through the facade without
     exposing the generated id as a successful semantic result."""
     db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
     song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
     song_state_repo.initialize_song_states = MagicMock(side_effect=RuntimeError("state init failed"))
     scan = SongScanUpdate(normalized_path="a.mp3", file_size=100, modified_time=1000)
     command = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3", scan=scan)
@@ -681,7 +837,7 @@ def test_add_song_to_library_state_init_exception_propagates_without_exposing_id
     # never returned as a semantic SongIdentity because the exception fires
     # before the facade can return.
     song_repo.upsert_songs_for_library.assert_called_once()
-    song_state_repo.initialize_song_states.assert_called_once_with([42])
+    song_state_repo.initialize_song_states.assert_called_once_with([42], commit=False)
 
 
 @pytest.mark.unit
@@ -718,7 +874,7 @@ def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
     # first insert and kept on a same-path update (mirrors on_conflict semantics).
     rows: dict[str, dict[str, object]] = {}
 
-    def _upsert_tracking(library_id: int, payloads: list[dict[str, object]]) -> list[int]:
+    def _upsert_tracking(library_id: int, payloads: list[dict[str, object]], *, commit: bool = True) -> list[int]:
         ids: list[int] = []
         for payload in payloads:
             path = str(payload["path"])
@@ -730,6 +886,12 @@ def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
         return ids
 
     song_repo.upsert_songs_for_library = MagicMock(side_effect=_upsert_tracking)
+    song_repo.list_existing_song_paths = MagicMock(
+        side_effect=lambda _library_id, paths: [p for p in paths if p in rows]
+    )
+    song_repo.get_song_ids_by_paths = MagicMock(
+        side_effect=lambda _library_id, paths: {p: int(rows[p]["id"]) for p in paths}  # type: ignore[arg-type]
+    )
 
     def _command(file_size: int, modified_time: int) -> SongUpsertInput:
         scan = SongScanUpdate(
@@ -757,10 +919,9 @@ def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
     assert len(calls) == 2
     assert calls[0].args[1][0]["path"] == calls[1].args[1][0]["path"]
     assert calls[0].args[1][0]["normalized_path"] == calls[1].args[1][0]["normalized_path"]
-    # initialize_song_states is idempotent (on_conflict_do_nothing), so re-running
-    # it on the update bootstraps the initial negative states exactly once — it
-    # never creates a duplicate membership set.
-    assert song_state_repo.initialize_song_states.call_count == 2
+    # Create-only initialization: the first upsert inserts and initializes,
+    # the same-path re-upsert preserves the existing states (no re-init).
+    assert song_state_repo.initialize_song_states.call_count == 1
 
 
 @pytest.mark.unit
@@ -803,9 +964,9 @@ def test_add_song_to_library_rejects_blank_identity_and_path_at_command_boundary
         SongUpsertInput(library=_TEST_LIBRARY, path="   ")
     # Blank/invalid library identity values are rejected by LibraryIdentity.
     with pytest.raises(ValueError):
-        LibraryIdentity(name="   ")
+        LibraryIdentity(library_uuid="0e5c96e9-bd42-5132-82a4-2d4673000713", name="   ")
     with pytest.raises(ValueError):
-        LibraryIdentity(name="TestLib", root_path="   ")
+        LibraryIdentity(library_uuid="ed81e8bd-4e83-5d31-b3a4-6fed62da4eeb", name="TestLib", root_path="   ")
 
 
 @pytest.mark.unit
@@ -813,14 +974,15 @@ def test_add_song_to_library_retry_after_state_init_failure_succeeds() -> None:
     """Recovery is the existing caller retry: re-invoking the idempotent intent
     after a state-init failure succeeds.
 
-    No restart protocol or rollback is invented here. The repository upsert
-    commits in its own short transaction and the state initializer commits
-    separately, so NO atomicity is claimed across the two: a state-init failure
-    leaves the row upserted but not yet initialized, and the caller's supported
-    recovery is a retry that re-runs both idempotently.
+    The repository upsert and the state initializer share one facade-owned
+    transaction (``commit=False``), so a state-init failure rolls the row back
+    and the caller's supported recovery is a retry that re-runs both; the row
+    is still treated as new on the retry. No restart protocol is invented here.
     """
     db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
     song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
     song_state_repo.initialize_song_states = MagicMock(side_effect=[RuntimeError("state init failed"), None])
     scan = SongScanUpdate(normalized_path="a.mp3", file_size=100, modified_time=1000)
     command = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3", scan=scan)
@@ -835,55 +997,39 @@ def test_add_song_to_library_retry_after_state_init_failure_succeeds() -> None:
 
 
 @pytest.mark.unit
-def test_update_songs_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.list_existing_song_paths = MagicMock(return_value=[])
-    song_repo.upsert_songs_for_library = MagicMock()
-    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 1, "/music/b.mp3": 2})
-    song_repo.list_library_song_ids = MagicMock(return_value=[1, 2])
-
-    result = db.update_songs(
-        _LIB,
-        [{"path": "/music/a.mp3", "file_size": 1}, {"path": "/music/b.mp3", "file_size": 2}],
-    )
-
-    assert result == {"added": 2, "updated": 0, "removed": 0}
-    song_repo.upsert_songs_for_library.assert_called_once_with(
-        1, [{"path": "/music/a.mp3", "file_size": 1}, {"path": "/music/b.mp3", "file_size": 2}]
-    )
-    song_repo.get_song_ids_by_paths.assert_called_once_with(1, ["/music/a.mp3", "/music/b.mp3"])
-
-
-@pytest.mark.unit
-def test_update_songs_resolves_ids_by_path_not_returning_order() -> None:
-    db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
-    song_repo.list_existing_song_paths = MagicMock(return_value=["/music/existing.mp3"])
-    # The repository's RETURNING rows are intentionally in the wrong order.
-    song_repo.upsert_songs_for_library = MagicMock(return_value=[99, 10])
-    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/new.mp3": 10, "/music/existing.mp3": 99})
-    song_repo.list_library_song_ids = MagicMock(return_value=[10, 99])
-
-    result = db.update_songs(
-        _LIB,
-        [
-            {"path": "/music/new.mp3", "file_size": 1},
-            {"path": "/music/existing.mp3", "file_size": 2},
-        ],
-    )
-
-    assert result == {"added": 1, "updated": 1, "removed": 0}
-    song_repo.get_song_ids_by_paths.assert_called_once_with(1, ["/music/new.mp3", "/music/existing.mp3"])
-    song_state_repo.initialize_song_states.assert_called_once_with([10])
-
-
-@pytest.mark.unit
-def test_remove_song_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
+def test_remove_song_by_command_deletes_privately() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    song_repo.get_song_by_normalized_path = MagicMock(return_value=_song_row())
     song_repo.delete_song = MagicMock()
 
-    db.remove_song(77)
+    removed = db.remove_song(SongRemoval(song_identity=_song()))
 
-    song_repo.delete_song.assert_called_once_with(77)
+    assert removed is True
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
+    song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
+    song_repo.delete_song.assert_called_once_with(10)
+
+
+@pytest.mark.unit
+def test_remove_song_missing_is_false() -> None:
+    # A removal whose locator no longer resolves returns a deterministic
+    # ``False`` (ADR-048) — not an error, not an integer fallback.
+    db, _, song_repo, *_ = _make_library_db()
+    song_repo.get_song_by_normalized_path = MagicMock(return_value=None)
+    song_repo.delete_song = MagicMock()
+
+    assert db.remove_song(SongRemoval(song_identity=_song())) is False
+    song_repo.delete_song.assert_not_called()
+
+
+@pytest.mark.unit
+def test_remove_song_missing_library_is_false() -> None:
+    db, library_repo, song_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+    song_repo.delete_song = MagicMock()
+
+    assert db.remove_song(SongRemoval(song_identity=_song())) is False
+    song_repo.delete_song.assert_not_called()
 
 
 @pytest.mark.unit
@@ -895,6 +1041,20 @@ def test_remove_song_by_path_returns_silently_when_not_found() -> None:
     db.remove_song_by_path("/nonexistent.mp3", _LIB)
 
     song_repo.delete_song.assert_not_called()
+
+
+@pytest.mark.unit
+def test_remove_song_by_path_resolves_row_and_deletes_privately() -> None:
+    # The facade locates the song by (library, path) and consumes the generated
+    # row id only inside the private delete (ADR-048); no storage id surfaces.
+    db, _, song_repo, *_ = _make_library_db()
+    song_repo.get_song_by_path = MagicMock(return_value=_song_row())
+    song_repo.delete_song = MagicMock()
+
+    db.remove_song_by_path("/music/a.mp3", _LIB)
+
+    song_repo.get_song_by_path.assert_called_once_with("/music/a.mp3", 1)
+    song_repo.delete_song.assert_called_once_with(10)
 
 
 # ── Tag operations (domain contract) ──────────────────────────────────────
@@ -960,7 +1120,7 @@ def test_find_songs_with_tag_returns_domain_songs() -> None:
 
     assert len(result) == 1
     assert isinstance(result[0], Song)
-    assert result[0].song_id == 10
+    assert not hasattr(result[0], "song_id")  # generated songs.id stays persistence-private
     song_tag_repo.search_songs_by_tag.assert_called_once_with("genre", "Rock", namespace="default", limit=10, offset=0)
 
 
@@ -1430,9 +1590,9 @@ def test_remove_scan_noop_when_not_exists() -> None:
 def test_hydrate_song_delegates_to_song_hydration_repo() -> None:
     db, hydration_repo = _make_songs_db_with_hydration()
 
-    db.hydrate_song(sentinel.input)
+    db.hydrate_song(sentinel.locator, sentinel.input)
 
-    hydration_repo.hydrate_song.assert_called_once_with(sentinel.input)
+    hydration_repo.hydrate_song.assert_called_once_with(sentinel.locator, sentinel.input)
 
 
 @pytest.mark.unit
@@ -1492,14 +1652,33 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock]:
 
 
 @pytest.mark.unit
-def test_maintenance_list_orphaned_song_ids() -> None:
+def test_maintenance_prune_orphaned_songs_returns_count_only() -> None:
+    """``prune_orphaned_songs`` is locator-free and returns only an int count.
+
+    Persistence resolves the orphan row handles privately and never exposes a
+    generated ``songs.id``, row, or handle to the caller.
+    """
     db, song_repo, _ = _make_songs_db()
-    song_repo.list_orphaned_song_ids = MagicMock(return_value=sentinel.ids)
+    song_repo.list_orphaned_song_ids = MagicMock(return_value=[7, 9])
 
-    result = db.list_orphaned_song_ids()
+    result = db.prune_orphaned_songs()
 
-    assert result is sentinel.ids
+    assert result == 2
+    assert isinstance(result, int)
+    assert not hasattr(result, "song")
     song_repo.list_orphaned_song_ids.assert_called_once_with()
+    assert song_repo.delete_song.call_args_list == [call(7), call(9)]
+
+
+@pytest.mark.unit
+def test_maintenance_prune_orphaned_songs_empty_returns_zero() -> None:
+    db, song_repo, _ = _make_songs_db()
+    song_repo.list_orphaned_song_ids = MagicMock(return_value=[])
+
+    result = db.prune_orphaned_songs()
+
+    assert result == 0
+    song_repo.delete_song.assert_not_called()
 
 
 @pytest.mark.unit
@@ -1612,17 +1791,24 @@ def test_library_maintenance_exposes_no_transaction_surface() -> None:
 
 @pytest.mark.unit
 class TestMoveLibrarySong:
-    """Atomic Song-move intent delegation and contract (ADR-047 §2/§8).
+    """Atomic Song-move intent delegation and contract (ADR-048).
 
     ``db.move_library_song(command)`` (LibraryDb) forwards one typed
-    ``SongPathUpdate`` to the LibrarySongsDb intent, which maps it onto exactly
-    one ``SongRepository.move_song(song_id, payload)`` call — the transaction
-    owner. The facade neither resolves locators, opens a transaction, nor
-    inserts/deletes/recreates a row, so associations stay attached.
+    ``SongPathUpdate`` to the LibrarySongsDb intent, which resolves the source
+    locator's natural library privately and maps it onto exactly one
+    ``SongRepository.move_song(library_id, source_normalized_path, payload)``
+    call — the transaction owner. The facade neither opens a transaction, nor
+    inserts/deletes/recreates a row, so associations stay attached. A stale/
+    missing source locator is a ``None`` miss (superseding the historical
+    ``LookupError``); the destination ``SongIdentity`` is returned on success.
     """
 
     @staticmethod
-    def _command(**scan_overrides: object) -> SongPathUpdate:
+    def _source(normalized_path: str = "a.mp3") -> SongIdentity:
+        return SongIdentity(library=_TEST_LIBRARY, normalized_path=normalized_path)
+
+    @staticmethod
+    def _command(source_identity: SongIdentity | None = None, **scan_overrides: object) -> SongPathUpdate:
         scan_defaults: dict = {
             "normalized_path": "sub/b.mp3",
             "file_size": 4321,
@@ -1633,21 +1819,24 @@ class TestMoveLibrarySong:
         }
         scan_defaults.update(scan_overrides)
         return SongPathUpdate(
-            song_id=7,
+            song_identity=source_identity if source_identity is not None else TestMoveLibrarySong._source("a.mp3"),
             new_path="/music/b.mp3",
             scan=SongScanUpdate(**scan_defaults),  # type: ignore[arg-type]
         )
 
-    def test_songs_intent_maps_to_single_repo_call_with_full_payload(self) -> None:
-        db, _, song_repo, *_ = _make_library_db()
+    def test_songs_intent_resolves_source_privately_and_maps_to_single_repo_call(self) -> None:
+        db, library_repo, song_repo, *_ = _make_library_db()
         song_repo.move_song.return_value = True
         command = self._command()
 
         result = db._songs.move_library_song(command)
 
-        assert result is None
+        # The source locator's UUID is resolved privately to id 1; neither it
+        # nor any generated song id crosses the facade.
+        library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
         song_repo.move_song.assert_called_once_with(
-            7,
+            1,
+            "a.mp3",  # source normalized path (source-locator predicate)
             {
                 "path": "/music/b.mp3",
                 "normalized_path": "sub/b.mp3",
@@ -1658,6 +1847,8 @@ class TestMoveLibrarySong:
                 "scanned_at": 5555,
             },
         )
+        # The intent returns the destination SongIdentity locator on success.
+        assert result == SongIdentity(library=_TEST_LIBRARY, normalized_path="sub/b.mp3")
 
     def test_is_valid_maps_bool_to_int_flag(self) -> None:
         db, _, song_repo, *_ = _make_library_db()
@@ -1665,7 +1856,7 @@ class TestMoveLibrarySong:
 
         db._songs.move_library_song(self._command(is_valid=False))
 
-        payload = song_repo.move_song.call_args.args[1]
+        payload = song_repo.move_song.call_args.args[2]
         assert payload["is_valid"] == 0
 
     def test_none_scanned_at_uses_persistence_now_ms_default(self) -> None:
@@ -1678,18 +1869,52 @@ class TestMoveLibrarySong:
         db._songs.move_library_song(self._command(scanned_at=None))
 
         after = now_ms().value
-        payload = song_repo.move_song.call_args.args[1]
+        payload = song_repo.move_song.call_args.args[2]
         assert before <= payload["scanned_at"] <= after
 
-    def test_missing_song_raises_lookup_error_no_replacement(self) -> None:
+    def test_stale_source_returns_none_without_replacement(self) -> None:
+        """A missing/stale source row is a None miss (ADR-048) — not a
+        LookupError, and never an integer fallback or fabricated replacement."""
         db, _, song_repo, *_ = _make_library_db()
         song_repo.move_song.return_value = False
 
-        with pytest.raises(LookupError, match="Song 7"):
-            db._songs.move_library_song(self._command())
+        result = db._songs.move_library_song(self._command())
 
-        # No replacement row is created by a failed move.
+        assert result is None
         song_repo.move_song.assert_called_once()
+        # No replacement row is created by a stale-source miss.
+        song_repo.add_song.assert_not_called()
+
+    def test_missing_owning_library_is_a_none_miss(self) -> None:
+        """A source locator whose library cannot be resolved is a stale source ->
+        None miss; no repo write occurs and nothing is fabricated."""
+        db, library_repo, song_repo, *_ = _make_library_db()
+        library_repo.get_library_by_uuid.return_value = None
+
+        result = db._songs.move_library_song(self._command())
+
+        assert result is None
+        song_repo.move_song.assert_not_called()
+
+    def test_unknown_uuid_source_is_a_none_miss_without_repo_call(self) -> None:
+        """A source locator whose UUID is not registered is a stale source ->
+        None miss; the uuid is looked up once and no repo write occurs."""
+        db, library_repo, song_repo, *_ = _make_library_db()
+        library_repo.get_library_by_uuid.return_value = None
+        command = self._command(
+            source_identity=SongIdentity(
+                library=LibraryIdentity(
+                    library_uuid="f517e48b-30ab-5e01-8094-623b0fb245b7", name="main", root_path=None
+                ),
+                normalized_path="a.mp3",
+            ),
+        )
+
+        result = db._songs.move_library_song(command)
+
+        assert result is None
+        library_repo.get_library_by_uuid.assert_called_once_with("f517e48b-30ab-5e01-8094-623b0fb245b7")
+        song_repo.move_song.assert_not_called()
 
     def test_none_normalized_path_rejected_before_any_write(self) -> None:
         db, _, song_repo, *_ = _make_library_db()
@@ -1749,3 +1974,275 @@ class TestMoveLibrarySong:
         song_repo.move_song.assert_called_once()
         song_repo.delete_song.assert_not_called()
         song_repo.add_song.assert_not_called()
+
+
+# ── list_songs_with_state (typed state-read owner, Plan C P2) ────────────
+
+
+def _row(song_id: int = 10, normalized_path: str = "a.mp3", *, scanned_at: int = 1000) -> dict:
+    row = dict(_SONG_ROW)
+    row.update(id=song_id, normalized_path=normalized_path, scanned_at=scanned_at)
+    return row
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_returns_typed_candidates() -> None:
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[10, 11])
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(), _row(11, "b.mp3", scanned_at=2000)])
+    song_state_repo.get_song_states_for_songs = MagicMock(
+        return_value={10: {"processed", "hydrated"}, 11: {"processed"}}
+    )
+    library_repo.get_libraries_by_ids = MagicMock(return_value=[dict(_LIBRARY_ROW)])
+
+    result = db.list_songs_with_state("processed")
+
+    assert len(result) == 2
+    # Default ordering: (library name, root_path, normalized_path).
+    assert [c.identity.normalized_path for c in result] == ["a.mp3", "b.mp3"]
+    a, _b = result
+    assert isinstance(a, SongStateCandidate)
+    assert a.identity == SongIdentity(library=_TEST_LIBRARY, normalized_path="a.mp3")
+    assert a.identity.library == _TEST_LIBRARY
+    assert isinstance(a.song, Song)
+    assert a.song.normalized_path == "a.mp3"
+    assert a.song.path == "/music/a.mp3"
+    assert a.states == ("hydrated", "processed")  # sorted state names, never ids
+    # No generated key / storage identity crosses the boundary.
+    assert not hasattr(a.song, "song_id")
+    assert not hasattr(a.song, "library_id")
+    assert not hasattr(a.identity, "song_id")
+    song_state_repo.list_songs_in_state.assert_called_once_with("processed")
+    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
+    song_state_repo.get_song_states_for_songs.assert_called_once_with([10, 11])
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_library_scoped_filters_owners() -> None:
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[10, 11, 12])
+    song_repo.get_library_ids_for_songs = MagicMock(return_value={10: 1, 11: 1, 12: 2})
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(), _row(11, "b.mp3")])
+    song_state_repo.get_song_states_for_songs = MagicMock(return_value={10: {"processed"}, 11: {"processed"}})
+    library_repo.get_libraries_by_ids = MagicMock(return_value=[dict(_LIBRARY_ROW)])
+
+    result = db.list_songs_with_state("processed", library=_TEST_LIBRARY)
+
+    assert [c.identity.normalized_path for c in result] == ["a.mp3", "b.mp3"]
+    # The library-3 song (id 12) is filtered out by its owning storage library.
+    song_repo.get_library_ids_for_songs.assert_called_once_with([10, 11, 12])
+    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_unknown_library_is_empty() -> None:
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[10])
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
+
+    result = db.list_songs_with_state("processed", library=_TEST_LIBRARY)
+
+    assert result == []
+    song_repo.get_songs_by_ids.assert_not_called()
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_empty_and_blank_are_deterministic() -> None:
+    db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    # A song that is in no state (or the state does not exist) is a [] miss.
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[])
+
+    assert db.list_songs_with_state("") == []
+    assert db.list_songs_with_state("no_such_state") == []
+    song_state_repo.list_songs_in_state.assert_called_once_with("no_such_state")
+    song_repo.get_songs_by_ids.assert_not_called()
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_duplicate_handles_are_deterministic() -> None:
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[11, 10, 11, 10])
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(), _row(11, "b.mp3")])
+    song_state_repo.get_song_states_for_songs = MagicMock(return_value={10: {"processed"}, 11: {"processed"}})
+    library_repo.get_libraries_by_ids = MagicMock(return_value=[dict(_LIBRARY_ROW)])
+
+    result = db.list_songs_with_state("processed")
+
+    assert [candidate.identity.normalized_path for candidate in result] == ["a.mp3", "b.mp3"]
+    song_repo.get_songs_by_ids.assert_called_once_with([11, 10])
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_missing_owner_is_stale_locator_miss() -> None:
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[10])
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_row()])
+    song_state_repo.get_song_states_for_songs = MagicMock(return_value={10: {"processed"}})
+    library_repo.get_libraries_by_ids = MagicMock(return_value=[])
+
+    assert db.list_songs_with_state("processed") == []
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_order_by_activity_and_limit() -> None:
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_state_repo.list_songs_in_state = MagicMock(return_value=[10, 11])
+    # id 11 has the newest scan/tag activity.
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(), _row(11, "b.mp3", scanned_at=5000)])
+    song_state_repo.get_song_states_for_songs = MagicMock(return_value={10: {"processed"}, 11: {"processed"}})
+    library_repo.get_libraries_by_ids = MagicMock(return_value=[dict(_LIBRARY_ROW)])
+
+    result = db.list_songs_with_state("processed", order_by_activity=True, limit=1)
+
+    assert [c.identity.normalized_path for c in result] == ["b.mp3"]
+    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
+
+
+_MALFORMED_LIBRARY = LibraryIdentity(library_uuid="not-a-uuid", name="Malformed", root_path="/malformed")
+
+
+@pytest.mark.unit
+class TestUnknownAndMalformedLibraryUuidRejection:
+    """ADR-049/CONTRACTS §7: unknown or malformed library UUIDs fail closed.
+
+    There is no name or integer fallback: single-locator reads miss with
+    ``None``, single-locator writes raise ``LookupError``, and set-based reads
+    resolve to an empty result.
+    """
+
+    def test_get_song_unknown_uuid_is_none_and_queries_the_uuid(self) -> None:
+        db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
+        library_repo.get_library_by_uuid.return_value = None
+
+        result = db.get_song(SongIdentity(library=_MALFORMED_LIBRARY, normalized_path="a.mp3"))
+
+        assert result is None
+        library_repo.get_library_by_uuid.assert_called_once_with("not-a-uuid")
+        song_repo.get_song_by_normalized_path.assert_not_called()
+
+    def test_list_songs_unknown_uuid_raises_without_integer_fallback(self) -> None:
+        db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
+        library_repo.get_library_by_uuid.return_value = None
+
+        with pytest.raises(LookupError):
+            db.list_songs(_MALFORMED_LIBRARY)
+
+        library_repo.get_library_by_uuid.assert_called_once_with("not-a-uuid")
+        library_repo.get_library_by_natural_key.assert_not_called()
+        song_repo.get_songs_by_ids.assert_not_called()
+
+    def test_list_songs_by_identity_unresolved_uuid_is_empty(self) -> None:
+        db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
+        library_repo.get_library_ids_by_uuids.return_value = {}
+        locator = SongIdentity(library=_MALFORMED_LIBRARY, normalized_path="a.mp3")
+
+        assert db.list_songs_by_identity([locator]) == []
+        library_repo.get_library_ids_by_uuids.assert_called_once_with(["not-a-uuid"])
+        song_repo.get_song_ids_by_normalized_paths.assert_not_called()
+
+
+# ── Atomic batch upsert (create-only / single transaction) ─────────────────
+
+
+@pytest.mark.unit
+def test_add_songs_to_library_batch_commits_once_and_preserves_order() -> None:
+    """The batch intent seeds only new paths, commits once, returns input order."""
+    db, _library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=["/music/existing.mp3"])
+    # The repository's RETURNING rows are intentionally in the wrong order; the
+    # batch must resolve new ids by path, not positionally.
+    song_repo.upsert_songs_for_library = MagicMock(return_value=[11, 10])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/new.mp3": 10})
+    commands = [
+        SongUpsertInput(
+            library=_TEST_LIBRARY,
+            path="/music/new.mp3",
+            scan=SongScanUpdate(normalized_path="new.mp3", file_size=1, modified_time=2),
+        ),
+        SongUpsertInput(
+            library=_TEST_LIBRARY,
+            path="/music/existing.mp3",
+            scan=SongScanUpdate(normalized_path="existing.mp3", file_size=3, modified_time=4),
+        ),
+    ]
+
+    result = db.add_songs_to_library_batch(commands)
+
+    assert result == [
+        SongIdentity(library=_TEST_LIBRARY, normalized_path="new.mp3"),
+        SongIdentity(library=_TEST_LIBRARY, normalized_path="existing.mp3"),
+    ]
+    # One upsert for the whole batch, explicitly not committing (the facade owns
+    # the single transaction).
+    upsert_args, upsert_kwargs = song_repo.upsert_songs_for_library.call_args
+    assert upsert_kwargs == {"commit": False}
+    assert [payload["path"] for payload in upsert_args[1]] == ["/music/new.mp3", "/music/existing.mp3"]
+    # New ids are resolved by path (never by RETURNING position); only the genuinely
+    # new path (id 10) is initialized, not the existing one (id 11 in RETURNING).
+    song_repo.get_song_ids_by_paths.assert_called_once_with(1, ["/music/new.mp3"])
+    song_state_repo.initialize_song_states.assert_called_once_with([10], commit=False)
+    # Exactly one commit; no rollback on the success path.
+    db.songs._session.commit.assert_called_once_with()
+    db.songs._session.rollback.assert_not_called()
+
+
+@pytest.mark.unit
+def test_add_songs_to_library_batch_rolls_back_on_state_init_failure() -> None:
+    """An injected state-init failure rolls back the whole batch and propagates."""
+    db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
+    song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
+    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
+    song_state_repo.initialize_song_states = MagicMock(side_effect=RuntimeError("state init failed"))
+    command = SongUpsertInput(
+        library=_TEST_LIBRARY,
+        path="/music/a.mp3",
+        scan=SongScanUpdate(normalized_path="a.mp3", file_size=1, modified_time=2),
+    )
+
+    with pytest.raises(RuntimeError, match="state init failed"):
+        db.add_songs_to_library_batch([command])
+
+    db.songs._session.rollback.assert_called_once_with()
+    db.songs._session.commit.assert_not_called()
+
+
+@pytest.mark.unit
+def test_add_songs_to_library_batch_rejects_mixed_libraries() -> None:
+    """A batch spanning more than one LibraryIdentity is rejected before any write."""
+    db, _library_repo, song_repo, *_ = _make_library_db()
+    other = LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="Other")
+    commands = [
+        SongUpsertInput(
+            library=_TEST_LIBRARY,
+            path="/music/a.mp3",
+            scan=SongScanUpdate(normalized_path="a.mp3", file_size=1, modified_time=2),
+        ),
+        SongUpsertInput(
+            library=other,
+            path="/music/b.mp3",
+            scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=2),
+        ),
+    ]
+
+    with pytest.raises(ValueError, match="song batch must target one library"):
+        db.add_songs_to_library_batch(commands)
+
+    song_repo.upsert_songs_for_library.assert_not_called()
+    song_repo.list_existing_song_paths.assert_not_called()
+
+
+@pytest.mark.unit
+def test_add_songs_to_library_batch_empty_is_noop() -> None:
+    """An empty batch returns ``[]`` and performs no repo or session work."""
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+
+    assert db.add_songs_to_library_batch([]) == []
+
+    # The empty short-circuit happens before any repository or transaction work.
+    song_repo.upsert_songs_for_library.assert_not_called()
+    song_repo.list_existing_song_paths.assert_not_called()
+    song_state_repo.initialize_song_states.assert_not_called()
+    library_repo.get_library_by_uuid.assert_not_called()
+    db.songs._session.commit.assert_not_called()
+    db.songs._session.rollback.assert_not_called()

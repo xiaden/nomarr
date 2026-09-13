@@ -131,11 +131,19 @@ class SongRepository:
             self._session.commit()
             return int(row._mapping["id"])
 
-    def upsert_songs_for_library(self, library_id: int, payloads: list[dict[str, Any]]) -> list[int]:
+    def upsert_songs_for_library(
+        self,
+        library_id: int,
+        payloads: list[dict[str, Any]],
+        *,
+        commit: bool = True,
+    ) -> list[int]:
         """Batch upsert songs for a single library.
 
-        Each payload must contain at least ``path``.  The ``library_id``
-        is forced to the supplied value.
+        Each payload must contain at least ``path``. The ``library_id`` is
+        forced to the supplied value. ``commit=False`` is used only by the
+        repository-owned typed batch intent so the song row and its initial
+        state assignments share one transaction.
         """
         with map_persistence_exceptions():
             if not payloads:
@@ -154,9 +162,129 @@ class SongRepository:
                     set_=set_clause,
                 ).returning(_T.c.id)
                 result = self._session.execute(stmt)
-                ids = [row[0] for row in result.all()]
-            self._session.commit()
+                ids = [int(row[0]) for row in result.all()]
+            if commit:
+                self._session.commit()
             return ids
+
+    def update_song_calibration_hash(self, song_id: int, calibration_hash: str) -> bool:
+        """Set a song calibration hash in one repository-owned transaction."""
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                stmt = update(_T).where(_T.c.id == song_id).values(calibration_hash=calibration_hash)
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def update_song_calibration_hashes(self, hashes_by_song: dict[int, str]) -> int:
+        """Set calibration hashes for resolved songs in one repository transaction."""
+        if not hashes_by_song:
+            return 0
+        stmt = (
+            update(_T)
+            .where(_T.c.id.in_(list(hashes_by_song)))
+            .values(calibration_hash=case(hashes_by_song, value=_T.c.id))
+        )
+        with map_persistence_exceptions():
+            with self._session.begin_nested():
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def set_modified_time_by_locator(self, library_id: int, normalized_path: str, value: int) -> str:
+        """Monotonically write modified time for one private locator."""
+        return self._set_monotonic_scalar(library_id, normalized_path, "modified_time", value)
+
+    def set_last_tagged_by_locator(self, library_id: int, normalized_path: str, value: int) -> str:
+        """Monotonically write last-tagged time for one private locator."""
+        return self._set_monotonic_scalar(library_id, normalized_path, "last_tagged_at", value)
+
+    def _set_monotonic_scalar(self, library_id: int, normalized_path: str, field: str, value: int) -> str:
+        """Apply one monotonic scalar update in a repository-owned transaction.
+
+        The locator read and conditional update share one savepoint and one commit.
+        In particular, no early commit is performed for a missing, stale, or
+        unchanged value: the transaction is closed uniformly, and any failure
+        invalidates the scoped session before the error reaches the facade.
+        """
+        try:
+            with map_persistence_exceptions():
+                with self._session.begin_nested():
+                    column = getattr(_T.c, field)
+                    row = self._session.execute(
+                        select(column).where(_T.c.library_id == library_id, _T.c.normalized_path == normalized_path)
+                    ).first()
+                    if row is None:
+                        outcome = "MISSING_LOCATOR"
+                    else:
+                        current = row[0]
+                        if current is not None and value < current:
+                            outcome = "STALE_VALUE"
+                        elif current == value:
+                            outcome = "UNCHANGED"
+                        else:
+                            result = self._session.execute(
+                                update(_T)
+                                .where(
+                                    _T.c.library_id == library_id,
+                                    _T.c.normalized_path == normalized_path,
+                                    column == current,
+                                )
+                                .values(**{field: value})
+                            )
+                            outcome = "UPDATED" if result.rowcount else "STALE_VALUE"  # type: ignore[attr-defined]
+                self._session.commit()
+                return outcome
+        except BaseException:
+            self._session.rollback()
+            self._session.remove()
+            raise
+
+    def set_chromaprint_by_locator(
+        self,
+        library_id: int,
+        normalized_path: str,
+        value: str,
+        *,
+        expected_value: str | None,
+        expected_absent: bool,
+    ) -> str:
+        """Guardedly replace a Chromaprint for one private locator."""
+        try:
+            with map_persistence_exceptions():
+                with self._session.begin_nested():
+                    current = self._session.execute(
+                        select(_T.c.chromaprint).where(
+                            _T.c.library_id == library_id, _T.c.normalized_path == normalized_path
+                        )
+                    ).first()
+                    if current is None:
+                        outcome = "MISSING_LOCATOR"
+                    else:
+                        old = current[0]
+                        if (expected_absent and old is not None) or (
+                            expected_value is not None and old != expected_value
+                        ):
+                            outcome = "STALE_VALUE"
+                        elif old == value:
+                            outcome = "UNCHANGED"
+                        else:
+                            result = self._session.execute(
+                                update(_T)
+                                .where(
+                                    _T.c.library_id == library_id,
+                                    _T.c.normalized_path == normalized_path,
+                                    _T.c.chromaprint == old if old is not None else _T.c.chromaprint.is_(None),
+                                )
+                                .values(chromaprint=value)
+                            )
+                            outcome = "UPDATED" if result.rowcount else "STALE_VALUE"  # type: ignore[attr-defined]
+                self._session.commit()
+                return outcome
+        except BaseException:
+            self._session.rollback()
+            self._session.remove()
+            raise
 
     def update_song(self, song_id: int, fields: dict[str, Any]) -> None:
         """Update arbitrary fields on a song row."""
@@ -165,16 +293,21 @@ class SongRepository:
                 update_by_field(_T, "id", song_id, fields, session=self._session)
             self._session.commit()
 
-    def move_song(self, song_id: int, fields: dict[str, Any]) -> bool:
-        """Atomically move/relocate an existing song row to a new locator.
+    def move_song(self, library_id: int, source_normalized_path: str, fields: dict[str, Any]) -> bool:
+        """Atomically relocate one song row from a source locator (ADR-048).
 
         Updates the destination ``path``/``normalized_path`` locators together
         with the full scan metadata (*fields*) in ONE ``UPDATE`` statement and
         ONE commit boundary, so either every supplied field is written or none
-        is. ``song_id`` is the stable Song identity (ADR-047 §8): the row must
-        already exist and is updated in place — a move never inserts, deletes,
-        or recreates a row, so Song associations (tags, state assignments,
-        streams, embeddings) remain attached.
+        is. The row is addressed by its **source locator**: the owning
+        ``library_id`` (resolved privately by the facade) plus the row's current
+        ``normalized_path`` — these source predicates live in the *same*
+        ``WHERE`` clause as the update, so there is no separate SELECT/UPDATE race
+        and no stable row-id or integer lookup. ``library_id`` is a private
+        storage key resolved from the natural locator; it never crosses the
+        public move facade. A move never inserts, deletes, or recreates a row, so
+        Song associations (tags, state assignments, streams, embeddings) remain
+        attached.
 
         A destination uniqueness conflict on ``(library_id, path)`` or
         ``(library_id, normalized_path)`` (the row's owning ``library_id`` is
@@ -183,19 +316,28 @@ class SongRepository:
         locator and scan metadata unchanged.
 
         Args:
-            song_id: Stable Song application/entity identity.
+            library_id: Private storage id of the source locator's owning library
+                (resolved from the natural library identity by the facade).
+            source_normalized_path: The row's current (source) normalized path;
+                the row is matched by this value.
             fields: Row columns to write (path, normalized_path, file_size,
                 modified_time, duration_seconds, is_valid, scanned_at).
 
         Returns:
-            ``True`` when an existing row was updated, ``False`` when no row
-            exists for *song_id* (a missing/stale identity). A ``False`` return
-            writes nothing and never fabricates a replacement row.
+            ``True`` when an existing source-locator row was updated, ``False``
+            when no row exists for ``(library_id, source_normalized_path)`` (a
+            stale/missing source). A ``False`` return writes nothing and never
+            relocates or fabricates a different row.
 
         """
         with map_persistence_exceptions():
             with self._session.begin_nested():
-                stmt = update(_T).where(_T.c.id == song_id).values(**fields).returning(_T.c.id)
+                stmt = (
+                    update(_T)
+                    .where(_T.c.library_id == library_id, _T.c.normalized_path == source_normalized_path)
+                    .values(**fields)
+                    .returning(_T.c.id)
+                )
                 result = self._session.execute(stmt)
                 updated = result.fetchone() is not None
             self._session.commit()

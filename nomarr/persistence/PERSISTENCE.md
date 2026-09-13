@@ -135,9 +135,11 @@ It wraps operations such as:
 - library CRUD and library-domain queries
 - song and folder queries plus intent-level song lifecycle operations
 - tag lookup, replacement, aggregation, and cleanup routed through library-domain methods
-- maintenance-only routines (orphan cleanup, destructive resets) are flat on the facade: `db.library.list_orphaned_song_ids()`, `db.library.count_orphaned_tags()` (count-only, non-destructive read intent — previews orphaned tags without deleting; `admin_cleanup_orphaned_tags()` is the sole destructive orphan-cleanup intent and returns a typed `TagCleanupResult`), `db.library.truncate_songs()`, `db.library.truncate_song_links()`, `db.library.truncate_folder_links()`, `db.library.truncate_folders()`, `db.library.admin_truncate_tags()`, `db.library.admin_truncate_song_tag_assignments()`, `db.library.truncate_scan_records()`
+- maintenance-only routines (orphan cleanup, destructive resets) are flat on the facade: `db.library.prune_orphaned_songs()` (count-only locator-free orphan cleanup — resolves row handles privately and returns only the number removed, never generated ids), `db.library.count_orphaned_tags()` (count-only, non-destructive read intent — previews orphaned tags without deleting; `admin_cleanup_orphaned_tags()` is the sole destructive orphan-cleanup intent and returns a typed `TagCleanupResult`), `db.library.truncate_songs()`, `db.library.truncate_song_links()`, `db.library.truncate_folder_links()`, `db.library.truncate_folders()`, `db.library.admin_truncate_tags()`, `db.library.admin_truncate_song_tag_assignments()`, `db.library.truncate_scan_records()`
 
 **Sealed tag facade** (`LibraryTagsDb` via `db.library.tags`, and its forwarders on `db.library`): tags and songs are addressed by **natural domain identity**, never integer tag/song ids. `get_tag`/`ensure_tag` take/return `TagRef`; `list_tags_for_song` takes a `SongIdentity` and returns `SongTagAssignment` values; reads return typed domain objects (`TagRef`, `SongTagAssignment`, `TagUsage`, `RelinkResult`, `TagCleanupResult`, `Song`, `SongTagMatch`) — no `TagRow`/`SongRow`/raw-dict projections, and no integer tag-id facade contracts. Storage ids resolve internally (set-based), and the facade exposes no transaction context (repos own short internal transactions).
+
+**Mood ownership (D1):** `LibraryTagsDb` is the sole semantic owner of the exact `SongIdentity`-addressed `replace_mood_tags` and `replace_mood_tags_batch` contracts, including the three literal `nom:mood-strict`, `nom:mood-regular`, and `nom:mood-loose` tiers, the private additive calibration marker, and same-transaction assignment/marker ownership. The Tier-2 `SongTagRepository` owns the private locator-addressed mood SQL, the single short transaction, commit/rollback, exception mapping, poisoned-connection disposal, and bounded fresh-connection retry; `LibraryTagsDb` only validates/canonicalizes the frozen commands and delegates the complete batch in one call. These APIs do not permit generic mood replacement, integer identity, aliases/shims, or old/new dual paths. Historical resolver and integer-identity guidance remains confined to explicitly labeled provenance artifacts; current persistence ownership follows the locator-addressed boundary above.
 
 Use `db.library` when the caller thinks in terms of libraries, songs, folders, and tags rather than specific database tables.
 
@@ -151,7 +153,7 @@ Cleared set on a successful reset (all-or-nothing): `embeddings`, `ml_output_str
 
 **Row → domain conversion is persistence-owned.** All row/dict → domain conversion (e.g. `song_tag_mapper.tag_identity_from_row`, `song_tag_assignment_from_row`, `tag_usage_from_row`, `song_from_row`, `song_tag_match_from_row`) lives in `persistence/mappers/` and is called *inside* the facade sub-facades. Higher layers never construct storage row shapes, edge dicts, or table/primary-key payloads.
 
-**Identity bridge.** The sanctioned int→domain conversion points for callers holding opaque legacy storage handles are the song-side adapters `db.library.resolve_song_identity(song_id: int) -> SongIdentity | None` and `db.library.resolve_song_identities(song_ids) -> Mapping[int, SongIdentity]` (with `resolve_library_identity(s)` / `resolve_library_identities(s)`). They exist for callers that hold a legacy storage id — e.g. read a `Song.song_id` and need the natural identity for a song-tag operation. The former root-`Database` tag-handle resolver was retired after the natural-facade migration; callers holding an opaque tag handle obtain the natural `TagRef` through the sealed tag facade (`db.library.get_tag`), never via an integer tag-id conversion on `Database`. `HydrateSongInput.song_id: int` is the sole documented narrow semantic handle; `FileTag` and `(file_id, tag_value)` analytics tuples are interface/physical-file projections allowed at the boundary.
+**Identity boundary.** Persistence-private integer handles stay inside persistence. The locator-addressed application boundary is `SongIdentity`/`SongLocator`; public integer resolver bridges and ordinary integer `file_id`/`song_id` projections are forbidden and must not be reintroduced. Private repository joins may translate locators to storage rows internally, but no generated ID or row identity crosses the facade. Hydration is locator-addressed and payload-only: `HydrateSongInput` carries no `song_id`. Analytics and other semantic projections must use `SongIdentity`/`SongLocator` values or their opaque `nom1` wire tokens. `FileTag` may remain separately-owned physical-file metadata, but a projection such as `(file_id, tag_value)` is valid only when `file_id` is that opaque locator token—not a persistence integer.
 
 **Removed legacy tag methods.** The sealed tag facade no longer exposes any of: `search_songs_by_tag`/`search_songs_by_tag_contains`/`search_songs_by_tag_pattern` (use `find_songs_with_tag`/`_contains`/`_pattern`), `list_song_ids_for_tag_id`, `list_song_tag_edges`, `list_tags_by_name` (use `list_tags(name=...)`), `delete_tags_by_ids` (use `admin_cleanup_orphaned_tags`), `find_or_create_tag` (use `ensure_tag(TagRef)`), `replace_tag_references`/`replace_selected_tag_references` (use `relink_tags(source, target, songs)`), and `list_orphaned_tag_ids`. These must not reappear as facade methods; the sabotage suites `tests/sabotage/test_song_tag_facade_boundary.py` and `tests/sabotage/test_sealed_tag_facade_boundary.py` enforce this.
 
@@ -159,7 +161,7 @@ Cleared set on a successful reset (all-or-nothing): `embeddings`, `ml_output_str
 
 **Sealed library-scan facade** (`LibraryScansDb` via `db.library.scans`): scan lifecycle intents take a `Library` and return domain `LibraryScan` values — the storage scan `id` and `library_id` FK never cross. The natural key is resolved to a storage library id *internally*. `get_scan`/`get_latest_successful_scan`/`start_scan`/`record_scan_progress`/`complete_scan`/`remove_scan` follow the sealed contracts; `record_scan_progress`/`complete_scan` **reject stale writes** (when the underlying scan row is no longer current) with a `ValueError`, and `start_scan` returns a `LibraryScan`, never a generated id. `add_scan` (the old row/dict-payload escape) is gone.
 
-**Sealed folder + library-scoped song facade** (`LibrarySongsDb` via `db.library.songs`): folder intents take a `Library` + a domain `LibraryFolder` and resolve `parent_path` → storage `parent_id` internally; `replace_library_folders` is path-stable so songs keep their folder linkage. Library-scoped song methods (`get_song_by_path`, `list_songs`, `count_songs_for_library`, `list_songs_for_folder`, …) take a `Library` and return domain `Song` values. Song-only/id-scoped methods are owned by the song-tag plan.
+**Sealed folder + library-scoped song facade** (`LibrarySongsDb` via `db.library.songs`): folder intents take a `Library` + a domain `LibraryFolder` and resolve `parent_path` → storage `parent_id` internally; `replace_library_folders` is path-stable so songs keep their folder linkage. Library-scoped song methods (`get_song_by_path`, `list_songs`, `count_songs_for_library`, `list_songs_for_folder`, …) take a `Library` and return domain `Song` values. Song-only operations are exposed through the current locator-addressed song intents; persistence keeps storage ids private.
 
 **Mapper ownership.** All row/dict → domain conversion for libraries is owned by `persistence/mappers/library_mapper.py` (`library_from_row`, `library_insert_payload`, `library_update_payload`), called only *inside* the facade sub-facades — higher layers never construct `LibraryRow` shapes or storage-column payloads.
 
@@ -271,7 +273,9 @@ When adding or modifying helpers in `sql/primitives.py`, contributors must follo
 
 1. **All data values flow through SQLAlchemy parameter binding** — never interpolate user-supplied values directly into SQL text.
 2. **Use SQLAlchemy Core `Table.c` column references** for structural elements; avoid string-based column interpolation where possible.
-3. **Error mapping discipline** — SQLAlchemy exceptions raised by Tier 1 primitives are translated at the Tier 2 repository boundary via `map_persistence_exceptions()` in `sql/exceptions.py` into the four domain exceptions in `nomarr/helpers/exceptions.py`: `EntityNotFoundError`, `DuplicateEntityError`, `ReferentialIntegrityError`, and `DatabaseStateError`. Raw SQLAlchemy exceptions propagate out of Tier 1 primitives and are only mapped at the Tier 2 repo boundary.
+3. **Error mapping discipline** — SQLAlchemy exceptions raised by Tier 1 primitives are translated at the Tier 2 repository boundary via `map_persistence_exceptions()` in `sql/exceptions.py` into the domain exceptions in `nomarr/helpers/exceptions.py`: `EntityNotFoundError`, `DuplicateEntityError`, `ReferentialIntegrityError`, `DatabaseStateError`, and its specialized subclasses `RetryableDatabaseError` (retryable SQLSTATEs `40001`/`40P01`/`55P03`) and `AmbiguousCommitError` (commit completion unknown, e.g. `40003`). Raw SQLAlchemy exceptions propagate out of Tier 1 primitives and are only mapped at the Tier 2 repo boundary.
+
+   **Ownership of SQL and transactions is tiered.** Tier 2 repository classes own table-scoped SQL, locator/storage-key resolution, one short unit-of-work transaction, commit/rollback, poisoned-session disposal, and bounded fresh-session retry (for example `SongTagRepository.replace_mood_tags_batch` composes the UoW-safe `TagRepository.get_or_create_tags_batch` primitive and owns the mood-edge + marker commit). Tier 3 intent facades under `api/` are thin semantic delegators: they validate/canonicalize immutable domain commands and forward one intent, but they do not import/own table SQL, resolve storage IDs, call `commit()`/`rollback()`/`remove()`, or own retry/disposal.
 
 Use these helpers when several repository classes need the same safe query-building pattern. Keep table-specific and domain-specific intent in the `database/` modules; do not grow `primitives.py` into a generic query framework.
 
@@ -340,20 +344,28 @@ Prefer intent-level calls from higher layers:
 
 ```python
 library = db.library.get_library_by_name("Main Library")
-songs = db.library.list_songs(library, limit=100)
-streams = db.ml.list_output_streams_for_song(song_id)
+assert library is not None and library.library_uuid is not None
+library_identity = LibraryIdentity(library_uuid=library.library_uuid)
+songs = db.library.list_songs(library_identity, limit=100)
+streams = db.ml.list_output_streams_for_song(SongIdentity(library=library_identity, normalized_path="track.mp3"))
 ```
 
 Within higher layers, do **not** drop to raw SQL just because a session is available, and do **not** open your own transactions for ordinary writes. Facade write methods execute directly; the underlying repositories own their own short internal transactions (AR-SDR-4). Just call the write method:
 
 ```python
-song = db.library.get_song(song_id)
+locator = SongIdentity(
+    library=LibraryIdentity(
+        library_uuid=library.library_uuid, name="TestLib", root_path="/music"
+    ),  # library_uuid asserted above
+    normalized_path="track.mp3",
+)
+song = db.library.get_song(locator)
 db.library.replace_song_tags(
-    SongIdentity(library=LibraryIdentity(name="TestLib", root_path="/music"), normalized_path="track.mp3"),
+    locator,
     [SongTagAssignment(name="genre", value="rock", namespace="nom")],
 )
 db.library.complete_scan(library, finished_at)
-db.app.set_song_state(song_ids, "processing")
+db.app.set_song_state([locator], "processing")
 ```
 
 Higher layers must not use raw SQL or open sessions/transactions; route an un-wrapped capability through a new or extended intent-facade method. Raw SQL (`session.execute(text(...))`) is a persistence-internal escape hatch only.
