@@ -5,8 +5,7 @@ surface returns only typed semantic values (``Song``, ``SongStateCandidate``),
 scalar/aggregate values, or the typed metadata/tag carriers from
 :mod:`nomarr.components.library.song_query_types`. No function here reconstructs a
 row-shaped song document, reads ``doc[\"id\"]``/``doc[\"path\"]``, calls
-``Song.to_dict()``/``Song.from_row``, or imports a persistence mapper — see
-CONTRACTS §1/§3/§7 and plan F (binding per-function output table).
+``Song.to_dict()``/``Song.from_row``, or imports a persistence mapper — see the typed semantic projection contract.
 """
 
 from __future__ import annotations
@@ -30,7 +29,7 @@ from nomarr.components.library.tag_hydration_comp import (
 from nomarr.components.library.tag_mapping_comp import is_numeric_tag_value
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_dataclass import Song
+from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.dto.library_dto import FileTag
@@ -218,24 +217,42 @@ def _hydrate_metadata(
     return [metadata_by_song.get(song, {}) for song in songs]
 
 
-def tagged_songs_for_locators(db: Database, locators: Sequence[SongIdentity]) -> list[TaggedSong]:
-    """Hydrate semantic songs and sealed tags for many locators in one pass.
-
-    Component-owned batch projection: reads semantic songs by locator, hydrates
-    ADR-045 metadata, and projects sealed tag assignments into ``FileTag``
-    tuples. No generated integer id, raw row, or tag payload dict crosses this
-    boundary; unresolvable/no-tag locators pass through with empty tags.
-    """
+def tagged_songs_with_locators(db: Database, locators: Sequence[SongIdentity]) -> list[tuple[SongIdentity, TaggedSong]]:
+    """Return stale-safe tagged projections paired with their surviving locators."""
     if not locators:
         return []
 
-    songs = db.library.list_songs_by_identity(list(locators))
-    metadata = hydrate_songs_with_metadata(db, songs, locators)
-    assignments = _tag_assignments(db, locators)
+    locators_by_library: dict[str, list[SongIdentity]] = {}
+    for locator in locators:
+        locators_by_library.setdefault(locator.library.library_uuid, []).append(locator)
+
+    songs_by_locator: dict[SongIdentity, Song] = {}
+    for library_locators in locators_by_library.values():
+        songs = db.library.list_songs_by_identity(library_locators)
+        songs_by_path: dict[str, list[Song]] = {}
+        for song in songs:
+            songs_by_path.setdefault(song.normalized_path, []).append(song)
+        for locator in library_locators:
+            candidates = songs_by_path.get(locator.normalized_path)
+            if candidates:
+                songs_by_locator[locator] = candidates.pop(0)
+
+    projected_locators = [locator for locator in locators if locator in songs_by_locator]
+    projected_songs = [songs_by_locator[locator] for locator in projected_locators]
+    metadata = hydrate_songs_with_metadata(db, projected_songs, projected_locators)
+    assignments = _tag_assignments(db, projected_locators)
     return [
-        TaggedSong(song=song, metadata=hydrated.metadata, tags=_file_tags(assignments.get(locator, ())))
-        for song, hydrated, locator in zip(songs, metadata, locators, strict=True)
+        (
+            locator,
+            TaggedSong(song=song, metadata=hydrated.metadata, tags=_file_tags(assignments.get(locator, ()))),
+        )
+        for song, hydrated, locator in zip(projected_songs, metadata, projected_locators, strict=True)
     ]
+
+
+def tagged_songs_for_locators(db: Database, locators: Sequence[SongIdentity]) -> list[TaggedSong]:
+    """Hydrate semantic songs and sealed tags, omitting stale locators in order."""
+    return [carrier for _, carrier in tagged_songs_with_locators(db, locators)]
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -422,9 +439,9 @@ def get_songs_by_paths_bulk(db: Database, paths: list[str]) -> dict[str, Song]:
     return result
 
 
-def find_move_candidate_by_chromaprint(db: Database, library: Library, chromaprint: str) -> Song | None:
-    """Return the semantic song matching ``chromaprint``, or ``None`` (DB move detection)."""
-    return db.library.find_library_song_by_chromaprint(library, chromaprint)
+def find_move_candidates_by_chromaprint(db: Database, library: Library, chromaprint: str) -> ChromaprintSongMatches:
+    """Return bounded candidates and whether all matches were observed."""
+    return db.library.list_library_songs_by_chromaprint(library, chromaprint)
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -700,7 +717,11 @@ def _state_tagged_songs(
         return []
     processed_candidates = {
         candidate.song.normalized_path: candidate
-        for candidate in db.library.list_songs_with_state(STATE_PROCESSED, library=library_identity)
+        for candidate in db.library.list_songs_with_state_among(
+            STATE_PROCESSED,
+            library=library_identity,
+            songs=list(songs),
+        )
     }
     result: list[StateTaggedSong] = []
     for song in songs:
@@ -723,9 +744,34 @@ def _state_tagged_songs(
 
 
 def get_songs_for_folder(db: Database, library: Library, folder_rel_path: str) -> dict[str, StateTaggedSong]:
-    """Get ``StateTaggedSong`` values for a single folder, keyed by physical path."""
+    """Get ``StateTaggedSong`` values for a folder subtree, keyed by physical path.
+
+    Prefix-recursive for a non-root folder: nested descendant folders are
+    included. At the library root (``""`` or ``"."``) only root-level direct
+    members are returned. For direct members of exactly one folder use
+    :func:`get_songs_in_exact_folder`.
+    """
     library_identity = _library_identity(library)
     songs = db.library.list_songs_for_folder(library, folder_rel_path)
+    return {
+        state_tagged.candidate.song.path: state_tagged
+        for state_tagged in _state_tagged_songs(db, songs, library_identity)
+        if isinstance(state_tagged.candidate.song.path, str)
+    }
+
+
+def get_songs_in_exact_folder(
+    db: Database,
+    library: Library,
+    folder_rel_path: str,
+) -> dict[str, StateTaggedSong]:
+    """Get ``StateTaggedSong`` values for a folder's direct members, keyed by physical path.
+
+    Only rows whose ``normalized_path`` is a direct member of exactly
+    ``folder_rel_path`` are returned; nested descendant rows are excluded.
+    """
+    library_identity = _library_identity(library)
+    songs = db.library.list_songs_in_exact_folder(library, folder_rel_path)
     return {
         state_tagged.candidate.song.path: state_tagged
         for state_tagged in _state_tagged_songs(db, songs, library_identity)

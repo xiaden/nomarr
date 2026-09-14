@@ -27,9 +27,14 @@ from nomarr.components.library.library_scan_file_ops_comp import (
 from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
 from nomarr.components.library.library_song_query_comp import (
     get_folder_rel_paths,
-    get_songs_for_folder,
+    get_songs_in_exact_folder,
 )
 from nomarr.components.library.library_song_state_comp import transition_song_state
+from nomarr.components.library.move_detection_comp import (
+    detect_move_for_new_file,
+    relocate_song,
+    song_identity_for,
+)
 from nomarr.components.library.scan_lifecycle_comp import (
     mark_scan_completed,
     resolve_library_for_scan,
@@ -52,6 +57,7 @@ if TYPE_CHECKING:
     import threading
 
     from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dataclasses.song_dataclass import Song
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -64,6 +70,39 @@ class ScanCancelledError(TaskCancelledError):
 def _check_cancelled(stop_event: threading.Event | None) -> None:
     if stop_event is not None and stop_event.is_set():
         raise ScanCancelledError("Scan cancelled by user")
+
+
+def _path_exists(path: str) -> bool:
+    """Return whether an absolute path currently exists on disk (patchable)."""
+    return Path(path).exists()
+
+
+def _candidate_source_present(song: Song, unreconciled_folder_paths: set[str]) -> bool:
+    """True when a chromaprint candidate's source is still known/presumed present.
+
+    Direct-parent-only: only the song's immediate parent folder (the last
+    component of ``normalized_path``) is consulted — ancestors are never
+    checked. A candidate is presumed live when its parent folder was not
+    reconciled by this scan (an unchanged cache-skipped folder, a folder whose
+    walk failed, or a folder that could not be authoritatively inspected during
+    discovery), or when its current absolute path still exists on disk. Only an
+    absent source may be treated as a relocation origin.
+    """
+    parent = song.normalized_path.rsplit("/", 1)[0] if "/" in song.normalized_path else ""
+    if parent in unreconciled_folder_paths:
+        return True
+    return _path_exists(song.path)
+
+
+def _scope_uninspected(rel_path: str, uninspected_folder_paths: set[str]) -> bool:
+    """True when rel_path itself or any ancestor could not be authoritatively inspected."""
+    candidate = rel_path
+    while True:
+        if candidate in uninspected_folder_paths:
+            return True
+        if not candidate:
+            return False
+        candidate = candidate.rsplit("/", 1)[0] if "/" in candidate else ""
 
 
 def scan_library_quick_workflow(
@@ -80,6 +119,30 @@ def scan_library_quick_workflow(
     Pass 1: fast disk walk — upsert files to DB, seed initial state edges.
     Pass 2: background tag extraction worker reads audio tags and seeds entities.
 
+    Move reconciliation is bounded and per-folder: modified files and
+    same-locator rebases are applied in place immediately, and a true move is
+    resolved one new file at a time via a bounded, library-scoped chromaprint
+    lookup. Missing rows are not deleted during the walk; a final exact-folder
+    cleanup pass removes only direct members of successfully-walked (changed) or
+    vanished folders. Unchanged (cache-skipped), failed, and un-inspected folders
+    are never reconciled or cleaned.
+
+    Discovery and measurement failures are un-inspected scope, matched with the
+    ancestry-aware ``_scope_uninspected``: a folder that could not be
+    authoritatively inspected, and every descendant of it, is never treated as
+    vanished and never cleaned up as stale. Quick scan has no orphan sweep, so
+    there is no further deletion path to guard. Relocation sourcing is the
+    exception: it uses the direct-parent-only ``_candidate_source_present``, so
+    for a descendant of an un-inspected folder the guarantee does not extend to
+    its status as a relocation origin — only the song's immediate parent folder
+    is consulted.
+
+    Deferral contract: quick scan does NOT perform untracked-parent-folder
+    recovery. A row whose parent folder has no ``library_folders`` record (and no
+    tracked/discovered audio-bearing ancestor) is left untouched by quick scan;
+    that recovery is deferred to the exhaustive full scan, which reconciles every
+    discovered folder. This preserves quick-scan authority and safety.
+
     Args:
         db: Database instance
         library: Domain ``Library`` (natural identity) to scan
@@ -90,7 +153,7 @@ def scan_library_quick_workflow(
 
     Returns:
         Dict with scan statistics (files_discovered, files_added,
-        files_updated, files_skipped, files_removed,
+        files_updated, files_skipped, files_moved, files_removed,
         files_failed, scan_duration_s, warnings, scan_id)
 
     Raises:
@@ -116,20 +179,47 @@ def scan_library_quick_workflow(
         db_folder_paths = get_folder_rel_paths(db, library)
         cached_folders = get_cached_folders(db, library)
 
-        # Step 3 — Discover folders on disk
-        all_folders = discover_library_folders(library_root, [library_root])
+        # Step 3 — Discover folders on disk and track uninspected scope
+        discovery = discover_library_folders(library_root, [library_root])
+        all_folders = discovery.folders
         discovered_folder_paths = {f.rel_path for f in all_folders}
+        uninspected_folder_paths = set(discovery.uninspected_rel_paths)
 
         update_scan_progress(db, library, total=sum(f.file_count for f in all_folders))
 
-        # Step 4 — Track which folders vanished so their files can be deleted after the loop
-        vanished_folder_paths = db_folder_paths - discovered_folder_paths
+        # Step 4 — Track vanished folders. Their persisted rows are reconciled
+        # against changed-folder discoveries during the walk and removed by the
+        # deferred cleanup pass; they never become a library-wide candidate set.
+        # A folder that could not be authoritatively inspected — itself or any
+        # ancestor — is NEVER treated as vanished.
+        vanished_folder_paths = {
+            rel_path
+            for rel_path in db_folder_paths - discovered_folder_paths
+            if not _scope_uninspected(rel_path, uninspected_folder_paths)
+        }
         processed_file_count = 0
 
-        # Step 5 — Per-folder scan with cache-check
+        # Folder-scoped bookkeeping only. Successfully-walked folders are
+        # cleaned up after the walk; unchanged (cache-skipped) folders, folders
+        # whose walk failed, and folders that could not be authoritatively
+        # inspected during discovery are unreconciled — never cleaned up and never
+        # a relocation source. Seeding the unreconciled set before the walk keeps
+        # skip decisions order-independent.
+        reconciled_folder_paths: set[str] = set()
+        unreconciled_folder_paths: set[str] = set(uninspected_folder_paths)
+        for folder in all_folders:
+            cached = cached_folders.get(folder.rel_path)
+            if cached and cached.mtime == folder.mtime and cached.file_count == folder.file_count:
+                unreconciled_folder_paths.add(folder.rel_path)
+
+        # Step 5 — Per-folder scan. Unchanged/modified files are processed
+        # immediately, same-locator rebases are applied immediately, and each
+        # true new/move destination is resolved individually. Missing rows are
+        # NOT deleted here. The walk working set uses the exact-folder query
+        # because ``scan_folder_files`` reads a single directory non-recursively,
+        # so descendant rows are never needed by the walk.
         for folder in all_folders:
             _check_cancelled(stop_event)
-            # Cache check: skip if folder mtime and file_count match DB record
             cached = cached_folders.get(folder.rel_path)
             if cached and cached.mtime == folder.mtime and cached.file_count == folder.file_count:
                 stats["folders_skipped"] += 1
@@ -142,7 +232,7 @@ def scan_library_quick_workflow(
 
             for attempt in range(2):
                 try:
-                    existing_for_folder = get_songs_for_folder(db, library, folder.rel_path)
+                    existing_for_folder = get_songs_in_exact_folder(db, library, folder.rel_path)
                     batch = scan_folder_files(
                         folder_path=Path(folder.abs_path),
                         library_root=library_root,
@@ -156,28 +246,75 @@ def scan_library_quick_workflow(
                     stats["files_discovered"] += len(batch.discovered_paths)
                     warnings.extend(batch.warnings)
 
-                    # Upsert all discovered files immediately
                     if batch.file_entries:
-                        new_paths = batch.discovered_paths - set(existing_for_folder)
-                        song_identities = upsert_scanned_files(db, library, batch.file_entries, batch.edge_bootstraps)
-                        transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
-                        transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)
-                        # Reset hydrated → not_hydrated for modified files
-                        # so the tag extraction worker re-extracts their audio tags.
-                        # New files already get not_hydrated from state bootstrap.
-                        modified_identities = [
-                            identity
-                            for identity, e in zip(song_identities, batch.file_entries, strict=True)
-                            if e["path"] not in new_paths
-                        ]
-                        if modified_identities:
-                            transition_song_state(db, modified_identities, STATE_HYDRATED, STATE_NOT_HYDRATED)
-                        stats["files_added"] += sum(1 for e in batch.file_entries if e["path"] in new_paths)
+                        existing_by_normalized = {
+                            carrier.candidate.song.normalized_path: carrier for carrier in existing_for_folder.values()
+                        }
+                        modified_entries = [e for e in batch.file_entries if e["path"] in existing_for_folder]
+                        remaining = [e for e in batch.file_entries if e["path"] not in existing_for_folder]
 
-                    # Files in DB for this folder no longer on disk → delete
-                    deleted_paths = [p for p in existing_for_folder if p not in batch.discovered_paths]
-                    if deleted_paths:
-                        stats["files_removed"] += remove_deleted_files(db, library, deleted_paths)
+                        # Modified files (same absolute path) upsert in place.
+                        if modified_entries:
+                            song_identities = upsert_scanned_files(db, library, modified_entries, batch.edge_bootstraps)
+                            transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
+                            transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)
+                            # Reset hydrated → not_hydrated so the tag extraction
+                            # worker re-extracts their audio tags.
+                            transition_song_state(db, song_identities, STATE_HYDRATED, STATE_NOT_HYDRATED)
+
+                        # Same-locator rebase: the normalized path is unchanged but
+                        # the absolute path differs (root/mount remap). This is the
+                        # same SongIdentity — rebase in place, no chromaprint.
+                        genuine_new: list[dict[str, Any]] = []
+                        for entry in remaining:
+                            carrier = existing_by_normalized.get(entry["normalized_path"])
+                            if (
+                                carrier is not None
+                                and carrier.candidate.song.path != entry["path"]
+                                and relocate_song(
+                                    db,
+                                    song_identity_for(library, entry["normalized_path"]),
+                                    new_path=entry["path"],
+                                    normalized_path=entry["normalized_path"],
+                                    file_size=entry["file_size"],
+                                    modified_time=entry["modified_time"],
+                                    duration_seconds=carrier.candidate.song.duration_seconds,
+                                )
+                            ):
+                                stats["files_moved"] += 1
+                                continue
+                            genuine_new.append(entry)
+
+                        # True moves: a bounded, library-scoped chromaprint lookup
+                        # per new file. A live duplicate is never repointed.
+                        unmatched: list[dict[str, Any]] = []
+                        for entry in genuine_new:
+                            move = detect_move_for_new_file(
+                                entry,
+                                library,
+                                db,
+                                source_present=lambda song: _candidate_source_present(song, unreconciled_folder_paths),
+                            )
+                            if move is not None and relocate_song(
+                                db,
+                                move.song_identity,
+                                new_path=move.new_path,
+                                normalized_path=entry["normalized_path"],
+                                file_size=move.new_file_size,
+                                modified_time=move.new_modified_time,
+                                duration_seconds=move.new_duration,
+                            ):
+                                stats["files_moved"] += 1
+                                continue
+                            unmatched.append(entry)
+                        genuine_new = unmatched
+
+                        if genuine_new:
+                            song_identities = upsert_scanned_files(db, library, genuine_new, batch.edge_bootstraps)
+                            transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
+                            transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)
+                            transition_song_state(db, song_identities, STATE_HYDRATED, STATE_NOT_HYDRATED)
+                            stats["files_added"] += len(genuine_new)
 
                     save_folder_record(
                         db,
@@ -186,6 +323,7 @@ def scan_library_quick_workflow(
                         folder.mtime,
                         folder.file_count,
                     )
+                    reconciled_folder_paths.add(folder.rel_path)
                     break
 
                 except Exception as e:
@@ -204,22 +342,45 @@ def scan_library_quick_workflow(
                         )
                         stats["files_failed"] += folder.file_count
                         warnings.append(f"Folder {folder.rel_path!r} skipped after error: {e}")
+                        # The walk failed, so this folder is unreconciled: it is
+                        # never cleaned up and none of its rows may source a move.
+                        unreconciled_folder_paths.add(folder.rel_path)
 
             processed_file_count += folder.file_count
             update_scan_progress(db, library, progress=processed_file_count)
 
-        # Step 6 — Delete files from folders that vanished entirely from disk
-        for folder_rel_path in vanished_folder_paths:
+        # Step 6 — Deferred, exact-folder cleanup. Only successfully-walked
+        # (changed) folders and vanished folders are eligible; cache-skipped and
+        # failed folders are never touched. Cleanup reads only one folder's DIRECT
+        # members (``get_songs_in_exact_folder``), so the per-iteration working set
+        # is bounded to that folder and never re-materializes a nested descendant
+        # subtree. A row relocated during the walk no longer belongs to its source
+        # exact-folder query (it now points at its destination) and is preserved.
+        # Per row, reuse the candidate source-presence guard: delete only rows
+        # whose current absolute path no longer exists. Genuinely-untracked-folder
+        # recovery is NOT performed by quick scan; it is deferred to the exhaustive
+        # full scan.
+        for rel_path in (*reconciled_folder_paths, *vanished_folder_paths):
             _check_cancelled(stop_event)
-            vanished_files = get_songs_for_folder(db, library, folder_rel_path)
-            if vanished_files:
-                stats["files_removed"] += remove_deleted_files(db, library, list(vanished_files.keys()))
+            folder_rows = get_songs_in_exact_folder(db, library, rel_path)
+            dead = [
+                carrier.candidate.song.path
+                for carrier in folder_rows.values()
+                if not _candidate_source_present(carrier.candidate.song, unreconciled_folder_paths)
+            ]
+            if dead:
+                stats["files_removed"] += remove_deleted_files(db, library, dead)
 
-        # Step 7 — Clean up stale folder records
-        cleanup_stale_folders(db, library, discovered_folder_paths)
+        # Step 7 — Clean up stale folder records. Preserve discovered folders and
+        # every folder that could not be authoritatively inspected (itself or an
+        # ancestor), so an un-inspected folder record is never deleted as stale.
+        preserved_folder_paths = discovered_folder_paths | {
+            rel_path for rel_path in db_folder_paths if _scope_uninspected(rel_path, uninspected_folder_paths)
+        }
+        cleanup_stale_folders(db, library, preserved_folder_paths)
 
         # Step 8 — Entity graph cleanup (skip when scan was a no-op)
-        has_changes = stats["files_added"] + stats["files_updated"] + stats["files_removed"] > 0
+        has_changes = stats["files_added"] + stats["files_updated"] + stats["files_removed"] + stats["files_moved"] > 0
         if has_changes:
             try:
                 cleanup_orphaned_entities_workflow(db, dry_run=False)
@@ -238,13 +399,14 @@ def scan_library_quick_workflow(
 
         scan_log = logger.info if has_changes or stats["files_failed"] else logger.debug
         scan_log(
-            "Quick scan complete in %.1fs: folders=%d/%d, added=%d, updated=%d, skipped=%d, removed=%d, failed=%d",
+            "Quick scan complete in %.1fs: folders=%d/%d, added=%d, updated=%d, skipped=%d, moved=%d, removed=%d, failed=%d",
             scan_duration,
             stats["folders_scanned"],
             stats["folders_scanned"] + stats["folders_skipped"],
             stats["files_added"],
             stats["files_updated"],
             stats["files_skipped"],
+            stats["files_moved"],
             stats["files_removed"],
             stats["files_failed"],
         )

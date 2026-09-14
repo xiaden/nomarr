@@ -384,6 +384,67 @@ class TestSongRepository:
         assert result is not None
         assert result["chromaprint"] == "abc123"
 
+    def test_list_songs_by_chromaprint_is_library_scoped_and_limited(self, pg_session) -> None:
+        """list_songs_by_chromaprint returns only the library's rows for the
+        fingerprint, capped by ``limit``.
+
+        The foreign-library colliding row is inserted FIRST so it has the lowest
+        primary key. The query orders by id and truncates, so a missing library
+        filter would place that foreign row inside the bounded window and break
+        the ``limit``/``library_id``/``id`` assertions below.
+        """
+        lib_a = _create_library(pg_session)
+        lib_b = _create_library(pg_session)
+        repo = SongRepository(pg_session)
+        # Insert the foreign-library collision first: lowest id, so it sits at
+        # the front of the id-ordered window if the library filter is absent.
+        other_id = _create_song(pg_session, lib_b, "/music/b-cp.mp3")
+        repo.update_song(other_id, {"chromaprint": "shared"})
+        # A distinct fingerprint in the same library must not match either.
+        distinct_id = _create_song(pg_session, lib_a, "/music/a-distinct.mp3")
+        repo.update_song(distinct_id, {"chromaprint": "other"})
+        lib_a_ids = []
+        for i in range(4):
+            sid = _create_song(pg_session, lib_a, f"/music/a-cp{i}.mp3")
+            repo.update_song(sid, {"chromaprint": "shared"})
+            lib_a_ids.append(sid)
+
+        result = repo.list_songs_by_chromaprint(lib_a, "shared", limit=2)
+
+        assert len(result["songs"]) == 2
+        assert not result["complete"]
+        assert all(row["library_id"] == lib_a for row in result["songs"])
+        assert {row["id"] for row in result["songs"]} <= set(lib_a_ids)
+        assert all(row["chromaprint"] == "shared" for row in result["songs"])
+
+        # A limit larger than the in-library match count must return exactly the
+        # 4 in-library rows, never the foreign collision or the distinct row.
+        unbounded = repo.list_songs_by_chromaprint(lib_a, "shared", limit=10)
+        assert len(unbounded["songs"]) == len(lib_a_ids) == 4
+        assert unbounded["complete"]
+        assert {row["id"] for row in unbounded["songs"]} == set(lib_a_ids)
+        assert all(row["library_id"] == lib_a for row in unbounded["songs"])
+
+    def test_list_songs_by_chromaprint_reports_truncation_beyond_nominal_window(self, pg_session) -> None:
+        """More same-fingerprint rows than the nominal window: the repository returns
+        exactly ``limit`` rows and marks the population incomplete so callers never
+        treat a deterministic first window as the whole candidate set."""
+        lib_id = _create_library(pg_session)
+        repo = SongRepository(pg_session)
+        for i in range(51):
+            sid = _create_song(pg_session, lib_id, f"/music/cp-many-{i}.mp3")
+            repo.update_song(sid, {"chromaprint": "many"})
+
+        result = repo.list_songs_by_chromaprint(lib_id, "many", limit=50)
+
+        assert len(result["songs"]) == 50
+        assert result["complete"] is False
+
+        # A population at or below the nominal bound is reported complete.
+        exact = repo.list_songs_by_chromaprint(lib_id, "many", limit=51)
+        assert len(exact["songs"]) == 51
+        assert exact["complete"] is True
+
     def test_list_songs_for_folder(self, pg_session) -> None:
         """list_songs_for_folder should return songs in a folder."""
         lib_id = _create_library(pg_session)
@@ -420,6 +481,83 @@ class TestSongRepository:
         result = repo.list_songs_for_folder(lib_id, "100%_complete")
 
         assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
+
+    def test_list_songs_in_exact_folder_returns_direct_members_only(self, pg_session) -> None:
+        """Exact-folder returns direct members only while the recursive read includes nested rows."""
+        lib_id = _create_library(pg_session)
+        _create_song(pg_session, lib_id, "/music/folder/file1.mp3", "folder/file1.mp3")
+        _create_song(pg_session, lib_id, "/music/folder/nested/deep.mp3", "folder/nested/deep.mp3")
+        repo = SongRepository(pg_session)
+
+        exact = repo.list_songs_in_exact_folder(lib_id, "folder")
+        recursive = repo.list_songs_for_folder(lib_id, "folder")
+
+        assert {s["normalized_path"] for s in exact} == {"folder/file1.mp3"}
+        # Pins the contract difference: the subtree read still returns the nested row.
+        assert {s["normalized_path"] for s in recursive} == {"folder/file1.mp3", "folder/nested/deep.mp3"}
+
+    def test_list_songs_in_exact_folder_handles_root_and_library_scope(self, pg_session) -> None:
+        """Root/dot queries return root-level direct members and exclude other libraries."""
+        lib_id = _create_library(pg_session)
+        other_lib_id = _create_library(pg_session)
+        _create_song(pg_session, lib_id, "/music/root.mp3", "root.mp3")
+        _create_song(pg_session, lib_id, "/music/folder/nested.mp3", "folder/nested.mp3")
+        _create_song(pg_session, other_lib_id, "/music/other-root.mp3", "other-root.mp3")
+        repo = SongRepository(pg_session)
+
+        assert [song["normalized_path"] for song in repo.list_songs_in_exact_folder(lib_id, "")] == ["root.mp3"]
+        assert [song["normalized_path"] for song in repo.list_songs_in_exact_folder(lib_id, ".")] == ["root.mp3"]
+
+    def test_list_songs_in_exact_folder_escapes_like_wildcards(self, pg_session) -> None:
+        """Wildcard characters match literally and nested rows are excluded."""
+        lib_id = _create_library(pg_session)
+        _create_song(pg_session, lib_id, "/music/100%_complete/file1.mp3", "100%_complete/file1.mp3")
+        _create_song(pg_session, lib_id, "/music/100%_complete/sub/x.mp3", "100%_complete/sub/x.mp3")
+        _create_song(pg_session, lib_id, "/music/100Xacomplete/file2.mp3", "100Xacomplete/file2.mp3")
+        repo = SongRepository(pg_session)
+
+        result = repo.list_songs_in_exact_folder(lib_id, "100%_complete")
+
+        assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
+
+    def test_list_songs_in_exact_folder_escapes_backslash(self, pg_session) -> None:
+        """A literal backslash in the folder name is matched literally, not as LIKE's escape char."""
+        lib_id = _create_library(pg_session)
+        _create_song(pg_session, lib_id, "/music/a\\b/track.mp3", "a\\b/track.mp3")
+        _create_song(pg_session, lib_id, "/music/ab/track.mp3", "ab/track.mp3")
+        repo = SongRepository(pg_session)
+
+        result = repo.list_songs_in_exact_folder(lib_id, "a\\b")
+
+        assert [song["normalized_path"] for song in result] == ["a\\b/track.mp3"]
+
+    def test_list_songs_after_normalized_path_orders_cursor_and_limit(self, pg_session) -> None:
+        """Bounded page: ordered by normalized_path, exclusive cursor, respects the limit."""
+        lib_id = _create_library(pg_session)
+        for normalized in ("a/t.mp3", "b/t.mp3", "c/t.mp3"):
+            _create_song(pg_session, lib_id, f"/music/{normalized}", normalized)
+        repo = SongRepository(pg_session)
+
+        first = repo.list_songs_after_normalized_path(lib_id, after_normalized_path=None, limit=2)
+        assert [song["normalized_path"] for song in first] == ["a/t.mp3", "b/t.mp3"]
+
+        cursor = first[-1]["normalized_path"]
+        second = repo.list_songs_after_normalized_path(lib_id, after_normalized_path=cursor, limit=2)
+        # Exclusive cursor: "b/t.mp3" is not repeated.
+        assert [song["normalized_path"] for song in second] == ["c/t.mp3"]
+        assert repo.list_songs_after_normalized_path(lib_id, after_normalized_path="c/t.mp3", limit=2) == []
+
+    def test_list_songs_after_normalized_path_is_library_scoped(self, pg_session) -> None:
+        """A page never leaks rows from another library."""
+        lib_id = _create_library(pg_session)
+        other_lib_id = _create_library(pg_session)
+        _create_song(pg_session, lib_id, "/music/a.mp3", "a.mp3")
+        _create_song(pg_session, other_lib_id, "/music/b.mp3", "b.mp3")
+        repo = SongRepository(pg_session)
+
+        page = repo.list_songs_after_normalized_path(lib_id, after_normalized_path=None, limit=10)
+
+        assert [song["normalized_path"] for song in page] == ["a.mp3"]
 
     def test_list_tracks_for_matching(self, pg_session) -> None:
         """list_tracks_for_matching should return songs ordered by id."""
@@ -709,7 +847,7 @@ class TestMoveSongAtomic:
 
 @pytest.mark.unit
 class TestMoveSongPersistenceBoundary:
-    """Failure injection at the repo/session boundary (P3-S6): a failure either
+    """Failure injection at the repo/session boundary: a failure either
     at statement execution (unique conflict on SQLite/Postgres) or at the final
     ``commit`` propagates out of ``move_song`` with the single statement never
     partially applied."""

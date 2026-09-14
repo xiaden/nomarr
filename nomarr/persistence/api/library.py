@@ -35,7 +35,7 @@ if TYPE_CHECKING:
         SongRemoval,
         SongUpsertInput,
     )
-    from nomarr.helpers.dataclasses.song_dataclass import Song, SongTagMatch
+    from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song, SongTagMatch
     from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
     from nomarr.helpers.dataclasses.song_tag_dataclass import (
         RelinkResult,
@@ -154,7 +154,7 @@ class LibraryDb:
         return self._regions.get_library_by_name(name)
 
     def get_library_by_uuid(self, library_uuid: str) -> Library | None:
-        """Get a library by its immutable ``library_uuid`` identity (ADR-049).
+        """Get a library by its immutable ``library_uuid`` identity (ADR-048).
 
         The persistence-side anchor for SongLocator library resolution; integer
         ``libraries.id`` stays private to this layer.
@@ -230,6 +230,15 @@ class LibraryDb:
             limit=limit,
         )
 
+    def list_songs_with_state_among(
+        self,
+        state: str,
+        *,
+        library: LibraryIdentity,
+        songs: Sequence[Song],
+    ) -> list[SongStateCandidate]:
+        return self._songs.list_songs_with_state_among(state, library=library, songs=songs)
+
     def count_songs(self, library: Library) -> int:
         return self._songs.count_songs(library)
 
@@ -244,7 +253,18 @@ class LibraryDb:
         library: Library,
         chromaprint: str,
     ) -> Song | None:
+        """Find a library song by its Chromaprint fingerprint."""
         return self._songs.find_library_song_by_chromaprint(library, chromaprint)
+
+    def list_library_songs_by_chromaprint(
+        self,
+        library: Library,
+        chromaprint: str,
+        *,
+        limit: int = 50,
+    ) -> ChromaprintSongMatches:
+        """Forward bounded chromaprint matches with explicit completeness."""
+        return self._songs.list_library_songs_by_chromaprint(library, chromaprint, limit=limit)
 
     def add_song_to_library(self, command: SongUpsertInput) -> SongIdentity:
         return self._songs.add_song_to_library(command)
@@ -316,6 +336,26 @@ class LibraryDb:
         folder_rel_path: str,
     ) -> list[Song]:
         return self._songs.list_songs_for_folder(library, folder_rel_path)
+
+    def list_songs_in_exact_folder(
+        self,
+        library: Library,
+        folder_rel_path: str,
+    ) -> list[Song]:
+        return self._songs.list_songs_in_exact_folder(library, folder_rel_path)
+
+    def list_songs_after_normalized_path(
+        self,
+        library: Library,
+        *,
+        after_normalized_path: str | None,
+        limit: int,
+    ) -> list[Song]:
+        return self._songs.list_songs_after_normalized_path(
+            library,
+            after_normalized_path=after_normalized_path,
+            limit=limit,
+        )
 
     def list_tracks_for_matching(self, library: Library, *, limit: int | None = None) -> list[Song]:
         return self._songs.list_tracks_for_matching(library, limit=limit)

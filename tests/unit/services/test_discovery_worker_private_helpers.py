@@ -78,6 +78,18 @@ class TestDatabaseUrlValidation:
         with pytest.raises(ArgumentError):
             _validate_database_url("not-a-url")
 
+    def test_rejects_non_string_database_url(self):
+        """Non-string URLs must be rejected before SQLAlchemy engine setup.
+
+        Regression: a MagicMock URL has a ``__str__``, so ``make_url`` returns it
+        unchanged and the drivername/database checks pass, deferring the failure to
+        ``create_engine`` with a cryptic unpack error.
+        """
+        from nomarr.services.infrastructure.workers.discovery_worker import _validate_database_url
+
+        with pytest.raises(ValueError):
+            _validate_database_url(MagicMock())  # type: ignore[arg-type]  # Intentional: exercises the non-str runtime guard
+
     def test_accepts_postgresql_url_with_database_name(self):
         from nomarr.services.infrastructure.workers.discovery_worker import _validate_database_url
 
@@ -878,7 +890,7 @@ class TestExecuteDeferredWrites:
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
     def test_deferred_semantic_payload_survives_pickle_reload(self) -> None:
-        """P4-S4: a deferred semantic DTO round-trips through pickle (the reload
+        """A deferred semantic DTO round-trips through pickle (the reload
         surrogate for the object-passing ThreadPoolExecutor boundary) with its
         SongIdentity and typed commands intact and no storage handle/dict leak."""
         writes = DeferredFileWrites(
@@ -901,7 +913,7 @@ class TestExecuteDeferredWrites:
         assert isinstance(vector_cmd, BackboneVectorWrite)
 
     def test_retry_after_injected_failure_dispatches_fresh_semantic_commands(self) -> None:
-        """P4-S4: after a restart-style reload and an injected later-backbone
+        """After a restart-style reload and an injected later-backbone
         failure, a retry re-dispatches fresh semantic commands from the same DTO
         — it never replays partial persistence state or a storage key."""
         from nomarr.services.infrastructure.workers.discovery_worker import _execute_deferred_writes
@@ -961,7 +973,7 @@ class TestExecuteDeferredWrites:
 
 
 # ---------------------------------------------------------------------------
-# _warm_onnx_cache — typed VramPromise attribute access (P2-S5)
+# _warm_onnx_cache — typed VramPromise attribute access
 # ---------------------------------------------------------------------------
 
 
@@ -1018,12 +1030,12 @@ class TestWarmOnnxCacheVramPromise:
 
 
 # ---------------------------------------------------------------------------
-# run() shutdown / cancellation / pending-write drain (Q3-D lifecycle)
+# run() shutdown / cancellation / pending-write drain (lifecycle)
 # ---------------------------------------------------------------------------
 
 
 class TestRunShutdownLifecycle:
-    """``DiscoveryWorker.run`` lifecycle closure for the Q3-D proof.
+    """``DiscoveryWorker.run`` lifecycle closure proof.
 
     Covers cooperative cancellation before any discovery work and the
     shutdown drain of an in-flight deferred write. Both paths must release the
