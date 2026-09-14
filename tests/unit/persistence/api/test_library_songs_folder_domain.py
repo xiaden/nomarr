@@ -142,7 +142,7 @@ def test_get_folder_uses_library_relative_natural_identity() -> None:
 @pytest.mark.unit
 def test_list_folders_forwards_domain_values_without_ids() -> None:
     # ``FolderRepository.list_folders_for_library`` performs the row→domain
-    # mapping (P3-S2); the facade forwards domain ``LibraryFolder`` values
+    # mapping; the facade forwards domain ``LibraryFolder`` values
     # unchanged and resolves the natural key. Raw ``LibraryFolderRow`` values
     # never reach the caller.
     songs, _, folder_repo, library_repo = _make_songs()
@@ -319,6 +319,19 @@ def test_list_songs_for_folder_resolves_library_and_maps() -> None:
 
 
 @pytest.mark.unit
+def test_list_songs_in_exact_folder_resolves_library_and_maps() -> None:
+    songs, song_repo, _, library_repo = _make_songs()
+    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
+    song_repo.list_songs_in_exact_folder = MagicMock(return_value=[_song_row()])
+
+    result = songs.list_songs_in_exact_folder(_main_library(), "Album")
+
+    song_repo.list_songs_in_exact_folder.assert_called_once_with(7, "Album")
+    assert result[0].path == "Album/track.mp3"
+    assert not hasattr(result[0], "song_id")  # generated songs.id stays persistence-private
+
+
+@pytest.mark.unit
 def test_count_songs_for_library_resolves_library() -> None:
     songs, song_repo, _, library_repo = _make_songs()
     library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
@@ -342,6 +355,35 @@ def test_find_library_song_by_chromaprint_resolves_and_maps() -> None:
 
 
 @pytest.mark.unit
+def test_list_library_songs_by_chromaprint_resolves_and_maps() -> None:
+    songs, song_repo, _, library_repo = _make_songs()
+    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
+    song_repo.list_songs_by_chromaprint = MagicMock(
+        return_value={"songs": [_song_row(chromaprint="abc")], "complete": True}
+    )
+
+    result = songs.list_library_songs_by_chromaprint(_main_library(), "abc", limit=25)
+
+    song_repo.list_songs_by_chromaprint.assert_called_once_with(7, "abc", limit=25)
+    assert result.songs[0].chromaprint == "abc"
+    assert result.complete
+    assert not hasattr(result.songs[0], "song_id")  # generated songs.id stays persistence-private
+    library_repo.get_library_by_uuid.assert_called_once_with("00000000-0000-0000-0000-000000000007")
+
+
+@pytest.mark.unit
+def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:
+    """The bounded chromaprint listing caps at 50 candidates when no limit is given."""
+    songs, song_repo, _, library_repo = _make_songs()
+    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
+    song_repo.list_songs_by_chromaprint = MagicMock(return_value={"songs": [], "complete": True})
+
+    songs.list_library_songs_by_chromaprint(_main_library(), "abc")
+
+    song_repo.list_songs_by_chromaprint.assert_called_once_with(7, "abc", limit=50)
+
+
+@pytest.mark.unit
 def test_list_existing_song_paths_resolves_library() -> None:
     songs, song_repo, _, library_repo = _make_songs()
     library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
@@ -351,6 +393,29 @@ def test_list_existing_song_paths_resolves_library() -> None:
 
     song_repo.list_existing_song_paths.assert_called_once_with(7, ["Album/track.mp3"])
     assert result == ["Album/track.mp3"]
+
+
+@pytest.mark.unit
+def test_list_songs_with_state_among_resolves_library_and_maps(song_state_contract) -> None:
+    songs, song_repo, _, library_repo = _make_songs()
+    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
+    library_repo.get_libraries_by_ids = MagicMock(return_value=[_library_row()])
+    domain_song = song_state_contract.make_song("album/track.mp3")
+    song_repo.get_song_ids_by_normalized_paths = MagicMock(return_value={(7, "album/track.mp3"): 11})
+    songs._song_state_repo.get_song_states_for_songs = MagicMock(return_value={11: {"processed", "hydrated"}})
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_song_row()])
+
+    result = songs.list_songs_with_state_among("processed", library=_main_library(), songs=[domain_song])
+
+    assert len(result) == 1
+    candidate = result[0]
+    song_state_contract.assert_candidate_semantic(candidate)
+    assert candidate.identity.normalized_path == "album/track.mp3"
+    assert candidate.states == ("hydrated", "processed")
+    # Private ids are resolved internally and never cross the facade.
+    song_repo.get_song_ids_by_normalized_paths.assert_called_once_with([(7, "album/track.mp3")])
+    songs._song_state_repo.get_song_states_for_songs.assert_called_once_with([11])
+    song_repo.get_songs_by_ids.assert_called_once_with([11])
 
 
 @pytest.mark.unit

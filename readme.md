@@ -66,6 +66,7 @@ Collection-level analytics and tag distribution across your music.
 ## Features
 
 - **Scan & tag** — analyze audio with ONNX-accelerated ML, write results to file metadata
+- **Safe rescanning & move detection** — a file is treated as changed when either its modified time or its size differs, so edits that preserve the timestamp are still caught; and move detection refuses automatic relocation whenever the candidate match set was truncated, so a live duplicate is never repointed
 - **File watching** — optional per-library modes (`off` / `event` / `poll`), not always-on by default
 - **Calibration** — tune model output before applying it across your collection
 - **Vector search** — find similar tracks, explore your library by audio similarity
@@ -111,6 +112,24 @@ docker compose logs nomarr | grep "Admin password"
 ```
 
 That gets you running. The **[Getting Started guide](docs/user/getting_started.md)** has the full walkthrough — GPU setup, reverse proxy, first scan.
+
+### Local development setup
+
+Running Nomarr from source (contributing, not just deploying) uses uv as the sole
+Python package/environment manager:
+
+```bash
+uv sync --locked
+```
+
+That creates/synchronizes the workspace `.venv` with the locked `dev` + CPU ONNX
+dependency set from `pyproject.toml` and `uv.lock`. See
+**[CONTRIBUTING.md](CONTRIBUTING.md)** for the full contributor setup.
+
+> **Unsupported install routes.** `pip install .`, `uv pip install .`, and
+> `uv pip install -r pyproject.toml` are **not** supported. They cannot select
+> uv's default dependency group, so they produce an application with no ONNX
+> runtime. Use `uv sync --locked`.
 
 ### Docker image tags
 

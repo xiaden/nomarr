@@ -1,13 +1,14 @@
-"""Phase-2 ownership tests for the relocated mood persistence path.
+"""Ownership tests for the relocated mood persistence path.
 
 These are static/source architecture tests. They fail if the Tier-3
 ``LibraryTagsDb`` facade regains mood table/SQL access or transaction control,
 if a second mood repository/alias/shim appears, or if the existing Tier-2
 ``SongTagRepository`` mood intent loses the single marker+mood transaction
-guarantee. They also pin the unchanged D3-facing public symbols.
+guarantee. They also pin the unchanged public mood symbols.
 
 No live PostgreSQL evidence is claimed here; behavioral fault coverage lives in
-``test_mood_owner_d2.py`` and real-driver capability evidence is owned by D3.
+``test_mood_owner.py`` and real-driver capability evidence is owned by the
+live-PostgreSQL characterization suite.
 """
 
 from __future__ import annotations
@@ -133,7 +134,7 @@ class TestExistingRepositoryOwnsMoodPersistence:
 
 
 @pytest.mark.unit
-class TestUnchangedD3FacingPublicSymbols:
+class TestMoodFacingPublicSymbols:
     def test_exact_public_signatures_are_unchanged(self) -> None:
         single = inspect.signature(LibraryTagsDb.replace_mood_tags)
         batch = inspect.signature(LibraryTagsDb.replace_mood_tags_batch)
@@ -142,7 +143,7 @@ class TestUnchangedD3FacingPublicSymbols:
         assert "MoodWriteResult" in str(single.return_annotation)
         assert "MoodBatchResult" in str(batch.return_annotation)
 
-    def test_d3_can_exercise_public_apis_without_bypassing_the_repository(self) -> None:
+    def test_public_apis_can_be_exercised_without_bypassing_the_repository(self) -> None:
         # The only public mood mutation path delegates to the repository owner,
         # and the facade exposes no session/transaction/retry entry point.
         assert "self._song_tag_repo.replace_mood_tags_batch" in inspect.getsource(LibraryTagsDb.replace_mood_tags_batch)

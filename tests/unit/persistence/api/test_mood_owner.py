@@ -1,19 +1,20 @@
-"""D2 owner-behavior tests for the mood tag persistence facade.
+"""Owner-behavior tests for the mood tag persistence facade.
 
 These tests are fault-injection/unit/static evidence.  They exercise the real
 ``LibraryTagsDb`` control flow with a fake session/repository boundary so that
 validation ordering, duplicate policy, missing-locator typing, retry/fresh-session
 disposal, ambiguous-commit handling, redaction, and same-locator serialization are
 pinned without a live PostgreSQL server.  Live PostgreSQL mutation evidence is
-owned by D3/D2R-B/CI and is deliberately not claimed here.
+owned by the live-PostgreSQL characterization suite and CI and is deliberately not
+claimed here.
 
-Same-locator single-winner invariant (D2R-A): the owner locks every resolved
-private ``songs`` row with ``SELECT ... FOR NO KEY UPDATE`` in ascending private-id
-order before any mood/marker read, so a later replacement for the same
-``SongIdentity`` reads state after the predecessor commits (no interleave, no
-union); batch lock order is all-or-none.  ``TestMoodSameLocatorSerialization``
-pins the lock statement and its ordering; real-PostgreSQL single-winner evidence
-is owned by D2R-B, not by this fake-session module.
+Same-locator single-winner invariant: the owner locks every resolved private
+``songs`` row with ``SELECT ... FOR NO KEY UPDATE`` in ascending private-id order
+before any mood/marker read, so a later replacement for the same ``SongIdentity``
+reads state after the predecessor commits (no interleave, no union); batch lock
+order is all-or-none.  ``TestMoodSameLocatorSerialization`` pins the lock
+statement and its ordering; real-PostgreSQL single-winner evidence is owned by
+the live-PostgreSQL characterization suite, not by this fake-session module.
 """
 
 from __future__ import annotations
@@ -230,14 +231,24 @@ class TestMoodBatchValidation:
         assert session.mutations == []
         assert session.commits == 0
 
-    def test_identical_duplicate_locator_folds_to_one_command(self) -> None:
-        normalized = LibraryTagsDb._normalize_mood_commands(
-            (
-                _command(MoodAssignments(strict=("happy",))),
-                _command(MoodAssignments(strict=("happy",))),
-            )
+    def test_identical_duplicate_locator_rejected_before_sql(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        facade, session = _make_facade()
+        monkeypatch.setattr(
+            facade._song_tag_repo,
+            "replace_mood_tags_batch",
+            lambda _commands: pytest.fail("SQL must not run for identical duplicates"),
         )
-        assert len(normalized) == 1
+        duplicate_commands = (
+            _command(MoodAssignments(strict=("happy",))),
+            _command(MoodAssignments(strict=("happy",))),
+        )
+        with pytest.raises(ValueError):
+            LibraryTagsDb._normalize_mood_commands(duplicate_commands)
+        result = facade.replace_mood_tags_batch(duplicate_commands)
+        assert result.status == "INVALID_VALUE"
+        assert result.command_count == 0
+        assert session.mutations == []
+        assert session.commits == 0
 
     def test_batch_over_max_rejected_before_sql(self, monkeypatch: pytest.MonkeyPatch) -> None:
         facade, session = _make_facade()
@@ -655,7 +666,7 @@ class TestMoodCommitPhase:
 
 @pytest.mark.unit
 class TestMoodSameLocatorSerialization:
-    """D2R-A same-locator single-winner serialization control flow.
+    """Same-locator single-winner serialization control flow.
 
     Invariant: the owner locks every resolved private ``songs`` row with
     ``SELECT ... FOR NO KEY UPDATE`` in ascending private-id order BEFORE any
@@ -664,7 +675,7 @@ class TestMoodSameLocatorSerialization:
     all rows all-or-none in one statement. These are fake-session proofs of the
     lock statement, its deterministic ordering, and its position relative to the
     mood read. Deterministic real-PostgreSQL single-winner evidence is owned by
-    D2R-B, not by this module.
+    the real-DB suite, not by this module.
     """
 
     def test_lock_statement_targets_resolved_songs_row_for_update(self) -> None:

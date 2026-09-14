@@ -5,7 +5,7 @@ return semantic ``Song`` / ``SongStateCandidate`` values, typed carriers
 (``HydratedSong``/``TaggedSong``/``StateTaggedSong``/``RecentSong``/``TagMatchedSong``/
 ``TrackSong``), or scalar/aggregate values — never row-shaped documents. The facade is
 mocked at the boundary with canned semantic values (per nomarr-testing); persistence
-semantics (SQL/paging internals/FK behavior) are owned by Plan C/E and are not duplicated
+semantics (SQL/paging internals/FK behavior) are owned by the persistence layer and are not duplicated
 here.
 """
 
@@ -22,7 +22,7 @@ from nomarr.components.library.library_song_query_comp import (
     count_recently_tagged,
     count_songs_by_tag,
     detect_nd_path_prefix,
-    find_move_candidate_by_chromaprint,
+    find_move_candidates_by_chromaprint,
     get_all_library_paths,
     get_artist_album_frequencies,
     get_existing_file_paths,
@@ -37,11 +37,14 @@ from nomarr.components.library.library_song_query_comp import (
     get_songs_by_paths_bulk,
     get_songs_for_folder,
     get_songs_for_folders,
+    get_songs_in_exact_folder,
     get_tagged_file_paths,
     get_tracks_for_matching,
     list_songs,
     search_songs_by_tag,
     search_songs_with_tags,
+    tagged_songs_for_locators,
+    tagged_songs_with_locators,
 )
 from nomarr.components.library.song_query_types import (
     HydratedSong,
@@ -54,7 +57,7 @@ from nomarr.components.library.song_query_types import (
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_dataclass import Song
+from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
@@ -122,7 +125,152 @@ def _candidate(song: Song, *, states: tuple[str, ...] = ("processed",)) -> SongS
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3 — path lookup / single-song lookups
+# locator projections
+# ─────────────────────────────────────────────────────────────────────────
+
+
+class TestTaggedSongsForLocators:
+    @pytest.mark.unit
+    def test_projects_live_locators_in_request_order_for_hydration_and_tags(self) -> None:
+        db = _db()
+        first = _song("first.flac")
+        second = _song("second.flac")
+        first_locator = _identity(MUSIC, "first.flac")
+        stale_locator = _identity(MUSIC, "stale.flac")
+        second_locator = _identity(MUSIC, "second.flac")
+        db.library.list_songs_by_identity.return_value = [first, second]
+        db.library.list_song_tags_for_songs.return_value = {
+            first_locator: (_tag("title", "First"),),
+            second_locator: (_tag("title", "Second"),),
+        }
+
+        with patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+            side_effect=lambda _db, songs, locators: [
+                HydratedSong(song=song, metadata={"title": locator.normalized_path})
+                for song, locator in zip(songs, locators, strict=True)
+            ],
+        ) as hydrate:
+            result = tagged_songs_for_locators(
+                db,
+                [first_locator, stale_locator, second_locator],
+            )
+
+        assert [carrier.song for carrier in result] == [first, second]
+        assert [carrier.metadata for carrier in result] == [{"title": "first.flac"}, {"title": "second.flac"}]
+        assert [tag.value for tag in result[0].tags] == ["First"]
+        assert [tag.value for tag in result[1].tags] == ["Second"]
+        hydrate.assert_called_once_with(db, [first, second], [first_locator, second_locator])
+        db.library.list_song_tags_for_songs.assert_called_once_with([first_locator, second_locator])
+
+    @pytest.mark.unit
+    def test_empty_locator_projection_does_not_query_or_hydrate(self) -> None:
+        db = _db()
+
+        with patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+        ) as hydrate:
+            assert tagged_songs_for_locators(db, []) == []
+
+        db.library.list_songs_by_identity.assert_not_called()
+        db.library.list_song_tags_for_songs.assert_not_called()
+        hydrate.assert_not_called()
+
+
+class TestTaggedSongsWithLocators:
+    @pytest.mark.unit
+    def test_pairs_live_locators_with_own_carriers_in_request_order(self) -> None:
+        db = _db()
+        first = _song("first.flac")
+        second = _song("second.flac")
+        first_locator = _identity(MUSIC, "first.flac")
+        stale_locator = _identity(MUSIC, "stale.flac")
+        second_locator = _identity(MUSIC, "second.flac")
+        db.library.list_songs_by_identity.return_value = [first, second]
+        db.library.list_song_tags_for_songs.return_value = {
+            first_locator: (_tag("title", "First"),),
+            second_locator: (_tag("title", "Second"),),
+        }
+
+        with patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+            side_effect=lambda _db, songs, locators: [
+                HydratedSong(song=song, metadata={"title": locator.normalized_path})
+                for song, locator in zip(songs, locators, strict=True)
+            ],
+        ) as hydrate:
+            result = tagged_songs_with_locators(
+                db,
+                [first_locator, stale_locator, second_locator],
+            )
+
+        # One pair per surviving locator, each carrier paired with its OWN locator,
+        # request order preserved; the stale locator is dropped.
+        assert [(locator, carrier.song) for locator, carrier in result] == [
+            (first_locator, first),
+            (second_locator, second),
+        ]
+        assert all(isinstance(carrier, TaggedSong) for _, carrier in result)
+        hydrate.assert_called_once_with(db, [first, second], [first_locator, second_locator])
+        db.library.list_song_tags_for_songs.assert_called_once_with([first_locator, second_locator])
+
+    @pytest.mark.unit
+    def test_for_locators_is_the_carrier_projection_of_with_locators(self) -> None:
+        db = _db()
+        first = _song("first.flac")
+        second = _song("second.flac")
+        first_locator = _identity(MUSIC, "first.flac")
+        stale_locator = _identity(MUSIC, "stale.flac")
+        second_locator = _identity(MUSIC, "second.flac")
+        db.library.list_songs_by_identity.return_value = [first, second]
+        db.library.list_song_tags_for_songs.return_value = {
+            first_locator: (_tag("title", "First"),),
+            second_locator: (_tag("title", "Second"),),
+        }
+
+        with patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+            side_effect=lambda _db, songs, locators: [
+                HydratedSong(song=song, metadata={}) for song, _locator in zip(songs, locators, strict=True)
+            ],
+        ):
+            pairs = tagged_songs_with_locators(db, [first_locator, stale_locator, second_locator])
+            carriers = tagged_songs_for_locators(db, [first_locator, stale_locator, second_locator])
+
+        assert carriers == [carrier for _, carrier in pairs]
+
+    @pytest.mark.unit
+    def test_all_stale_locators_yield_empty_projection_without_tag_reads(self) -> None:
+        db = _db()
+        stale_locator = _identity(MUSIC, "stale.flac")
+        db.library.list_songs_by_identity.return_value = []
+
+        with patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+            side_effect=lambda _db, songs, locators: [
+                HydratedSong(song=song, metadata={}) for song, _locator in zip(songs, locators, strict=True)
+            ],
+        ):
+            assert tagged_songs_with_locators(db, [stale_locator]) == []
+
+        db.library.list_song_tags_for_songs.assert_not_called()
+
+    @pytest.mark.unit
+    def test_empty_input_does_not_query_or_hydrate(self) -> None:
+        db = _db()
+
+        with patch(
+            "nomarr.components.library.library_song_query_comp.hydrate_songs_with_metadata",
+        ) as hydrate:
+            assert tagged_songs_with_locators(db, []) == []
+
+        db.library.list_songs_by_identity.assert_not_called()
+        db.library.list_song_tags_for_songs.assert_not_called()
+        hydrate.assert_not_called()
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# path lookup / single-song lookups
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -170,15 +318,17 @@ class TestSingleSongLookups:
         assert get_songs_by_paths_bulk(_db(), []) == {}
 
     @pytest.mark.unit
-    def test_find_move_candidate_by_chromaprint_delegates(self) -> None:
+    def test_find_move_candidates_by_chromaprint_delegates(self) -> None:
         db = _db()
         song = _song("a.flac")
-        db.library.find_library_song_by_chromaprint.return_value = song
-        assert find_move_candidate_by_chromaprint(db, MUSIC_LIB, "fp") is song
+        expected = ChromaprintSongMatches(songs=(song,), complete=True)
+        db.library.list_library_songs_by_chromaprint.return_value = expected
+        assert find_move_candidates_by_chromaprint(db, MUSIC_LIB, "fp") == expected
+        db.library.list_library_songs_by_chromaprint.assert_called_once_with(MUSIC_LIB, "fp")
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3 — listing / filtering / ordering / paging / cross-library
+# listing / filtering / ordering / paging / cross-library
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -284,7 +434,7 @@ class TestListSongs:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3 — path/derived listings and state reads
+# path/derived listings and state reads
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -353,7 +503,7 @@ class TestPathAndStateListings:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3 — tag search / typed tag outputs
+# tag search / typed tag outputs
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -469,7 +619,7 @@ class TestTagSearch:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3 — recent activity / typed track outputs
+# recent activity / typed track outputs
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -528,7 +678,7 @@ class TestRecentAndTracks:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3 — folder / state-annotation carriers
+# folder / state-annotation carriers
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -539,7 +689,7 @@ class TestFolderStateAnnotations:
         song_a = _song("album/a.flac")
         song_b = _song("album/b.flac")
         db.library.list_songs_for_folder.return_value = [song_a, song_b]
-        db.library.list_songs_with_state.return_value = [_candidate(song_a)]
+        db.library.list_songs_with_state_among.return_value = [_candidate(song_a)]
         result = get_songs_for_folder(db, MUSIC_LIB, "album")
         assert set(result) == {"/music/album/a.flac", "/music/album/b.flac"}
         assert all(isinstance(v, StateTaggedSong) for v in result.values())
@@ -548,6 +698,41 @@ class TestFolderStateAnnotations:
         # candidate carries a semantic locator (never an id)
         assert isinstance(result["/music/album/a.flac"].candidate.identity, SongIdentity)
         assert not hasattr(result["/music/album/a.flac"].candidate.song, "song_id")
+        # Bounded: the library-wide state read is never used; only the folder's
+        # songs are passed to the scoped read.
+        db.library.list_songs_with_state.assert_not_called()
+        db.library.list_songs_with_state_among.assert_called_once_with(
+            STATE_PROCESSED, library=MUSIC, songs=[song_a, song_b]
+        )
+
+    @pytest.mark.unit
+    def test_get_songs_in_exact_folder_returns_state_tagged_keyed_by_path(self) -> None:
+        db = _db()
+        song_a = _song("album/a.flac")
+        song_b = _song("album/b.flac")
+        db.library.list_songs_in_exact_folder.return_value = [song_a, song_b]
+        db.library.list_songs_with_state_among.return_value = [_candidate(song_a)]
+        result = get_songs_in_exact_folder(db, MUSIC_LIB, "album")
+        assert set(result) == {"/music/album/a.flac", "/music/album/b.flac"}
+        assert all(isinstance(v, StateTaggedSong) for v in result.values())
+        assert result["/music/album/a.flac"].has_tagged_state is True
+        assert result["/music/album/b.flac"].has_tagged_state is False
+        # The exact accessor is used, never the recursive one.
+        db.library.list_songs_in_exact_folder.assert_called_once_with(MUSIC_LIB, "album")
+        db.library.list_songs_for_folder.assert_not_called()
+        # Bounded: only the exact folder's songs reach the scoped state read.
+        db.library.list_songs_with_state.assert_not_called()
+        db.library.list_songs_with_state_among.assert_called_once_with(
+            STATE_PROCESSED, library=MUSIC, songs=[song_a, song_b]
+        )
+
+    @pytest.mark.unit
+    def test_get_songs_in_exact_folder_empty_short_circuits_state_read(self) -> None:
+        db = _db()
+        db.library.list_songs_in_exact_folder.return_value = []
+        assert get_songs_in_exact_folder(db, MUSIC_LIB, "album") == {}
+        db.library.list_songs_with_state.assert_not_called()
+        db.library.list_songs_with_state_among.assert_not_called()
 
     @pytest.mark.unit
     def test_get_songs_for_folders_filters_across_folders(self, song_state_contract) -> None:
@@ -555,12 +740,16 @@ class TestFolderStateAnnotations:
         song_in = _song("folder/a.flac")
         song_out = _song("other/a.flac")
         db.library.list_songs.return_value = [song_in, song_out]
-        db.library.list_songs_with_state.return_value = []
+        db.library.list_songs_with_state_among.return_value = []
         result = get_songs_for_folders(db, MUSIC_LIB, ["folder"])
         assert set(result) == {"/music/folder/a.flac"}
         for value in result.values():
             assert isinstance(value, StateTaggedSong)
             song_state_contract.assert_candidate_semantic(value.candidate)
+        # Bounded: subtree filtering happens before the scoped state read, so only
+        # the in-subtree song is passed through.
+        db.library.list_songs_with_state.assert_not_called()
+        db.library.list_songs_with_state_among.assert_called_once_with(STATE_PROCESSED, library=MUSIC, songs=[song_in])
 
     @pytest.mark.unit
     def test_get_songs_for_folders_empty_input(self) -> None:
@@ -568,7 +757,7 @@ class TestFolderStateAnnotations:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S3/P2-S4 — aggregates, malformed/empty, resilience, no resurrection
+# aggregates, malformed/empty, resilience, no resurrection
 # ─────────────────────────────────────────────────────────────────────────
 
 
@@ -678,7 +867,7 @@ class TestAggregatesAndResilience:
 
 
 # ─────────────────────────────────────────────────────────────────────────
-# P2-S1/P2-S4 — scalar helpers
+# scalar helpers
 # ─────────────────────────────────────────────────────────────────────────
 
 

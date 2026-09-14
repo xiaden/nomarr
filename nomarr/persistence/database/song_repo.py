@@ -1,6 +1,6 @@
 """SongRepository — CRUD and domain queries for the ``songs`` table.
 
-Uses Part B primitives for simple lookups and direct SQLAlchemy Core for
+Uses shared persistence primitives for simple lookups and direct SQLAlchemy Core for
 filtered queries, batch operations, and maintenance methods.
 """
 
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 from sqlalchemy import Table, and_, case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from nomarr.helpers.dto.repo_dto import SongRow
+from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_tag import SongTag
@@ -531,8 +531,36 @@ class SongRepository:
             row = result.fetchone()
             return _row_to_dto(row) if row else None
 
+    def list_songs_by_chromaprint(self, library_id: int, chromaprint: str, *, limit: int) -> ChromaprintSongRows:
+        """Return a bounded chromaprint window and whether it is complete.
+
+        The query fetches one sentinel row beyond the nominal bound. It never
+        materializes an unbounded match set; ``complete`` is false when the
+        sentinel exists. Results are deterministically ordered by ``id``.
+        """
+        with map_persistence_exceptions():
+            stmt = (
+                select(_T)
+                .where(
+                    _T.c.chromaprint == chromaprint,
+                    _T.c.library_id == library_id,
+                )
+                .order_by(_T.c.id)
+                .limit(limit + 1)
+            )
+            result = self._session.execute(stmt)
+            rows = [_row_to_dto(r) for r in result.all()]
+            return ChromaprintSongRows(songs=rows[:limit], complete=len(rows) <= limit)
+
     def list_songs_for_folder(self, library_id: int, folder_rel_path: str) -> list[SongRow]:
-        """Return songs whose relative path is beneath the requested folder."""
+        """Return songs whose relative path is beneath the requested folder.
+
+        For a non-root folder this is prefix-RECURSIVE: it returns the whole
+        descendant subtree, not just direct members. At the library root
+        (``""`` or ``"."``) only root-level direct members are returned, since
+        there is no parent folder to recurse beneath. For direct members of
+        exactly one folder use :meth:`list_songs_in_exact_folder`.
+        """
         with map_persistence_exceptions():
             if folder_rel_path in ("", "."):
                 stmt = select(_T).where(
@@ -548,6 +576,58 @@ class SongRepository:
                 _T.c.library_id == library_id,
                 _T.c.normalized_path.like(escaped_prefix + "%", escape="\\"),
             )
+            result = self._session.execute(stmt)
+            return [_row_to_dto(r) for r in result.all()]
+
+    def list_songs_in_exact_folder(self, library_id: int, folder_rel_path: str) -> list[SongRow]:
+        """Return songs that are DIRECT members of exactly one folder.
+
+        A direct member's ``normalized_path`` has the folder as its parent
+        (``<folder>/<name>``) with no deeper segment. Nested descendants are
+        excluded by the negative wildcard predicate. Use
+        :meth:`list_songs_for_folder` for the recursive whole-subtree read.
+        """
+        with map_persistence_exceptions():
+            if folder_rel_path in ("", "."):
+                stmt = select(_T).where(
+                    _T.c.library_id == library_id,
+                    ~_T.c.normalized_path.like("%/%"),
+                )
+                result = self._session.execute(stmt)
+                return [_row_to_dto(r) for r in result.all()]
+
+            prefix = folder_rel_path.rstrip("/") + "/"
+            escaped_prefix = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = select(_T).where(
+                _T.c.library_id == library_id,
+                _T.c.normalized_path.like(escaped_prefix + "%", escape="\\"),
+                ~_T.c.normalized_path.like(escaped_prefix + "%/%", escape="\\"),
+            )
+            result = self._session.execute(stmt)
+            return [_row_to_dto(r) for r in result.all()]
+
+    def list_songs_after_normalized_path(
+        self,
+        library_id: int,
+        *,
+        after_normalized_path: str | None,
+        limit: int,
+    ) -> list[SongRow]:
+        """Return one bounded ordered page of a library's songs for a maintenance sweep.
+
+        Rows are ordered by ``normalized_path`` and the page starts strictly after
+        *after_normalized_path* (exclusive), so a caller can walk the whole library
+        one bounded page at a time using the last row's ``normalized_path`` as the
+        next cursor. ``(library_id, normalized_path)`` is unique, so the order is
+        total and no page boundary can skip or repeat a row. This is a
+        maintenance-only bounded read: it materializes at most *limit* rows and
+        never the whole library.
+        """
+        with map_persistence_exceptions():
+            stmt = select(_T).where(_T.c.library_id == library_id)
+            if after_normalized_path is not None:
+                stmt = stmt.where(_T.c.normalized_path > after_normalized_path)
+            stmt = stmt.order_by(_T.c.normalized_path).limit(limit)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 

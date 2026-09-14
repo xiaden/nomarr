@@ -38,6 +38,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongRemoval,
     SongUpsertInput,
 )
+from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.mappers.song_mapper import song_row_to_domain
@@ -61,8 +62,9 @@ if TYPE_CHECKING:
 class LibrarySongsDb:
     """Persistence sub-facade for library song and folder operations.
 
-    Domain identity for library-scoped calls is the natural ``(name, root_path)``
-    ``Library`` key; the storage ``library_id`` is resolved internally.
+    Domain identity for library-scoped calls is the UUID-bearing
+    ``LibraryIdentity`` / ``SongIdentity`` / ``SongLocator`` contract; the storage
+    ``library_id`` is resolved internally.
     Repository rows are mapped to :class:`Song` / :class:`LibraryFolder` before
     crossing this boundary; callers never need to know the storage row shape.
     """
@@ -255,7 +257,7 @@ class LibrarySongsDb:
         """Return domain songs belonging to a library, with optional limit.
 
         ``library`` is the required natural ``LibraryIdentity`` locator (there
-        is no cross-library listing primitive; CONTRACTS §3). An unresolvable
+        is no cross-library listing primitive. An unresolvable
         library is a deterministic ``LookupError`` (typed error), never a row or
         integer fallback.
         """
@@ -280,7 +282,7 @@ class LibrarySongsDb:
         order_by_activity: bool = False,
         limit: int | None = None,
     ) -> list[SongStateCandidate]:
-        """Return typed candidates for songs currently in *state* (CONTRACTS §3/§5).
+        """Return typed candidates for songs currently in *state*.
 
         Each result carries the semantic ``SongStateCandidate`` (``SongIdentity``
         locator + domain ``Song`` + sorted state-name membership) only. Storage
@@ -377,6 +379,92 @@ class LibrarySongsDb:
             return candidates[:limit]
         return candidates
 
+    def list_songs_with_state_among(
+        self,
+        state: str,
+        *,
+        library: LibraryIdentity,
+        songs: Sequence[Song],
+    ) -> list[SongStateCandidate]:
+        """Return typed candidates for the supplied songs that are in *state*.
+
+        Bounded variant of :meth:`list_songs_with_state`: instead of materializing
+        every song in *state* across the library, it resolves the supplied song
+        locators (``library`` + each ``song.normalized_path``) to private ids and
+        keeps only the ones whose membership includes *state*. This bounds the
+        per-folder walk working set by the folder's song set rather than total
+        library size.
+
+        Deterministic behavior:
+          * unknown/blank *state* -> ``[]``;
+          * empty *songs* -> ``[]`` with no repository calls;
+          * unresolvable *library* -> ``[]`` (a scoped miss);
+          * songs that resolve to no row, or that are not in *state*, are
+            omitted (the caller represents them as ``has_tagged_state=False``);
+          * results are ordered by ``(library name, root_path, normalized_path)``.
+
+        Private ``songs.id``/``libraries.id`` are resolved internally and never
+        cross this boundary. No hydration, state mutation, or caller
+        transaction/session management.
+        """
+        if not isinstance(state, str) or not state.strip():
+            return []
+        if not songs:
+            return []
+        library_id = self._try_resolve_library_identity(library)
+        if library_id is None:
+            return []
+        targets = [(library_id, song.normalized_path) for song in songs]
+        song_id_by_loc = self._song_repo.get_song_ids_by_normalized_paths(targets)
+        unique_ids = list(dict.fromkeys(song_id_by_loc.values()))
+        if not unique_ids:
+            return []
+        memberships = self._song_state_repo.get_song_states_for_songs(unique_ids)
+        filtered_ids = [sid for sid in unique_ids if state in memberships.get(sid, set())]
+        if not filtered_ids:
+            return []
+        rows = self._song_repo.get_songs_by_ids(filtered_ids)
+        rows_by_id: dict[int, Any] = {int(r["id"]): r for r in rows}
+        if not rows_by_id:
+            return []
+        library_ids = {int(r["library_id"]) for r in rows_by_id.values()}
+        library_rows = (
+            {int(r["id"]): r for r in self._library_repo.get_libraries_by_ids(list(library_ids))} if library_ids else {}
+        )
+
+        candidates: list[SongStateCandidate] = []
+        seen: set[tuple[int, str]] = set()
+        for row in rows_by_id.values():
+            row_library_id = int(row["library_id"])
+            normalized_path = row["normalized_path"]
+            if (row_library_id, normalized_path) in seen:
+                continue
+            seen.add((row_library_id, normalized_path))
+            library_row = library_rows.get(row_library_id)
+            if library_row is None:
+                # Cannot form a natural locator without the owning library's key.
+                continue
+            identity = SongIdentity(
+                library=LibraryIdentity(
+                    library_uuid=library_row["library_uuid"],
+                    name=library_row["name"],
+                    root_path=library_row["path"],
+                ),
+                normalized_path=normalized_path,
+            )
+            song = song_row_to_domain(row)
+            states = tuple(sorted(memberships.get(int(row["id"]), set())))
+            candidates.append(SongStateCandidate(identity=identity, song=song, states=states))
+
+        candidates.sort(
+            key=lambda c: (
+                c.identity.library.name or "",
+                c.identity.library.root_path or "",
+                c.identity.normalized_path,
+            )
+        )
+        return candidates
+
     def find_library_song_by_chromaprint(
         self,
         library: Library,
@@ -386,6 +474,26 @@ class LibrarySongsDb:
         library_id = self._resolve_library_id(library)
         row = self._song_repo.find_song_by_chromaprint(library_id, chromaprint)
         return song_row_to_domain(row) if row is not None else None
+
+    def list_library_songs_by_chromaprint(
+        self,
+        library: Library,
+        chromaprint: str,
+        *,
+        limit: int = 50,
+    ) -> ChromaprintSongMatches:
+        """Return bounded semantic matches and whether the population is complete.
+
+        The owning library's storage id remains private. A false ``complete``
+        value means the nominal window was truncated and must not drive move
+        relocation decisions.
+        """
+        library_id = self._resolve_library_id(library)
+        result = self._song_repo.list_songs_by_chromaprint(library_id, chromaprint, limit=limit)
+        return ChromaprintSongMatches(
+            songs=tuple(song_row_to_domain(row) for row in result["songs"]),
+            complete=result["complete"],
+        )
 
     # ------------------------------------------------------------------
     # Song mutations
@@ -532,8 +640,9 @@ class LibrarySongsDb:
         with the destination normalized path) when the move commits, or ``None``
         when the source locator is stale/missing (its library or song no longer
         resolves). ``None`` is a safe no-op miss — no replacement row is fabricated
-        and no other row is relocated (ADR-048 §5). This supersedes the historical
-        ``LookupError`` taxonomy for move addressing.
+        and no other row is relocated (ADR-048 §5). This supersedes the historical ``LookupError`` taxonomy for move addressing;
+        stale or missing source locators are represented by the current ``None``
+        no-op contract rather than raised lookup errors.
 
         Raises:
             ValueError: If ``command.scan.normalized_path`` is ``None``. The
@@ -641,8 +750,8 @@ class LibrarySongsDb:
         Pre-SQL validation: a non-``SongIdentity`` song or a non-``ChromaprintValue``
         value returns ``FieldWriteResult("INVALID_VALUE")`` without touching the
         session; ``ChromaprintValue`` itself rejects blank/whitespace values,
-        blank provenance, and the mutually exclusive ``expected_absent`` /
-        ``expected_value`` pair before any write. A locator whose owning library
+        blank validation/provenance metadata, and the mutually exclusive
+        ``expected_absent`` / ``expected_value`` pair before any write. A locator whose owning library
         does not resolve, or whose song does not resolve within that library,
         returns ``FieldWriteResult("MISSING_LOCATOR")`` and writes nothing.
         Otherwise the delegated repository guarded replacement yields ``UPDATED``,
@@ -847,9 +956,44 @@ class LibrarySongsDb:
         library: Library,
         folder_rel_path: str,
     ) -> list[Song]:
-        """Return domain songs within a specific folder of a library."""
+        """Return domain songs beneath a folder (prefix-recursive; at the library root, direct members only)."""
         library_id = self._resolve_library_id(library)
         return [song_row_to_domain(row) for row in self._song_repo.list_songs_for_folder(library_id, folder_rel_path)]
+
+    def list_songs_in_exact_folder(
+        self,
+        library: Library,
+        folder_rel_path: str,
+    ) -> list[Song]:
+        """Return domain songs that are direct members of exactly one folder of a library."""
+        library_id = self._resolve_library_id(library)
+        return [
+            song_row_to_domain(row) for row in self._song_repo.list_songs_in_exact_folder(library_id, folder_rel_path)
+        ]
+
+    def list_songs_after_normalized_path(
+        self,
+        library: Library,
+        *,
+        after_normalized_path: str | None,
+        limit: int,
+    ) -> list[Song]:
+        """Return one bounded ordered page of a library's songs for a maintenance sweep.
+
+        Ordered by ``normalized_path`` with an exclusive *after_normalized_path*
+        cursor, so callers page the library one bounded batch at a time. The
+        owning library's storage id is resolved internally and never crosses this
+        facade.
+        """
+        library_id = self._resolve_library_id(library)
+        return [
+            song_row_to_domain(row)
+            for row in self._song_repo.list_songs_after_normalized_path(
+                library_id,
+                after_normalized_path=after_normalized_path,
+                limit=limit,
+            )
+        ]
 
     def update_song_calibration_hash(self, song: SongIdentity, calibration_hash: str) -> bool:
         """Persist a calibration hash addressed by semantic song identity."""
@@ -891,14 +1035,13 @@ class LibrarySongsDb:
     def prune_orphaned_songs(self) -> int:
         """Delete every song row that has no owning library row; return the count.
 
-        Locator-free maintenance intent (plan C/H): an orphaned song has no
-        resolvable ``SongIdentity`` because its owning library is already gone,
-        so the sole way to address it is a persistence-private row handle. This
-        method resolves those handles privately and deletes each orphan's full
-        derived set (FK CASCADE) without ever exposing a generated ``songs.id`` or
-        ``library_id``. It returns only the number of rows removed, is distinct
-        from the ordinary ``SongRemoval`` intent, and must not be used for
-        user-addressed deletes.
+        Locator-free maintenance intent: an orphaned song has no resolvable
+        ``SongIdentity`` because its owning library is already gone, so cleanup is
+        necessarily addressed by a persistence-private row handle. This method
+        resolves those handles privately and deletes each orphan's full derived set
+        (FK CASCADE) without exposing a generated ``songs.id`` or ``library_id``.
+        It returns only the number of rows removed, is distinct from the ordinary
+        ``SongRemoval`` intent, and must not be used for user-addressed deletes.
         """
         orphan_ids = self._song_repo.list_orphaned_song_ids()
         for song_id in orphan_ids:
