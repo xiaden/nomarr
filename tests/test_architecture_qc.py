@@ -19,6 +19,7 @@ Architecture rules enforced:
 6. Higher layers must not import Tier 1/Tier 2 persistence internals - NOT in import-linter
 """
 
+import ast
 import importlib.util
 import io
 import json
@@ -30,6 +31,7 @@ from collections.abc import Generator
 from datetime import date
 from pathlib import Path
 
+import orjson
 import pytest
 
 # Get project root
@@ -784,7 +786,10 @@ def _assert_snapshot_serializes_deterministically(snapshot: Path, serialize) -> 
     assert first == second, (
         f"Snapshot {snapshot.name} re-serializes non-deterministically:\n  pass 1: {first!r}\n  pass 2: {second!r}"
     )
-    assert json.loads(first) == payload, (
+    serialized_payload = json.loads(first)
+    expected_canonical = orjson.dumps(payload, option=orjson.OPT_SORT_KEYS)
+    actual_canonical = orjson.dumps(serialized_payload, option=orjson.OPT_SORT_KEYS)
+    assert actual_canonical == expected_canonical, (
         f"Snapshot {snapshot.name} is not preserved by the serializer: its committed JSON value no longer "
         "round-trips through serialize_facade_result(). If the behavioral change is intended, delete the snapshot "
         "file and re-run the characterization suite to re-baseline it; do not hand-edit formatting."
@@ -951,6 +956,22 @@ def test_determinism_check_rejects_invalid_json(tmp_path) -> None:
     snapshot.write_bytes(b'{"a": 1')
     with pytest.raises(AssertionError, match="not valid JSON"):
         _assert_snapshot_serializes_deterministically(snapshot, lambda _payload: b"null")
+
+
+@pytest.mark.parametrize(
+    ("committed", "serialized", "case"),
+    [
+        (b'{"value": 1}', b'{"value": true}', "integer-to-boolean"),
+        (b'{"value": 0}', b'{"value": false}', "zero-to-boolean"),
+        (b'{"value": 1}', b'{"value": 1.0}', "integer-to-float"),
+    ],
+)
+def test_determinism_check_rejects_json_type_changes(tmp_path, committed, serialized, case) -> None:
+    """Deterministic output that changes a JSON value's type fails preservation."""
+    snapshot = tmp_path / f"TypeChange-{case}.json"
+    snapshot.write_bytes(committed)
+    with pytest.raises(AssertionError, match="not preserved"):
+        _assert_snapshot_serializes_deterministically(snapshot, lambda _payload: serialized)
 
 
 def test_determinism_check_accepts_trailing_newline(tmp_path) -> None:
@@ -1878,3 +1899,113 @@ def test_no_reset_choreography_outside_persistence() -> None:
             "(db.library.maintenance.reset_library_data). Found a caller-reconstructed "
             "reset or a retired reset-only method:\n" + report
         )
+
+
+# ---------------------------------------------------------------------------
+# Part C — scanner-only corroborated absence producer
+# ---------------------------------------------------------------------------
+
+
+def test_scanner_is_sole_producer_of_corroborated_filesystem_absence() -> None:
+    """Only the scanner witness may produce an authoritative filesystem absence."""
+    allowed = {
+        "nomarr/components/library/scan_absence_comp.py",
+        "nomarr/helpers/fs_contract.py",
+    }
+    violations: list[str] = []
+    for py_file in find_python_files(NOMARR_DIR):
+        relative_path = py_file.relative_to(PROJECT_ROOT).as_posix()
+        if relative_path in allowed:
+            continue
+        try:
+            content = py_file.read_text(encoding="utf-8")
+            tree = ast.parse(content)
+        except (OSError, UnicodeDecodeError, SyntaxError) as exc:
+            pytest.fail(f"Failed to inspect {relative_path}: {exc}")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                violations.extend(
+                    f"{relative_path}:{node.lineno}: {keyword.value.value!r}"
+                    for keyword in node.keywords
+                    if keyword.arg in {"presence", "kind"}
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value in {"absent", "resource_missing"}
+                )
+
+    for workflow in (
+        NOMARR_DIR / "workflows" / "library" / "scan_library_full_wf.py",
+        NOMARR_DIR / "workflows" / "library" / "scan_library_quick_wf.py",
+    ):
+        tree = ast.parse(workflow.read_text(encoding="utf-8"))
+        violations.extend(
+            f"{workflow.relative_to(PROJECT_ROOT)}:{node.lineno}: filesystem presence probe"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"exists", "isfile"}
+        )
+
+    assert not violations, "Filesystem absence must have one scanner producer:\n" + "\n".join(violations)
+
+
+# ---------------------------------------------------------------------------
+# Part B — resolution classifies with os.stat/errno, never boolean probes
+# ---------------------------------------------------------------------------
+
+_MIGRATED_RESOLUTION_FUNCTIONS: dict[str, tuple[str, ...]] = {
+    "nomarr/components/infrastructure/path_comp.py": (
+        "build_library_path_from_db",
+        "build_library_path_from_input",
+    ),
+    "nomarr/helpers/files_helper.py": ("resolve_library_path",),
+    "nomarr/components/library/library_root_comp.py": (
+        "get_base_library_root",
+        "normalize_library_root",
+        "validate_library_root",
+        "ensure_no_overlapping_library_root",
+    ),
+    "nomarr/components/library/library_records_comp.py": ("find_library_containing_path",),
+    "nomarr/services/infrastructure/file_watcher_svc.py": ("start_watching_library",),
+}
+
+_PATHLIB_PRESENCE_METHODS = frozenset({"exists", "is_file", "is_dir"})
+_OS_PATH_PRESENCE_CALLS = frozenset({"exists", "isfile"})
+
+
+def _presence_probe_lines(function: ast.AST) -> list[int]:
+    """Return line numbers of boolean presence probes inside ``function``."""
+    violations: list[int] = []
+    for node in ast.walk(function):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        func = node.func
+        if func.attr in _PATHLIB_PRESENCE_METHODS or (
+            func.attr in _OS_PATH_PRESENCE_CALLS and isinstance(func.value, ast.Attribute) and func.value.attr == "path"
+        ):
+            violations.append(node.lineno)
+    return violations
+
+
+@pytest.mark.unit
+def test_migrated_resolution_functions_have_no_pathlib_presence_probes() -> None:
+    """Part B: migrated functions classify with ``os.stat``/errno, never boolean probes.
+
+    Function-scoped on purpose: ``files_helper.collect_audio_files`` legitimately keeps
+    ``Path`` probes, so a file-scoped ban would be wrong.
+    """
+    violations: list[str] = []
+    for relative_path, function_names in _MIGRATED_RESOLUTION_FUNCTIONS.items():
+        tree = ast.parse((PROJECT_ROOT / relative_path).read_text(encoding="utf-8"))
+        wanted = set(function_names)
+        found: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in wanted:
+                found.add(node.name)
+                violations.extend(f"  {relative_path}:{lineno}: {node.name}" for lineno in _presence_probe_lines(node))
+        missing = wanted - found
+        assert not missing, f"{relative_path} is missing migrated function(s): {sorted(missing)}"
+
+    assert not violations, (
+        "Migrated resolution functions must classify failures via os.stat/errno, not "
+        "Path.exists()/is_file()/is_dir() or os.path.exists/isfile:\n" + "\n".join(violations)
+    )
