@@ -20,6 +20,7 @@ from nomarr.components.tagging.safe_write_comp import (
 )
 from nomarr.helpers.dto.path_dto import LibraryPath
 from nomarr.helpers.files_helper import AUDIO_EXTENSIONS, is_audio_file
+from nomarr.helpers.fs_contract import FsFact
 
 pytestmark = [pytest.mark.unit]
 
@@ -139,7 +140,8 @@ class TestSafeWriteVerification:
             result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
 
             assert result.success is False
-            assert "Duration changed" in (result.error or "")
+            assert result.outcome == "audio_sanity_failed"
+            assert result.fs_fact is None
 
     def test_sample_rate_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when sample rate changes after write."""
@@ -165,7 +167,8 @@ class TestSafeWriteVerification:
             result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
 
             assert result.success is False
-            assert "Sample rate changed" in (result.error or "")
+            assert result.outcome == "audio_sanity_failed"
+            assert result.fs_fact is None
 
     def test_channels_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when the channel count changes after write."""
@@ -191,7 +194,8 @@ class TestSafeWriteVerification:
             result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
 
             assert result.success is False
-            assert "Channel count changed" in (result.error or "")
+            assert result.outcome == "audio_sanity_failed"
+            assert result.fs_fact is None
             assert test_file.read_bytes() == _OLD_BYTES
 
     def test_probe_failure_on_original_returns_failure(self, tmp_path: Path) -> None:
@@ -214,7 +218,41 @@ class TestSafeWriteVerification:
             result = safe_write_tags(library_path, tmp_path, lambda _: None, mtime_ms)
 
             assert result.success is False
-            assert "Failed to probe original file" in (result.error or "")
+            assert result.outcome == "probe_unsupported"
+            assert result.fs_fact is None
+
+    def test_original_probe_oserror_returns_probe_failed_transient(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An ``OSError`` probing the ORIGINAL file is the transient-probe branch.
+
+        The sibling RuntimeError test pins the ``probe_unsupported`` arm; this pins the
+        separate ``except OSError`` arm, which the helper ``_stub_probe`` only reaches on
+        the post-write probe — never on the original probe.
+        """
+        target = tmp_path / "song.mp3"
+        target.write_bytes(_OLD_BYTES)
+        library_path = _make_library_path(target)
+        probes: list[Path] = []
+
+        def boom_probe(path: Path) -> _AudioProperties:
+            probes.append(path)
+            raise OSError(errno.EIO, "probe io failed")
+
+        monkeypatch.setattr(safe_write_comp, "_probe_audio_properties", boom_probe)
+
+        mtime_ms = int(target.stat().st_mtime * 1000)
+        result = safe_write_tags(library_path, tmp_path, lambda _: None, mtime_ms)
+
+        assert probes == [target]
+        assert result.success is False
+        assert result.outcome == "probe_failed_transient"
+        assert result.fs_fact is None
+        assert target.read_bytes() == _OLD_BYTES
+        assert _leftover_names(tmp_path, ".nomarr-tmp") == []
+        assert _leftover_names(tmp_path, ".nomarr-bak") == []
 
 
 class TestSafeWriteResult:
@@ -227,10 +265,47 @@ class TestSafeWriteResult:
         assert result.error is None
 
     def test_failure_result(self) -> None:
-        """Can create a failure result with error message."""
-        result = SafeWriteResult(success=False, error="Something went wrong")
+        """A failure result derives ``error`` from the structured outcome."""
+        result = SafeWriteResult(success=False, outcome="write_failed")
         assert result.success is False
-        assert result.error == "Something went wrong"
+        assert result.outcome == "write_failed"
+        assert result.error == "write_failed"
+
+
+class TestSafeWriteResultErrorFallback:
+    """The derived ``error`` falls back to ``fs_fact.kind`` only when ``outcome`` is absent."""
+
+    def test_fs_fact_kind_used_when_outcome_is_none(self) -> None:
+        """With no outcome, the structured fact kind is the error text."""
+        result = SafeWriteResult(
+            success=False,
+            fs_fact=FsFact(presence="unknown", kind="permission_denied", errno=13),
+        )
+        assert result.outcome is None
+        assert result.error == "permission_denied"
+
+    def test_invalid_path_fact_used_when_outcome_is_none(self) -> None:
+        """A structurally invalid path reports its fact kind when no outcome is set."""
+        result = SafeWriteResult(
+            success=False,
+            fs_fact=FsFact(presence="unknown", kind="invalid_path", errno=None),
+        )
+        assert result.outcome is None
+        assert result.error == "invalid_path"
+
+    def test_no_truth_channel_returns_none(self) -> None:
+        """A failure carrying neither outcome nor fact derives no error text."""
+        result = SafeWriteResult(success=False, outcome=None, fs_fact=None)
+        assert result.error is None
+
+    def test_structured_outcome_wins_over_fs_fact(self) -> None:
+        """When both channels are present, the structured outcome is authoritative."""
+        result = SafeWriteResult(
+            success=False,
+            outcome="write_failed",
+            fs_fact=FsFact(presence="unknown", kind="permission_denied", errno=13),
+        )
+        assert result.error == "write_failed"
 
 
 class TestSafeWriteResultFactField:
@@ -241,13 +316,14 @@ class TestSafeWriteResultFactField:
         assert SafeWriteResult(success=True).fs_fact is None
 
     def test_positional_field_order_is_stable(self) -> None:
-        """``fs_fact`` is the fourth positional field, after success/error/new_mtime_ms."""
+        """``outcome`` is the fourth positional field, after success/new_mtime_ms/fs_fact."""
         fact = _present_fact()
-        result = SafeWriteResult(True, None, None, fact)
+        result = SafeWriteResult(True, None, fact, None)
         assert result.success is True
         assert result.error is None
         assert result.new_mtime_ms is None
         assert result.fs_fact is fact
+        assert result.outcome is None
 
     def test_fact_round_trips_on_field(self) -> None:
         """A constructed FsFact round-trips unchanged on the field."""
@@ -551,7 +627,8 @@ class TestSafeWriteHardlinkAtomicity:
             result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
 
         assert result.success is False
-        assert "vanished" in (result.error or "").lower()
+        assert result.outcome == "write_failed"
+        assert result.fs_fact is None
         assert created, "expected the same-call backup link to be created before the guard"
         backup = created[0]
         assert backup.exists()
@@ -800,7 +877,8 @@ class TestSafeWriteFallbackSanityFailure:
         result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
 
         assert result.success is False
-        assert "Audio sanity check failed" in (result.error or "")
+        assert result.outcome == "audio_sanity_failed"
+        assert result.fs_fact is None
         assert original.exists()
         assert original.read_bytes() == _OLD_BYTES
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
@@ -840,7 +918,8 @@ class TestSafeWriteNonOSErrorContainment:
         result = safe_write_tags(library_path, tmp_path, boom_write, mtime_ms)
 
         assert result.success is False
-        assert result.error == "boom"
+        assert result.outcome == "write_failed"
+        assert result.fs_fact is None
         assert original.exists()
         assert original.read_bytes() == _OLD_BYTES
         assert self._leftover_artifacts(tmp_path) == []
@@ -871,6 +950,7 @@ class TestSafeWriteMtimeGuard:
         result = safe_write_tags(library_path, tmp_path, recording_write_fn, stale_mtime_ms)
 
         assert result.success is False
+        assert result.outcome == "modified_externally"
         assert result.error == "file_modified_externally"
         assert result.new_mtime_ms is None
         # This abort is not a filesystem-fact classification (DD section 8.6).
@@ -889,7 +969,7 @@ class TestSafeWriteInvalidPath:
         self,
         tmp_path: Path,
     ) -> None:
-        """An invalid ``LibraryPath`` aborts with an ``Invalid path`` error and never calls ``write_fn``."""
+        """A known library with an invalid path aborts with the invalid_path fact, never writing."""
         target = tmp_path / "song.mp3"
         library_path = LibraryPath(
             relative="song.mp3",
@@ -906,8 +986,35 @@ class TestSafeWriteInvalidPath:
         result = safe_write_tags(library_path, tmp_path, recording_write_fn, 0)
 
         assert result.success is False
-        assert (result.error or "").startswith("Invalid path")
-        assert "missing on disk" in (result.error or "")
+        assert result.outcome is None
+        assert result.fs_fact is not None
+        assert result.fs_fact.kind == "invalid_path"
+        assert calls == []
+        assert not target.exists()
+
+    def test_invalid_library_path_without_library_reports_library_unresolved(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """An invalid path with no owning library is a domain/config miss, not a filesystem fact."""
+        target = tmp_path / "song.mp3"
+        library_path = LibraryPath(
+            relative="song.mp3",
+            absolute=target,
+            library_id=None,
+            status="not_found",
+            reason="missing on disk",
+        )
+        calls: list[Path] = []
+
+        def recording_write_fn(temp_path: Path) -> None:
+            calls.append(Path(temp_path))
+
+        result = safe_write_tags(library_path, tmp_path, recording_write_fn, 0)
+
+        assert result.success is False
+        assert result.outcome == "library_unresolved"
+        assert result.fs_fact is None
         assert calls == []
         assert not target.exists()
 
@@ -974,7 +1081,7 @@ class TestProbeAudioProperties:
 
         assert isinstance(result, SafeWriteResult)
         assert result.success is False
-        assert (result.error or "").startswith("Failed to probe original file")
-        assert "sample_rate" in (result.error or "")
+        assert result.outcome == "probe_unsupported"
+        assert result.fs_fact is None
         # The probe fails before any copy/write, so the original is untouched on disk.
         assert target.read_bytes() == _OLD_BYTES

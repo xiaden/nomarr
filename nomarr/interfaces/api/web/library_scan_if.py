@@ -139,11 +139,22 @@ async def reconcile_library_paths(
     library_service: Annotated["LibraryService", Depends(get_library_service)],
     policy: Annotated[
         Literal["mark_invalid", "delete_invalid", "dry_run"],
-        Query(description="Policy for invalid paths: dry_run, mark_invalid, delete_invalid"),
+        Query(
+            description=(
+                "Policy for invalid paths: dry_run, mark_invalid, delete_invalid; "
+                "delete_invalid removes only config/semantic invalidity, while "
+                "not_found rows are reported and preserved"
+            )
+        ),
     ] = "mark_invalid",
     batch_size: Annotated[int, Query(description="Number of files to process per batch", ge=1, le=10000)] = 1000,
 ) -> ReconcilePathsResponse:
-    """Reconcile library paths after configuration changes."""
+    """Reconcile paths after configuration changes.
+
+    ``delete_invalid`` removes only genuine config/semantic invalidity
+    (``status == "invalid_config"`` with no filesystem fact). Filesystem-absence
+    conditions are reported and preserved; scanner reconciliation owns that deletion.
+    """
     library = await _resolve_library(library_service, library_name)
     if library is None:
         raise HTTPException(status_code=404, detail="Library not found")
@@ -183,7 +194,11 @@ async def write_library_tags(
         stop_event = threading.Event()
 
         def trigger_navidrome_rescan() -> None:
-            navidrome_service.trigger_rescan()
+            # ADR-051 item 4: rescan only after a full drain. A partial run (or an
+            # unknown reconcile state) must not trigger a rescan and must not raise.
+            pending_count = tagging_service.get_reconcile_status(library).get("pending_count")
+            if pending_count == 0:
+                navidrome_service.trigger_rescan()
 
         task_id = tagging_service.start_write_tags_background(
             library,
