@@ -50,7 +50,7 @@ Thank you for your interest in contributing to Nomarr! This document provides gu
   - **Backend tests** (`.github/workflows/backend-tests.yml`): `pytest tests/ -v -m "not container_only and not requires_database and not code_smell"` plus the ADR-042 architecture-QC suite run explicitly (`pytest tests/test_architecture_qc.py -v`)
   - **Database tests** (`.github/workflows/backend-tests.yml`, `database-tests` job): `pytest tests/characterization/ tests/characterization/test_mood_owner_pg.py tests/integration/test_library_uuid_locator_identity_pg.py tests/sabotage/test_no_facades_begin_transactions.py -v -m requires_database` (requires Docker; testcontainers starts `pgvector/pgvector:pg17`)
   - **Frontend checks** (`.github/workflows/frontend-checks.yml`): `npm ci`, `npm run lint`, `npx tsc -b --noEmit`, `npm run test`, and `npm run build`
-  - **Docker publish** (`.github/workflows/docker-publish.yml`): builds and publishes the image on push / `workflow_dispatch` only
+  - **Docker publish** (`.github/workflows/docker-publish.yml`): stable/prerelease `v*` tag pushes require exact-commit CI; manual dispatch may promote only `preview` or `develop`
   - **CodeQL** (`.github/workflows/codeql.yml`) on push to `main`, pull requests to `main`, and on a weekly schedule
 - Python code passes `ruff` linting and `mypy` type checking (zero errors)
 - Frontend code passes ESLint
@@ -219,7 +219,7 @@ cd ..
 cd e2e && npx playwright test
 ```
 
-**E2E, docs, and security are independent workflows.** E2E (`.github/workflows/e2e.yml`) is manual-only (`workflow_dispatch`) and by default runs against the image tagged with the short SHA of the commit under test. Docs consistency (`.github/workflows/docs-check.yml`) runs on pull requests. CodeQL (`.github/workflows/codeql.yml`) is the security gate, scheduled weekly and on PRs to `main`.
+**E2E, docs, and security are independent workflows.** E2E (`.github/workflows/e2e.yml`) is manual-only (`workflow_dispatch`) and by default runs against the immutable image tagged `sha-<full-commit-sha>` for the commit under test. Docs consistency (`.github/workflows/docs-check.yml`) runs on pull requests. CodeQL (`.github/workflows/codeql.yml`) is the security gate, scheduled weekly and on PRs to `main`.
 
 ### Validating CI Completion for an Exact Commit
 
@@ -249,7 +249,8 @@ the trigger context (`--trigger push|pr|manual`, default `push`); checks that ar
 documented as not applicable to the context are reported as `NOT-APPLICABLE`,
 never silently treated as success. `docs-check` is PR-only (`docs-check.yml` has
 no `workflow_dispatch` trigger), so a `--trigger manual` run does not falsely
-require it. CodeQL is main-target only, so a main-target commit must be validated
+require it; `promote` is also NOT-APPLICABLE for manual validation unless
+explicitly requested with `--require promote`. CodeQL is main-target only, so a main-target commit must be validated
 with `--require analyze`. `analyze` is the one exception to the exact job-name
 rule: the `codeql.yml` job is a matrix (`name: Analyze (${{ matrix.language }})`),
 so the real check runs are `Analyze (actions)`, `Analyze (go)`, and so on. The

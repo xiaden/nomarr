@@ -64,8 +64,9 @@ from functools import partial
 
 from nomarr.helpers import ManagedTask
 
+# Managed task IDs are derived from the persisted, immutable library UUID.
 task = ManagedTask(
-    task_id="write_tags:<library.name>",
+    task_id=f"write_tags:{library.library_uuid}",
     fn=partial(tagging_service.write_tags_to_files, library),
 )
 ```
@@ -74,7 +75,7 @@ task = ManagedTask(
 
  | Field | Purpose |
  | ------- | --------- |
- | `task_id` | Stable identifier used for deduplication, cancellation, and polling |
+ | `task_id` | Stable UUID-owned identifier used for deduplication, cancellation, and polling |
  | `fn` | Zero-argument callable executed on the background thread; prefer `functools.partial(...)` when you need to bind arguments |
  | `stop_event` | Cooperative cancellation signal checked by the task at safe checkpoints |
  | `on_complete` | Optional callback invoked after the task's work succeeds. BTS records `complete` only once this callback itself succeeds; if it raises, the task is recorded as `error` instead |
@@ -96,14 +97,17 @@ task_id = tagging_service.start_write_tags_background(
 )
 ```
 
-Inside the service, the task is dispatched as a managed in-process thread:
+Inside the service, the task is dispatched as a managed in-process thread. The
+persisted `library_uuid` is the strict owner; a UUID-less library is invalid for
+managed-task construction. Natural `(name, root_path)` lookup is only a
+persistence-internal construction fallback and never an operation identity:
 
 ```python
 from nomarr.helpers import ManagedTask
 
 task_id = self._bts.start_task(
     ManagedTask(
-        task_id=f"write_tags:{library.name}",
+        task_id=f"write_tags:{library.library_uuid}",
         fn=_task,
         stop_event=stop_event,
         on_complete=on_complete,
@@ -131,7 +135,7 @@ BTS uses **cooperative** cancellation — it never forcibly kills threads:
 Example:
 
 ```python
-was_signaled = bts.cancel_task("write_tags:<library.name>")
+was_signaled = bts.cancel_task(f"write_tags:{library.library_uuid}")
 
 if was_signaled:
     logger.info("Write-tags cancellation requested")
@@ -146,7 +150,7 @@ A task that stops cooperatively with work still pending is **not** considered co
 Use `bts.get_task_status(task_id)` to inspect current state:
 
 ```python
-status = bts.get_task_status("write_tags:<library.name>")
+status = bts.get_task_status(f"write_tags:{library.library_uuid}")
 ```
 
 Return values:

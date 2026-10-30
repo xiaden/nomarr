@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Literal
 from unittest.mock import MagicMock, patch
 
@@ -24,15 +25,19 @@ class _ConcreteAdminMixin(LibraryAdminMixin):
         self.background_tasks = None
 
 
+TEST_LIBRARY_UUID = "00000000-0000-0000-0000-000000000001"
+
+
 def _make_library(
     *,
     file_write_mode: Literal["none", "minimal", "full"] = "full",
     library_auto_write: bool = False,
 ) -> Library:
-    """Build a domain ``Library`` (natural identity) fixture."""
+    """Build a domain ``Library`` with its persisted UUID identity."""
     return Library(
         name="Rock Library",
         root_path="/music/rock",
+        library_uuid=TEST_LIBRARY_UUID,
         is_enabled=True,
         watch_mode="off",
         file_write_mode=file_write_mode,
@@ -151,8 +156,8 @@ class TestUpdateLibrary:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_update_library_passes_file_write_mode_to_metadata(self) -> None:
-        """Explicit file_write_mode should be forwarded to metadata updates."""
+    def test_update_library_routes_file_write_mode_through_transition(self) -> None:
+        """Explicit file_write_mode must use the atomic mode transition, not metadata."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         library = _make_library()
         expected_result = _make_library(file_write_mode="none")
@@ -160,19 +165,14 @@ class TestUpdateLibrary:
         with (
             patch.object(mixin, "_get_library_or_error", return_value=library) as mock_get_library_or_error,
             patch.object(mixin, "update_library_metadata") as mock_update_library_metadata,
+            patch.object(mixin, "update_write_mode") as mock_update_write_mode,
             patch.object(mixin, "get_library", return_value=expected_result) as mock_get_library,
         ):
             result = mixin.update_library(library, file_write_mode="none")
 
         mock_get_library_or_error.assert_called_once_with(library)
-        mock_update_library_metadata.assert_called_once_with(
-            library,
-            name=None,
-            is_enabled=None,
-            watch_mode=None,
-            file_write_mode="none",
-            library_auto_write=None,
-        )
+        mock_update_library_metadata.assert_not_called()
+        mock_update_write_mode.assert_called_once_with(library, "none")
         mock_get_library.assert_called_once_with(library)
         assert result == expected_result
 
@@ -225,11 +225,28 @@ class TestUpdateLibrary:
             name=None,
             is_enabled=None,
             watch_mode=None,
-            file_write_mode=None,
             library_auto_write=True,
         )
         mock_get_library.assert_called_once_with(library)
         assert result == expected_result
+
+
+class TestUpdateWriteMode:
+    """Tests for ``LibraryAdminMixin.update_write_mode``."""
+
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_update_write_mode_delegates_to_persistence_intent(self) -> None:
+        """The service must delegate the atomic mode transition to persistence."""
+        db = MagicMock()
+        db.library.change_write_mode.return_value = 4
+        mixin = _ConcreteAdminMixin(db, MagicMock())
+        library = _make_library()
+
+        result = mixin.update_write_mode(library, "minimal")
+
+        assert result == 4
+        db.library.change_write_mode.assert_called_once_with(library, "minimal")
 
 
 class TestDeleteLibrary:
@@ -324,6 +341,39 @@ class TestDeleteLibrary:
 
     @pytest.mark.unit
     @pytest.mark.mocked
+    def test_renamed_library_deletion_quiesces_uuid_tasks_before_persistence_delete(self) -> None:
+        """A rename must not orphan UUID-owned tasks during deletion."""
+        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
+        mixin.background_tasks = MagicMock()
+        original_library = _make_library()
+        renamed_library = replace(original_library, name="Renamed Rock Library")
+        call_order: list[tuple[str, str]] = []
+
+        def _cancel_and_join(task_id: str, timeout: float | None = None) -> bool:
+            call_order.append(("quiesce", task_id))
+            return True
+
+        def _delete_library(*, db: MagicMock, library: Library) -> bool:
+            call_order.append(("delete", library.name))
+            return True
+
+        mixin.background_tasks.cancel_and_join.side_effect = _cancel_and_join
+
+        with patch(
+            "nomarr.services.domain.library_svc.admin.delete_library",
+            side_effect=_delete_library,
+        ):
+            result = mixin.delete_library(renamed_library)
+
+        assert result is True
+        assert call_order == [
+            ("quiesce", library_task_id(original_library, "scan")),
+            ("quiesce", write_tags_task_id(original_library)),
+            ("delete", "Renamed Rock Library"),
+        ]
+
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_rejects_deletion_when_scan_task_does_not_quiesce(self) -> None:
         """Delete should raise when the scan task refuses to stop."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -392,6 +442,47 @@ class TestDeleteLibrary:
         write_id = write_tags_task_id(library)
         assert call_order == ["stop", f"quiesce:{scan_id}", f"quiesce:{write_id}", "delete"]
 
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_renamed_library_quiesces_stable_uuid_tasks_before_persistence_delete(self) -> None:
+        """A renamed library must quiesce both stable-identity tasks before deletion."""
+        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
+        mixin.background_tasks = MagicMock()
+        original_library = _make_library()
+        renamed_library = Library(
+            name="Renamed Rock Library",
+            root_path=original_library.root_path,
+            library_uuid=original_library.library_uuid,
+            is_enabled=original_library.is_enabled,
+            watch_mode=original_library.watch_mode,
+            file_write_mode=original_library.file_write_mode,
+            library_auto_write=original_library.library_auto_write,
+        )
+        call_order: list[str] = []
+
+        def _cancel_and_join(task_id: str, timeout: float | None = None) -> bool:
+            call_order.append(f"quiesce:{task_id}")
+            return True
+
+        def _delete_library(*, db: MagicMock, library: Library) -> bool:
+            call_order.append("delete")
+            return True
+
+        mixin.background_tasks.cancel_and_join.side_effect = _cancel_and_join
+
+        with patch(
+            "nomarr.services.domain.library_svc.admin.delete_library",
+            side_effect=_delete_library,
+        ) as mock_delete_library:
+            result = mixin.delete_library(renamed_library)
+
+        assert result is True
+        assert renamed_library.library_uuid == original_library.library_uuid
+        scan_id = library_task_id(renamed_library, "scan")
+        write_id = write_tags_task_id(renamed_library)
+        assert call_order == [f"quiesce:{scan_id}", f"quiesce:{write_id}", "delete"]
+        mock_delete_library.assert_called_once_with(db=mixin.db, library=renamed_library)
+
 
 class TestBuildSongLocator:
     """Tests for ``LibraryAdminMixin.build_song_locator``."""
@@ -401,7 +492,7 @@ class TestBuildSongLocator:
     def test_raises_when_stored_library_uuid_is_none(self) -> None:
         """A library row with no persisted ``library_uuid`` cannot build a locator."""
         mock_db = MagicMock()
-        library = _make_library()  # library_uuid defaults to None
+        library = Library(name="Rock Library", root_path="/music/rock", library_uuid=None)
         mock_db.library.get_library_by_uuid.return_value = library
         mixin = _ConcreteAdminMixin(mock_db, MagicMock())
 

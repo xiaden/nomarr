@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 _WRITE_MODULE = "nomarr.services.domain.tagging_svc.write"
+TEST_LIBRARY_UUID = "00000000-0000-0000-0000-000000000001"
 
 # A bounded join that is generous for the future fast loop but still fails as a
 # timeout (never hangs) at HEAD, where the oldest loop re-claims forever.
@@ -63,7 +64,7 @@ def _make_library(name: str = "lib1", file_write_mode: Literal["none", "minimal"
     return Library(
         name=name,
         root_path="/music",
-        library_uuid=f"uuid-{name}",
+        library_uuid=TEST_LIBRARY_UUID,
         file_write_mode=file_write_mode,
     )
 
@@ -91,7 +92,9 @@ def _song(*, normalized_path: str = "song.mp3") -> Song:
 def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
     """Build the semantic locator matching ``_song``/``_make_library``."""
     return SongIdentity(
-        library=LibraryIdentity(library_uuid="uuid-lib1", name="lib1", root_path="/music"),
+        library=LibraryIdentity(
+            library_uuid=TEST_LIBRARY_UUID, name="lib1", root_path="/music"
+        ),
         normalized_path=normalized_path,
     )
 
@@ -296,7 +299,7 @@ class TestTerminalDrive:
 
         with _boundary(workflow=_workflow_failing(outcome="write_failed"), claim=_claim, count=_count):
             stop_event, task_id, thread = _start(
-                service, bts, library, on_complete=lambda: on_complete_calls.append("called")
+                service, bts, library, on_complete=lambda _result: on_complete_calls.append("called")
             )
             try:
                 thread.join(timeout=_TERMINAL_JOIN_TIMEOUT_S)

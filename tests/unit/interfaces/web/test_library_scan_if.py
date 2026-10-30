@@ -16,8 +16,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.dto.library_dto import StartScanResult
-from nomarr.helpers.exceptions import LibraryAlreadyScanningError
+from nomarr.helpers.dto.library_dto import StartScanResult, WriteTagsResult
+from nomarr.helpers.exceptions import LibraryAlreadyScanningError, LibraryOperationConflict
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import (
     get_library_service,
@@ -163,12 +163,86 @@ class TestLibraryScanRoutes:
         """A concurrent scan should surface as HTTP 409."""
         library = make_library()
         mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.start_quick_scan.side_effect = LibraryAlreadyScanningError()
+        mock_library_service.start_quick_scan.side_effect = LibraryAlreadyScanningError(
+            "Library is already being scanned"
+        )
 
         response = client.post("/api/web/library/Test%20Library/scan/quick")
 
         assert response.status_code == 409
         assert response.json() == {"detail": "Library is already being scanned"}
+
+    def test_scan_quick_maps_operation_conflict_to_409_with_detail(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+    ) -> None:
+        library = make_library()
+        conflict = LibraryOperationConflict("scan", scan_state="scanning", tag_write_state="not_written")
+        mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.start_quick_scan.side_effect = conflict
+
+        response = client.post("/api/web/library/Test%20Library/scan/quick")
+
+        assert response.status_code == 409
+        assert response.json() == {"detail": str(conflict)}
+
+    def test_scan_full_maps_operation_conflict_to_409_with_detail(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+    ) -> None:
+        library = make_library()
+        conflict = LibraryOperationConflict("scan", scan_state="scanning", tag_write_state="not_written")
+        mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.start_full_scan.side_effect = conflict
+
+        response = client.post("/api/web/library/Test%20Library/scan/full")
+
+        assert response.status_code == 409
+        assert response.json() == {"detail": str(conflict)}
+
+    def test_repair_tags_maps_operation_conflict_to_409_with_detail(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+    ) -> None:
+        library = make_library()
+        conflict = LibraryOperationConflict("scan", scan_state="scanning", tag_write_state="not_written")
+        mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.repair_library_tags.side_effect = conflict
+
+        response = client.post("/api/web/library/Test%20Library/repair-tags")
+
+        assert response.status_code == 409
+        assert response.json() == {"detail": str(conflict)}
+
+    def test_write_tag_maps_operation_conflict_to_409_with_detail(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        library = make_library()
+        conflict = LibraryOperationConflict("tag_write", scan_state="scanning", tag_write_state="not_written")
+        mock_library_service.get_library_by_name.return_value = library
+        mock_tagging_service.start_write_tags_background.side_effect = conflict
+
+        response = client.post(
+            "/api/web/library/Test%20Library/write-tag",
+            json={"overwrite": "files"},
+        )
+
+        assert response.status_code == 409
+        assert response.json() == {
+            "detail": {
+                "code": "LIBRARY_OPERATION_CONFLICT",
+                "operation": "tag_write",
+                "scan_state": "scanning",
+                "tag_write_state": "not_written",
+                "not_hydrated_count": 0,
+            }
+        }
 
     def test_scan_full_returns_started_response(
         self,
@@ -281,6 +355,119 @@ class TestLibraryReconcile:
 class TestLibraryWriteTag:
     """Tests for the write-tag endpoint."""
 
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            None,
+            {},
+            {"overwrite": "none"},
+            {"overwrite": "files"},
+            {"overwrite": "database"},
+        ],
+    )
+    def test_write_tag_accepts_strict_valid_payloads(
+        self,
+        payload: dict[str, str] | None,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        library = make_library()
+        mock_library_service.get_library_by_name.return_value = library
+        mock_tagging_service.start_write_tags_background.return_value = "task-42"
+
+        response = client.post(
+            "/api/web/library/Test%20Library/write-tag",
+            **({"json": payload} if payload is not None else {}),
+        )
+
+        assert response.status_code == 202
+        expected = "none" if not payload else payload["overwrite"]
+        assert response.json()["requested_mode"] == expected
+        assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == expected
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            [],
+            "files",
+            1,
+            {"overwrite": None},
+            {"overwrite": ""},
+            {"overwrite": "bogus"},
+            {"overwrite": 1},
+            {"extra": "x"},
+            {"overwrite": "files", "extra": 1},
+        ],
+    )
+    def test_write_tag_rejects_invalid_json_before_library_resolution(
+        self,
+        payload: object,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        mock_library_service.get_library_by_name.return_value = make_library()
+        response = client.post("/api/web/library/Test%20Library/write-tag", json=payload)
+        assert response.status_code == 422
+        mock_library_service.get_library_by_name.assert_not_called()
+        mock_tagging_service.start_write_tags_background.assert_not_called()
+
+    def test_write_tag_rejects_null_body_before_library_resolution(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        response = client.post(
+            "/api/web/library/Test%20Library/write-tag",
+            content=b"null",
+            headers={"content-type": "application/json"},
+        )
+        assert response.status_code == 422
+        mock_library_service.get_library_by_name.assert_not_called()
+        mock_tagging_service.start_write_tags_background.assert_not_called()
+
+    def test_write_tag_rejects_malformed_json_before_library_resolution(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        response = client.post(
+            "/api/web/library/Test%20Library/write-tag",
+            content=b'{"overwrite":',
+            headers={"content-type": "application/json"},
+        )
+        assert response.status_code == 422
+        mock_library_service.get_library_by_name.assert_not_called()
+        mock_tagging_service.start_write_tags_background.assert_not_called()
+
+    def test_write_tag_rejects_query_only_overwrite_before_library_resolution(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        response = client.post("/api/web/library/Test%20Library/write-tag?overwrite=files")
+        assert response.status_code == 422
+        mock_library_service.get_library_by_name.assert_not_called()
+        mock_tagging_service.start_write_tags_background.assert_not_called()
+
+    def test_write_tag_rejects_body_query_conflict_before_library_resolution(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        response = client.post(
+            "/api/web/library/Test%20Library/write-tag?overwrite=database",
+            json={"overwrite": "files"},
+        )
+        assert response.status_code == 422
+        mock_library_service.get_library_by_name.assert_not_called()
+        mock_tagging_service.start_write_tags_background.assert_not_called()
+
     def test_write_tag_returns_task_id(
         self,
         client: TestClient,
@@ -295,8 +482,14 @@ class TestLibraryWriteTag:
         response = client.post("/api/web/library/Test%20Library/write-tag")
 
         assert response.status_code == 202
-        assert response.json() == {"status": "started", "task_id": "task-42"}
+        assert response.json() == {
+            "status": "started",
+            "task_id": "task-42",
+            "requested_mode": "none",
+            "outcome": "active",
+        }
         assert mock_tagging_service.start_write_tags_background.call_args.args[0] is library
+        assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == "none"
 
     def test_write_tag_rescan_skipped_when_pending_work_remains(
         self,
@@ -320,9 +513,9 @@ class TestLibraryWriteTag:
 
         assert response.status_code == 202
         on_complete = mock_tagging_service.start_write_tags_background.call_args.kwargs["on_complete"]
-        on_complete()
+        on_complete(WriteTagsResult(processed=0, remaining=4, failed=4, outcome="partial"))
 
-        mock_tagging_service.get_reconcile_status.assert_called_once_with(library)
+        mock_tagging_service.get_reconcile_status.assert_not_called()
         mock_navidrome_service.trigger_rescan.assert_not_called()
 
     def test_write_tag_rescan_fires_when_drained(
@@ -347,9 +540,39 @@ class TestLibraryWriteTag:
 
         assert response.status_code == 202
         on_complete = mock_tagging_service.start_write_tags_background.call_args.kwargs["on_complete"]
-        on_complete()
+        on_complete(WriteTagsResult(processed=1, remaining=0, failed=0, outcome="complete"))
 
         mock_navidrome_service.trigger_rescan.assert_called_once()
+
+    def test_write_tag_conflict_returns_structured_409_without_dispatch(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+        mock_navidrome_service: MagicMock,
+    ) -> None:
+        library = make_library()
+        conflict = LibraryOperationConflict(
+            "tag_write", scan_state="scanning", tag_write_state="not_written", not_hydrated_count=3
+        )
+        mock_library_service.get_library_by_name.return_value = library
+        mock_tagging_service.start_write_tags_background.side_effect = conflict
+
+        response = client.post(
+            "/api/web/library/Test%20Library/write-tag",
+            json={"overwrite": "database"},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == {
+            "code": "LIBRARY_OPERATION_CONFLICT",
+            "operation": "tag_write",
+            "scan_state": "scanning",
+            "tag_write_state": "not_written",
+            "not_hydrated_count": 3,
+        }
+        mock_tagging_service.start_write_tags_background.assert_called_once()
+        mock_navidrome_service.trigger_rescan.assert_not_called()
 
     def test_write_tag_returns_404_when_library_missing(
         self,
@@ -403,6 +626,7 @@ class TestLibraryWriteMode:
         """PATCH write-mode should project the pending-count reconciliation state."""
         library = make_library()
         mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.update_write_mode.return_value = 5
         mock_tagging_service.get_reconcile_status.return_value = {"pending_count": 5}
 
         response = client.patch("/api/web/library/Test%20Library/write-mode", params={"file_write_mode": "minimal"})
@@ -413,9 +637,33 @@ class TestLibraryWriteMode:
             "requires_reconciliation": True,
             "affected_file_count": 5,
         }
-        mock_library_service.update_library.assert_called_once_with(library, file_write_mode="minimal")
-        mock_tagging_service.mark_tags_not_fresh.assert_called_once_with(library)
+        mock_library_service.update_write_mode.assert_called_once_with(library, "minimal")
         mock_tagging_service.get_reconcile_status.assert_called_once_with(library)
+
+    def test_update_write_mode_conflict_returns_409_when_tag_write_active(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        """An admitted tag write must serialize the mode change, not be overwritten."""
+        library = make_library()
+        mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.update_write_mode.side_effect = LibraryOperationConflict(
+            "write_mode", scan_state="scanned", tag_write_state="writing"
+        )
+
+        response = client.patch("/api/web/library/Test%20Library/write-mode", params={"file_write_mode": "minimal"})
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == {
+            "code": "LIBRARY_OPERATION_CONFLICT",
+            "operation": "write_mode",
+            "scan_state": "scanned",
+            "tag_write_state": "writing",
+            "not_hydrated_count": 0,
+        }
+        mock_tagging_service.get_reconcile_status.assert_not_called()
 
     def test_update_write_mode_returns_400_for_invalid_mode(
         self,
@@ -430,7 +678,7 @@ class TestLibraryWriteMode:
 
         assert response.status_code == 400
         assert response.json()["detail"] == "file_write_mode must be 'none', 'minimal', or 'full'"
-        mock_library_service.update_library.assert_not_called()
+        mock_library_service.update_write_mode.assert_not_called()
 
 
 @pytest.mark.unit

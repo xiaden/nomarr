@@ -4,11 +4,13 @@ Holds all scan-domain (``library_scans`` table) intent methods. Wired into
 ``LibraryDb`` as its ``scans`` namespace.
 
 Domain boundary (ADR-032/041/043): every public method accepts a domain
-``Library`` (natural ``(name, root_path)`` identity) and returns a domain
-``LibraryScan`` value. The storage ``library_scans`` row id, the ``library_id``
-foreign key, and row payloads never cross this boundary: the natural key is
-resolved to a storage library id internally, and rows are mapped to
-``LibraryScan`` via ``nomarr/persistence/mappers/library_mapper.py``.
+``Library`` and returns a domain ``LibraryScan`` value. Persisted library UUID
+owns managed-task and reconciliation identity; it must not be replaced by a
+mutable natural key. When a UUID-less domain value is being constructed, the
+natural ``(name, root_path)`` lookup below is permitted only as a persistence-
+internal resolution fallback. The storage ``library_scans`` row id, the
+``library_id`` foreign key, and row payloads never cross this boundary; rows are
+mapped to ``LibraryScan`` via ``nomarr/persistence/mappers/library_mapper.py``.
 """
 
 from __future__ import annotations
@@ -29,10 +31,11 @@ if TYPE_CHECKING:
 class LibraryScansDb:
     """Persistence sub-facade for library scan lifecycle operations.
 
-    Domain identity is the natural ``(name, root_path)`` ``Library`` key.
-    Scans track per-library scan records in the ``library_scans`` table; the
-    facade resolves the library natural key to its storage row id internally
-    and maps scan rows to ``LibraryScan`` before returning them.
+    Persisted ``library_uuid`` is the strict identity for managed tasks and
+    reconciliation ownership. Scans track per-library records in the
+    ``library_scans`` table; the facade may resolve a UUID-less domain
+    construction through natural ``(name, root_path)`` only as an internal
+    persistence fallback, then maps rows to ``LibraryScan`` before returning them.
     """
 
     # Concurrent library-domain facade work may touch adjacent persistence
@@ -52,11 +55,13 @@ class LibraryScansDb:
     # ── natural-key resolution (persistence-internal) ────────────────────
 
     def _resolve_library_id(self, library: Library) -> int:
-        """Resolve a ``Library`` natural key for repository calls only.
+        """Resolve a library for repository calls only.
 
-        The generated library id is deliberately kept private to this facade;
-        callers must pass the domain value rather than reconstructing storage
-        identity themselves.
+        A persisted ``library_uuid`` remains the operation identity. This
+        natural ``(name, root_path)`` lookup is a UUID-less construction
+        fallback confined to persistence; it must never be used to construct
+        a managed task ID or reconciliation worker ID. The generated storage
+        id stays private to this facade.
         """
         row = self._library_repo.get_library_by_natural_key(library.name, library.root_path)
         if row is None:
