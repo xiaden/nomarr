@@ -64,6 +64,40 @@ describe("DashboardPage", () => {
     expect(screen.getByTestId("pipeline-state-badge")).toHaveTextContent("Awaiting calibration");
   });
 
+  it("renders normalized recovery outcomes without relying on legacy write labels", async () => {
+    vi.mocked(getWorkStatus).mockResolvedValue({
+      ...workStatus,
+      pipeline_libraries: [
+        { library_id: "library-1", name: "Recovered", state: "write_ready", library_auto_write: false, outcome: "written" },
+        { library_id: "library-2", name: "Indeterminate", state: "write_ready", library_auto_write: false, outcome: "indeterminate" },
+      ],
+    });
+
+    renderWithProviders(<DashboardPage />);
+
+    await waitFor(() => expect(screen.getByText("Recovered")).toBeInTheDocument());
+    expect(screen.getByText("Database metadata was projected to files.")).toBeInTheDocument();
+    expect(screen.getByText("No destructive recovery occurred; manual recovery is available.")).toBeInTheDocument();
+  });
+
+  it("renders explicit conflict, unavailable, and evicted recovery messages", async () => {
+    vi.mocked(getWorkStatus).mockResolvedValue({
+      ...workStatus,
+      pipeline_libraries: [
+        { library_id: "library-1", name: "Conflict Library", state: "write_ready", library_auto_write: false, outcome: "conflict" },
+        { library_id: "library-2", name: "Unavailable Library", state: "write_ready", library_auto_write: false, outcome: "unavailable" },
+        { library_id: "library-3", name: "Evicted Library", state: "write_ready", library_auto_write: false, outcome: "evicted" },
+      ],
+    });
+
+    renderWithProviders(<DashboardPage />);
+
+    await waitFor(() => expect(screen.getByText("Conflict Library")).toBeInTheDocument());
+    expect(screen.getByText("This library has a lifecycle conflict; retry after the active operation completes.")).toBeInTheDocument();
+    expect(screen.getByText("The selected run result is unavailable; refresh status before retrying.")).toBeInTheDocument();
+    expect(screen.getByText("The selected run result was evicted; refresh status before retrying.")).toBeInTheDocument();
+  });
+
   it("distinguishes a partial tag write from a drained library", async () => {
     vi.mocked(getWorkStatus).mockResolvedValue({
       ...workStatus,

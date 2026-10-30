@@ -80,7 +80,11 @@ def resolve_library_for_scan(db: Database, library: Library) -> Library:
         LibraryNotFoundError: If library not found
 
     """
-    existing = db.library.get_library(library)
+    existing = (
+        db.library.get_library_by_uuid(library.library_uuid)
+        if library.library_uuid is not None
+        else db.library.get_library(library)
+    )
     if existing is None:
         msg = f"Library {library.name!r} not found"
         raise LibraryNotFoundError(msg)

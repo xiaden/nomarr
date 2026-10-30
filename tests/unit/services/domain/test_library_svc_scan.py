@@ -74,7 +74,7 @@ class TestScanDispatch:
             assert managed_task.task_id == expected_task_id
             assert cast("functools.partial", managed_task.fn).keywords["stop_event"] is managed_task.stop_event
             assert managed_task.on_complete is not None
-            managed_task.on_complete()
+            managed_task.on_complete(None)
             mock_on_complete_hook.assert_called_once_with(service.db, library)
         assert result.job_ids == [expected_task_id]
 
@@ -102,7 +102,7 @@ class TestScanDispatch:
             assert managed_task.task_id == expected_task_id
             assert cast("functools.partial", managed_task.fn).keywords["stop_event"] is managed_task.stop_event
             assert managed_task.on_complete is not None
-            managed_task.on_complete()
+            managed_task.on_complete(None)
             mock_on_complete_hook.assert_called_once_with(service.db, library)
         assert result.job_ids == [expected_task_id]
 
@@ -139,6 +139,32 @@ class TestScanDispatch:
         assert started.job_ids == [expected_task_id]
         mock_bts.cancel_task.assert_called_once_with(expected_task_id)
         assert cancelled is True
+
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_active_scan_cancel_survives_library_rename(self) -> None:
+        """An active scan remains cancellable after its library is renamed."""
+        mock_bts = MagicMock()
+        mock_bts.cancel_task.return_value = True
+        service = _make_service(background_tasks=mock_bts)
+        library = Library(name="Rock Library", root_path="/music", library_uuid="library-uuid-1")
+        expected_task_id = library_task_id(library, "scan")
+
+        with (
+            patch("nomarr.services.domain.library_svc.scan.scan_setup_workflow"),
+            patch("nomarr.services.domain.library_svc.scan.on_scan_complete_pipeline_hook"),
+        ):
+            started = service.start_quick_scan(library)
+            renamed_library = Library(
+                name="Renamed Library",
+                root_path=library.root_path,
+                library_uuid=library.library_uuid,
+            )
+            cancelled = service.cancel_scan(renamed_library)
+
+        assert started.job_ids == [expected_task_id]
+        assert cancelled is True
+        mock_bts.cancel_task.assert_called_once_with(expected_task_id)
 
     @pytest.mark.unit
     @pytest.mark.mocked

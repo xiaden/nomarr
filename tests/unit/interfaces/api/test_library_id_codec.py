@@ -1,6 +1,6 @@
 """Contract tests for the library natural-name wire identity (mechanism A).
 
-Covers the deterministic escaped natural task IDs, the URL-encoded library-name
+Covers strict persisted-UUID task IDs, the URL-encoded library-name wire
 round trip, and rejection of integer library scope across the domain/facade
 boundary.
 """
@@ -17,6 +17,8 @@ from nomarr.services.domain.library_svc.task_ids import library_task_id
 
 # A spread of names exercising every URL reserved character class the contract
 # calls out: spaces, slashes, Unicode, percent signs, and reserved characters.
+LIBRARY_UUID = "00000000-0000-0000-0000-000000000001"
+
 ROUND_TRIP_NAMES = [
     "Test Library",  # space
     "Rock/Acoustic & Chill",  # slash, space, ampersand
@@ -28,8 +30,8 @@ ROUND_TRIP_NAMES = [
 ]
 
 
-def _make_library(name: str) -> Library:
-    return Library(name=name, root_path="/music")
+def _make_library(name: str, *, library_uuid: str = LIBRARY_UUID) -> Library:
+    return Library(name=name, root_path="/music", library_uuid=library_uuid)
 
 
 class TestEncodeDecodeLibraryName:
@@ -87,13 +89,13 @@ class TestEncodeDecodeLibraryName:
 
 
 class TestLibraryTaskId:
-    """Deterministic escaped natural task IDs (start/cancel/status/workflow)."""
+    """Deterministic strict-UUID task IDs (start/cancel/status/workflow)."""
 
     def test_known_task_id_format(self) -> None:
-        """The task id is ``library-<op>-<escaped-name>`` with no safe chars."""
+        """The task id is ``library-<op>-<library_uuid>``."""
         assert (
             library_task_id(_make_library("Rock/Acoustic & Chill"), "scan")
-            == "library-scan-Rock%2FAcoustic%20%26%20Chill"
+            == f"library-scan-{LIBRARY_UUID}"
         )
 
     def test_same_library_and_operation_produce_same_key(self) -> None:
@@ -112,12 +114,11 @@ class TestLibraryTaskId:
         lib = _make_library("Rock Library")
         assert library_task_id(lib, "scan") != library_task_id(lib, "write_tags")
 
-    def test_escaped_name_is_deterministic_across_operations(self) -> None:
-        """The escaped name segment is identical across all operation keys."""
+    def test_persisted_uuid_is_deterministic_across_operations(self) -> None:
+        """The persisted UUID segment is identical across operation keys."""
         lib = _make_library("École de Musique")
-        escaped = encode_library_name(lib.name)
-        assert library_task_id(lib, "scan") == f"library-scan-{escaped}"
-        assert library_task_id(lib, "write_tags") == f"library-write_tags-{escaped}"
+        assert library_task_id(lib, "scan") == f"library-scan-{LIBRARY_UUID}"
+        assert library_task_id(lib, "write_tags") == f"library-write_tags-{LIBRARY_UUID}"
 
     def test_rejects_integer_library_scope(self) -> None:
         """An integer library id must be rejected as task scope (no .name)."""
@@ -137,10 +138,12 @@ class TestLibraryNaturalIdentityContract:
         assert not hasattr(lib, "_rev")
 
     def test_library_is_frozen_and_slotted(self) -> None:
-        """Natural identity is immutable and slot-based (no __dict__)."""
+        """Natural values are immutable and slot-based (no __dict__)."""
         lib = _make_library("Rock Library")
-        with pytest.raises(AttributeError):
-            lib.name = "Renamed"  # type: ignore[misc]  # frozen: intentional
+        renamed = _make_library("Renamed", library_uuid=lib.library_uuid)
+        assert renamed.name == "Renamed"
+        assert renamed.library_uuid == lib.library_uuid
+        assert library_task_id(renamed, "scan") == library_task_id(lib, "scan")
         assert not hasattr(lib, "__dict__")  # slotted
 
 

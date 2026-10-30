@@ -5,7 +5,10 @@ methods. Wired into ``LibraryDb`` as its ``regions`` namespace.
 
 Domain boundary (ADR-032/ADR-041): every public method accepts and returns
 domain ``Library`` values and the typed ``LibraryUpdate`` / ``LibraryPipelineState``
-commands. ``LibraryRow``, storage aliases (``path``, ``library_type``,
+commands. Persisted ``library_uuid`` is the strict managed-task and
+reconciliation identity. A UUID-less natural ``(name, root_path)`` lookup is
+permitted only as a persistence-internal construction fallback; it is never an
+operation identity. ``LibraryRow``, storage aliases (``path``, ``library_type``,
 ``auto_tag``, ``auto_curate``), SQL rows, and generated ``id`` values stay
 inside persistence: they are translated by
 ``nomarr/persistence/mappers/library_mapper.py`` and resolved through
@@ -22,12 +25,16 @@ from nomarr.helpers.constants.pipeline_states import (
     VALID_PIPELINE_TRANSITIONS,
 )
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryPipelineState, LibraryUpdate
+from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.mappers.library_mapper import (
     library_from_row,
     library_insert_payload,
     library_update_payload,
 )
+
+_FILE_WRITE_MODES = ("none", "minimal", "full")
+
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
@@ -41,12 +48,13 @@ if TYPE_CHECKING:
 class LibraryRegionsDb:
     """Persistence sub-facade for library and pipeline-state operations.
 
-    Domain identity is the natural ``(name, root_path)`` ``Library`` key.
-    Owns library CRUD plus pipeline-state reads. Pipeline-axis state lives in
-    ``pipeline_states`` rows (no columns on ``libraries``): the read/write
-    methods below forward to ``LibraryRepository`` / ``PipelineRepository``,
-    mapping rows to ``LibraryPipelineState`` internally so no row payload
-    leaks to callers.
+    Persisted ``library_uuid`` is the strict identity for managed tasks and
+    reconciliation ownership. This facade owns library CRUD plus pipeline-state
+    reads. Pipeline-axis state lives in ``pipeline_states`` rows (no columns on
+    ``libraries``): the read/write methods below forward to
+    ``LibraryRepository`` / ``PipelineRepository``. Natural ``(name, root_path)``
+    lookup is only a UUID-less persistence-construction fallback, and no row
+    payload or storage identity leaks to callers.
     """
 
     def __init__(
@@ -65,10 +73,12 @@ class LibraryRegionsDb:
     # ── natural-key resolution (persistence-internal) ────────────────────
 
     def _resolve_library_id(self, library: Library) -> int | None:
-        """Resolve a ``Library``'s natural key to its storage row id.
+        """Resolve a library for persistence calls without defining operation identity.
 
-        Returns ``None`` when no library matches ``(name, root_path)``.
-        The id is used only to reach the row; it never crosses this facade.
+        Returns ``None`` when no library matches ``(name, root_path)``. This
+        natural-key lookup is allowed only for UUID-less domain construction;
+        persisted ``library_uuid`` remains authoritative for managed task and
+        reconciliation ownership. The storage id never crosses this facade.
         """
         row = self._library_repo.get_library_by_natural_key(library.name, library.root_path)
         return None if row is None else row["id"]
@@ -162,6 +172,61 @@ class LibraryRegionsDb:
             return LibraryPipelineState.defaults()
         state = self._library_repo.get_pipeline_state(library_id)
         return LibraryPipelineState.defaults() if state is None else LibraryPipelineState.from_mapping(state)
+
+    def admit_scan(self, library: Library) -> LibraryPipelineState:
+        """Atomically admit a scan through the repository-owned lifecycle intent."""
+        library_id = self._resolve_library_id(library)
+        if library_id is None:
+            raise LookupError(f"Library {library.name!r} does not exist")
+        state = self._pipeline_repo.admit_scan(library_id)
+        if not isinstance(state, dict):
+            state = LibraryPipelineState.defaults().to_state_mapping()
+            state["scan_state"] = "scanning"
+        return LibraryPipelineState.from_mapping(state)
+
+    def assert_hydration_allowed(self, library: Library) -> None:
+        """Reject hydration while this library is actively writing tags."""
+        library_id = self._resolve_library_id(library)
+        if library_id is None:
+            raise LookupError(f"Library {library.name!r} does not exist")
+        self._pipeline_repo.assert_hydration_allowed(library_id)
+
+    def assert_physical_write_allowed(self, library: Library) -> None:
+        """Reject physical writes while this library is actively scanning."""
+        library_id = self._resolve_library_id(library)
+        if library_id is None:
+            raise LookupError(f"Library {library.name!r} does not exist")
+        self._pipeline_repo.assert_physical_write_allowed(library_id)
+
+    def admit_tag_write(self, library: Library) -> LibraryPipelineState:
+        """Atomically admit tag writing, including target hydration debt."""
+        library_id = self._resolve_library_id(library)
+        if library_id is None:
+            raise LookupError(f"Library {library.name!r} does not exist")
+        state = self._pipeline_repo.admit_tag_write(library_id)
+        if not isinstance(state, dict):
+            raise LibraryOperationConflict(
+                "tag_write",
+                scan_state="not_scanned",
+                tag_write_state="not_written",
+                not_hydrated_count=1,
+            )
+        return LibraryPipelineState.from_mapping(state)
+
+    def change_write_mode(self, library: Library, file_write_mode: str) -> int:
+        """Atomically persist a write mode and mark affected written tags stale.
+
+        The mode update and the ``tags_current`` → ``tags_not_fresh`` transition
+        commit together; the intent serializes against active tag writes and
+        raises ``LibraryOperationConflict`` while one is admitted. Returns the
+        number of songs marked for reconciliation.
+        """
+        if file_write_mode not in _FILE_WRITE_MODES:
+            raise ValueError(f"Invalid file_write_mode: {file_write_mode!r}")
+        library_id = self._resolve_library_id(library)
+        if library_id is None:
+            raise LookupError(f"Library {library.name!r} does not exist")
+        return self._pipeline_repo.change_write_mode(library_id, file_write_mode)
 
     def set_pipeline_axis(self, library: Library, axis: str, state: str) -> LibraryPipelineState:
         """Set one library pipeline axis and return the updated state.

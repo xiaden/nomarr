@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "baseBranchPatterns": ["develop"],
+  "git-submodules": { "enabled": true },
+  "dockerfile": {
+    "managerFilePatterns": ["/^dockerfile(?:\\..*)?$/"]
+  },
+  "packageRules": [
+    {
+      "description": "Retain existing Dependabot policy: major Python and npm updates require an explicit policy change.",
+      "matchManagers": ["pep621", "npm"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ],
+  "npm": {
+    "managerFilePatterns": ["/^(?:.*/)?package\\.json$/"]
+  },
+  "docker-compose": {
+    "managerFilePatterns": ["/^.*(?:compose|docker-compose).*\\.ya?ml$/"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track uv's project minimum in pyproject.toml.",
+      "managerFilePatterns": ["/^pyproject\\.toml$/"],
+      "matchStrings": [
+        "required-version\\s*=\\s*\">=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "uv",
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "pep440"
+    }
+  ]
+}
