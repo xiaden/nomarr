@@ -87,7 +87,7 @@ Issues = "https://github.com/xiaden/nomarr/issues"
 
 [tool.setuptools.packages.find]
 include = ["nomarr*"]
-exclude = ["tests*", "scripts*", "frontend*", "models*", "docker*"]
+exclude = ["tests*", "scripts*", "ui*", "models*", "docker*"]
 
 # === Pytest Configuration ===
 [tool.pytest.ini_options]

@@ -3,7 +3,8 @@
 Nomarr is an alpha, Docker-deployed music-library analyzer: it scans a
 library, runs ONNX models on the GPU, calibrates their outputs, and writes
 portable `nom:` tags back into the audio files. Backend: Python / FastAPI /
-PostgreSQL + pgvector. Frontend: React + TypeScript + MUI (`frontend/`).
+PostgreSQL + pgvector. Web UI: React + TypeScript + Tailwind (`ui/`, design in
+`docs/dev/ui-design.md`).
 
 Read `docs/dev/architecture.md` first: it is the one page on layering,
 background jobs, persistence, schema and test policy.
@@ -21,7 +22,8 @@ background jobs, persistence, schema and test policy.
 | `nomarr/helpers/` | DTOs, exceptions, pure utilities |
 | `nomarr/app.py` | Composition root |
 | `alembic/versions/` | The single flat schema baseline |
-| `frontend/` | Web UI; built into the image, never committed |
+| `ui/` | Web UI; built into the image, never committed. API types are generated from `ui/openapi.json` |
+| `e2e/` | Playwright checks of a running image (manual workflow) |
 | `dockerfile`, `dockerfile.base` | App image; GPU base image (CUDA, Essentia, Python deps from `uv.lock`) |
 
 ## Rules
@@ -45,8 +47,9 @@ uv sync --locked
 .venv/bin/pytest tests/ -m requires_database        # needs Docker (testcontainers)
 .venv/bin/pytest tests/test_architecture_qc.py -m code_smell
 
-npm ci --prefix frontend && npm run lint --prefix frontend
-(cd frontend && npx tsc -b --noEmit) && npm run test --prefix frontend && npm run build --prefix frontend
+npm ci --prefix ui && npm run typecheck --prefix ui && npm run test --prefix ui && npm run build --prefix ui
+# after changing an API route or type:
+.venv/bin/python scripts/dump_openapi.py && npm run api:types --prefix ui
 ```
 
 Tests prove conditions someone asked for. New or changed tests carry an

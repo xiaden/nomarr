@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_records_comp import list_all_libraries
-from nomarr.helpers.exceptions import FilesystemError
+from nomarr.helpers.exceptions import FilesystemError, LibraryRootOverlapError
 from nomarr.helpers.files_helper import resolve_library_path
 from nomarr.helpers.fs_contract import FsFact, canonicalize, fact_from_error, probe_fact
 
@@ -113,7 +113,7 @@ def ensure_no_overlapping_library_root(
     ``ignore`` is the domain ``Library`` being modified (matched by natural
     ``name``); it is skipped so the caller can move/validate its own root.
 
-    Raises ValueError if roots overlap — library roots must be disjoint.
+    Raises LibraryRootOverlapError (a ValueError) if roots overlap — library roots must be disjoint.
     """
     # Resolve candidate to canonical absolute path
     candidate_path = canonicalize(candidate_root, strict=False)
@@ -132,14 +132,14 @@ def ensure_no_overlapping_library_root(
                 f"Library root '{candidate_root}' overlaps existing library "
                 f"'{library.name}' at '{library.root_path}'. Library roots must be disjoint."
             )
-            raise ValueError(msg)
+            raise LibraryRootOverlapError(msg)
 
         if existing_path.is_relative_to(candidate_path):
             msg = (
                 f"Existing library '{library.name}' at '{library.root_path}' overlaps "
                 f"new library root '{candidate_root}'. Library roots must be disjoint."
             )
-            raise ValueError(msg)
+            raise LibraryRootOverlapError(msg)
 
 
 def resolve_path_within_library(

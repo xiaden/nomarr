@@ -217,7 +217,7 @@ Use Docker environment (`.docker/compose.yaml`) to test with realistic data:
 3. Trigger library scan (first-time setup creates predictions)
 4. Generate calibration histograms via API
 5. Query calibration_state to verify expectations
-6. Test frontend display (Settings → Calibration page)
+6. Check the web UI (Research → Calibration)
 
 **Performance note:** Queries against the `song_tags` assignment table (~200k rows) or calibration generation can take 30-120 seconds. Use generous timeouts (120s minimum) when testing.
 
@@ -228,4 +228,4 @@ Use Docker environment (`.docker/compose.yaml`) to test with realistic data:
 - **Constructor-backed persistence implementation:** [nomarr/components/ml/calibration/ml_calibration_state_comp.py](../../nomarr/components/ml/calibration/ml_calibration_state_comp.py)
 - **Workflow orchestration:** [nomarr/workflows/calibration/generate_calibration_wf.py](../../nomarr/workflows/calibration/generate_calibration_wf.py)
 - **API endpoints:** [nomarr/interfaces/api/web/calibration_if.py](../../nomarr/interfaces/api/web/calibration_if.py)
-- **Frontend display:** [frontend/src/features/calibration/CalibrationPage.tsx](../../frontend/src/features/calibration/CalibrationPage.tsx)
+- **Web UI:** [ui/src/areas/research/Calibration.tsx](../../ui/src/areas/research/Calibration.tsx)

@@ -124,12 +124,14 @@ class TaggingCurationMixin:
         source_tag = self._get_tag_or_error(source_tag)
         self._reject_nom_prefix(identity=source_tag)
 
-        target_identity = self.db.library.ensure_tag(TagRef(name=source_tag.name, value=new_value, namespace="default"))
-        merged_into_existing = target_identity != source_tag
+        target_ref = TagRef(name=source_tag.name, value=new_value, namespace="default")
+        merged_into_existing = target_ref != source_tag and self.db.library.get_tag(target_ref) is not None
+        target_identity = self.db.library.ensure_tag(target_ref)
 
+        # Queue the rewrite before relinking: a failure then leaves a harmless extra
+        # pending write, never a moved song whose file is not rewritten.
+        self._mark_matched_songs_write_pending(source_tag)
         relink = relink_tag_edges(self.db, source_tag, target_identity)
-
-        self._mark_matched_songs_write_pending(target_identity)
 
         return RenameResult(moved=relink.moved, merged_into_existing=merged_into_existing)
 
@@ -162,12 +164,11 @@ class TaggingCurationMixin:
             source_tag = self._get_tag_or_error(source_tag)
             self._reject_nom_prefix(identity=source_tag)
 
+            self._mark_matched_songs_write_pending(source_tag)
             relink = relink_tag_edges(self.db, source_tag, canonical_tag)
             total_moved += relink.moved
             if relink.source_orphaned:
                 sources_removed += 1
-
-        self._mark_matched_songs_write_pending(canonical_tag)
 
         return MergeResult(total_moved=total_moved, sources_removed=sources_removed)
 
@@ -197,19 +198,19 @@ class TaggingCurationMixin:
         source_tag = self._get_tag_or_error(source_tag)
         self._reject_nom_prefix(identity=source_tag)
 
-        target_identity = self.db.library.ensure_tag(TagRef(name=source_tag.name, value=new_value, namespace="default"))
-        new_tag_created = target_identity != source_tag
+        target_ref = TagRef(name=source_tag.name, value=new_value, namespace="default")
+        new_tag_created = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
+        target_identity = self.db.library.ensure_tag(target_ref)
 
         song_identities = [self._song_identity_from_token(token) for token in song_ids]
+        for song in song_identities:
+            self._mark_song_write_pending(song)
         relink = relink_tag_edges(
             self.db,
             source_tag,
             target_identity,
             song_identities=song_identities,
         )
-
-        for song in song_identities:
-            self._mark_song_write_pending(song)
 
         return SplitResult(moved=relink.moved, new_tag_created=new_tag_created)
 
@@ -229,6 +230,8 @@ class TaggingCurationMixin:
         self._reject_nom_prefix(name=name)
         song = self._song_identity_from_token(song_id)
         set_song_tags(self.db, song, name, list(values))
+        # Values this edit took off the song's last carrier stop existing (orphan-tag invariant).
+        self.db.library.admin_cleanup_orphaned_tags()
         self._mark_song_write_pending(song)
         assignments = self.db.library.list_tags_for_song(song)
         matching = [assignment for assignment in assignments if assignment.name == name]

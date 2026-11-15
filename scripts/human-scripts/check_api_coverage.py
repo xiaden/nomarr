@@ -62,7 +62,7 @@ def main() -> int:
     print(f"Found {len(backend_routes)} backend routes")
 
     print("\nScanning frontend usage...")
-    frontend_dir = project_root / "frontend" / "src"
+    frontend_dir = project_root / "ui" / "src"
     frontend_usage = scan_frontend_usage(frontend_dir)
     print(f"Found {len(frontend_usage)} unique endpoint references in frontend")
 

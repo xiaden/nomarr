@@ -28,7 +28,7 @@ on:
     paths:
       - "nomarr/**"
       - "tests/**"
-      - "frontend/**"
+      - "ui/**"
       - "e2e/**"
       - "dockerfile"
       - "docker/compose.yaml"
@@ -43,7 +43,7 @@ on:
     paths:
       - "nomarr/**"
       - "tests/**"
-      - "frontend/**"
+      - "ui/**"
       - "e2e/**"
       - "dockerfile"
       - "docker/compose.yaml"

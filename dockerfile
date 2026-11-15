@@ -7,27 +7,24 @@
 ARG BASE_TAG=latest
 
 # ----------------------------------------------------------------------
-#  Frontend builder stage (Node 24)
+#  Web UI builder stage (Node 24)
 #  Reproducible: npm ci from the committed lockfile, then a production
-#  build. The bundle is emitted to frontend/dist (see vite.config.ts) and
-#  copied into the runtime image below, so the generated frontend tree is
-#  never committed to git. Mirrors the frontend-checks.yml CI gate.
+#  build of ui/ (type-check + vite build to ui/dist), copied into the
+#  runtime image below so built output is never committed to git.
+#  Mirrors the frontend-checks.yml CI gate.
 # ----------------------------------------------------------------------
-FROM node:24 AS frontend-builder
+FROM node:24 AS ui-builder
 
-WORKDIR /build/frontend
+WORKDIR /build/ui
 
 # Install from the lockfile first (layer-cached unless the lockfile changes)
-COPY frontend/package.json frontend/package-lock.json ./
+COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 
-# Copy the remaining frontend source needed for `npm run build`
-# (tsc -b && vite build). Do NOT copy node_modules.
-COPY frontend/index.html ./
-COPY frontend/public ./public
-COPY frontend/src ./src
-COPY frontend/tsconfig.json frontend/tsconfig.app.json frontend/tsconfig.node.json ./
-COPY frontend/vite.config.ts ./vite.config.ts
+# The rest of the source for `npm run build`. API types are committed
+# (src/lib/api-schema.d.ts), so no backend is needed here.
+COPY ui/index.html ui/tsconfig.json ui/vite.config.ts ./
+COPY ui/src ./src
 
 RUN npm run build
 
@@ -72,11 +69,9 @@ COPY build_resources/scripts/*.sh /app/docker/
 RUN cp /app/docker/cleanup-cron.sh /app/ && \
     cp /app/docker/nom-cli.sh /usr/local/bin/nom
 
-# The tracked frontend bundle under nomarr/public_html/ was removed
-# and is gitignored. The runtime image's /app/nomarr/public_html/ is
-# produced here from the frontend-builder stage, not from the checked-out
-# nomarr/ tree.
-COPY --from=frontend-builder /build/frontend/dist/ /app/nomarr/public_html/
+# The web UI is built in the ui-builder stage; nomarr/public_html/ is
+# gitignored and only ever filled here.
+COPY --from=ui-builder /build/ui/dist/ /app/nomarr/public_html/
 
 # Combine RUN commands to reduce layers (4 commands = 1 layer instead of 4)
 RUN chmod +x /app/cleanup-cron.sh /usr/local/bin/nom && \

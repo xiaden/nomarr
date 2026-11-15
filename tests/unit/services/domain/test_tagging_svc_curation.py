@@ -76,12 +76,12 @@ def _stub_song_lookup(service: TaggingFacade) -> None:
     service.db.library.get_library_by_uuid = MagicMock(return_value=Library(name="music", root_path="/music"))
 
 
-def _present(service: TaggingFacade, identity: TagRef) -> MagicMock:
-    """Stub the natural-facade lookup so ``identity`` exists for curation.
+def _present(service: TaggingFacade, *identities: TagRef) -> MagicMock:
+    """Stub the natural-facade lookup so exactly ``identities`` exist for curation.
 
     Returns the ``get_tag`` mock so callers can assert on it with full typing.
     """
-    get_tag = MagicMock(return_value=identity)
+    get_tag = MagicMock(side_effect=lambda ref: ref if ref in identities else None)
     service.db.library.get_tag = get_tag
     return get_tag
 
@@ -164,7 +164,10 @@ class TestRenameTag:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_rename_tag_success(self) -> None:
-        """Successful rename should return moved count and merged_into_existing flag."""
+        """Renaming to a value nobody uses moves the songs and does not report a merge.
+
+        The UI tells the user whether a rename folded two values together, so the flag must be true only then.
+        """
         service = _make_service()
         source = TagRef(name="genre", value="genre", namespace="default")
         target = TagRef(name="genre", value="music_genre", namespace="default")
@@ -186,9 +189,9 @@ class TestRenameTag:
         ):
             result = service.rename_tag(source, "music_genre")
 
-        assert result == RenameResult(moved=5, merged_into_existing=True)
+        assert result == RenameResult(moved=5, merged_into_existing=False)
         assert mock_transition.call_count == 2
-        get_tag.assert_called_once_with(source)
+        get_tag.assert_any_call(source)
         service.db.library.ensure_tag.assert_called_once_with(
             TagRef(name="genre", value="music_genre", namespace="default")
         )
@@ -270,7 +273,7 @@ class TestRenameTag:
         service = _make_service()
         source = TagRef(name="genre", value="old", namespace="default")
         existing = TagRef(name="genre", value="new", namespace="default")
-        _present(service, source)
+        _present(service, source, existing)
         service.db.library.ensure_tag = MagicMock(return_value=existing)  # target already exists
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10),))
         with (
@@ -290,7 +293,7 @@ class TestRenameTag:
         # (collision deletions are the facade's typed skipped/moved contract, ADR-014).
         assert result == RenameResult(moved=2, merged_into_existing=True)
         mock_relink.assert_called_once_with(service.db, source, existing)
-        service.db.library.find_songs_with_tag.assert_called_once_with(existing, limit=None)
+        service.db.library.find_songs_with_tag.assert_called_once_with(source, limit=None)
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -332,15 +335,18 @@ class TestRenameTag:
         ):
             result = service.rename_tag(source, "121")
 
-        assert result == RenameResult(moved=0, merged_into_existing=True)
+        assert result == RenameResult(moved=0, merged_into_existing=False)
         # The source is looked up by its complete natural identity, value forwarded verbatim.
-        get_tag.assert_called_once_with(TagRef(name="genre", value="120", namespace="default"))
+        get_tag.assert_any_call(TagRef(name="genre", value="120", namespace="default"))
         service.db.library.ensure_tag.assert_called_once_with(TagRef(name="genre", value="121", namespace="default"))
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_rename_relink_failure_does_not_enqueue_write_pending(self) -> None:
-        """A relink failure propagates and does not mark songs write-pending (no partial)."""
+    def test_rename_relink_failure_leaves_songs_queued_for_rewrite(self) -> None:
+        """A relink failure propagates after the source's songs were queued for rewrite.
+
+        A curated song is never left moved but unwritten; an extra pending write is harmless.
+        """
         service = _make_service()
         source = TagRef(name="genre", value="old", namespace="default")
         target = TagRef(name="genre", value="new", namespace="default")
@@ -353,15 +359,18 @@ class TestRenameTag:
                 side_effect=RuntimeError("relink failed"),
             ),
             patch(
+                "nomarr.facades.tagging.curation.locators_for_carriers",
+                return_value=[_song_identity(10)],
+            ),
+            patch(
                 "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
             pytest.raises(RuntimeError, match="relink failed"),
         ):
             service.rename_tag(source, "new")
 
-        # Mutation after the failed relink is not reached.
-        service.db.library.find_songs_with_tag.assert_not_called()
-        mock_transition.assert_not_called()
+        service.db.library.find_songs_with_tag.assert_called_once_with(source, limit=None)
+        assert mock_transition.called
 
 
 class TestMergeTags:
@@ -494,7 +503,7 @@ class TestSplitTag:
 
         assert result == SplitResult(moved=2, new_tag_created=True)
         assert mock_transition.call_count == 2
-        get_tag.assert_called_once_with(source)
+        get_tag.assert_any_call(source)
         # The split creates an ordinary target in the literal "default" namespace.
         service.db.library.ensure_tag.assert_called_once_with(TagRef(name="genre", value="rock", namespace="default"))
 
@@ -585,7 +594,7 @@ class TestSplitTag:
             result = service.split_tag(source, [_token(10)], "rock")
 
         assert result == SplitResult(moved=1, new_tag_created=True)
-        get_tag.assert_called_once_with(TagRef(name="genre", value="120", namespace="default"))
+        get_tag.assert_any_call(TagRef(name="genre", value="120", namespace="default"))
 
 
 class TestRenameTagWritePending:

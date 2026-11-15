@@ -353,6 +353,9 @@ class Application:
             config_service=self._config_service,
         )
         self.register_service("tagging", tagging_service)
+        from nomarr.facades.preferences import PreferencesFacade
+
+        self.register_service("preferences", PreferencesFacade(self.db))
         recovery_counts = pipeline_svc.recover_stale_states()
         logger.debug("[Application] Recovered pipeline stale states on startup: %s", recovery_counts)
         recovered_scans = pipeline_svc.recover_stale_heartbeats()

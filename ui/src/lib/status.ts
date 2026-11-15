@@ -1,0 +1,102 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+import { getSessionToken } from "./session";
+
+/** Mirrors LibraryPipelineService.snapshot() (streamed, so not in the OpenAPI schema). */
+export interface StatusSnapshot {
+  libraries: LibraryStatus[];
+  calibration: {
+    generating: boolean;
+    generation_error: string | null;
+    applying: boolean;
+    apply_progress: { done: number; total: number };
+  };
+}
+
+export interface LibraryStatus {
+  library_uuid: string;
+  name: string;
+  pipeline: {
+    scan_state: string;
+    ml_state: string;
+    calibration_state: string;
+    tag_write_state: string;
+    untagged_count: number | null;
+    uncalibrated_count: number | null;
+    pending_write_count: number | null;
+    write_outcome: string | null;
+    library_auto_write: boolean;
+    file_write_mode: string;
+  } | null;
+  scan: { status: string; files_found: number; files_processed: number; error: string | null } | null;
+}
+
+const STATUS_KEY = ["status"] as const;
+
+/** Parse server-sent events out of a text stream, calling onEvent for each complete event. */
+export function parseEvents(buffer: string, onEvent: (event: string, data: string) => void): string {
+  const blocks = buffer.split("\n\n");
+  const rest = blocks.pop() ?? "";
+  for (const block of blocks) {
+    let event = "message";
+    const data: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (data.length) onEvent(event, data.join("\n"));
+  }
+  return rest;
+}
+
+/**
+ * Keep the shared status snapshot live from /api/web/events.
+ * Mount once (in the app shell); read it anywhere with useStatus().
+ */
+export function useStatusStream(): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const controller = new AbortController();
+    let retry = 1000;
+
+    async function connect(): Promise<void> {
+      while (!controller.signal.aborted) {
+        try {
+          const response = await fetch("/api/web/events", {
+            headers: { Authorization: `Bearer ${getSessionToken() ?? ""}` },
+            signal: controller.signal,
+          });
+          if (!response.ok || !response.body) throw new Error(`events ${response.status}`);
+          retry = 1000;
+          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buffer = "";
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer = parseEvents(buffer + value, (event, data) => {
+              if (event === "status") {
+                queryClient.setQueryData(STATUS_KEY, JSON.parse(data) as StatusSnapshot);
+                // Status changed, so counts on the library records may have too.
+                void queryClient.invalidateQueries({ queryKey: ["libraries"] });
+              }
+            });
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, retry));
+        retry = Math.min(retry * 2, 15000);
+      }
+    }
+
+    void connect();
+    return () => controller.abort();
+  }, [queryClient]);
+}
+
+/** The latest status snapshot (undefined until the first event arrives). */
+export function useStatus(): StatusSnapshot | undefined {
+  return useQuery<StatusSnapshot>({ queryKey: STATUS_KEY, queryFn: () => new Promise(() => {}), staleTime: Infinity })
+    .data;
+}

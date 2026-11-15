@@ -48,14 +48,14 @@ Thank you for your interest in contributing to Nomarr! This document provides gu
 - CI must pass before merge on `develop` or `main`. Checks run in **independent workflows** that each report their own result (no monolithic chain):
   - **Backend quality** (`.github/workflows/backend-quality.yml`): `ruff check .`, `ruff format --check .`, `mypy nomarr/ --config-file pyproject.toml`, `lint-imports`, `deptry . --known-first-party nomarr`
   - **Backend tests** (`.github/workflows/backend-tests.yml`): `pytest tests/ -v -m "not container_only and not requires_database and not code_smell"` plus the ADR-042 architecture-QC suite run explicitly (`pytest tests/test_architecture_qc.py -v`)
-  - **Database tests** (`.github/workflows/backend-tests.yml`, `database-tests` job): `pytest tests/characterization/ tests/characterization/test_mood_owner_pg.py tests/integration/test_library_uuid_locator_identity_pg.py tests/sabotage/test_no_facades_begin_transactions.py -v -m requires_database` (requires Docker; testcontainers starts `pgvector/pgvector:pg17`)
-  - **Frontend checks** (`.github/workflows/frontend-checks.yml`): `npm ci`, `npm run lint`, `npx tsc -b --noEmit`, `npm run test`, and `npm run build`
+  - **Database tests** (`.github/workflows/backend-tests.yml`, `database-tests` job): `pytest tests/ -v -m requires_database` (requires Docker; testcontainers starts `pgvector/pgvector:pg17`)
+  - **Frontend checks** (`.github/workflows/frontend-checks.yml`, for `ui/`): `npm ci`, API types current against `ui/openapi.json`, `npm run typecheck`, `npm run test`, and `npm run build`
   - **Docker publish** (`.github/workflows/docker-publish.yml`): stable/prerelease `v*` tag pushes require exact-commit CI; manual dispatch may promote only `preview` or `develop`
   - **CodeQL** (`.github/workflows/codeql.yml`) on push to `main`, pull requests to `main`, and on a weekly schedule
 - Python code passes `ruff` linting and `mypy` type checking (zero errors)
-- Frontend code passes ESLint
+- UI code type-checks (`npm run typecheck --prefix ui`)
 - **There is no `pre-commit` hook.** Enforcement is CI-owned; run the gates locally before pushing (see [Running Tests](#running-tests)).
-- **The frontend production bundle is built by CI/Docker, not committed.** The generated tree under `nomarr/public_html/` is gitignored and produced inside the Docker image by the `dockerfile`'s Node builder stage. Do not commit frontend build output.
+- **The web UI bundle is built by CI/Docker, not committed.** The generated tree under `nomarr/public_html/` is gitignored and produced inside the Docker image by the `dockerfile`'s Node builder stage. Do not commit UI build output.
 - All relevant tests pass locally before you open or update the PR
 - Commit messages are descriptive
 - PR description explains what changed and why
@@ -117,7 +117,7 @@ All development targets the `develop` branch. Clone the repository and switch to
 
 - Python 3.12+ (uv selects it via the committed `.python-version`)
 - [uv](https://docs.astral.sh/uv/) >= 0.12.13 — Nomarr's sole Python package/environment manager. Keep it current with `uv self update`.
-- Node.js 18+ (for frontend)
+- Node.js 24 (for the web UI)
 - Docker + Docker Compose
 - NVIDIA GPU with CUDA support (for ML inference)
 
@@ -142,11 +142,11 @@ All development targets the `develop` branch. Clone the repository and switch to
    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
    ```
 
-3. **Frontend setup:**
+3. **Web UI setup:**
 
    ```bash
-   cd frontend
-   npm install
+   cd ui
+   npm ci
    ```
 
 4. **Start development environment:**
@@ -159,29 +159,29 @@ All development targets the `develop` branch. Clone the repository and switch to
    source .venv/bin/activate
    uvicorn nomarr.interfaces.api.api_app:api_app --reload --port 8356
 
-   # In another terminal - frontend
-   cd frontend
+   # In another terminal - web UI (proxies /api to NOMARR_API, default http://127.0.0.1:8356)
+   cd ui
    npm run dev
    ```
 
-   **Source-mode frontend behavior:** when running the backend from the checkout
+   **Source-mode UI behavior:** when running the backend from the checkout
    (source mode), it serves the SPA from `nomarr/public_html/` only. That tree is
    gitignored and absent from a fresh checkout, so the backend returns a JSON
    `` "Web UI not found" `` 404 for `/` unless it has been populated. **The
-   backend does NOT serve `frontend/dist`** — running `npm run build` is not
+   backend does NOT serve `ui/dist`** — running `npm run build` is not
    enough to make the UI show up through the backend. Two supported ways to view
    the UI while developing:
 
-   - **Vite dev server (recommended):** `cd frontend && npm run dev`, then open
+   - **Vite dev server (recommended):** `cd ui && npm run dev`, then open
      the URL Vite prints (default `http://localhost:5173`). Vite hot-reloads and
      proxies API calls to the backend. This is the intended source-mode workflow.
-   - **Mirror what Docker does:** `cd frontend && npm run build` and copy the
+   - **Mirror what Docker does:** `cd ui && npm run build` and copy the
      result into the package path the backend serves:
-     `rm -rf nomarr/public_html && cp -r frontend/dist nomarr/public_html`
+     `rm -rf nomarr/public_html && cp -r ui/dist nomarr/public_html`
      (remember `nomarr/public_html/` is gitignored — do not commit it).
 
-   Production always ships via Docker, which builds the frontend in a Node stage
-   and copies `frontend/dist` into the image at `/app/nomarr/public_html/` — see
+   Production always ships via Docker, which builds `ui/` in a Node stage
+   and copies `ui/dist` into the image at `/app/nomarr/public_html/` — see
    the `dockerfile`.
 
 ### Running Tests
@@ -204,16 +204,17 @@ These commands mirror the independent CI gates. Run them locally before pushing 
 # PostgreSQL/pgvector-backed tests (matches backend-tests.yml `database-tests`
 # job). Requires Docker: the fixtures use testcontainers, which starts its own
 # pgvector/pgvector:pg17 container (or set NOMARR_TEST_DATABASE_URL).
-.venv/bin/pytest tests/characterization/ tests/characterization/test_mood_owner_pg.py tests/integration/test_library_uuid_locator_identity_pg.py tests/sabotage/test_no_facades_begin_transactions.py -v -m requires_database
+.venv/bin/pytest tests/ -v -m requires_database
 
-# Frontend checks (matches frontend-checks.yml; run from frontend/)
-cd frontend
+# Web UI checks (matches frontend-checks.yml; run from ui/)
+cd ui
 npm ci
-npm run lint          # ESLint
-npx tsc -b --noEmit   # TypeScript
+npm run typecheck     # TypeScript
 npm run test          # Vitest
-npm run build         # production build -> frontend/dist
+npm run build         # production build -> ui/dist
 cd ..
+# After changing an API route or type, regenerate the UI's API types:
+.venv/bin/python scripts/dump_openapi.py && npm run api:types --prefix ui
 
 # End-to-end tests (requires Docker environment; run from e2e/)
 cd e2e && npx playwright test

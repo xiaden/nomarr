@@ -9,14 +9,8 @@ type BrowserFetchResult = {
   body: unknown;
 };
 
-const navigationTabs = [
-  { name: 'Libraries', selector: 'a:has-text("Libraries"), a:has-text("Library"), [href*="library"], [href*="libraries"]' },
-  { name: 'Calibration', selector: 'a:has-text("Calibration"), [href*="calibration"]' },
-  { name: 'Analytics', selector: 'a:has-text("Analytics"), a:has-text("Insights"), [href*="analytics"]' },
-  { name: 'Metadata', selector: 'a:has-text("Metadata"), a:has-text("Browse"), [href*="metadata"]' },
-  { name: 'Worker/Queue', selector: 'a:has-text("Worker"), a:has-text("Queue"), a:has-text("Processing"), [href*="worker"]' },
-  { name: 'Settings/Config', selector: 'a:has-text("Settings"), a:has-text("Config"), [href*="settings"]' },
-] as const;
+// The seven areas from docs/dev/ui-design.md; every one must be reachable.
+const navigationTabs = ['Home', 'Pipeline', 'Explore', 'Playlists', 'Curate', 'Research', 'Settings'] as const;
 
 function assertJsonObject(value: unknown, label: string): asserts value is JsonRecord {
   expect(value, `${label} should not be null`).not.toBeNull();
@@ -59,7 +53,8 @@ function assertGpuHealthContract(body: JsonRecord): void {
 
 async function fetchJsonFromBrowser(page: Page, endpoint: string): Promise<BrowserFetchResult> {
   return await page.evaluate(async (path: string) => {
-    const response = await fetch(path, { credentials: 'include' });
+    const token = window.localStorage.getItem('nomarr_session_token');
+    const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     const text = await response.text();
 
     let body: unknown = text;
@@ -124,30 +119,20 @@ test.describe('Smoke Test - Startup and Core Navigation', () => {
 
   test('should navigate through core tabs without critical frontend errors', async ({ authenticatedPage: page }) => {
     const { consoleErrors, pageErrors } = startFrontendErrorTracking(page);
-    let visitedTabs = 0;
-
-    for (const tab of navigationTabs) {
-      const navItem = page.locator(tab.selector).first();
-      const isVisible = await navItem.isVisible({ timeout: 3000 }).catch(() => false);
-
-      if (!isVisible) {
-        console.log(`⚠️ ${tab.name} tab not found in navigation - may not be implemented yet`);
-        continue;
+    const failedApiCalls: string[] = [];
+    page.on('response', response => {
+      if (response.url().includes('/api/') && response.status() >= 400) {
+        failedApiCalls.push(`${response.status()} ${response.url()}`);
       }
+    });
 
-      visitedTabs += 1;
-      await navItem.click();
-      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-
-      const hasErrorMessage = await page
-        .locator('text=/error|failed|something went wrong/i')
-        .isVisible({ timeout: 500 })
-        .catch(() => false);
-
-      expect(hasErrorMessage, `${tab.name} should load without an inline error message`).toBe(false);
+    for (const area of navigationTabs) {
+      await page.getByRole('navigation').getByRole('link', { name: area, exact: true }).first().click();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10000 });
+      await page.waitForTimeout(1000);
     }
 
-    expect(visitedTabs, 'At least one core navigation tab should be available').toBeGreaterThan(0);
+    expect(failedApiCalls, 'No area should hit a failing API call').toEqual([]);
 
     const criticalConsoleErrors = consoleErrors.filter(
       err => !err.includes('favicon') && !err.includes('404') && !err.includes('DevTools'),

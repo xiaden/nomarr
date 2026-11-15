@@ -30,6 +30,15 @@ class ApplyCalibrationResultResponse(BaseModel):
     message: str
 
 
+class MoodChange(BaseModel):
+    """How many songs carried one mood in one tier before and after the last apply."""
+
+    tier: str
+    mood: str
+    before: int
+    after: int
+
+
 class ApplyCalibrationStatusResponse(BaseModel):
     """Combined background apply lifecycle and progress snapshot."""
 
@@ -40,6 +49,7 @@ class ApplyCalibrationStatusResponse(BaseModel):
     completed_files: int
     current_file: str | None
     is_running: bool
+    mood_changes: list[MoodChange] = []
 
 
 class LibraryCalibrationStatusResponse(BaseModel):

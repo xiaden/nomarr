@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.exceptions import LibraryRootOverlapError
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.id_codec import decode_library_name
@@ -154,6 +155,8 @@ async def create_library(
             library_auto_write=request.library_auto_write,
         )
         return LibraryResponse.from_dto(library)
+    except LibraryRootOverlapError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
     except ValueError as e:
         logger.warning("[Web API] Library configuration error: %s", e)
         raise HTTPException(status_code=400, detail="Invalid library configuration") from None

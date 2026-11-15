@@ -541,6 +541,14 @@ class AppDb:
             raise ValueError("configuration value must be a scalar/domain value, not a storage payload")
         self._app_repo.set_config_option(self._config_storage_key(key), value)
 
+    def get_ui_preferences(self) -> dict[str, Any]:
+        """The web UI's preferences document for the single account."""
+        return self._app_repo.get_ui_preferences()
+
+    def set_ui_preferences(self, preferences: dict[str, Any]) -> None:
+        """Replace the web UI's preferences document."""
+        self._app_repo.set_ui_preferences(preferences)
+
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its configuration identity."""
         self._app_repo.remove_config_option(self._config_storage_key(key))
