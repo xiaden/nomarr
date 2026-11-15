@@ -9,7 +9,7 @@ import pytest
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
-from nomarr.services.infrastructure.config_svc import INTERNAL_CALIBRATION_MIN_FILES
+from nomarr.services.config_svc import INTERNAL_CALIBRATION_MIN_FILES
 
 pytestmark = [pytest.mark.unit, pytest.mark.mocked]
 
@@ -47,7 +47,7 @@ class TestIdlePipelineCompletion:
         worker_db: MagicMock,
     ) -> None:
         """Completed ML libraries should advance state and emit one pipeline trigger."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _check_idle_pipeline_completion
+        from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
         completed = [
             {
@@ -82,7 +82,7 @@ class TestIdlePipelineCompletion:
         worker_db: MagicMock,
     ) -> None:
         """Idle-path checks with no completed libraries should be a no-op."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _check_idle_pipeline_completion
+        from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
         health_pipe = MagicMock()
 
@@ -104,7 +104,7 @@ class TestIdlePipelineCompletion:
         worker_db: MagicMock,
     ) -> None:
         """Completed libraries should still transition when no health pipe is available."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _check_idle_pipeline_completion
+        from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
         completed = [
             {
@@ -144,7 +144,7 @@ class TestIdlePipelineCompletion:
             ML_STATE_FIELD,
         )
         from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryPipelineState
-        from nomarr.services.infrastructure.workers.discovery_worker import _check_idle_pipeline_completion
+        from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
         library = Library(name="large", root_path="/music/large")
         state = LibraryPipelineState(
@@ -206,7 +206,7 @@ class TestIdlePipelineCompletion:
         worker_db: MagicMock,
     ) -> None:
         """Broken pipe errors during trigger emission should not interrupt transitions."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _check_idle_pipeline_completion
+        from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
         library = Library(name="large", root_path="/music/large")
         health_pipe = MagicMock()
@@ -229,7 +229,7 @@ class TestIdlePipelineCompletion:
         worker_db: MagicMock,
     ) -> None:
         """A stale library should not prevent later libraries from completing."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _check_idle_pipeline_completion
+        from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
         stale = Library(name="stale", root_path="/music/stale")
         live = Library(name="live", root_path="/music/live")

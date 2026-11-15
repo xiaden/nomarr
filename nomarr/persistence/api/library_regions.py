@@ -73,14 +73,18 @@ class LibraryRegionsDb:
     # ── natural-key resolution (persistence-internal) ────────────────────
 
     def _resolve_library_id(self, library: Library) -> int | None:
-        """Resolve a library for persistence calls without defining operation identity.
+        """Resolve a domain ``Library`` to its private storage row id.
 
-        Returns ``None`` when no library matches ``(name, root_path)``. This
-        natural-key lookup is allowed only for UUID-less domain construction;
-        persisted ``library_uuid`` remains authoritative for managed task and
-        reconciliation ownership. The storage id never crosses this facade.
+        A persisted ``library_uuid`` is authoritative, so a ``Library`` value
+        captured before a rename or root move still resolves to the same row
+        (issues #165, #193). The natural ``(name, root_path)`` key is used only
+        for UUID-less domain values. Returns ``None`` when nothing matches. The
+        storage id never crosses this facade.
         """
-        row = self._library_repo.get_library_by_natural_key(library.name, library.root_path)
+        if library.library_uuid is not None:
+            row = self._library_repo.get_library_by_uuid(library.library_uuid)
+        else:
+            row = self._library_repo.get_library_by_natural_key(library.name, library.root_path)
         return None if row is None else row["id"]
 
     def _library_by_id(self, library_id: int) -> Library:

@@ -1,7 +1,7 @@
 """Real-PostgreSQL characterization of the tag-write terminal-failure policy.
 
 Plan: ``TASK-canonical-filesystem-access-F-tag-write-terminal-failure-policy``,
-Phase 1 (spec-first, RED). These tests drive the REAL ``TaggingService``
+Phase 1 (spec-first, RED). These tests drive the REAL ``TaggingFacade``
 reconciliation run against a migrated PostgreSQL database (the
 ``tests/characterization/conftest.py`` session fixtures) over a real ``libraries``
 row rooted at ``tmp_path`` with real on-disk files. Only
@@ -23,7 +23,6 @@ infrastructure is not PASS.
 
 from __future__ import annotations
 
-import threading
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
@@ -33,6 +32,7 @@ import pytest
 from nomarr.components.library.library_scan_state_comp import get_pipeline_state
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.reconciliation_comp import count_files_needing_reconciliation
+from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
 from nomarr.helpers.constants.file_states import STATE_HYDRATED, STATE_NOT_HYDRATED, STATE_NOT_WRITTEN, STATE_WRITTEN
 from nomarr.helpers.constants.pipeline_states import WRITE_NOT_WRITTEN, WRITE_STATE_FIELD
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -42,15 +42,13 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongScanUpdate,
     SongUpsertInput,
 )
-from nomarr.services.domain.tagging_svc import TaggingService, TaggingServiceConfig
-from nomarr.services.infrastructure.background_tasks_svc import BackgroundTaskService
-from nomarr.services.infrastructure.pipeline_svc import LibraryPipelineService
+from nomarr.services.background_tasks_svc import BackgroundTaskService
+from nomarr.services.pipeline_svc import LibraryPipelineService, PipelineConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from nomarr.helpers.dto.library_dto import WriteTagsResult
     from nomarr.persistence.db import Database
 
 pytestmark = [pytest.mark.characterization, pytest.mark.requires_database]
@@ -128,29 +126,35 @@ def _seed_library(db: Database, tmp_path: Path, *, library_name: str) -> tuple[L
     return lib, identity
 
 
-def _make_service(db: Database, bts: BackgroundTaskService) -> TaggingService:
-    return TaggingService(
+def _make_service(
+    db: Database, bts: BackgroundTaskService, on_tags_written: Callable[[], object] | None = None
+) -> TaggingFacade:
+    pipeline = LibraryPipelineService(
+        db=db,
+        bts=bts,
+        cfg=PipelineConfig(models_dir="models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
+        config_service=MagicMock(),
+        on_tags_written=on_tags_written,
+    )
+    return TaggingFacade(
         database=db,
-        cfg=TaggingServiceConfig(
+        cfg=TaggingFacadeConfig(
             models_dir="models",
             namespace="nom",
             version_tag_key="nom:version",
         ),
-        bts=bts,
+        pipeline=pipeline,
         config_service=MagicMock(),
     )
 
 
 def _run_write(
-    service: TaggingService,
+    service: TaggingFacade,
     bts: BackgroundTaskService,
     library: Library,
-    *,
-    on_complete: Callable[[WriteTagsResult], None] | None = None,
 ) -> dict:
-    """Dispatch the real run and wait for a bounded terminal state."""
-    stop_event = threading.Event()
-    task_id = service.start_write_tags_background(library, stop_event, on_complete=on_complete)
+    """Dispatch the real run (pipeline completion included) and wait for a bounded terminal state."""
+    task_id = service.start_write_tags_background(library)
     thread = bts._tasks[task_id][0]
     thread.join(timeout=_JOIN_TIMEOUT_S)
     assert not thread.is_alive(), "tag-write run did not reach a terminal state within the bounded join"
@@ -292,15 +296,8 @@ class TestTerminalFailureCharacterization:
         try:
             bts = BackgroundTaskService()
             service = _make_service(db, bts)
-            pipeline = LibraryPipelineService(
-                db=db,
-                bts=bts,
-                calibration_svc=MagicMock(),
-                tagging_svc=service,
-                navidrome_svc=MagicMock(),
-            )
 
-            _run_write(service, bts, lib, on_complete=lambda result: pipeline.on_write_complete(lib, result=result))
+            _run_write(service, bts, lib)
             assert attempts.count(_FAILING_RELATIVE) == 3
 
             _run_write(service, bts, lib)
@@ -323,20 +320,10 @@ class TestTerminalFailureCharacterization:
         )
         try:
             bts = BackgroundTaskService()
-            service = _make_service(db, bts)
             navidrome = MagicMock()
-            pipeline = LibraryPipelineService(
-                db=db,
-                bts=bts,
-                calibration_svc=MagicMock(),
-                tagging_svc=service,
-                navidrome_svc=navidrome,
-            )
+            service = _make_service(db, bts, on_tags_written=navidrome.trigger_rescan)
 
-            def _on_complete(result: WriteTagsResult) -> None:
-                pipeline.on_write_complete(lib, result=result)
-
-            status = _run_write(service, bts, lib, on_complete=_on_complete)
+            status = _run_write(service, bts, lib)
 
             assert status["status"] == "complete"
             assert status["result"].outcome == "partial"

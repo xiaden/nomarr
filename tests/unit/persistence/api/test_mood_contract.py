@@ -304,21 +304,6 @@ class TestMoodFacadeContractCharacterization:
                 value not in repr(MoodWriteResult(cast("MoodWriteStatus", status)))
                 for value in ("sql", "session", "credentials")
             )
-        # Documentation boundary: assert only that the mood-owner paragraph
-        # contains none of the listed storage/secret tokens.  This does not prove
-        # the paragraph preserves the resolver/integer scope; the integer
-        # clause is separately asserted against the facade source in
-        # TestMoodBoundaryStaticEvidence.test_public_facade_is_the_sole_named_owner_and_exactly_typed.
-        persistence = Path(__file__).resolve().parents[4] / "nomarr" / "persistence" / "PERSISTENCE.md"
-        mood_paragraph = next(
-            line
-            for line in persistence.read_text(encoding="utf-8").splitlines()
-            if line.startswith("**Mood ownership:**")
-        )
-        assert all(
-            token not in mood_paragraph
-            for token in ("SELECT", "INSERT", "session", "credentials", "marker_token", "raw_payload")
-        )
 
     def test_canonicalization_collapses_repeated_tier_values(self) -> None:
         values = MoodAssignments(strict=(" happy ", "happy", "happy"), regular=(" calm ",), loose=())

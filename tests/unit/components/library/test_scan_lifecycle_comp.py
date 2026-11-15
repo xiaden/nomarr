@@ -11,7 +11,6 @@ from nomarr.components.library.library_scan_file_ops_comp import (
     bootstrap_file_state_edges,
     cleanup_stale_folders,
     remove_deleted_files,
-    save_folder_record,
     snapshot_existing_files,
     upsert_scanned_files,
 )
@@ -447,50 +446,6 @@ class TestFolderCacheHelpers:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_save_folder_record_replaces_existing_doc_via_library_intents(self) -> None:
-        mock_db = MagicMock()
-        library = _library()
-        mock_db.library.list_folders_for_library.return_value = [LibraryFolder(path="Rock")]
-
-        with patch("nomarr.components.library.library_scan_file_ops_comp.now_ms") as mock_now_ms:
-            mock_now_ms.return_value.value = 456
-            save_folder_record(mock_db, library, "Rock", 123, 7)
-
-        inserted = mock_db.library.replace_library_folder.call_args.args[2]
-        assert isinstance(inserted, LibraryFolder)
-        assert inserted.path == "Rock"
-        assert inserted.mtime == 123
-        assert inserted.file_count == 7
-        assert inserted.last_scanned_at == 456
-        mock_db.library.replace_library_folder.assert_called_once_with(library, "Rock", inserted)
-        mock_db.library.add_library_folder.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_save_folder_record_replaces_matching_path(self) -> None:
-        mock_db = MagicMock()
-        library = _library()
-        mock_db.library.list_folders_for_library.return_value = [LibraryFolder(path="Rock")]
-
-        save_folder_record(mock_db, library, "Rock", 123, 7)
-
-        mock_db.library.replace_library_folder.assert_called_once()
-        mock_db.library.add_library_folder.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_save_folder_record_adds_missing_path(self) -> None:
-        mock_db = MagicMock()
-        library = _library()
-        mock_db.library.list_folders_for_library.return_value = []
-
-        save_folder_record(mock_db, library, "Rock", 123, 7)
-
-        mock_db.library.add_library_folder.assert_called_once()
-        mock_db.library.replace_library_folder.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
     def test_cleanup_stale_folders_deletes_only_missing_paths(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -694,24 +649,33 @@ class TestResolveLibraryForScan:
     def test_returns_library_when_lookup_succeeds(self) -> None:
         mock_db = MagicMock()
         library = _library(name="Main")
-        persisted = Library(name="Main", root_path="/tmp", created_at=0, updated_at=0)
-        mock_db.library.get_library.return_value = persisted
+        persisted = Library(
+            name="Main", root_path="/tmp", library_uuid=library.library_uuid, created_at=0, updated_at=0
+        )
+        mock_db.library.get_library_by_uuid.return_value = persisted
 
         result = resolve_library_for_scan(mock_db, library)
 
-        assert isinstance(result, Library)
-        assert result.name == "Main"
-        mock_db.library.get_library.assert_called_once_with(library)
+        assert result is persisted
+        mock_db.library.get_library_by_uuid.assert_called_once_with(library.library_uuid)
+        mock_db.library.get_library.assert_not_called()
+
+    def test_lookup_follows_uuid_across_rename(self) -> None:
+        """A scan started with a stale name still resolves the renamed library (issue #201)."""
+        mock_db = MagicMock()
+        stale = _library(name="Old Name")
+        renamed = Library(name="New Name", root_path="/tmp", library_uuid=stale.library_uuid)
+        mock_db.library.get_library_by_uuid.return_value = renamed
+
+        assert resolve_library_for_scan(mock_db, stale).name == "New Name"
 
     def test_raises_library_not_found_when_lookup_returns_none(self) -> None:
         mock_db = MagicMock()
         library = _library(name="Missing")
-        mock_db.library.get_library.return_value = None
+        mock_db.library.get_library_by_uuid.return_value = None
 
         with pytest.raises(LibraryNotFoundError, match="Library 'Missing' not found"):
             resolve_library_for_scan(mock_db, library)
-
-        mock_db.library.get_library.assert_called_once_with(library)
 
 
 @pytest.mark.unit

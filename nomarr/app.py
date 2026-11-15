@@ -23,19 +23,19 @@ import threading
 import time
 from typing import Any
 
+from nomarr.facades.analytics import AnalyticsFacade
+from nomarr.facades.calibration import CalibrationFacade
+from nomarr.facades.keys import KeyFacade
+from nomarr.facades.library import LibraryFacade, LibraryFacadeConfig
+from nomarr.facades.navidrome import NavidromeFacade
+from nomarr.facades.playlist_import import PlaylistImportFacade
+from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.db import Database
-from nomarr.services.domain.analytics_svc import AnalyticsService
-from nomarr.services.domain.calibration_svc import CalibrationService
-from nomarr.services.domain.library_svc import LibraryService, LibraryServiceConfig
-from nomarr.services.domain.navidrome_svc import NavidromeService
-from nomarr.services.domain.playlist_import_svc import PlaylistImportService
-from nomarr.services.domain.tagging_svc import TaggingService, TaggingServiceConfig
-from nomarr.services.infrastructure.config_svc import ConfigService
-from nomarr.services.infrastructure.health_monitor_svc import HealthMonitorService
-from nomarr.services.infrastructure.keys_svc import KeyManagementService
-from nomarr.services.infrastructure.pipeline_svc import LibraryPipelineService
-from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
+from nomarr.services.config_svc import ConfigService
+from nomarr.services.health_monitor_svc import HealthMonitorService
+from nomarr.services.pipeline_svc import LibraryPipelineService
+from nomarr.services.worker_system_svc import WorkerSystemService
 
 logger = logging.getLogger(__name__)
 
@@ -89,8 +89,14 @@ class Application:
         Services are initialized later during start().
         """
         validate_environment()
+        self._ensure_database_provisioned()
+        # Migrate before ConfigService bootstraps, so a fresh database has the
+        # config table when settings are first seeded into it.
+        from nomarr.workflows.platform.prepare_database_wf import prepare_database_workflow, run_database_migrations
+
+        run_database_migrations()
         config_service = ConfigService()
-        from nomarr.services.infrastructure.config_svc import (
+        from nomarr.services.config_svc import (
             INTERNAL_HOST,
             INTERNAL_LIBRARY_SCAN_POLL_INTERVAL,
             INTERNAL_NAMESPACE,
@@ -118,10 +124,7 @@ class Application:
 
         self.tagger_version: str = compute_model_suite_hash(self.models_dir)
         logger.debug(f"[Application] Model suite hash (tagger_version): {self.tagger_version}")
-        self._ensure_database_provisioned()
         self.db = Database(url=os.environ["PG_DATABASE_URL"])
-        from nomarr.workflows.platform.prepare_database_wf import prepare_database_workflow
-
         prepare_database_workflow(self.db, models_dir=self.models_dir)
         self._config_service = config_service
         self.services: dict[str, Any] = {}
@@ -237,70 +240,85 @@ class Application:
             last_seen=now_ms().value,
         )
         logger.debug("[Application] Initializing authentication...")
-        key_service = KeyManagementService(self.db)
+        key_service = KeyFacade(self.db)
         self.api_key = key_service.get_or_create_api_key()
         self.admin_password = key_service.get_or_create_admin_password(self.admin_password_config)
         key_service.load_sessions_from_db()
         self.register_service("keys", key_service)
         self.register_service("config", self._config_service)
         logger.debug("[Application] Initializing services...")
-        from nomarr.services.infrastructure.ml_svc import MLConfig, MLService
+        from nomarr.facades.ml import MLConfig, MLFacade
 
         ml_cfg = MLConfig(models_dir=str(self.models_dir))
-        ml_service = MLService(db=self.db, cfg=ml_cfg)
+        ml_service = MLFacade(db=self.db, cfg=ml_cfg)
         self.register_service("ml", ml_service)
-        from nomarr.services.infrastructure.health_monitor_svc import HealthMonitorConfig
+        from nomarr.services.health_monitor_svc import HealthMonitorConfig
 
         health_cfg = HealthMonitorConfig()
         self.health_monitor = HealthMonitorService(cfg=health_cfg, db=self.db)
         self.health_monitor.start()
         self.register_service("health_monitor", self.health_monitor)
         logger.debug("[Application] HealthMonitorService started")
-        from nomarr.services.infrastructure.background_tasks_svc import BackgroundTaskService
+        from nomarr.services.background_tasks_svc import BackgroundTaskService
 
         background_tasks = BackgroundTaskService()
         self.register_service("background_tasks", background_tasks)
-        logger.debug("[Application] Initializing AnalyticsService...")
-        from nomarr.services.domain.analytics_svc import AnalyticsConfig
+        logger.debug("[Application] Initializing AnalyticsFacade...")
+        from nomarr.facades.analytics import AnalyticsConfig
 
         analytics_cfg = AnalyticsConfig(namespace=self.namespace)
-        analytics_service = AnalyticsService(db=self.db, cfg=analytics_cfg)
+        analytics_service = AnalyticsFacade(db=self.db, cfg=analytics_cfg)
         self.register_service("analytics", analytics_service)
-        logger.debug("[Application] Initializing CalibrationService...")
-        from nomarr.services.domain.calibration_svc import CalibrationConfig
-
-        calibration_cfg = CalibrationConfig(models_dir=str(self.models_dir), namespace=self.namespace)
-        calibration_service = CalibrationService(db=self.db, cfg=calibration_cfg, bts=background_tasks)
-        self.register_service("calibration", calibration_service)
-        logger.debug("[Application] Initializing NavidromeService...")
-        from nomarr.services.domain.navidrome_svc import NavidromeConfig
+        logger.debug("[Application] Initializing NavidromeFacade...")
+        from nomarr.facades.navidrome import NavidromeConfig
 
         navidrome_cfg = NavidromeConfig(
             namespace=self.namespace,
         )
-        navidrome_service = NavidromeService(db=self.db, cfg=navidrome_cfg, config_service=self._config_service)
+        navidrome_service = NavidromeFacade(db=self.db, cfg=navidrome_cfg, config_service=self._config_service)
         self.register_service("navidrome", navidrome_service)
-        logger.debug("[Application] Initializing PlaylistImportService...")
-        playlist_import_service = PlaylistImportService(db=self.db, config_service=self._config_service)
+        from nomarr.services.pipeline_svc import PipelineConfig
+
+        pipeline_svc = LibraryPipelineService(
+            db=self.db,
+            bts=background_tasks,
+            cfg=PipelineConfig(
+                models_dir=str(self.models_dir),
+                namespace=self.namespace,
+                version_tag_key=self.version_tag_key,
+                tagger_version=self.tagger_version,
+            ),
+            config_service=self._config_service,
+            on_tags_written=navidrome_service.trigger_rescan,
+        )
+        self.register_service("pipeline", pipeline_svc)
+        from nomarr.facades.calibration import CalibrationConfig
+
+        calibration_cfg = CalibrationConfig(models_dir=str(self.models_dir), namespace=self.namespace)
+        calibration_service = CalibrationFacade(db=self.db, cfg=calibration_cfg, pipeline=pipeline_svc)
+        self.register_service("calibration", calibration_service)
+        logger.debug("[Application] Initializing PlaylistImportFacade...")
+        playlist_import_service = PlaylistImportFacade(db=self.db, config_service=self._config_service)
         self.register_service("playlist_import", playlist_import_service)
         if self.library_root:
-            logger.debug(f"[Application] Registering LibraryService with namespace={self.namespace}")
-            library_cfg = LibraryServiceConfig(
+            logger.debug(f"[Application] Registering LibraryFacade with namespace={self.namespace}")
+            library_cfg = LibraryFacadeConfig(
                 models_dir=str(self.models_dir),
                 namespace=self.namespace,
                 tagger_version=self.tagger_version,
                 library_root=self.library_root,
             )
-            library_service = LibraryService(cfg=library_cfg, db=self.db, background_tasks=background_tasks)
-            self.register_service("library", library_service)
-            logger.debug("[Application] Initializing FileWatcherService...")
-            from nomarr.services.infrastructure.file_watcher_svc import FileWatcherService
+            from nomarr.services.file_watcher_svc import FileWatcherService
 
-            file_watcher = FileWatcherService(db=self.db, library_service=library_service, debounce_seconds=2.0)
+            file_watcher = FileWatcherService(db=self.db, pipeline=pipeline_svc, debounce_seconds=2.0)
             self.register_service("file_watcher", file_watcher)
+            library_service = LibraryFacade(
+                cfg=library_cfg, db=self.db, pipeline=pipeline_svc, file_watcher_service=file_watcher
+            )
+            self.register_service("library", library_service)
 
             # Tag extraction worker: reads audio tags for files discovered in Pass 1
-            from nomarr.services.infrastructure.workers.tag_extraction_worker import TagExtractionWorker
+            from nomarr.services.workers.tag_extraction_worker import TagExtractionWorker
 
             tag_worker = TagExtractionWorker(db=self.db)
             self.register_service("tag_worker", tag_worker)
@@ -320,46 +338,33 @@ class Application:
             threading.Thread(target=_sync_watchers_bg, name="file-watcher-sync", daemon=True).start()
         else:
             logger.debug("[Application] No library root configured, library service not started")
-        from nomarr.services.domain.metadata_svc import MetadataService
+        from nomarr.facades.metadata import MetadataFacade
 
-        metadata_service = MetadataService(db=self.db)
+        metadata_service = MetadataFacade(db=self.db)
         self.register_service("metadata", metadata_service)
-        tagging_service = TaggingService(
+        tagging_service = TaggingFacade(
             database=self.db,
-            cfg=TaggingServiceConfig(
+            cfg=TaggingFacadeConfig(
                 models_dir=self.models_dir,
                 namespace=self.namespace,
                 version_tag_key=self.version_tag_key,
             ),
-            bts=background_tasks,
+            pipeline=pipeline_svc,
             config_service=self._config_service,
-            library_service=self.services.get("library"),
         )
         self.register_service("tagging", tagging_service)
-        pipeline_svc = LibraryPipelineService(
-            db=self.db,
-            bts=background_tasks,
-            calibration_svc=calibration_service,
-            tagging_svc=tagging_service,
-            navidrome_svc=navidrome_service,
-        )
-        self.register_service("pipeline", pipeline_svc)
-        calibration_service.set_post_generation_hook(lambda: pipeline_svc.on_calibration_complete())
-        logger.debug(
-            "[Application] Wired calibration post-generation hook → LibraryPipelineService.on_calibration_complete"
-        )
         recovery_counts = pipeline_svc.recover_stale_states()
         logger.debug("[Application] Recovered pipeline stale states on startup: %s", recovery_counts)
         recovered_scans = pipeline_svc.recover_stale_heartbeats()
         logger.debug("[Application] Recovered stale library scans on startup: %d", recovered_scans)
         # Vector services (search and maintenance)
-        from nomarr.services.domain.vector_maintenance_svc import VectorMaintenanceService
-        from nomarr.services.domain.vector_search_svc import VectorSearchService
+        from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
+        from nomarr.facades.vector_search import VectorSearchFacade
 
-        vector_search_service = VectorSearchService(db=self.db, config_svc=self._config_service)
+        vector_search_service = VectorSearchFacade(db=self.db, config_svc=self._config_service)
         self.register_service("vector_search", vector_search_service)
 
-        vector_maintenance_service = VectorMaintenanceService(
+        vector_maintenance_service = VectorMaintenanceFacade(
             db=self.db,
             models_dir=self.models_dir,
             config_svc=self._config_service,
@@ -384,7 +389,7 @@ class Application:
         self._config_service.subscribe("tagger_worker_count", self._on_tagger_worker_count_changed)
         logger.debug("[Application] Subscribed to tagger_worker_count changes")
         logger.debug("[Application] Initializing InfoService...")
-        from nomarr.services.infrastructure.info_svc import InfoConfig, InfoService
+        from nomarr.services.info_svc import InfoConfig, InfoService
 
         info_cfg = InfoConfig(
             version="1.2",
@@ -399,7 +404,7 @@ class Application:
             tagger_worker_count=self._config_service.get_worker_count("tagger"),
             poll_interval=float(self.worker_poll_interval),
         )
-        info_service = InfoService(cfg=info_cfg, workers_coordinator=self.worker_system, ml_service=ml_service)
+        info_service = InfoService(cfg=info_cfg, workers_coordinator=self.worker_system)
         self.register_service("info", info_service)
         logger.debug("[Application] Starting InfoService (GPU monitor)...")
         info_service.start()
@@ -412,7 +417,7 @@ class Application:
         )
 
         # Summary log with key startup info
-        from nomarr.services.infrastructure import keys_svc
+        from nomarr.facades import keys as keys_svc
 
         sessions = len(keys_svc._session_cache) if "keys" in self.services else 0
         worker_count = (

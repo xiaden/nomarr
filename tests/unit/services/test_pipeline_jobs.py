@@ -1,0 +1,239 @@
+"""Library job lifecycle evidence for the pipeline service.
+
+Each test names the issue whose reported failure it proves fixed.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from nomarr.facades.calibration import CalibrationConfig, CalibrationFacade
+from nomarr.helpers.constants.pipeline_states import (
+    SCAN_NOT_SCANNED,
+    SCAN_STATE_FIELD,
+    WRITE_COMPLETE,
+    WRITE_NOT_WRITTEN,
+    WRITE_STATE_FIELD,
+)
+from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dto.library_dto import WriteTagsResult
+from nomarr.services.background_tasks_svc import BackgroundTaskService
+from nomarr.services.pipeline_svc import LibraryPipelineService, PipelineConfig
+
+_MODULE = "nomarr.services.pipeline_svc"
+LIBRARY = Library(name="Main", root_path="/music", library_uuid="11111111-1111-1111-1111-111111111111")
+
+
+def _pipeline(bts: object | None = None, on_tags_written: MagicMock | None = None) -> LibraryPipelineService:
+    return LibraryPipelineService(
+        db=MagicMock(),
+        bts=bts or BackgroundTaskService(),
+        cfg=PipelineConfig(models_dir="/models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
+        config_service=MagicMock(),
+        on_tags_written=on_tags_written,
+    )
+
+
+@pytest.mark.unit
+def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
+    """See the record this names."""
+    bts = MagicMock()
+    bts.start_task.side_effect = RuntimeError("runner unavailable")
+    pipeline = _pipeline(bts)
+
+    with (
+        patch(f"{_MODULE}.scan_setup_workflow") as admit,
+        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
+        patch(f"{_MODULE}.update_scan_progress"),
+        pytest.raises(RuntimeError),
+    ):
+        pipeline.start_scan(LIBRARY)
+
+    admit.assert_called_once()
+    transition.assert_called_once_with(pipeline.db, LIBRARY, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
+
+
+@pytest.mark.unit
+def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> None:
+    """See the record this names."""
+    tags_written = MagicMock()
+    pipeline = _pipeline(on_tags_written=tags_written)
+    drained = WriteTagsResult(processed=3, remaining=0, failed=0, outcome="complete")
+
+    with (
+        patch(f"{_MODULE}.reconcile_library_tags_workflow", return_value=drained),
+        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
+    ):
+        task_id = pipeline.start_write(LIBRARY, "files")
+        pipeline.bts._tasks[task_id][0].join(5)
+
+    pipeline.db.library.regions.admit_tag_write.assert_called_once_with(LIBRARY)
+    transition.assert_called_once_with(pipeline.db, LIBRARY, WRITE_STATE_FIELD, WRITE_COMPLETE)
+    tags_written.assert_called_once()
+
+
+@pytest.mark.unit
+def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
+    """ADR-051 item 4: only a full drain marks the library written."""
+    tags_written = MagicMock()
+    pipeline = _pipeline(on_tags_written=tags_written)
+    partial = WriteTagsResult(processed=1, remaining=2, failed=2, outcome="partial")
+
+    with (
+        patch(f"{_MODULE}.reconcile_library_tags_workflow", return_value=partial),
+        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
+    ):
+        task_id = pipeline.start_write(LIBRARY)
+        pipeline.bts._tasks[task_id][0].join(5)
+
+    transition.assert_called_once_with(pipeline.db, LIBRARY, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+    tags_written.assert_not_called()
+
+
+@pytest.mark.unit
+def test_clearing_calibration_is_refused_while_apply_runs() -> None:
+    """See the record this names."""
+    pipeline = MagicMock()
+    pipeline.is_calibration_generation_running.return_value = False
+    pipeline.is_calibration_apply_running.return_value = True
+    facade = CalibrationFacade(
+        db=MagicMock(), cfg=CalibrationConfig(models_dir="/m", namespace="nom"), pipeline=pipeline
+    )
+
+    with patch("nomarr.facades.calibration.clear_all_calibration_data") as clear, pytest.raises(RuntimeError):
+        facade.clear_calibration()
+
+    clear.assert_not_called()
+
+
+@pytest.mark.unit
+def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
+    """See the record this names."""
+    from nomarr.services.file_watcher_svc import FileWatcherService
+
+    watcher = FileWatcherService(db=MagicMock(), pipeline=MagicMock())
+    started: list[str] = []
+
+    def fake_start(library_id: str) -> None:
+        mode = settings[library_id]["watch_mode"]
+        watcher.observers[library_id] = MagicMock()
+        watcher._watching[library_id] = (mode, str(tmp_path))
+        started.append(mode)
+
+    settings = {"Main": {"id": "Main", "root_path": str(tmp_path), "watch_mode": "event"}}
+    with (
+        patch(
+            "nomarr.services.file_watcher_svc.list_watchable_libraries", side_effect=lambda _db: list(settings.values())
+        ),
+        patch.object(watcher, "start_watching_library", side_effect=fake_start),
+        patch.object(
+            watcher,
+            "stop_watching_library",
+            side_effect=lambda lid: (watcher.observers.pop(lid), watcher._watching.pop(lid)),
+        ),
+    ):
+        watcher.sync_watchers()
+        watcher.sync_watchers()  # unchanged settings: no restart
+        settings["Main"]["watch_mode"] = "poll"
+        watcher.sync_watchers()
+        del settings["Main"]
+        watcher.sync_watchers()
+
+    assert started == ["event", "poll"]
+    assert watcher.observers == {}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/music/AJR/Living Room/13. Growing Old.m4a", "AJR/Living Room/13. Growing Old.m4a"),
+        ("AJR/Living Room/13. Growing Old.m4a", "AJR/Living Room/13. Growing Old.m4a"),
+        ("./.hidden/track.flac", ".hidden/track.flac"),
+    ],
+)
+def test_song_lookup_by_absolute_path_is_library_relative(path: str, expected: str) -> None:
+    """Calibration apply finds songs by absolute path."""
+    from nomarr.components.library.library_song_query_comp import get_library_song
+
+    db = MagicMock()
+    get_library_song(db, path, library=Library(name="Music", root_path="/music", library_uuid=LIBRARY.library_uuid))
+
+    assert db.library.get_song_by_normalized_path.call_args.args[1] == expected
+
+
+@pytest.mark.unit
+def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
+    """Files installed by an atomic rename are seen, and scans do not trigger themselves."""
+    from watchdog.events import FileClosedNoWriteEvent, FileMovedEvent, FileOpenedEvent
+
+    from nomarr.services.file_watcher_svc import LibraryEventHandler
+
+    seen: list[str] = []
+    handler = LibraryEventHandler(
+        library_id="Music", library_root=tmp_path, callback=lambda _lib, rel: seen.append(rel)
+    )
+    track = str(tmp_path / "a" / "song.flac")
+
+    handler.on_any_event(FileOpenedEvent(track))
+    handler.on_any_event(FileClosedNoWriteEvent(track))
+    handler.on_any_event(FileMovedEvent(str(tmp_path / "a" / ".song.flac.part"), track))
+
+    assert seen == ["a/song.flac"]
+
+
+@pytest.mark.unit
+def test_clear_library_data_stops_tag_writes_before_clearing() -> None:
+    """See the record this names."""
+    from nomarr.facades.library import LibraryFacade
+
+    db = MagicMock()
+    db.library.list_libraries.return_value = [LIBRARY]
+    pipeline = MagicMock()
+    pipeline.is_calibration_apply_running.return_value = False
+    pipeline.is_calibration_generation_running.return_value = False
+    pipeline.quiesce_library.side_effect = RuntimeError("tag-write task is still running")
+    facade = LibraryFacade(cfg=MagicMock(), db=db, pipeline=pipeline)
+
+    with patch("nomarr.facades.library.admin.clear_library_data") as clear, pytest.raises(RuntimeError):
+        facade.clear_library_data()
+
+    pipeline.quiesce_library.assert_called_once()
+    clear.assert_not_called()
+
+
+@pytest.mark.unit
+def test_saving_a_folder_does_not_reload_the_folder_cache() -> None:
+    """See the record this names."""
+    from nomarr.components.library.library_scan_file_ops_comp import save_folder_record
+
+    db = MagicMock()
+    save_folder_record(db, LIBRARY, "Artist/Album", mtime=1, file_count=12)
+
+    db.library.list_folders_for_library.assert_not_called()
+    assert db.library.save_library_folder.call_args.args[1].path == "Artist/Album"
+
+
+@pytest.mark.unit
+def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
+    """See the record this names."""
+    from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
+    from nomarr.helpers.exceptions import LibraryOperationConflict
+
+    db = MagicMock()
+    db.library.list_libraries.return_value = [LIBRARY]
+    pipeline = MagicMock()
+    pipeline.is_write_running.return_value = True
+    facade = TaggingFacade(
+        database=db,
+        cfg=TaggingFacadeConfig(models_dir="/m", namespace="nom", version_tag_key="v"),
+        pipeline=pipeline,
+        config_service=MagicMock(),
+    )
+
+    with pytest.raises(LibraryOperationConflict):
+        facade.clean_nom_tags()
+
+    db.library.remove_unowned_namespace_tags.assert_not_called()

@@ -8,6 +8,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from nomarr.facades.calibration import (
+    CalibrationFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+)
+from nomarr.facades.tagging import (
+    TaggingFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+)
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.types.calibration_types import (
@@ -22,12 +28,6 @@ from nomarr.interfaces.api.types.calibration_types import (
     LibraryCalibrationStatusResponse,
 )
 from nomarr.interfaces.api.web.dependencies import get_calibration_service, get_tagging_service
-from nomarr.services.domain.calibration_svc import (
-    CalibrationService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
-)
-from nomarr.services.domain.tagging_svc import (
-    TaggingService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
-)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calibration", tags=["Calibration"])
@@ -35,7 +35,7 @@ router = APIRouter(prefix="/calibration", tags=["Calibration"])
 
 @router.delete("", response_model=ClearCalibrationResponse, dependencies=[Depends(verify_session)])
 async def clear_calibration(
-    calibration_service: Annotated[CalibrationService, Depends(get_calibration_service)],
+    calibration_service: Annotated[CalibrationFacade, Depends(get_calibration_service)],
 ) -> ClearCalibrationResponse:
     """Clear all calibration data and return files-updated / bookkeeping-values-cleared counts."""
     try:
@@ -53,7 +53,7 @@ async def clear_calibration(
 
 @router.post("/apply/start", response_model=BackgroundStartResponse, dependencies=[Depends(verify_session)])
 async def start_apply_calibration(
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> BackgroundStartResponse:
     """Start calibration apply in a background thread (non-blocking)."""
     try:
@@ -71,7 +71,7 @@ async def start_apply_calibration(
 
 @router.get("/apply/status", response_model=ApplyCalibrationStatusResponse, dependencies=[Depends(verify_session)])
 async def get_apply_calibration_status(
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> ApplyCalibrationStatusResponse:
     """Get combined status and progress of background calibration apply."""
     status = tagging_service.get_apply_combined_status()
@@ -89,7 +89,7 @@ async def get_apply_calibration_status(
 
 @router.get("/status", response_model=CalibrationStatusResponse, dependencies=[Depends(verify_session)])
 async def get_calibration_status(
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> CalibrationStatusResponse:
     """Get current calibration status with per-library breakdown."""
     try:
@@ -108,7 +108,7 @@ async def get_calibration_status(
 
 @router.post("/histogram/start", response_model=BackgroundStartResponse, dependencies=[Depends(verify_session)])
 async def start_histogram_calibration_background(
-    calibration_service: Annotated[CalibrationService, Depends(get_calibration_service)],
+    calibration_service: Annotated[CalibrationFacade, Depends(get_calibration_service)],
 ) -> BackgroundStartResponse:
     """Start histogram-based calibration generation in a background thread (non-blocking)."""
     try:
@@ -127,7 +127,7 @@ async def start_histogram_calibration_background(
     "/histogram/status", response_model=HistogramGenerationStatusResponse, dependencies=[Depends(verify_session)]
 )
 async def get_histogram_calibration_status(
-    calibration_service: Annotated[CalibrationService, Depends(get_calibration_service)],
+    calibration_service: Annotated[CalibrationFacade, Depends(get_calibration_service)],
 ) -> HistogramGenerationStatusResponse:
     """Get combined status and progress of histogram-based calibration generation."""
     try:
@@ -141,7 +141,7 @@ async def get_histogram_calibration_status(
 
 @router.get("/histogram", response_model=GetAllCalibrationHistogramsResponse, dependencies=[Depends(verify_session)])
 async def get_all_calibration_histograms(
-    calibration_service: CalibrationService = Depends(get_calibration_service),
+    calibration_service: CalibrationFacade = Depends(get_calibration_service),
 ) -> GetAllCalibrationHistogramsResponse:
     """Get all calibration states with histogram bins (22 items, one per label)."""
     try:

@@ -7,7 +7,7 @@ import pytest
 from nomarr.components.workers import RestartDecision
 from nomarr.helpers.dataclasses.app_dataclasses import WorkerRestartPolicy
 from nomarr.helpers.dto.health_dto import StatusChangeContext
-from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
+from nomarr.services.worker_system_svc import WorkerSystemService
 
 
 @pytest.fixture
@@ -59,10 +59,10 @@ class TestOnStatusChangeRestartLogic:
     """Test on_status_change() restart decision integration."""
 
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_worker_promises",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",
     )
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_claims_for_worker",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
     def test_graceful_shutdown_prevents_restart(self, mock_release_claims, mock_release_promises, worker_service):
         """When stop_event is set, no restart attempted."""
@@ -75,12 +75,12 @@ class TestOnStatusChangeRestartLogic:
         assert worker_service.db.app.update_worker_restart_policy.call_count == 0
 
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_worker_promises",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",
     )
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_claims_for_worker",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
-    @patch("nomarr.services.infrastructure.worker_system_svc.worker_death_ops.should_restart_worker")
+    @patch("nomarr.services.worker_system_svc.worker_death_ops.should_restart_worker")
     def test_restart_decision_schedules_timer(
         self, mock_should_restart, mock_release_claims, mock_release_promises, worker_service, mock_db
     ):
@@ -122,12 +122,12 @@ class TestOnStatusChangeRestartLogic:
             mock_db.app.record_worker_restart.assert_called_once_with("worker_1")
 
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_worker_promises",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",
     )
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_claims_for_worker",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
-    @patch("nomarr.services.infrastructure.worker_system_svc.worker_death_ops.should_restart_worker")
+    @patch("nomarr.services.worker_system_svc.worker_death_ops.should_restart_worker")
     def test_mark_failed_decision(
         self, mock_should_restart, mock_release_claims, mock_release_promises, worker_service, mock_db
     ):
@@ -155,12 +155,12 @@ class TestOnStatusChangeRestartLogic:
         assert "worker_2" not in worker_service._pending_restart_timers
 
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_worker_promises",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",
     )
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_claims_for_worker",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
-    @patch("nomarr.services.infrastructure.worker_system_svc.worker_death_ops.should_restart_worker")
+    @patch("nomarr.services.worker_system_svc.worker_death_ops.should_restart_worker")
     def test_idempotent_restart_cancels_existing_timer(
         self, mock_should_restart, mock_release_claims, mock_release_promises, worker_service, mock_db
     ):
@@ -217,7 +217,7 @@ class TestRestartWorkerHelper:
         # Verify no worker created
         assert len(worker_service._workers) == 0
 
-    @patch("nomarr.services.infrastructure.workers.discovery_worker.create_discovery_worker")
+    @patch("nomarr.services.workers.discovery_worker.create_discovery_worker")
     def test_restart_worker_spawns_replacement(self, mock_create_worker, worker_service, mock_db):
         """When enabled, spawns replacement worker and registers with health monitor."""
         worker_service._worker_enabled = True  # enabled
@@ -251,7 +251,7 @@ class TestRestartWorkerHelper:
         # Should not crash, just log error (verify no workers created)
         assert len(worker_service._workers) == 0
 
-    @patch("nomarr.services.infrastructure.workers.discovery_worker.DiscoveryWorker")
+    @patch("nomarr.services.workers.discovery_worker.DiscoveryWorker")
     def test_restart_worker_serializes_dataclass_processor_config(self, mock_worker_cls, worker_service):
         """Canonical path: ProcessorConfig dataclass is serialized via asdict().
 
@@ -271,7 +271,7 @@ class TestRestartWorkerHelper:
         assert call_kwargs["processor_config_dict"] == asdict(worker_service.processor_config)
         mock_worker.start.assert_called_once()
 
-    @patch("nomarr.services.infrastructure.workers.discovery_worker.DiscoveryWorker")
+    @patch("nomarr.services.workers.discovery_worker.DiscoveryWorker")
     def test_restart_worker_accepts_dict_processor_config(self, mock_worker_cls, mock_db):
         """Regression: dict processor_config must not raise asdict() TypeError.
 
@@ -471,8 +471,8 @@ class TestAddRemoveWorkers:
         assert len(worker_service._workers) == 1
         assert worker_service._workers[0] == mock_workers[0]
 
-    @patch("nomarr.services.infrastructure.worker_system_svc.main.release_worker_promises")
-    @patch("nomarr.services.infrastructure.worker_system_svc.main.release_claims_for_worker")
+    @patch("nomarr.services.worker_system_svc.main.release_worker_promises")
+    @patch("nomarr.services.worker_system_svc.main.release_claims_for_worker")
     def test_remove_workers_keeps_worker_tracked_if_force_stop_fails(
         self, mock_release_claims, mock_release_promises, worker_service
     ):
@@ -513,10 +513,10 @@ class TestAddRemoveWorkers:
             mock_stop_all.assert_called_once()
 
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_worker_promises",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",
     )
     @patch(
-        "nomarr.services.infrastructure.worker_system_svc.worker_death_ops.release_claims_for_worker",
+        "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
     def test_shutting_down_gates_restart_in_handle_worker_death(
         self, mock_release_claims, mock_release_promises, worker_service

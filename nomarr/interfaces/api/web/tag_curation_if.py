@@ -2,40 +2,27 @@
 
 import asyncio
 import logging
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from nomarr.facades.tagging import (
+    TaggingFacade,  # FastAPI resolves Annotated[...] at route registration
+)
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.helpers.tag_handle_codec import TagHandleError, decode_tag_handle, encode_tag_handle
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.id_codec import decode_library_name, decode_song_locator_or_400
+from nomarr.interfaces.api.id_codec import decode_song_locator_or_400, resolve_optional_library
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_tagging_service
-from nomarr.services.domain.library_svc import LibraryService
-from nomarr.services.domain.tagging_svc import (
-    TaggingService,  # FastAPI resolves Annotated[...] at route registration
-)
+
+if TYPE_CHECKING:
+    from nomarr.facades.library import LibraryFacade
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/tag-curation", tags=["Tag Curation"])
-
-
-async def _resolve_optional_library(
-    library_service: LibraryService,
-    raw_name: str | None,
-):
-    """Resolve an optional URL-encoded natural library name to a domain ``Library``.
-
-    Returns ``None`` when absent/blank (global scope) or when the library does
-    not exist.
-    """
-    if not raw_name:
-        return None
-    name = decode_library_name(raw_name)
-    return await asyncio.to_thread(library_service.get_library_by_name, name)
 
 
 class RenameTagRequest(BaseModel):
@@ -130,7 +117,7 @@ class UpdateFileTagsResponse(BaseModel):
 @router.post("/rename", dependencies=[Depends(verify_session)], response_model=RenameTagResponse)
 async def rename_tag(
     request: RenameTagRequest,
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> RenameTagResponse:
     """Rename a tag to a new value.
 
@@ -160,7 +147,7 @@ async def rename_tag(
 @router.post("/merge", dependencies=[Depends(verify_session)], response_model=MergeTagsResponse)
 async def merge_tags(
     request: MergeTagsRequest,
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> MergeTagsResponse:
     """Merge multiple tags into a canonical tag.
 
@@ -190,7 +177,7 @@ async def merge_tags(
 @router.post("/split", dependencies=[Depends(verify_session)], response_model=SplitTagResponse)
 async def split_tag(
     request: SplitTagRequest,
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> SplitTagResponse:
     """Split selected songs from a tag into a new tag value.
 
@@ -219,7 +206,7 @@ async def split_tag(
 
 @router.get("/value", dependencies=[Depends(verify_session)], response_model=TagListResponse)
 async def list_tag_values(
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
     name: Annotated[str | None, Query(description="Filter by tag name (e.g. genre)")] = None,
     prefix: Annotated[str | None, Query(description="Substring search on tag value")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
@@ -263,7 +250,7 @@ async def list_tag_values(
 @router.get("/{tag_id}/song", dependencies=[Depends(verify_session)], response_model=TagSongsResponse)
 async def get_tag_songs(
     tag_id: str,
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> TagSongsResponse:
@@ -299,18 +286,18 @@ async def get_tag_songs(
 @router.post("/commit", dependencies=[Depends(verify_session)], response_model=CommitResponse)
 async def commit_pending_tags(
     request: CommitRequest,
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
     library_service: Annotated[
-        "LibraryService", Depends(get_library_service)
-    ],  # LibraryService is a RUNTIME import above (not TYPE_CHECKING-only), so
+        "LibraryFacade", Depends(get_library_service)
+    ],  # LibraryFacade is a RUNTIME import above (not TYPE_CHECKING-only), so
     #  FastAPI can resolve this Annotated dependency when it analyzes routes at
     #  registration. Keep the runtime import; the quoted form is equivalent to
     #  the unquoted form here and neither is what fixes the 3 TestCommitPendingTags
     #  422s — the runtime-resolvable import is.
 ) -> CommitResponse:
     """Commit pending tag writes to files."""
+    library = await resolve_optional_library(library_service, request.library_id)
     try:
-        library = await _resolve_optional_library(library_service, request.library_id)
         result = await asyncio.to_thread(
             tagging_service.commit_pending_tags,
             library=library,
@@ -326,7 +313,7 @@ async def commit_pending_tags(
 
 @router.get("/pending-count", dependencies=[Depends(verify_session)], response_model=PendingCountResponse)
 async def get_pending_commit_count(
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> PendingCountResponse:
     """Get count of files with pending tag writes."""
     try:
@@ -344,7 +331,7 @@ async def get_pending_commit_count(
 async def update_file_tags(
     file_id: str,
     request: UpdateFileTagsRequest,
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> UpdateFileTagsResponse:
     """Replace all tags for a file+name with new values."""
     # Boundary validation gate mirroring songs_if GET /file/{file_id}/tag: reject

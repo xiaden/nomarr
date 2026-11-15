@@ -26,8 +26,8 @@ from nomarr.interfaces.api.web.dependencies import get_library_service, get_tagg
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from nomarr.services.domain.library_svc import LibraryService
-    from nomarr.services.domain.tagging_svc import TaggingService
+    from nomarr.facades.library import LibraryFacade
+    from nomarr.facades.tagging import TaggingFacade
 
 router = APIRouter(prefix="/library", tags=["Library"])
 
@@ -70,7 +70,7 @@ async def search_songs(
     tagged_only: Annotated[bool, Query(description="Only show tagged files")] = False,
     limit: Annotated[int, Query(ge=1, le=1000, description="Max results")] = 100,
     offset: Annotated[int, Query(ge=0, description="Pagination offset")] = 0,
-    library_service: "LibraryService" = Depends(get_library_service),
+    library_service: "LibraryFacade" = Depends(get_library_service),
 ) -> SearchFilesResponse:
     """Search library files with optional filtering.
 
@@ -97,7 +97,7 @@ async def search_songs(
 @router.post("/file/by-ids", dependencies=[Depends(verify_session)])
 async def get_files_by_ids(
     request: FileIdsRequest,
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
 ) -> SearchFilesResponse:
     """Get files by their semantic SongLocator tokens with full metadata and tags.
 
@@ -121,7 +121,7 @@ async def get_files_by_ids(
 @router.post("/file/by-tag", dependencies=[Depends(verify_session)])
 async def search_songs_by_tag(
     request: TagSearchRequest,
-    tagging_service: Annotated["TaggingService", Depends(get_tagging_service)],
+    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
 ) -> SearchFilesResponse:
     """Search files by tag value with distance sorting (float) or exact match (string).
 
@@ -145,7 +145,7 @@ async def search_songs_by_tag(
 @router.get("/file/tag/unique-keys", dependencies=[Depends(verify_session)])
 async def get_unique_tag_keys(
     nomarr_only: Annotated[bool, Query(description="Only show Nomarr tags")] = False,
-    tagging_service: "TaggingService" = Depends(get_tagging_service),
+    tagging_service: "TaggingFacade" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get list of unique tag keys for filtering.
 
@@ -163,7 +163,7 @@ async def get_unique_tag_keys(
 async def get_unique_tag_values(
     tag_key: Annotated[str, Query(description="Tag key to get values for")],
     nomarr_only: Annotated[bool, Query(description="Only show Nomarr tag values")] = True,
-    tagging_service: "TaggingService" = Depends(get_tagging_service),
+    tagging_service: "TaggingFacade" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get list of unique values for a specific tag key.
 
@@ -183,7 +183,7 @@ async def get_unique_tag_values(
 async def get_unique_mood_values(
     mood_tier: Annotated[str, Query(description="Mood tier (mood-strict, mood-regular, mood-loose)")] = "mood-strict",
     limit: Annotated[int, Query(description="Maximum values to return")] = 100,
-    tagging_service: "TaggingService" = Depends(get_tagging_service),
+    tagging_service: "TaggingFacade" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get unique individual mood values from tuple string tags.
 
@@ -205,7 +205,7 @@ async def get_unique_mood_values(
 @router.post("/cleanup-tag", dependencies=[Depends(verify_session)])
 async def cleanup_orphaned_tags(
     dry_run: Annotated[bool, Query(description="Preview orphaned tags without deleting")] = False,
-    tagging_service: "TaggingService" = Depends(get_tagging_service),
+    tagging_service: "TaggingFacade" = Depends(get_tagging_service),
 ) -> TagCleanupResponse:
     """Clean up orphaned tags (tags not referenced by any file).
 
@@ -225,7 +225,7 @@ async def cleanup_orphaned_tags(
 async def get_file_tags(
     file_id: str,
     nomarr_only: Annotated[bool, Query(description="Only return Nomarr-generated tags")] = False,
-    library_service: "LibraryService" = Depends(get_library_service),
+    library_service: "LibraryFacade" = Depends(get_library_service),
 ) -> FileTagsResponse:
     """Get all tags for a specific file."""
     locator = await resolve_song_locator(library_service, file_id)
@@ -242,7 +242,7 @@ async def get_file_tags(
 @router.get("/{library_name}/errored-file", dependencies=[Depends(verify_session)])
 async def get_errored_files(
     library_name: str,
-    library_service: "LibraryService" = Depends(get_library_service),
+    library_service: "LibraryFacade" = Depends(get_library_service),
 ) -> ErroredFilesResponse:
     """Get errored files for a library."""
     try:
@@ -272,7 +272,7 @@ async def get_errored_files(
 async def retry_errored_files(
     library_name: str,
     request: RetryErroredRequest | None = None,
-    library_service: "LibraryService" = Depends(get_library_service),
+    library_service: "LibraryFacade" = Depends(get_library_service),
 ) -> RetryErroredResponse:
     """Retry errored songs by clearing their errored state and re-queuing for tagging."""
     try:

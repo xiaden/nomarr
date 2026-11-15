@@ -35,14 +35,14 @@ This document defines public-facing naming rules for all code.
 **Domain services** (in `services/domain/`):
 
 ```python
-✅ LibraryService
-✅ AnalyticsService
-✅ CalibrationService
-✅ MetadataService
-✅ NavidromeService
-✅ TaggingService
-✅ VectorSearchService
-✅ VectorMaintenanceService
+✅ LibraryFacade
+✅ AnalyticsFacade
+✅ CalibrationFacade
+✅ MetadataFacade
+✅ NavidromeFacade
+✅ TaggingFacade
+✅ VectorSearchFacade
+✅ VectorMaintenanceFacade
 
 ❌ LibrariesService  # Use singular
 ❌ ServiceLibrary    # Wrong order
@@ -54,8 +54,8 @@ This document defines public-facing naming rules for all code.
 ✅ ConfigService
 ✅ HealthMonitorService
 ✅ InfoService
-✅ KeyManagementService
-✅ MLService
+✅ KeyFacade
+✅ MLFacade
 ✅ WorkerSystemService
 
 ❌ WorkersCoordinator  # Use <Noun>Service pattern
@@ -327,7 +327,7 @@ from nomarr.persistence.db import Database
 from nomarr.helpers.dto.analytics_dto import TagStatsDict
 
 
-class AnalyticsService:
+class AnalyticsFacade:
     """Manage analytics operations."""
 
     def __init__(self, db: Database):
@@ -343,13 +343,13 @@ class AnalyticsService:
 **Complex services with multiple concerns use a package (folder) ending in `_svc`:**
 
 ```
-nomarr/services/domain/library_svc/
-├── __init__.py      # Exports LibraryService (composed from mixins)
+nomarr/facades/library/
+├── __init__.py      # Exports LibraryFacade (composed from mixins)
 ├── admin.py         # LibraryAdminMixin
 ├── scan.py          # LibraryScanMixin
 ├── query.py         # LibraryQueryMixin
 ├── files.py         # LibraryFilesMixin
-└── config.py        # LibraryServiceConfig dataclass
+└── config.py        # LibraryFacadeConfig dataclass
 ```
 
 **Rules:**
@@ -367,7 +367,7 @@ from .query import LibraryQueryMixin
 from .scan import LibraryScanMixin
 
 
-class LibraryService(LibraryAdminMixin, LibraryScanMixin, LibraryQueryMixin, LibraryFilesMixin):
+class LibraryFacade(LibraryAdminMixin, LibraryScanMixin, LibraryQueryMixin, LibraryFilesMixin):
     """Unified library service composed from mixins."""
 
     pass
@@ -379,11 +379,11 @@ class LibraryService(LibraryAdminMixin, LibraryScanMixin, LibraryQueryMixin, Lib
 
 ```python
 # library_svc.py
-class LibraryService:
+class LibraryFacade:
     def get_library(...): pass
 
 # library_svc_scan.py  # ❌ Splitting same service without package
-class LibraryService:
+class LibraryFacade:
     def scan_library(...): pass
 ```
 
@@ -391,7 +391,7 @@ class LibraryService:
 
 ```python
 # analytics_svc.py
-class AnalyticsService:
+class AnalyticsFacade:
     def get_tag_stats(...): pass
     def compute_insights(...): pass
 ```
@@ -400,7 +400,7 @@ class AnalyticsService:
 
 ```
 library_svc/
-├── __init__.py     # Exports composed LibraryService
+├── __init__.py     # Exports composed LibraryFacade
 ├── admin.py        # Create, update, delete operations
 ├── scan.py         # Scanning operations
 └── query.py        # Read operations
@@ -422,7 +422,7 @@ library_svc/
 
 ```python
 # I need to scan a library
-# → LibraryService → services/domain/library_svc/ → scan_library()
+# → LibraryFacade → services/domain/library_svc/ → scan_library()
 ```
 
 ### Discoverability
@@ -518,7 +518,7 @@ class LibraryManager:  # ❌ Not "Service"
 **After:**
 
 ```python
-class LibraryService:  # ✅
+class LibraryFacade:  # ✅
     def get_library(self, library_id: str) -> LibraryDict | None:  # ✅
         pass
 ```
@@ -529,7 +529,7 @@ class LibraryService:  # ✅
 
 ```python
 # Services
-<Noun>Service                       # LibraryService, MLService
+<Noun>Service                       # LibraryFacade, MLFacade
 
 # Methods
 <verb>_<noun>                       # get_library, scan_library, pause_workers

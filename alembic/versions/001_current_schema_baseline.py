@@ -1,8 +1,11 @@
 """Current PostgreSQL schema baseline.
 
-This is the complete schema for fresh Nomarr installations. The pre-stability
-revision history was intentionally collapsed; databases created from prior
-revisions are unsupported and must be recreated.
+This is the complete schema for fresh Nomarr installations. Before 1.0 the
+schema is kept flat: changes are folded into this baseline rather than stacked
+as revisions, and databases created from an older baseline must be recreated.
+
+Cold-tier HNSW indexes are per backbone (embedding sizes differ) and are
+created at runtime by ``VectorRepo.ensure_cold_hnsw_index``.
 
 Revision ID: baseline_20260830
 Revises:
@@ -77,7 +80,7 @@ def upgrade() -> None:
         sa.Column("file_size", sa.BigInteger(), nullable=False),
         sa.Column("modified_time", sa.BigInteger(), nullable=False),
         sa.Column("duration_seconds", sa.Float(), nullable=True),
-        sa.Column("chromaprint", sa.String(length=255), nullable=True),
+        sa.Column("chromaprint", sa.Text(), nullable=True),
         sa.Column("needs_tagging", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("is_valid", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("tagged", sa.Integer(), nullable=False, server_default=sa.text("0")),
@@ -94,7 +97,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_songs_library_id", "songs", ["library_id"])
     op.create_index("ix_songs_folder_id", "songs", ["folder_id"])
-    op.create_index("ix_songs_chromaprint", "songs", ["chromaprint"])
+    op.create_index("ix_songs_chromaprint", "songs", ["chromaprint"], postgresql_using="hash")
     op.create_index("ix_songs_calibration_hash", "songs", ["calibration_hash"])
     op.create_index("ix_songs_write_claimed_by", "songs", ["write_claimed_by"])
     op.create_index("ix_songs_needs_tagging_valid", "songs", ["needs_tagging", "is_valid"])
@@ -396,7 +399,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_vram_promises_worker_id", "vram_promises", ["worker_id"])
 
-    # embeddings (most critical - with partial HNSW index)
+    # embeddings (HNSW indexes are per backbone, created at runtime)
     op.create_table(
         "embeddings",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
@@ -407,7 +410,7 @@ def upgrade() -> None:
         sa.Column("model_suite_hash", sa.String(length=255), nullable=False),
         sa.Column("num_segments", sa.Integer(), nullable=True),
         sa.Column("segmentation_hash", sa.String(length=255), nullable=True),
-        sa.Column("embedding", HALFVEC(1280), nullable=False),
+        sa.Column("embedding", HALFVEC(), nullable=False),
         sa.Column("genres", postgresql.ARRAY(sa.String()), nullable=True),
         sa.Column("tier", sa.String(length=10), nullable=False, server_default="hot"),
         sa.Column("created_at", sa.BigInteger(), nullable=False),
@@ -420,23 +423,6 @@ def upgrade() -> None:
     op.create_index("ix_embeddings_backbone_id", "embeddings", ["backbone_id"])
     op.create_index("ix_embeddings_model_id", "embeddings", ["model_id"])
     op.create_index("ix_embeddings_backbone_tier", "embeddings", ["backbone_id", "tier"])
-
-    # Set maintenance_work_mem for HNSW index build (prevents disk fallback)
-    op.execute("SET maintenance_work_mem = '2GB'")
-
-    # Create partial HNSW index on cold-tier embeddings only
-    op.create_index(
-        "ix_embeddings_cold_hnsw",
-        "embeddings",
-        ["embedding"],
-        postgresql_using="hnsw",
-        postgresql_with={"m": 16, "ef_construction": 200},
-        postgresql_ops={"embedding": "halfvec_cosine_ops"},
-        postgresql_where=sa.text("tier = 'cold'"),
-    )
-
-    # Reset maintenance_work_mem to default
-    op.execute("RESET maintenance_work_mem")
 
 
 def downgrade() -> None:
@@ -498,7 +484,6 @@ def downgrade() -> None:
     op.drop_table("tags")
 
     # embeddings must be dropped BEFORE songs (FK: embeddings.song_id → songs.id)
-    op.drop_index("ix_embeddings_cold_hnsw", table_name="embeddings")
     op.drop_index("ix_embeddings_backbone_tier", table_name="embeddings")
     op.drop_index("ix_embeddings_model_id", table_name="embeddings")
     op.drop_index("ix_embeddings_backbone_id", table_name="embeddings")

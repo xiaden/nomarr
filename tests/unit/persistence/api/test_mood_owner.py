@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import inspect
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import Select
@@ -191,6 +192,7 @@ def _make_facade(
         song_tag_repo=song_tag_repo,
         song_repo=cast("Any", song_repo),
         library_repo=cast("Any", library_repo),
+        song_state_repo=MagicMock(),
     )
     return facade, session
 

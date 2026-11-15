@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from nomarr.facades import keys as keys_svc
+from nomarr.facades.keys import KeyFacade
 from nomarr.helpers.dataclasses.session_dataclass import AuthSession
-from nomarr.services.infrastructure import keys_svc
-from nomarr.services.infrastructure.keys_svc import KeyManagementService
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -44,7 +44,7 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     app_db.delete_sessions.side_effect = delete_sessions
     db = MagicMock()
     db.app = app_db
-    service = KeyManagementService(db)
+    service = KeyFacade(db)
     keys_svc._session_cache["existing-token"] = 4_000_000_000.0
     # Cache-only token never returned by find_active_sessions — reset must clear the
     # whole cache, not just DB-matched entries.
@@ -53,8 +53,8 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     assert service.validate_session("existing-token") is True
 
     with (
-        patch.object(KeyManagementService, "hash_password", return_value="new-hash"),
-        caplog.at_level(logging.WARNING, logger="nomarr.services.infrastructure.keys_svc"),
+        patch.object(KeyFacade, "hash_password", return_value="new-hash"),
+        caplog.at_level(logging.WARNING, logger="nomarr.facades.keys"),
     ):
         service.reset_admin_password("new-password")
 
@@ -73,7 +73,7 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     assert "revoked 1 active session(s)" in caplog.text
     assert "new-password" not in caplog.text
 
-    restarted_service = KeyManagementService(db)
+    restarted_service = KeyFacade(db)
     assert restarted_service.load_sessions_from_db() == 0
     assert restarted_service.validate_session("existing-token") is False
     assert app_db.find_active_sessions.call_count == 4

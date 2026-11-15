@@ -59,7 +59,7 @@ class LibraryRepository:
 
     def add_library(self, payload: dict[str, Any]) -> int:
         """Insert a new library row and return its ``id``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 row = insert_one(_T, payload, session=self._session)
             self._session.commit()
@@ -67,7 +67,7 @@ class LibraryRepository:
 
     def get_library(self, library_id: int) -> LibraryRow | None:
         """Fetch a single library by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_T, library_id, session=self._session)
             return _row_to_dto(row) if row else None
 
@@ -81,7 +81,7 @@ class LibraryRepository:
         pre-check; identity-scoped mutations still use the full
         ``(name, root_path)`` natural key via :meth:`get_library_by_natural_key`.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_T, name, session=self._session, key_col="name")
             return _row_to_dto(row) if row else None
 
@@ -94,7 +94,7 @@ class LibraryRepository:
         or ``None`` when absent. Storage-shaped:
         the facade maps the returned ``LibraryRow`` to a domain ``Library``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.name == name, _T.c.path == root_path)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -108,7 +108,7 @@ class LibraryRepository:
         persistence-side anchor for every SongLocator/library-identity resolution
         (ADR-048); integer ids remain translation details internal to this layer.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.library_uuid == library_uuid)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -124,7 +124,7 @@ class LibraryRepository:
         """
         if not uuids:
             return {}
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.library_uuid, _T.c.id).where(_T.c.library_uuid.in_(uuids))
             result = self._session.execute(stmt)
             return {row[0]: row[1] for row in result.all()}
@@ -140,7 +140,7 @@ class LibraryRepository:
         if not rows:
             return {}
         conditions = [and_(_T.c.name == name, _T.c.path == root_path) for (name, root_path) in rows]
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.name, _T.c.path, _T.c.id).where(or_(*conditions))
             result = self._session.execute(stmt)
             return {(row[0], row[1]): row[2] for row in result.all()}
@@ -154,14 +154,14 @@ class LibraryRepository:
         """
         if not library_ids:
             return []
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.id.in_(library_ids))
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
     def list_libraries(self, *, enabled_only: bool = False) -> list[LibraryRow]:
         """Return all libraries, optionally filtering to enabled types only."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T)
             if enabled_only:
                 stmt = stmt.where(_T.c.library_type != "disabled")
@@ -170,21 +170,21 @@ class LibraryRepository:
 
     def list_library_keys(self) -> list[int]:
         """Return all library primary-key ids."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.id)
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
     def update_library(self, library_id: int, fields: dict[str, Any]) -> None:
         """Update arbitrary fields on a library row."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 update_by_field(_T, "id", library_id, fields, session=self._session)
             self._session.commit()
 
     def delete_library(self, library_id: int) -> None:
         """Delete a library row by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_T, library_id, session=self._session)
             self._session.commit()
@@ -202,7 +202,7 @@ class LibraryRepository:
         that has no row.
         """
         pipeline_repo = PipelineRepository(self._session)
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result: dict[str, str] = {}
             any_row = False
             for axis in PIPELINE_AXIS_FIELDS:
@@ -224,7 +224,7 @@ class LibraryRepository:
         axis_value``), so the lookup is backed by ``pipeline_states`` rows rather
         than any ``libraries`` column.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             return PipelineRepository(self._session).list_libraries_in_pipeline_state(axis_field, axis_value)
 
     # ── cascade delete (ORM) ────────────────────────────────────
@@ -238,7 +238,7 @@ class LibraryRepository:
         """
         from sqlalchemy import select as sa_select
 
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = sa_select(Library).where(Library.id == library_id)
             result = self._session.execute(stmt)
             library = result.scalar_one_or_none()

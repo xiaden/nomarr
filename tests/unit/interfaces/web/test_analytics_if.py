@@ -120,13 +120,13 @@ class TestAnalyticsLibraryScoping:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=None)
 
-    def test_mood_distribution_falls_back_to_global_when_library_missing(
+    def test_mood_distribution_rejects_unknown_library(
         self,
         client: TestClient,
         mock_library_service: MagicMock,
         mock_analytics_service: MagicMock,
     ) -> None:
-        """An unknown library name should fall back to global analytics (not 404)."""
+        """See the record this names."""
         mock_library_service.get_library_by_name.return_value = None
         mock_analytics_service.get_mood_distribution_with_result.return_value = SimpleNamespace(mood_distribution=[])
 
@@ -135,9 +135,9 @@ class TestAnalyticsLibraryScoping:
             params={"library_id": "Missing%20Library"},
         )
 
-        assert response.status_code == 200
+        assert response.status_code == 404
         mock_library_service.get_library_by_name.assert_called_once_with("Missing Library")
-        mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=None)
+        mock_analytics_service.get_mood_distribution_with_result.assert_not_called()
 
     def test_tag_frequencies_passes_limit(self, client: TestClient, mock_analytics_service: MagicMock) -> None:
         """GET tag-frequencies should forward the ``limit`` query parameter."""

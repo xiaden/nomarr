@@ -61,7 +61,7 @@ class ScanRepository:
         ``insert_one`` from raising a compile error.
         """
         filtered = {k: v for k, v in payload.items() if k in _SCAN_COLUMNS}
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 row = insert_one(_T, filtered, session=self._session)
             self._session.commit()
@@ -69,7 +69,7 @@ class ScanRepository:
 
     def get_scan_record(self, library_id: int) -> LibraryScanRow | None:
         """Fetch the most recent scan record for a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.library_id == library_id).order_by(_T.c.id.desc()).limit(1)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -81,7 +81,7 @@ class ScanRepository:
         Results are ordered by ``finished_at`` descending, with the row id as
         a deterministic tie-breaker for scans completed in the same millisecond.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T)
                 .where(_T.c.library_id == library_id, _T.c.status == "completed", _T.c.finished_at.is_not(None))
@@ -104,7 +104,7 @@ class ScanRepository:
             for key, value in fields.items()
             if normalized.get(key, key) in _SCAN_COLUMNS
         }
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 update_by_field(_T, "id", scan_id, filtered, session=self._session)
             self._session.commit()
@@ -138,7 +138,7 @@ class ScanRepository:
             .values(**filtered)
             .returning(_T.c.id)
         )
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 updated = self._session.execute(stmt).fetchone() is not None
             self._session.commit()
@@ -146,14 +146,14 @@ class ScanRepository:
 
     def delete_scan_record(self, scan_id: int) -> None:
         """Delete a scan record by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_T, scan_id, session=self._session)
             self._session.commit()
 
     def truncate_scans(self) -> None:
         """Delete all rows from ``library_scans``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T))
             self._session.commit()

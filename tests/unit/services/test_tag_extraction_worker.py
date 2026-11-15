@@ -16,7 +16,7 @@ import pytest
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dto.hydration_dto import HydrateSongInput
-from nomarr.services.infrastructure.workers.tag_extraction_worker import _process_file
+from nomarr.services.workers.tag_extraction_worker import _process_file
 
 pytestmark = [pytest.mark.unit, pytest.mark.mocked]
 

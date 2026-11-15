@@ -4,10 +4,10 @@ The migrated semantic read path was previously covered only through facade
 mocks. These tests exercise it end-to-end against the real PostgreSQL
 characterization database:
 
-- ``LibraryService.get_song_tags(SongIdentity, nomarr_only=False)`` returns a
+- ``LibraryFacade.get_song_tags(SongIdentity, nomarr_only=False)`` returns a
   typed ``FileTagsResult`` whose ``file_id`` is the opaque ``nom1`` locator of
   the same ``SongIdentity`` and whose tags match the seeded assignments.
-- ``LibraryService.get_files_by_ids(list[SongIdentity])`` projects real
+- ``LibraryFacade.get_files_by_ids(list[SongIdentity])`` projects real
   persistence carriers back to the opaque locators of the inputs (no integer
   handle crosses the boundary).
 
@@ -19,21 +19,23 @@ Marked ``characterization`` + ``requires_database``; runs in the CI
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock
+
 import pytest
 
+from nomarr.facades.library import LibraryFacade
+from nomarr.facades.library.config import LibraryFacadeConfig
 from nomarr.helpers.dto.library_dto import FileTagsResult, SearchFilesResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.services.domain.library_svc import LibraryService
-from nomarr.services.domain.library_svc.config import LibraryServiceConfig
 
 
-def _service(db) -> LibraryService:
-    cfg = LibraryServiceConfig(
+def _service(db) -> LibraryFacade:
+    cfg = LibraryFacadeConfig(
         models_dir="/tmp/models",
         namespace="nom",
         tagger_version="test-v1",
     )
-    return LibraryService(cfg=cfg, db=db)
+    return LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
 
 
 @pytest.mark.characterization

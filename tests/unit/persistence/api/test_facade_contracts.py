@@ -58,6 +58,7 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock, MagicMock, Mag
         song_tag_repo=song_tag_repo,
         song_repo=song_repo,
         library_repo=library_repo,
+        song_state_repo=MagicMock(),
     )
     return tags, tag_repo, song_tag_repo, song_repo, library_repo
 

@@ -65,23 +65,16 @@ def _created_tables() -> set[str]:
 class TestCurrentSchemaBaseline:
     """Validate that Alembic has one complete, current baseline."""
 
-    def test_baseline_is_the_single_root_revision(self) -> None:
-        assert _BASELINE_PATH.exists()
-        revision_files = sorted(_VERSIONS_DIR.glob("*.py"))
-        # The amended baseline remains the only root; the immutable-UUID hard
-        # cut chains from it as one linear revision (no branching/dual path).
-        names = [path.name for path in revision_files]
-        assert _BASELINE_PATH.name in names
-        assert names == [
-            "001_current_schema_baseline.py",
-            "002_add_libraries_library_uuid.py",
-        ]
-        source = _baseline_source()
-        assert 'revision: str = "baseline_20260830"' in source
-        assert "down_revision: str | None = None" in source
-        child = (_VERSIONS_DIR / "002_add_libraries_library_uuid.py").read_text(encoding="utf-8")
-        assert 'revision: str = "002_libraries_library_uuid"' in child
-        assert 'down_revision: str | None = "baseline_20260830"' in child
+    def test_migrations_form_one_linear_chain_from_the_baseline(self) -> None:
+        """``alembic upgrade head`` has exactly one path (docs/dev/migrations.md)."""
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        script = ScriptDirectory.from_config(Config(str(_VERSIONS_DIR.parents[1] / "alembic.ini")))
+        assert script.get_bases() == ["baseline_20260830"]
+        assert len(script.get_heads()) == 1
+        chain = list(script.walk_revisions())
+        assert all(len(rev._normalized_down_revisions) <= 1 for rev in chain)
 
     def test_creates_expected_tables_without_historical_navidrome_tables(self) -> None:
         assert _created_tables() == _EXPECTED_TABLES

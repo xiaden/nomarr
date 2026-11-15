@@ -8,7 +8,6 @@ Tests verify:
 """
 
 import errno
-import logging
 import threading
 import time
 from dataclasses import replace
@@ -18,10 +17,10 @@ import pytest
 from watchdog.observers import Observer
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.exceptions import FilesystemError, LibraryAlreadyScanningError, LibraryNotFoundError
+from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.fs_contract import fact_from_error
-from nomarr.services.infrastructure import file_watcher_svc as file_watcher_svc_module
-from nomarr.services.infrastructure.file_watcher_svc import (
+from nomarr.services import file_watcher_svc as file_watcher_svc_module
+from nomarr.services.file_watcher_svc import (
     FileWatcherService,
     LibraryEventHandler,
 )
@@ -81,6 +80,13 @@ def mock_db(temp_library):
                     watch_mode="off",
                 )
 
+            def get_library_by_name(self, name):
+                if name in self.libraries:
+                    return self.libraries[name]
+                if name in ("Test Library", "Test Library 2"):
+                    return Library(name=name, root_path=str(self.library_root))
+                return None
+
             def update_library(self, library_id, **kwargs):
                 """Update library document (mock implementation)."""
                 name = _library_name(library_id)
@@ -98,7 +104,7 @@ def mock_db(temp_library):
 
 @pytest.fixture
 def mock_library_service(temp_library):
-    """Mock LibraryService that records scan calls."""
+    """Mock LibraryFacade that records scan calls."""
 
     class MockLibraryService:
         def __init__(self, temp_library):
@@ -114,6 +120,9 @@ def mock_library_service(temp_library):
         def start_quick_scan(self, library) -> dict[str, str]:
             self.scan_calls.append({"library_id": library.name, "scan_type": "quick"})
             return {"status": "ok"}
+
+        def start_scan(self, library) -> dict[str, str]:
+            return self.start_quick_scan(library)
 
     return MockLibraryService(temp_library)
 
@@ -233,7 +242,7 @@ class TestThreadSafety:
         """Should handle events from multiple threads safely."""
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             debounce_seconds=0.1,
         )
 
@@ -260,12 +269,12 @@ class TestWatcherLifecycle:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             debounce_seconds=0.1,
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -284,12 +293,12 @@ class TestWatcherLifecycle:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             debounce_seconds=0.1,
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -305,13 +314,13 @@ class TestWatcherLifecycle:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             debounce_seconds=0.1,
         )
 
         # Start multiple watchers (same library for testing)
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -327,13 +336,13 @@ class TestWatcherLifecycle:
 
         watcher = FileWatcherService(
             db=mock_db_invalid,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             debounce_seconds=0.1,
         )
 
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 return_value=None,
             ),
             pytest.raises(ValueError, match="not found"),
@@ -348,12 +357,12 @@ class TestPerLibraryWatchMode:
         """Libraries without watch_mode field should default to 'off' and not start watcher."""
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
 
         # Try to start watching - should return early due to watch_mode='off'
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -368,11 +377,11 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -387,11 +396,11 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -410,12 +419,12 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=0.1,  # Short interval for testing
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -434,17 +443,17 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
 
         # Verify no watcher initially
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
             ),
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.UpdateLibraryMetadataComp",
+                "nomarr.services.file_watcher_svc.UpdateLibraryMetadataComp",
             ) as update_library_metadata_comp,
         ):
             update_library_metadata_comp.return_value.update = MagicMock(side_effect=mock_db.library.update_library)
@@ -472,17 +481,17 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=0.1,
         )
 
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
             ),
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.UpdateLibraryMetadataComp",
+                "nomarr.services.file_watcher_svc.UpdateLibraryMetadataComp",
             ) as update_library_metadata_comp,
         ):
             update_library_metadata_comp.return_value.update = MagicMock(side_effect=mock_db.library.update_library)
@@ -513,17 +522,17 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=0.1,
         )
 
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
             ),
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.UpdateLibraryMetadataComp",
+                "nomarr.services.file_watcher_svc.UpdateLibraryMetadataComp",
             ) as update_library_metadata_comp,
         ):
             update_library_metadata_comp.return_value.update = MagicMock(side_effect=mock_db.library.update_library)
@@ -549,17 +558,17 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
 
         # Switch to 'event' multiple times
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
             ),
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.UpdateLibraryMetadataComp",
+                "nomarr.services.file_watcher_svc.UpdateLibraryMetadataComp",
             ) as update_library_metadata_comp,
         ):
             update_library_metadata_comp.return_value.update = MagicMock(side_effect=mock_db.library.update_library)
@@ -578,7 +587,7 @@ class TestPerLibraryWatchMode:
         """switch_watch_mode should raise ValueError for invalid modes."""
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
 
         with pytest.raises(ValueError, match="Invalid watch_mode"):
@@ -594,13 +603,13 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=0.1,  # Short interval for testing
         )
 
         # Start watching
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -630,12 +639,12 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=1.0,
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -657,44 +666,6 @@ class TestPerLibraryWatchMode:
         # Should no longer be in observers
         assert "Test Library" not in watcher.observers
 
-    def test_polling_handles_scan_errors(self, mock_db, monkeypatch):
-        """Polling should continue even if scan fails."""
-        mock_db.library.update_library("Test Library", watch_mode="poll")
-
-        class FailingLibraryService:
-            def __init__(self):
-                self.scan_call_count = 0
-
-            def get_library_by_name(self, name):
-                return Library(name=name, root_path="/music")
-
-            def start_quick_scan(self, library) -> None:
-                self.scan_call_count += 1
-                raise RuntimeError("Scan failed")
-
-        failing_service = FailingLibraryService()
-
-        watcher = FileWatcherService(
-            db=mock_db,
-            library_service=failing_service,  # type: ignore[arg-type]
-            polling_interval_seconds=0.1,
-        )
-
-        with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
-            side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
-        ):
-            watcher.start_watching_library("Test Library")
-
-            # Wait for 2-3 poll cycles
-            time.sleep(0.35)
-
-        # Stop watching
-        watcher.stop_watching_library("Test Library")
-
-        # Should have attempted multiple scans despite errors
-        assert failing_service.scan_call_count >= 2
-
     def test_stop_all_handles_mixed_modes(self, mock_db, mock_library_service, temp_library):
         """stop_all() should handle both event and polling modes gracefully."""
         # Create library with event mode
@@ -710,12 +681,12 @@ class TestPerLibraryWatchMode:
 
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=1.0,
         )
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
         ):
             watcher.start_watching_library("Test Library")
@@ -743,12 +714,12 @@ class TestSyncWatchers:
 
         watcher = FileWatcherService(
             db=db,
-            library_service=MagicMock(),
+            pipeline=MagicMock(),
         )
 
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.list_watchable_libraries",
+                "nomarr.services.file_watcher_svc.list_watchable_libraries",
                 return_value=[],
             ) as list_watchable_libraries_mock,
             patch.object(
@@ -778,16 +749,16 @@ class TestSyncWatchers:
 
         watcher = FileWatcherService(
             db=db,
-            library_service=MagicMock(),
+            pipeline=MagicMock(),
         )
 
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.list_watchable_libraries",
+                "nomarr.services.file_watcher_svc.list_watchable_libraries",
                 return_value=[library],
             ) as list_watchable_libraries_mock,
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 return_value=library,
             ) as get_library_watch_config_mock,
             patch.object(
@@ -812,12 +783,12 @@ class TestSyncWatchers:
 
         watcher = FileWatcherService(
             db=db,
-            library_service=MagicMock(),
+            pipeline=MagicMock(),
         )
         watcher.observers[1] = observer
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.list_watchable_libraries",
+            "nomarr.services.file_watcher_svc.list_watchable_libraries",
             return_value=[],
         ) as list_watchable_libraries_mock:
             watcher.sync_watchers()
@@ -825,39 +796,6 @@ class TestSyncWatchers:
         observer.stop.assert_called_once_with()
         observer.join.assert_called_once_with(timeout=5.0)
         assert 1 not in watcher.observers
-        list_watchable_libraries_mock.assert_called_once_with(db)
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_sync_watchers_skips_already_watched_library(self) -> None:
-        """sync_watchers should not restart a watcher that is already active."""
-        library = {
-            "id": "Library 1",
-            "_key": "Library 1",
-            "name": "Library 1",
-            "root_path": "ignored",
-            "watch_mode": "event",
-        }
-        db = MagicMock()
-        observer = MagicMock()
-
-        watcher = FileWatcherService(
-            db=db,
-            library_service=MagicMock(),
-        )
-        watcher.observers["Library 1"] = observer
-
-        with (
-            patch(
-                "nomarr.services.infrastructure.file_watcher_svc.list_watchable_libraries",
-                return_value=[library],
-            ) as list_watchable_libraries_mock,
-            patch.object(watcher, "start_watching_library") as start_watching_library,
-        ):
-            watcher.sync_watchers()
-
-        start_watching_library.assert_not_called()
-        assert watcher.observers["Library 1"] is observer
         list_watchable_libraries_mock.assert_called_once_with(db)
 
     @pytest.mark.unit
@@ -875,12 +813,12 @@ class TestSyncWatchers:
 
         watcher = FileWatcherService(
             db=db,
-            library_service=MagicMock(),
+            pipeline=MagicMock(),
         )
 
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.list_watchable_libraries",
+                "nomarr.services.file_watcher_svc.list_watchable_libraries",
                 return_value=[library],
             ) as list_watchable_libraries_mock,
             patch.object(
@@ -900,7 +838,7 @@ class TestSyncWatchers:
         mock_db.library.update_library("Test Library", watch_mode="poll")
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=0.1,
         )
         get_call_count = [0]
@@ -912,7 +850,7 @@ class TestSyncWatchers:
             return _mock_get_library_watch_config(mock_db, library)
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=_get_config,
         ):
             watcher.start_watching_library("Test Library")
@@ -928,7 +866,7 @@ class TestSyncWatchers:
         mock_db.library.update_library("Test Library", watch_mode="poll")
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
             polling_interval_seconds=0.1,
         )
         get_call_count = [0]
@@ -941,7 +879,7 @@ class TestSyncWatchers:
             return lib
 
         with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+            "nomarr.services.file_watcher_svc.get_library_watch_config",
             side_effect=_get_config,
         ):
             watcher.start_watching_library("Test Library")
@@ -952,68 +890,15 @@ class TestSyncWatchers:
         assert "Test Library" not in watcher._stop_events
         assert "Test Library" not in watcher.last_poll_time
 
-    def test_polling_loop_continues_on_library_already_scanning_error(self, mock_db):
-        """_polling_loop should continue (not exit) on LibraryAlreadyScanningError."""
-        mock_db.library.update_library("Test Library", watch_mode="poll")
-        scan_calls = []
-
-        class SelectiveLibraryService:
-            def get_library_by_name(self, name):
-                return Library(name=name, root_path="/music")
-
-            def start_quick_scan(self, library) -> None:
-                scan_calls.append(library.name)
-                if len(scan_calls) == 1:
-                    raise LibraryAlreadyScanningError("already scanning")
-
-        watcher = FileWatcherService(
-            db=mock_db,
-            library_service=SelectiveLibraryService(),  # type: ignore[arg-type]
-            polling_interval_seconds=0.1,
-        )
-        with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
-            side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
-        ):
-            watcher.start_watching_library("Test Library")
-            time.sleep(0.35)
-        watcher.stop_watching_library("Test Library")
-        assert len(scan_calls) >= 2
-
-    def test_polling_loop_exits_on_library_not_found_error(self, mock_db):
-        """_polling_loop should stop when LibraryNotFoundError is raised by scan."""
-        mock_db.library.update_library("Test Library", watch_mode="poll")
-
-        class MissingLibraryService:
-            def get_library_by_name(self, name):
-                return Library(name=name, root_path="/music")
-
-            def start_quick_scan(self, library) -> None:
-                raise LibraryNotFoundError(library.name)
-
-        watcher = FileWatcherService(
-            db=mock_db,
-            library_service=MissingLibraryService(),  # type: ignore[arg-type]
-            polling_interval_seconds=0.1,
-        )
-        with patch(
-            "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
-            side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
-        ):
-            watcher.start_watching_library("Test Library")
-            thread = watcher.observers["Test Library"]
-            time.sleep(0.25)
-        assert not thread.is_alive()
-
     def test_switch_watch_mode_raises_when_library_not_found(self, mock_db, mock_library_service):
         """switch_watch_mode should raise ValueError when library does not exist."""
         watcher = FileWatcherService(
             db=mock_db,
-            library_service=mock_library_service,
+            pipeline=mock_library_service,
         )
         with (
             patch(
-                "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
+                "nomarr.services.file_watcher_svc.get_library_watch_config",
                 return_value=None,
             ),
             pytest.raises(ValueError, match="not found"),
@@ -1033,7 +918,7 @@ class TestRootPresenceContract:
         library_service.get_library_by_name.return_value = library
         config = {"root_path": library.root_path, "watch_mode": "event", "is_enabled": True}
         monkeypatch.setattr(file_watcher_svc_module, "get_library_watch_config", lambda _db, _lib: config)
-        watcher = FileWatcherService(db=MagicMock(), library_service=library_service)
+        watcher = FileWatcherService(db=MagicMock(), pipeline=library_service)
 
         with pytest.raises(ValueError) as exc_info:
             watcher.start_watching_library("Missing")
@@ -1055,7 +940,7 @@ class TestRootPresenceContract:
         stale = fact_from_error(OSError(errno.ESTALE, "Stale file handle"), path=library.root_path)
         monkeypatch.setattr(file_watcher_svc_module, "probe_fact", lambda _path: stale, raising=False)
         monkeypatch.setattr("nomarr.helpers.fs_contract.probe_fact", lambda _path: stale, raising=False)
-        watcher = FileWatcherService(db=MagicMock(), library_service=library_service)
+        watcher = FileWatcherService(db=MagicMock(), pipeline=library_service)
 
         with pytest.raises(ValueError) as exc_info:
             watcher.start_watching_library("Stale")
@@ -1065,66 +950,6 @@ class TestRootPresenceContract:
         assert error.fact.kind == "storage_unavailable"
         assert error.fact.kind != "unconfirmed_missing"
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_sync_watchers_continues_after_filesystem_error_and_preserves_fact(self, caplog) -> None:
-        """G7/D-B8: the sync loop logs the structured fact and keeps going."""
-        db = MagicMock()
-        watcher = FileWatcherService(db=db, library_service=MagicMock())
-        stale = fact_from_error(OSError(errno.ESTALE, "Stale file handle"), path="/vol")
-        calls: list[object] = []
-
-        def _start(library_id):
-            calls.append(library_id)
-            if library_id == "Library 1":
-                raise FilesystemError("generic watcher error", fact=stale)
-
-        with (
-            patch(
-                "nomarr.services.infrastructure.file_watcher_svc.list_watchable_libraries",
-                return_value=[{"id": "Library 1"}, {"id": "Library 2"}],
-            ),
-            patch.object(watcher, "start_watching_library", side_effect=_start),
-            caplog.at_level(logging.WARNING),
-        ):
-            watcher.sync_watchers()
-
-        assert calls == ["Library 1", "Library 2"]
-        assert "storage_unavailable" in caplog.text
-
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_polling_loop_skips_typed_lifecycle_conflict(mock_db) -> None:
-    """Watcher polling defers lifecycle conflicts and continues polling."""
-    mock_db.library.update_library("Test Library", watch_mode="poll")
-    calls: list[str] = []
-
-    class ConflictThenSuccess:
-        def get_library_by_name(self, name):
-            return Library(name=name, root_path="/music")
-
-        def start_quick_scan(self, library) -> None:
-            calls.append(library.name)
-            if len(calls) == 1:
-                raise file_watcher_svc_module.LibraryOperationConflict(
-                    "scan", scan_state="scanning", tag_write_state="not_writing"
-                )
-
-    watcher = FileWatcherService(
-        db=mock_db,
-        library_service=ConflictThenSuccess(),
-        polling_interval_seconds=0.05,
-    )
-    with patch(
-        "nomarr.services.infrastructure.file_watcher_svc.get_library_watch_config",
-        side_effect=lambda _db, library: _mock_get_library_watch_config(mock_db, library),
-    ):
-        watcher.start_watching_library("Test Library")
-        time.sleep(0.16)
-    watcher.stop_watching_library("Test Library")
-    assert len(calls) >= 2

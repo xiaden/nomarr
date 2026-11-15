@@ -23,6 +23,10 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
+# Songs whose file tags need (re)writing.
+_PENDING_STATES = (STATE_TAGS_NOT_FRESH, STATE_NOT_WRITTEN)
+
+
 def claim_files_for_reconciliation(
     db: Database,
     library: Library,
@@ -38,21 +42,19 @@ def claim_files_for_reconciliation(
     are skipped **before** the ``batch_size`` cap, so a deep run of excluded candidates
     cannot consume every batch slot and starve the eligible queue tail.
     """
-    library_identity = library.library_uuid
-    if library_identity is None:
+    if library.library_uuid is None:
         return []
-    candidates = [
-        *db.library.list_songs_with_state(
-            STATE_TAGS_NOT_FRESH, library=LibraryIdentity(library_identity, library.name, library.root_path)
-        ),
-        *db.library.list_songs_with_state(
-            STATE_NOT_WRITTEN, library=LibraryIdentity(library_identity, library.name, library.root_path)
-        ),
-    ]
+    exclusion = set(exclude_locators)
+    # Fetch one batch in SQL (plus room for run-local exclusions) instead of
+    # materializing every pending song for each batch (#189).
+    candidates = db.library.list_songs_in_any_state(
+        _PENDING_STATES,
+        library=LibraryIdentity(library.library_uuid, library.name, library.root_path),
+        limit=batch_size + len(exclusion),
+    )
     claimed: list[SongStateCandidate] = []
     now = now_ms().value
-    exclusion = set(exclude_locators)
-    for candidate in dict.fromkeys(candidates):
+    for candidate in candidates:
         if candidate.identity in exclusion:
             continue
         if len(claimed) >= batch_size:
@@ -94,7 +96,9 @@ def count_files_needing_reconciliation(
     if library.library_uuid is None:
         return 0
     library_identity = LibraryIdentity(library.library_uuid, library.name, library.root_path)
-    stale = db.library.list_songs_with_state(STATE_TAGS_NOT_FRESH, library=library_identity)
-    pending = db.library.list_songs_with_state(STATE_NOT_WRITTEN, library=library_identity)
-    identities = {candidate.identity for candidate in [*stale, *pending]}
-    return len(identities - set(exclude_locators))
+    total = db.library.count_songs_in_any_state(_PENDING_STATES, library=library_identity)
+    if not exclude_locators:
+        return total
+    memberships = db.app.song_state_memberships(list(set(exclude_locators)))
+    excluded_pending = sum(1 for states in memberships.values() if states & set(_PENDING_STATES))
+    return total - excluded_pending

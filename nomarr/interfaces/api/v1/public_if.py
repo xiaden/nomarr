@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 
 from nomarr.interfaces.api.types.info_types import PublicInfoResponse
 from nomarr.interfaces.api.web.dependencies import get_info_service
-from nomarr.services.infrastructure.info_svc import (
+from nomarr.services.info_svc import (
     InfoService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 )
 

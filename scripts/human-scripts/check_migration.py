@@ -12,7 +12,7 @@ Validates that old patterns are fully eliminated:
 Usage:
     python scripts/human-scripts/check_migration.py nomarr.helpers.old_module
     python scripts/human-scripts/check_migration.py nomarr.helpers.old_module.old_function
-    python scripts/human-scripts/check_migration.py --old nomarr.services.queue_svc --new nomarr.services.domain.tagging_svc
+    python scripts/human-scripts/check_migration.py --old nomarr.services.queue_svc --new nomarr.facades.tagging
     python scripts/human-scripts/check_migration.py nomarr.services.queue_svc --format=json
     python scripts/human-scripts/check_migration.py nomarr.helpers.time --expect-ban  # Verify ruff ban exists
 """

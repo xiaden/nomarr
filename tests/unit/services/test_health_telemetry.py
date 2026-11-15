@@ -73,7 +73,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_register_component_creates_pending_status(self) -> None:
         """register_component should create registry entry with pending status."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
         )
@@ -93,7 +93,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_transition_to_healthy_resets_misses(self) -> None:
         """Healthy frame should reset consecutive misses."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -121,7 +121,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_transition_to_recovering_sets_deadline(self) -> None:
         """Recovering transition should set recovery deadline."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -147,7 +147,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_recovery_duration_clamped_to_max(self) -> None:
         """Recovery duration should be clamped to max_recovery_s."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -176,7 +176,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_set_failed_is_terminal(self) -> None:
         """set_failed should permanently mark component as failed."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -200,7 +200,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_set_failed_is_idempotent(self) -> None:
         """set_failed should be idempotent (no callback on second call)."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -225,7 +225,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_cannot_reregister_failed_component(self) -> None:
         """Cannot re-register a component that is marked failed."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -257,7 +257,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_pipe_closed_transitions_to_dead(self) -> None:
         """Pipe EOF should transition component to dead."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -281,7 +281,7 @@ class TestHealthMonitorStatusRegistry:
 
     def test_get_all_statuses_returns_all(self) -> None:
         """get_all_statuses should return all component statuses."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
             _ComponentState,
@@ -312,7 +312,7 @@ class TestComponentLifecycleHandler:
     def test_worker_system_implements_lifecycle_handler(self) -> None:
         """WorkerSystemService should implement ComponentLifecycleHandler."""
         from nomarr.helpers.dto.health_dto import ComponentLifecycleHandler
-        from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
+        from nomarr.services.worker_system_svc import WorkerSystemService
 
         mock_db = MagicMock()
         mock_db.hosts = "http://localhost:8529"
@@ -341,7 +341,7 @@ class TestComponentLifecycleHandler:
         """on_status_change should not raise."""
         from unittest.mock import patch
 
-        from nomarr.services.infrastructure.worker_system_svc import WorkerSystemService
+        from nomarr.services.worker_system_svc import WorkerSystemService
 
         mock_db = MagicMock()
         mock_db.hosts = "http://localhost:8529"
@@ -387,7 +387,7 @@ class TestHealthFrameEmission:
 
     def test_send_health_frame_format(self) -> None:
         """_send_health_frame should emit correctly formatted frame."""
-        from nomarr.services.infrastructure.workers.discovery_worker import (
+        from nomarr.services.workers.discovery_worker import (
             HEALTH_FRAME_PREFIX,
             DiscoveryWorker,
         )
@@ -423,7 +423,7 @@ class TestHealthFrameEmission:
 
     def test_send_health_frame_handles_pipe_error(self) -> None:
         """_send_health_frame should handle pipe errors gracefully."""
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         mock_pipe = MagicMock()
         mock_pipe.send.side_effect = BrokenPipeError("Pipe closed")
@@ -448,7 +448,7 @@ class TestHealthFrameEmission:
 
     def test_send_health_frame_with_no_pipe(self) -> None:
         """_send_health_frame should do nothing if no pipe."""
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         worker = DiscoveryWorker(
             worker_id="worker:tag:0",

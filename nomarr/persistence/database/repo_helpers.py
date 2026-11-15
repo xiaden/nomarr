@@ -39,7 +39,7 @@ def atomic_unit_of_work(session: scoped_session[Session]) -> Iterator[None]:
     primitive; the unit owns the commit/rollback boundary.
     """
     try:
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(session):
             with session.begin_nested():
                 yield
             session.commit()

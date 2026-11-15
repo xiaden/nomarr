@@ -1,4 +1,4 @@
-"""Tests for ``nomarr.services.domain.library_svc.admin``."""
+"""Tests for ``nomarr.facades.library.admin``."""
 
 from __future__ import annotations
 
@@ -8,11 +8,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from nomarr.facades.library.admin import LibraryAdminMixin
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import DuplicateEntityError
-from nomarr.services.domain.library_svc.admin import LibraryAdminMixin
-from nomarr.services.domain.library_svc.task_ids import library_task_id, write_tags_task_id
+from nomarr.helpers.task_ids import library_task_id, write_tags_task_id
+from nomarr.services.pipeline_svc import LibraryPipelineService
 
 
 class _ConcreteAdminMixin(LibraryAdminMixin):
@@ -22,7 +23,11 @@ class _ConcreteAdminMixin(LibraryAdminMixin):
         self.db = db
         self.cfg = cfg
         self.file_watcher_service = None
-        self.background_tasks = None
+        self.background_tasks = MagicMock()
+        self.background_tasks.cancel_and_join.return_value = True
+        self.pipeline = LibraryPipelineService(
+            db=db, bts=self.background_tasks, cfg=MagicMock(), config_service=MagicMock()
+        )
 
 
 TEST_LIBRARY_UUID = "00000000-0000-0000-0000-000000000001"
@@ -59,7 +64,7 @@ class TestCreateLibrary:
         mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.create_library",
+            "nomarr.facades.library.admin.create_library",
             return_value=_make_library(file_write_mode="minimal"),
         ) as mock_create_library:
             result = mixin.create_library(
@@ -91,7 +96,7 @@ class TestCreateLibrary:
         mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.create_library",
+            "nomarr.facades.library.admin.create_library",
             return_value=_make_library(),
         ) as mock_create_library:
             result = mixin.create_library(
@@ -122,7 +127,7 @@ class TestCreateLibrary:
         mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.create_library",
+            "nomarr.facades.library.admin.create_library",
             return_value=_make_library(),
         ):
             result = mixin.create_library(name="Rock Library", root_path="rock")
@@ -143,11 +148,11 @@ class TestUpdateLibrary:
         with (
             patch.object(mixin, "_get_library_or_error", return_value=library),
             patch(
-                "nomarr.services.domain.library_svc.admin.resolve_library_root",
+                "nomarr.facades.library.admin.resolve_library_root",
                 return_value="/music/new",
             ),
             patch(
-                "nomarr.services.domain.library_svc.admin.update_library_record",
+                "nomarr.facades.library.admin.update_library_record",
                 side_effect=DuplicateEntityError("duplicate"),
             ),
             pytest.raises(ValueError, match="Library name already exists: Existing"),
@@ -260,7 +265,7 @@ class TestDeleteLibrary:
         library = _make_library()
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             return_value=True,
         ) as mock_delete_library:
             result = mixin.delete_library(library)
@@ -278,7 +283,7 @@ class TestDeleteLibrary:
         library = _make_library()
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             return_value=False,
         ) as mock_delete_library:
             result = mixin.delete_library(library)
@@ -307,7 +312,7 @@ class TestDeleteLibrary:
         mixin.file_watcher_service.stop_watching_library.side_effect = _stop_watching_library
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             side_effect=_delete_library,
         ) as mock_delete_library:
             result = mixin.delete_library(library)
@@ -323,11 +328,12 @@ class TestDeleteLibrary:
         """Delete should cancel+join the scan and write tasks before removing the library."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.background_tasks = MagicMock()
+        mixin.pipeline.bts = mixin.background_tasks
         mixin.background_tasks.cancel_and_join.return_value = True
         library = _make_library()
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             return_value=True,
         ) as mock_delete_library:
             result = mixin.delete_library(library)
@@ -345,6 +351,7 @@ class TestDeleteLibrary:
         """A rename must not orphan UUID-owned tasks during deletion."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.background_tasks = MagicMock()
+        mixin.pipeline.bts = mixin.background_tasks
         original_library = _make_library()
         renamed_library = replace(original_library, name="Renamed Rock Library")
         call_order: list[tuple[str, str]] = []
@@ -360,7 +367,7 @@ class TestDeleteLibrary:
         mixin.background_tasks.cancel_and_join.side_effect = _cancel_and_join
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             side_effect=_delete_library,
         ):
             result = mixin.delete_library(renamed_library)
@@ -378,11 +385,12 @@ class TestDeleteLibrary:
         """Delete should raise when the scan task refuses to stop."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.background_tasks = MagicMock()
+        mixin.pipeline.bts = mixin.background_tasks
         mixin.background_tasks.cancel_and_join.side_effect = [False, True]
         library = _make_library()
 
         with (
-            patch("nomarr.services.domain.library_svc.admin.delete_library") as mock_delete_library,
+            patch("nomarr.facades.library.admin.delete_library") as mock_delete_library,
             pytest.raises(RuntimeError, match="scan task is still running"),
         ):
             mixin.delete_library(library)
@@ -395,11 +403,12 @@ class TestDeleteLibrary:
         """Delete should raise when the write task refuses to stop."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.background_tasks = MagicMock()
+        mixin.pipeline.bts = mixin.background_tasks
         mixin.background_tasks.cancel_and_join.side_effect = [True, False]
         library = _make_library()
 
         with (
-            patch("nomarr.services.domain.library_svc.admin.delete_library") as mock_delete_library,
+            patch("nomarr.facades.library.admin.delete_library") as mock_delete_library,
             pytest.raises(RuntimeError, match="tag-write task is still running"),
         ):
             mixin.delete_library(library)
@@ -414,6 +423,7 @@ class TestDeleteLibrary:
         mixin.file_watcher_service = MagicMock()
         mixin.file_watcher_service.observers = {"Rock Library": object()}
         mixin.background_tasks = MagicMock()
+        mixin.pipeline.bts = mixin.background_tasks
         library = _make_library()
         call_order: list[str] = []
 
@@ -432,7 +442,7 @@ class TestDeleteLibrary:
         mixin.background_tasks.cancel_and_join.side_effect = _cancel_and_join
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             side_effect=_delete_library,
         ):
             result = mixin.delete_library(library)
@@ -448,6 +458,7 @@ class TestDeleteLibrary:
         """A renamed library must quiesce both stable-identity tasks before deletion."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.background_tasks = MagicMock()
+        mixin.pipeline.bts = mixin.background_tasks
         original_library = _make_library()
         renamed_library = Library(
             name="Renamed Rock Library",
@@ -471,7 +482,7 @@ class TestDeleteLibrary:
         mixin.background_tasks.cancel_and_join.side_effect = _cancel_and_join
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.delete_library",
+            "nomarr.facades.library.admin.delete_library",
             side_effect=_delete_library,
         ) as mock_delete_library:
             result = mixin.delete_library(renamed_library)
@@ -566,7 +577,7 @@ class TestClearLibraryData:
         mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
 
         with patch(
-            "nomarr.services.domain.library_svc.admin.clear_library_data",
+            "nomarr.facades.library.admin.clear_library_data",
         ) as mock_clear_component:
             mixin.clear_library_data()
 

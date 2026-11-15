@@ -318,7 +318,7 @@ pytest -m "container_only"
 
 ```python
 class TestLibraryService:
-    """Tests for LibraryService."""
+    """Tests for LibraryFacade."""
     
     def test_scan_library_discovers_files(self, ...):
         """Library scan should discover all audio files."""

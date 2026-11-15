@@ -26,7 +26,7 @@ from nomarr.helpers.dto.processing_dto import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.mocked]
 
-_MODULE = "nomarr.services.infrastructure.workers.discovery_worker"
+_MODULE = "nomarr.services.workers.discovery_worker"
 
 
 # ---------------------------------------------------------------------------
@@ -65,7 +65,7 @@ class TestDatabaseUrlValidation:
 
     @pytest.mark.parametrize("database_url", ["", "sqlite:///worker.db", "postgresql://user@host"])
     def test_rejects_invalid_database_url(self, database_url: str):
-        from nomarr.services.infrastructure.workers.discovery_worker import _validate_database_url
+        from nomarr.services.workers.discovery_worker import _validate_database_url
 
         with pytest.raises(ValueError):
             _validate_database_url(database_url)
@@ -73,7 +73,7 @@ class TestDatabaseUrlValidation:
     def test_rejects_malformed_database_url(self):
         from sqlalchemy.exc import ArgumentError
 
-        from nomarr.services.infrastructure.workers.discovery_worker import _validate_database_url
+        from nomarr.services.workers.discovery_worker import _validate_database_url
 
         with pytest.raises(ArgumentError):
             _validate_database_url("not-a-url")
@@ -85,13 +85,13 @@ class TestDatabaseUrlValidation:
         unchanged and the drivername/database checks pass, deferring the failure to
         ``create_engine`` with a cryptic unpack error.
         """
-        from nomarr.services.infrastructure.workers.discovery_worker import _validate_database_url
+        from nomarr.services.workers.discovery_worker import _validate_database_url
 
         with pytest.raises(ValueError):
             _validate_database_url(MagicMock())  # type: ignore[arg-type]  # Intentional: exercises the non-str runtime guard
 
     def test_accepts_postgresql_url_with_database_name(self):
-        from nomarr.services.infrastructure.workers.discovery_worker import _validate_database_url
+        from nomarr.services.workers.discovery_worker import _validate_database_url
 
         _validate_database_url("postgresql+psycopg2://user:password@host:5432/nomarr")
 
@@ -105,7 +105,7 @@ class TestEvictIdleCache:
     """Tests for DiscoveryWorker._evict_idle_cache."""
 
     def _call(self, mock_self: MagicMock, onnx_cache, last_work_time, cache_warmed):
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         return DiscoveryWorker._evict_idle_cache(mock_self, onnx_cache, last_work_time, cache_warmed)
 
@@ -169,7 +169,7 @@ class TestHandleProcessError:
     _PATCH_RELEASE = "nomarr.components.workers.worker_discovery_comp.release_claim"
 
     def _call(self, mock_self, db, song, error, consecutive_errors):
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         return DiscoveryWorker._handle_process_error(mock_self, db, song, error, consecutive_errors)
 
@@ -234,7 +234,7 @@ class TestHandleProcessError:
     @patch(_PATCH_RELEASE)
     def test_returns_incremented_count_at_max_threshold(self, mock_release):
         """At MAX_CONSECUTIVE_ERRORS-1 errors in, returns exactly MAX_CONSECUTIVE_ERRORS."""
-        from nomarr.services.infrastructure.workers.discovery_worker import MAX_CONSECUTIVE_ERRORS
+        from nomarr.services.workers.discovery_worker import MAX_CONSECUTIVE_ERRORS
 
         mock_self = _make_worker_self()
         result = self._call(
@@ -259,7 +259,7 @@ class TestCheckResourceHeadroom:
     _PATCH_RELEASE = "nomarr.components.workers.worker_discovery_comp.release_claim"
 
     def _call(self, mock_self, db, song, rm_config):
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         return DiscoveryWorker._check_resource_headroom(mock_self, db, song, rm_config)
 
@@ -364,7 +364,7 @@ class TestProcessClaimedFile:
     _PATCH_MALLOC_TRIM = f"{_MODULE}._malloc_trim"
 
     def _call(self, mock_self, db, song, config, onnx_cache, pending_write, write_executor):
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         return DiscoveryWorker._process_claimed_file(
             mock_self, db, song, config, onnx_cache, pending_write, write_executor
@@ -514,7 +514,7 @@ class TestProcessClaimedFile:
         from pathlib import Path
 
         from nomarr.helpers.dto.path_dto import LibraryPath
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         mock_self = _make_worker_self()
         mock_db = MagicMock()
@@ -577,7 +577,7 @@ class TestProcessClaimedFile:
     def test_submits_deferred_writes_when_workflow_returns_them(
         self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim
     ):
-        from nomarr.services.infrastructure.workers.discovery_worker import _execute_deferred_writes
+        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
         mock_self = _make_worker_self()
         mock_db = MagicMock()
@@ -672,7 +672,7 @@ class TestExecuteDeferredWrites:
 
     def _call(self, db, writes, *, chromaprint_side_effect=None, transition_side_effect=None):
         """Invoke ``_execute_deferred_writes`` with component deps mocked."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _execute_deferred_writes
+        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
         with (
             patch(self._PATCH_PARSE, return_value={}),
@@ -692,7 +692,7 @@ class TestExecuteDeferredWrites:
 
         Each stage is instrumented to append a marker to one shared list, so the
         assertion is call-ordering based (no sleeps or timing)."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _execute_deferred_writes
+        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
         db = MagicMock()
         writes = self._writes(with_vectors=True, with_streams=True)
@@ -965,7 +965,7 @@ class TestExecuteDeferredWrites:
         """After a restart-style reload and an injected later-backbone
         failure, a retry re-dispatches fresh semantic commands from the same DTO
         — it never replays partial persistence state or a storage key."""
-        from nomarr.services.infrastructure.workers.discovery_worker import _execute_deferred_writes
+        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
         writes = pickle.loads(
             pickle.dumps(
@@ -1031,7 +1031,7 @@ class TestWarmOnnxCacheVramPromise:
     and formats ``promised_mb`` with ``:.0f``."""
 
     def _call(self, mock_self, db):
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         config = MagicMock()
         config.models_dir = "models"
@@ -1098,7 +1098,7 @@ class TestRunShutdownLifecycle:
     _PATCH_RELEASE_PROMISES = "nomarr.components.ml.resources.ml_vram_coordinator_comp.release_worker_promises"
 
     def _run(self, mock_self, setup, discover_result=None):
-        from nomarr.services.infrastructure.workers.discovery_worker import DiscoveryWorker
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         mock_self._preflight_and_connect.return_value = setup
         with (

@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING, Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from nomarr.facades.navidrome import (
+    NavidromeFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+)
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.interfaces.api.auth import verify_key
 from nomarr.interfaces.api.web.dependencies import get_navidrome_service
-from nomarr.services.domain.navidrome_svc import (
-    NavidromeService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
-)
 
 if TYPE_CHECKING:
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
@@ -65,7 +65,7 @@ class SimilarTracksResponse(BaseModel):
 @router.post("/similar-track", dependencies=[Depends(verify_key)])
 async def navidrome_similar_tracks(
     body: SimilarTracksRequest,
-    svc: Annotated[NavidromeService, Depends(get_navidrome_service)],
+    svc: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> SimilarTracksResponse:
     """Find tracks similar to a Navidrome song via vector ANN search."""
     logger.info(
@@ -133,9 +133,9 @@ class GeneratePlaylistsRequest(BaseModel):
 
     user_id: str
     top_plays: list[TrackPlayInput]
-    max_songs: int | None = None
+    max_songs: int | None = Field(default=None, ge=1)
     enabled_types: list[str] | None = None
-    min_songs: int | None = None
+    min_songs: int | None = Field(default=None, ge=1)
     max_genre_playlists: int | None = Field(default=None, ge=1, le=25)
 
 
@@ -159,7 +159,7 @@ class GeneratePlaylistsResponse(BaseModel):
 @router.post("/playlist/generate", dependencies=[Depends(verify_key)])
 async def navidrome_generate_playlists(
     body: GeneratePlaylistsRequest,
-    svc: Annotated[NavidromeService, Depends(get_navidrome_service)],
+    svc: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> GeneratePlaylistsResponse:
     """Generate personal playlists for a Navidrome user.
 

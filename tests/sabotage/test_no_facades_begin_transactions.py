@@ -23,7 +23,6 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestFacadeMisuseErrorRemoved:
     """Shipped state: FacadeMisuseError no longer exists.
 
@@ -43,7 +42,6 @@ class TestFacadeMisuseErrorRemoved:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestWriteMethodsWorkWithoutTransaction:
     """Shipped state: WRITE methods succeed without transaction().
 
@@ -65,7 +63,6 @@ class TestWriteMethodsWorkWithoutTransaction:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestNoTransactionContract:
     """Shipped state: transaction() and _require_transaction are removed.
 
@@ -98,7 +95,6 @@ class TestNoTransactionContract:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestReadMethodsWorkWithoutTransaction:
     """Shipped state: read methods work without an explicit transaction.
 
@@ -124,7 +120,6 @@ class TestReadMethodsWorkWithoutTransaction:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestFacadeMethodsReturnDomainObjects:
     """Check that facade methods return objects with expected domain fields.
 
@@ -167,7 +162,6 @@ class TestFacadeMethodsReturnDomainObjects:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestAppDbHasNoLegacyClaimSurface:
     """AppDb (and AppMaintenanceDb) expose no legacy claim method or txn surface.
 
@@ -223,7 +217,6 @@ class TestAppDbHasNoLegacyClaimSurface:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestLibraryMaintenanceFacadeBoundary:
     """LibraryMaintenanceDb exposes only the reset intent and no transaction surface.
 
@@ -265,7 +258,6 @@ class TestLibraryMaintenanceFacadeBoundary:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.sabotage_check
 class TestFacadeMethodsAcceptDomainIdentifiers:
     """Check that facade methods accept domain-shaped payloads.
 

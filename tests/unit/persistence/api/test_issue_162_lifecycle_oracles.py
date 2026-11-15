@@ -132,7 +132,7 @@ def test_pipeline_repository_admission_resolves_library_scope() -> None:
 
     regions.admit_scan(_LIB_B)
 
-    regions._library_repo.get_library_by_natural_key.assert_called_once_with(_LIB_B.name, _LIB_B.root_path)
+    regions._library_repo.get_library_by_uuid.assert_called_once_with(_LIB_B.library_uuid)
 
 
 def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,7 +140,7 @@ def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.
     from unittest.mock import MagicMock
 
     from nomarr.helpers.exceptions import LibraryOperationConflict
-    from nomarr.services.infrastructure.workers import tag_extraction_worker as worker
+    from nomarr.services.workers import tag_extraction_worker as worker
 
     song = object()
     stop_event = __import__("threading").Event()

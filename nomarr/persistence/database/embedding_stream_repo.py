@@ -66,7 +66,7 @@ class EmbeddingStreamRepository:
         atomic ``INSERT … ON CONFLICT DO UPDATE`` replaces the payload in place,
         so concurrent writers cannot create duplicate rows or lose updates.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             now = now_ms().value
             with self._session.begin_nested():
                 insert_stmt = pg_insert(_T).values(
@@ -89,7 +89,7 @@ class EmbeddingStreamRepository:
 
     def get_stream(self, song_id: int, backbone: str) -> EmbeddingStreamRecord | None:
         """Fetch the embedding stream for a (song, backbone) pair."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             return self._get_existing(song_id, backbone)
 
     def list_by_backbone(
@@ -103,7 +103,7 @@ class EmbeddingStreamRepository:
 
         Supports optional pagination via *limit* and *offset*.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.backbone_id == backbone).order_by(_T.c.id)
             if offset:
                 stmt = stmt.offset(offset)
@@ -114,7 +114,7 @@ class EmbeddingStreamRepository:
 
     def delete_for_song(self, song_id: int) -> None:
         """Delete all embedding streams for a given song."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T).where(_T.c.song_id == song_id)
                 self._session.execute(stmt)

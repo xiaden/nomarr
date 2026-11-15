@@ -443,7 +443,7 @@ def determine_fixtures(
     # Map class names to expected fixture names
     class_to_fixture_map = {
         "QueueService": "real_queue_service",
-        "LibraryService": "real_library_service",
+        "LibraryFacade": "real_library_service",
         "ProcessingService": "real_processing_service",
         "WorkerService": "real_worker_service",
         "HealthMonitor": "real_health_monitor",

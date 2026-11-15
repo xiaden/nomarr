@@ -1,9 +1,8 @@
-"""Unit tests for ``nomarr.services.infrastructure.config_svc``."""
+"""Unit tests for ``nomarr.services.config_svc``."""
 
 from __future__ import annotations
 
 import threading
-from typing import cast
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -11,7 +10,7 @@ import pytest
 from nomarr.helpers.dataclasses.app_dataclasses import ConfigOption
 from nomarr.helpers.dto.config_dto import ConfigResult, GetInternalInfoResult, WebConfigResult
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
-from nomarr.services.infrastructure.config_svc import (
+from nomarr.services.config_svc import (
     INTERNAL_ALLOW_SHORT,
     INTERNAL_BATCH_SIZE,
     INTERNAL_MIN_DURATION_S,
@@ -29,6 +28,7 @@ def _make_service() -> ConfigService:
     service._subscriptions = {}
     service._background_tasks: set = set()
     service._lock = threading.Lock()
+    service._write_lock = threading.Lock()
     service._logger = MagicMock()  # type: ignore[assignment]
     return service
 
@@ -42,7 +42,7 @@ class TestWriteToDb:
         """Writes should use ``db.app.set_config_option`` with a scalar value."""
         service = _make_service()
 
-        with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
+        with patch("nomarr.services.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
 
             service._write_to_db("namespace", "myns")
@@ -55,7 +55,7 @@ class TestWriteToDb:
         """The throwaway database connection should always be closed."""
         service = _make_service()
 
-        with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
+        with patch("nomarr.services.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
 
             service._write_to_db("namespace", "myns")
@@ -64,20 +64,15 @@ class TestWriteToDb:
 
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_swallows_exception_on_db_failure(self) -> None:
-        """Database construction failures should be logged, not raised."""
+    def test_propagates_db_failure(self) -> None:
+        """A failed write raises so callers cannot report success (issue #186)."""
         service = _make_service()
 
-        with patch(
-            "nomarr.services.infrastructure.config_svc.Database",
-            side_effect=RuntimeError("conn failed"),
+        with (
+            patch("nomarr.services.config_svc.Database", side_effect=RuntimeError("conn failed")),
+            pytest.raises(RuntimeError, match="conn failed"),
         ):
             service._write_to_db("namespace", "myns")
-
-        cast("MagicMock", service._logger).exception.assert_called_once_with(
-            "Failed to persist config '%s' to DB",
-            "namespace",
-        )
 
 
 class TestCoerceValue:
@@ -102,9 +97,14 @@ class TestCoerceValue:
         assert ConfigService._coerce_value("calibrate_heads", value) is expected
 
     @pytest.mark.unit
-    def test_preserves_unknown_boolean_string(self) -> None:
-        """Unknown boolean spellings should remain strings."""
-        assert ConfigService._coerce_value("calibrate_heads", "maybe") == "maybe"
+    @pytest.mark.parametrize(
+        ("key", "value"),
+        [("calibrate_heads", "maybe"), ("vector_group_size", "lots"), ("pp_half_life_days", "soon")],
+    )
+    def test_rejects_unparseable_typed_values(self, key: str, value: str) -> None:
+        """A typed setting never caches a string it could not parse (issue #185)."""
+        with pytest.raises(ValueError, match=f"Invalid value for '{key}'"):
+            ConfigService._coerce_value(key, value)
 
 
 class TestBootstrapAndLoad:
@@ -117,7 +117,7 @@ class TestBootstrapAndLoad:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/test-root"}))
 
-        with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
+        with patch("nomarr.services.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
             mock_db_instance.app.list_config_options = MagicMock(return_value=[])
             mock_db_instance.app.set_config_option = MagicMock()
@@ -137,7 +137,7 @@ class TestBootstrapAndLoad:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/test-root"}))
 
-        with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
+        with patch("nomarr.services.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
             mock_db_instance.app.list_config_options = MagicMock(side_effect=[[], []])
             mock_db_instance.app.set_config_option = MagicMock()
@@ -156,7 +156,7 @@ class TestBootstrapAndLoad:
             service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/bootstrap-root"})
         )
 
-        with patch("nomarr.services.infrastructure.config_svc.Database") as mock_database:
+        with patch("nomarr.services.config_svc.Database") as mock_database:
             mock_db_instance = mock_database.return_value
             mock_db_instance.app.list_config_options = MagicMock(
                 side_effect=[
@@ -181,7 +181,7 @@ class TestBootstrapAndLoad:
         )
 
         with patch(
-            "nomarr.services.infrastructure.config_svc.Database",
+            "nomarr.services.config_svc.Database",
             side_effect=RuntimeError("no db"),
         ):
             service._bootstrap_and_load()
@@ -377,6 +377,24 @@ class TestSet:
         assert service.get("vector_group_size") == 25
         assert service.get("pp_half_life_days") == 12.5
 
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_failed_persist_leaves_cache_unchanged(self) -> None:
+        """The live value stays on the last durable value when the DB write fails (issue #186)."""
+        service = _make_service()
+        service._cache["tagger_worker_count"] = 2
+        callback = MagicMock()
+        service._subscriptions["tagger_worker_count"] = [callback]
+
+        with (
+            patch.object(service, "_write_to_db", side_effect=RuntimeError("db down")),
+            pytest.raises(RuntimeError),
+        ):
+            service.set("tagger_worker_count", "4")
+
+        assert service.get("tagger_worker_count") == 2
+        callback.assert_not_called()
+
 
 class TestGetInternalInfo:
     """Tests for ``ConfigService.get_internal_info()``."""
@@ -463,7 +481,7 @@ class TestMakeProcessorConfig:
         service._cache = {"models_dir": "/test/models"}
 
         with patch(
-            "nomarr.services.infrastructure.config_svc.compute_model_suite_hash",
+            "nomarr.services.config_svc.compute_model_suite_hash",
             return_value="abc123def456",
         ):
             result = service.make_processor_config()
@@ -479,7 +497,7 @@ class TestMakeProcessorConfig:
         service._cache = {"models_dir": "/test/models"}
 
         with patch(
-            "nomarr.services.infrastructure.config_svc.compute_model_suite_hash",
+            "nomarr.services.config_svc.compute_model_suite_hash",
             return_value="abc123def456",
         ):
             result = service.make_processor_config()

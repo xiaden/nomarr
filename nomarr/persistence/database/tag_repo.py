@@ -88,7 +88,7 @@ class TagRepository:
 
     def get_tag(self, tag_id: int) -> TagRow | None:
         """Fetch a single tag by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_T, tag_id, session=self._session)
             return _tag_row_to_dto(row) if row else None
 
@@ -102,7 +102,7 @@ class TagRepository:
         """
         if not tag_ids:
             return []
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.id.in_(tag_ids))
             result = self._session.execute(stmt)
             return [_tag_row_to_dto(r) for r in result.all()]
@@ -201,7 +201,7 @@ class TagRepository:
         insert and an empty/omitted ordinary namespace normalizes to
         ``"default"``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 ns = _normalize_namespace(namespace)
                 payload = {"namespace": ns, "name": name, "value": value}
@@ -234,7 +234,7 @@ class TagRepository:
         (an omitted/empty ordinary namespace normalizes to ``"default"``);
         removed metadata keys are rejected.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 _reject_removed_tag_metadata(payload)
                 row = insert_one(
@@ -251,7 +251,7 @@ class TagRepository:
 
     def delete_tag(self, tag_id: int) -> None:
         """Delete a tag by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_T, tag_id, session=self._session)
             self._session.commit()
@@ -260,14 +260,14 @@ class TagRepository:
 
     def get_orphaned_tag_ids(self) -> list[int]:
         """Return tag ids that have no song-tag assignments."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.id).outerjoin(_FT, _T.c.id == _FT.c.tag_id).where(_FT.c.id.is_(None))
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
     def cleanup_orphaned_tags(self) -> int:
         """Delete tags with no song assignments; return the count deleted."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             orphaned = self.get_orphaned_tag_ids()
             if not orphaned:
                 return 0
@@ -289,7 +289,7 @@ class TagRepository:
         offset: int = 0,
     ) -> list[TagRow]:
         """Return tags with optional name/value/search filters and pagination."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T)
             if name is not None:
                 stmt = stmt.where(_T.c.name == name)
@@ -307,7 +307,7 @@ class TagRepository:
 
     def count_tags(self) -> int:
         """Return total row count of ``tags``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T)
             result = self._session.execute(stmt)
             return result.scalar() or 0
@@ -327,7 +327,7 @@ class TagRepository:
         (private); a downstream projection may reduce it only at its documented
         boundary.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T.c.namespace, _T.c.value, func.count().label("cnt"))
                 .where(_T.c.name == tag_name)
@@ -351,7 +351,7 @@ class TagRepository:
         count descending. Namespace-bearing (private); a downstream projection
         may reduce it only at its documented boundary.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not tag_names:
                 return {}
             stmt = (
@@ -373,7 +373,7 @@ class TagRepository:
 
     def list_all_tag_names(self, *, limit: int | None = None) -> list[str]:
         """Return distinct tag names."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.name).distinct()
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -387,7 +387,7 @@ class TagRepository:
         search: str | None = None,
     ) -> int:
         """Count tags with optional name and search filters."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T)
             if name is not None:
                 stmt = stmt.where(_T.c.name == name)
@@ -406,7 +406,7 @@ class TagRepository:
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Return tags (identity only) with their song-assignment count."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(
                 _T.c.id,
                 _T.c.namespace,
@@ -445,14 +445,14 @@ class TagRepository:
 
     def truncate_tags(self) -> None:
         """Delete all rows from ``tags``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T))
             self._session.commit()
 
     def delete_tags_by_ids(self, tag_ids: list[int]) -> int:
         """Delete tags by their primary keys; return the count deleted."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not tag_ids:
                 return 0
             with self._session.begin_nested():

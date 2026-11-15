@@ -15,16 +15,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from nomarr.facades.vector_search import (
+    MissingSeedVectorError,
+    VectorIndexUnavailableError,
+)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_vector_search_service
 from nomarr.interfaces.api.web.vectors_if import router as vectors_router
-from nomarr.services.domain.vector_search_svc import (
-    MissingSeedVectorError,
-    VectorIndexUnavailableError,
-)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

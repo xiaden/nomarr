@@ -102,7 +102,7 @@ class OutputRepo:
         inside a SAVEPOINT and a single commit; the registry is a
         single-writer flow (startup registration + user label edits).
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 now = now_ms().value
                 values = {
@@ -127,13 +127,13 @@ class OutputRepo:
 
     def get_output(self, output_id: str) -> ModelOutputRecord | None:
         """Fetch a single model output by stable output identity."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = self._session.execute(select(_T_OUTPUT).where(_T_OUTPUT.c.output_id == output_id)).first()
             return _row_to_output_record(row) if row else None
 
     def list_model_outputs(self, model_id: str) -> list[ModelOutputRecord]:
         """Return all model outputs for a given model, ordered by output_index."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T_OUTPUT)
                 .where(_T_OUTPUT.c.model_id == model_id)
@@ -144,7 +144,7 @@ class OutputRepo:
 
     def delete_outputs_for_model(self, model_id: str) -> list[str]:
         """Delete all model outputs for a given model and return their stable output_ids."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 rows = self._session.execute(
                     select(_T_OUTPUT.c.output_id).where(_T_OUTPUT.c.model_id == model_id)
@@ -157,7 +157,7 @@ class OutputRepo:
 
     def delete_output(self, output_id: str) -> None:
         """Delete a single model output by stable output identity."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T_OUTPUT).where(_T_OUTPUT.c.output_id == output_id))
             self._session.commit()
@@ -173,7 +173,7 @@ class OutputRepo:
         output_index: int | None = None,
     ) -> OutputStreamRecord:
         """Insert one canonical output stream row and return it."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 now = now_ms().value
                 row = insert_one(
@@ -199,7 +199,7 @@ class OutputRepo:
         song_id = self._resolve_song_id(song)
         if song_id is None:
             return []
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T_STREAM)
                 .where(_T_STREAM.c.song_id == song_id)
@@ -210,7 +210,7 @@ class OutputRepo:
 
     def delete_output_streams_for_song(self, song_id: int) -> int:
         """Delete all canonical output streams for a given song.  Returns count deleted."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T_STREAM).where(_T_STREAM.c.song_id == song_id)
                 result = self._session.execute(stmt)

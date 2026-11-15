@@ -70,7 +70,7 @@ class FolderRepository:
 
     def add_folder(self, payload: dict[str, Any]) -> int:
         """Insert a new folder row and return its ``id``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 row = insert_one(_T, payload, session=self._session)
             self._session.commit()
@@ -78,7 +78,7 @@ class FolderRepository:
 
     def add_library_folder(self, library_id: int, payload: dict[str, Any]) -> int:
         """Insert a folder linked to a specific library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {**payload, "library_id": library_id}
                 row = insert_one(_T, data, session=self._session)
@@ -87,7 +87,7 @@ class FolderRepository:
 
     def replace_library_folder(self, library_id: int, folder_id: int, payload: dict[str, Any]) -> None:
         """Atomically update one folder row scoped to a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(
                     update(_T).where(_T.c.id == folder_id, _T.c.library_id == library_id).values(payload)
@@ -100,14 +100,14 @@ class FolderRepository:
         Used by the persistence facade to translate a domain ``folder_path``
         into the storage id needed for replace/remove mutations.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.id).where(_T.c.library_id == library_id, _T.c.path == path)
             row = self._session.execute(stmt).fetchone()
             return int(row[0]) if row is not None else None
 
     def get_folder_by_path(self, library_id: int, path: str) -> LibraryFolder | None:
         """Fetch a folder by path within a specific library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
                 _T.c.path == path,
@@ -118,7 +118,7 @@ class FolderRepository:
 
     def get_folder(self, folder_id: int) -> LibraryFolder | None:
         """Fetch a single folder by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.id == folder_id)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -129,7 +129,7 @@ class FolderRepository:
 
     def list_folders_for_library(self, library_id: int) -> list[LibraryFolder]:
         """Return all folders belonging to a library, with parent paths."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.library_id == library_id)
             rows = self._session.execute(stmt).all()
             path_by_id = self._path_by_id(library_id)
@@ -137,7 +137,7 @@ class FolderRepository:
 
     def get_root_folders(self, library_id: int) -> list[LibraryFolder]:
         """Return top-level folders (``parent_id IS NULL``) for a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
                 _T.c.parent_id.is_(None),
@@ -146,7 +146,7 @@ class FolderRepository:
 
     def get_by_parent(self, library_id: int, parent_id: int) -> list[LibraryFolder]:
         """Return child folders of a given parent within a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
                 _T.c.parent_id == parent_id,
@@ -157,7 +157,7 @@ class FolderRepository:
 
     def remove_library_folder(self, library_id: int, folder_id: int) -> None:
         """Delete a folder by id, scoped to a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T).where(
                     _T.c.id == folder_id,
@@ -174,7 +174,7 @@ class FolderRepository:
         their stable path, update those rows in place, insert new paths, and
         remove only paths that are no longer present.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 existing_rows = self._session.execute(
                     select(_T.c.id, _T.c.path).where(_T.c.library_id == library_id)
@@ -204,7 +204,7 @@ class FolderRepository:
 
     def truncate_folders(self) -> None:
         """Delete all rows from ``library_folders``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T))
             self._session.commit()

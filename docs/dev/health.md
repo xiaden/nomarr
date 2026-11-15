@@ -212,7 +212,7 @@ HEALTH|{"component_id":"worker:discovery:0","status":"healthy","current_job":"so
 
 ## HealthMonitorService API
 
-**Location:** `nomarr/services/infrastructure/health_monitor_svc.py`
+**Location:** `nomarr/services/health_monitor_svc.py`
 
 ### Constructor
 

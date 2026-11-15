@@ -13,7 +13,7 @@ from nomarr.interfaces.api.types.info_types import (
     SystemInfoResponse,
 )
 from nomarr.interfaces.api.web.dependencies import get_info_service
-from nomarr.services.infrastructure.info_svc import InfoService
+from nomarr.services.info_svc import InfoService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="", tags=["Info"])

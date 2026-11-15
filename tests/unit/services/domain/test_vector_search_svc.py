@@ -12,13 +12,34 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
-from nomarr.services.domain.vector_search_svc import (
+from nomarr.facades.vector_search import (
     MissingSeedVectorError,
     VectorIndexUnavailableError,
-    VectorSearchService,
+    VectorSearchFacade,
 )
+from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
+
+
+@pytest.fixture(autouse=True)
+def _known_backbones(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("nomarr.facades.vector_search.discover_backbones", lambda _models_dir: ["effnet"])
+
+
+@pytest.mark.unit
+def test_unknown_backbone_is_invalid_input_not_unavailable() -> None:
+    """See the record this names."""
+    db = MagicMock()
+    facade = VectorSearchFacade(db=db, config_svc=MagicMock())
+    song = SongIdentity(
+        library=LibraryIdentity(library_uuid="00000000-0000-0000-0000-000000000001"), normalized_path="a.flac"
+    )
+
+    with pytest.raises(ValueError, match="Unknown backbone"):
+        facade.search_similar_tracks(song=song, backbone_id="nonexistent", limit=5)
+
+    db.ml.has_vector_index.assert_not_called()
+
 
 _LIB_ID = LibraryIdentity(library_uuid="6313b0d3-d270-57a8-9e0d-21e8255107e3", name="Music", root_path="/music")
 _SEED_SONG = SongIdentity(library=_LIB_ID, normalized_path="songs/seed.mp3")
@@ -49,8 +70,8 @@ def _make_db() -> MagicMock:
     return db
 
 
-def _make_service(db: MagicMock) -> VectorSearchService:
-    return VectorSearchService(db=db, config_svc=MagicMock())
+def _make_service(db: MagicMock) -> VectorSearchFacade:
+    return VectorSearchFacade(db=db, config_svc=MagicMock())
 
 
 def _match(path: str, score: float, vector: tuple[float, ...] | None) -> VectorMatch:

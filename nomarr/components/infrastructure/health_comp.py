@@ -15,7 +15,7 @@ class HealthComp:
     Thin wrapper around db.app for backward compatibility with
     services that import HealthComp directly. Preferred API for new
     callers are the module-level functions get_all_workers() and
-    get_component(), following the COMPONENTS.md convention of
+    get_component(), following the convention of
     stateless function-oriented components.
 
     This class exists because db.health was originally accessed
@@ -51,7 +51,7 @@ class HealthComp:
 def get_all_workers(db: Database) -> list[WorkerHealth]:
     """Get all registered workers from health monitoring.
 
-    Canonical function entry point per COMPONENTS.md conventions.
+    Canonical function entry point.
     """
     return db.app.list_worker_health()
 
@@ -59,6 +59,6 @@ def get_all_workers(db: Database) -> list[WorkerHealth]:
 def get_component(db: Database, component: str) -> WorkerHealth | None:
     """Get health status for a specific component.
 
-    Canonical function entry point per COMPONENTS.md conventions.
+    Canonical function entry point.
     """
     return db.app.get_health(component)

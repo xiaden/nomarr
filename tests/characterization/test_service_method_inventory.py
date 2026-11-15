@@ -44,40 +44,40 @@ class TestServiceMethodInventory:
     """Characterization tests for service methods."""
 
     # -----------------------------------------------------------------------
-    # LibraryService (6 methods)
+    # LibraryFacade (6 methods)
     # -----------------------------------------------------------------------
 
     def test_library_service_list_libraries(self, db, seed_data):
-        """Snapshot: LibraryService.list_libraries(enabled_only=False)."""
-        from nomarr.services.domain.library_svc import LibraryService
-        from nomarr.services.domain.library_svc.config import LibraryServiceConfig
+        """Snapshot: LibraryFacade.list_libraries(enabled_only=False)."""
+        from nomarr.facades.library import LibraryFacade
+        from nomarr.facades.library.config import LibraryFacadeConfig
 
-        cfg = LibraryServiceConfig(
+        cfg = LibraryFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             tagger_version="test-v1",
         )
-        service = LibraryService(cfg=cfg, db=db)
+        service = LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
         result = service.list_libraries()
         assert_snapshot_matches("LibraryService_list_libraries", result)
 
     def test_library_service_create_library(self, db, seed_data, tmp_path):
-        """Snapshot: LibraryService.create_library(name, root_path, ...)."""
-        from nomarr.services.domain.library_svc import LibraryService
-        from nomarr.services.domain.library_svc.config import LibraryServiceConfig
+        """Snapshot: LibraryFacade.create_library(name, root_path, ...)."""
+        from nomarr.facades.library import LibraryFacade
+        from nomarr.facades.library.config import LibraryFacadeConfig
 
         lib_root = tmp_path / "library_root"
         lib_root.mkdir()
         new_lib_path = lib_root / "servicetest"
         new_lib_path.mkdir()
 
-        cfg = LibraryServiceConfig(
+        cfg = LibraryFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             tagger_version="test-v1",
             library_root=str(lib_root),
         )
-        service = LibraryService(cfg=cfg, db=db)
+        service = LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
         result = service.create_library(
             name="ServiceTestLib",
             root_path=str(new_lib_path),
@@ -92,31 +92,31 @@ class TestServiceMethodInventory:
                 break
 
     def test_library_service_get_library_stats(self, db, seed_data):
-        """Snapshot: LibraryService.get_library_stats()."""
-        from nomarr.services.domain.library_svc import LibraryService
-        from nomarr.services.domain.library_svc.config import LibraryServiceConfig
+        """Snapshot: LibraryFacade.get_library_stats()."""
+        from nomarr.facades.library import LibraryFacade
+        from nomarr.facades.library.config import LibraryFacadeConfig
 
-        cfg = LibraryServiceConfig(
+        cfg = LibraryFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             tagger_version="test-v1",
         )
-        service = LibraryService(cfg=cfg, db=db)
+        service = LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
         result = service.get_library_stats()
         assert_snapshot_matches("LibraryService_get_library_stats", result)
 
     def test_library_service_search_files(self, db, seed_data):
-        """Snapshot: LibraryService.search_files(query)."""
+        """Snapshot: LibraryFacade.search_files(query)."""
+        from nomarr.facades.library import LibraryFacade
+        from nomarr.facades.library.config import LibraryFacadeConfig
         from nomarr.helpers.dto.library_dto import SearchFilesQuery
-        from nomarr.services.domain.library_svc import LibraryService
-        from nomarr.services.domain.library_svc.config import LibraryServiceConfig
 
-        cfg = LibraryServiceConfig(
+        cfg = LibraryFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             tagger_version="test-v1",
         )
-        service = LibraryService(cfg=cfg, db=db)
+        service = LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
 
         # Create a SearchFilesQuery dataclass instance
         query = SearchFilesQuery(query_text="song1", limit=10)
@@ -124,23 +124,23 @@ class TestServiceMethodInventory:
         assert_snapshot_matches("LibraryService_search_files", result)
 
     def test_library_service_get_song_tags(self, db, seed_data):
-        """Snapshot: LibraryService.get_song_tags(SongIdentity, nomarr_only=False).
+        """Snapshot: LibraryFacade.get_song_tags(SongIdentity, nomarr_only=False).
 
         The locator is the fixture's directly-constructed semantic ``SongIdentity``
         (no integer-handle resolver crossing). The typed result must carry the
         opaque ``nom1`` locator of that exact identity and the seeded tag
         assignments, so any regression reintroducing an integer handle fails here.
         """
+        from nomarr.facades.library import LibraryFacade
+        from nomarr.facades.library.config import LibraryFacadeConfig
         from nomarr.helpers.song_locator_codec import encode_song_locator
-        from nomarr.services.domain.library_svc import LibraryService
-        from nomarr.services.domain.library_svc.config import LibraryServiceConfig
 
-        cfg = LibraryServiceConfig(
+        cfg = LibraryFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             tagger_version="test-v1",
         )
-        service = LibraryService(cfg=cfg, db=db)
+        service = LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
         song = seed_data["song_identities"][0]
         result = service.get_song_tags(song, nomarr_only=False)
         assert result.file_id == encode_song_locator(song)
@@ -152,62 +152,62 @@ class TestServiceMethodInventory:
         assert_snapshot_matches("LibraryService_get_song_tags", result)
 
     def test_library_service_cleanup_orphaned_tags(self, db, seed_data):
-        """Snapshot: LibraryService.cleanup_orphaned_tags(dry_run=True)."""
-        from nomarr.services.domain.library_svc import LibraryService
-        from nomarr.services.domain.library_svc.config import LibraryServiceConfig
+        """Snapshot: LibraryFacade.cleanup_orphaned_tags(dry_run=True)."""
+        from nomarr.facades.library import LibraryFacade
+        from nomarr.facades.library.config import LibraryFacadeConfig
 
-        cfg = LibraryServiceConfig(
+        cfg = LibraryFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             tagger_version="test-v1",
         )
-        service = LibraryService(cfg=cfg, db=db)
+        service = LibraryFacade(cfg=cfg, db=db, pipeline=MagicMock())
         result = service.cleanup_orphaned_tags(dry_run=True)
         assert_snapshot_matches("LibraryService_cleanup_orphaned_tags", result)
 
     # -----------------------------------------------------------------------
-    # TaggingService (4 methods)
+    # TaggingFacade (4 methods)
     # -----------------------------------------------------------------------
 
     def test_tagging_service_get_calibration_status(self, db, seed_data):
-        """Snapshot: TaggingService.get_calibration_status()."""
-        from nomarr.services.domain.tagging_svc import TaggingService
-        from nomarr.services.domain.tagging_svc.config import TaggingServiceConfig
+        """Snapshot: TaggingFacade.get_calibration_status()."""
+        from nomarr.facades.tagging import TaggingFacade
+        from nomarr.facades.tagging.config import TaggingFacadeConfig
 
-        cfg = TaggingServiceConfig(
+        cfg = TaggingFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             version_tag_key="nomarr:version",
         )
         # Mock dependencies
-        bts = MagicMock()
+        MagicMock()
         config_service = MagicMock()
-        service = TaggingService(
+        service = TaggingFacade(
             database=db,
             cfg=cfg,
-            bts=bts,
+            pipeline=MagicMock(),
             config_service=config_service,
         )
         result = service.get_calibration_status()
         assert_snapshot_matches("TaggingService_get_calibration_status", result)
 
     def test_tagging_service_update_song_tags(self, db, seed_data):
-        """Snapshot: TaggingService.update_song_tags(song_id, name, values)."""
+        """Snapshot: TaggingFacade.update_song_tags(song_id, name, values)."""
+        from nomarr.facades.tagging import TaggingFacade
+        from nomarr.facades.tagging.config import TaggingFacadeConfig
         from nomarr.helpers.song_locator_codec import encode_song_locator
-        from nomarr.services.domain.tagging_svc import TaggingService
-        from nomarr.services.domain.tagging_svc.config import TaggingServiceConfig
 
-        cfg = TaggingServiceConfig(
+        cfg = TaggingFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             version_tag_key="nomarr:version",
         )
-        bts = MagicMock()
+        MagicMock()
         config_service = MagicMock()
-        service = TaggingService(
+        service = TaggingFacade(
             database=db,
             cfg=cfg,
-            bts=bts,
+            pipeline=MagicMock(),
             config_service=config_service,
         )
         song_id = encode_song_locator(seed_data["song_identities"][0])
@@ -219,21 +219,21 @@ class TestServiceMethodInventory:
         assert_snapshot_matches("TaggingService_update_song_tags", result)
 
     def test_tagging_service_list_tag_values(self, db, seed_data):
-        """Snapshot: TaggingService.list_tag_values(...)."""
-        from nomarr.services.domain.tagging_svc import TaggingService
-        from nomarr.services.domain.tagging_svc.config import TaggingServiceConfig
+        """Snapshot: TaggingFacade.list_tag_values(...)."""
+        from nomarr.facades.tagging import TaggingFacade
+        from nomarr.facades.tagging.config import TaggingFacadeConfig
 
-        cfg = TaggingServiceConfig(
+        cfg = TaggingFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             version_tag_key="nomarr:version",
         )
-        bts = MagicMock()
+        MagicMock()
         config_service = MagicMock()
-        service = TaggingService(
+        service = TaggingFacade(
             database=db,
             cfg=cfg,
-            bts=bts,
+            pipeline=MagicMock(),
             config_service=config_service,
         )
         # Call with minimal args
@@ -241,21 +241,21 @@ class TestServiceMethodInventory:
         assert_snapshot_matches("TaggingService_list_tag_values", result)
 
     def test_tagging_service_get_unique_tag_keys(self, db, seed_data):
-        """Snapshot: TaggingService.get_unique_tag_keys(nomarr_only=False)."""
-        from nomarr.services.domain.tagging_svc import TaggingService
-        from nomarr.services.domain.tagging_svc.config import TaggingServiceConfig
+        """Snapshot: TaggingFacade.get_unique_tag_keys(nomarr_only=False)."""
+        from nomarr.facades.tagging import TaggingFacade
+        from nomarr.facades.tagging.config import TaggingFacadeConfig
 
-        cfg = TaggingServiceConfig(
+        cfg = TaggingFacadeConfig(
             models_dir="/tmp/models",
             namespace="nom",
             version_tag_key="nomarr:version",
         )
-        bts = MagicMock()
+        MagicMock()
         config_service = MagicMock()
-        service = TaggingService(
+        service = TaggingFacade(
             database=db,
             cfg=cfg,
-            bts=bts,
+            pipeline=MagicMock(),
             config_service=config_service,
         )
         result = service.get_unique_tag_keys(nomarr_only=False)
@@ -270,7 +270,7 @@ class TestServiceMethodInventory:
 
     def test_worker_system_service_get_workers_status(self, db, seed_data):
         """Snapshot: WorkerSystemService.get_workers_status()."""
-        from nomarr.services.infrastructure.worker_system_svc.main import (
+        from nomarr.services.worker_system_svc.main import (
             WorkerSystemService,
         )
 
@@ -288,7 +288,7 @@ class TestServiceMethodInventory:
 
     def test_worker_system_service_is_worker_system_enabled(self, db, seed_data):
         """Snapshot: WorkerSystemService.is_worker_system_enabled()."""
-        from nomarr.services.infrastructure.worker_system_svc.main import (
+        from nomarr.services.worker_system_svc.main import (
             WorkerSystemService,
         )
 
@@ -305,7 +305,7 @@ class TestServiceMethodInventory:
 
     def test_worker_system_service_get_worker_count(self, db, seed_data):
         """Snapshot: WorkerSystemService.get_worker_count()."""
-        from nomarr.services.infrastructure.worker_system_svc.main import (
+        from nomarr.services.worker_system_svc.main import (
             WorkerSystemService,
         )
 
@@ -326,7 +326,7 @@ class TestServiceMethodInventory:
 
     def test_health_monitor_service_get_all_statuses(self, db, seed_data):
         """Snapshot: HealthMonitorService.get_all_statuses()."""
-        from nomarr.services.infrastructure.health_monitor_svc.main import (
+        from nomarr.services.health_monitor_svc.main import (
             HealthMonitorService,
         )
 
@@ -338,7 +338,7 @@ class TestServiceMethodInventory:
 
     def test_health_monitor_service_get_component_ids(self, db, seed_data):
         """Snapshot: HealthMonitorService.get_component_ids()."""
-        from nomarr.services.infrastructure.health_monitor_svc.main import (
+        from nomarr.services.health_monitor_svc.main import (
             HealthMonitorService,
         )
 

@@ -1,4 +1,4 @@
-"""Tests for nomarr.services.domain.library_svc.songs module."""
+"""Tests for nomarr.facades.library.songs module."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from nomarr.facades.library.songs import LibrarySongsMixin
 from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
     STATE_NOT_ERRORED,
@@ -16,7 +17,6 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.library_dto import FileTag, FileTagsResult, RetryErroredResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.services.domain.library_svc.songs import LibrarySongsMixin
 
 _LIBRARY = LibraryIdentity(library_uuid="6313b0d3-d270-47a8-9e0d-21e8255107e3")
 _STATE_A = SongIdentity(library=_LIBRARY, normalized_path="songs/a.flac")
@@ -41,9 +41,9 @@ class TestRetryErroredSongs:
     """Tests for retry_errored_songs."""
 
     @pytest.mark.unit
-    @patch("nomarr.services.domain.library_svc.songs.transition_song_state")
+    @patch("nomarr.facades.library.songs.transition_song_state")
     @patch(
-        "nomarr.services.domain.library_svc.songs.get_errored_song_ids",
+        "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A, _STATE_B],
     )
     def test_retries_all_errored_when_no_song_ids(
@@ -75,9 +75,9 @@ class TestRetryErroredSongs:
         ]
 
     @pytest.mark.unit
-    @patch("nomarr.services.domain.library_svc.songs.transition_song_state")
+    @patch("nomarr.facades.library.songs.transition_song_state")
     @patch(
-        "nomarr.services.domain.library_svc.songs.get_errored_song_ids",
+        "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A, _STATE_B, _STATE_C],
     )
     def test_filters_to_specified_song_ids(
@@ -111,9 +111,9 @@ class TestRetryErroredSongs:
         ]
 
     @pytest.mark.unit
-    @patch("nomarr.services.domain.library_svc.songs.transition_song_state")
+    @patch("nomarr.facades.library.songs.transition_song_state")
     @patch(
-        "nomarr.services.domain.library_svc.songs.get_errored_song_ids",
+        "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A],
     )
     def test_calls_transition_helper_twice_for_errored_songs(
@@ -155,7 +155,7 @@ class TestGetSongTags:
         tag = FileTag(key="genre", value="rock", tag_type="string", is_nomarr=False)
 
         with patch(
-            "nomarr.services.domain.library_svc.songs.get_song_tags_with_path",
+            "nomarr.facades.library.songs.get_song_tags_with_path",
             return_value={"path": "/music/songs/a.flac", "tags": [tag]},
         ) as mock_get_song_tags_with_path:
             result = mixin.get_song_tags(_STATE_A, nomarr_only=True)
@@ -177,7 +177,7 @@ class TestGetSongTags:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.songs.get_song_tags_with_path",
+                "nomarr.facades.library.songs.get_song_tags_with_path",
                 return_value={},
             ),
             pytest.raises(ValueError, match="Song not found"),
@@ -207,7 +207,7 @@ class TestReconcileLibraryPaths:
         }
 
         with patch(
-            "nomarr.services.domain.library_svc.songs.reconcile_library_paths_workflow",
+            "nomarr.facades.library.songs.reconcile_library_paths_workflow",
             return_value=expected_result,
         ) as mock_reconcile_library_paths_workflow:
             result = mixin.reconcile_library_paths(
@@ -244,7 +244,7 @@ class TestReconcileLibraryPaths:
         }
 
         with patch(
-            "nomarr.services.domain.library_svc.songs.reconcile_library_paths_workflow",
+            "nomarr.facades.library.songs.reconcile_library_paths_workflow",
             return_value=expected_result,
         ) as mock_reconcile_library_paths_workflow:
             result = mixin.reconcile_library_paths(library)

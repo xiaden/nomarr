@@ -20,13 +20,15 @@ All embeddings live in a single `embeddings` table, addressed by a
 `vectors_track_hot__*` / `vectors_track_cold__*` tables. The former
 `nomarr/migrations/V007_split_vectors_hot_cold.py` does not exist.
 
-The single table carries the ANN index: the partial HNSW index
-(`ix_embeddings_cold_hnsw`) is created once by the baseline schema migration
-and maintained automatically by PostgreSQL (updated on VACUUM). There is no
-per-backbone index creation or teardown, so `rebuild_backbone_embedding_index` /
-`build_vector_index` are no-ops kept for API compatibility.
-`index_backbone_embeddings` is not a no-op: it drains hot embeddings to the cold
-tier for the backbone and returns the number of rows drained.
+The `embedding` column is a dimensionless `halfvec`, because backbones differ
+in size (effnet 1280, musicnn 200). Each backbone gets its own partial HNSW
+index, `ix_embeddings_cold_hnsw_<backbone>`, on `embedding::halfvec(dim)` over
+cold-tier rows (`m=16`, `ef_construction=200`, cosine ops). `VectorRepo`
+creates it the first time the backbone is drained to cold, and ANN queries
+cast the column to the query's dimension so they use it.
+`index_backbone_embeddings` drains a backbone's hot embeddings to cold and
+returns the number of rows moved; `rebuild_vector_index(backbone)` reindexes
+(or creates) that backbone's index.
 
 ---
 
@@ -36,7 +38,7 @@ tier for the backbone and returns the number of rows drained.
 | --- | --- |
 | Components / Persistence | Single `embeddings` table (addressed by `backbone_id`) via the `db.ml` intent facade |
 | Workflows | `promote_and_rebuild_workflow` orchestrates drain, rebuild, and convergence checks |
-| Services | `VectorSearchService` (cold-only search + fallback reads), `VectorMaintenanceService` (promote + stats) |
+| Services | `VectorSearchFacade` (cold-only search + fallback reads), `VectorMaintenanceFacade` (promote + stats) |
 | Interfaces | `/api/web/vector/*` exposes search and maintenance endpoints |
 
 Subsequent sections describe operational guidance, search semantics, and upgrade

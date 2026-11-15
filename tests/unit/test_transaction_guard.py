@@ -74,6 +74,7 @@ def _make_library(session: Session) -> tuple[LibraryDb, MagicMock]:
         song_tag_repo=MagicMock(),
         song_repo=MagicMock(),
         library_repo=library_repo,
+        song_state_repo=MagicMock(),
     )
     scans = LibraryScansDb(session=session, scan_repo=MagicMock(), library_repo=library_repo)
     regions = LibraryRegionsDb(

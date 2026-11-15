@@ -14,7 +14,7 @@ from nomarr.interfaces.api.web.dependencies import get_config_service
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from nomarr.services.infrastructure.config_svc import ConfigService
+    from nomarr.services.config_svc import ConfigService
 router = APIRouter(prefix="/config", tags=["Config"])
 
 
@@ -51,6 +51,8 @@ async def update_config(
         return ConfigUpdateResponse(status="success", message=f"Config '{key}' updated successfully.")
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.exception("[Web API] Error updating config")
         raise HTTPException(

@@ -20,8 +20,10 @@ class Embedding(Base):
     """Single-table design for all vector embeddings.
 
     Uses HalfVector (halfvec) for 50% storage savings with identical recall.
-    Partial HNSW index on cold-tier embeddings only — hot-tier embeddings
-    are never ANN-searched.
+    The column has no fixed dimension because backbones differ (effnet 1280,
+    musicnn 200). Each backbone gets its own partial HNSW index on
+    ``embedding::halfvec(dim)`` over cold-tier rows, created by ``VectorRepo``
+    when that backbone is first promoted to cold.
     """
 
     __tablename__ = "embeddings"
@@ -34,7 +36,7 @@ class Embedding(Base):
     model_suite_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     num_segments: Mapped[int | None] = mapped_column(Integer, nullable=True)
     segmentation_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    embedding = mapped_column(HALFVEC(1280))
+    embedding = mapped_column(HALFVEC())
     genres: Mapped[list[str] | None] = mapped_column(PG_ARRAY(String), nullable=True)
     tier: Mapped[str] = mapped_column(String(10), nullable=False, default="hot", server_default=text("'hot'"))
     created_at: Mapped[int] = mapped_column(BigInteger)
@@ -43,12 +45,4 @@ class Embedding(Base):
     __table_args__ = (
         UniqueConstraint("song_id", "backbone_id", name="uq_embeddings_song_backbone"),
         Index("ix_embeddings_backbone_tier", "backbone_id", "tier"),
-        Index(
-            "ix_embeddings_cold_hnsw",
-            "embedding",
-            postgresql_using="hnsw",
-            postgresql_with={"m": "16", "ef_construction": "200"},
-            postgresql_ops={"embedding": "halfvec_cosine_ops"},
-            postgresql_where=text("tier = 'cold'"),
-        ),
     )

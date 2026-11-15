@@ -12,8 +12,8 @@ import pytest
 import nomarr.interfaces.api.id_codec as id_codec
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError
+from nomarr.helpers.task_ids import library_task_id
 from nomarr.interfaces.api.id_codec import decode_library_name, encode_library_name
-from nomarr.services.domain.library_svc.task_ids import library_task_id
 
 # A spread of names exercising every URL reserved character class the contract
 # calls out: spaces, slashes, Unicode, percent signs, and reserved characters.
@@ -93,10 +93,7 @@ class TestLibraryTaskId:
 
     def test_known_task_id_format(self) -> None:
         """The task id is ``library-<op>-<library_uuid>``."""
-        assert (
-            library_task_id(_make_library("Rock/Acoustic & Chill"), "scan")
-            == f"library-scan-{LIBRARY_UUID}"
-        )
+        assert library_task_id(_make_library("Rock/Acoustic & Chill"), "scan") == f"library-scan-{LIBRARY_UUID}"
 
     def test_same_library_and_operation_produce_same_key(self) -> None:
         """start/cancel/status/workflow resolve the identical key."""

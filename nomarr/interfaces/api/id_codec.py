@@ -24,6 +24,8 @@ identity.
 
 from __future__ import annotations
 
+import asyncio
+from typing import Any
 from urllib.parse import quote, unquote
 
 from fastapi import HTTPException
@@ -84,7 +86,7 @@ def decode_library_name(value: str) -> str:
 
     Inverse of :func:`encode_library_name`. Pure percent-decoding; it does not
     validate that the library exists. Callers resolve the decoded name to a
-    ``Library`` via ``LibraryService.get_library_by_name`` and map a missing
+    ``Library`` via ``LibraryFacade.get_library_by_name`` and map a missing
     value to the route's 404/validation error.
 
     Args:
@@ -94,3 +96,17 @@ def decode_library_name(value: str) -> str:
         The decoded natural library name.
     """
     return unquote(value)
+
+
+async def resolve_optional_library(library_service: Any, raw_name: str | None) -> Any:
+    """Resolve an optional library filter: blank means all libraries.
+
+    A non-blank name that matches no library is a 404, never a silent
+    widening to every library (#208).
+    """
+    if not raw_name:
+        return None
+    library = await asyncio.to_thread(library_service.get_library_by_name, decode_library_name(raw_name))
+    if library is None:
+        raise HTTPException(status_code=404, detail="Library not found")
+    return library

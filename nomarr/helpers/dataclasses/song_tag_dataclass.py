@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from numbers import Real
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, get_args
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -62,6 +62,10 @@ class SongTagAssignment:
 
 
 MoodTier = Literal["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
+
+# The only ``nom:`` tags Nomarr generates. Any other ``nom:`` tag was imported
+# from a file (an older Nomarr's keys, or source metadata such as ISRC).
+NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier))
 MoodMarkerStatus = Literal["calibrated", "uncalibrated", "UNPROVEN"]
 MoodWriteStatus = Literal[
     "UPDATED",
@@ -192,6 +196,28 @@ class MoodBatchResult:
             "AMBIGUOUS_COMMIT",
         }:
             raise ValueError("unsupported mood-batch status")
+
+
+@dataclass(frozen=True, slots=True)
+class NomTagCleanPreview:
+    """What a ``nom:`` clean would remove: tag assignments and distinct songs."""
+
+    assignments: int = 0
+    songs: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class NomTagCleanResult:
+    """Outcome of removing ``nom:`` tags that Nomarr did not generate."""
+
+    assignments_removed: int = 0
+    songs_affected: int = 0
+    tags_removed: int = 0
+
+    def __post_init__(self) -> None:
+        _validate_count(self.assignments_removed, "assignments_removed")
+        _validate_count(self.songs_affected, "songs_affected")
+        _validate_count(self.tags_removed, "tags_removed")
 
 
 @dataclass(frozen=True, slots=True)

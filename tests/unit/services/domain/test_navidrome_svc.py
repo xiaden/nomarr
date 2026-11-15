@@ -1,4 +1,4 @@
-"""Tests for ``nomarr.services.domain.navidrome_svc`` playlist generation."""
+"""Tests for ``nomarr.facades.navidrome`` playlist generation."""
 
 from __future__ import annotations
 
@@ -6,22 +6,21 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+# MisconfiguredError import removed per ADR-036 (library_key no longer checked)
+from nomarr.facades.navidrome import NavidromeConfig, NavidromeFacade
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
-# MisconfiguredError import removed per ADR-036 (library_key no longer checked)
-from nomarr.services.domain.navidrome_svc import NavidromeConfig, NavidromeService
 
-
-def _make_service(config_values: dict[str, object] | None = None) -> tuple[NavidromeService, MagicMock]:
-    """Build a NavidromeService with a configurable config-service mock."""
+def _make_service(config_values: dict[str, object] | None = None) -> tuple[NavidromeFacade, MagicMock]:
+    """Build a NavidromeFacade with a configurable config-service mock."""
     values = config_values or {}
     config_service = MagicMock()
     config_service.get.side_effect = lambda key, default=None: values.get(key, default)
 
-    service = NavidromeService(
+    service = NavidromeFacade(
         db=MagicMock(),
         cfg=NavidromeConfig(namespace="nom"),
         config_service=config_service,
@@ -44,7 +43,7 @@ def _playlist_entry() -> dict[str, object]:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestNavidromeServiceGeneratePlaylists:
-    """Tests for ``NavidromeService.generate_playlists``."""
+    """Tests for ``NavidromeFacade.generate_playlists``."""
 
     def test_generate_playlists_reads_pp_keys_not_playlist_keys(self) -> None:
         """Service should read the current ``pp_*`` config keys only."""
@@ -67,7 +66,7 @@ class TestNavidromeServiceGeneratePlaylists:
         service, config_service = _make_service(config_values)
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.generate_playlists",
+            "nomarr.facades.navidrome.generate_playlists",
             return_value=[_playlist_entry()],
         ):
             service.generate_playlists("user-1", top_plays=[])
@@ -106,7 +105,7 @@ class TestNavidromeServiceGeneratePlaylists:
         )
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.generate_playlists",
+            "nomarr.facades.navidrome.generate_playlists",
             return_value=[_playlist_entry()],
         ) as mock_generate:
             service.generate_playlists("user-1", top_plays=[])
@@ -122,7 +121,7 @@ class TestNavidromeServiceGeneratePlaylists:
         service, _ = _make_service({"library_key": "lib-main"})
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.generate_playlists",
+            "nomarr.facades.navidrome.generate_playlists",
             return_value=[_playlist_entry()],
         ):
             result = service.generate_playlists("user-1", top_plays=[])
@@ -137,7 +136,7 @@ class TestNavidromeServiceGeneratePlaylists:
         service, _ = _make_service({"library_key": "lib-main"})
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.generate_playlists",
+            "nomarr.facades.navidrome.generate_playlists",
             return_value=[],
         ):
             result = service.generate_playlists("user-1", top_plays=[])
@@ -152,7 +151,7 @@ class TestNavidromeServiceGeneratePlaylists:
         service, _ = _make_service({"library_key": "lib-main"})
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.generate_playlists",
+            "nomarr.facades.navidrome.generate_playlists",
             return_value=[_playlist_entry()],
         ) as mock_generate:
             service.generate_playlists("user-1", top_plays=[], max_genre_playlists=30)
@@ -163,7 +162,7 @@ class TestNavidromeServiceGeneratePlaylists:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestNavidromeServiceDescriptorResolution:
-    """Tests for ``NavidromeService.resolve_files_to_descriptors``."""
+    """Tests for ``NavidromeFacade.resolve_files_to_descriptors``."""
 
     _UUID = "6313b0d3-d270-47a8-9e0d-21e8255107e3"
 
@@ -177,7 +176,7 @@ class TestNavidromeServiceDescriptorResolution:
         )
 
     @staticmethod
-    def _configure_library(service: NavidromeService, *, present: bool = True) -> None:
+    def _configure_library(service: NavidromeFacade, *, present: bool = True) -> None:
         service._db.library.get_library_by_uuid.return_value = (
             Library(name="Music", root_path="/music", library_uuid=TestNavidromeServiceDescriptorResolution._UUID)
             if present
@@ -205,7 +204,7 @@ class TestNavidromeServiceDescriptorResolution:
         descriptor = self._descriptor()
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.descriptor_for_locator",
+            "nomarr.facades.navidrome.descriptor_for_locator",
             return_value=descriptor,
         ) as mock_build:
             descriptors = service.resolve_files_to_descriptors([token])
@@ -219,7 +218,7 @@ class TestNavidromeServiceDescriptorResolution:
         service, _ = _make_service()
         self._configure_library(service)
 
-        with patch("nomarr.services.domain.navidrome_svc.descriptor_for_locator") as mock_build:
+        with patch("nomarr.facades.navidrome.descriptor_for_locator") as mock_build:
             descriptors = service.resolve_files_to_descriptors(["not-a-valid-token"])
 
         assert descriptors == {}
@@ -229,7 +228,7 @@ class TestNavidromeServiceDescriptorResolution:
         service, _ = _make_service()
         self._configure_library(service, present=False)
 
-        with patch("nomarr.services.domain.navidrome_svc.descriptor_for_locator") as mock_build:
+        with patch("nomarr.facades.navidrome.descriptor_for_locator") as mock_build:
             descriptors = service.resolve_files_to_descriptors([self._token()])
 
         assert descriptors == {}
@@ -241,7 +240,7 @@ class TestNavidromeServiceDescriptorResolution:
 
         with (
             patch(
-                "nomarr.services.domain.navidrome_svc.descriptor_for_locator",
+                "nomarr.facades.navidrome.descriptor_for_locator",
                 side_effect=RuntimeError("query failed"),
             ),
             pytest.raises(RuntimeError, match="query failed"),
@@ -257,14 +256,14 @@ class TestNavidromeServiceDescriptorResolution:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestNavidromeServiceSmartPlaylistGeneration:
-    """Tests for ``NavidromeService.generate_playlist``."""
+    """Tests for ``NavidromeFacade.generate_playlist``."""
 
     def test_generate_playlist_does_not_push_to_navidrome(self) -> None:
         """Smart playlist generation should return structure only (no backend push)."""
         service, _ = _make_service()
 
         with patch(
-            "nomarr.services.domain.navidrome_svc.generate_smart_playlist_workflow",
+            "nomarr.facades.navidrome.generate_smart_playlist_workflow",
             return_value={"name": "Mix", "all": []},
         ):
             result = service.generate_playlist(query="tag:rock > 0.5", playlist_name="Mix")

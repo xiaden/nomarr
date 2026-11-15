@@ -10,7 +10,7 @@ legacy storage-oriented signatures.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import Table, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -23,12 +23,15 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
 )
 from nomarr.helpers.dto.repo_dto import SongStateAssignmentRow, SongStateRow
+from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_state import SongState
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import insert_one
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
@@ -85,14 +88,14 @@ class SongStateRepository:
 
     def get_song_states(self, song_id: int) -> set[str]:
         """Return all state names assigned to one song."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_S.c.name).join(_A, _S.c.id == _A.c.state_id).where(_A.c.song_id == song_id)
             result = self._session.execute(stmt)
             return {row[0] for row in result.all()}
 
     def get_song_states_for_songs(self, song_ids: list[int]) -> dict[int, set[str]]:
         """Return ``{song_id: {state_names}}`` for a batch of song ids."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return {}
             stmt = select(_A.c.song_id, _S.c.name).join(_S, _S.c.id == _A.c.state_id).where(_A.c.song_id.in_(song_ids))
@@ -104,16 +107,42 @@ class SongStateRepository:
 
     def list_songs_in_state(self, state: str, *, limit: int | None = None) -> list[int]:
         """Return song ids assigned to *state*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name == state)
             if limit is not None:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
+    def list_library_song_ids_in_states(
+        self, library_id: int, states: Sequence[str], *, limit: int | None = None
+    ) -> list[int]:
+        """Distinct ids of the library's songs in any of *states*, ordered by normalized path."""
+        songs = cast("Table", Song.__table__)
+        with map_persistence_exceptions(self._session):
+            inner = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(states)))
+            stmt = (
+                select(songs.c.id)
+                .where(songs.c.library_id == library_id, songs.c.id.in_(inner))
+                .order_by(songs.c.normalized_path)
+            )
+            if limit is not None:
+                stmt = stmt.limit(limit)
+            return [row[0] for row in self._session.execute(stmt).all()]
+
+    def count_library_songs_in_states(self, library_id: int, states: Sequence[str]) -> int:
+        """Count the library's distinct songs in any of *states*."""
+        songs = cast("Table", Song.__table__)
+        with map_persistence_exceptions(self._session):
+            inner = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(states)))
+            stmt = (
+                select(func.count()).select_from(songs).where(songs.c.library_id == library_id, songs.c.id.in_(inner))
+            )
+            return int(self._session.execute(stmt).scalar() or 0)
+
     def count_songs_in_state(self, state: str) -> int:
         """Count songs assigned to *state*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_A).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name == state)
             result = self._session.execute(stmt)
             return result.scalar() or 0
@@ -124,7 +153,7 @@ class SongStateRepository:
         Resolves the state name to its ``state_id`` via the
         ``song_states`` lookup table, then inserts an assignment.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 # Resolve state name → id
                 stmt = select(_S.c.id).where(_S.c.name == state)
@@ -150,7 +179,7 @@ class SongStateRepository:
         batch partially applied.  Conflict-safe insertion also makes retries
         and duplicate song ids harmless.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return
 
@@ -192,7 +221,7 @@ class SongStateRepository:
         if not unique_song_ids:
             return
 
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 state_rows = self._session.execute(
                     select(_S.c.name, _S.c.id).where(_S.c.name.in_([from_state, to_state]))
@@ -242,7 +271,7 @@ class SongStateRepository:
         unique_song_ids = list(dict.fromkeys(song_ids))
         if not unique_song_ids:
             return
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(
                     pg_insert(_S)
@@ -324,7 +353,7 @@ class SongStateRepository:
 
     def remove_states_for_songs(self, song_ids: list[int]) -> int:
         """Delete all state assignments for the given song ids."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return 0
             unique_song_ids = list(dict.fromkeys(song_ids))
@@ -337,7 +366,7 @@ class SongStateRepository:
 
     def remove_state_for_songs(self, song_ids: list[int], state: str) -> None:
         """Delete one named state assignment from the given songs."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return
             with self._session.begin_nested():
@@ -358,7 +387,7 @@ class SongStateRepository:
         each song id in *song_ids*. If the table is already non-empty, this
         is a no-op.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 # Check if states already exist
                 count_stmt = select(func.count()).select_from(_S)
@@ -386,7 +415,7 @@ class SongStateRepository:
 
     def count_for_song_and_state(self, song_id: int, state_tag_id: int) -> int:
         """Count assignments for a specific song + state-id combination."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(func.count())
                 .select_from(_A)
@@ -405,7 +434,7 @@ class SongStateRepository:
         default processing state.  Songs that already carry at least one state
         assignment are left untouched.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_A).where(_A.c.song_id == song_id)
             result = self._session.execute(stmt)
             if (result.scalar() or 0) > 0:
@@ -414,7 +443,7 @@ class SongStateRepository:
 
     def truncate_assignments(self) -> None:
         """Delete all rows from ``song_state_assignments``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_A))
             self._session.commit()

@@ -1,4 +1,4 @@
-"""Tests for tag query operations in ``nomarr.services.domain.tagging_svc``.
+"""Tests for tag query operations in ``nomarr.facades.tagging``.
 
 Focused coverage for the natural-identity query path (``get_tag_songs``): the
 service threads a complete ``TagRef`` into the query components without integer
@@ -13,27 +13,27 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.services.domain.tagging_svc import TaggingService, TaggingServiceConfig
 
 _LIBRARY_UUID = "6313b0d3-d270-4a8e-9e0d-21e8255107e3"
 _LIBRARY = Library(name="Music", root_path="/music", library_uuid=_LIBRARY_UUID)
 
 
-def _make_service(*, db: MagicMock | None = None) -> TaggingService:
-    """Build a minimal TaggingService for query tests."""
-    return TaggingService(
+def _make_service(*, db: MagicMock | None = None) -> TaggingFacade:
+    """Build a minimal TaggingFacade for query tests."""
+    return TaggingFacade(
         database=db or MagicMock(),
-        cfg=TaggingServiceConfig(
+        cfg=TaggingFacadeConfig(
             models_dir="models",
             namespace="nom",
             version_tag_key="nom:version",
         ),
-        bts=MagicMock(),
+        pipeline=MagicMock(),
         config_service=MagicMock(),
     )
 

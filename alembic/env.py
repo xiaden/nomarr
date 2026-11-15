@@ -1,5 +1,6 @@
 """Alembic migration environment."""
 
+import os
 from logging.config import fileConfig
 from typing import Any
 
@@ -11,7 +12,12 @@ from nomarr.persistence.models import Base
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
+
+# The application's connection string wins over the alembic.ini default, so
+# migrations target the same database the app connects to.
+if os.environ.get("PG_DATABASE_URL"):
+    config.set_main_option("sqlalchemy.url", os.environ["PG_DATABASE_URL"])
 
 target_metadata = Base.metadata
 

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.id_codec import decode_library_name
+from nomarr.interfaces.api.id_codec import resolve_optional_library
 from nomarr.interfaces.api.types.analytics_types import (
     CollectionOverviewResponse,
     MoodAnalysisResponse,
@@ -22,30 +22,15 @@ from nomarr.interfaces.api.web.dependencies import get_analytics_service, get_li
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from nomarr.services.domain.analytics_svc import AnalyticsService
-    from nomarr.services.domain.library_svc import LibraryService
+    from nomarr.facades.analytics import AnalyticsFacade
+    from nomarr.facades.library import LibraryFacade
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
-
-
-async def _resolve_optional_library(
-    library_service: "LibraryService",
-    raw_name: str | None,
-):
-    """Resolve an optional URL-encoded natural library name to a domain ``Library``.
-
-    Returns ``None`` when absent/blank (global scope) or when the library does
-    not exist.
-    """
-    if not raw_name:
-        return None
-    name = decode_library_name(raw_name)
-    return await asyncio.to_thread(library_service.get_library_by_name, name)
 
 
 @router.get("/tag-frequencies", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_frequencies(
     limit: int = 50,
-    analytics_service: "AnalyticsService" = Depends(get_analytics_service),
+    analytics_service: "AnalyticsFacade" = Depends(get_analytics_service),
 ) -> TagFrequenciesResponse:
     """Get tag frequency statistics."""
     try:
@@ -61,16 +46,16 @@ async def web_analytics_tag_frequencies(
 
 @router.get("/mood-distribution", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_distribution(
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
     library_id: str | None = None,
 ) -> MoodDistributionResponse:
     """Get mood tag distribution.
 
     Optionally filtered by library name.
     """
+    library = await resolve_optional_library(library_service, library_id)
     try:
-        library = await _resolve_optional_library(library_service, library_id)
         result = await asyncio.to_thread(analytics_service.get_mood_distribution_with_result, library=library)
         return MoodDistributionResponse.from_dto(result)
     except Exception as e:
@@ -84,7 +69,7 @@ async def web_analytics_mood_distribution(
 @router.get("/tag-correlations", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_correlations(
     top_n: int = 20,
-    analytics_service: "AnalyticsService" = Depends(get_analytics_service),
+    analytics_service: "AnalyticsFacade" = Depends(get_analytics_service),
 ) -> TagCorrelationsResponse:
     """Get VALUE-based correlation matrix for mood values, genres, and attributes.
 
@@ -104,8 +89,8 @@ async def web_analytics_tag_correlations(
 @router.post("/tag-co-occurrences", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_co_occurrences(
     request: TagCoOccurrenceRequest,
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
     library_id: str | None = None,
 ) -> TagCoOccurrencesResponse:
     """Get tag co-occurrence matrix for arbitrary tag sets.
@@ -114,6 +99,7 @@ async def web_analytics_tag_co_occurrences(
     Maximum 16x16 matrix size. Inputs exceeding limits are trimmed with warning.
     Optionally filtered by library name.
     """
+    library = await resolve_optional_library(library_service, library_id)
     try:
         x_tags = request.x_axis[:16]
         y_tags = request.y_axis[:16]
@@ -124,7 +110,6 @@ async def web_analytics_tag_co_occurrences(
             )
         x_tuples = [(tag.key, tag.value) for tag in x_tags]
         y_tuples = [(tag.key, tag.value) for tag in y_tags]
-        library = await _resolve_optional_library(library_service, library_id)
         result_dto = await asyncio.to_thread(
             analytics_service.get_tag_co_occurrence,
             x_tags=x_tuples,
@@ -142,8 +127,8 @@ async def web_analytics_tag_co_occurrences(
 
 @router.get("/collection-overview", dependencies=[Depends(verify_session)])
 async def web_analytics_collection_overview(
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
     library_id: str | None = None,
 ) -> CollectionOverviewResponse:
     """Get collection overview statistics.
@@ -151,8 +136,8 @@ async def web_analytics_collection_overview(
     Returns library stats, year/genre distributions.
     Optionally filtered by library name.
     """
+    library = await resolve_optional_library(library_service, library_id)
     try:
-        library = await _resolve_optional_library(library_service, library_id)
         result = await asyncio.to_thread(analytics_service.get_collection_overview, library=library)
         return CollectionOverviewResponse.from_dto(result)  # type: ignore[arg-type]
     except Exception as e:
@@ -165,8 +150,8 @@ async def web_analytics_collection_overview(
 
 @router.get("/mood-analysis", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_analysis(
-    analytics_service: Annotated["AnalyticsService", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
     library_id: str | None = None,
 ) -> MoodAnalysisResponse:
     """Get mood analysis statistics.
@@ -174,8 +159,8 @@ async def web_analytics_mood_analysis(
     Returns mood coverage, balance, top pairs by tier, and dominant vibes.
     Optionally filtered by library name.
     """
+    library = await resolve_optional_library(library_service, library_id)
     try:
-        library = await _resolve_optional_library(library_service, library_id)
         result = await asyncio.to_thread(analytics_service.get_mood_analysis, library=library)
         return MoodAnalysisResponse.from_dto(result)  # type: ignore[arg-type]
     except Exception as e:

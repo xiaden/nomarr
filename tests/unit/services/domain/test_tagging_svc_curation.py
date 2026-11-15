@@ -1,4 +1,4 @@
-"""Tests for tag curation operations in ``nomarr.services.domain.tagging_svc``."""
+"""Tests for tag curation operations in ``nomarr.facades.tagging``."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from nomarr.components.library.song_query_types import TrackSong
+from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
+from nomarr.facades.tagging.curation import TaggingCurationMixin
 from nomarr.helpers.constants.file_states import (
     STATE_NOT_WRITTEN,
     STATE_TAGS_CURRENT,
@@ -20,20 +22,18 @@ from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import RelinkResult, SongTagAssignment, TagRef
 from nomarr.helpers.dto.tag_curation_dto import MergeResult, RenameResult, SplitResult
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, encode_song_locator
-from nomarr.services.domain.tagging_svc import TaggingService, TaggingServiceConfig
-from nomarr.services.domain.tagging_svc.curation import TaggingCurationMixin
 
 
-def _make_service(*, db: MagicMock | None = None) -> TaggingService:
-    """Build a minimal TaggingService for curation tests."""
-    return TaggingService(
+def _make_service(*, db: MagicMock | None = None) -> TaggingFacade:
+    """Build a minimal TaggingFacade for curation tests."""
+    return TaggingFacade(
         database=db or MagicMock(),
-        cfg=TaggingServiceConfig(
+        cfg=TaggingFacadeConfig(
             models_dir="models",
             namespace="nom",
             version_tag_key="nom:version",
         ),
-        bts=MagicMock(),
+        pipeline=MagicMock(),
         config_service=MagicMock(),
     )
 
@@ -71,12 +71,12 @@ def _token(song_id: int) -> str:
     return encode_song_locator(_song_identity(song_id))
 
 
-def _stub_song_lookup(service: TaggingService) -> None:
+def _stub_song_lookup(service: TaggingFacade) -> None:
     """Stub the library-by-uuid read used to decode song locator tokens."""
     service.db.library.get_library_by_uuid = MagicMock(return_value=Library(name="music", root_path="/music"))
 
 
-def _present(service: TaggingService, identity: TagRef) -> MagicMock:
+def _present(service: TaggingFacade, identity: TagRef) -> MagicMock:
     """Stub the natural-facade lookup so ``identity`` exists for curation.
 
     Returns the ``get_tag`` mock so callers can assert on it with full typing.
@@ -173,15 +173,15 @@ class TestRenameTag:
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10), _song(20)))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=5, skipped=0, source_orphaned=1),
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 return_value=[_song_identity(10), _song_identity(20)],
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
             result = service.rename_tag(source, "music_genre")
@@ -204,10 +204,10 @@ class TestRenameTag:
         service.db.library.find_songs_with_tag = MagicMock(return_value=())
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=0, skipped=0, source_orphaned=0),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             service.rename_tag(source, "new")
 
@@ -231,10 +231,10 @@ class TestRenameTag:
         service.db.library.ensure_tag = MagicMock()
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
             ) as mock_relink,
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
             pytest.raises(ValueError, match="read-only"),
         ):
@@ -254,7 +254,7 @@ class TestRenameTag:
         service.db.library.ensure_tag = MagicMock()
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
             ) as mock_relink,
             pytest.raises(ValueError, match="Tag not found"),
         ):
@@ -275,14 +275,14 @@ class TestRenameTag:
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10),))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=2, skipped=1, source_orphaned=1),
             ) as mock_relink,
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 return_value=[_song_identity(10)],
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.rename_tag(source, "new")
 
@@ -304,10 +304,10 @@ class TestRenameTag:
         service.db.library.find_songs_with_tag = MagicMock(return_value=())
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=0, skipped=0, source_orphaned=0),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.rename_tag(source, "rock")
 
@@ -325,10 +325,10 @@ class TestRenameTag:
         service.db.library.find_songs_with_tag = MagicMock(return_value=())
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=0, skipped=0, source_orphaned=0),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.rename_tag(source, "121")
 
@@ -349,11 +349,11 @@ class TestRenameTag:
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10),))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 side_effect=RuntimeError("relink failed"),
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
             pytest.raises(RuntimeError, match="relink failed"),
         ):
@@ -378,15 +378,15 @@ class TestMergeTags:
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10),))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=3, skipped=0, source_orphaned=1),
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 return_value=[_song_identity(10)],
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
             result = service.merge_tags([source], canonical)
@@ -405,10 +405,10 @@ class TestMergeTags:
         service.db.library.find_songs_with_tag = MagicMock(return_value=())
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
             ) as mock_relink,
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ),
         ):
             result = service.merge_tags([canonical], canonical)
@@ -428,10 +428,10 @@ class TestMergeTags:
         service.db.library.find_songs_with_tag = MagicMock(return_value=())
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
             ) as mock_relink,
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
             pytest.raises(ValueError, match="read-only"),
         ):
@@ -452,10 +452,10 @@ class TestMergeTags:
         service.db.library.find_songs_with_tag = MagicMock(return_value=())
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=1, skipped=0, source_orphaned=1),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.merge_tags([source], canonical)
 
@@ -483,11 +483,11 @@ class TestSplitTag:
         service.db.library.ensure_tag = MagicMock(return_value=TagRef(name="genre", value="rock", namespace="default"))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=2, skipped=0, source_orphaned=0),
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
             result = service.split_tag(source, [_token(10), _token(20)], "rock")
@@ -511,10 +511,10 @@ class TestSplitTag:
         service.db.library.ensure_tag = MagicMock(return_value=TagRef(name="genre", value="rock", namespace="default"))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=1, skipped=0, source_orphaned=0),
             ) as mock_relink,
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             service.split_tag(source, [token], "rock")
 
@@ -537,7 +537,7 @@ class TestSplitTag:
         service.db.library.ensure_tag = MagicMock()
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
             ) as mock_relink,
             pytest.raises(ValueError, match="read-only"),
         ):
@@ -557,10 +557,10 @@ class TestSplitTag:
         service.db.library.ensure_tag = MagicMock(return_value=source)
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=1, skipped=0, source_orphaned=0),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.split_tag(source, [_token(10)], "rock")
 
@@ -577,10 +577,10 @@ class TestSplitTag:
         service.db.library.ensure_tag = MagicMock(return_value=TagRef(name="genre", value="rock", namespace="default"))
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=1, skipped=0, source_orphaned=0),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.split_tag(source, [_token(10)], "rock")
 
@@ -606,15 +606,15 @@ class TestRenameTagWritePending:
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN, STATE_TAGS_CURRENT})
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.relink_tag_edges",
+                "nomarr.facades.tagging.curation.relink_tag_edges",
                 return_value=RelinkResult(moved=2, skipped=0, source_orphaned=0),
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 return_value=[si_10, si_20],
             ),
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
             service.rename_tag(source, "new")
@@ -642,8 +642,8 @@ class TestUpdateSongTags:
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN, STATE_TAGS_CURRENT})
         with (
-            patch("nomarr.services.domain.tagging_svc.curation.set_song_tags"),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state") as transition,
+            patch("nomarr.facades.tagging.curation.set_song_tags"),
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
         ):
             service.update_song_tags(token, "genre", ["rock"])
 
@@ -665,10 +665,10 @@ class TestUpdateSongTags:
         )
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.set_song_tags",
+                "nomarr.facades.tagging.curation.set_song_tags",
             ) as mock_set,
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
             result = service.update_song_tags(token, "genre", ["rock"])
@@ -698,10 +698,10 @@ class TestUpdateSongTags:
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.set_song_tags",
+                "nomarr.facades.tagging.curation.set_song_tags",
             ) as mock_set,
             patch(
-                "nomarr.services.domain.tagging_svc.curation.transition_song_state",
+                "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
             result = service.update_song_tags(token, "genre", ["rock"])
@@ -736,8 +736,8 @@ class TestUpdateSongTags:
             ]
         )
         with (
-            patch("nomarr.services.domain.tagging_svc.curation.set_song_tags"),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.set_song_tags"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.update_song_tags(token, "genre", ["rock"])
 
@@ -756,7 +756,7 @@ class TestMarkSongWritePending:
         service = _make_service()
         si = _song_identity(1)
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN, STATE_TAGS_CURRENT})
-        with patch("nomarr.services.domain.tagging_svc.curation.transition_song_state") as transition:
+        with patch("nomarr.facades.tagging.curation.transition_song_state") as transition:
             service._mark_song_write_pending(si)
 
         assert [call.args[1:] for call in transition.call_args_list] == [
@@ -771,7 +771,7 @@ class TestMarkSongWritePending:
         service = _make_service()
         si = _song_identity(1)
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
-        with patch("nomarr.services.domain.tagging_svc.curation.transition_song_state") as transition:
+        with patch("nomarr.facades.tagging.curation.transition_song_state") as transition:
             service._mark_song_write_pending(si)
 
         assert [call.args[1:] for call in transition.call_args_list] == [
@@ -872,10 +872,10 @@ class TestMarkMatchedSongsWritePending:
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 return_value=[None, si_20],
             ) as mock_locators,
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state") as transition,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
         ):
             service._mark_matched_songs_write_pending(tag)
 
@@ -893,10 +893,10 @@ class TestMarkMatchedSongsWritePending:
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 return_value=[None, None],
             ) as mock_locators,
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             service._mark_matched_songs_write_pending(tag)
 
@@ -913,10 +913,10 @@ class TestMarkMatchedSongsWritePending:
         service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.curation.locators_for_carriers",
+                "nomarr.facades.tagging.curation.locators_for_carriers",
                 side_effect=RuntimeError("projection failed"),
             ),
-            patch("nomarr.services.domain.tagging_svc.curation.transition_song_state") as transition,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
             pytest.raises(RuntimeError, match="projection failed"),
         ):
             service._mark_matched_songs_write_pending(tag)

@@ -51,6 +51,13 @@ import type { TagWriteMode } from "../../../shared/api/library";
 import { ServerFilePicker } from "../../../shared/components/ServerFilePicker";
 import type { Library } from "../../../shared/types";
 import { useLibraryVectorStats } from "../hooks/useLibraryVectorStats";
+import {
+  getWatchModeLabel,
+  getWatchModeColor,
+  getWriteModeLabel,
+  getWriteModeColor,
+  getWriteOutcomeMessage,
+} from "../form/libraryForm";
 
 import { PipelineStateBadge } from "./PipelineStateBadge";
 import { VectorStatsCard } from "./VectorStatsCard";
@@ -144,7 +151,6 @@ export function LibraryManagement() {
         if (!hasChanges) {
           return prev;
         }
-
 
         // Merge: keep existing objects where unchanged, update only changed libraries
         return prev.map(lib => {
@@ -440,38 +446,6 @@ export function LibraryManagement() {
     }
   };
 
-  const getWatchModeLabel = (mode: string) => {
-    switch (mode) {
-      case "event": return "Event";
-      case "poll": return "Poll";
-      default: return "Off";
-    }
-  };
-
-  const getWatchModeColor = (mode: string): "default" | "success" | "warning" => {
-    switch (mode) {
-      case "event": return "success";
-      case "poll": return "warning";
-      default: return "default";
-    }
-  };
-
-  const getWriteModeLabel = (mode: "none" | "minimal" | "full") => {
-    switch (mode) {
-      case "none": return "None";
-      case "minimal": return "Minimal";
-      case "full": return "Full";
-    }
-  };
-
-  const getWriteModeColor = (mode: "none" | "minimal" | "full"): "default" | "primary" | "secondary" => {
-    switch (mode) {
-      case "none": return "default";
-      case "minimal": return "secondary";
-      case "full": return "primary";
-    }
-  };
-
   const handleWriteTags = async (libraryId: string) => {
     try {
       setError(null);
@@ -479,25 +453,6 @@ export function LibraryManagement() {
       showSuccess(`Tag write started (${tagWriteMode})`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start tag write");
-    }
-  };
-
-  const getWriteOutcomeMessage = (pipelineLibrary: PipelineLibrary | undefined): string | null => {
-    if (!pipelineLibrary?.outcome) return null;
-    switch (pipelineLibrary.outcome) {
-      case "written": return "Database metadata was projected to files.";
-      case "partial":
-      case "not_written": return "Tag write remains pending; manual reconciliation is required.";
-      case "indeterminate": return "No destructive recovery occurred because file evidence was indeterminate.";
-      case "raced":
-      case "failed": return "No destructive recovery occurred; the operation raced or failed and can be retried.";
-      case "replacement": return "Replacement audio was detected; reimport and downstream ML processing are required.";
-      case "deferred": return "Watcher work was deferred and will be retried later.";
-      case "conflict": return "This library has a lifecycle conflict; retry after the active operation completes.";
-      case "unavailable": return "The selected run result is unavailable; refresh status before retrying.";
-      case "evicted": return "The selected run result was evicted; refresh status before retrying.";
-      case "active": return `Tag write is active (${pipelineLibrary.requested_mode ?? "none"}).`;
-      default: return null;
     }
   };
 
@@ -870,9 +825,9 @@ export function LibraryManagement() {
                        Tag write ended with files still pending.
                      </Typography>
                    )}
-                   {getWriteOutcomeMessage(pipelineLibrary) && (
+                   {getWriteOutcomeMessage(pipelineLibrary?.outcome ?? null, pipelineLibrary?.requested_mode ?? null) && (
                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: "block" }}>
-                       {getWriteOutcomeMessage(pipelineLibrary)}
+                       {getWriteOutcomeMessage(pipelineLibrary?.outcome ?? null, pipelineLibrary?.requested_mode ?? null)}
                      </Typography>
                    )}
                 </Box>

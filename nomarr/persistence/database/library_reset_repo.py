@@ -76,7 +76,7 @@ class LibraryResetRepo:
         ``library_folders``) are always deleted explicitly. ``song_states``,
         ``libraries``, and every preserved-boundary table are never touched.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 # Children of ``songs`` (and of ``tags`` / ``song_states``) go
                 # first so bulk parent deletes cannot strand referencing rows.

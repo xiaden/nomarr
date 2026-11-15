@@ -60,13 +60,13 @@ class ModelRepo:
 
     def get_model(self, model_id: str) -> ModelRecord | None:
         """Fetch a single model by its string primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_T, model_id, session=self._session)
             return _row_to_dto(row) if row else None
 
     def get_model_by_path(self, path: str) -> ModelRecord | None:
         """Fetch a single model by its ``path`` column (the registration identity)."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.path == path)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -74,7 +74,7 @@ class ModelRepo:
 
     def get_model_by_type(self, model_type: str) -> ModelRecord | None:
         """Fetch a model by its ``model_type`` column."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.model_type == model_type)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -82,21 +82,21 @@ class ModelRepo:
 
     def list_models(self) -> list[ModelRecord]:
         """Return all model rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
     def count_models(self) -> int:
         """Return the total number of model rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T)
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
     def get_models_by_ids(self, model_ids: list[str]) -> list[ModelRecord]:
         """Return models whose ``id`` is in *model_ids*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not model_ids:
                 return []
             stmt = select(_T).where(_T.c.id.in_(model_ids))
@@ -105,14 +105,14 @@ class ModelRepo:
 
     def get_enabled_models(self) -> list[ModelRecord]:
         """Return models where ``enabled = 1``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.enabled == 1)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
     def get_by_backbone(self, backbone_id: str) -> list[ModelRecord]:
         """Return models for a given backbone."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.backbone_id == backbone_id)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
@@ -131,7 +131,7 @@ class ModelRepo:
         embedder_release_date, registered_at).  Unknown keys are passed
         through to the database verbatim.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             now = now_ms().value
             data.setdefault("created_at", now)
             data["updated_at"] = now
@@ -160,7 +160,7 @@ class ModelRepo:
 
         Raises ``DatabaseStateError`` if no model with *model_id* exists.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             fields["updated_at"] = now_ms().value
             stmt = select(_T).where(_T.c.id == model_id)
             result = self._session.execute(stmt)
@@ -179,7 +179,7 @@ class ModelRepo:
 
         CASCADE handles outputs, calibration, and streams.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_T, model_id, session=self._session)
             self._session.commit()

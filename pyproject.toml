@@ -120,7 +120,6 @@ markers = [
     "hnsw_build: Heavy HNSW index build tests — skip locally with `-m 'not hnsw_build'`",
     "serial: Tests that must run serially (SQLite lock avoidance)",
     "characterization: Characterization tests that capture facade and service behavior snapshots",
-    "sabotage_check: Tests that enforce target-state architecture per AR-1 through AR-6 (RED until the implementation is complete)",
 ]
 
 # === Mypy Configuration ===
@@ -212,7 +211,7 @@ ignore = [
 # FastAPI DI getters must import application lazily to avoid circular deps
 "nomarr/interfaces/api/web/dependencies.py" = ["PLC0415"]
 # Discovery workers run in separate processes - imports deferred until worker starts
-"nomarr/services/infrastructure/workers/*.py" = ["PLC0415"]
+"nomarr/services/workers/*.py" = ["PLC0415"]
 # ML processing workflows defer imports to control TF/ML component loading order
 "nomarr/workflows/processing/*.py" = ["PLC0415"]
 # Embedding research scripts are standalone runners — not nomarr package code
@@ -305,83 +304,56 @@ DEP001 = ["essentia"]
 root_packages = ["nomarr"]
 include_external_packages = false
 
+# Layering (docs/dev/architecture.md): routes/CLI -> facades -> services ->
+# workflows -> components -> persistence/helpers. Dependencies only point down.
+
 [[tool.importlinter.contracts]]
-name = "Services cannot import from interfaces"
+name = "Facades do not import interfaces"
 type = "forbidden"
-source_modules = ["nomarr.services"]
+source_modules = ["nomarr.facades"]
 forbidden_modules = ["nomarr.interfaces"]
 
 [[tool.importlinter.contracts]]
-name = "Workflows cannot import from services or interfaces"
-type = "forbidden"
-source_modules = ["nomarr.workflows"]
-forbidden_modules = ["nomarr.services", "nomarr.interfaces"]
-
-[[tool.importlinter.contracts]]
-name = "Persistence layer cannot import from workflows, services, interfaces, or components"
-type = "forbidden"
-source_modules = ["nomarr.persistence"]
-forbidden_modules = ["nomarr.workflows", "nomarr.services", "nomarr.interfaces", "nomarr.components"]
-
-[[tool.importlinter.contracts]]
-name = "Components are isolated (no imports from workflows, services, or interfaces)"
-type = "forbidden"
-source_modules = ["nomarr.components"]
-forbidden_modules = ["nomarr.services", "nomarr.interfaces", "nomarr.workflows"]
-
-[[tool.importlinter.contracts]]
-name = "Interfaces should be thin (only services + helpers)"
-type = "forbidden"
-source_modules = ["nomarr.interfaces"]
-forbidden_modules = ["nomarr.workflows", "nomarr.persistence", "nomarr.components"]
-allow_indirect_imports = true
-
-[[tool.importlinter.contracts]]
-name = "Helpers must be pure (no upward dependencies)"
-type = "forbidden"
-source_modules = ["nomarr.helpers"]
-forbidden_modules = ["nomarr.services", "nomarr.workflows", "nomarr.interfaces", "nomarr.components", "nomarr.persistence"]
-
-[[tool.importlinter.contracts]]
-name = "Interfaces and helpers must not import persistence"
-type = "forbidden"
-source_modules = ["nomarr.interfaces", "nomarr.helpers"]
-forbidden_modules = ["nomarr.persistence"]
-allow_indirect_imports = true
-# ADR-046: interfaces and helpers are the only layers barred from persistence
-# entirely. Components, services, and workflows (including service-classified
-# workers) may import the public Database facade from nomarr.persistence.db for
-# thin runtime intent-facade calls (db.library / db.app / db.ml); they must still
-# avoid persistence implementation internals (covered separately).
-
-[[tool.importlinter.contracts]]
-name = "Services must not import Tier-2 database internals directly"
+name = "Services do not import facades or interfaces"
 type = "forbidden"
 source_modules = ["nomarr.services"]
-forbidden_modules = [
-    "nomarr.persistence.database",
-]
-allow_indirect_imports = true
-# ADR-046: services may make thin runtime calls through injected public Database
-# intent facades, importing Database from nomarr.persistence.db and invoking
-# db.library / db.app / db.ml. Direct Tier-2 repository/database imports
-# (nomarr.persistence.database) remain forbidden. Only the composition root
-# (app.py) constructs Database instances.
+forbidden_modules = ["nomarr.facades", "nomarr.interfaces"]
 
 [[tool.importlinter.contracts]]
-name = "Higher layers must not import persistence collection/accessor internals"
+name = "Workflows do not import facades, services, or interfaces"
 type = "forbidden"
-source_modules = ["nomarr.components", "nomarr.services", "nomarr.workflows"]
-forbidden_modules = [
-    "nomarr.persistence.collections_base",
-    "nomarr.persistence.accessors",
-]
+source_modules = ["nomarr.workflows"]
+forbidden_modules = ["nomarr.facades", "nomarr.services", "nomarr.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "Components do not import workflows, facades, services, or interfaces"
+type = "forbidden"
+source_modules = ["nomarr.components"]
+forbidden_modules = ["nomarr.workflows", "nomarr.facades", "nomarr.services", "nomarr.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "Persistence imports only helpers"
+type = "forbidden"
+source_modules = ["nomarr.persistence"]
+forbidden_modules = ["nomarr.components", "nomarr.workflows", "nomarr.facades", "nomarr.services", "nomarr.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "Helpers import nothing from nomarr"
+type = "forbidden"
+source_modules = ["nomarr.helpers"]
+forbidden_modules = ["nomarr.persistence", "nomarr.components", "nomarr.workflows", "nomarr.facades", "nomarr.services", "nomarr.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces call facades and services, never lower layers"
+type = "forbidden"
+source_modules = ["nomarr.interfaces"]
+forbidden_modules = ["nomarr.workflows", "nomarr.components", "nomarr.persistence"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "CLI bootstrap service is only for CLI commands"
-type = "layers"
-layers = [
-    "nomarr.interfaces.cli",
-    "nomarr.services.infrastructure.cli_bootstrap_svc",
-]
+name = "Only persistence touches its storage internals"
+type = "forbidden"
+source_modules = ["nomarr.components", "nomarr.workflows", "nomarr.facades", "nomarr.services", "nomarr.interfaces", "nomarr.helpers"]
+forbidden_modules = ["nomarr.persistence.database", "nomarr.persistence.sql", "nomarr.persistence.models", "nomarr.persistence.mappers"]
+allow_indirect_imports = true
+

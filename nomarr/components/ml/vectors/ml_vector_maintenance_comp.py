@@ -99,15 +99,6 @@ def verify_hot_empty(db: Database, backbone_id: str) -> None:
         )
 
 
-def drop_cold_vector_index(db: Database) -> None:
-    """Drop vector index from cold embeddings.
-
-    PostgreSQL manages the partial HNSW index via schema migration — this
-    delegates to the MlDb facade which is a no-op for PG.
-    """
-    db.ml.drop_vector_index()
-
-
 def has_vector_index(db: Database, backbone_id: str) -> bool:
     """Check if the cold HNSW vector index exists.
 
@@ -120,34 +111,6 @@ def has_vector_index(db: Database, backbone_id: str) -> bool:
 
     """
     return db.ml.has_vector_index(backbone_id)
-
-
-def build_cold_vector_index(db: Database, embed_dim: int) -> None:
-    """Build vector index on cold embeddings.
-
-    For PostgreSQL, this is a no-op — the partial HNSW index is created
-    at schema time by the Alembic migration.
-
-    Args:
-        db: Database handle.
-        embed_dim: Embedding dimension (from derive_embed_dim).
-
-    """
-    db.ml.build_vector_index(embed_dim)
-
-
-def rebuild_cold_vector_index(db: Database, embed_dim: int) -> None:
-    """Drop existing vector index and rebuild it.
-
-    For PostgreSQL, this runs REINDEX CONCURRENTLY on the cold HNSW index
-    via the MlDb facade.
-
-    Args:
-        db: Database handle.
-        embed_dim: Embedding dimension.
-
-    """
-    db.ml.rebuild_vector_index(embed_dim)
 
 
 def backfill_genres(db: Database, backbone_id: str) -> int:

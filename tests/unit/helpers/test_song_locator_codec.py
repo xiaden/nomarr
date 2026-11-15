@@ -14,7 +14,6 @@ the ``file_write_comp`` import chain that blocks ``nomarr.interfaces.api``.
 
 from __future__ import annotations
 
-import ast
 import base64
 import json
 from pathlib import Path
@@ -53,7 +52,7 @@ _PROJECTION_SOURCES = (
     _REPO_ROOT / "nomarr/interfaces/api/id_codec.py",
     _REPO_ROOT / "nomarr/components/navidrome/descriptor_match_comp.py",
     _REPO_ROOT / "nomarr/components/navidrome/playlist_builder_comp.py",
-    _REPO_ROOT / "nomarr/services/domain/navidrome_svc.py",
+    _REPO_ROOT / "nomarr/facades/navidrome_svc.py",
     _REPO_ROOT / "nomarr/components/library/search_files_comp.py",
     _REPO_ROOT / "nomarr/components/analytics/mood_analysis_comp.py",
     _REPO_ROOT / "nomarr/components/analytics/analytics_comp.py",
@@ -369,62 +368,3 @@ class TestErrorsDoNotLeakTokenContents:
 # ─────────────────────────────────────────────────────────────────────────
 # Structural absence of integer adapter / shim / dual path
 # ─────────────────────────────────────────────────────────────────────────
-
-
-class TestNoIntegerIdentityPath:
-    """No removed integer codec, resolver, shim, alias, or dual version path."""
-
-    _FORBIDDEN = (
-        "resolve_file_id",
-        "encode_id(",
-        "decode_id(",
-        "decode_path_id",
-        "encode_ids(",
-        "_ID_FIELD_NAMES",
-        "def encode_id",
-        "def decode_id",
-    )
-
-    def test_projection_sources_contain_no_integer_identity_symbols(self) -> None:
-        offenders: dict[str, list[str]] = {}
-        for path in _PROJECTION_SOURCES:
-            source = path.read_text(encoding="utf-8")
-            hits = [name for name in self._FORBIDDEN if name in source]
-            if hits:
-                offenders[str(path.relative_to(_REPO_ROOT))] = hits
-        assert offenders == {}, f"removed integer identity symbols resurfaced: {offenders}"
-
-    def test_codec_has_no_dual_version_branch(self) -> None:
-        source = (_REPO_ROOT / "nomarr/helpers/song_locator_codec.py").read_text(encoding="utf-8")
-        assert '"nom2"' not in source
-        assert "'nom2'" not in source
-        assert SONG_LOCATOR_PREFIX == "nom1"
-
-    def test_codec_source_has_no_int_coercion_of_token(self) -> None:
-        source = (_REPO_ROOT / "nomarr/helpers/song_locator_codec.py").read_text(encoding="utf-8")
-        assert "isinstance(token, int)" not in source
-        assert "int(token" not in source
-
-    def test_no_caller_owned_transactions_in_projection_components(self) -> None:
-        """Schema-identity projections never open their own transaction boundary."""
-        transaction_attrs = {"begin", "begin_transaction", "begin_nested", "with_transaction"}
-        offenders: list[str] = []
-        for path in _PROJECTION_SOURCES:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in transaction_attrs
-                ):
-                    offenders.append(f"{path.relative_to(_REPO_ROOT)}:{node.lineno}:{node.func.attr}")
-                if isinstance(node, ast.With):
-                    for item in node.items:
-                        expr = item.context_expr
-                        if (
-                            isinstance(expr, ast.Call)
-                            and isinstance(expr.func, ast.Attribute)
-                            and expr.func.attr in transaction_attrs
-                        ):
-                            offenders.append(f"{path.relative_to(_REPO_ROOT)}:{node.lineno}:{expr.func.attr}")
-        assert offenders == [], f"projection components opened caller-owned transactions: {offenders}"

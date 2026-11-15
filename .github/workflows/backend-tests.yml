@@ -118,10 +118,10 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      - name: Run architecture-QC enforcement (ADR-042)
+      - name: Run architecture gates
         run: |
           source .venv/bin/activate
-          pytest tests/test_architecture_qc.py -v -m "not container_only and not requires_database"
+          pytest tests/test_architecture_qc.py -v -m code_smell
 
   # PostgreSQL-backed tests that need real PostgreSQL + pgvector. These are marked
   # @pytest.mark.requires_database and are therefore EXCLUDED by the
@@ -196,7 +196,7 @@ jobs:
       - name: Verify Docker daemon is available for testcontainers
         run: docker version --format '{{.Server.Version}}'
 
-      - name: Run PostgreSQL-backed characterization, mood-owner, and sabotage contract tests
+      - name: Run PostgreSQL-backed tests
         run: |
           source .venv/bin/activate
-          pytest tests/characterization/ tests/characterization/test_mood_owner_pg.py tests/integration/test_library_uuid_locator_identity_pg.py tests/integration/test_song_upsert_state_boundary_pg.py tests/sabotage/test_no_facades_begin_transactions.py -v -m requires_database
+          pytest tests/ -v -m requires_database

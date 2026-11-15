@@ -24,7 +24,7 @@ Dataclass Classification:
   * Processing: ProcessorConfig, TagWriteProfile
 
 - Category B (Service-local config): Kept in service modules
-  * NavidromeConfig, CoordinatorConfig, LibraryServiceConfig, MLConfig,
+  * NavidromeConfig, CoordinatorConfig, LibraryFacadeConfig, MLConfig,
     HealthMonitorConfig, CalibrationConfig, AnalyticsConfig
 
 - Category C (Component-internal helpers): Kept in component modules

@@ -20,15 +20,17 @@ Domain boundary for locator-addressed song-tag operations:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
     MoodAssignments,
     MoodBatchResult,
     MoodReplacementCommand,
     MoodWriteResult,
+    NomTagCleanResult,
     RelinkResult,
     SongTagAssignment,
     TagCleanupResult,
@@ -67,6 +69,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_dataclass import Song, SongTagMatch
     from nomarr.persistence.database.library_repo import LibraryRepository
     from nomarr.persistence.database.song_repo import SongRepository
+    from nomarr.persistence.database.song_state_repo import SongStateRepository
     from nomarr.persistence.database.song_tag_repo import SongTagRepository
     from nomarr.persistence.database.tag_repo import TagRepository
 
@@ -89,8 +92,10 @@ class LibraryTagsDb:
         song_tag_repo: SongTagRepository,
         song_repo: SongRepository,
         library_repo: LibraryRepository,
+        song_state_repo: SongStateRepository,
     ) -> None:
         self._session = session
+        self._song_state_repo = song_state_repo
         self._tag_repo = tag_repo
         self._song_tag_repo = song_tag_repo
         self._song_repo = song_repo
@@ -564,6 +569,36 @@ class LibraryTagsDb:
         orphaned_ids = self._tag_repo.get_orphaned_tag_ids()
         deleted = self._tag_repo.delete_tags_by_ids(orphaned_ids) if orphaned_ids else 0
         return TagCleanupResult(deleted=deleted, orphaned=len(orphaned_ids))
+
+    def count_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
+        """Preview: ``(assignments, songs)`` that ``remove_unowned_namespace_tags`` would touch."""
+        return self._song_tag_repo.count_namespace_assignments_except(namespace, keep_names)
+
+    def remove_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> NomTagCleanResult:
+        """Remove *namespace* tag assignments not in *keep_names* and queue the files for rewrite.
+
+        In one transaction: delete the assignments and move each affected song
+        that was ``tags_current`` to ``tags_not_fresh``, so the next tag write
+        rewrites its file (the writer clears the namespace first). Orphaned tag
+        rows are then deleted.
+        """
+        try:
+            deleted_for = self._song_tag_repo.remove_namespace_assignments_except(namespace, keep_names)
+            song_ids = sorted(set(deleted_for))
+            memberships = self._song_state_repo.get_song_states_for_songs(song_ids) if song_ids else {}
+            current = [sid for sid in song_ids if STATE_TAGS_CURRENT in memberships.get(sid, set())]
+            if current:
+                # Commits the deletes together with the state move.
+                self._song_state_repo.transition_state_for_songs(current, STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
+            else:
+                self._session.commit()
+        except Exception:
+            self._session.rollback()
+            raise
+        orphans = self.admin_cleanup_orphaned_tags()
+        return NomTagCleanResult(
+            assignments_removed=len(deleted_for), songs_affected=len(song_ids), tags_removed=orphans.deleted
+        )
 
     def admin_truncate_tags(self) -> None:
         """Remove all tag rows."""

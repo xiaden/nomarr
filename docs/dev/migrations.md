@@ -2,7 +2,9 @@
 
 Nomarr uses **Alembic** for PostgreSQL schema migrations. Alembic provides a battle-tested, version-controlled approach to database schema evolution.
 
-## Core Principle: One Baseline Until Stable
+## Core Principle: One Flat Baseline Until 1.0
+
+Schema changes edit `001_current_schema_baseline.py` (and the matching ORM model) directly; do not add revisions. There are no installs to migrate, so recreate any database built from an older baseline.
 
 Nomarr currently uses one Alembic baseline for fresh PostgreSQL installations. The project has not been stable enough to support installed-database upgrade paths, so the pre-stability revision chain was consolidated into `001_current_schema_baseline.py`.
 
@@ -13,9 +15,10 @@ Existing databases created from an earlier revision are unsupported and must be 
 ```
 Startup Flow:
   validate_environment()
-  → ConfigService
+  → wait for PostgreSQL
+  → alembic upgrade head         # run from the project root, against PG_DATABASE_URL
+  → ConfigService                # seeds settings into the now-existing schema
   → Database()
-  → alembic upgrade head         # Creates the baseline schema
   → Application.start()          # Services initialize
 ```
 

@@ -2,7 +2,7 @@
 
 Manages the ``song_tags`` junction table that links songs to tags.
 Split from ``TagRepository`` to keep each repo focused on a single table
-group (see PERSISTENCE.md size guidelines).
+group.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import insert_one
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
@@ -156,7 +156,7 @@ class SongTagRepository:
         Each row carries identity fields from ``tags`` plus edge metadata
         (confidence, source, created_at) from ``song_tags``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(
                     _T.c.id,
@@ -181,7 +181,7 @@ class SongTagRepository:
         source: str | None = None,
     ) -> None:
         """Insert a row into ``song_tags`` linking *song_id* to *tag_id*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 payload = {
                     "song_id": song_id,
@@ -195,7 +195,7 @@ class SongTagRepository:
 
     def remove_tag_from_song(self, song_id: int, tag_id: int) -> None:
         """Delete the junction row for a specific song + tag pair."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_ST).where(
                     _ST.c.song_id == song_id,
@@ -208,7 +208,7 @@ class SongTagRepository:
         """Delete several tag assignments for a song in one transaction."""
         if not tag_ids:
             return
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_ST).where(
                     _ST.c.song_id == song_id,
@@ -267,7 +267,7 @@ class SongTagRepository:
 
     def replace_song_tags(self, song_id: int, tags: list[dict[str, Any]]) -> None:
         """Delete all existing tag assignments for a song and insert new ones."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_ST).where(_ST.c.song_id == song_id))
                 if tags:
@@ -348,7 +348,7 @@ class SongTagRepository:
         if self._tag_repo is None or self._song_repo is None or self._library_repo is None:
             raise RuntimeError("SongTagRepository mood resolvers are not wired")
         now_ms = int(time.time() * 1000)
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             identities = tuple(command.song for command in commands)
             song_ids = self._resolve_mood_song_ids_map(identities)
             if len(song_ids) != len(identities):
@@ -537,7 +537,7 @@ class SongTagRepository:
 
     def get_songs_for_tag(self, tag_id: int, limit: int | None = None) -> list[SongRow]:
         """Return songs assigned to a tag via JOIN."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_S).join(_ST, _S.c.id == _ST.c.song_id).where(_ST.c.tag_id == tag_id)
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -552,7 +552,7 @@ class SongTagRepository:
         offset: int = 0,
     ) -> list[int]:
         """Return song ids assigned to a tag with pagination, ordered by song id."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_ST.c.song_id).where(_ST.c.tag_id == tag_id).order_by(_ST.c.song_id)
             if offset:
                 stmt = stmt.offset(offset)
@@ -575,7 +575,7 @@ class SongTagRepository:
         ``tag_value``, ``namespace``, and the edge metadata ``confidence`` and
         ``source`` (from ``song_tags`` only).
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return []
             stmt = (
@@ -613,7 +613,7 @@ class SongTagRepository:
         Each row carries identity fields from ``tags`` plus edge metadata
         (confidence, source, created_at) from ``song_tags``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(
                     _T.c.id,
@@ -679,7 +679,7 @@ class SongTagRepository:
         orders the result by ``distance ASC, song id ASC``, and applies
         offset/limit in SQL before any rows are materialized in Python.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             bind = getattr(self._session, "bind", None)
             dialect = getattr(bind, "dialect", None)
             dialect_name = dialect.name if dialect is not None else "postgresql"
@@ -729,7 +729,7 @@ class SongTagRepository:
         safe-numeric predicate as :meth:`search_songs_by_numeric_tag` — no edge
         limit and no dependence on the paged query.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             bind = getattr(self._session, "bind", None)
             dialect = getattr(bind, "dialect", None)
             dialect_name = dialect.name if dialect is not None else "postgresql"
@@ -759,7 +759,7 @@ class SongTagRepository:
         offset: int = 0,
     ) -> list[SongRow]:
         """Return songs that have a tag with exact *tag_key* name and *value* in *namespace*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_S)
                 .join(_ST, _S.c.id == _ST.c.song_id)
@@ -782,7 +782,7 @@ class SongTagRepository:
         limit: int | None = None,
     ) -> list[SongRow]:
         """Return songs whose tag value contains *value* (ILIKE) in *namespace*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_S)
                 .join(_ST, _S.c.id == _ST.c.song_id)
@@ -807,7 +807,7 @@ class SongTagRepository:
         limit: int | None = None,
     ) -> list[SongRow]:
         """Return songs whose tag value matches an ILIKE *pattern* in *namespace*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_S)
                 .join(_ST, _S.c.id == _ST.c.song_id)
@@ -822,6 +822,30 @@ class SongTagRepository:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
+
+    def _unowned_assignments(self, namespace: str, keep_names: Collection[str]) -> Any:
+        return (
+            select(_ST.c.song_id, _ST.c.tag_id)
+            .join(_T, _T.c.id == _ST.c.tag_id)
+            .where(_T.c.namespace == namespace, _T.c.name.not_in(list(keep_names)))
+        )
+
+    def count_namespace_assignments_except(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
+        """``(assignments, songs)`` in *namespace* whose tag name is not in *keep_names*."""
+        sub = self._unowned_assignments(namespace, keep_names).subquery()
+        with map_persistence_exceptions(self._session):
+            row = self._session.execute(select(func.count(), func.count(func.distinct(sub.c.song_id)))).one()
+            return int(row[0]), int(row[1])
+
+    def remove_namespace_assignments_except(self, namespace: str, keep_names: Collection[str]) -> list[int]:
+        """Delete *namespace* assignments whose tag name is not in *keep_names* (no commit).
+
+        Returns the song id of every deleted assignment; the caller commits.
+        """
+        tag_ids = select(_T.c.id).where(_T.c.namespace == namespace, _T.c.name.not_in(list(keep_names)))
+        with map_persistence_exceptions(self._session):
+            result = self._session.execute(delete(_ST).where(_ST.c.tag_id.in_(tag_ids)).returning(_ST.c.song_id))
+            return [int(row[0]) for row in result.all()]
 
     def relink_song_tags(
         self,
@@ -841,7 +865,7 @@ class SongTagRepository:
         The whole operation runs in one short repository-owned transaction.
         Returns ``{"moved": int, "skipped": int, "source_orphaned": int}``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 target_edges = _ST.alias("target_song_tags")
 
@@ -901,7 +925,7 @@ class SongTagRepository:
         ordinary tag, so the query is constrained to *namespace* (``default``
         for ordinary genre tags).
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return []
             stmt = (
@@ -928,21 +952,21 @@ class SongTagRepository:
 
     def truncate_song_tag_assignments(self) -> None:
         """Delete all rows from ``song_tags``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_ST))
             self._session.commit()
 
     def count_songs_for_tag(self, tag_id: int) -> int:
         """Count song-tag assignments for a specific tag."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_ST).where(_ST.c.tag_id == tag_id)
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
     def count_songs_by_tag(self, tag_key: str, target_value: str, *, namespace: str) -> int:
         """Count distinct songs assigned to tags matching *tag_key*, *target_value*, and *namespace*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(func.count(func.distinct(_ST.c.song_id)))
                 .join(_T, _T.c.id == _ST.c.tag_id)
@@ -965,7 +989,7 @@ class SongTagRepository:
 
         Each dict contains ``song_id``, ``tag_id``, ``confidence``, and ``source``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not tag_ids:
                 return []
             stmt = select(

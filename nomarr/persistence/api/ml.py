@@ -699,39 +699,16 @@ class MlDb:
     # Vector index management methods (consumer facade)
     # ------------------------------------------------------------------
 
-    def has_vector_index(self, _backbone_id: str) -> bool:
-        """Check if the cold HNSW index exists in the PostgreSQL catalog.
-
-        The partial HNSW index (``ix_embeddings_cold_hnsw``) is created once
-        by the schema migration and shared across all backbones.  The
-        ``backbone_id`` parameter is accepted for API compatibility but is
-        not used — the index covers all cold-tier rows regardless of backbone.
-        """
+    def has_vector_index(self, backbone_id: str) -> bool:
+        """Whether the backbone's cold-tier HNSW index exists."""
         assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.has_cold_hnsw_index()
+        return self._vector_repo.has_cold_hnsw_index(backbone_id)
 
-    def build_vector_index(self, _embed_dim: int) -> None:
-        """No-op — PG manages the cold HNSW index automatically via schema migration.
-
-        ``embed_dim`` is accepted for API compatibility but ignored.
-        """
-        logger.info("PG manages the cold HNSW index automatically via schema migration.")
-
-    def drop_vector_index(self) -> None:
-        """No-op — the partial HNSW index is managed by the schema migration."""
-        logger.info(
-            "PG partial HNSW index (ix_embeddings_cold_hnsw) is managed by the schema migration — drop is a no-op.",
-        )
-
-    def rebuild_vector_index(self, _embed_dim: int) -> None:
-        """Rebuild the cold HNSW index via ``REINDEX INDEX CONCURRENTLY``.
-
-        ``embed_dim`` is accepted for API compatibility but ignored — the
-        index dimension is fixed at schema creation time.
-        """
+    def rebuild_vector_index(self, backbone_id: str) -> None:
+        """Rebuild (or create) the backbone's cold-tier HNSW index."""
         assert self._vector_repo is not None, "VectorRepo not wired"
-        self._vector_repo.rebuild_cold_hnsw_index()
-        logger.info("Successfully rebuilt cold HNSW index (ix_embeddings_cold_hnsw).")
+        self._vector_repo.rebuild_cold_hnsw_index(backbone_id)
+        logger.info("Rebuilt cold HNSW index for backbone %s", backbone_id)
 
     def backfill_genres(self, backbone_id: str) -> int:
         """Backfill missing genres on cold embeddings for a backbone.

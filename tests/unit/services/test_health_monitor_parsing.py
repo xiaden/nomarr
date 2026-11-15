@@ -23,7 +23,7 @@ class TestHandleFrameParsing:
     @pytest.fixture
     def monitor_with_component(self) -> tuple:
         """Create HealthMonitorService with one registered component."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
         )
@@ -191,7 +191,7 @@ class TestPipelineFrameForwarding:
     @pytest.fixture
     def monitor_with_component(self) -> tuple:
         """Create HealthMonitorService with one registered component."""
-        from nomarr.services.infrastructure.health_monitor_svc import (
+        from nomarr.services.health_monitor_svc import (
             HealthMonitorConfig,
             HealthMonitorService,
         )

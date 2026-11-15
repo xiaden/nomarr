@@ -66,7 +66,7 @@ class PipelineRepository:
 
     def upsert_pipeline_state(self, library_id: int, state_key: str, state_data: dict[str, Any]) -> None:
         """Insert-or-update a pipeline state via ``ON CONFLICT``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 payload = {
                     "library_id": library_id,
@@ -122,7 +122,7 @@ class PipelineRepository:
         Raises:
             LibraryOperationConflict: When a tag write is currently admitted.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(select(_L.c.id).where(_L.c.id == library_id).with_for_update()).scalar_one()
                 rows = self._session.execute(
@@ -194,7 +194,7 @@ class PipelineRepository:
         self._assert_axis_available(library_id, operation="physical_write", require_clear=SCAN_STATE_FIELD)
 
     def _assert_axis_available(self, library_id: int, *, operation: str, require_clear: str) -> None:
-        with map_persistence_exceptions(), self._session.begin_nested():
+        with map_persistence_exceptions(self._session), self._session.begin_nested():
             # Lock the parent row so the guard shares the admission boundary even
             # when no pipeline-state rows exist yet.  The surrounding repository
             # intent retains this lock through its mutation commit.
@@ -218,7 +218,7 @@ class PipelineRepository:
 
     def _admit(self, library_id: int, *, operation: str) -> dict[str, str]:
         """Evaluate and transition one lifecycle axis in a short transaction."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 # The parent library row is the common serialization boundary even
                 # before either lifecycle axis has materialized a pipeline row.
@@ -289,12 +289,12 @@ class PipelineRepository:
             )
             .where(_S.c.library_id == library_id, _SS.c.name == state)
         )
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             return int(self._session.execute(stmt).scalar() or 0)
 
     def get_state(self, library_id: int, state_key: str) -> PipelineStateRow | None:
         """Fetch a pipeline state by ``(library_id, state_key)``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
                 _T.c.state_key == state_key,
@@ -305,7 +305,7 @@ class PipelineRepository:
 
     def update_pipeline_state(self, library_id: int, state_key: str, state_data: dict[str, Any]) -> None:
         """Update ``state_data`` for a ``(library_id, state_key)`` pair."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = (
                     update(_T)
@@ -323,7 +323,7 @@ class PipelineRepository:
 
     def delete_pipeline_state(self, library_id: int) -> int:
         """Delete all pipeline states for a library; return row count."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T).where(_T.c.library_id == library_id)
                 result = self._session.execute(stmt)
@@ -341,7 +341,7 @@ class PipelineRepository:
         avoid the PostgreSQL ``@>`` operator, which is not available on SQLite.
         Works identically on both backends.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_L.c.id, _T.c.state_data).select_from(
                 _L.outerjoin(
                     _T,
@@ -357,7 +357,7 @@ class PipelineRepository:
 
     def count_pipeline_states(self) -> int:
         """Return total row count of ``pipeline_states``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T)
             result = self._session.execute(stmt)
             return result.scalar() or 0
@@ -379,7 +379,7 @@ class PipelineRepository:
         ``greatest`` expression is PostgreSQL-specific, matching this repo's
         supported database.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_S)
                 .join(_SSA, _S.c.id == _SSA.c.song_id)
@@ -401,7 +401,7 @@ class PipelineRepository:
 
     def get_state_edges_for_songs(self, song_ids: list[int]) -> list[dict[str, Any]]:
         """Return pipeline-state dicts for libraries that own *song_ids*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return []
             lib_ids_stmt = select(distinct(_S.c.library_id)).where(_S.c.id.in_(song_ids))

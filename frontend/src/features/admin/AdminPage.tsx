@@ -3,6 +3,7 @@
  *
  * Features:
  * - Server restart
+ * - Clean nom: tags (tag maintenance)
  * - Inspect tags (debug tool)
  */
 
@@ -16,13 +17,16 @@ import { VectorMaintenance } from "./components/VectorMaintenance";
 import { useAdminActions } from "./hooks/useAdminActions";
 
 export function AdminPage() {
-  const { actionLoading, handleRestart, dialogState } =
-    useAdminActions();
+  const { actionLoading, handleRestart, handleCleanNomTags, dialogState } = useAdminActions();
 
   return (
     <PageContainer title="Admin">
       <Stack spacing={2.5}>
-        <SystemControls onRestart={handleRestart} actionLoading={actionLoading} />
+        <SystemControls
+          onRestart={handleRestart}
+          onCleanNomTags={handleCleanNomTags}
+          actionLoading={actionLoading}
+        />
         <VectorMaintenance />
         <InspectTags />
       </Stack>

@@ -520,24 +520,6 @@ class TestVectorRepoSqlAlchemyTyping:
       a non-existent ``result.rowcount`` attribute access.
     """
 
-    def test_rebuild_cold_hnsw_index_uses_narrowed_engine_and_connect(self) -> None:
-        session = MagicMock()
-        engine = MagicMock()
-        connection = MagicMock()
-        session.get_bind.return_value = engine
-        # ``cast("Engine", get_bind())`` -> ``.connect().execution_options(...)``
-        engine.connect.return_value.execution_options.return_value = connection
-        connection.__enter__ = MagicMock(return_value=connection)
-        connection.__exit__ = MagicMock(return_value=False)
-        repo = VectorRepo(session)
-
-        repo.rebuild_cold_hnsw_index()
-
-        session.get_bind.assert_called_once_with()
-        engine.connect.assert_called_once_with()
-        engine.connect.return_value.execution_options.assert_called_once_with(isolation_level="AUTOCOMMIT")
-        connection.execute.assert_called_once()
-
     def test_drain_hot_to_cold_returns_int_rowcount(self) -> None:
         session = MagicMock()
         result = MagicMock()

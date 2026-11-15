@@ -1,8 +1,0 @@
-{
-  "scope": "resolver and scalar-write closure",
-  "authority": "SongLocator application identity; generated song/library keys remain persistence-private",
-  "required_allowlist_fields": ["owner", "boundary", "reason", "positive_test", "non_propagation", "removal_condition"],
-  "allowlisted_resolvers": [],
-  "allowlisted_integer_adapters": [],
-  "residual_owners": [{"residual": "persistence-private SongRepository ID/path joins and tests", "owner": "persistence", "stop_condition": "must remain private"}]
-}

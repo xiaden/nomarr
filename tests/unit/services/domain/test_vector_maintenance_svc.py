@@ -1,4 +1,4 @@
-"""Tests for ``nomarr.services.domain.vector_maintenance_svc``."""
+"""Tests for ``nomarr.facades.vector_maintenance``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.services.domain.vector_maintenance_svc import VectorMaintenanceService
 
 
 def _make_library(name: str = "Test Library") -> Library:
@@ -15,9 +15,9 @@ def _make_library(name: str = "Test Library") -> Library:
     return Library(name=name, root_path="/music")
 
 
-def _make_service(db: MagicMock | None = None, models_dir: str = "/models") -> VectorMaintenanceService:
-    """Build a minimal VectorMaintenanceService for tests."""
-    return VectorMaintenanceService(
+def _make_service(db: MagicMock | None = None, models_dir: str = "/models") -> VectorMaintenanceFacade:
+    """Build a minimal VectorMaintenanceFacade for tests."""
+    return VectorMaintenanceFacade(
         db=db or MagicMock(),
         models_dir=models_dir,
         config_svc=MagicMock(),
@@ -25,7 +25,7 @@ def _make_service(db: MagicMock | None = None, models_dir: str = "/models") -> V
 
 
 class TestGetBackboneVectorStats:
-    """Tests for ``VectorMaintenanceService.get_backbone_vector_stats``."""
+    """Tests for ``VectorMaintenanceFacade.get_backbone_vector_stats``."""
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -36,7 +36,7 @@ class TestGetBackboneVectorStats:
 
         with (
             patch(
-                "nomarr.services.domain.vector_maintenance_svc.discover_backbones",
+                "nomarr.facades.vector_maintenance.discover_backbones",
                 return_value=[],
             ) as mock_discover_backbones,
         ):
@@ -54,7 +54,7 @@ class TestGetBackboneVectorStats:
 
         with (
             patch(
-                "nomarr.services.domain.vector_maintenance_svc.discover_backbones",
+                "nomarr.facades.vector_maintenance.discover_backbones",
                 return_value=["effnet"],
             ),
             patch.object(
@@ -85,7 +85,7 @@ class TestGetBackboneVectorStats:
 
         with (
             patch(
-                "nomarr.services.domain.vector_maintenance_svc.discover_backbones",
+                "nomarr.facades.vector_maintenance.discover_backbones",
                 return_value=["broken", "effnet"],
             ),
             patch.object(
@@ -116,7 +116,7 @@ class TestGetBackboneVectorStats:
 
         with (
             patch(
-                "nomarr.services.domain.vector_maintenance_svc.discover_backbones",
+                "nomarr.facades.vector_maintenance.discover_backbones",
                 return_value=["effnet"],
             ),
             patch.object(

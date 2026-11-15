@@ -8,7 +8,7 @@ import pytest
 
 from nomarr.helpers import ManagedTask
 from nomarr.helpers.exceptions import TaskCancelledError
-from nomarr.services.infrastructure.background_tasks_svc import BackgroundTaskService
+from nomarr.services.background_tasks_svc import BackgroundTaskService
 
 pytestmark = pytest.mark.unit
 

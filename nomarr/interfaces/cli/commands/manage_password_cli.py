@@ -5,13 +5,13 @@ from __future__ import annotations
 import getpass
 from typing import TYPE_CHECKING
 
+from nomarr.cli_bootstrap import get_keys_service
 from nomarr.interfaces.cli.cli_ui import print_error, print_info, print_success
-from nomarr.services.infrastructure.cli_bootstrap_svc import get_keys_service
 
 if TYPE_CHECKING:
     import argparse
 
-    from nomarr.services.infrastructure.keys_svc import KeyManagementService
+    from nomarr.facades.keys import KeyFacade
 
 
 def cmd_manage_password(args: argparse.Namespace) -> int:
@@ -29,7 +29,7 @@ def cmd_manage_password(args: argparse.Namespace) -> int:
     return 1
 
 
-def _show_password(service: KeyManagementService) -> int:
+def _show_password(service: KeyFacade) -> int:
     """Show current password hash."""
     try:
         service.get_admin_password_hash()
@@ -45,7 +45,7 @@ def _show_password(service: KeyManagementService) -> int:
     return 0
 
 
-def _verify_password(service: KeyManagementService) -> int:
+def _verify_password(service: KeyFacade) -> int:
     """Verify if a password is correct."""
     try:
         password_hash = service.get_admin_password_hash()
@@ -63,7 +63,7 @@ def _verify_password(service: KeyManagementService) -> int:
     return 1
 
 
-def _reset_password(service: KeyManagementService) -> int:
+def _reset_password(service: KeyFacade) -> int:
     """Reset admin password using service method (no direct DB access)."""
     print_info("Reset admin password for web UI")
 
