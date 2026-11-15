@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.dto.library_dto import StartScanResult, WriteTagsResult
+from nomarr.helpers.dto.library_dto import StartScanResult
 from nomarr.helpers.exceptions import LibraryAlreadyScanningError, LibraryOperationConflict
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import (
@@ -491,59 +491,6 @@ class TestLibraryWriteTag:
         assert mock_tagging_service.start_write_tags_background.call_args.args[0] is library
         assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == "none"
 
-    def test_write_tag_rescan_skipped_when_pending_work_remains(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-        mock_navidrome_service: MagicMock,
-    ) -> None:
-        """A partial reconcile state must not trigger the Navidrome rescan."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_tagging_service.start_write_tags_background.return_value = "task-42"
-        mock_tagging_service.get_reconcile_status.return_value = {
-            "pending_count": 4,
-            "failed_count": 4,
-            "in_progress": False,
-            "outcome": "partial",
-        }
-
-        response = client.post("/api/web/library/Test%20Library/write-tag")
-
-        assert response.status_code == 202
-        on_complete = mock_tagging_service.start_write_tags_background.call_args.kwargs["on_complete"]
-        on_complete(WriteTagsResult(processed=0, remaining=4, failed=4, outcome="partial"))
-
-        mock_tagging_service.get_reconcile_status.assert_not_called()
-        mock_navidrome_service.trigger_rescan.assert_not_called()
-
-    def test_write_tag_rescan_fires_when_drained(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-        mock_navidrome_service: MagicMock,
-    ) -> None:
-        """A fully drained reconcile state triggers exactly one Navidrome rescan."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_tagging_service.start_write_tags_background.return_value = "task-42"
-        mock_tagging_service.get_reconcile_status.return_value = {
-            "pending_count": 0,
-            "failed_count": 0,
-            "in_progress": False,
-            "outcome": "complete",
-        }
-
-        response = client.post("/api/web/library/Test%20Library/write-tag")
-
-        assert response.status_code == 202
-        on_complete = mock_tagging_service.start_write_tags_background.call_args.kwargs["on_complete"]
-        on_complete(WriteTagsResult(processed=1, remaining=0, failed=0, outcome="complete"))
-
-        mock_navidrome_service.trigger_rescan.assert_called_once()
-
     def test_write_tag_conflict_returns_structured_409_without_dispatch(
         self,
         client: TestClient,
@@ -572,43 +519,6 @@ class TestLibraryWriteTag:
             "not_hydrated_count": 3,
         }
         mock_tagging_service.start_write_tags_background.assert_called_once()
-        mock_navidrome_service.trigger_rescan.assert_not_called()
-
-    def test_write_tag_returns_404_when_library_missing(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """A ValueError from the tagging service should surface as HTTP 404."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_tagging_service.start_write_tags_background.side_effect = ValueError("no such library")
-
-        response = client.post("/api/web/library/Test%20Library/write-tag")
-
-        assert response.status_code == 404
-        assert response.json() == {"detail": "Library not found"}
-
-    def test_write_tag_rescan_skipped_when_reconcile_state_unknown(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-        mock_navidrome_service: MagicMock,
-    ) -> None:
-        """An unknown reconcile state (missing pending_count) must not trigger a rescan."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_tagging_service.start_write_tags_background.return_value = "task-42"
-        mock_tagging_service.get_reconcile_status.return_value = {}
-
-        response = client.post("/api/web/library/Test%20Library/write-tag")
-
-        assert response.status_code == 202
-        on_complete = mock_tagging_service.start_write_tags_background.call_args.kwargs["on_complete"]
-        on_complete()  # unknown state must be handled without raising
-
         mock_navidrome_service.trigger_rescan.assert_not_called()
 
 

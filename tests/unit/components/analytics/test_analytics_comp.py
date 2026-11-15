@@ -127,10 +127,12 @@ class TestComputeMoodDistribution:
         assert result.mood_regular == {}
         assert result.mood_loose == {}
 
-    def test_handles_malformed_json_gracefully(self) -> None:
-        rows = [("mood-strict", "not valid json")]
+    def test_counts_one_scalar_value_per_stored_row(self) -> None:
+        """See the record this names."""
+        rows = [("nom:mood-strict", "Happy"), ("nom:mood-strict", "Happy"), ("nom:mood-loose", "Dark")]
         result = compute_mood_distribution(rows)
-        assert result.mood_strict == {}
+        assert result.mood_strict == {"Happy": 2}
+        assert result.mood_loose == {"Dark": 1}
 
 
 @pytest.mark.unit

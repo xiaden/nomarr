@@ -234,7 +234,7 @@ the database would be synced on demand or on schedule.
 This replaces the current file-generation and drop workflow entirely for users who
 have Navidrome configured.
 
-**Complexity:** Low. `NavidromeService` gains a Subsonic HTTP client and a
+**Complexity:** Low. `NavidromeFacade` gains a Subsonic HTTP client and a
 `sync_playlist` method. The existing playlist generation logic stays, the output
 destination changes.
 

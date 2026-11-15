@@ -1,4 +1,4 @@
-"""Tests for ``nomarr.services.domain.metadata_svc``."""
+"""Tests for ``nomarr.facades.metadata``."""
 
 from __future__ import annotations
 
@@ -6,15 +6,15 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from nomarr.facades.metadata import COLLECTION_REL_MAP, EntityCollection, MetadataFacade
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagCleanupResult, TagRef
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.services.domain.metadata_svc import COLLECTION_REL_MAP, EntityCollection, MetadataService
 
 
-def _make_service(*, db: MagicMock | None = None) -> MetadataService:
-    """Build a MetadataService with a mock database."""
-    return MetadataService(db=db or MagicMock())
+def _make_service(*, db: MagicMock | None = None) -> MetadataFacade:
+    """Build a MetadataFacade with a mock database."""
+    return MetadataFacade(db=db or MagicMock())
 
 
 _LIBRARY = LibraryIdentity(library_uuid="6313b0d3-d270-47a8-9e0d-21e8255107e3")
@@ -64,8 +64,8 @@ class TestListEntities:
         service = _make_service(db=mock_db)
 
         with (
-            patch("nomarr.services.domain.metadata_svc.list_tags_by_name", return_value=[]) as mock_list,
-            patch("nomarr.services.domain.metadata_svc.count_tags_by_name", return_value=0) as mock_count,
+            patch("nomarr.facades.metadata.list_tags_by_name", return_value=[]) as mock_list,
+            patch("nomarr.facades.metadata.count_tags_by_name", return_value=0) as mock_count,
         ):
             result = service.list_entities(collection)
 
@@ -99,8 +99,8 @@ class TestListEntities:
         service = _make_service(db=mock_db)
 
         with (
-            patch("nomarr.services.domain.metadata_svc.list_tags_by_name", return_value=listed_tags) as mock_list,
-            patch("nomarr.services.domain.metadata_svc.count_tags_by_name", return_value=1) as mock_count,
+            patch("nomarr.facades.metadata.list_tags_by_name", return_value=listed_tags) as mock_list,
+            patch("nomarr.facades.metadata.count_tags_by_name", return_value=1) as mock_count,
         ):
             result = service.list_entities("artist", limit=10, offset=5, search="art")
 
@@ -179,7 +179,7 @@ class TestGetEntityCounts:
         service = _make_service(db=mock_db)
 
         with patch(
-            "nomarr.services.domain.metadata_svc.count_tags_by_name",
+            "nomarr.facades.metadata.count_tags_by_name",
             side_effect=lambda _db, name: counts_by_name[name],
         ) as mock_count:
             result = service.get_entity_counts()
@@ -212,7 +212,7 @@ class TestListSongsForEntity:
         songs = [MagicMock(), MagicMock()]
         mock_db.library.find_songs_with_tag.side_effect = [songs, [MagicMock() for _ in range(5)]]
         with patch(
-            "nomarr.services.domain.metadata_svc.locators_for_carriers",
+            "nomarr.facades.metadata.locators_for_carriers",
             return_value=[_S1, _S2],
         ):
             result = service.list_songs_for_entity("artist", "Metallica", "artist", limit=10, offset=0)
@@ -251,11 +251,11 @@ class TestCleanupOrphanedEntities:
         service = _make_service(db=mock_db)
         with (
             patch(
-                "nomarr.services.domain.metadata_svc.count_orphaned_tags",
+                "nomarr.facades.metadata.count_orphaned_tags",
                 return_value=5,
             ) as mock_count,
             patch(
-                "nomarr.services.domain.metadata_svc.cleanup_orphaned_tags",
+                "nomarr.facades.metadata.cleanup_orphaned_tags",
             ) as mock_cleanup,
         ):
             result = service.cleanup_orphaned_entities(dry_run=True)
@@ -271,11 +271,11 @@ class TestCleanupOrphanedEntities:
         service = _make_service(db=mock_db)
         with (
             patch(
-                "nomarr.services.domain.metadata_svc.count_orphaned_tags",
+                "nomarr.facades.metadata.count_orphaned_tags",
                 return_value=9,
             ) as mock_count,
             patch(
-                "nomarr.services.domain.metadata_svc.cleanup_orphaned_tags",
+                "nomarr.facades.metadata.cleanup_orphaned_tags",
                 return_value=TagCleanupResult(deleted=4, orphaned=7),
             ) as mock_cleanup,
         ):
@@ -303,7 +303,7 @@ class TestMetadataTraversal:
         ]
         service = _make_service(db=mock_db)
         with patch(
-            "nomarr.services.domain.metadata_svc.locators_for_carriers",
+            "nomarr.facades.metadata.locators_for_carriers",
             return_value=[_S1, _S2],
         ):
             result = service.list_albums_for_artist("Metallica", limit=10)
@@ -326,7 +326,7 @@ class TestMetadataTraversal:
         ]
         service = _make_service(db=mock_db)
         with patch(
-            "nomarr.services.domain.metadata_svc.locators_for_carriers",
+            "nomarr.facades.metadata.locators_for_carriers",
             return_value=[_S3, _S1],
         ):
             result = service.list_artists_for_album("Record", limit=1)

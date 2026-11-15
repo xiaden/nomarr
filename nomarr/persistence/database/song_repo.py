@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, and_, case, delete, func, or_, select, update
+from sqlalchemy import Table, and_, case, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_tag import SongTag
+from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
@@ -28,6 +29,8 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
 _T = cast("Table", Song.__table__)
+_TAGS = cast("Table", Tag.__table__)
+_SONG_TAGS = cast("Table", SongTag.__table__)
 
 
 def _row_to_dto(row: Row) -> SongRow:
@@ -64,7 +67,7 @@ class SongRepository:
 
     def add_song(self, payload: dict[str, Any]) -> int:
         """Insert a new song row and return its ``id``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 payload = {**payload, "created_at": payload.get("created_at", now_ms().value)}
                 row = insert_one(_T, payload, session=self._session)
@@ -73,13 +76,13 @@ class SongRepository:
 
     def get_song(self, song_id: int) -> SongRow | None:
         """Fetch a single song by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_T, song_id, session=self._session)
             return _row_to_dto(row) if row else None
 
     def get_song_by_path(self, path: str, library_id: int) -> SongRow | None:
         """Fetch a song by path within a specific library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.path == path, _T.c.library_id == library_id)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -92,7 +95,7 @@ class SongRepository:
         arbitrary row when libraries contain the same relative path could
         delete the wrong song, so ambiguous matches are treated as missing.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.path == path).order_by(_T.c.id).limit(2)
             result = self._session.execute(stmt)
             rows = result.all()
@@ -100,7 +103,7 @@ class SongRepository:
 
     def get_song_by_normalized_path(self, library_id: int, normalized_path: str) -> SongRow | None:
         """Fetch a song by normalized path within a specific library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.library_id == library_id,
                 _T.c.normalized_path == normalized_path,
@@ -111,7 +114,7 @@ class SongRepository:
 
     def upsert_song(self, payload: dict[str, Any]) -> int:
         """Insert or update a song, keyed on ``(library_id, path)`` unique constraint."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 payload = {**payload, "created_at": payload.get("created_at", now_ms().value)}
                 stmt = (
@@ -145,7 +148,7 @@ class SongRepository:
         repository-owned typed batch intent so the song row and its initial
         state assignments share one transaction.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not payloads:
                 return []
             with self._session.begin_nested():
@@ -169,7 +172,7 @@ class SongRepository:
 
     def update_song_calibration_hash(self, song_id: int, calibration_hash: str) -> bool:
         """Set a song calibration hash in one repository-owned transaction."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = update(_T).where(_T.c.id == song_id).values(calibration_hash=calibration_hash)
                 result = self._session.execute(stmt)
@@ -185,7 +188,7 @@ class SongRepository:
             .where(_T.c.id.in_(list(hashes_by_song)))
             .values(calibration_hash=case(hashes_by_song, value=_T.c.id))
         )
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 result = self._session.execute(stmt)
             self._session.commit()
@@ -208,7 +211,7 @@ class SongRepository:
         invalidates the scoped session before the error reaches the facade.
         """
         try:
-            with map_persistence_exceptions():
+            with map_persistence_exceptions(self._session):
                 with self._session.begin_nested():
                     column = getattr(_T.c, field)
                     row = self._session.execute(
@@ -251,7 +254,7 @@ class SongRepository:
     ) -> str:
         """Guardedly replace a Chromaprint for one private locator."""
         try:
-            with map_persistence_exceptions():
+            with map_persistence_exceptions(self._session):
                 with self._session.begin_nested():
                     current = self._session.execute(
                         select(_T.c.chromaprint).where(
@@ -288,7 +291,7 @@ class SongRepository:
 
     def update_song(self, song_id: int, fields: dict[str, Any]) -> None:
         """Update arbitrary fields on a song row."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 update_by_field(_T, "id", song_id, fields, session=self._session)
             self._session.commit()
@@ -330,7 +333,7 @@ class SongRepository:
             relocates or fabricates a different row.
 
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = (
                     update(_T)
@@ -447,7 +450,7 @@ class SongRepository:
 
     def delete_song(self, song_id: int) -> None:
         """Delete a single song by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_T, song_id, session=self._session)
             self._session.commit()
@@ -456,7 +459,7 @@ class SongRepository:
 
     def get_songs_by_ids(self, song_ids: list[int]) -> list[SongRow]:
         """Fetch multiple songs by their primary keys."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return []
             stmt = select(_T).where(_T.c.id.in_(song_ids))
@@ -465,7 +468,7 @@ class SongRepository:
 
     def get_library_ids_for_songs(self, song_ids: list[int]) -> dict[int, int]:
         """Return ``{song_id: library_id}`` mapping for the given song ids."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return {}
             stmt = select(_T.c.id, _T.c.library_id).where(_T.c.id.in_(song_ids))
@@ -474,7 +477,7 @@ class SongRepository:
 
     def list_library_song_ids(self, library_id: int, *, limit: int | None = None) -> list[int]:
         """Return song ids belonging to a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.id).where(_T.c.library_id == library_id)
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -483,7 +486,7 @@ class SongRepository:
 
     def list_songs(self, library_id: int, *, limit: int | None = None) -> list[SongRow]:
         """Return full song rows belonging to a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.library_id == library_id)
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -492,7 +495,7 @@ class SongRepository:
 
     def list_existing_song_paths(self, library_id: int, paths: list[str]) -> list[str]:
         """Return paths from *paths* that already exist in a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not paths:
                 return []
             stmt = select(_T.c.path).where(
@@ -522,7 +525,7 @@ class SongRepository:
 
     def get_song_ids_by_paths(self, library_id: int, paths: list[str]) -> dict[str, int]:
         """Return song IDs keyed by path within a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not paths:
                 return {}
             stmt = select(_T.c.path, _T.c.id).where(
@@ -534,7 +537,7 @@ class SongRepository:
 
     def find_song_by_chromaprint(self, library_id: int, chromaprint: str) -> SongRow | None:
         """Find a song by chromaprint within a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.chromaprint == chromaprint,
                 _T.c.library_id == library_id,
@@ -550,7 +553,7 @@ class SongRepository:
         materializes an unbounded match set; ``complete`` is false when the
         sentinel exists. Results are deterministically ordered by ``id``.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T)
                 .where(
@@ -573,7 +576,7 @@ class SongRepository:
         there is no parent folder to recurse beneath. For direct members of
         exactly one folder use :meth:`list_songs_in_exact_folder`.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if folder_rel_path in ("", "."):
                 stmt = select(_T).where(
                     _T.c.library_id == library_id,
@@ -599,7 +602,7 @@ class SongRepository:
         excluded by the negative wildcard predicate. Use
         :meth:`list_songs_for_folder` for the recursive whole-subtree read.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if folder_rel_path in ("", "."):
                 stmt = select(_T).where(
                     _T.c.library_id == library_id,
@@ -635,7 +638,7 @@ class SongRepository:
         maintenance-only bounded read: it materializes at most *limit* rows and
         never the whole library.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.library_id == library_id)
             if after_normalized_path is not None:
                 stmt = stmt.where(_T.c.normalized_path > after_normalized_path)
@@ -647,7 +650,7 @@ class SongRepository:
 
     def remove_songs(self, song_ids: list[int]) -> None:
         """Delete multiple songs by id.  FK CASCADE handles derived data."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not song_ids:
                 return
             with self._session.begin_nested():
@@ -657,7 +660,7 @@ class SongRepository:
 
     def list_orphaned_song_ids(self) -> list[int]:
         """Return song ids whose ``library_id`` has no matching library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             from nomarr.persistence.models.library import Library
 
             lib_table = Library.__table__
@@ -669,28 +672,28 @@ class SongRepository:
 
     def truncate_songs(self) -> None:
         """Delete all rows from ``songs``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T))
             self._session.commit()
 
     def truncate_song_links(self) -> None:
         """Delete all rows from the ``song_tags`` junction table."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(cast("Table", SongTag.__table__)))
             self._session.commit()
 
     def count_songs(self, library_id: int) -> int:
         """Return the number of songs belonging to *library_id*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T).where(_T.c.library_id == library_id)
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
     def count_recently_tagged(self, cutoff_ms: int) -> int:
         """Count songs with ``last_tagged_at >= cutoff_ms``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T).where(_T.c.last_tagged_at >= cutoff_ms)
             result = self._session.execute(stmt)
             return result.scalar() or 0
@@ -702,9 +705,74 @@ class SongRepository:
         limit: int | None = None,
     ) -> list[SongRow]:
         """Return song rows for a library ordered by id (for fuzzy matching)."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(_T.c.library_id == library_id).order_by(_T.c.id)
             if limit is not None:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
+
+    def search_song_page(
+        self,
+        *,
+        text_pattern: str | None,
+        artist_pattern: str | None,
+        album_pattern: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[int], int]:
+        """One page of song ids matching ILIKE filters, ordered by artist, album, title.
+
+        Filters match any value of the ``default``-namespace tag. ``text_pattern``
+        matches title, artist or album, or only title when an artist or album
+        filter is also given. Sorting is case-insensitive with missing values
+        last. Returns ``(page_ids, total_matches)``.
+        """
+
+        def has_tag(name: str, pattern: str) -> Any:
+            return exists(
+                select(1)
+                .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
+                .where(
+                    _SONG_TAGS.c.song_id == _T.c.id,
+                    _TAGS.c.namespace == "default",
+                    _TAGS.c.name == name,
+                    _TAGS.c.value.ilike(pattern),
+                )
+            )
+
+        def first_value(name: str) -> Any:
+            return (
+                select(func.min(func.lower(_TAGS.c.value)))
+                .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
+                .where(_SONG_TAGS.c.song_id == _T.c.id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
+                .scalar_subquery()
+            )
+
+        conditions: list[Any] = []
+        if artist_pattern:
+            conditions.append(has_tag("artist", artist_pattern))
+        if album_pattern:
+            conditions.append(has_tag("album", album_pattern))
+        if text_pattern:
+            if artist_pattern or album_pattern:
+                conditions.append(has_tag("title", text_pattern))
+            else:
+                conditions.append(
+                    has_tag("title", text_pattern) | has_tag("artist", text_pattern) | has_tag("album", text_pattern)
+                )
+        with map_persistence_exceptions(self._session):
+            total = int(self._session.execute(select(func.count()).select_from(_T).where(*conditions)).scalar() or 0)
+            stmt = (
+                select(_T.c.id)
+                .where(*conditions)
+                .order_by(
+                    first_value("artist").asc().nulls_last(),
+                    first_value("album").asc().nulls_last(),
+                    first_value("title").asc().nulls_last(),
+                    _T.c.id,
+                )
+                .limit(limit)
+                .offset(offset)
+            )
+            return [row[0] for row in self._session.execute(stmt).all()], total

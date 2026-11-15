@@ -1,0 +1,37 @@
+"""Library search filters, sorts and pages in the database."""
+
+from __future__ import annotations
+
+import pytest
+
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+
+pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
+
+
+def _tag(song, **values: str) -> list[SongTagAssignment]:
+    return [
+        SongTagAssignment(name=name, value=value, namespace="default", source="test") for name, value in values.items()
+    ]
+
+
+def test_search_pages_matches_in_artist_album_title_order(db, seed_data) -> None:
+    """Search results stay correct when a page is read without loading every song."""
+    song1, song2, song3 = seed_data["song_identities"]
+    db.library.replace_song_tags(song1, _tag(song1, artist="beta", album="b", title="Zed"))
+    db.library.replace_song_tags(song2, _tag(song2, artist="Alpha", album="a", title="Two"))
+    db.library.replace_song_tags(song3, _tag(song3, artist="alpha", album="a", title="One"))
+
+    everything, total = db.library.search_song_page(limit=10)
+    assert total == 3
+    assert [c.identity for c in everything] == [song3, song2, song1]
+
+    page, total = db.library.search_song_page(text="alp", limit=1, offset=1)
+    assert total == 2
+    assert [c.identity for c in page] == [song2]
+
+    by_artist, total = db.library.search_song_page(artist="BETA", limit=10)
+    assert (total, [c.identity for c in by_artist]) == (1, [song1])
+
+    title_only, total = db.library.search_song_page(text="o", artist="alpha", limit=10)
+    assert [c.identity for c in title_only] == [song3, song2]

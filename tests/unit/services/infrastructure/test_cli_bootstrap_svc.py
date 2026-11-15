@@ -1,4 +1,4 @@
-"""Unit tests for ``nomarr.services.infrastructure.cli_bootstrap_svc``."""
+"""Unit tests for ``nomarr.cli_bootstrap``."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.persistence.db import Database
-from nomarr.services.infrastructure.cli_bootstrap_svc import (
+from nomarr.cli_bootstrap import (
     get_config_service,
     get_database,
     get_keys_service,
     get_metadata_service,
 )
+from nomarr.persistence.db import Database
 
 
 class TestGetDatabase:
@@ -22,7 +22,7 @@ class TestGetDatabase:
     @pytest.mark.mocked
     def test_returns_database_instance(self) -> None:
         """get_database() returns a Database instance."""
-        with patch("nomarr.services.infrastructure.cli_bootstrap_svc.Database") as mock_db_cls:
+        with patch("nomarr.cli_bootstrap.Database") as mock_db_cls:
             result = get_database()
 
         assert result is mock_db_cls.return_value
@@ -32,7 +32,7 @@ class TestGetDatabase:
     def test_uses_pg_database_url_env_var(self) -> None:
         """get_database() passes PG_DATABASE_URL env var to Database constructor."""
         with (
-            patch("nomarr.services.infrastructure.cli_bootstrap_svc.Database") as mock_db_cls,
+            patch("nomarr.cli_bootstrap.Database") as mock_db_cls,
             patch.dict("os.environ", {"PG_DATABASE_URL": "postgresql://custom:url@host:5432/customdb"}),
         ):
             get_database()
@@ -46,7 +46,7 @@ class TestGetDatabase:
         import os
 
         with (
-            patch("nomarr.services.infrastructure.cli_bootstrap_svc.Database") as mock_db_cls,
+            patch("nomarr.cli_bootstrap.Database") as mock_db_cls,
             patch.dict("os.environ", {}, clear=True),
         ):
             os.environ.pop("PG_DATABASE_URL", None)
@@ -62,7 +62,7 @@ class TestGetConfigService:
     @pytest.mark.mocked
     def test_returns_config_service_instance(self) -> None:
         """get_config_service() returns a ConfigService instance."""
-        with patch("nomarr.services.infrastructure.cli_bootstrap_svc.ConfigService") as mock_cls:
+        with patch("nomarr.cli_bootstrap.ConfigService") as mock_cls:
             result = get_config_service()
 
         assert result is mock_cls.return_value
@@ -75,12 +75,12 @@ class TestGetKeysService:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_key_management_service_with_injected_db(self) -> None:
-        """get_keys_service() returns KeyManagementService with injected Database."""
+        """get_keys_service() returns KeyFacade with injected Database."""
         mock_db = MagicMock(spec=Database)
 
         with (
-            patch("nomarr.services.infrastructure.cli_bootstrap_svc.get_database", return_value=mock_db),
-            patch("nomarr.services.infrastructure.cli_bootstrap_svc.KeyManagementService") as mock_cls,
+            patch("nomarr.cli_bootstrap.get_database", return_value=mock_db),
+            patch("nomarr.cli_bootstrap.KeyFacade") as mock_cls,
         ):
             result = get_keys_service()
 
@@ -94,12 +94,12 @@ class TestGetMetadataService:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_metadata_service_with_injected_db(self) -> None:
-        """get_metadata_service() returns MetadataService with injected Database."""
+        """get_metadata_service() returns MetadataFacade with injected Database."""
         mock_db = MagicMock(spec=Database)
 
         with (
-            patch("nomarr.services.infrastructure.cli_bootstrap_svc.get_database", return_value=mock_db),
-            patch("nomarr.services.infrastructure.cli_bootstrap_svc.MetadataService") as mock_cls,
+            patch("nomarr.cli_bootstrap.get_database", return_value=mock_db),
+            patch("nomarr.cli_bootstrap.MetadataFacade") as mock_cls,
         ):
             result = get_metadata_service()
 

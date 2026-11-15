@@ -22,9 +22,9 @@ from nomarr.interfaces.api.web.dependencies import get_library_service, get_play
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from nomarr.facades.library import LibraryFacade
+    from nomarr.facades.playlist_import import PlaylistImportFacade
     from nomarr.helpers.dataclasses.library_dataclass import Library
-    from nomarr.services.domain.library_svc import LibraryService
-    from nomarr.services.domain.playlist_import_svc import PlaylistImportService
 
 router = APIRouter(prefix="/playlist-import", tags=["Playlist Import"])
 
@@ -32,8 +32,8 @@ router = APIRouter(prefix="/playlist-import", tags=["Playlist Import"])
 @router.post("/convert", dependencies=[Depends(verify_session)])
 async def web_convert_playlist(
     request: ConvertPlaylistRequest,
-    playlist_service: Annotated["PlaylistImportService", Depends(get_playlist_import_service)],
-    library_service: Annotated["LibraryService", Depends(get_library_service)],
+    playlist_service: Annotated["PlaylistImportFacade", Depends(get_playlist_import_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
 ) -> ConvertPlaylistResponse:
     """Convert a streaming playlist URL to local M3U playlist.
 
@@ -74,7 +74,7 @@ async def web_convert_playlist(
 
 @router.get("/spotify-status", dependencies=[Depends(verify_session)])
 async def web_spotify_credentials_status(
-    playlist_service: Annotated["PlaylistImportService", Depends(get_playlist_import_service)],
+    playlist_service: Annotated["PlaylistImportFacade", Depends(get_playlist_import_service)],
 ) -> SpotifyCredentialsStatusResponse:
     """Check if Spotify credentials are configured.
 

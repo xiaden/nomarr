@@ -10,7 +10,8 @@ row-shaped song document, reads ``doc[\"id\"]``/``doc[\"path\"]``, calls
 
 from __future__ import annotations
 
-from pathlib import Path
+import contextlib
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
 
 from nomarr.components.library.library_song_state_comp import count_untagged_files
@@ -260,9 +261,20 @@ def tagged_songs_for_locators(db: Database, locators: Sequence[SongIdentity]) ->
 # ─────────────────────────────────────────────────────────────────────────
 
 
-def _normalize_path(path: str) -> str:
-    """Normalize a caller path for the song identity lookup."""
-    return Path(path).as_posix().lstrip("./")
+def _normalize_path(path: str, root_path: str | None = None) -> str:
+    """Turn a caller path into the library-relative normalized path songs are keyed by.
+
+    An absolute path under ``root_path`` becomes relative to it; a leading
+    ``./`` or ``/`` is dropped. Names that start with a dot keep it.
+    """
+    posix = PurePosixPath(Path(path).as_posix())
+    if root_path is not None and posix.is_absolute():
+        with contextlib.suppress(ValueError):
+            posix = posix.relative_to(PurePosixPath(Path(root_path).as_posix()))
+    text = posix.as_posix()
+    while text.startswith("./"):
+        text = text[2:]
+    return text.lstrip("/")
 
 
 def _matches_folder_rel_path(normalized_path: str, folder_rel_path: str) -> bool:
@@ -422,7 +434,7 @@ def get_library_song(db: Database, path: str, library: Library | None = None) ->
     physical path. Returns a semantic ``Song`` or ``None`` — never a row.
     """
     if library is not None:
-        normalized_path = _normalize_path(path)
+        normalized_path = _normalize_path(path, library.root_path)
         return db.library.get_song_by_normalized_path(_library_identity(library), normalized_path)
     return db.library.find_song_by_path_any_library(path)
 
@@ -505,6 +517,21 @@ def search_songs_with_tags(
     semantic ``Song`` values (equal ``Song`` dataclass values denote the same
     underlying row, so intersection is exact — no generated id is used).
     """
+    if not tag_key and not tagged_only:
+        # Text/artist/album search: filter, sort and page in SQL, then hydrate
+        # only the page (#169).
+        hits, total = db.library.search_song_page(
+            text=query_text, artist=artist, album=album, limit=limit, offset=offset
+        )
+        hit_songs = [candidate.song for candidate in hits]
+        hit_locators: list[SongIdentity] = [candidate.identity for candidate in hits]
+        hit_metadata = _hydrate_metadata(db, hit_songs, hit_locators)
+        hit_assignments = _tag_assignments(db, hit_locators)
+        return [
+            TaggedSong(song=song, metadata=metadata, tags=_file_tags(hit_assignments.get(locator, ())))
+            for song, locator, metadata in zip(hit_songs, hit_locators, hit_metadata, strict=True)
+        ], total
+
     candidate_songs: set[Song] | None = None
 
     def _intersect(new_songs: set[Song]) -> None:
@@ -540,8 +567,9 @@ def search_songs_with_tags(
     locators: list[SongIdentity | None]
     if candidate_songs is None:
         # No filters active — load the complete universe before pagination.
-        songs = [song for song, _ in _all_songs_with_libraries(db)]
-        locators = [_song_identity(song, library_identity) for song, library_identity in _all_songs_with_libraries(db)]
+        everything = _all_songs_with_libraries(db)
+        songs = [song for song, _ in everything]
+        locators = [_song_identity(song, library_identity) for song, library_identity in everything]
     elif not candidate_songs:
         return [], 0
     else:
@@ -553,11 +581,11 @@ def search_songs_with_tags(
     total = len(ordered)
     page_songs = ordered[offset : offset + limit]
 
-    page_locators = [locators[songs.index(song)] for song in page_songs]
+    locator_by_song = dict(zip(songs, locators, strict=True))
+    page_locators = [locator_by_song[song] for song in page_songs]
     assignments = _tag_assignments(db, [locator for locator in page_locators if locator is not None])
     page: list[TaggedSong] = []
-    for song in page_songs:
-        locator = page_locators[songs.index(song)]
+    for song, locator in zip(page_songs, page_locators, strict=True):
         song_assignments = assignments.get(locator, ()) if locator is not None else ()
         page.append(
             TaggedSong(

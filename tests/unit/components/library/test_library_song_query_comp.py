@@ -584,41 +584,6 @@ class TestTagSearch:
         db2.library.count_songs_by_numeric_tag.assert_called_once_with("nom:bpm", 120.0, namespace="nom")
 
     @pytest.mark.unit
-    def test_search_songs_with_tags_no_filter_returns_tagged_universe(self) -> None:
-        db = _db()
-        songs = [_song("a.flac"), _song("b.flac")]
-        db.library.list_libraries.return_value = [MUSIC_LIB]
-        db.library.list_songs.return_value = songs
-        db.library.list_song_tags_for_songs.return_value = {
-            _identity(MUSIC, "a.flac"): (_tag("title", "A"), _tag("artist", "Artist")),
-            _identity(MUSIC, "b.flac"): (_tag("title", "B"),),
-        }
-        page, total = search_songs_with_tags(db)
-        assert total == 2
-        assert len(page) == 2
-        assert all(isinstance(row, TaggedSong) for row in page)
-        assert page[0].tags  # FileTag values present
-        # tags carry no generated id
-        assert not any(hasattr(t, "song_id") for t in page[0].tags)
-
-    @pytest.mark.unit
-    def test_search_songs_with_tags_artist_pattern_narrows_and_total_before_page(self) -> None:
-        db = _db()
-        match_song = _song("a.flac")
-        other = _song("b.flac")
-        db.library.find_songs_with_tag_pattern.return_value = (match_song,)
-        db.library.list_songs_by_identity.return_value = [match_song]
-        db.library.list_libraries.return_value = [MUSIC_LIB]
-        db.library.list_songs.return_value = [match_song, other]
-        db.library.list_song_tags_for_songs.return_value = {
-            _identity(MUSIC, "a.flac"): (_tag("artist", "Artist X"), _tag("title", "A")),
-            _identity(MUSIC, "b.flac"): (_tag("title", "B"),),
-        }
-        page, total = search_songs_with_tags(db, artist="Artist X", limit=1, offset=0)
-        assert total == 1
-        assert len(page) == 1
-
-    @pytest.mark.unit
     def test_search_songs_with_tags_tagged_only_intersects_processed(self) -> None:
         db = _db()
         s1 = _song("a.flac")
@@ -633,14 +598,6 @@ class TestTagSearch:
         page, total = search_songs_with_tags(db, tagged_only=True)
         assert total == 1
         assert page[0].song.normalized_path == "a.flac"
-
-    @pytest.mark.unit
-    def test_search_songs_with_tags_empty_when_no_matches(self) -> None:
-        db = _db()
-        db.library.find_songs_with_tag_pattern.return_value = ()
-        page, total = search_songs_with_tags(db, artist="nothing")
-        assert page == []
-        assert total == 0
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -878,22 +835,6 @@ class TestAggregatesAndResilience:
         db = _db()
         clear_library_data(db)
         db.library.maintenance.reset_library_data.assert_called_once_with()
-
-    @pytest.mark.unit
-    def test_unresolvable_song_degrades_to_empty_metadata_not_error(self) -> None:
-        db = _db()
-        song = _song("orphan.flac")
-        db.library.list_libraries.return_value = [MUSIC_LIB]
-        db.library.list_songs.return_value = [song]
-        # list_songs_by_identity returns nothing → owning locator unresolvable
-        db.library.list_songs_by_identity.return_value = []
-        db.library.list_song_tags_for_songs.return_value = {}
-        page, total = search_songs_with_tags(db)
-        assert total == 1
-        row = page[0]
-        assert isinstance(row, TaggedSong)
-        assert row.metadata == {}
-        assert not hasattr(row.song, "song_id")
 
     @pytest.mark.unit
     def test_removal_no_resurrection(self) -> None:

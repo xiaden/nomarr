@@ -7,9 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from nomarr.facades.library import LibraryFacade
+from nomarr.facades.ml import MLFacade
+from nomarr.facades.tagging import TaggingFacade
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.id_codec import decode_library_name
+from nomarr.interfaces.api.id_codec import resolve_optional_library
 from nomarr.interfaces.api.types.info_types import WorkStatusResponse
 from nomarr.interfaces.api.types.ml_types import (
     MarkConfiguredRequest,
@@ -18,27 +21,9 @@ from nomarr.interfaces.api.types.ml_types import (
     UpdateOutputLabelRequest,
 )
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_ml_service, get_tagging_service
-from nomarr.services.domain.library_svc import LibraryService
-from nomarr.services.domain.tagging_svc import TaggingService
-from nomarr.services.infrastructure.ml_svc import MLService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/machine-learning", tags=["Machine Learning"])
-
-
-async def _resolve_optional_library(
-    library_service: LibraryService,
-    raw_name: str | None,
-):
-    """Resolve an optional URL-encoded natural library name to a domain ``Library``.
-
-    Returns ``None`` when absent/blank (global scope) or when the library does
-    not exist.
-    """
-    if not raw_name:
-        return None
-    name = decode_library_name(raw_name)
-    return await asyncio.to_thread(library_service.get_library_by_name, name)
 
 
 class RecentFileItem(BaseModel):
@@ -61,7 +46,7 @@ class RecentFilesResponse(BaseModel):
 
 @router.get("/model", dependencies=[Depends(verify_session)])
 async def ml_list_models(
-    ml_service: Annotated[MLService, Depends(get_ml_service)],
+    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
 ) -> list[MlModelResponse]:
     """Return all registered ML model vertices with their configuration status."""
     try:
@@ -78,7 +63,7 @@ async def ml_list_models(
 @router.get("/model/{model_id}/output", dependencies=[Depends(verify_session)])
 async def ml_get_model_outputs(
     model_id: str,
-    ml_service: Annotated[MLService, Depends(get_ml_service)],
+    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
 ) -> list[MlModelOutputResponse]:
     """Return all output activation vertices for a model."""
     try:
@@ -103,7 +88,7 @@ async def ml_update_output_label(
     model_id: str,
     output_id: str,
     body: UpdateOutputLabelRequest,
-    ml_service: Annotated[MLService, Depends(get_ml_service)],
+    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
 ) -> UpdateOutputLabelResponse:
     """Assign a human-readable label to a model output activation."""
     try:
@@ -133,7 +118,7 @@ class MarkConfiguredResponse(BaseModel):
 async def ml_mark_model_configured(
     model_id: str,
     body: MarkConfiguredRequest,
-    ml_service: Annotated[MLService, Depends(get_ml_service)],
+    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
 ) -> MarkConfiguredResponse:
     """Set the fully_configured flag on a model, enabling or disabling it for inference."""
     try:
@@ -155,7 +140,7 @@ class VramProbeResponse(BaseModel):
 
 @router.post("/vram-probe", dependencies=[Depends(verify_session)])
 async def ml_trigger_vram_probe(
-    ml_service: Annotated[MLService, Depends(get_ml_service)],
+    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
 ) -> VramProbeResponse:
     """Clear per-model VRAM measurements so the next worker startup re-probes.
 
@@ -175,8 +160,8 @@ async def ml_trigger_vram_probe(
 
 @router.get("/work-status", dependencies=[Depends(verify_session)])
 async def web_work_status(
-    library_service: Annotated[LibraryService, Depends(get_library_service)],
-    tagging_service: Annotated[TaggingService, Depends(get_tagging_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> WorkStatusResponse:
     """Get unified work status for the system.
 
@@ -206,7 +191,7 @@ async def web_work_status(
 
 @router.get("/recent-activity", dependencies=[Depends(verify_session)])
 async def web_recent_activity(
-    library_service: Annotated[LibraryService, Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     limit: int = Query(default=20, ge=1, le=100, description="Number of recent files to return"),
     library_id: str | None = Query(default=None, description="Optional library ID to filter by"),
 ) -> RecentFilesResponse:
@@ -214,8 +199,8 @@ async def web_recent_activity(
 
     Returns files sorted by scanned_at descending.
     """
+    library = await resolve_optional_library(library_service, library_id)
     try:
-        library = await _resolve_optional_library(library_service, library_id)
         files = await asyncio.to_thread(library_service.get_recently_processed, limit=limit, library=library)
         return RecentFilesResponse(files=[RecentFileItem(**file_doc) for file_doc in files])
     except Exception as e:

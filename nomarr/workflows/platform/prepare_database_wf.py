@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nomarr.workflows.platform.register_ml_models_wf import (
@@ -20,8 +21,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# alembic.ini sits next to the nomarr package: the repo root in development,
+# /app in the image. Running from there keeps migrations independent of cwd.
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-def _run_alembic_upgrade() -> None:
+
+def run_database_migrations() -> None:
     """Run Alembic migrations to bring the database schema up to date.
 
     Executes ``alembic upgrade head`` as a subprocess. This applies all
@@ -33,7 +38,8 @@ def _run_alembic_upgrade() -> None:
     """
     logger.info("Running Alembic migrations (alembic upgrade head)")
     result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "-c", str(_PROJECT_ROOT / "alembic.ini"), "upgrade", "head"],
+        cwd=_PROJECT_ROOT,
         capture_output=True,
         text=True,
         check=False,
@@ -58,9 +64,8 @@ def prepare_database_workflow(
 ) -> None:
     """Prepare the database for application startup.
 
-    Runs the full startup sequence:
-    1. Run Alembic migrations (creates schema on fresh databases, applies
-       pending migrations on existing databases)
+    Runs after ``run_database_migrations()`` has brought the schema to head:
+    1. Prune orphaned songs
     2. Register ML models and seed known labels
 
     Args:
@@ -71,10 +76,7 @@ def prepare_database_workflow(
         SystemExit: If any step fails. Startup is fail-fast.
 
     """
-    # Step 1: Run Alembic migrations (handles both fresh and existing databases)
-    _run_alembic_upgrade()
-
-    # Step 2: Prune orphaned song documents (no ownership edge).
+    # Step 1: Prune orphaned song documents (no ownership edge).
     # Runs before ML model registration so any orphan-related vector data
     # are already clean before models are re-registered.
     try:
@@ -84,6 +86,6 @@ def prepare_database_workflow(
     except Exception as exc:
         logger.warning("Orphaned file pruning failed (non-fatal): %s", exc, exc_info=True)
 
-    # Step 3: Register ML models and seed known labels
+    # Step 2: Register ML models and seed known labels
     if models_dir is not None:
         register_ml_models_workflow(db, models_dir)

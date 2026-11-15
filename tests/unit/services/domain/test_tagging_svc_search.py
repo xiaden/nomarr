@@ -1,4 +1,4 @@
-"""Tests for search behavior in ``nomarr.services.domain.tagging_svc``."""
+"""Tests for search behavior in ``nomarr.facades.tagging``."""
 
 from __future__ import annotations
 
@@ -8,29 +8,29 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.song_query_types import TaggedSong, TagMatchedSong
+from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
+from nomarr.facades.tagging.query import TaggingQueryMixin
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.dto.library_dto import FileTag, SearchFilesResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.services.domain.tagging_svc import TaggingService, TaggingServiceConfig
-from nomarr.services.domain.tagging_svc.query import TaggingQueryMixin
 
 _LIBRARY_UUID = "6313b0d3-d270-47a8-9e0d-21e8255107e3"
 _LIBRARY = Library(name="Music", root_path="/music", library_uuid=_LIBRARY_UUID)
 
 
-def _make_service(*, db: MagicMock | None = None) -> TaggingService:
-    """Build a minimal TaggingService for search tests."""
-    return TaggingService(
+def _make_service(*, db: MagicMock | None = None) -> TaggingFacade:
+    """Build a minimal TaggingFacade for search tests."""
+    return TaggingFacade(
         database=db or MagicMock(),
-        cfg=TaggingServiceConfig(
+        cfg=TaggingFacadeConfig(
             models_dir="models",
             namespace="nom",
             version_tag_key="nom:version",
         ),
-        bts=MagicMock(),
+        pipeline=MagicMock(),
         config_service=MagicMock(),
     )
 
@@ -73,7 +73,7 @@ def _wire_projection(db: MagicMock, songs: list[Song]) -> None:
 
 
 class TestSearchFilesByTag:
-    """Tests for ``TaggingService.search_songs_by_tag``."""
+    """Tests for ``TaggingFacade.search_songs_by_tag``."""
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -102,11 +102,11 @@ class TestSearchFilesByTag:
 
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.query.search_songs_by_tag",
+                "nomarr.facades.tagging.query.search_songs_by_tag",
                 return_value=[first, second],
             ) as mock_search,
             patch(
-                "nomarr.services.domain.tagging_svc.query.count_songs_by_tag",
+                "nomarr.facades.tagging.query.count_songs_by_tag",
                 return_value=50,
             ) as mock_count,
         ):
@@ -170,7 +170,7 @@ class TestTaggedSongDtoNoGeneratedId:
 
         with (
             patch(
-                "nomarr.services.domain.tagging_svc.query.locators_for_carriers",
+                "nomarr.facades.tagging.query.locators_for_carriers",
                 return_value=[None],
             ),
             pytest.raises(ValueError, match="Unable to resolve song locator"),

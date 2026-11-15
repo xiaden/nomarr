@@ -54,7 +54,7 @@ class TestGPUMonitorRestartFlow:
         self,
     ) -> Generator[tuple[Any, MagicMock, list[FakeGPUMonitor], str], None, None]:
         """Create InfoService with fake GPU monitor for testing."""
-        from nomarr.services.infrastructure.info_svc import (
+        from nomarr.services.info_svc import (
             GPU_MONITOR_COMPONENT_ID,
             InfoConfig,
             InfoService,
@@ -84,7 +84,7 @@ class TestGPUMonitorRestartFlow:
         # Patch GPUHealthMonitor to use fake
         with (
             patch(
-                "nomarr.services.infrastructure.info_svc.GPUHealthMonitor",
+                "nomarr.services.info_svc.GPUHealthMonitor",
                 fake_monitor_factory,
             ),
             patch("multiprocessing.Pipe") as mock_pipe,

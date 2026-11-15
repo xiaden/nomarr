@@ -36,19 +36,19 @@ class TestAuthHelpers:
         """get_key_service should raise RuntimeError when key service is not initialized."""
         with patch("nomarr.app.application") as mock_app:
             mock_app.services = {}
-            with pytest.raises(RuntimeError, match="KeyManagementService not initialized"):
+            with pytest.raises(RuntimeError, match="KeyFacade not initialized"):
                 auth.get_key_service()
 
     def test_verify_password_returns_true_for_valid_password(self) -> None:
         """verify_password should return True when password matches hash."""
-        with patch.object(auth.KeyManagementService, "verify_password", return_value=True):
+        with patch.object(auth.KeyFacade, "verify_password", return_value=True):
             result = auth.verify_password("correct_password", "hashed_password")
 
         assert result is True
 
     def test_verify_password_returns_false_for_invalid_password(self) -> None:
         """verify_password should return False when password doesn't match hash."""
-        with patch.object(auth.KeyManagementService, "verify_password", return_value=False):
+        with patch.object(auth.KeyFacade, "verify_password", return_value=False):
             result = auth.verify_password("wrong_password", "hashed_password")
 
         assert result is False

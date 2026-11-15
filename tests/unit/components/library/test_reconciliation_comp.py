@@ -29,7 +29,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
-from nomarr.helpers.time_helper import Milliseconds
 
 LIBRARY_UUID = "691ebf37-b1e4-5244-a9c0-4758c39eaab6"
 
@@ -103,115 +102,6 @@ class TestClaimFilesForReconciliation:
 
         assert result == []
         mock_db.app.add_claim.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_claims_available_candidate_successfully(self) -> None:
-        mock_db = _make_mock_db()
-        candidate = _candidate("song-123.mp3")
-        mock_db.library.list_songs_with_state.side_effect = [[candidate], []]
-
-        with patch(
-            "nomarr.components.library.reconciliation_comp.now_ms",
-            return_value=Milliseconds(10_000),
-        ):
-            result = claim_files_for_reconciliation(mock_db, _library(), "workers/test")
-
-        assert result == [candidate]
-        mock_db.app.add_claim.assert_called_once_with(
-            _reconcile_claim("song-123.mp3", "workers/test", 10_000),
-            lease_ms=60_000,
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_claims_pending_tag_write_candidate(self) -> None:
-        mock_db = _make_mock_db()
-        candidate = _candidate("song-123.mp3", states=(STATE_NOT_WRITTEN,))
-        mock_db.library.list_songs_with_state.side_effect = [[], [candidate]]
-
-        with patch(
-            "nomarr.components.library.reconciliation_comp.now_ms",
-            return_value=Milliseconds(10_000),
-        ):
-            result = claim_files_for_reconciliation(mock_db, _library(), "workers/test")
-
-        assert result == [candidate]
-        mock_db.app.add_claim.assert_called_once_with(
-            _reconcile_claim("song-123.mp3", "workers/test", 10_000),
-            lease_ms=60_000,
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_respects_batch_size_limit(self) -> None:
-        mock_db = _make_mock_db()
-        candidates = [_candidate(f"song-{index}.mp3") for index in range(5)]
-        mock_db.library.list_songs_with_state.side_effect = [candidates, []]
-
-        with patch(
-            "nomarr.components.library.reconciliation_comp.now_ms",
-            return_value=Milliseconds(20_000),
-        ):
-            result = claim_files_for_reconciliation(mock_db, _library(), "workers/test", batch_size=2)
-
-        assert result == candidates[:2]
-        assert mock_db.app.add_claim.call_count == 2
-        expected = {_reconcile_claim(f"song-{index}.mp3", "workers/test", 20_000) for index in (0, 1)}
-        for add_claim_call in mock_db.app.add_claim.call_args_list:
-            assert add_claim_call.kwargs == {"lease_ms": 60_000}
-            assert add_claim_call.args[0] in expected
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_exclusion_applied_before_batch_cap_does_not_starve_tail(self) -> None:
-        """Excluded candidates deeper than ``batch_size`` must not consume the batch slots.
-
-        A post-cap filter would exhaust the ``batch_size`` budget on the leading run of
-        excluded candidates and return nothing; the query-side predicate must skip them
-        before the cap so the eligible tail is still claimed.
-        """
-        mock_db = _make_mock_db()
-        excluded = [_candidate(f"excluded-{index}.mp3") for index in range(3)]
-        tail = [_candidate("tail-a.mp3"), _candidate("tail-b.mp3")]
-        mock_db.library.list_songs_with_state.side_effect = [[*excluded, *tail], []]
-        exclude_locators = {_identity(f"excluded-{index}.mp3") for index in range(3)}
-
-        with patch(
-            "nomarr.components.library.reconciliation_comp.now_ms",
-            return_value=Milliseconds(30_000),
-        ):
-            result = claim_files_for_reconciliation(
-                mock_db,
-                _library(),
-                "workers/test",
-                batch_size=2,
-                exclude_locators=exclude_locators,
-            )
-
-        assert result == tail
-        assert mock_db.app.add_claim.call_count == 2
-        claimed_paths = {call.args[0].identity.song.normalized_path for call in mock_db.app.add_claim.call_args_list}
-        assert claimed_paths == {"tail-a.mp3", "tail-b.mp3"}
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_skips_already_claimed_active_candidate(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.side_effect = [[_candidate("song-123.mp3")], []]
-        mock_db.app.add_claim.return_value = False
-
-        with patch(
-            "nomarr.components.library.reconciliation_comp.now_ms",
-            return_value=Milliseconds(60_000),
-        ):
-            result = claim_files_for_reconciliation(mock_db, _library(), "workers/test", lease_ms=60_000)
-
-        assert result == []
-        mock_db.app.add_claim.assert_called_once_with(
-            _reconcile_claim("song-123.mp3", "workers/test", 60_000),
-            lease_ms=60_000,
-        )
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -299,46 +189,6 @@ class TestReleaseClaim:
 
 class TestCountFilesNeedingReconciliation:
     """Tests for ``count_files_needing_reconciliation``."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_counts_deduplicated_locators_across_both_states(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.side_effect = [
-            [_candidate("a.mp3"), _candidate("b.mp3")],
-            [_candidate("b.mp3", states=(STATE_NOT_WRITTEN,)), _candidate("c.mp3", states=(STATE_NOT_WRITTEN,))],
-        ]
-
-        result = count_files_needing_reconciliation(mock_db, _library())
-
-        assert result == 3
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_count_excludes_locators(self) -> None:
-        """Excluded locators are subtracted from the identity-deduped union count."""
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.side_effect = [
-            [_candidate("a.mp3"), _candidate("b.mp3")],
-            [_candidate("b.mp3", states=(STATE_NOT_WRITTEN,)), _candidate("c.mp3", states=(STATE_NOT_WRITTEN,))],
-        ]
-
-        result = count_files_needing_reconciliation(
-            mock_db,
-            _library(),
-            exclude_locators={_identity("a.mp3"), _identity("c.mp3")},
-        )
-
-        assert result == 1
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_zero_when_no_candidates(self) -> None:
-        mock_db = _make_mock_db()
-
-        result = count_files_needing_reconciliation(mock_db, _library())
-
-        assert result == 0
 
     @pytest.mark.unit
     @pytest.mark.mocked

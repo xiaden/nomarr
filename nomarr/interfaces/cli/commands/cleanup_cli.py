@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nomarr.cli_bootstrap import get_metadata_service
 from nomarr.interfaces.cli.cli_ui import InfoPanel, print_error
-from nomarr.services.infrastructure.cli_bootstrap_svc import get_metadata_service
 
 if TYPE_CHECKING:
     import argparse

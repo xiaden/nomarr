@@ -1,19 +1,20 @@
-"""Admin endpoints for web UI.
-
-I2 exception: this file is deliberately excluded from the asyncio.to_thread() conversion.
-It uses asyncio.sleep() + asyncio.create_task() for server restart orchestration — these are
-asyncio infrastructure primitives, not service bridge calls. No sync services are called here.
-"""
+"""Admin endpoints for web UI: server restart and maintenance actions."""
 
 import asyncio
 import logging
 import os
 import sys
+from typing import TYPE_CHECKING, Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.interfaces.api.auth import verify_session
+from nomarr.interfaces.api.web.dependencies import get_tagging_service
+
+if TYPE_CHECKING:
+    from nomarr.facades.tagging import TaggingFacade
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -52,4 +53,44 @@ async def web_admin_restart() -> RestartResponse:
     task.add_done_callback(_RESTART_TASKS.discard)
     return RestartResponse(
         status="success", message="API server is restarting... Please refresh the page in a few seconds."
+    )
+
+
+class CleanNomTagsPreviewResponse(BaseModel):
+    """What a nom-tag clean would remove."""
+
+    assignments: int
+    songs: int
+
+
+class CleanNomTagsResponse(BaseModel):
+    """What a nom-tag clean removed."""
+
+    assignments_removed: int
+    songs_affected: int
+    tags_removed: int
+
+
+@router.get("/clean-nom-tags", dependencies=[Depends(verify_session)])
+async def preview_clean_nom_tags(
+    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
+) -> CleanNomTagsPreviewResponse:
+    """Count the ``nom:`` tags a clean would remove (tags Nomarr did not generate)."""
+    preview = await asyncio.to_thread(tagging_service.preview_clean_nom_tags)
+    return CleanNomTagsPreviewResponse(assignments=preview.assignments, songs=preview.songs)
+
+
+@router.post("/clean-nom-tags", dependencies=[Depends(verify_session)])
+async def clean_nom_tags(
+    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
+) -> CleanNomTagsResponse:
+    """Remove ``nom:`` tags Nomarr did not generate and queue those files for a tag rewrite."""
+    try:
+        result = await asyncio.to_thread(tagging_service.clean_nom_tags)
+    except LibraryOperationConflict as e:
+        raise HTTPException(status_code=409, detail="A tag write is running; try again when it finishes.") from e
+    return CleanNomTagsResponse(
+        assignments_removed=result.assignments_removed,
+        songs_affected=result.songs_affected,
+        tags_removed=result.tags_removed,
     )

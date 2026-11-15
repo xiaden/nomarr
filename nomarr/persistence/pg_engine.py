@@ -4,9 +4,10 @@ PostgreSQL sync engine factory for Nomarr.
 """
 
 from collections.abc import Generator
+from typing import Any
 
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 
 
 def create_pg_engine(
@@ -52,10 +53,40 @@ def session_factory(
         Sync sessionmaker with ``expire_on_commit=False``.
 
     """
-    return sessionmaker(
+    from nomarr.persistence.sql.exceptions import WROTE_KEY
+
+    factory = sessionmaker(
         bind=engine,
         expire_on_commit=False,
+        info={WROTE_KEY: False},
     )
+    _track_writes(factory)
+    return factory
+
+
+def _track_writes(factory: sessionmaker[Session]) -> None:
+    """Flag each transaction that writes, so read-only ones can be closed early.
+
+    ``map_persistence_exceptions`` ends transactions that only read; the flag
+    keeps it from touching any transaction with pending writes.
+    """
+    from nomarr.persistence.sql.exceptions import WROTE_KEY
+
+    # do_orm_execute fires before the connection begins, so the flag is reset
+    # when a root transaction ends rather than when one begins.
+    @event.listens_for(factory, "after_transaction_end")
+    def _reset(session: Session, transaction: Any) -> None:
+        if transaction.parent is None:
+            session.info[WROTE_KEY] = False
+
+    @event.listens_for(factory, "do_orm_execute")
+    def _mark_statement(state: ORMExecuteState) -> None:
+        if not state.is_select:
+            state.session.info[WROTE_KEY] = True
+
+    @event.listens_for(factory, "after_flush")
+    def _mark_flush(session: Session, _context: Any) -> None:
+        session.info[WROTE_KEY] = True
 
 
 def get_session(

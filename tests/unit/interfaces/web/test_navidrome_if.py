@@ -195,7 +195,7 @@ class TestNavidromeGeneratePersonalPlaylistsEndpoint:
 
 @pytest.fixture
 def mock_navidrome_service() -> MagicMock:
-    """Provide a mocked NavidromeService dependency."""
+    """Provide a mocked NavidromeFacade dependency."""
     return MagicMock()
 
 

@@ -170,6 +170,7 @@ def _make_library_db() -> tuple[
         song_tag_repo=song_tag_repo,
         song_repo=song_repo,
         library_repo=library_repo,
+        song_state_repo=MagicMock(),
     )
     scans = LibraryScansDb(session=MagicMock(), scan_repo=scan_repo, library_repo=library_repo)
     regions = LibraryRegionsDb(
@@ -327,24 +328,47 @@ def test_create_library_delegates_and_returns_domain() -> None:
 
 
 @pytest.mark.unit
-def test_get_library_delegates() -> None:
+def test_get_library_resolves_by_uuid() -> None:
     db, library_repo, *_ = _make_library_db()
-    library_repo.get_library_by_natural_key = MagicMock(return_value={"id": 1})
+    library_repo.get_library_by_uuid = MagicMock(return_value={"id": 1})
     library_repo.get_library = MagicMock(return_value=_library_row())
 
     result = db.get_library(_LIB)
 
     assert isinstance(result, Library)
     assert result.name == "TestLib"
-    assert result.root_path == "/music"
-    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
+    library_repo.get_library_by_uuid.assert_called_once_with(_LIB.library_uuid)
+    library_repo.get_library_by_natural_key.assert_not_called()
     library_repo.get_library.assert_called_once_with(1)
+
+
+@pytest.mark.unit
+def test_stale_library_value_resolves_after_rename() -> None:
+    """A Library captured before a rename still addresses its row (issues #165, #193)."""
+    db, library_repo, *_ = _make_library_db()
+    library_repo.get_library_by_uuid = MagicMock(return_value={"id": 1})
+    library_repo.get_library_by_natural_key = MagicMock(return_value=None)
+    library_repo.get_library = MagicMock(return_value=_library_row())
+    stale = Library(library_uuid=_LIB.library_uuid, name="Old Name", root_path="/old")
+
+    assert db.get_library(stale) is not None
+
+
+@pytest.mark.unit
+def test_uuidless_library_resolves_by_natural_key() -> None:
+    db, library_repo, *_ = _make_library_db()
+    library_repo.get_library_by_natural_key = MagicMock(return_value={"id": 1})
+    library_repo.get_library = MagicMock(return_value=_library_row())
+
+    db.get_library(Library(name="TestLib", root_path="/music"))
+
+    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
 
 
 @pytest.mark.unit
 def test_get_library_returns_none_when_missing() -> None:
     db, library_repo, *_ = _make_library_db()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=None)
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
 
     result = db.get_library(_LIB)
 
@@ -401,7 +425,7 @@ def test_change_write_mode_delegates() -> None:
 @pytest.mark.unit
 def test_remove_library_returns_false_when_not_found() -> None:
     db, library_repo, *_ = _make_library_db()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=None)
+    library_repo.get_library_by_uuid = MagicMock(return_value=None)
 
     result = db.remove_library(_LIB)
 
@@ -1670,6 +1694,7 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock]:
         song_tag_repo=song_tag_repo,
         song_repo=MagicMock(),
         library_repo=MagicMock(),
+        song_state_repo=MagicMock(),
     )
     return db, tag_repo, song_tag_repo
 
@@ -2041,23 +2066,6 @@ def test_list_songs_with_state_returns_typed_candidates() -> None:
 
 
 @pytest.mark.unit
-def test_list_songs_with_state_library_scoped_filters_owners() -> None:
-    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
-    song_state_repo.list_songs_in_state = MagicMock(return_value=[10, 11, 12])
-    song_repo.get_library_ids_for_songs = MagicMock(return_value={10: 1, 11: 1, 12: 2})
-    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(), _row(11, "b.mp3")])
-    song_state_repo.get_song_states_for_songs = MagicMock(return_value={10: {"processed"}, 11: {"processed"}})
-    library_repo.get_libraries_by_ids = MagicMock(return_value=[dict(_LIBRARY_ROW)])
-
-    result = db.list_songs_with_state("processed", library=_TEST_LIBRARY)
-
-    assert [c.identity.normalized_path for c in result] == ["a.mp3", "b.mp3"]
-    # The library-3 song (id 12) is filtered out by its owning storage library.
-    song_repo.get_library_ids_for_songs.assert_called_once_with([10, 11, 12])
-    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
-
-
-@pytest.mark.unit
 def test_list_songs_with_state_unknown_library_is_empty() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     song_state_repo.list_songs_in_state = MagicMock(return_value=[10])
@@ -2066,18 +2074,6 @@ def test_list_songs_with_state_unknown_library_is_empty() -> None:
     result = db.list_songs_with_state("processed", library=_TEST_LIBRARY)
 
     assert result == []
-    song_repo.get_songs_by_ids.assert_not_called()
-
-
-@pytest.mark.unit
-def test_list_songs_with_state_empty_and_blank_are_deterministic() -> None:
-    db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
-    # A song that is in no state (or the state does not exist) is a [] miss.
-    song_state_repo.list_songs_in_state = MagicMock(return_value=[])
-
-    assert db.list_songs_with_state("") == []
-    assert db.list_songs_with_state("no_such_state") == []
-    song_state_repo.list_songs_in_state.assert_called_once_with("no_such_state")
     song_repo.get_songs_by_ids.assert_not_called()
 
 

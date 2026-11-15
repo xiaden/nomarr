@@ -1,0 +1,896 @@
+"""Library pipeline: the single owner of library background jobs.
+
+Owns every background job that moves a library through its pipeline: scans,
+tag writes, calibration generation and calibration apply. It starts and stops
+them, keeps their in-memory progress, reports their status, and advances the
+four pipeline axes when they finish:
+
+- scan_state: not_scanned / scanning / scanned
+- ml_state: not_ML_processed / ML_processing / ML_processed
+- calibration_state: not_calibrated / calibrating / calibrated
+- tag_write_state: not_written / writing / written
+
+Facades call this service; it never calls facades. Anything it needs from a
+facade (the Navidrome rescan) is injected by the composition root.
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import threading
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
+
+from nomarr.components.library import bulk_set_not_hydrated, list_all_libraries
+from nomarr.components.library.library_records_comp import get_library_record
+from nomarr.components.library.library_scan_state_comp import (
+    bulk_transition_pipeline_axis,
+    get_libraries_in_axis_state,
+    get_pipeline_state,
+)
+from nomarr.components.library.library_song_state_comp import count_untagged_files, get_uncalibrated_tagged_song_ids
+from nomarr.components.library.reconciliation_comp import count_files_needing_reconciliation
+from nomarr.components.library.scan_lifecycle_comp import (
+    is_scan_stale,
+    on_scan_complete_pipeline_hook,
+    transition_pipeline_axis,
+    update_scan_progress,
+)
+from nomarr.components.ml.calibration.ml_calibration_state_comp import (
+    compute_reconciliation_info,
+    count_recent_calibration_states,
+    get_latest_calibration_state_updated_at,
+)
+from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads_no_db
+from nomarr.helpers import ManagedTask
+from nomarr.helpers.constants.pipeline_states import (
+    CAL_COMPLETE,
+    CAL_IN_PROGRESS,
+    CAL_NOT_CALIBRATED,
+    CAL_STATE_FIELD,
+    ML_IN_PROGRESS,
+    ML_STATE_FIELD,
+    SCAN_IN_PROGRESS,
+    SCAN_NOT_SCANNED,
+    SCAN_STATE_FIELD,
+    WRITE_COMPLETE,
+    WRITE_IN_PROGRESS,
+    WRITE_NOT_WRITTEN,
+    WRITE_STATE_FIELD,
+)
+from nomarr.helpers.dto.library_dto import LibraryPipelineStatusDTO, StartScanResult, WriteTagsResult
+from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.task_ids import (
+    CALIBRATION_APPLY_TASK_ID,
+    CALIBRATION_GENERATE_TASK_ID,
+    library_task_id,
+    write_tags_task_id,
+)
+from nomarr.helpers.time_helper import now_ms
+from nomarr.workflows.calibration.apply_calibration_wf import apply_calibration_wf
+from nomarr.workflows.calibration.generate_calibration_wf import generate_histogram_calibration_wf
+from nomarr.workflows.library.scan_library_full_wf import scan_library_full_workflow
+from nomarr.workflows.library.scan_library_quick_wf import scan_library_quick_workflow
+from nomarr.workflows.library.scan_setup_wf import scan_setup_workflow
+from nomarr.workflows.processing.reconcile_library_tags_wf import reconcile_library_tags_workflow
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
+    from nomarr.persistence.db import Database
+    from nomarr.services.background_tasks_svc import BackgroundTaskService
+    from nomarr.services.config_svc import ConfigService
+
+logger = logging.getLogger(__name__)
+
+RequestedMode = Literal["none", "files", "database"]
+
+
+@dataclass
+class PipelineConfig:
+    """Static settings the pipeline jobs need."""
+
+    models_dir: str
+    namespace: str
+    version_tag_key: str
+    tagger_version: str
+
+
+class _JobProgress:
+    """Thread-safe progress/result holder for one singleton background job."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.progress: dict[str, Any] = {}
+        self.result: Any = None
+        self.error: Exception | None = None
+
+    def reset(self) -> None:
+        with self._lock:
+            self.progress = {}
+        self.result = None
+        self.error = None
+
+    def update(self, **kwargs: Any) -> None:
+        with self._lock:
+            self.progress.update(kwargs)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self.progress)
+
+
+class LibraryPipelineService:
+    """Start, stop, track and complete library background jobs."""
+
+    def __init__(
+        self,
+        db: Database,
+        bts: BackgroundTaskService,
+        cfg: PipelineConfig,
+        config_service: ConfigService,
+        on_tags_written: Callable[[], object] | None = None,
+    ) -> None:
+        """Wire the pipeline.
+
+        Args:
+            db: Database facade.
+            bts: Background task runner the jobs run on.
+            cfg: Static job settings.
+            config_service: Live settings (``calibrate_heads``).
+            on_tags_written: Called after a library fully drains its tag
+                writes; the app wires the Navidrome rescan here.
+
+        """
+        self.db = db
+        self.bts = bts
+        self.cfg = cfg
+        self._config_service = config_service
+        self._on_tags_written = on_tags_written
+        self._generation = _JobProgress()
+        self._apply = _JobProgress()
+
+    # ------------------------------------------------------------------
+    # Scans
+    # ------------------------------------------------------------------
+
+    def start_scan(
+        self,
+        library: Library,
+        *,
+        full: bool = False,
+        skip_validation_autorepair: bool = False,
+    ) -> StartScanResult:
+        """Admit and start a scan job for a library.
+
+        Raises:
+            LibraryOperationConflict: The library is already scanning or writing.
+
+        """
+        scan_setup_workflow(self.db, library, scan_type="full" if full else "quick")
+        return self._dispatch_scan(library, full=full, skip_validation_autorepair=skip_validation_autorepair)
+
+    def repair_tags(self, library: Library) -> StartScanResult:
+        """Mark every song in a library for tag re-extraction and start a full scan.
+
+        Scan admission is taken before any song state changes, so a conflicting
+        scan leaves the library untouched.
+        """
+        scan_setup_workflow(self.db, library, scan_type="full")
+        try:
+            files_queued = bulk_set_not_hydrated(self.db, library)
+        except Exception:
+            self._release_scan_admission(library)
+            raise
+        logger.info("Marked %d files for tag re-hydration in library %s", files_queued, library.name)
+        result = self._dispatch_scan(library, full=True, skip_validation_autorepair=True)
+        result.files_queued = files_queued
+        return result
+
+    def cancel_scan(self, library: Library) -> bool:
+        """Signal a library's running scan to stop. Returns whether one was running."""
+        return bool(self.bts.cancel_task(library_task_id(library, "scan")))
+
+    def _dispatch_scan(self, library: Library, *, full: bool, skip_validation_autorepair: bool) -> StartScanResult:
+        """Start an admitted scan; release the admission if the job cannot start (#168)."""
+        task_id = library_task_id(library, "scan")
+        stop_event = threading.Event()
+        if full:
+            fn = functools.partial(
+                scan_library_full_workflow,
+                db=self.db,
+                library=library,
+                tagger_version=self.cfg.tagger_version,
+                models_dir=self.cfg.models_dir,
+                namespace=self.cfg.namespace,
+                skip_validation_autorepair=skip_validation_autorepair,
+                stop_event=stop_event,
+            )
+        else:
+            fn = functools.partial(
+                scan_library_quick_workflow,
+                db=self.db,
+                library=library,
+                tagger_version=self.cfg.tagger_version,
+                stop_event=stop_event,
+            )
+        # Repair scans re-extract tags only; they must not restart the ML pass.
+        on_complete = (
+            None if skip_validation_autorepair else (lambda _r: on_scan_complete_pipeline_hook(self.db, library))
+        )
+        try:
+            self.bts.start_task(
+                ManagedTask(task_id=task_id, fn=fn, stop_event=stop_event, on_complete=on_complete, daemon=True)
+            )
+        except Exception:
+            self._release_scan_admission(library)
+            raise
+        return StartScanResult(files_discovered=0, files_queued=0, files_skipped=0, files_removed=0, job_ids=[task_id])
+
+    def _release_scan_admission(self, library: Library) -> None:
+        try:
+            transition_pipeline_axis(self.db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
+            update_scan_progress(self.db, library, status="error", scan_error="Scan could not be started")
+        except Exception:
+            logger.exception("Failed to release scan admission for library %s", library.name)
+
+    def quiesce_library(self, library: Library, timeout: float) -> None:
+        """Stop a library's scan and tag-write jobs and wait for them (and their callbacks).
+
+        Raises:
+            RuntimeError: A job is still running after ``timeout`` seconds.
+
+        """
+        if not self.bts.cancel_and_join(library_task_id(library, "scan"), timeout):
+            msg = f"Library {library.name!r}: scan task is still running"
+            raise RuntimeError(msg)
+        if not self.bts.cancel_and_join(write_tags_task_id(library), timeout):
+            msg = f"Library {library.name!r}: tag-write task is still running"
+            raise RuntimeError(msg)
+
+    # ------------------------------------------------------------------
+    # Tag writes
+    # ------------------------------------------------------------------
+
+    def start_write(self, library: Library, requested_mode: RequestedMode = "none") -> str:
+        """Admit and start the tag-write job for a library.
+
+        Every tag write goes through here, so the ``tag_write`` axis always
+        reflects the running job and completion always advances it (#178).
+
+        Raises:
+            LibraryOperationConflict: Admission refused (scanning, mode change, ...).
+            ValueError: A write job is already running for this library.
+
+        """
+        self.db.library.regions.admit_tag_write(library)
+        stop_event = threading.Event()
+
+        def on_complete(result: WriteTagsResult) -> None:
+            try:
+                self.on_write_complete(library, result=result)
+            except LibraryOperationConflict:
+                logger.info("Write completion deferred for %s due to lifecycle conflict", library.name)
+            except Exception:
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+                raise
+
+        try:
+            return self.bts.start_task(
+                ManagedTask(
+                    task_id=write_tags_task_id(library),
+                    fn=functools.partial(reconcile_library_tags_workflow, self.db, library, stop_event, requested_mode),
+                    stop_event=stop_event,
+                    on_complete=on_complete,
+                    requested_mode=requested_mode,
+                    daemon=True,
+                )
+            )
+        except ValueError:
+            raise
+        except Exception:
+            transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+            raise
+
+    def _dispatch_write(self, library: Library) -> None:
+        """Start an automatic tag write, tolerating benign refusals."""
+        if get_library_record(self.db, library) is None:
+            logger.info("Library %s no longer exists; skipping write dispatch", library.name)
+            return
+        try:
+            task_id = self.start_write(library)
+        except LibraryOperationConflict:
+            logger.info("Library %s write admission conflicted; leaving work resumable", library.name)
+            return
+        except ValueError:
+            logger.warning("Write-tags task already running for library %s", library.name)
+            return
+        logger.info("Started write-tags task %s for library %s", task_id, library.name)
+
+    def is_write_running(self, library: Library) -> bool:
+        """Whether the library's tag-write job is running."""
+        return self._is_task_running(write_tags_task_id(library))
+
+    def handle_auto_write_enabled(self, library: Library) -> None:
+        """React to auto-write being enabled for a library."""
+        self._dispatch_write(library)
+
+    def handle_auto_write_disabled(self, library: Library) -> None:
+        """React to auto-write being disabled for a library."""
+        self.stop_write(library)
+
+    def stop_write(self, library: Library, timeout: float | None = None) -> None:
+        """Gracefully stop an in-flight write task and wait for it to finish.
+
+        Cooperatively signals the write-tags task to stop and joins its thread
+        so callers can guarantee no tag-write work is still mutating source files
+        when this returns. If the task stopped with pending work (``cancelled``)
+        or failed (``error``), the library's ``tag_write`` axis is reset to
+        ``not_written`` so the work remains resumable.
+
+        Args:
+            library: Library whose write task to stop.
+            timeout: Maximum seconds to wait for the task to finish before giving
+                up. ``None`` waits indefinitely.
+        """
+        task_id = write_tags_task_id(library)
+        finished = self.bts.cancel_and_join(task_id, timeout)
+        if finished:
+            task_status = self.bts.get_task_status(task_id)
+            if task_status is not None and task_status.get("status") in {"cancelled", "error"}:
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+                logger.info(
+                    "Library %s tag_write axis reset to not_written after %s", library.name, task_status["status"]
+                )
+        logger.info("Stopped write-tags task %s: finished=%s", task_id, finished)
+
+    def on_write_complete(
+        self, library: Library, *, result: WriteTagsResult | None = None, remaining: int | None = None
+    ) -> None:
+        """Complete a drained write run, or leave the axis resumable on partial.
+
+        A full drain (``remaining == 0``, or ``None`` for direct callers that
+        already hold an authoritative completion guarantee) advances the
+        ``tag_write`` axis to ``written`` and triggers the Navidrome rescan.
+        A partial run (``remaining > 0``) is not a failure: the axis returns to
+        ``not_written`` so the remaining work stays resumable, and the Navidrome
+        rescan is deliberately skipped until the library fully drains.
+
+        Args:
+            library: Library whose tag writes completed.
+            remaining: Reconciliation count observed by the managed task's
+                completion callback. ``None`` is retained for direct callers
+                that already have an authoritative completion guarantee.
+
+        """
+        if result is not None:
+            remaining = result.remaining
+            if result.outcome != "complete" or result.remaining != 0:
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+                logger.warning(
+                    "Library %s tag write finished without a full drain; "
+                    "tag_write axis returned to not_written and Navidrome rescan skipped",
+                    library.name,
+                )
+                return
+
+        if remaining is not None and remaining > 0:
+            transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+            logger.warning(
+                "Library %s tag write finished with %s file(s) still pending; "
+                "tag_write axis returned to not_written and Navidrome rescan skipped",
+                library.name,
+                remaining,
+            )
+            return
+
+        transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_COMPLETE)
+        logger.info("Library %s tag_write axis transitioned to written", library.name)
+        if self._on_tags_written is not None:
+            try:
+                self._on_tags_written()
+            except Exception:
+                logger.exception("Post-write hook failed for library %s", library.name)
+
+    def get_write_status(self, library: Library) -> dict[str, Any]:
+        """Report pending tag writes and the latest tag-write job outcome for a library.
+
+        Returns a dict with ``pending_count``, ``failed_count``, ``in_progress``,
+        ``outcome`` and recovery hints. Only an explicit zero-remaining result
+        counts as fully written (ADR-051).
+        """
+        pending_count = count_files_needing_reconciliation(self.db, library=library)
+        task_status = self.bts.get_task_status(write_tags_task_id(library))
+        in_progress = task_status is not None and task_status["status"] == "running"
+        task_result = task_status.get("result") if task_status is not None else None
+        task_error = task_status.get("error") if task_status is not None else None
+        failed_count = task_result.failed if isinstance(task_result, WriteTagsResult) else 0
+        requested_mode = (
+            task_status.get("requested_mode", task_result.requested_mode)
+            if task_status is not None and isinstance(task_result, WriteTagsResult)
+            else task_result.requested_mode
+            if isinstance(task_result, WriteTagsResult)
+            else task_status.get("requested_mode", "none")
+            if task_status is not None
+            else "none"
+        )
+        selected_run_counts = (
+            {
+                "processed": task_result.processed,
+                "failed": task_result.failed,
+                "remaining": task_result.remaining,
+            }
+            if isinstance(task_result, WriteTagsResult)
+            else None
+        )
+
+        task_state = task_status.get("status") if task_status is not None else None
+        supplied_outcome = task_status.get("outcome") if task_status is not None else None
+        supplied_counts = task_status.get("selected_run_counts") if task_status is not None else None
+        supplied_evidence = task_status.get("evidence_class") if task_status is not None else None
+        supplied_resumable = task_status.get("resumable") if task_status is not None else None
+        supplied_action = task_status.get("recovery_action") if task_status is not None else None
+        supplied_message = task_status.get("message_code") if task_status is not None else None
+        if isinstance(supplied_counts, dict):
+            selected_run_counts = supplied_counts
+        if in_progress:
+            outcome = "active"
+            message_code = "TAG_WRITE_ACTIVE"
+            resumable = True
+            recovery_action = "retry"
+        elif task_state == "cancelled":
+            outcome = "cancelled"
+            message_code = "TAG_WRITE_CANCELLED"
+            resumable = True
+            recovery_action = "retry"
+            if isinstance(selected_run_counts, dict):
+                selected_run_counts["cancelled"] = 1
+        elif task_state == "error":
+            outcome = "failed"
+            message_code = "TAG_WRITE_FAILED"
+            resumable = True
+            recovery_action = "retry"
+        elif isinstance(task_result, WriteTagsResult):
+            # BTS completion is not success authority: only an explicit zero
+            # remaining count is a full drain (ADR-051).
+            outcome = "written" if task_result.outcome == "complete" and task_result.remaining == 0 else "partial"
+            message_code = "TAG_WRITE_COMPLETE" if outcome == "written" else "TAG_WRITE_PARTIAL"
+            resumable = outcome != "written"
+            recovery_action = "none" if outcome == "written" else "retry"
+        elif pending_count > 0:
+            outcome = "not_written"
+            message_code = "TAG_WRITE_PENDING"
+            resumable = True
+            recovery_action = "retry"
+        else:
+            outcome = "unavailable"
+            message_code = "TAG_WRITE_STATUS_UNAVAILABLE"
+            resumable = False
+            recovery_action = "refresh_status"
+
+        evidence_class: str | None = None
+        if supplied_outcome in {
+            "cancelled",
+            "conflict",
+            "indeterminate",
+            "raced",
+            "failed",
+            "replacement",
+            "deferred",
+            "unavailable",
+            "evicted",
+        }:
+            outcome = supplied_outcome
+        if isinstance(supplied_evidence, str):
+            evidence_class = supplied_evidence
+        if isinstance(supplied_resumable, bool):
+            resumable = supplied_resumable
+        if isinstance(supplied_action, str):
+            recovery_action = supplied_action
+        if isinstance(supplied_message, str):
+            message_code = supplied_message
+
+        return {
+            "pending_count": pending_count,
+            "failed_count": failed_count,
+            "in_progress": in_progress,
+            "outcome": outcome,
+            "requested_mode": requested_mode,
+            "selected_run_counts": selected_run_counts,
+            "resumable": resumable,
+            "recovery_action": recovery_action,
+            "message_code": message_code,
+            "evidence_class": evidence_class,
+            "error": task_error,
+        }
+
+    # ------------------------------------------------------------------
+    # Calibration generation
+    # ------------------------------------------------------------------
+
+    def trigger_calibration(self) -> None:
+        """Advance not-calibrated libraries and start the right calibration job.
+
+        With calibration data already present, apply it; otherwise generate
+        histograms first (apply follows on success).
+        """
+        calibration_exists = len(self.db.ml.list_calibration_states()) > 0
+        calibrating_count = bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_NOT_CALIBRATED, CAL_IN_PROGRESS)
+        if calibrating_count == 0:
+            logger.info("No libraries awaiting calibration; skipping calibration trigger")
+            return
+        if calibration_exists:
+            logger.info("Calibration data exists; applying it to %s libraries", calibrating_count)
+            self.start_calibration_apply()
+            return
+        logger.info("Generating calibration for %s libraries", calibrating_count)
+        self.start_calibration_generation()
+
+    def start_calibration_generation(self) -> bool:
+        """Start histogram calibration generation. Returns False if already running."""
+        if self._is_task_running(CALIBRATION_GENERATE_TASK_ID):
+            return False
+        self._generation.reset()
+        try:
+            self.bts.start_task(
+                ManagedTask(
+                    task_id=CALIBRATION_GENERATE_TASK_ID,
+                    fn=self._run_calibration_generation,
+                    on_complete=lambda _r: self._on_calibration_generated(),
+                    daemon=False,
+                )
+            )
+        except ValueError:
+            return False
+        logger.info("Started histogram calibration generation")
+        return True
+
+    def _run_calibration_generation(self) -> dict[str, Any]:
+        try:
+            result = generate_histogram_calibration_wf(
+                db=self.db,
+                models_dir=self.cfg.models_dir,
+                progress_callback=self._generation.update,
+            )
+            info = compute_reconciliation_info(self.db, result.get("global_version"))
+            result["requires_reconciliation"] = info["requires_reconciliation"]
+            result["affected_libraries"] = info["affected_libraries"]
+            self._generation.result = result
+            logger.info(
+                "Calibration generation finished: %s ok, %s failed", result["heads_success"], result["heads_failed"]
+            )
+            return result
+        except Exception as e:
+            self._generation.error = e
+            raise
+
+    def _on_calibration_generated(self) -> None:
+        """Mark calibrating libraries calibrated and apply, unless any head failed."""
+        result = self._generation.result
+        if result is None or result.get("heads_failed") != 0:
+            logger.info("Calibration generation had failed heads; not applying automatically")
+            return
+        count = bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_COMPLETE)
+        logger.info("Calibration generated; %s libraries marked calibrated", count)
+        self.start_calibration_apply()
+
+    def is_calibration_generation_running(self) -> bool:
+        return self._is_task_running(CALIBRATION_GENERATE_TASK_ID)
+
+    def get_calibration_generation_status(self) -> dict[str, Any]:
+        """Lifecycle status plus per-head progress of calibration generation."""
+        running = self.is_calibration_generation_running()
+        status = {
+            "running": running,
+            "completed": self._generation.result is not None,
+            "error": str(self._generation.error) if self._generation.error else None,
+            "result": self._generation.result,
+        }
+        if running:
+            progress = self._generation.snapshot()
+            return {
+                **status,
+                "current_head": progress.get("current_head"),
+                "current_head_index": progress.get("current_head_index"),
+                "total_heads": progress.get("total_heads", 0),
+                "completed_heads": 0,
+                "remaining_heads": 0,
+                "last_updated": None,
+                "is_running": True,
+            }
+        total_heads = len(discover_heads_no_db(self.cfg.models_dir))
+        completed = count_recent_calibration_states(self.db, now_ms().value - 24 * 60 * 60 * 1000)
+        return {
+            **status,
+            "current_head": None,
+            "current_head_index": None,
+            "total_heads": total_heads,
+            "completed_heads": completed,
+            "remaining_heads": total_heads - completed,
+            "last_updated": get_latest_calibration_state_updated_at(self.db),
+            "is_running": False,
+        }
+
+    # ------------------------------------------------------------------
+    # Calibration apply
+    # ------------------------------------------------------------------
+
+    def start_calibration_apply(self) -> bool:
+        """Start applying calibration to tagged songs. Returns False if already running."""
+        if self._is_task_running(CALIBRATION_APPLY_TASK_ID):
+            logger.warning("Calibration apply already running")
+            return False
+        self._apply.reset()
+        try:
+            self.bts.start_task(
+                ManagedTask(
+                    task_id=CALIBRATION_APPLY_TASK_ID,
+                    fn=self._run_calibration_apply,
+                    on_complete=lambda _r: self.on_apply_complete(),
+                    daemon=False,
+                )
+            )
+        except ValueError:
+            return False
+        logger.info("Started calibration apply")
+        return True
+
+    def _run_calibration_apply(self) -> ApplyCalibrationResult:
+        try:
+            libraries = [lib for lib in list_all_libraries(self.db) if lib.is_enabled]
+            paths: list[str] = []
+            for library in libraries:
+                for locator in get_uncalibrated_tagged_song_ids(self.db, library):
+                    song = self.db.library.get_song(locator)
+                    if song is not None and song.path:
+                        paths.append(song.path)
+            logger.info("Calibration apply: %d files need updating", len(paths))
+            result = apply_calibration_wf(
+                db=self.db,
+                paths=paths,
+                models_dir=self.cfg.models_dir,
+                namespace=self.cfg.namespace,
+                version_tag_key=self.cfg.version_tag_key,
+                calibrate_heads=self._config_service.get("calibrate_heads", False),
+                on_progress=self._apply.update,
+            )
+            self._apply.result = result
+            return result
+        except Exception as e:
+            self._apply.error = e
+            raise
+
+    def is_calibration_apply_running(self) -> bool:
+        return self._is_task_running(CALIBRATION_APPLY_TASK_ID)
+
+    def get_calibration_apply_status(self) -> dict[str, Any]:
+        """Lifecycle status plus per-file progress of calibration apply."""
+        running = self.is_calibration_apply_running()
+        result = self._apply.result
+        if running:
+            status = "running"
+        elif self._apply.error:
+            status = "failed"
+        elif result:
+            status = "completed"
+        else:
+            status = "idle"
+        progress = self._apply.snapshot()
+        return {
+            "status": status,
+            "result": (
+                {
+                    "processed": result.processed,
+                    "failed": result.failed,
+                    "total": result.total,
+                    "message": result.message,
+                }
+                if result
+                else None
+            ),
+            "error": str(self._apply.error) if self._apply.error else None,
+            "total_files": progress.get("total_files", 0),
+            "completed_files": progress.get("completed_files", 0),
+            "current_file": progress.get("current_file"),
+            "is_running": running,
+        }
+
+    def on_apply_complete(self) -> None:
+        """Complete calibration and start auto-write after calibration apply.
+
+        Histogram generation completes the calibration axis before apply starts,
+        while applying existing calibration data starts with the axis in
+        ``calibrating``.  Completing the latter here keeps both paths aligned
+        before evaluating the auto-write gate.
+        """
+        completed_count = bulk_transition_pipeline_axis(
+            self.db,
+            CAL_STATE_FIELD,
+            CAL_IN_PROGRESS,
+            CAL_COMPLETE,
+        )
+        if completed_count:
+            logger.info(
+                "Calibration apply completed; transitioned %s libraries to calibrated",
+                completed_count,
+            )
+
+        calibrated_libraries = get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_COMPLETE)
+        for library in calibrated_libraries:
+            if get_library_record(self.db, library) is None:
+                # Library deleted while calibration apply was running; skip it
+                # rather than re-dispatching a write task against removed state.
+                logger.info("Library %s deleted during calibration apply; skipping write dispatch", library.name)
+                continue
+            state = get_pipeline_state(self.db, library)
+            if getattr(state, WRITE_STATE_FIELD) == WRITE_IN_PROGRESS:
+                continue  # Already writing
+
+            library_auto_write = library.library_auto_write
+            file_write_mode = library.file_write_mode
+            if library_auto_write and file_write_mode != "none":
+                logger.info(
+                    "Library %s entering writing stage after calibration apply completion",
+                    library.name,
+                )
+                self._dispatch_write(library)
+            else:
+                logger.info(
+                    "Library %s calibrated; tag_write axis stays not_written (auto-write disabled)",
+                    library.name,
+                )
+
+    # ------------------------------------------------------------------
+    # Status and recovery
+    # ------------------------------------------------------------------
+
+    def get_pipeline_status(self, library: Library) -> LibraryPipelineStatusDTO | None:
+        """Return state-aware pipeline status details for a library.
+
+        Queries all four pipeline axes (scan, ML, calibration, tag-write) and
+        enriches with domain-specific counts (untagged files, uncalibrated tags,
+        pending writes).
+
+        Args:
+            library: Domain ``Library`` (natural identity).
+
+        Returns:
+            ``LibraryPipelineStatusDTO`` with per-axis state and optional
+            domain counts.
+
+        """
+        state = get_pipeline_state(self.db, library)
+
+        untagged_count: int | None = None
+        uncalibrated_count: int | None = None
+        pending_write_count: int | None = None
+        write_outcome: str | None = None
+
+        if getattr(state, ML_STATE_FIELD) == ML_IN_PROGRESS:
+            untagged_count = count_untagged_files(self.db, library)
+        elif getattr(state, CAL_STATE_FIELD) in {CAL_NOT_CALIBRATED, CAL_IN_PROGRESS}:
+            uncalibrated_count = len(get_uncalibrated_tagged_song_ids(self.db, library))
+        elif getattr(state, WRITE_STATE_FIELD) in {WRITE_NOT_WRITTEN, WRITE_IN_PROGRESS}:
+            reconcile_status = self.get_write_status(library)
+            pending_write_count = int(reconcile_status["pending_count"])
+            write_outcome = reconcile_status.get("outcome")
+
+        return LibraryPipelineStatusDTO(
+            library_id=library.name,
+            scan_state=getattr(state, SCAN_STATE_FIELD, "not_scanned"),
+            ml_state=getattr(state, ML_STATE_FIELD, "not_ML_processed"),
+            calibration_state=getattr(state, CAL_STATE_FIELD, "not_calibrated"),
+            tag_write_state=getattr(state, WRITE_STATE_FIELD, "not_written"),
+            untagged_count=untagged_count,
+            uncalibrated_count=uncalibrated_count,
+            pending_write_count=pending_write_count,
+            write_outcome=write_outcome,
+            library_auto_write=library.library_auto_write,
+            file_write_mode=library.file_write_mode,
+        )
+
+    def recover_stale_states(self) -> dict[str, int]:
+        """Recover pipeline states that require missing BTS tasks.
+
+        Per-axis recovery:
+        - scan: scanning with no task → not_scanned
+        - calibration: calibrating with no task → not_calibrated
+        - tag_write: writing with no task → not_written
+
+        Returns:
+            Dict with counts per axis: ``{"scanning": int, "calibrating": int,
+            "writing": int}``.
+
+        """
+        recovery_counts: dict[str, int] = {
+            "scanning": 0,
+            "calibrating": 0,
+            "writing": 0,
+        }
+
+        # Recover stale scanning
+        scanning_libraries = get_libraries_in_axis_state(self.db, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)
+        stale_scanning = [
+            library for library in scanning_libraries if not self._is_task_running(library_task_id(library, "scan"))
+        ]
+        for library in stale_scanning:
+            transition_pipeline_axis(self.db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
+            try:
+                update_scan_progress(
+                    self.db,
+                    library,
+                    scan_error="Scan interrupted by server restart",
+                )
+            except ValueError:
+                logger.warning(
+                    "Could not record restart interruption for library %s: scan row is missing",
+                    library.name,
+                )
+        recovery_counts["scanning"] = len(stale_scanning)
+        if stale_scanning:
+            logger.info("Recovered %s stale scanning libraries to not_scanned", len(stale_scanning))
+
+        # Recover stale calibrating
+        if not self._is_task_running(CALIBRATION_GENERATE_TASK_ID):
+            count = bulk_transition_pipeline_axis(
+                self.db,
+                CAL_STATE_FIELD,
+                CAL_IN_PROGRESS,
+                CAL_NOT_CALIBRATED,
+            )
+            recovery_counts["calibrating"] = count
+            if count > 0:
+                logger.info("Recovered %s stale calibrating libraries to not_calibrated", count)
+
+        # Recover stale writing
+        writing_libraries = get_libraries_in_axis_state(self.db, WRITE_STATE_FIELD, WRITE_IN_PROGRESS)
+        for library in writing_libraries:
+            if self._is_task_running(write_tags_task_id(library)):
+                continue
+            transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+            recovery_counts["writing"] += 1
+            logger.info("Recovered stale writing library %s to not_written", library.name)
+
+        return recovery_counts
+
+    def recover_stale_heartbeats(self, timeout_ms: int = 300000) -> int:
+        """Recover scanning libraries with stale heartbeats.
+
+        Args:
+            timeout_ms: Maximum age of heartbeat in milliseconds before considered stale.
+                Defaults to 300000 (5 minutes).
+
+        Returns:
+            Number of libraries recovered.
+
+        """
+        scanning_libraries = get_libraries_in_axis_state(self.db, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)
+        recovered = 0
+        for library in scanning_libraries:
+            if is_scan_stale(self.db, library, timeout_ms):
+                transition_pipeline_axis(self.db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
+                try:
+                    update_scan_progress(
+                        self.db,
+                        library,
+                        scan_error="Scan timed out: no heartbeat received",
+                    )
+                except ValueError:
+                    logger.warning(
+                        "Could not record heartbeat timeout for library %s: scan row is missing",
+                        library.name,
+                    )
+                recovered += 1
+                logger.warning(
+                    "Recovered scanning library %s due to stale heartbeat",
+                    library.name,
+                )
+        return recovered
+
+    def _is_task_running(self, task_id: str) -> bool:
+        """Return whether the given BTS task currently exists and is running."""
+        task_status = self.bts.get_task_status(task_id)
+        return task_status is not None and task_status.get("status") == "running"

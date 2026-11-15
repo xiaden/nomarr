@@ -278,6 +278,84 @@ class LibrarySongsDb:
         library_id = self._resolve_library_id(library)
         return self._song_repo.count_songs(library_id)
 
+    def _candidates_for_song_ids(self, song_ids: list[int]) -> list[SongStateCandidate]:
+        """Typed candidates (locator, song, states) for song ids, in input order."""
+        unique_ids = list(dict.fromkeys(song_ids))
+        rows = self._song_repo.get_songs_by_ids(unique_ids)
+        rows_by_id: dict[int, Any] = {int(r["id"]): r for r in rows}
+        if not rows_by_id:
+            return []
+        memberships = self._song_state_repo.get_song_states_for_songs(list(rows_by_id))
+        library_ids = {int(r["library_id"]) for r in rows_by_id.values()}
+        library_rows = (
+            {int(r["id"]): r for r in self._library_repo.get_libraries_by_ids(list(library_ids))} if library_ids else {}
+        )
+
+        candidates: list[SongStateCandidate] = []
+        seen: set[tuple[int, str]] = set()
+        for song_id in unique_ids:
+            row = rows_by_id.get(song_id)
+            if row is None:
+                continue
+            library_id = int(row["library_id"])
+            normalized_path = row["normalized_path"]
+            if (library_id, normalized_path) in seen:
+                continue
+            seen.add((library_id, normalized_path))
+            library_row = library_rows.get(library_id)
+            if library_row is None:
+                # Cannot form a natural locator without the owning library's key.
+                continue
+            identity = SongIdentity(
+                library=LibraryIdentity(
+                    library_uuid=library_row["library_uuid"],
+                    name=library_row["name"],
+                    root_path=library_row["path"],
+                ),
+                normalized_path=normalized_path,
+            )
+            song = song_row_to_domain(row)
+            states = tuple(sorted(memberships.get(int(row["id"]), set())))
+            candidates.append(SongStateCandidate(identity=identity, song=song, states=states))
+
+        return candidates
+
+    def list_songs_in_any_state(
+        self, states: Sequence[str], *, library: LibraryIdentity, limit: int | None = None
+    ) -> list[SongStateCandidate]:
+        """The library's songs in any of *states*, by normalized path; limit applied in SQL."""
+        library_id = self._try_resolve_library_identity(library)
+        if library_id is None:
+            return []
+        song_ids = self._song_state_repo.list_library_song_ids_in_states(library_id, states, limit=limit)
+        return self._candidates_for_song_ids(song_ids)
+
+    def count_songs_in_any_state(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
+        """Count the library's distinct songs in any of *states* (in SQL)."""
+        library_id = self._try_resolve_library_identity(library)
+        if library_id is None:
+            return 0
+        return self._song_state_repo.count_library_songs_in_states(library_id, states)
+
+    def search_song_page(
+        self,
+        *,
+        text: str = "",
+        artist: str | None = None,
+        album: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[SongStateCandidate], int]:
+        """One sorted page of songs matching text/artist/album substrings, plus the total."""
+        song_ids, total = self._song_repo.search_song_page(
+            text_pattern=f"%{text}%" if text else None,
+            artist_pattern=f"%{artist}%" if artist else None,
+            album_pattern=f"%{album}%" if album else None,
+            limit=limit,
+            offset=offset,
+        )
+        return self._candidates_for_song_ids(song_ids), total
+
     def list_songs_with_state(
         self,
         state: str,
@@ -313,51 +391,14 @@ class LibrarySongsDb:
         """
         if not isinstance(state, str) or not state.strip():
             return []
-        song_ids = self._song_state_repo.list_songs_in_state(state)
-        if not song_ids:
-            return []
         if library is not None:
             library_id = self._try_resolve_library_identity(library)
             if library_id is None:
                 return []
-            owning = self._song_repo.get_library_ids_for_songs(song_ids)
-            song_ids = [sid for sid in song_ids if owning.get(sid) == library_id]
-            if not song_ids:
-                return []
-        unique_ids = list(dict.fromkeys(song_ids))
-        rows = self._song_repo.get_songs_by_ids(unique_ids)
-        rows_by_id: dict[int, Any] = {int(r["id"]): r for r in rows}
-        if not rows_by_id:
-            return []
-        memberships = self._song_state_repo.get_song_states_for_songs(list(rows_by_id))
-        library_ids = {int(r["library_id"]) for r in rows_by_id.values()}
-        library_rows = (
-            {int(r["id"]): r for r in self._library_repo.get_libraries_by_ids(list(library_ids))} if library_ids else {}
-        )
-
-        candidates: list[SongStateCandidate] = []
-        seen: set[tuple[int, str]] = set()
-        for row in rows_by_id.values():
-            library_id = int(row["library_id"])
-            normalized_path = row["normalized_path"]
-            if (library_id, normalized_path) in seen:
-                continue
-            seen.add((library_id, normalized_path))
-            library_row = library_rows.get(library_id)
-            if library_row is None:
-                # Cannot form a natural locator without the owning library's key.
-                continue
-            identity = SongIdentity(
-                library=LibraryIdentity(
-                    library_uuid=library_row["library_uuid"],
-                    name=library_row["name"],
-                    root_path=library_row["path"],
-                ),
-                normalized_path=normalized_path,
-            )
-            song = song_row_to_domain(row)
-            states = tuple(sorted(memberships.get(int(row["id"]), set())))
-            candidates.append(SongStateCandidate(identity=identity, song=song, states=states))
+            song_ids = self._song_state_repo.list_library_song_ids_in_states(library_id, [state])
+        else:
+            song_ids = self._song_state_repo.list_songs_in_state(state)
+        candidates = self._candidates_for_song_ids(song_ids)
 
         if order_by_activity:
 
@@ -1026,6 +1067,13 @@ class LibrarySongsDb:
         if folder_id is None:
             return
         self._folder_repo.remove_library_folder(library_id, folder_id)
+
+    def save_library_folder(self, library: Library, folder: LibraryFolder) -> LibraryFolder:
+        """Add the folder cache row, or replace the one at the same path (one indexed lookup)."""
+        library_id = self._resolve_library_id(library)
+        if self._folder_repo.get_folder_id_by_path(library_id, folder.path) is None:
+            return self.add_library_folder(library, folder)
+        return self.replace_library_folder(library, folder.path, folder)
 
     def replace_library_folders(self, library: Library, folders: list[LibraryFolder]) -> None:
         """Replace all folders linked to a library.

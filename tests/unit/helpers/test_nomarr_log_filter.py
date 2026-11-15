@@ -49,7 +49,7 @@ class TestNomarrLogFilterIdentityRole:
     @pytest.mark.unit
     def test_service_suffix(self, log_filter: NomarrLogFilter) -> None:
         """_svc suffix should produce [Identity] [Service] tags."""
-        record = self._make_record("nomarr.services.infrastructure.health_monitor_svc")
+        record = self._make_record("nomarr.services.health_monitor_svc")
         log_filter.filter(record)
 
         assert _get_attr(record, "nomarr_identity_tag") == "[Health Monitor]"
@@ -103,10 +103,10 @@ class TestNomarrLogFilterIdentityRole:
     @pytest.mark.unit
     def test_unknown_suffix_uses_full_name(self, log_filter: NomarrLogFilter) -> None:
         """Unknown suffix should preserve full logger name, empty role tag."""
-        record = self._make_record("nomarr.services.domain.library_svc.scan")
+        record = self._make_record("nomarr.facades.library.scan")
         log_filter.filter(record)
 
-        assert _get_attr(record, "nomarr_identity_tag") == "nomarr.services.domain.library_svc.scan"
+        assert _get_attr(record, "nomarr_identity_tag") == "nomarr.facades.library.scan"
         assert _get_attr(record, "nomarr_role_tag") == ""
 
     @pytest.mark.unit

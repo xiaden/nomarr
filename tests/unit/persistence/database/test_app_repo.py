@@ -144,7 +144,7 @@ class TestAppRepository:
         repo.upsert_lock("resource5", {"value": {"holder": "worker1"}})
 
         @contextmanager
-        def _raise_duplicate():
+        def _raise_duplicate(_session=None):
             raise DuplicateEntityError("Duplicate entity: lock already exists")
             yield  # unreachable, satisfies generator protocol
 

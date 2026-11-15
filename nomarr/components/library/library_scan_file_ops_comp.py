@@ -246,14 +246,8 @@ def save_folder_record(
     file_count: int,
 ) -> None:
     """Upsert a folder cache record matched by its library-scoped path."""
-    folder = _folder_value(rel_path, mtime, file_count)
-    # Replace in one transaction so a failed insert cannot leave the cache
-    # missing after the old record has been deleted.
-    existing = db.library.list_folders_for_library(library)
-    if any(existing_folder.path == rel_path for existing_folder in existing):
-        db.library.replace_library_folder(library, rel_path, folder)
-    else:
-        db.library.add_library_folder(library, folder)
+    # One indexed path lookup per folder, not a reload of the whole cache (#180).
+    db.library.save_library_folder(library, _folder_value(rel_path, mtime, file_count))
 
 
 def cleanup_stale_folders(

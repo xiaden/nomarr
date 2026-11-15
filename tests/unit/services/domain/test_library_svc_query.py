@@ -1,4 +1,4 @@
-"""Tests for nomarr.services.domain.library_svc.query module."""
+"""Tests for nomarr.facades.library.query module."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.song_query_types import TaggedSong
+from nomarr.facades.library.query import LibraryQueryMixin
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -14,7 +15,6 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dto.info_dto import WorkStatusResult
 from nomarr.helpers.dto.library_dto import LibraryDict, LibraryStatsResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.services.domain.library_svc.query import LibraryQueryMixin
 
 
 class _ConcreteQueryMixin(LibraryQueryMixin):
@@ -102,7 +102,7 @@ class TestGetLibraryStats:
         }
         mixin = _ConcreteQueryMixin(mock_db)
 
-        with patch("nomarr.services.domain.library_svc.query.get_library_stats", return_value=stats) as mock_stats:
+        with patch("nomarr.facades.library.query.get_library_stats", return_value=stats) as mock_stats:
             result = mixin.get_library_stats()
 
         assert isinstance(result, LibraryStatsResult)
@@ -121,7 +121,7 @@ class TestGetTaggedLibraryPaths:
         expected = ["/music/song1.mp3", "/music/song2.mp3"]
 
         with patch(
-            "nomarr.services.domain.library_svc.query.get_tagged_file_paths",
+            "nomarr.facades.library.query.get_tagged_file_paths",
             return_value=expected,
         ) as mock_paths:
             result = mixin.get_tagged_library_paths()
@@ -138,7 +138,7 @@ class TestGetPathsNeedingCalibration:
         mock_db = MagicMock()
         mixin = _ConcreteQueryMixin(mock_db)
 
-        with patch("nomarr.services.domain.library_svc.query.list_all_libraries", return_value=[]):
+        with patch("nomarr.facades.library.query.list_all_libraries", return_value=[]):
             result = mixin.get_paths_needing_calibration()
 
         assert result == []
@@ -151,11 +151,11 @@ class TestGetPathsNeedingCalibration:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_all_libraries",
+                "nomarr.facades.library.query.list_all_libraries",
                 return_value=[library],
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_uncalibrated_tagged_song_ids",
+                "nomarr.facades.library.query.get_uncalibrated_tagged_song_ids",
                 return_value=[],
             ) as mock_uncalibrated,
         ):
@@ -180,11 +180,11 @@ class TestGetPathsNeedingCalibration:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_all_libraries",
+                "nomarr.facades.library.query.list_all_libraries",
                 return_value=[library],
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_uncalibrated_tagged_song_ids",
+                "nomarr.facades.library.query.get_uncalibrated_tagged_song_ids",
                 return_value=[locator_a, locator_b],
             ) as mock_uncalibrated,
         ):
@@ -226,11 +226,11 @@ class TestGetErroredFiles:
                 return_value=library,
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.count_errored_songs",
+                "nomarr.facades.library.query.count_errored_songs",
                 return_value=2,
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_errored_song_ids",
+                "nomarr.facades.library.query.get_errored_song_ids",
                 return_value=[locator_1, locator_2],
             ),
             patch.object(
@@ -266,11 +266,11 @@ class TestGetErroredFiles:
         with (
             patch.object(mixin, "_get_library_or_error", return_value=library),
             patch(
-                "nomarr.services.domain.library_svc.query.count_errored_songs",
+                "nomarr.facades.library.query.count_errored_songs",
                 return_value=2,
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_errored_song_ids",
+                "nomarr.facades.library.query.get_errored_song_ids",
                 return_value=[live_locator, stale_locator],
             ),
         ):
@@ -303,11 +303,11 @@ class TestGetErroredFiles:
                 return_value=library,
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.count_errored_songs",
+                "nomarr.facades.library.query.count_errored_songs",
                 return_value=0,
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_errored_song_ids",
+                "nomarr.facades.library.query.get_errored_song_ids",
                 return_value=[],
             ),
         ):
@@ -349,7 +349,7 @@ class TestGetWorkStatus:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[self._make_library_doc()],
             ),
             patch.object(
@@ -358,7 +358,7 @@ class TestGetWorkStatus:
                 return_value=self._make_stats(),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 return_value=[],
             ),
         ):
@@ -383,7 +383,7 @@ class TestGetWorkStatus:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[self._make_library_doc()],
             ),
             patch.object(
@@ -392,7 +392,7 @@ class TestGetWorkStatus:
                 return_value=self._make_stats(),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 side_effect=_state_side_effect,
             ),
         ):
@@ -411,7 +411,7 @@ class TestGetWorkStatus:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[],
             ),
             patch.object(
@@ -427,7 +427,7 @@ class TestGetWorkStatus:
                 ),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 return_value=[],
             ),
         ):
@@ -464,7 +464,7 @@ class TestGetWorkStatus:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[self._make_library_doc()],
             ),
             patch.object(
@@ -473,7 +473,7 @@ class TestGetWorkStatus:
                 return_value=self._make_stats(),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 side_effect=_state_side_effect,
             ),
         ):
@@ -500,7 +500,7 @@ class TestGetWorkStatus:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[self._make_library_doc()],
             ),
             patch.object(
@@ -509,7 +509,7 @@ class TestGetWorkStatus:
                 return_value=self._make_stats(),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 side_effect=_state_side_effect,
             ),
         ):
@@ -573,7 +573,7 @@ class TestGetWorkStatusWriteOutcome:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[library_doc],
             ),
             patch.object(
@@ -582,7 +582,7 @@ class TestGetWorkStatusWriteOutcome:
                 return_value=self._make_stats(),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 return_value=[],
             ),
         ):
@@ -611,7 +611,7 @@ class TestGetWorkStatusWriteOutcome:
 
         with (
             patch(
-                "nomarr.services.domain.library_svc.query.list_library_records",
+                "nomarr.facades.library.query.list_library_records",
                 return_value=[self._make_library_doc()],
             ),
             patch.object(
@@ -620,7 +620,7 @@ class TestGetWorkStatusWriteOutcome:
                 return_value=self._make_stats(),
             ),
             patch(
-                "nomarr.services.domain.library_svc.query.get_libraries_in_axis_state",
+                "nomarr.facades.library.query.get_libraries_in_axis_state",
                 return_value=[],
             ),
         ):

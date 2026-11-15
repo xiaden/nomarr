@@ -150,6 +150,7 @@ class Database:
             # internally, using the library natural key first.
             song_repo=self._song_repo,
             library_repo=self._library_repo,
+            song_state_repo=self._song_state_repo,
         )
         # LibraryScansDb resolves the Library natural key to the private storage
         # library_id internally.

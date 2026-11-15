@@ -124,7 +124,7 @@ class CalibrationRepo:
 
     def get_state(self, model_id: str) -> CalibrationStateRecord | None:
         """Fetch the calibration state for a given model."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T_STATE).where(_T_STATE.c.model_id == model_id)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -140,7 +140,7 @@ class CalibrationRepo:
         the row is always located by the JSONB predicates via
         :func:`_state_identity_clauses`, never by a storage primary key.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             now = now_ms().value
             head_name = str(state_data.get("head_name", ""))
             label = str(state_data.get("label", ""))
@@ -174,7 +174,7 @@ class CalibrationRepo:
 
     def get_state_by_identity(self, model_id: str, head_name: str, label: str) -> CalibrationStateRecord | None:
         """Fetch one state by owning model and logical head/label identity."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T_STATE).where(*_state_identity_clauses(model_id, head_name, label))
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -182,7 +182,7 @@ class CalibrationRepo:
 
     def get_state_by_head_label(self, head_name: str, label: str) -> CalibrationStateRecord | None:
         """Fetch one state by its logical head and label identity."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T_STATE).where(
                 _T_STATE.c.state_data["head_name"].astext == head_name,
                 _T_STATE.c.state_data["label"].astext == label,
@@ -193,7 +193,7 @@ class CalibrationRepo:
 
     def list_states(self) -> list[CalibrationStateRecord]:
         """Return all calibration state rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T_STATE)
             result = self._session.execute(stmt)
             return [_row_to_state_record(r) for r in result.all()]
@@ -210,7 +210,7 @@ class CalibrationRepo:
         predicates so callers never scan rows in Python.  Integer row ids and
         JSONB envelopes stay repository-internal in the returned records.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             clauses: list[Any] = [_T_STATE.c.model_id == model_id]
             if head_name is not None:
                 clauses.append(_T_STATE.c.state_data["head_name"].astext == head_name)
@@ -228,7 +228,7 @@ class CalibrationRepo:
         plus the model metadata needed to build a ``RegisteredModel``.  Integer
         row ids and the JSONB envelope are never exposed to callers.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             cs = _T_STATE
             mm = MlModel.__table__
             stmt = select(
@@ -254,7 +254,7 @@ class CalibrationRepo:
 
     def delete_state(self, model_id: str, head_name: str, label: str) -> None:
         """Delete a state by its owning model and logical calibration identity."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T_STATE).where(*_state_identity_clauses(model_id, head_name, label))
                 self._session.execute(stmt)
@@ -262,7 +262,7 @@ class CalibrationRepo:
 
     def truncate_states(self) -> None:
         """Delete all rows from ``calibration_states`` (full reset)."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T_STATE))
             self._session.commit()
@@ -271,7 +271,7 @@ class CalibrationRepo:
 
     def record_history(self, model_id: str, event: str, data: dict[str, Any]) -> CalibrationHistoryRecord:
         """Insert a calibration history event and return it."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             now = now_ms().value
             with self._session.begin_nested():
                 row = insert_one(
@@ -289,7 +289,7 @@ class CalibrationRepo:
 
     def get_history(self, model_id: str) -> list[CalibrationHistoryRecord]:
         """Return calibration history for a model, newest first."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T_HISTORY).where(_T_HISTORY.c.model_id == model_id).order_by(_T_HISTORY.c.created_at.desc())
             result = self._session.execute(stmt)
             return [_row_to_history_record(r) for r in result.all()]
@@ -326,7 +326,7 @@ class CalibrationRepo:
         verbatim (string-only, never int-encoded).  Returns ``None`` — callers
         never receive a generated row id.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             data = dict(metrics)
             data["head_name"] = head_name
             data["label"] = label
@@ -355,7 +355,7 @@ class CalibrationRepo:
         no dedicated columns).  Ordered ``created_at DESC`` with an ``id DESC``
         tiebreak for deterministic ordering of same-instant snapshots.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T_HISTORY)
                 .where(*_history_identity_clauses(model_id, head_name, label))
@@ -371,7 +371,7 @@ class CalibrationRepo:
         label: str,
     ) -> CalibrationHistoryRecord | None:
         """Return the single newest calibration history snapshot for one identity, or None."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(_T_HISTORY)
                 .where(*_history_identity_clauses(model_id, head_name, label))
@@ -387,7 +387,7 @@ class CalibrationRepo:
 
         Database-side count — replaces the fetch-all-and-``len`` anti-pattern.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count(_T_HISTORY.c.id)).where(*_history_identity_clauses(model_id, head_name, label))
             result = self._session.execute(stmt)
             return int(result.scalar_one())
@@ -420,7 +420,7 @@ class CalibrationRepo:
                 .limit(keep_count)
             )
             stmt = delete(_T_HISTORY).where(*identity, ~_T_HISTORY.c.id.in_(keep_ids))
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 result = cast("CursorResult[Any]", self._session.execute(stmt))
             removed = result.rowcount
@@ -429,14 +429,14 @@ class CalibrationRepo:
 
     def truncate_history(self) -> None:
         """Delete all rows from ``calibration_history`` (full reset)."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T_HISTORY))
             self._session.commit()
 
     def delete_history_for_model(self, model_id: str) -> None:
         """Delete all calibration history entries for a model."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T_HISTORY).where(_T_HISTORY.c.model_id == model_id)
                 self._session.execute(stmt)
@@ -452,7 +452,7 @@ class CalibrationRepo:
            public facade does not call this primary-key helper; it remains
            a repository-internal maintenance operation.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T_HISTORY).where(_T_HISTORY.c.id.in_(entry_ids))
                 self._session.execute(stmt)

@@ -83,7 +83,7 @@ task = ManagedTask(
 
 ### Canonical Dispatch Example: Write-Tags
 
-The write-tags flow is the canonical BTS example. `TaggingService.start_write_tags_background()` builds a task ID, defines the reconcile loop, and submits it through BTS:
+The write-tags flow is the canonical BTS example. `TaggingFacade.start_write_tags_background()` builds a task ID, defines the reconcile loop, and submits it through BTS:
 
 ```python
 import threading
@@ -253,7 +253,7 @@ If at least one transition fires, the worker sends a pipeline frame over the exi
 PIPELINE|calibration_trigger
 ```
 
-`HealthMonitorService` reads that frame in the main process and forwards it through the registered pipeline callback. `WorkerSystemService` wires the callback directly to `pipeline_svc.trigger_calibration()`, keeping calibration dispatch in the main process where `BackgroundTaskService`, `CalibrationService`, and the other long-lived services already live.
+`HealthMonitorService` reads that frame in the main process and forwards it through the registered pipeline callback. `WorkerSystemService` wires the callback directly to `pipeline_svc.trigger_calibration()`, keeping calibration dispatch in the main process where `BackgroundTaskService`, `CalibrationFacade`, and the other long-lived services already live.
 
 ### 5. Pause/Resume
 

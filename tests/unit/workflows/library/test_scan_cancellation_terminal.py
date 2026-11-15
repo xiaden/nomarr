@@ -18,15 +18,15 @@ from nomarr.components.library.folder_analysis_comp import FolderDiscovery
 from nomarr.helpers import ManagedTask
 from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STATE_FIELD
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.services.domain.library_svc.task_ids import library_task_id
-from nomarr.services.infrastructure.background_tasks_svc import BackgroundTaskService
+from nomarr.helpers.task_ids import library_task_id
+from nomarr.services.background_tasks_svc import BackgroundTaskService
 from nomarr.workflows.library.scan_library_full_wf import scan_library_full_workflow
 from nomarr.workflows.library.scan_library_quick_wf import scan_library_quick_workflow
 
 
 def _make_library() -> Library:
-    """Build a domain ``Library`` (natural identity) fixture."""
-    return Library(name="Main Library", root_path="/music")
+    """Build a persisted domain ``Library`` fixture."""
+    return Library(name="Main Library", root_path="/music", library_uuid="uuid-main-library")
 
 
 class TestScanCancellationTerminal:

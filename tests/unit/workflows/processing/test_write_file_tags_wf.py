@@ -123,9 +123,7 @@ class TestFailedWriteCleanup:
 def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
     """Build the semantic locator shared by the workflow fixtures."""
     return SongIdentity(
-        library=LibraryIdentity(
-            library_uuid=TEST_LIBRARY_UUID, name="lib1", root_path="/music"
-        ),
+        library=LibraryIdentity(library_uuid=TEST_LIBRARY_UUID, name="lib1", root_path="/music"),
         normalized_path=normalized_path,
     )
 
@@ -378,7 +376,7 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert result.tags_written == 1
         workflow.db.library.set_modified_time.assert_called_once_with(workflow.identity, 4242)
-        assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:lib1")]
+        assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.release_calls == []
 
     def test_success_without_new_mtime_skips_modified_time(self, workflow: SimpleNamespace) -> None:
@@ -388,7 +386,7 @@ class TestWriteFileTagsWorkflow:
         result = self._run(workflow)
         assert result.success is True
         workflow.db.library.set_modified_time.assert_not_called()
-        assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:lib1")]
+        assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
     @pytest.mark.parametrize(
         ("outcome", "fact"),
@@ -427,7 +425,7 @@ class TestWriteFileTagsWorkflow:
         assert result.outcome == outcome
         assert result.fs_fact is fact
         assert result.file_key is workflow.identity
-        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:lib1")]
+        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
 
     def test_modified_externally_preserves_outcome_and_legacy_token(self, workflow: SimpleNamespace) -> None:
@@ -442,7 +440,7 @@ class TestWriteFileTagsWorkflow:
         assert result.error == "file_modified_externally"
         assert result.fs_fact is None
         assert result.file_key is workflow.identity
-        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:lib1")]
+        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
     def test_missing_persisted_fingerprint_still_attempts_exactly_once(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
@@ -556,7 +554,7 @@ class TestWriteFileTagsWorkflow:
         assert "secret" not in error
         assert "/music" not in error
         assert result.file_key is workflow.identity
-        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:lib1")]
+        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
 
 @pytest.mark.unit
@@ -637,5 +635,5 @@ class TestStagedReplacement:
         assert stage == [(workflow.identity, replacement_input)]
         workflow.db.library.replace_song_for_reimport.assert_not_called()
         assert workflow.writer_cls.return_value.write_safe.call_count == 1
-        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:lib1")]
+        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []

@@ -1,7 +1,7 @@
 """Persistence-backed lifecycle tests for tag-curation *natural* identity.
 
 System under test: the natural facade (``db.library.*``) and the curation
-service (``TaggingService``) against a **real migrated PostgreSQL**. These
+service (``TaggingFacade``) against a **real migrated PostgreSQL**. These
 tests prove that public tag identity is the complete ``(namespace, name,
 value)`` TagRef (never the storage primary key), that relinking is atomic and
 duplicate-safe, that concurrent curation is safe or deterministically rejected,
@@ -22,6 +22,8 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import create_engine, text
 
+from nomarr.facades.tagging import TaggingFacade
+from nomarr.facades.tagging.config import TaggingFacadeConfig
 from nomarr.helpers.constants.file_states import (
     STATE_NOT_HYDRATED,
     STATE_PROCESSED,
@@ -40,8 +42,6 @@ from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.helpers.tag_handle_codec import decode_tag_handle, encode_tag_handle
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.db import Database
-from nomarr.services.domain.tagging_svc import TaggingService
-from nomarr.services.domain.tagging_svc.config import TaggingServiceConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,17 +58,17 @@ BLUES = TagRef(name="genre", value="blues", namespace="default")
 # ---------------------------------------------------------------------------
 
 
-def _svc(db: Database) -> TaggingService:
+def _svc(db: Database) -> TaggingFacade:
     """Build a curation service bound to a real Database.
 
     The curation methods under test only touch ``self.db``; the service's own
     ``bts``/``config_service`` collaborators are irrelevant here and are stubbed
     with mocks exactly as the existing curation unit tests do.
     """
-    return TaggingService(
+    return TaggingFacade(
         database=db,
-        cfg=TaggingServiceConfig(models_dir="models", namespace="nom", version_tag_key="nom:version"),
-        bts=MagicMock(),
+        cfg=TaggingFacadeConfig(models_dir="models", namespace="nom", version_tag_key="nom:version"),
+        pipeline=MagicMock(),
         config_service=MagicMock(),
     )
 

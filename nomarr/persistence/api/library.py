@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from sqlalchemy.orm import Session, scoped_session
 
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song, SongTagMatch
     from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
     from nomarr.helpers.dataclasses.song_tag_dataclass import (
+        NomTagCleanResult,
         RelinkResult,
         SongTagAssignment,
         TagCleanupResult,
@@ -250,6 +251,25 @@ class LibraryDb:
             limit=limit,
         )
 
+    def search_song_page(
+        self,
+        *,
+        text: str = "",
+        artist: str | None = None,
+        album: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[SongStateCandidate], int]:
+        return self._songs.search_song_page(text=text, artist=artist, album=album, limit=limit, offset=offset)
+
+    def list_songs_in_any_state(
+        self, states: Sequence[str], *, library: LibraryIdentity, limit: int | None = None
+    ) -> list[SongStateCandidate]:
+        return self._songs.list_songs_in_any_state(states, library=library, limit=limit)
+
+    def count_songs_in_any_state(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
+        return self._songs.count_songs_in_any_state(states, library=library)
+
     def list_songs_with_state_among(
         self,
         state: str,
@@ -349,6 +369,9 @@ class LibraryDb:
         folder: LibraryFolder,
     ) -> LibraryFolder:
         return self._songs.replace_library_folder(library, folder_path, folder)
+
+    def save_library_folder(self, library: Library, folder: LibraryFolder) -> LibraryFolder:
+        return self._songs.save_library_folder(library, folder)
 
     def remove_library_folder(self, library: Library, folder_path: str) -> None:
         return self._songs.remove_library_folder(library, folder_path)
@@ -546,6 +569,12 @@ class LibraryDb:
         edge dictionaries. No tag is deleted and no transaction context is exposed.
         """
         return self._tags.count_orphaned_tags()
+
+    def count_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
+        return self._tags.count_unowned_namespace_tags(namespace, keep_names)
+
+    def remove_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> NomTagCleanResult:
+        return self._tags.remove_unowned_namespace_tags(namespace, keep_names)
 
     def admin_cleanup_orphaned_tags(self) -> TagCleanupResult:
         return self._tags.admin_cleanup_orphaned_tags()

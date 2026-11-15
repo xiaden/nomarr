@@ -58,7 +58,7 @@ DELETION_SUSPECTS = [
     {"name": "_MlCapacityAdapter", "type": "class", "file": "nomarr/persistence/db.py"},
     {"name": "_MigrationsAdapter", "type": "class", "file": "nomarr/persistence/db.py"},
     {"name": "_VramPromisesAdapter", "type": "class", "file": "nomarr/persistence/db.py"},
-    {"name": "LibraryEntitiesMixin", "type": "class", "file": "nomarr/services/domain/library_svc/entities.py"},
+    {"name": "LibraryEntitiesMixin", "type": "class", "file": "nomarr/facades/library/entities.py"},
     # AppMaintenanceDb methods
     {
         "name": "truncate_pipeline_states",
@@ -114,7 +114,7 @@ DELETION_SUSPECTS = [
     {
         "name": "download_calibrations",
         "type": "function",
-        "file": "nomarr/services/infrastructure/calibration_download_svc.py",
+        "file": "nomarr/services/calibration_download_svc.py",
     },
 ]
 

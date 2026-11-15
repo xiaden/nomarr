@@ -7,6 +7,10 @@ on:
       - "dockerfile.base"
       - "build_resources/essentia/**"
       - "build_resources/scripts/**"
+      # The base image installs the Python dependency set from these files.
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
 
 jobs:
   bump-base-version:
@@ -43,6 +47,6 @@ jobs:
             - Previous version: `${{ steps.bump.outputs.old_version }}`
             - New version: `${{ steps.bump.outputs.new_version }}`
 
-            This PR was opened automatically when `dockerfile.base` or `build_resources/` dependencies changed.
+            This PR was opened automatically when `dockerfile.base`, `build_resources/`, or the Python dependency set (`pyproject.toml`, `uv.lock`) changed.
           commit-message: "chore: bump BASE_VERSION to ${{ steps.bump.outputs.new_version }}"
           labels: chore,automated

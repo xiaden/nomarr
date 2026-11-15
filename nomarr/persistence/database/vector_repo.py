@@ -7,9 +7,12 @@ embeddings.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, func, insert, select, text, update
+from pgvector.sqlalchemy import HALFVEC
+from sqlalchemy import Float, Table, delete, func, insert, select, text, update
+from sqlalchemy import cast as sa_cast
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts, SongVector, VectorMatch
@@ -30,6 +33,24 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
 _T = cast("Table", Embedding.__table__)
+
+_HNSW_PREFIX = "ix_embeddings_cold_hnsw_"
+
+
+def _hnsw_index_name(backbone_id: str) -> str:
+    """Per-backbone cold HNSW index name (identifier-safe)."""
+    return _HNSW_PREFIX + re.sub(r"[^a-z0-9_]", "_", backbone_id.lower())
+
+
+def _distance(query: Sequence[float]) -> Any:
+    """Cosine distance against the column cast to the query's dimension.
+
+    The cast matches the per-backbone HNSW expression index, so ANN search
+    uses it; rows of another dimension are excluded by the backbone filter.
+    """
+    vector = [float(v) for v in query]  # pgvector binds lists/ndarrays, not tuples
+    distance = sa_cast(_T.c.embedding, HALFVEC(len(vector))).op("<=>", return_type=Float)
+    return distance(sa_cast(vector, HALFVEC(len(vector))))
 
 
 def _row_to_embedding_record(row: Row[Any]) -> EmbeddingRecord:
@@ -153,7 +174,7 @@ class VectorRepo:
         ``num_segments`` and ``segmentation_hash`` are ``None`` — populated
         later by the segmentation analysis pipeline.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 now = now_ms().value
                 stmt = (
@@ -206,13 +227,13 @@ class VectorRepo:
                 with a medium-collection default.
 
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if ef_search is None:
                 ef_search = get_ef_search(0)  # sensible default for unknown size
             self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
             self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
 
-            distance_expr = _T.c.embedding.op("<=>")(embedding)
+            distance_expr = _distance(embedding)
             stmt = (
                 select(
                     _T.c.song_id,
@@ -238,7 +259,7 @@ class VectorRepo:
         index picks up newly-cold rows on next VACUUM.  Returns the
         number of rows updated.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 now = now_ms().value
                 stmt = (
@@ -251,7 +272,35 @@ class VectorRepo:
                 )
                 result = self._session.execute(stmt)
             self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime
+            moved = int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime
+        if moved:
+            self.ensure_cold_hnsw_index(backbone_id)
+        return moved
+
+    def ensure_cold_hnsw_index(self, backbone_id: str) -> None:
+        """Create the backbone's partial cold-tier HNSW index if it does not exist.
+
+        The index is on ``embedding::halfvec(dim)`` where ``dim`` is the
+        backbone's embedding size, with the same cosine ops and build
+        parameters for every backbone.
+        """
+        with map_persistence_exceptions(self._session):
+            dim = self._session.execute(select(_T.c.embed_dim).where(_T.c.backbone_id == backbone_id).limit(1)).scalar()
+            if dim is None:
+                return
+            name = _hnsw_index_name(backbone_id)
+            engine = cast("Engine", self._session.get_bind())
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+                # Enough build memory that HNSW construction stays in RAM.
+                connection.execute(text("SET maintenance_work_mem = '2GB'"))
+                connection.execute(
+                    text(
+                        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON embeddings "
+                        f"USING hnsw ((embedding::halfvec({int(dim)})) halfvec_cosine_ops) "
+                        "WITH (m = 16, ef_construction = 200) "
+                        "WHERE tier = 'cold' AND backbone_id = :backbone"
+                    ).bindparams(backbone=backbone_id)
+                )
 
     # ── queries ─────────────────────────────────────────────────
 
@@ -262,7 +311,7 @@ class VectorRepo:
         tier: str = "cold",
     ) -> list[EmbeddingRecord]:
         """Return embeddings for a song, backbone, and tier."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T).where(
                 _T.c.song_id == song_id,
                 _T.c.backbone_id == backbone_id,
@@ -323,7 +372,7 @@ class VectorRepo:
         metadata.  No row, table name, timestamp, or storage id escapes the
         repository.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             song_id = self._resolve_song_storage_id(song)
             if song_id is None:
                 return None
@@ -366,12 +415,12 @@ class VectorRepo:
         song cannot be mapped back to a :class:`SongIdentity` is omitted.
         Single pass — no second search/refill.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             ef_search = get_ef_search(0)  # sensible default for unknown size
             self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
             self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
 
-            distance_expr = _T.c.embedding.op("<=>")(query_vector)
+            distance_expr = _distance(query_vector)
             columns: list[Any] = [
                 Library.__table__.c.library_uuid.label("library_uuid"),
                 Library.__table__.c.name.label("library_name"),
@@ -416,7 +465,7 @@ class VectorRepo:
         counts in that library (counts of ``0``), never a raise.  Unscoped
         (``library is None``) counts span all libraries for the backbone.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             library_id: int | None = None
             if library is not None:
                 library_id = self._resolve_library_storage_id(library)
@@ -443,7 +492,7 @@ class VectorRepo:
 
     def count_cold_embeddings(self, backbone_id: str) -> int:
         """Count cold-tier embeddings for a given backbone."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = (
                 select(func.count())
                 .select_from(_T)
@@ -457,7 +506,7 @@ class VectorRepo:
 
     def get_embedding_stats(self, backbone_id: str, library_id: int | None = None) -> dict[str, int]:
         """Return hot and cold embedding counts, optionally scoped to a library."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_T.c.tier, func.count().label("cnt")).where(_T.c.backbone_id == backbone_id)
             if library_id is not None:
                 stmt = stmt.join(Song.__table__, _T.c.song_id == Song.__table__.c.id).where(
@@ -476,31 +525,35 @@ class VectorRepo:
                     counts["cold_count"] = cnt
             return counts
 
-    def has_cold_hnsw_index(self) -> bool:
-        """Return whether the shared cold-tier HNSW index exists."""
-        with map_persistence_exceptions():
+    def has_cold_hnsw_index(self, backbone_id: str) -> bool:
+        """Return whether the backbone's cold-tier HNSW index exists."""
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(
-                text("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'ix_embeddings_cold_hnsw')"),
+                text("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = :name)"),
+                {"name": _hnsw_index_name(backbone_id)},
             )
             return bool(result.scalar())
 
-    def rebuild_cold_hnsw_index(self) -> None:
-        """Rebuild the shared cold-tier HNSW index outside a transaction."""
-        with map_persistence_exceptions():
+    def rebuild_cold_hnsw_index(self, backbone_id: str) -> None:
+        """Rebuild (or create) the backbone's cold-tier HNSW index outside a transaction."""
+        if not self.has_cold_hnsw_index(backbone_id):
+            self.ensure_cold_hnsw_index(backbone_id)
+            return
+        with map_persistence_exceptions(self._session):
             engine = cast("Engine", self._session.get_bind())
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-                connection.execute(text("REINDEX INDEX CONCURRENTLY ix_embeddings_cold_hnsw"))
+                connection.execute(text(f"REINDEX INDEX CONCURRENTLY {_hnsw_index_name(backbone_id)}"))
 
     def count_missing_genres(self, backbone_id: str) -> int:
         """Count embeddings missing genres for a backbone."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T).where(_T.c.backbone_id == backbone_id, _T.c.genres.is_(None))
             result = self._session.execute(stmt)
             return int(result.scalar() or 0)
 
     def backfill_genres(self, backbone_id: str) -> int:
         """Populate missing cold embedding genres from the song genre tags."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             genre_values = (
                 select(func.array_agg(Tag.value))
                 .select_from(SongTag.__table__.join(Tag.__table__, SongTag.tag_id == Tag.id))
@@ -525,14 +578,14 @@ class VectorRepo:
 
     def delete_all_embeddings(self) -> None:
         """Delete all rows from the ``embeddings`` table."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T))
             self._session.commit()
 
     def delete_embeddings_for_song(self, song_id: int, backbone_id: str) -> None:
         """Delete one song's embeddings for a specific backbone."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_T).where(
                     _T.c.song_id == song_id,
@@ -547,7 +600,7 @@ class VectorRepo:
         Uses ``TRUNCATE TABLE`` for performance on full resets — distinct
         from ``delete_all_embeddings`` only in semantic intent.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(text("TRUNCATE TABLE embeddings"))
             self._session.commit()

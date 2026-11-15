@@ -38,10 +38,10 @@ Relevant areas include:
 - `nomarr/workflows/processing/` — audio processing workflows
 - `nomarr/components/ml/` — ONNX inference and audio preprocessing
 - `nomarr/components/tagging/` — tag extraction and aggregation
-- `nomarr/services/domain/library_svc/` — library management
-- `nomarr/services/domain/calibration_svc.py` — calibration
-- `nomarr/services/domain/tagging_svc.py` — tagging operations
-- `nomarr/services/infrastructure/worker_system_svc.py` — worker lifecycle
+- `nomarr/facades/library/` — library management
+- `nomarr/facades/calibration_svc.py` — calibration
+- `nomarr/facades/tagging.py` — tagging operations
+- `nomarr/services/worker_system_svc.py` — worker lifecycle
 - `nomarr/persistence/db.py` — database facade
 - `nomarr/persistence/api/` — intent-level sub-facades (`LibraryDb`, `AppDb`, `MlDb`)
 - `nomarr/persistence/database/` — private repository classes

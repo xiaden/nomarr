@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import IntegrityError, NoResultFound, OperationalError, ProgrammingError, SQLAlchemyError
+from sqlalchemy.orm import scoped_session
 
 from nomarr.helpers.exceptions import (
     AmbiguousCommitError,
@@ -30,11 +31,16 @@ from nomarr.persistence.exceptions import DuplicateKeyError, PersistenceError
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from sqlalchemy.orm import Session
+
 logger = logging.getLogger(__name__)
+
+# Session.info flag: True once the current transaction has executed a write.
+WROTE_KEY = "nomarr_tx_wrote"
 
 
 @contextmanager
-def map_persistence_exceptions() -> Iterator[None]:
+def map_persistence_exceptions(session: Session | scoped_session[Session] | None = None) -> Iterator[None]:
     """Translate SQLAlchemy exceptions into domain exceptions.
 
     Catches SQLAlchemy exceptions raised inside the ``with`` block
@@ -53,7 +59,25 @@ def map_persistence_exceptions() -> Iterator[None]:
     * SQLSTATE ``40003`` → ``AmbiguousCommitError``
     * ``OperationalError`` → ``DatabaseStateError``
     * ``ProgrammingError`` → ``DatabaseStateError``
+
+    With ``session``, a transaction the block opens and only reads in is
+    closed on exit, so reads never leave a connection idle in a transaction
+    (which blocks index builds, VACUUM and DDL). A transaction that wrote is
+    left open for its owner to commit, exactly as before. Write tracking comes
+    from the session events installed by ``pg_engine.session_factory``.
     """
+    actual = session() if isinstance(session, scoped_session) else session
+    in_transaction = getattr(actual, "in_transaction", None)
+    owns = callable(in_transaction) and in_transaction() is False
+    with _translated():
+        yield
+    if owns and actual is not None and actual.in_transaction() and not actual.info.get(WROTE_KEY, True):
+        actual.rollback()
+
+
+@contextmanager
+def _translated() -> Iterator[None]:
+    """Translate SQLAlchemy exceptions raised in the block into domain exceptions."""
     try:
         yield
     except NoResultFound:

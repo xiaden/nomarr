@@ -1,5 +1,5 @@
 """Authentication logic for the FastAPI application.
-Thin wrapper around KeyManagementService for FastAPI dependency injection.
+Thin wrapper around KeyFacade for FastAPI dependency injection.
 """
 
 from __future__ import annotations
@@ -10,23 +10,23 @@ from typing import cast
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from nomarr.services.infrastructure.keys_svc import KeyManagementService
+from nomarr.facades.keys import KeyFacade
 
 auth_scheme = HTTPBearer(auto_error=False)
 
 
-def get_key_service() -> KeyManagementService:
-    """Get the KeyManagementService singleton instance."""
+def get_key_service() -> KeyFacade:
+    """Get the KeyFacade singleton instance."""
     from nomarr.app import application
 
     if "keys" not in application.services:
-        msg = "KeyManagementService not initialized"
+        msg = "KeyFacade not initialized"
         raise RuntimeError(msg)
-    return cast("KeyManagementService", application.services["keys"])
+    return cast("KeyFacade", application.services["keys"])
 
 
 async def verify_key(creds: HTTPAuthorizationCredentials = Depends(auth_scheme)) -> None:
-    """Verify API key using KeyManagementService."""
+    """Verify API key using KeyFacade."""
     if creds is None:
         raise HTTPException(status_code=401, detail="Missing Authorization header")
     token = creds.credentials.strip()
@@ -41,7 +41,7 @@ async def verify_key(creds: HTTPAuthorizationCredentials = Depends(auth_scheme))
 
 
 async def verify_session(creds: HTTPAuthorizationCredentials = Depends(auth_scheme)) -> None:
-    """Verify session token using the singleton KeyManagementService instance."""
+    """Verify session token using the singleton KeyFacade instance."""
     if creds is None:
         raise HTTPException(status_code=401, detail="Missing Authorization header")
     token = creds.credentials.strip()
@@ -53,31 +53,31 @@ async def verify_session(creds: HTTPAuthorizationCredentials = Depends(auth_sche
 
 def verify_password(password: str, password_hash: str) -> bool:
     """Verify a password against a hash. Pure utility function - stateless."""
-    return KeyManagementService.verify_password(password, password_hash)
+    return KeyFacade.verify_password(password, password_hash)
 
 
 def get_admin_password_hash() -> str:
-    """Get admin password hash from KeyManagementService."""
+    """Get admin password hash from KeyFacade."""
     return get_key_service().get_admin_password_hash()
 
 
 def create_session() -> str:
-    """Create a new session using the singleton KeyManagementService instance."""
+    """Create a new session using the singleton KeyFacade instance."""
     return get_key_service().create_session()
 
 
 def validate_session(session_token: str) -> bool:
-    """Validate a session token via KeyManagementService."""
+    """Validate a session token via KeyFacade."""
     return get_key_service().validate_session(session_token)
 
 
 def invalidate_session(session_token: str) -> None:
-    """Invalidate a session using the singleton KeyManagementService instance."""
+    """Invalidate a session using the singleton KeyFacade instance."""
     get_key_service().invalidate_session(session_token)
 
 
 def load_sessions_from_db() -> int:
-    """Load sessions from database using KeyManagementService."""
+    """Load sessions from database using KeyFacade."""
     return get_key_service().load_sessions_from_db()
 
 

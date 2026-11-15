@@ -163,7 +163,7 @@ class AppRepository:
 
     def insert_lock(self, payload: dict[str, Any]) -> str:
         """Insert a lock row and return the lock key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 row = insert_one(_L, payload, session=self._session)
             self._session.commit()
@@ -171,7 +171,7 @@ class AppRepository:
 
     def upsert_lock(self, resource_id: str, payload: dict[str, Any]) -> None:
         """Insert-or-update a lock keyed on *resource_id*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {"key": resource_id, "value": payload["value"]}
                 upsert_by_field(_L, "key", resource_id, data, session=self._session)
@@ -179,14 +179,14 @@ class AppRepository:
 
     def release_lock(self, resource_id: str) -> None:
         """Delete a lock by its resource key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_L, resource_id, session=self._session, key_col="key")
             self._session.commit()
 
     def get_lock(self, resource_id: str) -> LockRow | None:
         """Fetch a lock row by resource key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_L, resource_id, session=self._session, key_col="key")
             return _lock_row_to_dto(row) if row else None
 
@@ -194,7 +194,7 @@ class AppRepository:
         """Try to insert a lock; return ``False`` if it already exists."""
         data = {"key": resource_id, "value": payload["value"]}
         try:
-            with map_persistence_exceptions():
+            with map_persistence_exceptions(self._session):
                 with self._session.begin_nested():
                     insert_one(_L, data, session=self._session)
                 self._session.commit()
@@ -204,7 +204,7 @@ class AppRepository:
 
     def list_locks(self) -> list[LockRow]:
         """Return all lock rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(_L))
             return [_lock_row_to_dto(r) for r in result.all()]
 
@@ -212,7 +212,7 @@ class AppRepository:
 
     def get_health(self, component_id: str) -> HealthRow | None:
         """Fetch health by ``worker_id``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_H).where(_H.c.worker_id == component_id)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -220,20 +220,20 @@ class AppRepository:
 
     def count_healthy(self) -> int:
         """Count rows where ``status = 'healthy'``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_H).where(_H.c.status == "healthy")
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
     def list_worker_health(self) -> list[HealthRow]:
         """Return all worker health rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(_H))
             return [_health_row_to_dto(r) for r in result.all()]
 
     def upsert_health(self, component_id: str, fields: dict[str, Any]) -> None:
         """Insert-or-update a health row keyed on ``worker_id``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {**fields, "worker_id": component_id}
                 existing = self._session.execute(select(_H.c.worker_id).where(_H.c.worker_id == component_id)).first()
@@ -254,7 +254,7 @@ class AppRepository:
         if not data:
             return
 
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 existing = self._session.execute(select(_H.c.worker_id).where(_H.c.worker_id == component_id)).first()
                 if existing:
@@ -267,13 +267,13 @@ class AppRepository:
 
     def _get_meta(self, key: str) -> MetaRow | None:
         """Fetch a meta row by key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             row = select_by_key(_M, key, session=self._session, key_col="key")
             return _meta_row_to_dto(row) if row else None
 
     def _upsert_meta(self, key: str, payload: dict[str, Any]) -> None:
         """Insert-or-update a meta row keyed on *key*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {**payload, "key": key}
                 upsert_by_field(_M, "key", key, data, session=self._session)
@@ -281,14 +281,14 @@ class AppRepository:
 
     def _delete_meta(self, key: str) -> None:
         """Delete a meta row by key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_M, key, session=self._session, key_col="key")
             self._session.commit()
 
     def _list_meta_keys_by_prefix(self, prefix: str) -> list[str]:
         """Return meta keys matching ``prefix%``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_M.c.key).where(_M.c.key.like(prefix + "%"))
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
@@ -297,7 +297,7 @@ class AppRepository:
         """Delete multiple meta rows in a single transaction."""
         if not keys:
             return
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 for key in keys:
                     delete_by_key(_M, key, session=self._session, key_col="key")
@@ -474,7 +474,7 @@ class AppRepository:
 
     def insert_session(self, payloads: list[dict[str, Any]]) -> None:
         """Batch-insert session rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not payloads:
                 return
             with self._session.begin_nested():
@@ -483,14 +483,14 @@ class AppRepository:
 
     def delete_session(self, session_id: str) -> None:
         """Delete a session by primary key."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 delete_by_key(_S, session_id, session=self._session, key_col="id")
             self._session.commit()
 
     def get_sessions_expiring_before(self, timestamp_ms: int, limit: int | None = None) -> list[SessionRow]:
         """Return sessions expiring before *timestamp_ms*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_S).where(_S.c.expires_at < timestamp_ms)
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -499,7 +499,7 @@ class AppRepository:
 
     def get_active_sessions(self, not_before_ms: int, limit: int | None = None) -> list[SessionRow]:
         """Return sessions whose expiry is at or after *not_before_ms*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_S).where(_S.c.expires_at >= not_before_ms)
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -508,7 +508,7 @@ class AppRepository:
 
     def count_sessions(self) -> int:
         """Return total session count."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_S)
             result = self._session.execute(stmt)
             return result.scalar() or 0
@@ -617,7 +617,7 @@ class AppRepository:
         target_key = _claim_key(claim.identity.claim_type, song_id)
         value = self._claim_value(song_id, claim.identity.claim_type)
         acquired = False
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 existing = self._session.execute(
                     select(_WC.c.key, _WC.c.claimed_at)
@@ -658,7 +658,7 @@ class AppRepository:
     def _remove_reconcile_claim_for_song_id(self, song_id: int, worker_id: str, *, commit: bool = True) -> bool:
         """Remove a reconcile claim by private row id during atomic replacement."""
         key = f"claim_reconcile_{song_id}"
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 result = self._session.execute(delete(_WC).where(_WC.c.key == key, _WC.c.worker_id == worker_id))
             if commit:
@@ -676,7 +676,7 @@ class AppRepository:
             return False
         key = _claim_key(identity.claim_type, song_id)
         removed = False
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 result = self._session.execute(
                     delete(_WC).where(_WC.c.key == key, _WC.c.worker_id == identity.worker_id)
@@ -714,7 +714,7 @@ class AppRepository:
         for song_id in self._resolve_song_ids(request.songs):
             target_song_ids.add(song_id)
 
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 if request.stale_workers_before_ms is not None:
                     target_worker_ids |= self._resolve_stale_workers(request.stale_workers_before_ms)
@@ -765,13 +765,13 @@ class AppRepository:
 
     def _list_claim_rows(self) -> list[Row]:
         """Return all private worker-claim storage rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(_WC))
             return list(result.all())
 
     def _list_claims(self) -> list[WorkerClaim]:
         """Return all resolvable claims as domain values (orphans quarantined)."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(_WC))
             claims: list[WorkerClaim] = []
             for row in result.all():
@@ -782,7 +782,7 @@ class AppRepository:
 
     def _count_claims(self) -> int:
         """Return the number of currently persisted claim rows."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(func.count()).select_from(_WC))
             return int(result.scalar_one())
 
@@ -790,7 +790,7 @@ class AppRepository:
 
     def upsert_migration(self, name: str, fields: dict[str, Any]) -> None:
         """Insert-or-update a migration record keyed on *name*."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {**fields, "name": name}
                 upsert_by_field(_AM, "name", name, data, session=self._session)
@@ -798,7 +798,7 @@ class AppRepository:
 
     def list_migrations(self) -> list[dict[str, Any]]:
         """Return all migration records as dicts."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(_AM))
             return [dict(r._mapping) for r in result.all()]
 
@@ -815,7 +815,7 @@ class AppRepository:
         used_mb: float,
     ) -> None:
         """Insert one VRAM promise, leaving generated ids repository-internal."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(
                     insert(_VP).values(
@@ -831,7 +831,7 @@ class AppRepository:
 
     def get_vram_promises(self) -> list[DomainVramPromise]:
         """Return VRAM promises as domain values, hiding row identifiers."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(_VP))
             return [
                 DomainVramPromise(
@@ -856,7 +856,7 @@ class AppRepository:
         still exercised by the concurrent integration test; true row-locking
         requires PostgreSQL (Docker, deferred).
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = (
                     select(_VP.c.id)
@@ -874,7 +874,7 @@ class AppRepository:
 
     def count_vram_promises(self) -> int:
         """Return the number of currently persisted VRAM promises."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             result = self._session.execute(select(func.count()).select_from(_VP))
             return int(result.scalar_one())
 
@@ -888,7 +888,7 @@ class AppRepository:
         is a new promise and may remain for a subsequent release; no
         read-modify-write snapshot is exposed to the facade.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 stmt = delete(_VP).where(_VP.c.worker_id == worker_id)
                 result = self._session.execute(stmt)
@@ -899,7 +899,7 @@ class AppRepository:
 
     def get_worker_restart_policy(self, component_id: str) -> dict[str, Any] | None:
         """Return ``policy_data`` for a component, or ``None``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             stmt = select(_WRP).where(_WRP.c.component_id == component_id)
             result = self._session.execute(stmt)
             row = result.fetchone()
@@ -915,7 +915,7 @@ class AppRepository:
         CONFLICT DO UPDATE`` statement.  This keeps concurrent callers from
         overwriting one another's counter value.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             initial_data = {
                 "restart_count": 1,
                 "last_restart_wall_ms": timestamp_wall_ms,
@@ -962,7 +962,7 @@ class AppRepository:
 
     def upsert_worker_restart_policy(self, component_id: str, fields: dict[str, Any]) -> None:
         """Insert-or-update a restart policy keyed on ``component_id``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {"component_id": component_id, "policy_data": {**fields}}
                 upsert_by_field(_WRP, "component_id", component_id, data, session=self._session)
@@ -976,21 +976,21 @@ class AppRepository:
         Exposed only through the maintenance facade (``db.app.maintenance``); it
         is deliberately not part of the routine claims intent surface.
         """
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_WC))
             self._session.commit()
 
     def truncate_health(self) -> None:
         """Delete all rows from ``worker_health``."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_H))
             self._session.commit()
 
     def delete_sessions_by_ids(self, session_ids: list[str]) -> None:
         """Batch-delete sessions by their ids."""
-        with map_persistence_exceptions():
+        with map_persistence_exceptions(self._session):
             if not session_ids:
                 return
             with self._session.begin_nested():

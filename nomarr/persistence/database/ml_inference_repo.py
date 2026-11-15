@@ -90,7 +90,7 @@ class MlInferenceRepo:
             EntityNotFoundError: If *song* cannot be resolved to a storage row.
         """
         try:
-            with map_persistence_exceptions():
+            with map_persistence_exceptions(self._session):
                 song_id = self._resolve_song_id(song)
                 with self._session.begin_nested():
                     self._delete_vectors_for_song_backbone(song_id, backbone)

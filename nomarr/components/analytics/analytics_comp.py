@@ -16,6 +16,7 @@ ARCHITECTURE:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from collections import Counter, defaultdict
@@ -34,6 +35,25 @@ from nomarr.helpers.dto.analytics_dto import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _tag_values(tag_value: object) -> list[str]:
+    """Values carried by one tag row: a scalar per row, or a legacy JSON array string."""
+    if isinstance(tag_value, str) and tag_value.startswith("["):
+        try:
+            decoded = json.loads(tag_value)
+        except json.JSONDecodeError:
+            return [tag_value.strip()]
+        if isinstance(decoded, list):
+            return [str(v).strip() for v in decoded]
+    return [str(tag_value).strip()]
+
+
+def _tier_name(tag_name: str) -> str:
+    """``nom:mood-strict`` and ``mood-strict`` both map to ``mood-strict``."""
+    return tag_name.rsplit(":", 1)[-1]
+
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -79,27 +99,16 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
     logger.info("[analytics] Computing VALUE-based correlation matrix (top %d moods)", params.top_n)
     mood_counter: Counter = Counter()
     for _locator, tag_value in params.mood_tag_rows:
-        try:
-            moods = json.loads(tag_value)
-            if isinstance(moods, list):
-                for mood in moods:
-                    mood_counter[str(mood).strip()] += 1
-        except json.JSONDecodeError:
-            pass
+        for mood in _tag_values(tag_value):
+            mood_counter[mood] += 1
     top_moods = [mood for mood, _ in mood_counter.most_common(params.top_n)]
     if not top_moods:
         return TagCorrelationData(mood_correlations={}, mood_tier_correlations={})
     mood_file_sets: dict[str, set[SongIdentity]] = {mood: set() for mood in top_moods}
     for locator, tag_value in params.mood_tag_rows:
-        try:
-            moods = json.loads(tag_value)
-            if isinstance(moods, list):
-                for mood in moods:
-                    mood_str = str(mood).strip()
-                    if mood_str in mood_file_sets:
-                        mood_file_sets[mood_str].add(locator)
-        except json.JSONDecodeError:
-            pass
+        for mood in _tag_values(tag_value):
+            if mood in mood_file_sets:
+                mood_file_sets[mood].add(locator)
     mood_correlations: dict[str, dict[str, float]] = {}
     for mood_a in top_moods:
         files_a = mood_file_sets[mood_a]
@@ -138,7 +147,7 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
 def compute_mood_distribution(mood_rows: Sequence[tuple[str, str]]) -> MoodDistributionData:
     """Compute mood distribution from raw mood tag data.
 
-    All tag values are now stored as JSON arrays.
+    Tag rows carry one value each (legacy JSON-array strings are also accepted).
 
     Args:
         mood_rows: List of (mood_type, tag_value) tuples where tag_value is JSON array string
@@ -157,16 +166,11 @@ def compute_mood_distribution(mood_rows: Sequence[tuple[str, str]]) -> MoodDistr
         "mood-loose": mood_loose_counts,
     }
     for mood_type, tag_value in mood_rows:
-        counter = counter_map.get(mood_type)
+        counter = counter_map.get(_tier_name(mood_type))
         if counter is None:
             continue
-        try:
-            moods = json.loads(tag_value)
-            if isinstance(moods, list):
-                for mood in moods:
-                    counter[str(mood).strip()] += 1
-        except json.JSONDecodeError:
-            pass
+        for mood in _tag_values(tag_value):
+            counter[mood] += 1
     all_moods: Counter = Counter()
     all_moods.update(mood_strict_counts)
     all_moods.update(mood_regular_counts)
@@ -197,27 +201,19 @@ def compute_artist_tag_profile(params: ComputeArtistTagProfileParams) -> ArtistT
     mood_counts: Counter = Counter()
     for tag_key, tag_value in params.tag_rows:
         tag_name = tag_key.replace(params.namespace_prefix, "")
-        try:
-            values = json.loads(tag_value)
-            if not isinstance(values, list):
-                continue
-            if tag_name in ["mood-strict", "mood-regular", "mood-loose"]:
-                for mood in values:
-                    mood_counts[str(mood).strip()] += 1
-            else:
-                tag_counts[tag_name] += 1
-                for tag_value in values:
-                    try:
-                        numeric_value = float(tag_value)
-                        tag_values[tag_name].append(numeric_value)
-                    except (ValueError, TypeError):
-                        pass
-        except json.JSONDecodeError:
-            pass
+        row_values = _tag_values(tag_value)
+        if tag_name in ["mood-strict", "mood-regular", "mood-loose"]:
+            for mood in row_values:
+                mood_counts[mood] += 1
+            continue
+        tag_counts[tag_name] += 1
+        for raw in row_values:
+            with contextlib.suppress(ValueError):
+                tag_values[tag_name].append(float(raw))
     top_tags = []
     for tag, count in tag_counts.most_common(params.limit):
-        values = tag_values.get(tag)
-        avg_value = sum(values) / len(values) if values else 0.0
+        numbers = tag_values.get(tag)
+        avg_value = sum(numbers) / len(numbers) if numbers else 0.0
         top_tags.append((tag, count, avg_value))
     total_non_mood_tags = sum(
         (count for tag, count in tag_counts.items() if tag not in ["mood-strict", "mood-regular", "mood-loose"])
