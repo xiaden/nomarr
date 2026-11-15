@@ -1,23 +1,9 @@
 name: Frontend Checks
 
-# Independent frontend gate: install, lint, type-check, unit test, and a
-# production build. Splits the former monolithic `ci.yml` `frontend-test` job
-# into its own workflow so frontend results are reported and attributed
-# independently of backend and Docker responsibilities.
-#
-# Preserved from the original `ci.yml` (ADR-019):
-#   - Node 24 setup with npm cache (cache-dependency-path frontend/package-lock.json)
-#   - `npm ci --prefix frontend`, `npm run lint --prefix frontend`,
-#     `npx tsc -b --noEmit` (working-directory frontend), `npm run test --prefix frontend`
-#   - push branches [main, develop, feat/**] + PR to [main, develop] path
-#     filters + workflow_dispatch
-#
-# ADDED vs. the old `frontend-test` job: a production build step
-# (`npm run build --prefix frontend`). The old job validated lint/type/test but
-# never produced the deployable bundle. Now that the Dockerfile builds the
-# frontend itself from source (see dockerfile) and the generated bundle
-# is no longer committed, this gate proves `npm run build` succeeds in CI.
-# The build emits to frontend/dist (see frontend/vite.config.ts).
+# Web UI gate for ui/: install from the lockfile, type-check, unit test, and
+# a production build (the same `npm run build` the dockerfile's ui-builder
+# stage runs). Also fails when ui/src/lib/api-schema.d.ts is stale against
+# the committed ui/openapi.json.
 
 on:
   push:
@@ -25,7 +11,7 @@ on:
     paths:
       - "nomarr/**"
       - "tests/**"
-      - "frontend/**"
+      - "ui/**"
       - "e2e/**"
       - "dockerfile"
       - "docker/compose.yaml"
@@ -38,7 +24,7 @@ on:
     paths:
       - "nomarr/**"
       - "tests/**"
-      - "frontend/**"
+      - "ui/**"
       - "e2e/**"
       - "dockerfile"
       - "docker/compose.yaml"
@@ -61,20 +47,19 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: ui/package-lock.json
 
-      - name: Install frontend dependencies
-        run: npm ci --prefix frontend
+      - name: Install dependencies
+        run: npm ci --prefix ui
 
-      - name: Lint (ESLint)
-        run: npm run lint --prefix frontend
+      - name: API types match openapi.json
+        run: npm run api:types --prefix ui && git diff --exit-code -- ui/src/lib/api-schema.d.ts
 
-      - name: Type check (TypeScript)
-        run: npx tsc -b --noEmit
-        working-directory: frontend
+      - name: Type check
+        run: npm run typecheck --prefix ui
 
-      - name: Run frontend tests
-        run: npm run test --prefix frontend
+      - name: Unit tests
+        run: npm run test --prefix ui
 
       - name: Production build
-        run: npm run build --prefix frontend
+        run: npm run build --prefix ui

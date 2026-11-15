@@ -424,7 +424,7 @@ class TagRepository:
                 _T.c.namespace,
                 _T.c.name,
                 _T.c.value,
-            ).order_by(_T.c.id)
+            ).order_by(func.lower(_T.c.value), _T.c.value, _T.c.id)
             if offset:
                 stmt = stmt.offset(offset)
             if limit is not None:

@@ -86,7 +86,7 @@ def scan_frontend_usage(frontend_dir: Path) -> dict[str, list[tuple[str, int]]]:
     endpoint_pattern = re.compile(r"""["'`](/api/[^"'`\s]+)["'`]""")
     template_pattern = re.compile(r"`(/api/[^`]+)`")
 
-    for ts_file in frontend_dir.rglob("*.ts"):
+    for ts_file in [*frontend_dir.rglob("*.ts"), *frontend_dir.rglob("*.tsx")]:
         if "node_modules" in str(ts_file):
             continue
 

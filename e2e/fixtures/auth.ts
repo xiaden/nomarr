@@ -22,12 +22,14 @@ export async function login(page: Page, password: string = resolveWebPassword())
   await page.waitForSelector('input[type="password"]', { timeout: 5000 });
   await page.fill('input[type="password"]', effectivePassword);
   await page.click('button[type="submit"]');
-  await page.waitForLoadState('networkidle');
-
+  // The UI holds a live status stream open, so "networkidle" never arrives;
+  // wait for the app shell's navigation instead.
   const stillOnLogin = await page
-    .locator('input[type="password"]')
-    .isVisible({ timeout: 1000 })
-    .catch(() => false);
+    .getByRole('navigation')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .then(() => false)
+    .catch(() => true);
 
   if (stillOnLogin) {
     throw new Error(

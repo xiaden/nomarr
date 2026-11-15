@@ -12,6 +12,7 @@ from nomarr.interfaces.api.web import api_key_if as api_key
 from nomarr.interfaces.api.web import auth_if as auth
 from nomarr.interfaces.api.web import calibration_if as calibration
 from nomarr.interfaces.api.web import config_if as config
+from nomarr.interfaces.api.web import events_if as events
 from nomarr.interfaces.api.web import fs_if as fs
 from nomarr.interfaces.api.web import info_if as info
 from nomarr.interfaces.api.web import library_if as library
@@ -20,6 +21,7 @@ from nomarr.interfaces.api.web import metadata_if as metadata
 from nomarr.interfaces.api.web import ml_if as ml
 from nomarr.interfaces.api.web import navidrome_if as navidrome
 from nomarr.interfaces.api.web import playlist_import_if as playlist_import
+from nomarr.interfaces.api.web import preferences_if as preferences
 from nomarr.interfaces.api.web import songs_if as songs
 from nomarr.interfaces.api.web import tag_curation_if as tag_curation
 from nomarr.interfaces.api.web import tags_if as tags
@@ -35,6 +37,8 @@ router.include_router(analytics.router)
 router.include_router(api_key.router)
 router.include_router(calibration.router)
 router.include_router(config.router)
+router.include_router(events.router)
+router.include_router(preferences.router)
 router.include_router(fs.router)
 router.include_router(info.router)
 router.include_router(library.router)

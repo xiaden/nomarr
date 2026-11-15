@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* Warm instrument: dark by default, light on [data-theme="light"].
+   Components use only these tokens (bg-surface, text-muted, ...). */
+:root {
+  --bg: #14110f;
+  --surface: #1c1815;
+  --raised: #25201b;
+  --line: #372f27;
+  --text: #efe6da;
+  --muted: #a89a8b;
+  --faint: #6f6458;
+  --accent: #e2a656;
+  --accent-ink: #1a140d;
+  --calm: #6fb3a2;
+  --alert: #d8694c;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f7f2ea;
+  --surface: #fffdf9;
+  --raised: #f0e8dc;
+  --line: #e0d4c3;
+  --text: #2a231c;
+  --muted: #6e6153;
+  --faint: #a2958a;
+  --accent: #b9762a;
+  --accent-ink: #fffdf9;
+  --calm: #2f7d6b;
+  --alert: #b44a30;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-calm: var(--calm);
+  --color-alert: var(--alert);
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 0.9rem;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}

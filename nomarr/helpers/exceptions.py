@@ -22,6 +22,13 @@ class LibraryNotFoundError(ValueError):
     """Raised when a library row cannot be found by its ID."""
 
 
+class LibraryRootOverlapError(ValueError):
+    """Raised when a library root would contain, or sit inside, another library's root.
+
+    The message names both libraries and is safe to show the user.
+    """
+
+
 class LibraryAlreadyScanningError(ValueError):
     """Raised when a scan is requested for a library that is already scanning."""
 

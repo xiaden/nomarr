@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict
 
 
 class ApplyCalibrationResultDict(TypedDict):
@@ -30,6 +30,7 @@ class ApplyCalibrationProgressDict(TypedDict):
     completed_files: int
     current_file: str | None
     is_running: bool
+    mood_changes: list[dict[str, Any]]
 
 
 class ApplyCalibrationCombinedStatusDict(TypedDict):

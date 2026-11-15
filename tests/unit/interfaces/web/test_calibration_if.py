@@ -183,6 +183,7 @@ class TestApplyCalibrationStatus:
             "completed_files": 3,
             "current_file": None,
             "is_running": True,
+            "mood_changes": [],
         }
         mock_tagging_service.get_apply_combined_status.assert_called_once_with()
 

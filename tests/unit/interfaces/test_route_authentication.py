@@ -50,3 +50,31 @@ def test_playlist_sizes_must_be_positive(field: str) -> None:
 
     with pytest.raises(ValidationError):
         GeneratePlaylistsRequest(user_id="u", top_plays=[], **{field: 0})
+
+
+@pytest.mark.unit
+def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ui/ generates its API types from this schema (ADR-006)."""
+    monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
+    from nomarr.interfaces.api.api_app import api_app
+
+    api_app.openapi_schema = None
+    assert "/api/web/events" in api_app.openapi()["paths"]
+
+
+@pytest.mark.unit
+def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The types in ui/ describe the real API. Regenerate with scripts/dump_openapi.py and `npm run api:types
+    --prefix ui`.
+    """
+    import json
+    from pathlib import Path
+
+    monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
+    from nomarr.interfaces.api.api_app import api_app
+
+    api_app.openapi_schema = None
+    committed = json.loads((Path(__file__).resolve().parents[3] / "ui" / "openapi.json").read_text(encoding="utf-8"))
+    assert committed == json.loads(json.dumps(api_app.openapi())), (
+        "ui/openapi.json is stale: run scripts/dump_openapi.py"
+    )

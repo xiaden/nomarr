@@ -240,6 +240,26 @@ class TestLibraryCrudEndpoints:
         assert response.status_code == 400
         assert response.json() == {"detail": "Invalid library configuration"}
 
+    def test_create_library_explains_overlapping_roots(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+    ) -> None:
+        """When a folder sits inside an existing library the user is told which library, not "Invalid library
+        configuration".
+        """
+        from nomarr.helpers.exceptions import LibraryRootOverlapError
+
+        message = (
+            "Library root '/music/sub' overlaps existing library 'Music' at '/music'. Library roots must be disjoint."
+        )
+        mock_library_service.create_library.side_effect = LibraryRootOverlapError(message)
+
+        response = client.post("/api/web/library", json={"root_path": "/music/sub"})
+
+        assert response.status_code == 400
+        assert response.json() == {"detail": message}
+
     def test_delete_library_returns_success_message(
         self,
         client: TestClient,

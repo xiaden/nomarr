@@ -48,9 +48,9 @@ updates:
     # Version pinning strategy: allow minor/patch updates only
     versioning-strategy: increase
 
-  # Frontend - npm dependencies
+  # Web UI - npm dependencies
   - package-ecosystem: "npm"
-    directory: "/frontend"
+    directory: "/ui"
     target-branch: "develop"
     schedule:
       interval: "weekly"
@@ -73,10 +73,10 @@ updates:
           - "vite*"
           - "@vitejs/*"
           - "typescript*"
-      linting:
+      styling:
         patterns:
-          - "eslint*"
-          - "prettier*"
+          - "tailwindcss"
+          - "@tailwindcss/*"
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]

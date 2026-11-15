@@ -293,7 +293,11 @@ def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curatio
 
 
 def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> None:
-    """After a full-move rename the source has no edges and is orphan-cleaned."""
+    """After a full-move rename the source tag is gone straight away.
+
+    Tags without a song assignment are deleted (LibraryTags.remove_song_tags); otherwise a renamed-away value
+    lingers in Curate's list with 0 songs.
+    """
     _lib, identities, _song_paths = _seed(curation_db)
     _tag(curation_db, identities[0], [("genre", "rock")])
     _tag(curation_db, identities[1], [("genre", "rock")])
@@ -302,9 +306,6 @@ def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> Non
     assert res["moved"] == 2
     assert _songs_with(curation_db, GENRE) == set()
 
-    # The orphaned source row is gone after cleanup, so get_tag(old) -> None.
-    assert curation_db.library.count_orphaned_tags() >= 1
-    curation_db.library.admin_cleanup_orphaned_tags()
     assert curation_db.library.get_tag(GENRE) is None
     assert curation_db.library.count_orphaned_tags() == 0
 
@@ -378,8 +379,12 @@ def test_write_pending_transitions_persist_after_rename(curation_db: Database) -
 def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
     curation_db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An injected failure after the cross-tag relink leaves no partial edge
-    mutation; a retry completes the write-pending marking (idempotent recovery)."""
+    """A failure while queueing the rewrite happens before any edge moves, so a
+    retry finds the source intact and completes both the move and the marking.
+
+    Curated songs are always rewritten into their files, although a fully moved source tag is deleted
+    immediately.
+    """
     _lib, identities, song_paths = _seed(curation_db)
     _tag(curation_db, identities[0], [("genre", "rock")])
     _tag(curation_db, identities[1], [("genre", "rock")])
@@ -393,15 +398,14 @@ def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
     with pytest.raises(RuntimeError, match="injected"):
         svc.rename_tag(GENRE, "alternative")
 
-    # Cross-tag edge relink is complete and consistent (no partial cross-tag state).
     alt = TagRef(name="genre", value="alternative", namespace="default")
-    assert _songs_with(curation_db, alt) == {song_paths[0], song_paths[1]}
-    assert _songs_with(curation_db, GENRE) == set()
+    assert _songs_with(curation_db, GENRE) == {song_paths[0], song_paths[1]}
+    assert _songs_with(curation_db, alt) == set()
 
-    # Retry (fault removed) is idempotent and now completes pending marking.
     monkeypatch.undo()
     res = svc.rename_tag(GENRE, "alternative")
-    assert res["moved"] == 0  # already fully moved
+    assert res["moved"] == 2
+    assert _songs_with(curation_db, alt) == {song_paths[0], song_paths[1]}
     for identity in identities[:2]:
         mem = curation_db.app.song_state_membership(identity)
         assert "not_written" in mem
@@ -552,7 +556,6 @@ def test_after_rename_old_identity_not_found_and_refreshed_listing_emits_new(cur
         _tag(db1, identities[1], [("genre", "rock")])
         old_handle = encode_tag_handle(GENRE)
         _svc(db1).rename_tag(GENRE, "alternative")
-        db1.library.admin_cleanup_orphaned_tags()  # drop the orphaned source row
     finally:
         db1.close()
 

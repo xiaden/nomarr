@@ -19,15 +19,18 @@ from __future__ import annotations
 import functools
 import logging
 import threading
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from nomarr.components.analytics.mood_analysis_comp import get_mood_distribution_data
 from nomarr.components.library import bulk_set_not_hydrated, list_all_libraries
 from nomarr.components.library.library_records_comp import get_library_record
 from nomarr.components.library.library_scan_state_comp import (
     bulk_transition_pipeline_axis,
     get_libraries_in_axis_state,
     get_pipeline_state,
+    get_scan_state,
 )
 from nomarr.components.library.library_song_state_comp import count_untagged_files, get_uncalibrated_tagged_song_ids
 from nomarr.components.library.reconciliation_comp import count_files_needing_reconciliation
@@ -638,8 +641,15 @@ class LibraryPipelineService:
         logger.info("Started calibration apply")
         return True
 
+    def _mood_counts(self) -> Counter[tuple[str, str]]:
+        """How many songs carry each (tier, mood) right now."""
+        return Counter(
+            (name.removeprefix("nom:mood-"), str(value)) for name, value in get_mood_distribution_data(self.db)
+        )
+
     def _run_calibration_apply(self) -> ApplyCalibrationResult:
         try:
+            before = self._mood_counts()
             libraries = [lib for lib in list_all_libraries(self.db) if lib.is_enabled]
             paths: list[str] = []
             for library in libraries:
@@ -658,6 +668,15 @@ class LibraryPipelineService:
                 on_progress=self._apply.update,
             )
             self._apply.result = result
+            after = self._mood_counts()
+            self._apply.update(
+                mood_changes=[
+                    {"tier": tier, "mood": mood, "before": before[key], "after": after[key]}
+                    for key in sorted(set(before) | set(after))
+                    if before[key] != after[key]
+                    for tier, mood in [key]
+                ]
+            )
             return result
         except Exception as e:
             self._apply.error = e
@@ -696,6 +715,7 @@ class LibraryPipelineService:
             "completed_files": progress.get("completed_files", 0),
             "current_file": progress.get("current_file"),
             "is_running": running,
+            "mood_changes": progress.get("mood_changes", []),
         }
 
     def on_apply_complete(self) -> None:
@@ -742,6 +762,42 @@ class LibraryPipelineService:
                     "Library %s calibrated; tag_write axis stays not_written (auto-write disabled)",
                     library.name,
                 )
+
+    def snapshot(self) -> dict[str, Any]:
+        """Everything the UI shows live: each library's pipeline and scan progress, and the calibration jobs.
+
+        Cheap enough to compute every second; the event stream sends it only
+        when it changes.
+        """
+        libraries = []
+        for library in list_all_libraries(self.db):
+            status = self.get_pipeline_status(library)
+            scan = get_scan_state(self.db, library)
+            libraries.append(
+                {
+                    "library_uuid": library.library_uuid,
+                    "name": library.name,
+                    "pipeline": asdict(status) if status is not None else None,
+                    "scan": None
+                    if scan is None
+                    else {
+                        "status": scan.status,
+                        "files_found": scan.files_found,
+                        "files_processed": scan.files_processed,
+                        "error": scan.error,
+                    },
+                }
+            )
+        apply = self.get_calibration_apply_status()
+        return {
+            "libraries": libraries,
+            "calibration": {
+                "generating": self.is_calibration_generation_running(),
+                "generation_error": str(self._generation.error) if self._generation.error else None,
+                "applying": apply["is_running"],
+                "apply_progress": {"done": apply["completed_files"], "total": apply["total_files"]},
+            },
+        }
 
     # ------------------------------------------------------------------
     # Status and recovery

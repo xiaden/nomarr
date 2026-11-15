@@ -35,7 +35,7 @@ Which layers are affected? (Check all that apply)
 - [ ] `nomarr/components/` - Reusable domain logic
 - [ ] `nomarr/persistence/` - Database access
 - [ ] `nomarr/helpers/` - Utility functions
-- [ ] `frontend/` - React UI
+- [ ] `ui/` - React UI
 - [ ] `docs/` - Documentation only
 - [ ] Other: _____
 
@@ -73,7 +73,7 @@ Which layers are affected? (Check all that apply)
 - [ ] Python code passes `ruff check` with zero errors
 - [ ] Python code passes `mypy` with zero errors
 - [ ] Python code passes `import-linter` (layer boundaries)
-- [ ] Frontend code passes `cd frontend && npm run lint` (if applicable)
+- [ ] UI passes `npm run typecheck --prefix ui && npm run test --prefix ui` (if applicable)
 - [ ] All tests pass
 - [ ] Code follows existing patterns and conventions
 

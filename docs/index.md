@@ -60,7 +60,7 @@ Technical architecture and implementation details:
 - [Calibration Troubleshooting](dev/calibration-troubleshooting.md)
 - [MCP Config Defaults](dev/mcp-config-defaults.md)
 - [MCP Config Examples](dev/mcp-config-examples.md)
-- [MUI Integration](dev/mui-integration.md)
+- [UI design](dev/ui-design.md)
 - [Server File Picker](dev/server-file-picker.md)
 
 ---

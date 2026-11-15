@@ -221,6 +221,37 @@ async def cleanup_orphaned_tags(
         raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to clean up tags")) from e
 
 
+class MoodHeadExplanation(BaseModel):
+    """One head's contribution to a song's moods."""
+
+    head: str
+    backbone: str
+    label: str
+    raw: float | None
+    calibrated: float
+    tier: str | None
+
+
+class MoodExplanationResponse(BaseModel):
+    """Why a song has its moods."""
+
+    available: bool
+    calibrated: bool
+    heads: list[MoodHeadExplanation]
+    moods: dict[str, list[str]]
+
+
+@router.get("/file/{file_id}/mood-explanation", dependencies=[Depends(verify_session)])
+async def explain_file_moods(
+    file_id: str,
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
+) -> MoodExplanationResponse:
+    """Each head's raw score, calibrated score and tier, and the moods they produce."""
+    song = await resolve_song_locator(library_service, file_id)
+    return MoodExplanationResponse(**await asyncio.to_thread(tagging_service.explain_moods, song))
+
+
 @router.get("/file/{file_id}/tag", dependencies=[Depends(verify_session)])
 async def get_file_tags(
     file_id: str,

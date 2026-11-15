@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -26,6 +26,7 @@ from nomarr.interfaces.api.types.calibration_types import (
     GetAllCalibrationHistogramsResponse,
     HistogramGenerationStatusResponse,
     LibraryCalibrationStatusResponse,
+    MoodChange,
 )
 from nomarr.interfaces.api.web.dependencies import get_calibration_service, get_tagging_service
 
@@ -84,6 +85,7 @@ async def get_apply_calibration_status(
         completed_files=status["completed_files"],
         current_file=status.get("current_file"),
         is_running=status["is_running"],
+        mood_changes=[MoodChange(**change) for change in cast("list[dict[str, Any]]", status.get("mood_changes", []))],
     )
 
 

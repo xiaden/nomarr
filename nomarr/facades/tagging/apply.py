@@ -11,10 +11,12 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
+from nomarr.workflows.calibration.explain_song_moods_wf import explain_song_moods_workflow
 from nomarr.workflows.calibration.get_calibration_status_wf import get_calibration_status_workflow
 from nomarr.workflows.calibration.write_calibrated_tags_wf import write_calibrated_tags_wf
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
     from nomarr.services.pipeline_svc import LibraryPipelineService
@@ -54,6 +56,10 @@ class TaggingApplyMixin:
     def get_apply_combined_status(self) -> ApplyCalibrationCombinedStatusDict:
         """Lifecycle status and per-file progress of the calibration apply job."""
         return cast("ApplyCalibrationCombinedStatusDict", self._pipeline.get_calibration_apply_status())
+
+    def explain_moods(self, song: SongIdentity) -> dict[str, Any]:
+        """Why a song has its moods: raw and calibrated score and tier per head."""
+        return explain_song_moods_workflow(self.db, self.cfg.models_dir, song)
 
     def get_calibration_status(self) -> dict[str, Any]:
         """Global calibration status with a per-library breakdown."""

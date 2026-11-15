@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from nomarr.facades.ml import MLFacade
     from nomarr.facades.navidrome import NavidromeFacade
     from nomarr.facades.playlist_import import PlaylistImportFacade
+    from nomarr.facades.preferences import PreferencesFacade
     from nomarr.facades.tagging import TaggingFacade
     from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
     from nomarr.facades.vector_search import VectorSearchFacade
@@ -161,6 +162,13 @@ def get_playlist_import_service() -> PlaylistImportFacade:
     if not service:
         raise HTTPException(status_code=503, detail="Playlist import service not available")
     return cast("PlaylistImportFacade", service)
+
+
+def get_preferences_facade() -> PreferencesFacade:
+    """Get the UI preferences facade."""
+    from nomarr.app import application
+
+    return cast("PreferencesFacade", application.get_service("preferences"))
 
 
 def get_vector_search_service() -> VectorSearchFacade:

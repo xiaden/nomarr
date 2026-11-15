@@ -326,6 +326,16 @@ class AppRepository:
         """Persist a user configuration value under its full storage identity."""
         self._upsert_meta(key, {"value": value})
 
+    def get_ui_preferences(self) -> dict[str, Any]:
+        """Return the stored UI preferences document (empty when never saved)."""
+        row = self._get_meta("ui_preferences")
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_ui_preferences(self, preferences: dict[str, Any]) -> None:
+        """Replace the stored UI preferences document."""
+        self._upsert_meta("ui_preferences", {"value": preferences})
+
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its full storage identity."""
         self._delete_meta(key)

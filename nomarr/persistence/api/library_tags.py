@@ -495,6 +495,9 @@ class LibraryTagsDb:
         target_id = target_ids[(target_ns, target.name, str(target.value))]
         song_ids = self._resolve_song_ids(songs) if songs is not None else None
         counts = self._song_tag_repo.relink_song_tags(source_id, target_id, song_ids=song_ids)
+        if counts["source_orphaned"]:
+            # Orphan-tag invariant: a tag with no song assignment does not exist.
+            self._tag_repo.delete_tag(source_id)
         return RelinkResult(
             moved=counts["moved"],
             skipped=counts["skipped"],
