@@ -9,7 +9,7 @@ pins a generated ``songs.id``, a raw row/dict ``Song``, or a resolver.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -189,49 +189,48 @@ class TestSimpleStateLookups:
 
 
 class TestDiscoverNextUntaggedFile:
-    """Tests for ``discover_next_untagged_file()``."""
+    """Tests for ``discover_next_untagged_file()``.
+
+    Spec: a claim costs one query whatever the queue length. Loading every queued
+    song to keep the first made each claim O(queue): ~590 ms with 8k songs queued
+    (measured 2026-11-16). Which song comes first, and that errored and claimed
+    songs are skipped, is proven against Postgres in
+    tests/characterization/pg_schema/test_next_song_in_state_pg.py.
+    """
 
     @pytest.mark.unit
-    def test_excludes_errored_and_claimed_candidates(self) -> None:
-        """Candidates are errored-filtered, claim-filtered, and returned in facade order."""
+    def test_asks_for_the_first_unclaimed_not_errored_song_in_one_call(self) -> None:
         mock_db = _make_mock_db()
         library = _library()
-        candidates = [_candidate("c.mp3", library=library), _candidate("a.mp3", library=library)]
-        mock_db.library.list_songs_with_state.side_effect = [candidates, [_candidate("b.mp3", library=library)]]
-        mock_db.app.list_claims.return_value = [_claim("a.mp3")]
+        mock_db.library.next_song_with_state.return_value = _candidate("a.mp3", library=library)
 
         result = discover_next_untagged_file(mock_db, library=library)
 
-        assert result == candidates[0]
-        assert mock_db.library.list_songs_with_state.call_args_list == [
-            call(STATE_NOT_PROCESSED, library=_lib_identity(library)),
-            call(STATE_ERRORED, library=_lib_identity(library)),
-        ]
-        mock_db.app.list_claims.assert_called_once_with()
-
-    @pytest.mark.unit
-    def test_returns_none_when_no_candidates_survive_filters(self) -> None:
-        """An errored-only candidate set yields no claimable candidate."""
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.side_effect = [
-            [_candidate("a.mp3")],
-            [_candidate("a.mp3")],  # same candidate is errored, so it is filtered out
-        ]
-
-        result = discover_next_untagged_file(mock_db)
-
-        assert result is None
-
-    @pytest.mark.unit
-    def test_does_not_exclude_claimed_files_when_flag_is_false(self) -> None:
-        """``exclude_claimed=False`` skips the claims lookup entirely."""
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.side_effect = [[_candidate("a.mp3")], []]
-
-        result = discover_next_untagged_file(mock_db, exclude_claimed=False)
-
-        assert result == _candidate("a.mp3")
+        assert result == _candidate("a.mp3", library=library)
+        mock_db.library.next_song_with_state.assert_called_once_with(
+            STATE_NOT_PROCESSED,
+            excluding_states=(STATE_ERRORED,),
+            exclude_claimed=True,
+            library=_lib_identity(library),
+        )
+        mock_db.library.list_songs_with_state.assert_not_called()  # never the whole queue
         mock_db.app.list_claims.assert_not_called()
+
+    @pytest.mark.unit
+    def test_returns_none_when_nothing_qualifies(self) -> None:
+        mock_db = _make_mock_db()
+        mock_db.library.next_song_with_state.return_value = None
+
+        assert discover_next_untagged_file(mock_db) is None
+
+    @pytest.mark.unit
+    def test_claimed_songs_are_kept_when_the_flag_is_false(self) -> None:
+        mock_db = _make_mock_db()
+        mock_db.library.next_song_with_state.return_value = _candidate("a.mp3")
+
+        discover_next_untagged_file(mock_db, exclude_claimed=False)
+
+        assert mock_db.library.next_song_with_state.call_args.kwargs["exclude_claimed"] is False
 
 
 class TestLibraryScopedStateQueries:
@@ -241,28 +240,25 @@ class TestLibraryScopedStateQueries:
     def test_count_untagged_files_uses_scoped_typed_read(self) -> None:
         mock_db = _make_mock_db()
         library = _library()
-        mock_db.library.list_songs_with_state.return_value = [_candidate("a.mp3"), _candidate("b.mp3")]
+        mock_db.library.count_songs_with_state.return_value = 2
 
         result = count_untagged_files(mock_db, library=library)
 
         assert result == 2
-        mock_db.library.list_songs_with_state.assert_called_once_with(
+        mock_db.library.count_songs_with_state.assert_called_once_with(
             STATE_NOT_PROCESSED, library=_lib_identity(library)
         )
+        mock_db.library.list_songs_with_state.assert_not_called()  # a count, not a list
 
     @pytest.mark.unit
     def test_count_untagged_files_returns_global_count_without_library(self) -> None:
         mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.return_value = [
-            _candidate("a.mp3"),
-            _candidate("b.mp3"),
-            _candidate("c.mp3"),
-        ]
+        mock_db.library.count_songs_with_state.return_value = 3
 
         result = count_untagged_files(mock_db)
 
         assert result == 3
-        mock_db.library.list_songs_with_state.assert_called_once_with(STATE_NOT_PROCESSED, library=None)
+        mock_db.library.count_songs_with_state.assert_called_once_with(STATE_NOT_PROCESSED, library=None)
 
     @pytest.mark.unit
     def test_get_errored_song_ids_applies_limit_after_scoped_read(self) -> None:

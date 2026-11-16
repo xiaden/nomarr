@@ -21,7 +21,7 @@ from nomarr.components.ml.calibration.ml_calibration_comp import (
 )
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
-from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
 
 
@@ -64,60 +64,80 @@ class TestMoodTagsToAssignments:
 class TestGetSparseHistogram:
     """Tests for constructor-backed sparse histogram generation."""
 
-    def test_aggregates_matching_numeric_values_into_sorted_sparse_bins(self) -> None:
+    def test_bins_come_from_pooled_head_streams_of_the_indexed_output(self) -> None:
+        """Calibration values come from the stored classifier head streams, so a calibration change needs no
+        rescan.
+
+        Each song's stream for the output at ``output_index`` is pooled into one raw score (the value
+        tag reconstruction rescales); the other output's streams are never read, even though both
+        outputs carry the label.
+        """
+        from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
+        from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
+
         mock_db = MagicMock()
-        mock_db.ml.get_model = MagicMock(
-            return_value=RegisteredModel(
-                id="model-1",
-                path="/m.onnx",
-                model_type="cls",
-                backbone_id="b-ast",
-                backbone="ast",
-                head_type="mood",
-                model_stem="m",
-                output_count=2,
-                fully_configured=True,
-                is_known=True,
-                source="local",
-                head_release_date="2026-01-01",
-                embedder_release_date="2026-01-01",
-            )
-        )
-        mock_db.library.list_all_tag_names = MagicMock(
+        mock_db.ml.get_model = MagicMock(return_value=_registered_model())
+        mock_db.ml.list_model_outputs = MagicMock(
             return_value=[
-                "nom:sigmoid_happy_ast_20260101",
-                "nom:sigmoid_sad_ast_20260101",
-                "genre",
+                ModelOutput(output_id="out-0", output_index=0, label="Relaxed"),
+                ModelOutput(output_id="out-1", output_index=1, label="Relaxed"),
             ]
         )
-        tag_name = "nom:sigmoid_happy_ast_20260101"
-        mock_db.library.list_tags = MagicMock(
-            return_value=(
-                TagRef(name=tag_name, value=-0.2, namespace="nom"),
-                TagRef(name=tag_name, value=0.1, namespace="nom"),
-                TagRef(name=tag_name, value=0.11, namespace="nom"),
-                TagRef(name=tag_name, value=1.2, namespace="nom"),
-                TagRef(name=tag_name, value="0.3", namespace="nom"),
-                TagRef(name=tag_name, value=True, namespace="nom"),
-            )
-        )
+        streams = {
+            "out-1": [[0.12, 0.13, 0.11], [0.95, 0.94, 0.96], [0.9, 0.0, 1.0, 0.95, 0.92], [1.4, 1.5, 1.6]],
+        }
+        mock_db.ml.list_output_stream_values = MagicMock(side_effect=lambda output_id: streams[output_id])
 
-        result = get_sparse_histogram(
-            mock_db,
-            model_id="ml_models/model-1",
-            label="happy",
-            lo=0.0,
-            hi=1.0,
-            bins=10,
-        )
+        result = get_sparse_histogram(mock_db, model_id="model-1", label="Relaxed", bins=10, output_index=1)
 
-        assert result == [
-            {"min_val": 0.1, "count": 2, "underflow_count": 0, "overflow_count": 2},
-            {"min_val": 0.2, "count": 1, "underflow_count": 2, "overflow_count": 1},
-            {"min_val": 0.9, "count": 1, "underflow_count": 3, "overflow_count": 0},
-        ]
-        mock_db.library.list_all_tag_names.assert_called_once_with(limit=10000)
-        mock_db.library.list_tags.assert_called_once_with(name=tag_name, limit=50000)
+        mock_db.ml.list_output_stream_values.assert_called_once_with("out-1")
+        pooled = [pool_output_stream(values) for values in streams["out-1"]]
+        expected: dict[float, list[int]] = {}
+        for value in pooled:
+            key = round(min(max(int(value // 0.1), 0), 9) / 10, 4)
+            row = expected.setdefault(key, [0, 0, 0])
+            row[0] += 1
+            row[2] += int(value > 1.0)  # the 1.4-1.6 stream clamps into the last bin as overflow
+        assert {b["min_val"]: [b["count"], b["underflow_count"], b["overflow_count"]] for b in result} == expected
+        assert sum(b["overflow_count"] for b in result) == 1
+
+    def test_percentiles_of_pooled_scores_match_numpy(self) -> None:
+        """The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. p5/p95 from the sparse histogram
+        land within one bin of the true percentiles of the pooled scores (and p5 < p95 for spread-out scores).
+        """
+        import numpy as np
+
+        from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
+
+        rng = np.random.default_rng(7)
+        streams = [list(rng.beta(2, 5, size=40) * 0.6 + offset) for offset in np.linspace(0.0, 0.35, 200)]
+        mock_db = MagicMock()
+        mock_db.ml.get_model = MagicMock(return_value=_registered_model())
+        mock_db.ml.list_model_outputs = MagicMock(
+            return_value=[ModelOutput(output_id="o", output_index=0, label="Happy")]
+        )
+        mock_db.ml.list_output_stream_values = MagicMock(return_value=streams)
+
+        bins = get_sparse_histogram(mock_db, model_id="model-1", label="Happy", output_index=0)
+        result = derive_percentiles_from_sparse_histogram(bins)
+
+        from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
+
+        pooled = np.array([pool_output_stream(values) for values in streams])
+        assert result["n"] == 200
+        assert abs(result["p5"] - np.percentile(pooled, 5)) <= 0.002
+        assert abs(result["p95"] - np.percentile(pooled, 95)) <= 0.002
+        assert result["p5"] < result["p95"]
+
+    def test_reconstruction_rescales_the_same_pooled_value(self) -> None:
+        """Calibration measures exactly the score that tag reconstruction later rescales, so both share one
+        pooling definition.
+        """
+        from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
+        from nomarr.components.tagging.tagging_reconstruction_comp import _recompute_stream_stats
+
+        values = [0.2, 0.25, 0.9, 0.22, 0.21, 0.0, 0.24]
+        assert _recompute_stream_stats(values)[0] == pool_output_stream(values)
 
     def test_returns_empty_when_model_metadata_is_missing(self) -> None:
         mock_db = MagicMock()
@@ -126,52 +146,7 @@ class TestGetSparseHistogram:
         result = get_sparse_histogram(mock_db, model_id="ml_models/missing", label="happy")
 
         assert result == []
-        mock_db.library.list_all_tag_names.assert_not_called()
-
-    def test_non_numeric_tag_values_are_skipped_without_raising(self) -> None:
-        """Narrowing TagRef.value: numeric strings are accepted; values that are
-        not int/float/str (e.g. None) are skipped rather than raising."""
-        mock_db = MagicMock()
-        mock_db.ml.get_model = MagicMock(
-            return_value=RegisteredModel(
-                id="model-1",
-                path="/m.onnx",
-                model_type="cls",
-                backbone_id="b-ast",
-                backbone="ast",
-                head_type="mood",
-                model_stem="m",
-                output_count=2,
-                fully_configured=True,
-                is_known=True,
-                source="local",
-                head_release_date="2026-01-01",
-                embedder_release_date="2026-01-01",
-            )
-        )
-        tag_name = "nom:sigmoid_happy_ast_20260101"
-        mock_db.library.list_all_tag_names = MagicMock(return_value=[tag_name])
-        mock_db.library.list_tags = MagicMock(
-            return_value=(
-                TagRef(name=tag_name, value="0.1", namespace="nom"),
-                TagRef(name=tag_name, value=None, namespace="nom"),
-                TagRef(name=tag_name, value=0.11, namespace="nom"),
-            )
-        )
-
-        result = get_sparse_histogram(
-            mock_db,
-            model_id="ml_models/model-1",
-            label="happy",
-            lo=0.0,
-            hi=1.0,
-            bins=10,
-        )
-
-        # None is skipped; "0.1" (string) and 0.11 (int/float) are both accepted
-        # into the same sparse bin. No exception is raised for the non-numeric
-        # value.
-        assert result == [{"min_val": 0.1, "count": 2, "underflow_count": 0, "overflow_count": 0}]
+        mock_db.ml.list_output_stream_values.assert_not_called()
 
     def test_empty_list_hashes_deterministically(self) -> None:
         assert compute_global_calibration_hash([]) == compute_global_calibration_hash([])

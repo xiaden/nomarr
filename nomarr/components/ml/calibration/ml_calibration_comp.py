@@ -12,6 +12,7 @@ import logging
 import os
 from typing import TYPE_CHECKING, Any, cast
 
+from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
 from nomarr.helpers.dto.ml_dto import SaveCalibrationSidecarsResult
@@ -247,85 +248,71 @@ def get_sparse_histogram(
     lo: float = 0.0,
     hi: float = 1.0,
     bins: int = 10000,
+    output_index: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Query sparse histogram bins for one model label.
+    """Query sparse histogram bins for one head output.
+
+    Built from the head streams stored at ML analysis: each song's stream is
+    pooled (``pool_output_stream``) into the same raw value that applying
+    calibration rescales. Calibration changes therefore take effect without
+    rescanning.
 
     Args:
         db: Database instance.
         model_id: Stable registered-model identity (e.g., a 16-hex model key).
-        label: Calibration label (e.g. ``"happy"``).
+        label: Output label (e.g. ``"Happy"``); selects the output when
+            ``output_index`` is not given.
         lo: Lower bound of data range. Defaults to 0.0.
         hi: Upper bound of data range. Defaults to 1.0.
         bins: Number of histogram bins. Defaults to 10000.
+        output_index: The label's position in the head's outputs; authoritative
+            when given, as in tag reconstruction.
 
     Returns:
         Sparse histogram bins as ``[{"min_val": float, "count": int,
         "underflow_count": int, "overflow_count": int}, ...]``.
-        Returns an empty list when the model does not exist or its
-        metadata is incomplete.
+        Returns an empty list when the model or output does not exist or no
+        song has a stream for it.
 
     """
-    model_doc = db.ml.get_model(model_id)
-    if model_doc is None:
+    if db.ml.get_model(model_id) is None:
         return []
 
-    backbone = model_doc.backbone
-    release_date = model_doc.embedder_release_date
-    if not backbone or not release_date:
+    outputs = db.ml.list_model_outputs(model_id)
+    if output_index is not None:
+        matching = [output for output in outputs if output.output_index == output_index]
+    else:
+        matching = [output for output in outputs if output.label == label]
+    if not matching:
         return []
 
-    model_key_for_tag = f"{backbone}{release_date.replace('-', '')}"
+    # Bin rule from the original histogram design (955b7ff8): out-of-range values
+    # are clamped into the first/last bin and flagged there as underflow/overflow;
+    # per-bin flags sum to the totals derive_percentiles_from_sparse_histogram uses.
     bin_width = (hi - lo) / bins
     max_bin = bins - 1
-
-    matching_names: list[str] = []
-    all_names = db.library.list_all_tag_names(limit=10000)
-    for name in all_names:
-        if not isinstance(name, str) or not name.startswith("nom:"):
-            continue
-        parts = name.replace("nom:", "").split("_")
-        if len(parts) >= 2 and parts[1] == label and len(parts) >= 4:
-            candidate_key = f"{parts[2]}{parts[3]}"
-            if candidate_key == model_key_for_tag:
-                matching_names.append(name)
-
-    if not matching_names:
-        return []
-
-    _raw_bins: dict[int, int] = {}
-    for tag_name in sorted(matching_names):
-        tag_docs = db.library.list_tags(name=tag_name, limit=50000)
-        for tag_doc in tag_docs:
-            raw_value = tag_doc.value
-            if not isinstance(raw_value, (int, float, str)):
-                continue
-            try:
-                value = float(raw_value)
-            except (ValueError, TypeError):
-                continue
-            if lo <= value <= hi:
-                bin_idx = min(int((value - lo) / bin_width), max_bin)
-                _raw_bins[bin_idx] = _raw_bins.get(bin_idx, 0) + 1
+    _raw_bins: dict[int, list[int]] = {}
+    for output in matching:
+        for values in db.ml.list_output_stream_values(output.output_id):
+            value = pool_output_stream(values)
+            bin_idx = min(max(int((value - lo) // bin_width), 0), max_bin)
+            counts = _raw_bins.setdefault(bin_idx, [0, 0, 0])
+            counts[0] += 1
+            counts[1] += int(value < lo)
+            counts[2] += int(value > hi)
 
     if not _raw_bins:
         return []
 
-    sorted_indices = sorted(_raw_bins)
-    sparse_bins: list[dict[str, Any]] = []
-    for idx in sorted_indices:
-        min_val = round(lo + idx * bin_width, 4)
-        count = _raw_bins[idx]
-        underflow_count = sum(v for i, v in _raw_bins.items() if i < idx)
-        overflow_count = sum(v for i, v in _raw_bins.items() if i > idx)
-        sparse_bins.append(
-            {
-                "min_val": min_val,
-                "count": count,
-                "underflow_count": underflow_count,
-                "overflow_count": overflow_count,
-            }
-        )
-
+    sparse_bins: list[dict[str, Any]] = [
+        {
+            "min_val": round(lo + idx * bin_width, 4),
+            "count": count,
+            "underflow_count": underflow,
+            "overflow_count": overflow,
+        }
+        for idx, (count, underflow, overflow) in sorted(_raw_bins.items())
+    ]
     return sparse_bins
 
 
@@ -390,6 +377,7 @@ def generate_calibration_from_histogram(
     lo: float = 0.0,
     hi: float = 1.0,
     bins: int = 10000,
+    output_index: int | None = None,
 ) -> dict[str, Any]:
     """Generate calibration for a single label using DB histogram query.
 
@@ -408,7 +396,9 @@ def generate_calibration_from_histogram(
         {p5: float, p95: float, n: int, underflow_count: int, overflow_count: int, histogram_bins: list[{val, count}]}
 
     """
-    sparse_bins = get_sparse_histogram(db, model_id=model_id, label=label, lo=lo, hi=hi, bins=bins)
+    sparse_bins = get_sparse_histogram(
+        db, model_id=model_id, label=label, lo=lo, hi=hi, bins=bins, output_index=output_index
+    )
     if not sparse_bins:
         logger.warning(f"[calibration] No data for {model_id}:{head_name}:{label}")
         return {"p5": lo, "p95": hi, "n": 0, "underflow_count": 0, "overflow_count": 0, "histogram_bins": []}

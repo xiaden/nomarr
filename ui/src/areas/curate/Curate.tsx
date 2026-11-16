@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Input, Select } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
+import { PlayButton } from "@/ui/PlayButton";
 
 import { EditSong } from "./EditSong";
 
@@ -42,8 +43,9 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
     <div className="mt-3 rounded-lg bg-raised/50 p-3">
       <ul className="max-h-64 overflow-y-auto text-sm">
         {songs.data?.songs.map((song) => (
-          <li key={song.file_id}>
-            <label className="flex cursor-pointer items-center gap-2 py-0.5">
+          <li key={song.file_id} className="flex items-center gap-1">
+            <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
+            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5">
               <input
                 type="checkbox"
                 className="accent-[var(--accent)]"

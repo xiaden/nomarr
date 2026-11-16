@@ -4,13 +4,16 @@ Thin wrapper around KeyFacade for FastAPI dependency injection.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
+import secrets
 from typing import cast
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from nomarr.facades.keys import KeyFacade
+from nomarr.helpers.time_helper import now_s
 
 auth_scheme = HTTPBearer(auto_error=False)
 
@@ -82,3 +85,29 @@ def load_sessions_from_db() -> int:
 
 
 # Export session cache for backward compatibility with tests
+
+
+# ── Play links ─────────────────────────────────────────────────────────
+# The browser's <audio> element cannot send the session header, so the web UI
+# asks (with its session) for a short-lived signed link and plays that. The key
+# lives only in this process: links stop working on restart and the UI simply
+# asks for a new one.
+PLAY_LINK_SECONDS = 6 * 60 * 60
+_PLAY_LINK_KEY = secrets.token_bytes(32)
+
+
+def _play_signature(file_id: str, expires: int) -> str:
+    message = f"{file_id}:{expires}".encode()
+    return hmac.new(_PLAY_LINK_KEY, message, hashlib.sha256).hexdigest()
+
+
+def sign_play_link(file_id: str, *, now: float | None = None) -> tuple[int, str]:
+    """Expiry (unix seconds) and signature that let *file_id* be streamed until then."""
+    expires = int(now if now is not None else now_s().value) + PLAY_LINK_SECONDS
+    return expires, _play_signature(file_id, expires)
+
+
+async def verify_play_link(file_id: str, exp: int, sig: str) -> None:
+    """FastAPI dependency: the request carries an unexpired signature for this file."""
+    if exp < now_s().value or not hmac.compare_digest(sig, _play_signature(file_id, exp)):
+        raise HTTPException(status_code=403, detail="Play link is invalid or has expired")

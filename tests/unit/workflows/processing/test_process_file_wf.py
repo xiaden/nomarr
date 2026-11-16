@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -344,3 +345,113 @@ def test_invalid_resolution_status_raises_without_song_deletion(status: str) -> 
         process_file_workflow("song.flac", config, cache, db, song=_song())
 
     db.library.remove_song_by_path.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Audio decoded ahead of time by the worker (prefetch)
+#
+# Spec: the worker decodes the next song while the current one runs and hands the
+# decode to process_file_workflow. The workflow must use that waveform as-is, fall
+# back to decoding itself when the sample rate is not the backbones', and treat a
+# failed prefetched decode exactly like a failed inline one (retryable crash, row kept).
+# ---------------------------------------------------------------------------
+
+
+def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, BackboneEmbeddingResult]:
+    config = ProcessorConfig(
+        models_dir="models",
+        min_duration_s=30,
+        allow_short=False,
+        batch_size=4,
+        namespace="nom",
+        version_tag_key="tagger_version",
+        tagger_version="v-test",
+    )
+    head = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head")))
+    cache = cast(
+        "Any",
+        SimpleNamespace(
+            warm=True,
+            heads={"bb1": [head]},
+            backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
+        ),
+    )
+    library_path = MagicMock()
+    library_path.is_valid.return_value = True
+    library_path.absolute = Path("/music/song.flac")
+    library_path.library_id = "libraries/lib1"
+    embed_result = BackboneEmbeddingResult(embeddings=[], errors={"bb1": "audio too short"}, timings={})
+    return config, cache, MagicMock(), library_path, embed_result
+
+
+def _future(result: LoadAudioMonoResult | None = None, error: Exception | None = None) -> Future[LoadAudioMonoResult]:
+    future: Future[LoadAudioMonoResult] = Future()
+    if error is not None:
+        future.set_exception(error)
+    else:
+        assert result is not None
+        future.set_result(result)
+    return future
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_prefetched_audio_is_used_without_decoding_again() -> None:
+    config, cache, db, library_path, embed_result = _skipping_setup()
+    waveform = MagicMock()
+    prefetched = _future(LoadAudioMonoResult(waveform=waveform, sample_rate=16000, duration=5.0))
+
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
+        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono") as load,
+        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
+        patch(
+            "nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result
+        ) as embed,
+    ):
+        result = process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
+
+    load.assert_not_called()
+    assert embed.call_args.args[2] is waveform
+    assert result.duration == 5.0
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_prefetched_audio_at_another_sample_rate_is_decoded_again() -> None:
+    config, cache, db, library_path, embed_result = _skipping_setup()
+    prefetched = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=44100, duration=5.0))
+    inline = LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0)
+
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
+        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono", return_value=inline) as load,
+        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
+        patch(
+            "nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result
+        ) as embed,
+    ):
+        process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
+
+    load.assert_called_once_with(library_path, target_sr=16000)
+    assert embed.call_args.args[2] is inline.waveform
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
+    config, cache, db, library_path, _embed = _skipping_setup()
+    prefetched = _future(error=AudioLoadCrashError("decoder unavailable"))
+
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
+        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono") as load,
+    ):
+        result = process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
+
+    load.assert_not_called()
+    assert result.head_results == {"_crash": {"status": "crash", "reason": "decoder unavailable"}}
+    assert result.tags is None

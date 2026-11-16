@@ -251,6 +251,21 @@ class LibraryDb:
             limit=limit,
         )
 
+    def next_song_with_state(
+        self,
+        state: str,
+        *,
+        excluding_states: Sequence[str] = (),
+        exclude_claimed: bool = False,
+        library: LibraryIdentity | None = None,
+    ) -> SongStateCandidate | None:
+        return self._songs.next_song_with_state(
+            state, excluding_states=excluding_states, exclude_claimed=exclude_claimed, library=library
+        )
+
+    def count_songs_with_state(self, state: str, *, library: LibraryIdentity | None = None) -> int:
+        return self._songs.count_songs_with_state(state, library=library)
+
     def search_song_page(
         self,
         *,

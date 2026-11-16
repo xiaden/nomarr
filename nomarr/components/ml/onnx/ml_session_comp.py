@@ -224,8 +224,14 @@ def _run_in_batches(
     all_results: list[np.ndarray] = []
     for i in range(0, inputs.shape[0], batch_size):
         batch = inputs[i : i + batch_size]
+        real = batch.shape[0]
+        # Pad a short final batch (repeating its last row) so every call has the
+        # same shape: ONNX Runtime's CUDA provider caches workspace per input
+        # shape, so a new shape per song grows GPU memory. Padded rows are dropped.
+        if 0 < real < batch_size:
+            batch = np.concatenate([batch, np.repeat(batch[-1:], batch_size - real, axis=0)])
         result = np.asarray(predict_fn(batch), dtype=np.float32)
         if result.ndim == 1:
             result = result.reshape(1, -1)
-        all_results.append(result)
+        all_results.append(result[:real])
     return np.vstack(all_results)

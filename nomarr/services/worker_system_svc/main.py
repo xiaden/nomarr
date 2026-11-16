@@ -66,9 +66,12 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         self._db_password: str = ""
         self._workers: list[DiscoveryWorker] = []
         self._shutting_down: bool = False
+        # Workers being scaled down on purpose: their exit is not a death to restart.
+        self._removing: set[str] = set()
         self._started = False
         self._worker_enabled: bool = default_enabled
         self._pending_restart_timers: dict[str, threading.Timer] = {}
+        self._healthy_reset_timers: dict[str, threading.Timer] = {}
         self._gpu_capable: bool | None = None
         self._capacity_estimate: CapacityEstimate | None = None
         self._tier_selection: TierSelection | None = None
@@ -99,7 +102,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                 "[WorkerSystemService] Worker %s unhealthy (%d misses)", component_id, context.consecutive_misses
             )
         elif new_status == "healthy" and old_status == "pending":
-            self._reset_restart_count(component_id)
+            self._schedule_restart_count_reset(component_id)
 
     def _trigger_calibration_callback(self) -> None:
         """Trigger calibration via daemon thread to avoid blocking the HealthMonitor callback."""
@@ -239,6 +242,9 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
             timer.cancel()
             logger.debug("[WorkerSystemService] Cancelled pending restart timer for %s", component_id)
         self._pending_restart_timers.clear()
+        for timer in self._healthy_reset_timers.values():
+            timer.cancel()
+        self._healthy_reset_timers.clear()
         for worker in self._workers:
             worker.stop()
         if self.health_monitor:
@@ -334,6 +340,13 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
             return
         logger.info("[WorkerSystemService] Removing %d worker(s) from pool of %d", count, len(self._workers))
         workers_to_remove = self._workers[-count:]
+        # Mark them first: the health monitor sees each exit as a death, and without
+        # this the death handler restarted them (and replaced them in the pool).
+        for worker in workers_to_remove:
+            self._removing.add(worker.worker_id)
+            pending = self._pending_restart_timers.pop(worker.worker_id, None)
+            if pending is not None:
+                pending.cancel()
         for worker in workers_to_remove:
             worker.stop()
         for worker in workers_to_remove:
@@ -383,7 +396,11 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                     worker.worker_id,
                     exc_info=True,
                 )
-            self._workers.remove(worker)
+            if worker in self._workers:
+                self._workers.remove(worker)
+            self._removing.discard(worker.worker_id)
+        for worker in live_workers:
+            self._removing.discard(worker.worker_id)  # still running and still tracked
         logger.info(
             "[WorkerSystemService] Removed %d worker(s), remaining=%d",
             len(stopped_workers),

@@ -5,12 +5,13 @@ import logging
 from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.library_dto import SearchFilesQuery
 from nomarr.helpers.logging_helper import sanitize_exception_message
-from nomarr.interfaces.api.auth import verify_session
+from nomarr.interfaces.api.auth import sign_play_link, verify_play_link, verify_session
 from nomarr.interfaces.api.id_codec import decode_library_name, encode_song_locator
 from nomarr.interfaces.api.types.library_types import (
     ErroredFileItemResponse,
@@ -323,3 +324,41 @@ async def retry_errored_files(
             status_code=500,
             detail=sanitize_exception_message(e, "Failed to retry errored files"),
         ) from e
+
+
+class PlayLinkResponse(BaseModel):
+    """A signed, expiring URL the browser's audio player can stream directly."""
+
+    url: str
+    expires_at: int
+
+
+@router.get("/file/{file_id}/play-link", dependencies=[Depends(verify_session)])
+async def get_play_link(
+    file_id: str,
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+) -> PlayLinkResponse:
+    """A link that streams this song for the next few hours without the session header."""
+    song = await resolve_song_locator(library_service, file_id)
+    try:
+        await asyncio.to_thread(library_service.audio_file, song)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    expires, signature = sign_play_link(file_id)
+    return PlayLinkResponse(
+        url=f"/api/web/library/file/{file_id}/audio?exp={expires}&sig={signature}", expires_at=expires
+    )
+
+
+@router.get("/file/{file_id}/audio", dependencies=[Depends(verify_play_link)], response_class=FileResponse)
+async def stream_audio(
+    file_id: str,
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+) -> FileResponse:
+    """Stream the song's file, with seeking (HTTP range requests). Authorised by a play link."""
+    song = await resolve_song_locator(library_service, file_id)
+    try:
+        path, media_type = await asyncio.to_thread(library_service.audio_file, song)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    return FileResponse(path, media_type=media_type)

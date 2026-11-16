@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from nomarr.components.ml.audio.ml_preprocess_comp import get_params, preprocess_for_backbone
+from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel, extract_patches, get_params
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel
 from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE, _run_in_batches
 
@@ -50,6 +50,11 @@ def _backbone_name_from_path(path: str) -> str:
             return parts[i - 1]
     msg = f"Cannot derive backbone name from path: {path!r}"
     raise ValueError(msg)
+
+
+def mel_key(params: BackbonePreprocessParams) -> tuple[object, ...]:
+    """Spectrogram identity: every preprocessing setting except the patch size and stride."""
+    return tuple(params._replace(patch_frames=0, patch_hop=0))
 
 
 class ONNXBackboneModel(BaseONNXModel):
@@ -88,7 +93,10 @@ class ONNXBackboneModel(BaseONNXModel):
         self.preprocess_params = get_params(self.backbone_name)
 
     def _run(self, waveform: np.ndarray) -> np.ndarray:
-        """Run backbone inference on a mono float32 waveform.
+        """Run backbone inference on a mono float32 waveform ``[n_samples]``.
+
+        A 2-D input is taken as the song's precomputed log-mel spectrogram
+        ``[n_frames, n_mels]`` (shared by backbones with the same mel settings).
 
         Called by :meth:`BaseONNXModel.run`, which wraps this with BFC OOM
         recovery.  Do not call this directly.
@@ -108,7 +116,9 @@ class ONNXBackboneModel(BaseONNXModel):
             msg = "ONNXBackboneModel is not loaded — call load() first"
             raise RuntimeError(msg)
 
-        patches = preprocess_for_backbone(waveform, self.backbone_name)
+        params = self.preprocess_params
+        log_mel = waveform if waveform.ndim == 2 else compute_log_mel(waveform, params)
+        patches = extract_patches(log_mel, params.patch_frames, params.patch_hop)
         if patches.shape[0] == 0:
             msg = f"No patches produced for backbone {self.backbone_name!r} — audio may be too short"
             raise RuntimeError(msg)

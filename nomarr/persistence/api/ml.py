@@ -9,10 +9,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
-from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
 from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
+from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite, BackboneVectorWrite
 from nomarr.helpers.time_helper import now_ms
 
 # This mapper edit accompanies the concurrent ML facade migration: keeping the
@@ -37,6 +36,7 @@ if TYPE_CHECKING:
 
     from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
     from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
+    from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
     from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
     from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
@@ -151,6 +151,11 @@ class MlDb:
             )
             for record in self._output_repo.list_output_streams_for_song(song)
         )
+
+    def list_output_stream_values(self, output_id: str) -> list[list[float]]:
+        """Return every song's raw stream for one model output (calibration input)."""
+        assert self._output_repo is not None, "OutputRepo not wired"
+        return self._output_repo.list_stream_values_for_output(output_id)
 
     # Legacy dependency gate (RETAINED — NOT the corrected read surface):
     # ``list_song_vectors`` is kept only as a dependency gate for the
@@ -452,54 +457,10 @@ class MlDb:
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
         return self._calibration_repo.count_calibration_history(model_id, head_name, label)
 
-    def replace_embedding_stream_for_song(
-        self,
-        song_id: int,
-        backbone: str,
-        patches_emb: bytes,
-    ) -> EmbeddingStream:
-        """Upsert an embedding stream for a (song, backbone) pair.
-
-        Returns the persisted stream without exposing persistence row fields.
-        """
+    def get_embedding_stream(self, song: SongIdentity, backbone: str) -> EmbeddingStream | None:
+        """The song's per-patch embedding stream for *backbone*, or ``None``."""
         assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        record = self._embedding_stream_repo.upsert_stream(song_id, backbone, patches_emb)
-        return EmbeddingStream(backbone=record["backbone"], patches_emb=record["patches_emb"])
-
-    def get_embedding_stream_for_song(
-        self,
-        song_id: int,
-        backbone: str,
-    ) -> EmbeddingStream | None:
-        """Return the embedding stream for ``(song_id, backbone)``, or ``None``."""
-        assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        record = self._embedding_stream_repo.get_stream(song_id, backbone)
-        if record is None:
-            return None
-        return EmbeddingStream(backbone=record["backbone"], patches_emb=record["patches_emb"])
-
-    def list_embedding_streams_by_backbone(
-        self,
-        backbone: str,
-        *,
-        limit: int = 50,
-        offset: int = 0,
-    ) -> list[EmbeddingStream]:
-        """List all embedding streams for a backbone with pagination."""
-        assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        return [
-            EmbeddingStream(backbone=record["backbone"], patches_emb=record["patches_emb"])
-            for record in self._embedding_stream_repo.list_by_backbone(backbone, limit=limit, offset=offset)
-        ]
-
-    def remove_embedding_streams_for_song(self, song_id: int) -> None:
-        """Delete all embedding streams linked to one song."""
-        assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
-        self._embedding_stream_repo.delete_for_song(song_id)
-
-    # ------------------------------------------------------------------
-    # Promoted intent-complete write methods
-    # ------------------------------------------------------------------
+        return self._embedding_stream_repo.get_stream(song, backbone)
 
     def replace_song_inference_results(
         self,
@@ -508,8 +469,9 @@ class MlDb:
         *,
         vectors: Sequence[BackboneVectorWrite],
         output_streams: Sequence[OutputStreamWrite],
+        embedding_stream: EmbeddingStream | None = None,
     ) -> None:
-        """Atomically replace a song's output streams and a backbone's vectors.
+        """Atomically replace a song's output streams, a backbone's vectors and its embedding stream.
 
         Sole live aggregate intent for ML inference persistence. Delegates the
         whole replacement to :class:`MlInferenceRepo`, which owns the transaction.
@@ -532,6 +494,8 @@ class MlDb:
                 *backbone*.
             output_streams: Typed :class:`OutputStreamWrite` commands describing
                 the output streams to replace.
+            embedding_stream: The backbone's per-patch embedding stream, stored
+                in the same transaction (ADR-038: the stream is the source of truth).
         """
         if not isinstance(song, SongIdentity):
             raise TypeError(f"replace_song_inference_results song must be a SongIdentity, got {type(song).__name__}")
@@ -547,7 +511,32 @@ class MlDb:
             backbone=backbone,
             vectors=vectors,
             output_streams=output_streams,
+            embedding_stream=embedding_stream,
         )
+
+    def replace_song_analysis_results(
+        self,
+        song: SongIdentity,
+        *,
+        output_streams: Sequence[OutputStreamWrite],
+        backbones: Sequence[BackboneInferenceWrite],
+    ) -> None:
+        """Atomically replace a song's output streams and each backbone's vectors and embedding stream.
+
+        One transaction for a whole analysed song: what one
+        :meth:`replace_song_inference_results` call per backbone stored, with the
+        song's streams written once instead of once per backbone.
+        """
+        if not isinstance(song, SongIdentity):
+            raise TypeError(f"replace_song_analysis_results song must be a SongIdentity, got {type(song).__name__}")
+        for stream in output_streams:
+            if not isinstance(stream, OutputStreamWrite):
+                raise TypeError("replace_song_analysis_results output_streams must be OutputStreamWrite commands")
+        for part in backbones:
+            if not isinstance(part, BackboneInferenceWrite):
+                raise TypeError("replace_song_analysis_results backbones must be BackboneInferenceWrite commands")
+        assert self._ml_inference_repo is not None, "MlInferenceRepo not wired"
+        self._ml_inference_repo.replace_song_analysis_results(song, output_streams=output_streams, backbones=backbones)
 
     def remove_song_vectors(self, collection_name: str, song_id: int) -> None:
         """Delete one song's vectors for the requested backbone."""

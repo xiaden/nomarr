@@ -173,8 +173,21 @@ class LibraryPipelineService:
             LibraryOperationConflict: The library is already scanning or writing.
 
         """
+        self._close_orphaned_scan(library)
         scan_setup_workflow(self.db, library, scan_type="full" if full else "quick")
         return self._dispatch_scan(library, full=full, skip_validation_autorepair=skip_validation_autorepair)
+
+    def _close_orphaned_scan(self, library: Library) -> None:
+        """Mark a scan record still ``in_progress`` with no running job as interrupted.
+
+        Such a record (left by a restart, for example) would otherwise block every
+        new scan through the one-scan-in-progress constraint.
+        """
+        if self._is_task_running(library_task_id(library, "scan")):
+            return
+        current = self.db.library.get_scan(library)
+        if current is not None and current.status == "in_progress":
+            update_scan_progress(self.db, library, status="error", scan_error="Scan interrupted")
 
     def repair_tags(self, library: Library) -> StartScanResult:
         """Mark every song in a library for tag re-extraction and start a full scan.
@@ -878,6 +891,7 @@ class LibraryPipelineService:
                 update_scan_progress(
                     self.db,
                     library,
+                    status="error",
                     scan_error="Scan interrupted by server restart",
                 )
             except ValueError:

@@ -57,6 +57,7 @@ from nomarr.persistence.sql.primitives import (
     update_by_field,
     upsert_by_field,
 )
+from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -336,6 +337,16 @@ class AppRepository:
         """Replace the stored UI preferences document."""
         self._upsert_meta("ui_preferences", {"value": preferences})
 
+    def get_head_thresholds(self) -> dict[str, Any]:
+        """Return the stored per-head tier thresholds document (empty when never saved)."""
+        row = self._get_meta("head_thresholds")
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_head_thresholds(self, thresholds: dict[str, Any]) -> None:
+        """Replace the stored per-head tier thresholds document."""
+        self._upsert_meta("head_thresholds", {"value": thresholds})
+
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its full storage identity."""
         self._delete_meta(key)
@@ -532,13 +543,20 @@ class AppRepository:
 
     def _resolve_song_id(self, song: SongIdentity) -> int | None:
         """Resolve a UUID ``SongIdentity`` locator to its storage song id."""
+        pinned = pinned_id(song)
+        if pinned is not None:
+            return pinned
         if self._library_repo is None or self._song_repo is None:
             return None
-        library_row = self._library_repo.get_library_by_uuid(song.library.library_uuid)
-        if library_row is None:
-            return None
-        row = self._song_repo.get_song_by_normalized_path(library_row["id"], song.normalized_path)
-        return row["id"] if row is not None else None
+        library_id = pinned_library_id(song.library.library_uuid)
+        if library_id is None:
+            library_row = self._library_repo.get_library_by_uuid(song.library.library_uuid)
+            if library_row is None:
+                return None
+            library_id = int(library_row["id"])
+            remember_library(song.library.library_uuid, library_id)
+        row = self._song_repo.get_song_by_normalized_path(library_id, song.normalized_path)
+        return remember(song, row["id"] if row is not None else None)
 
     def _resolve_song_ids(self, songs: Sequence[SongIdentity]) -> list[int]:
         """Resolve a batch of natural song identities to storage song ids."""
@@ -640,15 +658,20 @@ class AppRepository:
                     .with_for_update()
                 ).all()
                 if not existing:
-                    self._session.execute(
-                        insert(_WC).values(
+                    # FOR UPDATE locks nothing when no claim row exists yet, so two
+                    # workers can both get here; the unique key decides who wins.
+                    won = self._session.execute(
+                        pg_insert(_WC)
+                        .values(
                             worker_id=claim.identity.worker_id,
                             key=target_key,
                             value=value,
                             claimed_at=now_ms,
                         )
-                    )
-                    acquired = True
+                        .on_conflict_do_nothing(index_elements=[_WC.c.key])
+                        .returning(_WC.c.id)
+                    ).first()
+                    acquired = won is not None
                 elif lease_ms is not None and int(existing[0].claimed_at) < now_ms - lease_ms:
                     old_key = cast("str", existing[0].key)
                     self._session.execute(

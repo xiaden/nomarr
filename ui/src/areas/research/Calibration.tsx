@@ -11,6 +11,8 @@ import { Card, CardTitle } from "@/ui/Card";
 import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 
+import { HeadThresholds } from "./Thresholds";
+
 type Histogram = components["schemas"]["CalibrationHistogramItem"];
 const BUCKETS = 50;
 
@@ -140,6 +142,12 @@ export function CalibrationTab() {
             </Button>
           </div>
           {(generate.error ?? applyNow.error) && <p className="mt-2 text-sm text-alert">{(generate.error ?? applyNow.error)?.message}</p>}
+        </Advanced>
+      </Card>
+
+      <Card>
+        <Advanced id="research.thresholds.edit" title="Tier thresholds per head">
+          <HeadThresholds />
         </Advanced>
       </Card>
 

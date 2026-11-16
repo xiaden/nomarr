@@ -18,7 +18,9 @@ from nomarr.components.ml.audio.ml_audio_comp import (
     load_audio_mono,
 )
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
 from nomarr.components.ml.inference.ml_backbone_embed_comp import compute_backbone_embeddings
+from nomarr.components.ml.inference.ml_embedding_stream_comp import build_embedding_stream
 from nomarr.components.ml.inference.ml_head_pipeline_comp import run_heads
 from nomarr.components.ml.onnx.ml_discovery_comp import compute_model_suite_hash
 from nomarr.components.ml.resources.ml_timing_comp import build_timing_summary
@@ -36,9 +38,13 @@ from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
+    from concurrent.futures import Future
+
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
+    from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
+    from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
     from nomarr.persistence.db import Database
 
 
@@ -48,6 +54,7 @@ def process_file_workflow(
     cache: ONNXModelCache,
     db: Database,
     song: SongIdentity | None = None,
+    audio: Future[LoadAudioMonoResult] | None = None,
 ) -> ProcessFileResult:
     """Run the full ML tagging pipeline for one audio file.
 
@@ -63,6 +70,9 @@ def process_file_workflow(
             packaged into deferred writes carried on the result; the caller
             resolves the identity to the storage row only inside persistence.
         cache: ONNXModelCache instance. Required; auto-warmed if not already warm.
+        audio: This file's decode, already started elsewhere (the worker decodes the
+            next song while the current one runs). Its errors are handled exactly
+            like an inline decode; a different sample rate falls back to decoding here.
 
     Returns:
         ProcessFileResult with elapsed time, head outcomes, mood aggregations, and tags.
@@ -124,7 +134,9 @@ def process_file_workflow(
     first_backbone = next(iter(heads_by_backbone))
     target_sr = cache.backbones[first_backbone].preprocess_params.sample_rate
     try:
-        shared_audio = load_audio_mono(library_path, target_sr=target_sr)
+        shared_audio = audio.result() if audio is not None else None
+        if shared_audio is None or shared_audio.sample_rate != target_sr:
+            shared_audio = load_audio_mono(library_path, target_sr=target_sr)
     except AudioLoadShutdownError:
         raise
     except AudioLoadCrashError as e:
@@ -154,10 +166,12 @@ def process_file_workflow(
             all_head_results[head.meta.name] = {"status": "skipped", "reason": error_message}
 
     # Process head predictions sequentially (cheap, mutates shared state)
+    head_thresholds = load_head_thresholds(db)
+    embedding_streams: dict[str, EmbeddingStream] = {}
     for item in embed_result.embeddings:
         backbone, backbone_heads, embeddings_2d = item.backbone, item.heads, item.embeddings
         t_heads_start = internal_ms()
-        result = run_heads(backbone_heads, embeddings_2d)
+        result = run_heads(backbone_heads, embeddings_2d, head_thresholds=head_thresholds)
         timings[f"heads_{backbone}"] = internal_ms().value - t_heads_start.value
         # Store per-head timings
         for head_name, head_time_ms in result.per_head_timings.items():
@@ -176,6 +190,10 @@ def process_file_workflow(
             vector_command = persist_backbone_vector(backbone, embeddings_2d, model_suite_hash, path)
             if vector_command is not None:
                 backbone_vector_commands.setdefault(backbone, []).append(vector_command)
+            # ADR-038: keep the whole per-patch stream (with per-patch loudness) so
+            # segmentation and pooling can change later without re-running models.
+            if embeddings_2d.ndim == 2 and embeddings_2d.shape[0] > 0:
+                embedding_streams[backbone] = build_embedding_stream(backbone, embeddings_2d, shared_audio.waveform)
         del embeddings_2d
         logger.debug(f"[processor] Released {backbone} embeddings from memory")
     if total_heads_succeeded == 0:
@@ -246,8 +264,12 @@ def process_file_workflow(
             chromaprint=shared_chromaprint,
             raw_output_streams=resolved_output_streams,
             backbone_vectors=[
-                DeferredBackboneVectorWrite(backbone=backbone, vectors=commands)
-                for backbone, commands in backbone_vector_commands.items()
+                DeferredBackboneVectorWrite(
+                    backbone=backbone,
+                    vectors=backbone_vector_commands.get(backbone, []),
+                    embedding_stream=embedding_streams.get(backbone),
+                )
+                for backbone in sorted(set(backbone_vector_commands) | set(embedding_streams))
             ],
         )
     elapsed_ms = internal_ms().value - start_all.value

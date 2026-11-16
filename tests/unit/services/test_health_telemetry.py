@@ -378,8 +378,13 @@ class TestComponentLifecycleHandler:
             service.on_status_change("worker:tag:0", "pending", "healthy", context)
             service.on_status_change("worker:tag:0", "healthy", "dead", context)
 
-        # The restart path was exercised, but only through the patched timer.
-        mock_timer_cls.assert_called_once()
+        # Healthy schedules the delayed crash-count reset; death cancels it (a worker
+        # that dies seconds after reporting healthy keeps its count) and schedules the
+        # restart, both only through the patched timer.
+        assert mock_timer_cls.call_count == 2
+        reset_timer = mock_timer_cls.return_value
+        reset_timer.cancel.assert_called_once()
+        mock_db.app.reset_worker_restart_count.assert_not_called()
 
 
 class TestHealthFrameEmission:
@@ -467,3 +472,23 @@ class TestHealthFrameEmission:
 
         # Should not raise
         worker._send_health_frame("healthy")
+
+
+@pytest.mark.unit
+def test_busy_workers_report_progress_once_a_minute(caplog) -> None:
+    """Per-song lines are DEBUG, so a busy worker writes one INFO progress line per minute."""
+    import logging
+    from unittest.mock import patch
+
+    from nomarr.services.workers import discovery_worker
+
+    clock = iter([0.0, 10.0, 30.0, 61.0, 62.0])
+    with patch.object(discovery_worker, "internal_s", lambda: type("S", (), {"value": next(clock)})()):
+        progress = discovery_worker._ProgressLog("worker:tag:0")
+        with caplog.at_level(logging.INFO, logger=discovery_worker.logger.name):
+            progress.song_done(1)
+            progress.song_failed()
+            progress.song_done(2)
+            progress.song_done(3)
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines == ["[worker:tag:0] 3 songs in the last 61s (0.05/s, 20.33s each), 1 failed; 3 since start"]

@@ -43,6 +43,7 @@ from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.mappers.song_mapper import song_row_to_domain
+from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -127,18 +128,24 @@ class LibrarySongsDb:
         unresolvable owning library is a deterministic miss, not an error. The id
         never crosses this facade.
         """
+        pinned = pinned_library_id(identity.library_uuid)
+        if pinned is not None:
+            return pinned
         row = self._library_repo.get_library_by_uuid(identity.library_uuid)
         if row is None:
             return None
-        return int(row["id"])
+        return remember_library(identity.library_uuid, int(row["id"]))
 
     def _resolve_song_id(self, identity: SongIdentity) -> int | None:
         """Resolve a semantic song locator to a private storage id."""
+        pinned = pinned_id(identity)
+        if pinned is not None:
+            return pinned
         library_id = self._try_resolve_library_identity(identity.library)
         if library_id is None:
             return None
         row = self._song_repo.get_song_by_normalized_path(library_id, identity.normalized_path)
-        return int(row["id"]) if row is not None else None
+        return remember(identity, int(row["id"]) if row is not None else None)
 
     # ── internal folder payload translation ──────────────────────────────
 
@@ -423,6 +430,47 @@ class LibrarySongsDb:
         if limit is not None:
             return candidates[:limit]
         return candidates
+
+    def next_song_with_state(
+        self,
+        state: str,
+        *,
+        excluding_states: Sequence[str] = (),
+        exclude_claimed: bool = False,
+        library: LibraryIdentity | None = None,
+    ) -> SongStateCandidate | None:
+        """The first candidate ``list_songs_with_state(state)`` would return, in one query.
+
+        Songs also in any of *excluding_states*, and (with ``exclude_claimed``)
+        songs any worker has claimed, are skipped. Order is the same as
+        ``list_songs_with_state`` without ``order_by_activity``. ``None`` when
+        nothing qualifies or *library* does not resolve.
+        """
+        if not isinstance(state, str) or not state.strip():
+            return None
+        library_id: int | None = None
+        if library is not None:
+            library_id = self._try_resolve_library_identity(library)
+            if library_id is None:
+                return None
+        song_id = self._song_state_repo.next_song_id_in_state(
+            state, excluding_states=excluding_states, exclude_claimed=exclude_claimed, library_id=library_id
+        )
+        if song_id is None:
+            return None
+        candidates = self._candidates_for_song_ids([song_id])
+        return candidates[0] if candidates else None
+
+    def count_songs_with_state(self, state: str, *, library: LibraryIdentity | None = None) -> int:
+        """Count the distinct songs ``list_songs_with_state(state)`` would return, in one query."""
+        if not isinstance(state, str) or not state.strip():
+            return 0
+        library_id: int | None = None
+        if library is not None:
+            library_id = self._try_resolve_library_identity(library)
+            if library_id is None:
+                return 0
+        return self._song_state_repo.count_distinct_songs_in_state(state, library_id=library_id)
 
     def list_songs_with_state_among(
         self,

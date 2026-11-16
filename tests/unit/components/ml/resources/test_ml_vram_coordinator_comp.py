@@ -218,3 +218,29 @@ class TestGetFleetVramState:
         assert result["promises"] == mock_promises
         assert result["vram"] == {"used_mb": 2000, "total_mb": 8000, "error": None}
         db.app.list_vram_promises.assert_called_once()
+
+
+@pytest.mark.unit
+class TestActualUsage:
+    """The fit check counts what is really on the GPU, not only Nomarr's promises.
+
+    Spec (the maintainer, 2026-11-16): the check "is not meant to ignore the actual usage". Other processes
+    (ollama held 8 GB) and each worker's CUDA context use VRAM that no promise covers.
+    """
+
+    def test_rejects_when_other_processes_fill_the_gpu_even_with_few_promises(self) -> None:
+        db = MagicMock()
+        db.app.list_vram_promises.return_value = []
+
+        with (
+            patch("nomarr.components.ml.resources.ml_vram_coordinator_comp._resource_monitor.reset_telemetry_cache"),
+            patch(
+                "nomarr.components.ml.resources.ml_vram_coordinator_comp._resource_monitor.get_vram_usage_mb",
+                return_value={"used_mb": 7000, "total_mb": 8000, "error": None},
+            ),
+        ):
+            result = register_vram_promise(db, "worker:1", 999, "model.onnx", 500.0)
+
+        # 7000 used + 500 = 7500 > 7200 (90% of 8000), though no promise exists
+        assert result is False
+        db.app.promise_vram.assert_not_called()

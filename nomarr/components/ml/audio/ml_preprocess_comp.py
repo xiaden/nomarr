@@ -17,10 +17,14 @@ All backbones expect float32 input; output shapes are [n_patches, patch_frames, 
 
 from __future__ import annotations
 
+import functools
 import logging
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -148,35 +152,48 @@ def get_params(backbone: str) -> BackbonePreprocessParams:
         raise ValueError(msg) from None
 
 
-def compute_log_mel(
-    waveform: np.ndarray,
-    params: BackbonePreprocessParams,
-) -> np.ndarray:
-    """Compute a log-mel spectrogram from a mono float32 waveform.
+class _MelPlan(NamedTuple):
+    """Essentia's per-frame mel chain, captured as arrays for one parameter set."""
 
-    Uses essentia standard algorithms (Windowing \u2192 Spectrum \u2192 MelBands \u2192
-    UnaryOperator) with exact parameters verified from
-    TensorflowInputMusiCNN.cpp and TensorflowInputVGGish.cpp upstream source.
+    source_index: np.ndarray  # [fft_size] frame sample feeding each windowed slot
+    window: np.ndarray  # [fft_size] weight of that sample (0 for padding)
+    filterbank: np.ndarray  # [fft_size // 2 + 1, n_mels]
+    power: bool  # square the magnitude spectrum before the filterbank
+    compress: Callable[[np.ndarray], np.ndarray]  # UnaryOperator type, after the 1e-30 clip
 
-    Args:
-        waveform: 1-D float32 array at ``params.sample_rate``.
-        params: Preprocessing parameters for the target backbone.
 
-    Returns:
-        Float32 array of shape ``[n_frames, n_mels]``.
+# Essentia UnaryOperator types used by the backbones ("log" is the natural log).
+_COMPRESSIONS: dict[str, Callable[[np.ndarray], np.ndarray]] = {"log10": np.log10, "log": np.log, "ln": np.log}
 
+
+@functools.cache
+def _mel_plan(params: BackbonePreprocessParams) -> _MelPlan:
+    """Read the window and mel filterbank out of Essentia itself.
+
+    Windowing and MelBands are linear in their inputs (MelBands squares the
+    spectrum first for ``type="power"``), so feeding them unit vectors yields
+    their exact weights. ``compute_log_mel`` then applies those weights to all
+    frames at once instead of making five Essentia calls per frame.
     """
-    fft_size = params.n_fft + params.zero_padding
-
     import essentia.standard as _estd  # lazy import
 
+    if params.compression not in _COMPRESSIONS:
+        msg = f"Unsupported compression {params.compression!r}; known: {sorted(_COMPRESSIONS)}"
+        raise ValueError(msg)
+    fft_size = params.n_fft + params.zero_padding
     windowing = _estd.Windowing(
         size=params.n_fft,
         normalized=False,
         zeroPadding=params.zero_padding,
         zeroPhase=params.zero_phase,
     )
-    spectrum = _estd.Spectrum(size=fft_size)
+    window_map = np.stack([windowing(row) for row in np.eye(params.n_fft, dtype=np.float32)])
+    if window_map.shape != (params.n_fft, fft_size) or np.count_nonzero(window_map, axis=0).max() > 1:
+        msg = "Essentia Windowing is not a per-sample weighting; the mel plan does not apply"
+        raise RuntimeError(msg)
+    source_index = np.argmax(np.abs(window_map), axis=0)
+    window = window_map[source_index, np.arange(fft_size)].astype(np.float32)
+
     mel_bands = _estd.MelBands(
         inputSize=fft_size // 2 + 1,
         numberBands=params.n_mels,
@@ -188,30 +205,56 @@ def compute_log_mel(
         weighting=params.weighting,
         normalize=params.normalize,
     )
-    linear_compress = _estd.UnaryOperator(
-        type="identity",
-        shift=params.post_shift,
-        scale=params.post_scale,
+    filterbank = np.stack([mel_bands(row) for row in np.eye(fft_size // 2 + 1, dtype=np.float32)])
+    return _MelPlan(
+        source_index,
+        window,
+        filterbank.astype(np.float32),
+        power=params.mel_type == "power",
+        compress=_COMPRESSIONS[params.compression],
     )
-    log_compress = _estd.UnaryOperator(type=params.compression)
 
-    audio = waveform.astype(np.float32)
-    frames: list[np.ndarray] = []
-    pos = 0
-    while pos + params.n_fft <= len(audio):
-        frame = audio[pos : pos + params.n_fft]
-        windowed = windowing(frame)
-        spec = spectrum(windowed)
-        mel = mel_bands(spec)
-        mel_linear = linear_compress(mel)
-        mel_log = log_compress(mel_linear)
-        frames.append(mel_log)
-        pos += params.hop_length
 
-    if not frames:
+_MEL_BLOCK_FRAMES = 4096  # bounds the per-block FFT buffer (~8 MB) on long songs
+
+
+def compute_log_mel(
+    waveform: np.ndarray,
+    params: BackbonePreprocessParams,
+) -> np.ndarray:
+    """Compute a log-mel spectrogram from a mono float32 waveform.
+
+    Same result as Essentia's per-frame chain (Windowing → Spectrum →
+    MelBands → UnaryOperator, parameters from TensorflowInputMusiCNN.cpp and
+    TensorflowInputVGGish.cpp), computed for all frames at once with the window
+    and filterbank weights read from Essentia (:func:`_mel_plan`). Frames start
+    every ``hop_length`` samples while a whole ``n_fft`` frame fits.
+
+    Args:
+        waveform: 1-D float32 array at ``params.sample_rate``.
+        params: Preprocessing parameters for the target backbone.
+
+    Returns:
+        Float32 array of shape ``[n_frames, n_mels]``.
+
+    """
+    audio = np.ascontiguousarray(waveform, dtype=np.float32).reshape(-1)
+    if len(audio) < params.n_fft:
         return np.empty((0, params.n_mels), dtype=np.float32)
-
-    return np.asarray(frames, dtype=np.float32)
+    plan = _mel_plan(params)
+    frames = np.lib.stride_tricks.sliding_window_view(audio, params.n_fft)[:: params.hop_length]
+    out = np.empty((frames.shape[0], params.n_mels), dtype=np.float32)
+    for start in range(0, frames.shape[0], _MEL_BLOCK_FRAMES):
+        block = frames[start : start + _MEL_BLOCK_FRAMES]
+        windowed = block[:, plan.source_index] * plan.window
+        spectrum = np.abs(np.fft.rfft(windowed, axis=1)).astype(np.float32)
+        if plan.power:
+            spectrum = np.square(spectrum)
+        mel = spectrum @ plan.filterbank
+        mel = mel * np.float32(params.post_scale) + np.float32(params.post_shift)
+        np.maximum(mel, np.float32(1e-30), out=mel)  # Essentia clips log inputs at 1e-30
+        out[start : start + len(block)] = plan.compress(mel)
+    return out
 
 
 def extract_patches(

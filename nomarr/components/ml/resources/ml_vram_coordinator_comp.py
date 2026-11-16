@@ -2,9 +2,9 @@
 
 Provides fleet-aware VRAM coordination for multi-worker GPU model placement.
 Before any model is loaded to GPU, the worker registers a promise here
-after a fleet headroom fit-check (queries existing promises, sums
-committed VRAM, rejects if the new model would exceed 90%% of total
-GPU memory). Stale promises (from crashed workers) are reaped
+after a fit-check: the new model must fit under 90%% of total GPU memory
+both on top of the GPU's actual usage and on top of the fleet's committed
+promises. Stale promises (from crashed workers) are reaped
 periodically so their reserved VRAM becomes available to other workers.
 
 All four functions are stateless: the ``db`` argument carries all state.
@@ -46,14 +46,17 @@ def register_vram_promise(
     model_path: str,
     promised_mb: float,
 ) -> bool:
-    """Register a VRAM promise after a two-step fit-check.
+    """Register a VRAM promise after a three-step fit-check.
 
-    Performs two sequential validations before inserting the promise:
+    Performs three sequential validations before inserting the promise:
 
     1. **nvidia-smi availability** — forces a fresh telemetry reading
        (cache reset) and queries current GPU usage.  If nvidia-smi
        reports an error the promise is denied immediately.
-    2. **Fleet headroom fit-check** — queries all existing promises from
+    2. **Actual usage** — rejects when the GPU's current usage plus the new
+       promise would exceed 90%% of total VRAM (covers other processes and
+       CUDA contexts, which hold memory no promise accounts for).
+    3. **Fleet headroom fit-check** — queries all existing promises from
        the database, sums their ``promised_mb``, and rejects the new
        promise when ``committed_mb + promised_mb`` would exceed 90%% of
        total GPU VRAM.  The 10%% headroom reserves capacity for driver
@@ -96,6 +99,20 @@ def register_vram_promise(
 
     # Fleet headroom fit-check: reject if adding this promise would exceed
     # 90% of total GPU VRAM (10% headroom for driver overhead/fragmentation).
+    # The GPU itself must have room: other processes (and each worker's CUDA
+    # context, which no promise covers) use VRAM the promises do not see.
+    if used_mb + promised_mb > total_mb * 0.90:
+        logger.debug(
+            "[vram_coordinator] GPU nearly full: worker=%s model=%s promised=%.0f MB used=%.0f MB "
+            "total=%.0f MB (threshold=%.0f MB) — rejecting GPU placement",
+            worker_id,
+            model_path,
+            promised_mb,
+            used_mb,
+            total_mb,
+            total_mb * 0.90,
+        )
+        return False
     existing = db.app.list_vram_promises()
     committed_mb = sum(p.promised_mb for p in existing)
     if committed_mb + promised_mb > total_mb * 0.90:

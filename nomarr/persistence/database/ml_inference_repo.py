@@ -22,20 +22,23 @@ from sqlalchemy import Table, delete, insert, select
 
 from nomarr.helpers.exceptions import EntityNotFoundError
 from nomarr.helpers.time_helper import now_ms
+from nomarr.persistence.database.embedding_stream_repo import upsert_statement
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.ml_output_stream import MlOutputStream
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
+from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sqlalchemy.orm import Session, scoped_session
 
+    from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-    from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
+    from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite, BackboneVectorWrite
 
 _T_VECTOR = cast("Table", Embedding.__table__)
 _T_STREAM = cast("Table", MlOutputStream.__table__)
@@ -56,6 +59,7 @@ class MlInferenceRepo:
         *,
         vectors: Sequence[BackboneVectorWrite],
         output_streams: Sequence[OutputStreamWrite],
+        embedding_stream: EmbeddingStream | None = None,
     ) -> None:
         """Atomically replace a song's output streams and a backbone's vectors.
 
@@ -99,6 +103,8 @@ class MlInferenceRepo:
                         self._insert_output_stream(song_id, stream)
                     for cmd in vectors:
                         self._insert_vector(song_id, backbone, cmd)
+                    if embedding_stream is not None:
+                        self._session.execute(upsert_statement(song_id, embedding_stream))
                 self._session.commit()
         except BaseException:
             # Neutralize the shared scoped session on ANY failure -- including
@@ -115,6 +121,55 @@ class MlInferenceRepo:
                 self._session.rollback()
             raise
 
+    def replace_song_analysis_results(
+        self,
+        song: SongIdentity,
+        *,
+        output_streams: Sequence[OutputStreamWrite],
+        backbones: Sequence[BackboneInferenceWrite],
+    ) -> None:
+        """Replace a song's output streams and every given backbone's results, in one transaction.
+
+        Equivalent to calling :meth:`replace_song_inference_results` once per backbone
+        with the same ``output_streams`` (each call replaced all of the song's
+        streams, so the last one stood), without the repeats: the song is resolved
+        once, its streams are deleted and inserted once (one multi-row insert), each
+        backbone's vectors and embedding stream are replaced, and it commits once.
+        """
+        try:
+            with map_persistence_exceptions(self._session):
+                song_id = self._resolve_song_id(song)
+                with self._session.begin_nested():
+                    self._delete_output_streams_for_song(song_id)
+                    streams = self._dedupe_output_streams(output_streams)
+                    if streams:
+                        created_at = now_ms().value
+                        self._session.execute(
+                            insert(_T_STREAM),
+                            [
+                                {
+                                    "song_id": song_id,
+                                    "output_id": stream.output_id,
+                                    "output_index": stream.output_index,
+                                    "values": list(stream.values),
+                                    "created_at": created_at,
+                                }
+                                for stream in streams
+                            ],
+                        )
+                    for part in backbones:
+                        self._delete_vectors_for_song_backbone(song_id, part.backbone)
+                        for cmd in part.vectors:
+                            self._insert_vector(song_id, part.backbone, cmd)
+                        if part.embedding_stream is not None:
+                            self._session.execute(upsert_statement(song_id, part.embedding_stream))
+                self._session.commit()
+        except BaseException:
+            # Same recovery as replace_song_inference_results: roll back the whole unit.
+            with suppress(BaseException):
+                self._session.rollback()
+            raise
+
     # ── no-commit internal SQL helpers ─────────────────────────
 
     def _resolve_song_id(self, song: SongIdentity) -> int:
@@ -126,12 +181,18 @@ class MlInferenceRepo:
         upward. Raises :class:`EntityNotFoundError` when the library or song is
         absent.
         """
+        pinned = pinned_id(song)
+        if pinned is not None:
+            return pinned
         library_stmt = select(_T_LIBRARY.c.id).where(
             _T_LIBRARY.c.library_uuid == song.library.library_uuid,
         )
-        library_id = self._session.execute(library_stmt).scalar_one_or_none()
+        library_id = pinned_library_id(song.library.library_uuid)
         if library_id is None:
-            raise EntityNotFoundError(f"Library {song.library.library_uuid!r} not found")
+            library_id = self._session.execute(library_stmt).scalar_one_or_none()
+            if library_id is None:
+                raise EntityNotFoundError(f"Library {song.library.library_uuid!r} not found")
+            remember_library(song.library.library_uuid, int(library_id))
         song_stmt = select(_T_SONG.c.id).where(
             _T_SONG.c.library_id == library_id,
             _T_SONG.c.normalized_path == song.normalized_path,
@@ -141,6 +202,7 @@ class MlInferenceRepo:
             raise EntityNotFoundError(
                 f"Song {song.normalized_path!r} not found in library {song.library.library_uuid!r}"
             )
+        remember(song, int(song_id))
         return int(song_id)
 
     def _delete_vectors_for_song_backbone(self, song_id: int, backbone: str) -> None:

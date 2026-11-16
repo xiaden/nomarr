@@ -256,7 +256,12 @@ def _seed_lifecycle_world(session: Session) -> None:
         insert(MlEmbeddingStream).values(
             song_id=song_id,
             backbone_id="backbone-a",
-            patches_emb=b"\x00\x01",
+            n_patches=1,
+            embed_dim=1,
+            patch_seconds=2.0,
+            hop_seconds=1.5,
+            embeddings=b"\x00\x01",
+            loudness_db=b"\x00\x01",
             created_at=1000,
         )
     )

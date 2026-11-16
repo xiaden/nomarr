@@ -117,3 +117,35 @@ class GetAllCalibrationHistogramsResponse(BaseModel):
     """Wrapper for all calibration histograms (one per label)."""
 
     calibrations: list[CalibrationHistogramItem]
+
+
+class HeadThresholdValues(BaseModel):
+    """Tier cut-offs on the calibrated scale and segment-stability caps for one head."""
+
+    loose: float
+    regular: float
+    strict: float
+    max_std_strict: float
+    max_std_regular: float
+    max_std_any: float
+
+
+class HeadThresholdsItem(BaseModel):
+    """One classification head and the thresholds it uses."""
+
+    head: str
+    backbone: str
+    labels: list[str]
+    thresholds: HeadThresholdValues
+    is_default: bool
+
+
+class HeadThresholdsListResponse(BaseModel):
+    heads: list[HeadThresholdsItem]
+    defaults: HeadThresholdValues
+
+
+class HeadThresholdsUpdateResponse(BaseModel):
+    """Whether re-applying calibration started after the change."""
+
+    reapply_started: bool

@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel
+from nomarr.components.ml.onnx.ml_backbone import mel_key
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
@@ -22,6 +24,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _PARALLEL_THRESHOLD = 2  # Use ThreadPoolExecutor when at least this many backbones
+
+# One long-lived pool. ONNX Runtime's CUDA provider keeps a per-thread context
+# (cuBLAS/cuDNN handles and workspace) for every thread that calls a session;
+# a fresh pool per song leaked one context per backbone thread per song
+# (~1.2 GB of VRAM per song) until the GPU ran out.
+_BACKBONE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="backbone")
+
+
+def shutdown_backbone_pool() -> None:
+    """Shut down the backbone thread pool (worker cleanup; safe to call twice)."""
+    _BACKBONE_POOL.shutdown(wait=True, cancel_futures=True)
 
 
 @dataclass
@@ -70,10 +83,30 @@ def compute_backbone_embeddings(
     backbone_items = list(heads_by_backbone.items())
     result = BackboneEmbeddingResult()
 
+    # Backbones that share mel settings (effnet and musicnn differ only in patch
+    # size) share one spectrogram per song instead of each computing it.
+    t_mel = internal_ms()
+    mels: dict[tuple[object, ...], np.ndarray] = {}
+    inputs: dict[str, np.ndarray] = {}
+    for backbone, _ in backbone_items:
+        model = cache.backbones.get(backbone)
+        if model is None:
+            continue
+        key = mel_key(model.preprocess_params)
+        if key not in mels:
+            try:
+                mels[key] = compute_log_mel(wave_f32, model.preprocess_params)
+            except (RuntimeError, ValueError) as e:
+                # The backbone then runs from the waveform and reports its own error.
+                logger.warning("[embeddings] Shared spectrogram failed for %s: %s", backbone, e)
+                continue
+        inputs[backbone] = mels[key]
+    result.timings["mel"] = internal_ms().value - t_mel.value
+
     def _run_one(backbone: str, backbone_heads: list[ONNXHeadModel]) -> BackboneEmbedding:
         t0 = internal_ms()
         model = cache.backbones[backbone]
-        embeddings_2d = model.run(wave_f32)
+        embeddings_2d = model.run(inputs.get(backbone, wave_f32))
         result.timings[f"emb_{backbone}"] = internal_ms().value - t0.value
         return BackboneEmbedding(backbone=backbone, heads=backbone_heads, embeddings=embeddings_2d)
 
@@ -83,15 +116,14 @@ def compute_backbone_embeddings(
             "[embeddings] Computing %d backbones in parallel (ThreadPoolExecutor)",
             len(backbone_items),
         )
-        with ThreadPoolExecutor(max_workers=len(backbone_items), thread_name_prefix="backbone") as pool:
-            future_to_backbone = {pool.submit(_run_one, bb, heads): bb for bb, heads in backbone_items}
-            for future in as_completed(future_to_backbone):
-                bb = future_to_backbone[future]
-                try:
-                    result.embeddings.append(future.result())
-                except (RuntimeError, ValueError, KeyError) as e:
-                    logger.warning("[embeddings] Skipping backbone %s: %s", bb, e)
-                    result.errors[bb] = str(e)
+        future_to_backbone = {_BACKBONE_POOL.submit(_run_one, bb, heads): bb for bb, heads in backbone_items}
+        for future in as_completed(future_to_backbone):
+            bb = future_to_backbone[future]
+            try:
+                result.embeddings.append(future.result())
+            except (RuntimeError, ValueError, KeyError) as e:
+                logger.warning("[embeddings] Skipping backbone %s: %s", bb, e)
+                result.errors[bb] = str(e)
         wall_ms = internal_ms().value - t_wall.value
         sequential_ms = sum(v for k, v in result.timings.items() if k.startswith("emb_"))
         result.timings["emb_wall"] = wall_ms

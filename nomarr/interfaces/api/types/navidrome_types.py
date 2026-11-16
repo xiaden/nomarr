@@ -88,7 +88,7 @@ class PlaylistPreviewResponse(BaseModel):
     total_count: int = Field(..., description="Total number of tracks matching the query")
     sample_tracks: list[dict[str, str]] = Field(
         default_factory=list,
-        description="Sample of matching tracks (path, title, artist, album)",
+        description="Sample of matching tracks (file_id, path, title, artist, album)",
     )
     query: str = Field(..., description="Original query string")
 

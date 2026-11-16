@@ -13,6 +13,7 @@ import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Explain } from "@/ui/Layers";
 import { Tabs } from "@/ui/Tabs";
+import { PlayButton } from "@/ui/PlayButton";
 
 import { SongPanel } from "./SongPanel";
 
@@ -44,8 +45,9 @@ function YourMusic() {
       {search.isError && <p className="text-alert">{search.error.message}</p>}
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {search.data?.files.map((song) => (
-          <li key={song.file_id}>
-            <button type="button" onClick={() => setOpen(song)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-raised">
+          <li key={song.file_id} className="flex items-center pl-2">
+            <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
+            <button type="button" onClick={() => setOpen(song)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-2 pr-4 text-left hover:bg-raised">
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{song.title ?? song.path.split("/").pop()}</span>
                 <span className="block truncate text-sm text-muted">{[song.artist, song.album].filter(Boolean).join(" · ")}</span>

@@ -39,12 +39,14 @@ import numpy as np
 from scipy.spatial.distance import jensenshannon
 from scipy.stats import iqr
 
+from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
 from nomarr.components.ml.calibration.ml_calibration_comp import (
     compute_calibration_def_hash,
     compute_global_calibration_hash,
     generate_calibration_from_histogram,
 )
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
+    get_calibration_version,
     load_all_calibration_states,
     save_calibration_state,
     set_calibration_last_run,
@@ -378,7 +380,7 @@ def generate_histogram_calibration_wf(
             )
 
         # Iterate over labels (per-label calibration)
-        for raw_label in labels:
+        for output_index, raw_label in enumerate(labels):
             # Normalize label to match DB tag format ("non_party" → "not_party")
             label = normalize_tag_label(raw_label)
             label_key = f"{model_id}:{head_name}:{label}"
@@ -394,6 +396,7 @@ def generate_histogram_calibration_wf(
                     lo=0.0,
                     hi=1.0,
                     bins=10000,
+                    output_index=output_index,
                 )
 
                 # Compute calibration definition hash (includes label)
@@ -434,8 +437,16 @@ def generate_histogram_calibration_wf(
     global_version_hash = compute_global_calibration_hash(all_calibration_states)
     current_timestamp = str(int(__import__("time").time() * 1000))
 
+    previous_version = get_calibration_version(db)
     set_calibration_version(db, global_version_hash)
     set_calibration_last_run(db, current_timestamp)
+
+    # A changed calibration must reach songs calibrated under the old one: they go
+    # back to not_calibrated so the next apply re-decides their moods from the
+    # stored head streams, with no rescan.
+    if previous_version != global_version_hash:
+        requeued = bulk_set_not_calibrated(db)
+        logger.info(f"[histogram_calibration_wf] Calibration changed; {requeued} songs queued for re-apply")
 
     logger.info(f"[histogram_calibration_wf] Stored global calibration version: {global_version_hash[:12]}...")
 

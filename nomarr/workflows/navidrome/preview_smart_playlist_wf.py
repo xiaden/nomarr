@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from nomarr.components.library.tag_hydration_comp import hydrate_songs_with_metadata
 from nomarr.helpers.dto.navidrome_dto import PlaylistPreviewResult
 from nomarr.helpers.exceptions import PlaylistQueryError
+from nomarr.helpers.song_locator_codec import encode_song_locator
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -77,12 +78,13 @@ def preview_smart_playlist_workflow(
     )
     sample_tracks = [
         {
+            "file_id": encode_song_locator(identity),
             "path": hydrated_song.song.path,
             "title": str(hydrated_song.metadata.get("title", "")),
             "artist": str(hydrated_song.metadata.get("artist", "")),
             "album": str(hydrated_song.metadata.get("album", "")),
         }
-        for hydrated_song in hydrated
+        for (identity, _), hydrated_song in zip(sample_pairs, hydrated, strict=True)
     ]
 
     return PlaylistPreviewResult(total_count=total_count, sample_tracks=sample_tracks, query=query)

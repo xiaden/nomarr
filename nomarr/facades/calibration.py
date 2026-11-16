@@ -13,12 +13,16 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypedDict
 from typing import cast as type_cast
 
+from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     clear_all_calibration_data,
     load_all_calibration_states,
     load_calibration_state,
+    load_head_thresholds,
+    save_head_thresholds,
 )
-from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads_no_db
+from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads, discover_heads_no_db
+from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS, HeadThresholds
 from nomarr.helpers.dto.calibration_dto import EnsureCalibrationsExistResult
 
 if TYPE_CHECKING:
@@ -265,6 +269,45 @@ class CalibrationFacade:
         return load_all_calibration_states(self._db)
 
     # -------------------------------------------------------------------------
+
+    def list_head_thresholds(self) -> list[dict[str, Any]]:
+        """Every discovered head with its tier thresholds (its own, or the defaults)."""
+        overrides = load_head_thresholds(self._db)
+        heads = sorted(discover_heads(self.cfg.models_dir, self._db), key=lambda head: head.name)
+        return [
+            {
+                "head": head.name,
+                "backbone": head.backbone,
+                "labels": list(head.labels),
+                "thresholds": overrides.get(head.name, DEFAULT_HEAD_THRESHOLDS).to_dict(),
+                "is_default": head.name not in overrides,
+            }
+            for head in heads
+        ]
+
+    def set_head_thresholds(self, head_name: str, values: dict[str, Any] | None) -> bool:
+        """Store one head's thresholds (None resets it to the defaults) and re-apply.
+
+        Songs go back to not_calibrated and apply re-decides their tiers from the
+        stored head streams, so the change reaches every song without a rescan.
+        Returns whether apply started.
+
+        Raises:
+            LookupError: ``head_name`` is not a discovered head.
+            ValueError: the values are out of range or out of order.
+            RuntimeError: calibration is being generated or applied right now.
+
+        """
+        if head_name not in {head.name for head in discover_heads(self.cfg.models_dir, self._db)}:
+            msg = f"Unknown head: {head_name}"
+            raise LookupError(msg)
+        thresholds = HeadThresholds.from_dict(values) if values is not None else None
+        if self.is_generation_running() or self._pipeline.is_calibration_apply_running():
+            msg = "Calibration is running; try again when it finishes"
+            raise RuntimeError(msg)
+        save_head_thresholds(self._db, head_name, thresholds)
+        bulk_set_not_calibrated(self._db)
+        return self._pipeline.start_calibration_apply()
 
     def clear_calibration(self) -> dict[str, int]:
         """Clear all calibration data from the database.

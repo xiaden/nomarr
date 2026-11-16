@@ -15,6 +15,7 @@ from nomarr.components.library.song_query_types import HydratedSong
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.exceptions import PlaylistQueryError
+from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.workflows.navidrome import preview_smart_playlist_wf
 
 _LIBRARY = LibraryIdentity(
@@ -78,13 +79,16 @@ def test_preview_returns_typed_sample_fields_for_resolved_locators() -> None:
     assert result.total_count == 2
     assert result.query == "genre=Rock"
     sample = {track["path"]: track for track in result.sample_tracks}
+    # Each track carries its opaque song token so the UI can play it.
+    file_ids = {encode_song_locator(locator) for locator in locators}
+    assert {sample["/music/a.mp3"].pop("file_id"), sample["/music/b.mp3"].pop("file_id")} == file_ids
     assert sample["/music/a.mp3"] == {
         "path": "/music/a.mp3",
         "title": "T",
         "artist": "A",
         "album": "Al",
     }
-    # Absent metadata keys render as empty strings, never ``None`` or an id.
+    # Absent metadata keys render as empty strings, never ``None`` or a storage id.
     assert sample["/music/b.mp3"] == {"path": "/music/b.mp3", "title": "", "artist": "", "album": ""}
     assert all(isinstance(value, str) for track in result.sample_tracks for value in track.values())
 

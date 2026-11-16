@@ -25,9 +25,10 @@ from nomarr.helpers.dto.ml_dto import ProcessHeadPredictionsResult, RawOutputStr
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
+    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ def _make_predict(m: ONNXHeadModel, e: np.ndarray) -> Callable[[], np.ndarray]:
 def run_single_head(
     head_model: ONNXHeadModel,
     predict_fn: Callable[[], np.ndarray],
+    thresholds: HeadThresholds | None = None,
 ) -> SingleHeadResult:
     """Process a single head prediction — fully independent, no shared state mutation.
 
@@ -104,11 +106,7 @@ def run_single_head(
         )
     # Phase 2: Decision + tag generation (pure Python/numpy)
     try:
-        spec = HeadSpec(
-            name=head_model.name,
-            kind=head_model.head_type,
-            labels=head_model.labels,
-        )
+        spec = HeadSpec.build(head_model.name, head_model.head_type, head_model.labels, thresholds)
         decision = run_head_decision(spec, pooled_vec, segment_std=seg_std)
 
         key_builder = partial(_build_tag_key, head_model=head_model)
@@ -175,6 +173,7 @@ def run_heads(
     backbone_heads: list[ONNXHeadModel],
     embeddings_2d: np.ndarray,
     tags_accum: dict[str, Any] | None = None,
+    head_thresholds: Mapping[str, HeadThresholds] | None = None,
 ) -> ProcessHeadPredictionsResult:
     """Process all head predictions for a single backbone using cached embeddings.
 
@@ -201,11 +200,17 @@ def run_heads(
     head_results_list: list[SingleHeadResult] = []
     n_heads = len(backbone_heads)
     if n_heads > 1:
-        futures = {_HEAD_POOL.submit(run_single_head, hm, predict_fns[hm.name]): hm.name for hm in backbone_heads}
+        thresholds = head_thresholds or {}
+        futures = {
+            _HEAD_POOL.submit(run_single_head, hm, predict_fns[hm.name], thresholds.get(hm.name)): hm.name
+            for hm in backbone_heads
+        }
         head_results_list.extend(fut.result() for fut in as_completed(futures))
         logger.debug("[processor] Parallel heads complete (%d heads)", n_heads)
     else:
-        head_results_list.extend(run_single_head(hm, predict_fns[hm.name]) for hm in backbone_heads)
+        head_results_list.extend(
+            run_single_head(hm, predict_fns[hm.name], (head_thresholds or {}).get(hm.name)) for hm in backbone_heads
+        )
 
     # Merge results sequentially (safe dict mutations)
     heads_succeeded = 0

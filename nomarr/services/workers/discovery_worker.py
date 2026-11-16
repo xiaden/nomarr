@@ -10,9 +10,11 @@ import multiprocessing.connection
 import os
 import threading
 import time
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import wait as futures_wait
 from multiprocessing import Event
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from nomarr.components.library.library_song_mutation_comp import update_last_tagged_at
 from nomarr.helpers.constants.file_states import (
@@ -23,14 +25,16 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
-from nomarr.helpers.time_helper import internal_s, now_ms
+from nomarr.helpers.time_helper import internal_ms, internal_s, now_ms
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
     from multiprocessing.synchronize import Event as EventType
 
     from nomarr.components.ml.onnx.ml_base import DevicePlacement as _DevicePlacement
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
     from nomarr.helpers.dto.processing_dto import DeferredFileWrites, ProcessorConfig, ResourceManagementConfig
     from nomarr.persistence.db import Database
 
@@ -41,6 +45,42 @@ MAX_CONSECUTIVE_ERRORS = 10  # Shutdown after this many consecutive failures
 CACHE_IDLE_TIMEOUT_S = 40  # Evict cache after 40 seconds of no work (matches default)
 HEALTH_FRAME_PREFIX = "HEALTH|"
 IDLE_FRAME_PREFIX = "IDLE|"  # Frame prefix for idle/active state signals
+PREFETCH_SHUTDOWN_WAIT_S = 120.0  # A started decode cannot be interrupted; wait for it on stop
+# Songs are claimed and decoded ahead of the one being processed. Decoding (~230 ms
+# mean, long tail on long tracks and NFS stalls) took longer than the rest of a song
+# (~170 ms), so two decode slots, each up to four songs ahead (8 claims), keep the
+# queue full and the bottleneck moves to compute. Worst case holds 8 decoded songs.
+PREFETCH_DECODE_SLOTS = 2
+PREFETCH_DEPTH = PREFETCH_DECODE_SLOTS * 4
+# numpy's OpenBLAS starts one thread per core at import, and they spin in the
+# kernel after every call. A worker's BLAS work (the mel filterbank, ~100 MFLOP
+# per block) is far too small to share, and the spinning starved the worker's own
+# decode and inference threads, so worker processes get one BLAS thread.
+WORKER_THREAD_ENV = {"OPENBLAS_NUM_THREADS": "1"}
+
+
+@contextlib.contextmanager
+def _worker_thread_env() -> Iterator[None]:
+    """Set WORKER_THREAD_ENV while a worker process is spawned, then restore.
+
+    Spawned children copy the parent's environment when they start, so this
+    reaches only the worker. A value the operator already set is kept.
+    """
+    added = [name for name in WORKER_THREAD_ENV if name not in os.environ]
+    for name in added:
+        os.environ[name] = WORKER_THREAD_ENV[name]
+    try:
+        yield
+    finally:
+        for name in added:
+            os.environ.pop(name, None)
+
+
+class _NextSong(NamedTuple):
+    """The song claimed ahead of time, with its decode already running."""
+
+    song: SongIdentity
+    audio: Future[LoadAudioMonoResult]
 
 
 def _validate_database_url(database_url: str) -> None:
@@ -110,59 +150,144 @@ def _malloc_trim() -> None:
         ctypes.CDLL("libc.so.6").malloc_trim(0)
 
 
-def _execute_deferred_writes(db: Database, writes: DeferredFileWrites, worker_id: str) -> None:
-    """Persist deferred file writes and release the worker claim."""
+def _execute_deferred_writes(
+    db: Database,
+    writes: DeferredFileWrites,
+    worker_id: str,
+    record: Callable[[str, float], None] | None = None,
+) -> None:
+    """Persist deferred file writes and release the worker claim.
+
+    ``record`` receives how long the whole write took (stage ``"write"``, ms).
+    """
+    started = internal_ms().value
     from nomarr.components.library.library_song_mutation_comp import set_chromaprint
     from nomarr.components.library.library_song_state_comp import transition_song_state
     from nomarr.components.library.song_sync_comp import save_song_tags
     from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
     from nomarr.components.workers.worker_discovery_comp import release_claim
     from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
+    from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite
 
-    try:
-        parsed_nom_tags = parse_tag_values(writes.db_tags) if writes.db_tags else {}
-        prefixed_nom_tags = {
-            (f"nom:{name}" if not name.startswith("nom:") else name): values for name, values in parsed_nom_tags.items()
-        }
-        save_song_tags(db, writes.song, prefixed_nom_tags)
-        if writes.chromaprint:
-            set_chromaprint(db, writes.song, writes.chromaprint)
-        if writes.raw_output_streams or writes.backbone_vectors:
-            stream_writes = [
-                OutputStreamWrite(
-                    output_id=stream.output_id,
-                    values=stream.values,
-                    output_index=stream.output_index,
-                )
-                for stream in writes.raw_output_streams
-            ]
-            if writes.backbone_vectors:
-                for backbone_write in writes.backbone_vectors:
-                    db.ml.replace_song_inference_results(
-                        song=writes.song,
-                        backbone=backbone_write.backbone,
-                        vectors=backbone_write.vectors,
-                        output_streams=stream_writes,
-                    )
-            elif stream_writes:
-                db.ml.replace_song_inference_results(
-                    song=writes.song,
-                    backbone="",
-                    vectors=[],
-                    output_streams=stream_writes,
-                )
-        transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
-        update_last_tagged_at(db, writes.song)
-        transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
-        logger.debug("[%s] Async writes done for %s (%d tags)", worker_id, writes.path, len(writes.db_tags))
-    except Exception:
+    # One song, about nine facade steps (claim release included): resolve it once for all of them.
+    with db.pinned_song_ids():
         try:
-            transition_song_state(db, [writes.song], STATE_NOT_ERRORED, STATE_ERRORED)
+            parsed_nom_tags = parse_tag_values(writes.db_tags) if writes.db_tags else {}
+            prefixed_nom_tags = {
+                (f"nom:{name}" if not name.startswith("nom:") else name): values
+                for name, values in parsed_nom_tags.items()
+            }
+            save_song_tags(db, writes.song, prefixed_nom_tags)
+            if writes.chromaprint:
+                set_chromaprint(db, writes.song, writes.chromaprint)
+            if writes.raw_output_streams or writes.backbone_vectors:
+                # Streams once, every backbone's vectors and embedding stream, one transaction.
+                db.ml.replace_song_analysis_results(
+                    writes.song,
+                    output_streams=[
+                        OutputStreamWrite(
+                            output_id=stream.output_id,
+                            values=stream.values,
+                            output_index=stream.output_index,
+                        )
+                        for stream in writes.raw_output_streams
+                    ],
+                    backbones=[
+                        BackboneInferenceWrite(
+                            backbone=part.backbone,
+                            vectors=tuple(part.vectors),
+                            embedding_stream=part.embedding_stream,
+                        )
+                        for part in writes.backbone_vectors
+                    ],
+                )
+            transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
+            update_last_tagged_at(db, writes.song)
+            transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
+            logger.debug("[%s] Async writes done for %s (%d tags)", worker_id, writes.path, len(writes.db_tags))
         except Exception:
-            logger.warning("[%s] Failed to set errored state for %s", worker_id, writes.path, exc_info=True)
-        logger.exception("[%s] Async write failed for %s — file will be retried", worker_id, writes.path)
-    finally:
-        release_claim(db, writes.song, worker_id)
+            try:
+                transition_song_state(db, [writes.song], STATE_NOT_ERRORED, STATE_ERRORED)
+            except Exception:
+                logger.warning("[%s] Failed to set errored state for %s", worker_id, writes.path, exc_info=True)
+            logger.exception("[%s] Async write failed for %s — file will be retried", worker_id, writes.path)
+        finally:
+            release_claim(db, writes.song, worker_id)
+            if record is not None:
+                record("write", internal_ms().value - started)
+
+
+PROGRESS_LOG_INTERVAL_S = 60.0
+# Per-song stages reported in the progress line, in pipeline order.
+_PROGRESS_STAGES = (
+    ("headroom", "resource check"),
+    ("claim_ahead", "claiming ahead"),
+    ("decode_wait", "waiting for decode"),
+    ("workflow", "analysis"),
+    ("trim", "heap trim"),
+    ("write_wait", "waiting for the previous write"),
+    ("loop", "whole loop"),
+    ("write", "write (own thread)"),
+)
+
+
+class _ProgressLog:
+    """One INFO line per minute while a worker is busy: songs done, rate, failures.
+
+    Per-song lines stay at DEBUG; without this a working worker is silent at INFO.
+    """
+
+    def __init__(self, worker_id: str) -> None:
+        self.worker_id = worker_id
+        self.window_start = internal_s().value
+        self.done = 0
+        self.failed = 0
+        self._lock = threading.Lock()  # the write thread records too
+        self._stage_ms: dict[str, float] = {}
+        self._stage_n: dict[str, int] = {}
+
+    def add_time(self, stage: str, ms: float) -> None:
+        """Record one song's time in a pipeline stage (any thread)."""
+        with self._lock:
+            self._stage_ms[stage] = self._stage_ms.get(stage, 0.0) + ms
+            self._stage_n[stage] = self._stage_n.get(stage, 0) + 1
+
+    def _stage_summary(self) -> str:
+        with self._lock:
+            parts = [
+                f"{label} {self._stage_ms[stage] / self._stage_n[stage]:.0f} ms"
+                for stage, label in _PROGRESS_STAGES
+                if self._stage_n.get(stage)
+            ]
+            self._stage_ms.clear()
+            self._stage_n.clear()
+        return f"; per song: {', '.join(parts)}" if parts else ""
+
+    def song_done(self, total: int) -> None:
+        self.done += 1
+        self._maybe_log(total)
+
+    def song_failed(self) -> None:
+        self.failed += 1
+
+    def _maybe_log(self, total: int) -> None:
+        elapsed = internal_s().value - self.window_start
+        if elapsed < PROGRESS_LOG_INTERVAL_S:
+            return
+        logger.info(
+            "[%s] %d songs in the last %.0fs (%.2f/s, %.2fs each)%s; %d since start%s",
+            self.worker_id,
+            self.done,
+            elapsed,
+            self.done / elapsed,
+            elapsed / max(self.done, 1),
+            f", {self.failed} failed" if self.failed else "",
+            total,
+            self._stage_summary(),
+        )
+        self.window_start = internal_s().value
+        self.done = 0
+        self.failed = 0
 
 
 class DiscoveryWorker(multiprocessing.Process):
@@ -190,6 +315,11 @@ class DiscoveryWorker(multiprocessing.Process):
         self._current_status: str = "pending"
         self.execution_tier = execution_tier
         self.prefer_gpu = prefer_gpu
+
+    def start(self) -> None:
+        """Spawn the worker process with single-threaded BLAS (see WORKER_THREAD_ENV)."""
+        with _worker_thread_env():
+            super().start()
 
     def _configure_subprocess_logging(self) -> None:
         import logging.handlers
@@ -382,6 +512,7 @@ class DiscoveryWorker(multiprocessing.Process):
         onnx_cache: ONNXModelCache | None,
         pending_write: Future[None] | None,
         write_executor: ThreadPoolExecutor,
+        audio: Future[LoadAudioMonoResult] | None = None,
     ) -> tuple[Future[None] | None, bool]:
         """Process a claimed file and schedule any deferred database writes."""
         import sys
@@ -405,11 +536,21 @@ class DiscoveryWorker(multiprocessing.Process):
         sys.stdout.flush()
         sys.stderr.flush()
         assert onnx_cache is not None, "onnx_cache must be warmed before processing"
-        result = process_file_workflow(path=file_path, config=config, db=db, song=song, cache=onnx_cache)
+        if audio is not None:
+            started = internal_ms().value
+            futures_wait([audio])  # never raises; the workflow handles a failed decode
+            self._record_time("decode_wait", internal_ms().value - started)
+        started = internal_ms().value
+        result = process_file_workflow(path=file_path, config=config, db=db, song=song, cache=onnx_cache, audio=audio)
+        self._record_time("workflow", internal_ms().value - started)
         logger.debug("[%s] Workflow returned for %s", self.worker_id, file_path)
+        started = internal_ms().value
         _malloc_trim()
+        self._record_time("trim", internal_ms().value - started)
         if pending_write is not None:
+            started = internal_ms().value
             pending_write.result()
+            self._record_time("write_wait", internal_ms().value - started)
             pending_write = None
         if result.head_results.get("_crash", {}).get("status") == "crash":
             logger.warning(
@@ -424,7 +565,9 @@ class DiscoveryWorker(multiprocessing.Process):
             release_claim(db, song, self.worker_id)
             return None, True
         if result.deferred_writes is not None:
-            pending_write = write_executor.submit(_execute_deferred_writes, db, result.deferred_writes, self.worker_id)
+            pending_write = write_executor.submit(
+                _execute_deferred_writes, db, result.deferred_writes, self.worker_id, self._record_time
+            )
             timing = f" | {result.timing_summary}" if result.timing_summary else ""
             logger.debug(
                 "[%s] Completed %s in %.2fs (%d heads, %d tags)%s",
@@ -456,6 +599,62 @@ class DiscoveryWorker(multiprocessing.Process):
             logger.error("[%s] Too many consecutive errors (%d), shutting down", self.worker_id, next_errors)
         return next_errors
 
+    def _claim_and_prefetch(
+        self, db: Database, executor: ThreadPoolExecutor, onnx_cache: ONNXModelCache | None
+    ) -> _NextSong | None:
+        """Claim the next song and start decoding it while the current one runs.
+
+        Decoding releases the GIL, so the next song's decode overlaps the current
+        song's mel, inference and writes instead of following them.
+        """
+        from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono
+        from nomarr.components.workers.worker_discovery_comp import discover_and_claim_file, release_claim
+
+        if onnx_cache is None or self._stop_event.is_set():
+            return None
+        song = discover_and_claim_file(db, self.worker_id)
+        if song is None:
+            return None
+        song_value = db.library.get_song(song)
+        if song_value is None:
+            release_claim(db, song, self.worker_id)
+            return None
+        sample_rate = next(iter(onnx_cache.backbones.values())).preprocess_params.sample_rate
+        return _NextSong(song, executor.submit(load_audio_mono, song_value.path, sample_rate))
+
+    def _fill_lookahead(
+        self,
+        db: Database,
+        executor: ThreadPoolExecutor,
+        onnx_cache: ONNXModelCache | None,
+        ahead: deque[_NextSong],
+    ) -> None:
+        """Claim and start decoding songs until PREFETCH_DEPTH are waiting, or no work is left."""
+        while len(ahead) < PREFETCH_DEPTH:
+            next_song = self._claim_and_prefetch(db, executor, onnx_cache)
+            if next_song is None:
+                return
+            ahead.append(next_song)
+
+    def _record_time(self, stage: str, ms: float) -> None:
+        progress = getattr(self, "_progress", None)
+        if isinstance(progress, _ProgressLog):
+            progress.add_time(stage, ms)
+
+    def _drop_prefetched(self, db: Database, next_song: _NextSong | None) -> None:
+        """Release a song claimed ahead of time that will not be processed now."""
+        from nomarr.components.workers.worker_discovery_comp import release_claim
+
+        if next_song is None:
+            return
+        if not next_song.audio.cancel():
+            with contextlib.suppress(Exception):
+                next_song.audio.result(timeout=PREFETCH_SHUTDOWN_WAIT_S)
+        try:
+            release_claim(db, next_song.song, self.worker_id)
+        except Exception:
+            logger.warning("[%s] Failed to release prefetched claim", self.worker_id, exc_info=True)
+
     def run(self) -> None:
         """Run the worker preflight and claim-process loop until shutdown."""
         setup = self._preflight_and_connect()
@@ -473,6 +672,10 @@ class DiscoveryWorker(multiprocessing.Process):
         idle_frame_sent: bool = False
         write_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="db-write")
         pending_write: Future[None] | None = None
+        prefetch_executor = ThreadPoolExecutor(max_workers=PREFETCH_DECODE_SLOTS, thread_name_prefix="audio-prefetch")
+        ahead: deque[_NextSong] = deque()
+        progress = _ProgressLog(self.worker_id)
+        self._progress = progress
 
         try:
             while not self._stop_event.is_set():
@@ -484,8 +687,13 @@ class DiscoveryWorker(multiprocessing.Process):
                     self._current_status = "healthy"
                     logger.info("[%s] Recovery window expired, resuming work", self.worker_id)
 
-                logger.debug("[%s] Polling for work...", self.worker_id)
-                song = discover_and_claim_file(db, self.worker_id)
+                audio: Future[LoadAudioMonoResult] | None = None
+                song: SongIdentity | None
+                if ahead:
+                    song, audio = ahead.popleft()
+                else:
+                    logger.debug("[%s] Polling for work...", self.worker_id)
+                    song = discover_and_claim_file(db, self.worker_id)
                 if song is None:
                     idle_consecutive_polls += 1
                     if idle_consecutive_polls >= 3 and not idle_frame_sent:
@@ -504,7 +712,9 @@ class DiscoveryWorker(multiprocessing.Process):
                     idle_frame_sent = False
                 idle_consecutive_polls = 0
                 last_work_time = internal_s().value
+                loop_started = internal_ms().value
                 recovering_until = self._check_resource_headroom(db, song, rm_config)
+                self._record_time("headroom", internal_ms().value - loop_started)
                 if recovering_until is not None:
                     continue
                 if not cache_warmed:
@@ -525,18 +735,27 @@ class DiscoveryWorker(multiprocessing.Process):
                         continue
                     cache_warmed = True
 
+                started = internal_ms().value
+                self._fill_lookahead(db, prefetch_executor, onnx_cache, ahead)
+                self._record_time("claim_ahead", internal_ms().value - started)
                 try:
                     pending_write, processed = self._process_claimed_file(
-                        db, song, config, onnx_cache, pending_write, write_executor
+                        db, song, config, onnx_cache, pending_write, write_executor, audio
                     )
                     if processed:
                         files_processed += 1
                         consecutive_errors = 0
+                        self._record_time("loop", internal_ms().value - loop_started)
+                        progress.song_done(files_processed)
                 except Exception as exc:
+                    progress.song_failed()
                     consecutive_errors = self._handle_process_error(db, song, exc, consecutive_errors)
                     if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
                         break
         finally:
+            while ahead:
+                self._drop_prefetched(db, ahead.popleft())
+            prefetch_executor.shutdown(wait=True, cancel_futures=True)
             if pending_write is not None:
                 try:
                     pending_write.result(timeout=30)
@@ -552,10 +771,12 @@ class DiscoveryWorker(multiprocessing.Process):
             except Exception:
                 logger.warning("[%s] Failed to release VRAM promises on shutdown", self.worker_id, exc_info=True)
             from nomarr.components.ml.audio.ml_audio_comp import shutdown_audio_loader
+            from nomarr.components.ml.inference.ml_backbone_embed_comp import shutdown_backbone_pool
             from nomarr.components.ml.inference.ml_head_pipeline_comp import shutdown_head_pool
 
             shutdown_audio_loader()
             shutdown_head_pool()
+            shutdown_backbone_pool()
             if self._health_pipe is not None:
                 with contextlib.suppress(OSError):
                     self._health_pipe.close()

@@ -32,6 +32,7 @@ from nomarr.components.library.library_song_query_comp import (
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.move_detection_comp import (
     detect_move_for_new_file,
+    fingerprint_new_files,
     relocate_song,
     song_identity_for,
 )
@@ -290,11 +291,13 @@ def scan_library_quick_workflow(
                         # True moves: a bounded, library-scoped chromaprint lookup
                         # per new file. A live duplicate is never repointed.
                         unmatched: list[dict[str, Any]] = []
+                        fingerprints = fingerprint_new_files(genuine_new, db)
                         for entry in genuine_new:
                             move = detect_move_for_new_file(
                                 entry,
                                 library,
                                 db,
+                                chromaprint=fingerprints[entry["path"]],
                                 source_present=lambda song: (
                                     authorize_absent(
                                         rel_path=song.normalized_path,

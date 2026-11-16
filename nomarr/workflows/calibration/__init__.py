@@ -6,7 +6,6 @@ exporting/importing calibration bundles, and writing calibrated tags.
 """
 
 from .apply_calibration_wf import ApplyProgressCallback, apply_calibration_wf
-from .calibration_loader_wf import load_calibrations_from_db_wf
 from .export_calibration_bundle_wf import (
     export_calibration_bundle_wf,
     export_calibration_bundles_to_directory_wf,
@@ -35,6 +34,5 @@ __all__ = [
     "generate_histogram_calibration_wf",
     "import_calibration_bundle_wf",
     "import_calibration_bundles_from_directory_wf",
-    "load_calibrations_from_db_wf",
     "write_calibrated_tags_wf",
 ]

@@ -237,3 +237,29 @@ def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
         facade.clean_nom_tags()
 
     db.library.remove_unowned_namespace_tags.assert_not_called()
+
+
+@pytest.mark.unit
+def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> None:
+    """After a server restart a scan record left ``in_progress`` makes every new scan fail on the
+    one-scan-in-progress constraint.
+    """
+    from types import SimpleNamespace
+
+    pipeline = _pipeline(MagicMock())
+    pipeline.db.library.get_scan.return_value = SimpleNamespace(status="in_progress")
+    with (
+        patch(f"{_MODULE}.scan_setup_workflow") as admit,
+        patch(f"{_MODULE}.update_scan_progress") as progress,
+        patch(f"{_MODULE}.get_libraries_in_axis_state", return_value=[LIBRARY]),
+        patch(f"{_MODULE}.transition_pipeline_axis"),
+        patch(f"{_MODULE}.bulk_transition_pipeline_axis", return_value=0),
+    ):
+        pipeline.recover_stale_states()
+        assert progress.call_args.kwargs == {"status": "error", "scan_error": "Scan interrupted by server restart"}
+        progress.reset_mock()
+
+        pipeline.start_scan(LIBRARY, full=True)
+
+    progress.assert_called_once_with(pipeline.db, LIBRARY, status="error", scan_error="Scan interrupted")
+    admit.assert_called_once()

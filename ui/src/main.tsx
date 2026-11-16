@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
 import { Login } from "@/app/Login";
 import { Shell } from "@/app/Shell";
+import { PlayerProvider } from "@/lib/player";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSessionToken } from "@/lib/session";
 
@@ -37,7 +38,9 @@ createRoot(document.getElementById("root")!).render(
             element={
               <RequireSession>
                 <PreferencesProvider>
-                  <Shell />
+                  <PlayerProvider>
+                    <Shell />
+                  </PlayerProvider>
                 </PreferencesProvider>
               </RequireSession>
             }

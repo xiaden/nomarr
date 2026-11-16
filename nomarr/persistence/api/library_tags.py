@@ -45,6 +45,7 @@ from nomarr.persistence.mappers.song_tag_mapper import (
     tag_identity_from_row,
     tag_usage_from_row,
 )
+from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
 #: Hard upper bound on one mood replacement batch, validated before any SQL.
 _MAX_MOOD_BATCH_COMMANDS = 1000
@@ -113,11 +114,18 @@ class LibraryTagsDb:
         song's normalized path is resolved within that library. The integer id
         never crosses this facade.
         """
-        library_row = self._library_repo.get_library_by_uuid(song.library.library_uuid)
-        if library_row is None:
-            return None
-        row = self._song_repo.get_song_by_normalized_path(library_row["id"], song.normalized_path)
-        return row["id"] if row is not None else None
+        pinned = pinned_id(song)
+        if pinned is not None:
+            return pinned
+        library_id = pinned_library_id(song.library.library_uuid)
+        if library_id is None:
+            library_row = self._library_repo.get_library_by_uuid(song.library.library_uuid)
+            if library_row is None:
+                return None
+            library_id = int(library_row["id"])
+            remember_library(song.library.library_uuid, library_id)
+        row = self._song_repo.get_song_by_normalized_path(library_id, song.normalized_path)
+        return remember(song, row["id"] if row is not None else None)
 
     def _resolve_song_ids_map(self, songs: Sequence[SongIdentity]) -> dict[SongIdentity, int]:
         """Resolve a batch of song locators to storage ids, keyed by identity.
@@ -127,16 +135,24 @@ class LibraryTagsDb:
         """
         if not songs:
             return {}
+        known = {s: pinned for s in songs if (pinned := pinned_id(s)) is not None}
+        if len(known) == len(set(songs)):
+            return known
         library_uuid_map = self._library_repo.get_library_ids_by_uuids(list({s.library.library_uuid for s in songs}))
+        for library_uuid, library_id in library_uuid_map.items():
+            remember_library(library_uuid, library_id)
         resolved = [s for s in songs if s.library.library_uuid in library_uuid_map]
         song_id_map = self._song_repo.get_song_ids_by_normalized_paths(
             [(library_uuid_map[s.library.library_uuid], s.normalized_path) for s in resolved]
         )
-        return {
+        resolved_ids = {
             s: song_id_map[(library_uuid_map[s.library.library_uuid], s.normalized_path)]
             for s in resolved
             if (library_uuid_map[s.library.library_uuid], s.normalized_path) in song_id_map
         }
+        for s, song_id in resolved_ids.items():
+            remember(s, song_id)
+        return resolved_ids
 
     def _resolve_song_ids(self, songs: Sequence[SongIdentity]) -> list[int]:
         """Resolve a batch of song natural keys to storage ids (set-based)."""

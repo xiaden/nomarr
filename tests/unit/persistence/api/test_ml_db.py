@@ -21,7 +21,6 @@ import pytest
 
 from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
-from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
 from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
@@ -639,6 +638,7 @@ def test_replace_song_inference_results_delegates_to_aggregate_repo() -> None:
         backbone="openl3",
         vectors=vectors,
         output_streams=output_streams,
+        embedding_stream=None,
     )
 
 
@@ -704,6 +704,7 @@ def test_aggregate_accepts_semantic_song_identity_and_typed_commands() -> None:
         backbone="openl3",
         vectors=vectors,
         output_streams=output_streams,
+        embedding_stream=None,
     )
 
 
@@ -965,84 +966,6 @@ def test_count_calibration_history_returns_zero_for_empty() -> None:
 
 # ---------------------------------------------------------------------------
 # Group 1: Embedding Stream Operations
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_replace_embedding_stream_for_song_delegates_to_embedding_stream_repo() -> None:
-    db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.upsert_stream = MagicMock(return_value={"backbone": "openl3", "patches_emb": b"\x00\x01"})
-
-    result = db.replace_embedding_stream_for_song(42, "openl3", b"\x00\x01")
-
-    assert result == EmbeddingStream(backbone="openl3", patches_emb=b"\x00\x01")
-    embedding_stream_repo.upsert_stream.assert_called_once_with(42, "openl3", b"\x00\x01")
-
-
-@pytest.mark.unit
-def test_get_embedding_stream_for_song_delegates_to_embedding_stream_repo() -> None:
-    db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.get_stream = MagicMock(return_value={"backbone": "openl3", "patches_emb": b"\xab"})
-
-    result = db.get_embedding_stream_for_song(42, "openl3")
-
-    assert result == EmbeddingStream(backbone="openl3", patches_emb=b"\xab")
-    embedding_stream_repo.get_stream.assert_called_once_with(42, "openl3")
-
-
-@pytest.mark.unit
-def test_get_embedding_stream_for_song_returns_none_when_absent() -> None:
-    db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.get_stream = MagicMock(return_value=None)
-
-    result = db.get_embedding_stream_for_song(99, "openl3")
-
-    assert result is None
-    embedding_stream_repo.get_stream.assert_called_once_with(99, "openl3")
-
-
-@pytest.mark.unit
-def test_list_embedding_streams_by_backbone_default_params() -> None:
-    db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.list_by_backbone = MagicMock(return_value=[{"backbone": "openl3", "patches_emb": b"\x01"}])
-
-    result = db.list_embedding_streams_by_backbone("openl3")
-
-    assert result == [EmbeddingStream(backbone="openl3", patches_emb=b"\x01")]
-    embedding_stream_repo.list_by_backbone.assert_called_once_with("openl3", limit=50, offset=0)
-
-
-@pytest.mark.unit
-def test_list_embedding_streams_by_backbone_custom_pagination() -> None:
-    db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.list_by_backbone = MagicMock(
-        return_value=[
-            {"backbone": "openl3", "patches_emb": b"\x01"},
-            {"backbone": "openl3", "patches_emb": b"\x02"},
-        ]
-    )
-
-    result = db.list_embedding_streams_by_backbone("openl3", limit=10, offset=20)
-
-    assert result == [
-        EmbeddingStream(backbone="openl3", patches_emb=b"\x01"),
-        EmbeddingStream(backbone="openl3", patches_emb=b"\x02"),
-    ]
-    embedding_stream_repo.list_by_backbone.assert_called_once_with("openl3", limit=10, offset=20)
-
-
-@pytest.mark.unit
-def test_remove_embedding_streams_for_song_delegates_to_embedding_stream_repo() -> None:
-    db, _, _, _, _, embedding_stream_repo = _make_ml_db()
-    embedding_stream_repo.delete_for_song = MagicMock()
-
-    db.remove_embedding_streams_for_song(42)
-
-    embedding_stream_repo.delete_for_song.assert_called_once_with(42)
-
-
-# ---------------------------------------------------------------------------
-# Group 2: Output Operations
 # ---------------------------------------------------------------------------
 
 

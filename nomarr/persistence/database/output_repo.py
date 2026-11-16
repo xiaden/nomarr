@@ -208,6 +208,12 @@ class OutputRepo:
             result = self._session.execute(stmt)
             return [_row_to_stream_record(r) for r in result.all()]
 
+    def list_stream_values_for_output(self, output_id: str) -> list[list[float]]:
+        """Return every song's raw stream for one model output (one list per song)."""
+        with map_persistence_exceptions(self._session):
+            stmt = select(_T_STREAM.c["values"]).where(_T_STREAM.c.output_id == output_id).order_by(_T_STREAM.c.song_id)
+            return [list(row[0]) for row in self._session.execute(stmt).all()]
+
     def delete_output_streams_for_song(self, song_id: int) -> int:
         """Delete all canonical output streams for a given song.  Returns count deleted."""
         with map_persistence_exceptions(self._session):

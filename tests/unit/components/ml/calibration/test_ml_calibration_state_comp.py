@@ -567,8 +567,8 @@ class TestLoadCalibrationLookup:
             result = load_calibration_lookup(mock_db)
 
         assert result == {
-            "happy": {"p5": 0.1, "p95": 0.9, "calibration_def_hash": "hash-happy"},
-            "calm": {"p5": 0.25, "p95": 0.75, "calibration_def_hash": "hash-calm"},
+            ("h", "happy"): {"p5": 0.1, "p95": 0.9, "calibration_def_hash": "hash-happy"},
+            ("h", "calm"): {"p5": 0.25, "p95": 0.75, "calibration_def_hash": "hash-calm"},
         }
         mock_load_all.assert_called_once_with(mock_db)
 

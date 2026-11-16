@@ -68,7 +68,7 @@ class TestReconstructHeadOutputsFromStreams:
         result = reconstruct_head_outputs_from_streams(
             output_streams=streams,
             head_infos=[head_info],
-            calibrations={"sad": {"p5": 0.0, "p95": 0.5, "calibration_def_hash": "sad-hash"}},
+            calibrations={("mood_multiclass", "sad"): {"p5": 0.0, "p95": 0.5, "calibration_def_hash": "sad-hash"}},
         )
 
         probs = mock_decide_binary_multiclass.call_args.args[0]
@@ -114,7 +114,13 @@ class TestReconstructHeadOutputsFromStreams:
                 )
             ],
             head_infos=[head_info],
-            calibrations={"approachability": {"p5": 0.2, "p95": 0.6, "calibration_def_hash": "reg-hash"}},
+            calibrations={
+                ("approachability_regression", "approachability"): {
+                    "p5": 0.2,
+                    "p95": 0.6,
+                    "calibration_def_hash": "reg-hash",
+                }
+            },
         )
 
         assert result == mock_assign_regression_outputs.return_value

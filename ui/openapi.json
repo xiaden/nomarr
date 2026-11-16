@@ -1302,6 +1302,115 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HeadThresholdValues": {
+    "description": "Tier cut-offs on the calibrated scale and segment-stability caps for one head.",
+    "properties": {
+     "loose": {
+      "title": "Loose",
+      "type": "number"
+     },
+     "max_std_any": {
+      "title": "Max Std Any",
+      "type": "number"
+     },
+     "max_std_regular": {
+      "title": "Max Std Regular",
+      "type": "number"
+     },
+     "max_std_strict": {
+      "title": "Max Std Strict",
+      "type": "number"
+     },
+     "regular": {
+      "title": "Regular",
+      "type": "number"
+     },
+     "strict": {
+      "title": "Strict",
+      "type": "number"
+     }
+    },
+    "required": [
+     "loose",
+     "regular",
+     "strict",
+     "max_std_strict",
+     "max_std_regular",
+     "max_std_any"
+    ],
+    "title": "HeadThresholdValues",
+    "type": "object"
+   },
+   "HeadThresholdsItem": {
+    "description": "One classification head and the thresholds it uses.",
+    "properties": {
+     "backbone": {
+      "title": "Backbone",
+      "type": "string"
+     },
+     "head": {
+      "title": "Head",
+      "type": "string"
+     },
+     "is_default": {
+      "title": "Is Default",
+      "type": "boolean"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Labels",
+      "type": "array"
+     },
+     "thresholds": {
+      "$ref": "#/components/schemas/HeadThresholdValues"
+     }
+    },
+    "required": [
+     "head",
+     "backbone",
+     "labels",
+     "thresholds",
+     "is_default"
+    ],
+    "title": "HeadThresholdsItem",
+    "type": "object"
+   },
+   "HeadThresholdsListResponse": {
+    "properties": {
+     "defaults": {
+      "$ref": "#/components/schemas/HeadThresholdValues"
+     },
+     "heads": {
+      "items": {
+       "$ref": "#/components/schemas/HeadThresholdsItem"
+      },
+      "title": "Heads",
+      "type": "array"
+     }
+    },
+    "required": [
+     "heads",
+     "defaults"
+    ],
+    "title": "HeadThresholdsListResponse",
+    "type": "object"
+   },
+   "HeadThresholdsUpdateResponse": {
+    "description": "Whether re-applying calibration started after the change.",
+    "properties": {
+     "reapply_started": {
+      "title": "Reapply Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "reapply_started"
+    ],
+    "title": "HeadThresholdsUpdateResponse",
+    "type": "object"
+   },
    "HealthStatusResponse": {
     "description": "Response for health status endpoint.",
     "properties": {
@@ -2792,6 +2901,25 @@
     "title": "PipelineStatusResponse",
     "type": "object"
    },
+   "PlayLinkResponse": {
+    "description": "A signed, expiring URL the browser's audio player can stream directly.",
+    "properties": {
+     "expires_at": {
+      "title": "Expires At",
+      "type": "integer"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "expires_at"
+    ],
+    "title": "PlayLinkResponse",
+    "type": "object"
+   },
    "PlaylistDescriptorEntry": {
     "description": "A named playlist with portable track descriptors.",
     "properties": {
@@ -2963,7 +3091,7 @@
       "type": "string"
      },
      "sample_tracks": {
-      "description": "Sample of matching tracks (path, title, artist, album)",
+      "description": "Sample of matching tracks (file_id, path, title, artist, album)",
       "items": {
        "additionalProperties": {
         "type": "string"
@@ -6333,6 +6461,137 @@
     ]
    }
   },
+  "/api/web/calibration/thresholds": {
+   "get": {
+    "description": "Every classification head with the tier thresholds it uses.",
+    "operationId": "list_head_thresholds_api_web_calibration_thresholds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HeadThresholdsListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Head Thresholds",
+    "tags": [
+     "Calibration"
+    ]
+   }
+  },
+  "/api/web/calibration/thresholds/{head_name}": {
+   "delete": {
+    "description": "Return one head to the default thresholds, then re-apply.",
+    "operationId": "reset_head_thresholds_api_web_calibration_thresholds__head_name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "head_name",
+      "required": true,
+      "schema": {
+       "title": "Head Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HeadThresholdsUpdateResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reset Head Thresholds",
+    "tags": [
+     "Calibration"
+    ]
+   },
+   "put": {
+    "description": "Give one head its own thresholds, then re-apply calibration from stored head streams.",
+    "operationId": "set_head_thresholds_api_web_calibration_thresholds__head_name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "head_name",
+      "required": true,
+      "schema": {
+       "title": "Head Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadThresholdValues"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HeadThresholdsUpdateResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Set Head Thresholds",
+    "tags": [
+     "Calibration"
+    ]
+   }
+  },
   "/api/web/config": {
    "get": {
     "description": "Get current configuration values (Web UI editable subset only).",
@@ -7168,6 +7427,60 @@
     ]
    }
   },
+  "/api/web/library/file/{file_id}/audio": {
+   "get": {
+    "description": "Stream the song's file, with seeking (HTTP range requests). Authorised by a play link.",
+    "operationId": "stream_audio_api_web_library_file__file_id__audio_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "exp",
+      "required": true,
+      "schema": {
+       "title": "Exp",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sig",
+      "required": true,
+      "schema": {
+       "title": "Sig",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stream Audio",
+    "tags": [
+     "Library"
+    ]
+   }
+  },
   "/api/web/library/file/{file_id}/mood-explanation": {
    "get": {
     "description": "Each head's raw score, calibrated score and tier, and the moods they produce.",
@@ -7211,6 +7524,54 @@
      }
     ],
     "summary": "Explain File Moods",
+    "tags": [
+     "Library"
+    ]
+   }
+  },
+  "/api/web/library/file/{file_id}/play-link": {
+   "get": {
+    "description": "A link that streams this song for the next few hours without the session header.",
+    "operationId": "get_play_link_api_web_library_file__file_id__play_link_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayLinkResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Play Link",
     "tags": [
      "Library"
     ]

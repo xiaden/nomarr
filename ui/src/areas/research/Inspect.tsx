@@ -7,6 +7,7 @@ import { api, unwrap } from "@/lib/api";
 import { useSongSearch } from "@/lib/songs";
 import { Card, CardTitle } from "@/ui/Card";
 import { Explain } from "@/ui/Layers";
+import { PlayButton } from "@/ui/PlayButton";
 
 function FileTags({ fileId }: { fileId: string }) {
   const tags = useQuery({
@@ -17,7 +18,9 @@ function FileTags({ fileId }: { fileId: string }) {
   const sorted = [...tags.data.tags].sort((a, b) => Number(a.is_nomarr) - Number(b.is_nomarr) || a.key.localeCompare(b.key));
   return (
     <Card>
-      <CardTitle>{tags.data.path.split("/").pop()}</CardTitle>
+      <CardTitle aside={<PlayButton song={{ fileId, title: tags.data.path.split("/").pop() ?? "" }} />}>
+        {tags.data.path.split("/").pop()}
+      </CardTitle>
       <p className="-mt-2 mb-3 break-all text-xs text-faint">{tags.data.path}</p>
       <table className="w-full text-sm">
         <tbody className="divide-y divide-line">
@@ -49,7 +52,8 @@ export function InspectTab() {
         {deferred && (
           <ul className="mt-3 max-h-64 overflow-y-auto text-sm">
             {songs.data?.files.map((song) => (
-              <li key={song.file_id}>
+              <li key={song.file_id} className="flex items-center gap-1">
+                <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
                 <button
                   type="button"
                   onClick={() => setFileId(song.file_id)}

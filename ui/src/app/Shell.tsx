@@ -16,8 +16,11 @@ import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 
 import { cn } from "@/lib/cn";
+import { usePlayer } from "@/lib/player";
 import { useStatusStream } from "@/lib/status";
 import { ModeSwitch } from "@/ui/ModeSwitch";
+
+import { PlayerBar } from "./PlayerBar";
 
 export const AREAS = [
   { path: "/", label: "Home", icon: Home, blurb: "What's happening, and what to do next" },
@@ -88,6 +91,7 @@ function ThemeToggle() {
 /** App frame: navigation, header controls, and the live status stream. */
 export function Shell() {
   useStatusStream();
+  const player = usePlayer();
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className="flex min-h-full">
@@ -121,11 +125,12 @@ export function Shell() {
             <ThemeToggle />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
+        <main className={cn("mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8", player.song && "pb-24 md:pb-24")}>
           <Suspense fallback={<div className="p-8 text-sm text-faint">Loading…</div>}>
             <Outlet />
           </Suspense>
         </main>
+        <PlayerBar />
       </div>
     </div>
   );

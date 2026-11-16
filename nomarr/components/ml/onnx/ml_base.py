@@ -17,7 +17,9 @@ import nomarr.components.ml.resources.ml_vram_coordinator_comp as _coordinator
 import nomarr.components.ml.resources.ml_worker_context_comp as _worker_ctx
 from nomarr.components.ml.onnx import ml_session_comp as backend_onnx
 from nomarr.components.ml.resources.ml_vram_oom_helper_comp import (
+    is_gpu_resource_error,
     parse_oom_requested_bytes,
+    starting_vram_limit,
     update_model_vram_from_oom,
 )
 
@@ -76,12 +78,15 @@ class BaseONNXModel(ABC):
         When *device* is ``"gpu"``, retrieves the worker context from
         the process-local registry and:
 
-        1. Reads the VRAM limit for this model via the semantic
-           ``db.app.get_model_vram_limit(model_path)`` intent (written by the
-           VRAM probe with 10% headroom already included).  Falls back to
-           ``0`` (no cap) if no measurement exists yet.
-        2. Calls the VRAM coordinator to atomically register a fleet-wide
-           promise.  Raises :exc:`VramFitError` if headroom is exhausted.
+        1. Starts from the model's settled arena cap
+           (``db.app.get_model_vram_limit``), or a small starting reservation
+           when none has settled yet, so a session never runs uncapped.
+        2. Registers that cap as a fleet promise; the coordinator checks it
+           against actual GPU usage and committed promises.  Raises
+           :exc:`VramFitError` when there is no room.
+        3. Creates the session with that cap.  An arena OOM during creation
+           grows and stores the cap and retries; any other CUDA resource
+           failure raises :exc:`VramFitError` so the caller uses CPU.
 
         If no worker context is registered (probe processes, tests), both the
         DB read and coordinator check are skipped.
@@ -94,37 +99,35 @@ class BaseONNXModel(ABC):
                 rejects the GPU placement request.
 
         """
-        vram_limit_bytes: int | None = None
-        if device == "gpu":
-            ctx = _worker_ctx.get_worker_context()
-            if ctx is not None:
-                db, worker_id = ctx
-                vram_limit_bytes = db.app.get_model_vram_limit(self._path)
-                if vram_limit_bytes is not None and vram_limit_bytes == sys.maxsize:
-                    raise VramFitError(f"VRAM probe marked {self._path} as GPU-incompatible")
-                logger.debug(
-                    "[model] load(%s) gpu: vram_limit_bytes=%s",
-                    self._path,
-                    vram_limit_bytes,
-                )
-                registered = _coordinator.register_vram_promise(
-                    db,
-                    worker_id,
-                    os.getpid(),
-                    self._path,
-                    vram_limit_bytes / (1024 * 1024) if vram_limit_bytes is not None else 0.0,
-                )
-                if not registered:
-                    raise VramFitError(
-                        f"VRAM coordinator rejected GPU placement for {self._path}: insufficient fleet headroom"
-                    )
-
-        self._session = backend_onnx.create_session(
-            self._path,
-            device,
-            vram_limit_bytes if device == "gpu" else None,
-        )
-        self._device = device
+        ctx = _worker_ctx.get_worker_context() if device == "gpu" else None
+        if ctx is None:
+            # CPU, or a GPU load outside a worker (probe, tests): no cap, no promise.
+            self._session = backend_onnx.create_session(self._path, device, None)
+            self._device = device
+            return
+        db, worker_id = ctx
+        stored = db.app.get_model_vram_limit(self._path)
+        if stored is not None and stored == sys.maxsize:
+            raise VramFitError(f"VRAM probe marked {self._path} as GPU-incompatible")
+        while True:
+            limit = starting_vram_limit(stored)
+            logger.debug("[model] load(%s) gpu: arena cap %d bytes", self._path, limit)
+            if not _coordinator.register_vram_promise(db, worker_id, os.getpid(), self._path, limit / (1024 * 1024)):
+                raise VramFitError(f"VRAM coordinator rejected GPU placement for {self._path}: no room on the GPU")
+            try:
+                self._session = backend_onnx.create_session(self._path, "gpu", limit)
+            except Exception as error:
+                _coordinator.release_vram_promise(db, worker_id, self._path)
+                requested = parse_oom_requested_bytes(error)
+                if requested is not None:
+                    # The cap was too small to even initialise: grow it and retry.
+                    stored = update_model_vram_from_oom(db, self._path, requested)
+                    continue
+                if is_gpu_resource_error(error):
+                    raise VramFitError(f"GPU has no room for {self._path}: {error}") from error
+                raise
+            self._device = "gpu"
+            return
 
     def unload(self) -> None:
         """Release the ONNX session and free associated memory.
@@ -219,9 +222,16 @@ class BaseONNXModel(ABC):
                 if self._device != "gpu":
                     raise  # already on CPU — nothing to heal
                 requested = parse_oom_requested_bytes(e)
+                ctx = _worker_ctx.get_worker_context()
+                if requested is None and ctx is not None and is_gpu_resource_error(e):
+                    # The device itself is full (not this session's cap): this
+                    # model runs on CPU from here on.
+                    logger.warning("[model] GPU has no room for %s (%s) — moving it to CPU", self._path, e)
+                    self.unload()
+                    self.load("cpu")
+                    continue
                 if requested is None:
                     raise  # not a BFC arena OOM — propagate unchanged
-                ctx = _worker_ctx.get_worker_context()
                 if ctx is None:
                     raise  # probe / test context — no DB, cannot self-heal
                 db, _ = ctx

@@ -9,6 +9,7 @@ does not materialize O(library-size) Python objects or run O(N²) comparisons.
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -24,10 +25,12 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
+    from types import EllipsisType
 
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_dataclass import Song
+    from nomarr.helpers.dto.path_dto import LibraryPath
     from nomarr.persistence import Database
 
 logger = logging.getLogger(__name__)
@@ -105,12 +108,72 @@ def relocate_song(
     return update_song_path(db, command) is not None
 
 
+FINGERPRINT_WORKERS = 4
+"""Files fingerprinted at once. Each fingerprint is a full decode (~250 ms, GIL
+released), which made it ~90% of a new file's scan time when done one by one."""
+
+
+def _library_path_to_fingerprint(new_path: str, db: Database) -> LibraryPath | None:
+    try:
+        library_path = build_library_path_from_input(new_path, db)
+    except (OSError, RuntimeError) as e:
+        logger.warning("Failed to compute chromaprint for %s: %s", new_path, e)
+        return None
+    if not library_path.is_valid():
+        logger.warning("Cannot compute chromaprint for %s: %s", new_path, library_path.reason)
+        return None
+    return library_path
+
+
+def _checked_chromaprint(new_path: str, compute: Callable[[], str]) -> str | None:
+    try:
+        chromaprint = compute()
+    except (OSError, RuntimeError) as e:
+        logger.warning("Failed to compute chromaprint for %s: %s", new_path, e)
+        return None
+    if not chromaprint:
+        logger.warning("Empty chromaprint for %s; skipping move detection", new_path)
+        return None
+    return chromaprint
+
+
+def fingerprint_new_files(new_file_entries: Sequence[dict[str, Any]], db: Database) -> dict[str, str | None]:
+    """Chromaprint each new file, several at once; ``None`` where it cannot be computed.
+
+    A fingerprint depends only on the file's content, so computing a folder's
+    fingerprints up front gives :func:`detect_move_for_new_file` exactly what it
+    would compute itself; the lookups and relocations that follow stay in order.
+    Paths are validated here (they read the database); only decoding runs in
+    the pool.
+    """
+    results: dict[str, str | None] = {}
+    to_decode: dict[str, LibraryPath] = {}
+    for entry in new_file_entries:
+        library_path = _library_path_to_fingerprint(entry["path"], db)
+        if library_path is None:
+            results[entry["path"]] = None
+        else:
+            to_decode[entry["path"]] = library_path
+    if not to_decode:
+        return results
+    with ThreadPoolExecutor(
+        max_workers=min(FINGERPRINT_WORKERS, len(to_decode)), thread_name_prefix="fingerprint"
+    ) as pool:
+        futures = {
+            path: pool.submit(compute_chromaprint_for_file, library_path) for path, library_path in to_decode.items()
+        }
+    for path, future in futures.items():
+        results[path] = _checked_chromaprint(path, future.result)
+    return results
+
+
 def detect_move_for_new_file(
     new_file_entry: dict[str, Any],
     library: Library,
     db: Database,
     *,
     source_present: Callable[[Song], bool],
+    chromaprint: str | None | EllipsisType = ...,
 ) -> FileMove | None:
     """Detect whether a newly discovered file is a relocation of an absent row.
 
@@ -123,20 +186,19 @@ def detect_move_for_new_file(
     addressed by that candidate's source ``SongIdentity``; zero yields ``None``,
     and more than one logs an ambiguous-relocation warning and yields ``None``
     (never an arbitrary pick). A live duplicate/copy is never turned into a move.
+
+    ``chromaprint`` is the file's fingerprint from :func:`fingerprint_new_files`
+    (``None``: it could not be computed); left out, it is computed here.
     """
     new_path = new_file_entry["path"]
-    try:
-        library_path = build_library_path_from_input(new_path, db)
-        if not library_path.is_valid():
-            logger.warning("Cannot compute chromaprint for %s: %s", new_path, library_path.reason)
-            return None
-        chromaprint = compute_chromaprint_for_file(library_path)
-    except (OSError, RuntimeError) as e:
-        logger.warning("Failed to compute chromaprint for %s: %s", new_path, e)
-        return None
-
-    if not chromaprint:
-        logger.warning("Empty chromaprint for %s; skipping move detection", new_path)
+    if chromaprint is ...:
+        library_path = _library_path_to_fingerprint(new_path, db)
+        chromaprint = (
+            None
+            if library_path is None
+            else _checked_chromaprint(new_path, lambda: compute_chromaprint_for_file(library_path))
+        )
+    if chromaprint is None:
         return None
 
     candidate_matches = find_move_candidates_by_chromaprint(db, library, chromaprint)

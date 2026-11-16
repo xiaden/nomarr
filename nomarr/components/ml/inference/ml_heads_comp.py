@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
+    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 
@@ -69,15 +70,40 @@ class HeadSpec:
     max_classes: int = 5
     top_ratio: float = 0.5
     prob_input: bool = True
+    stability: StabilityThresholds | None = None
 
     @classmethod
-    def from_head_info(cls, hi: HeadInfo) -> HeadSpec:
-        """Build a :class:`HeadSpec` from a :class:`HeadInfo` (DB-backed path)."""
+    def build(cls, name: str, kind: str, labels: list[str], thresholds: HeadThresholds | None = None) -> HeadSpec:
+        """A spec for one head, using that head's own tier thresholds when it has any."""
+        if thresholds is None:
+            return cls(name=name, kind=kind, labels=list(labels))
+        defaults = Cascade()
         return cls(
-            name=hi.name,
-            kind=hi.head_type,
-            labels=list(hi.labels),
+            name=name,
+            kind=kind,
+            labels=list(labels),
+            cascade=Cascade(
+                high=thresholds.strict,
+                medium=thresholds.regular,
+                low=thresholds.loose,
+                ratio_high=defaults.ratio_high,
+                ratio_medium=defaults.ratio_medium,
+                ratio_low=defaults.ratio_low,
+                gap_high=defaults.gap_high,
+                gap_medium=defaults.gap_medium,
+                gap_low=defaults.gap_low,
+            ),
+            stability=StabilityThresholds(
+                acceptable=thresholds.max_std_any,
+                stable=thresholds.max_std_regular,
+                very_stable=thresholds.max_std_strict,
+            ),
         )
+
+    @classmethod
+    def from_head_info(cls, hi: HeadInfo, thresholds: HeadThresholds | None = None) -> HeadSpec:
+        """Build a :class:`HeadSpec` from a :class:`HeadInfo` (DB-backed path)."""
+        return cls.build(hi.name, hi.head_type, list(hi.labels), thresholds)
 
 
 def decide_regression(values: np.ndarray, labels: list[str]) -> dict[str, float]:
@@ -226,7 +252,7 @@ def decide_multilabel(
         lab_std: float | None = None
         if segment_std is not None and i < len(segment_std):
             lab_std = float(segment_std[i])
-        tier = _determine_tier(prob, ratio, gap, spec.cascade, label_std=lab_std)
+        tier = _determine_tier(prob, ratio, gap, spec.cascade, label_std=lab_std, stability_thresholds=spec.stability)
         if tier is None and prob >= 0.1:
             std_info = f", std={lab_std:.3f}" if lab_std is not None else ""
             logger.debug(
@@ -285,7 +311,7 @@ def decide_binary_multiclass(
         lab_std: float | None = None
         if segment_std is not None and i < len(segment_std):
             lab_std = float(segment_std[i])
-        tier = _determine_tier(prob, ratio, gap, spec.cascade, label_std=lab_std)
+        tier = _determine_tier(prob, ratio, gap, spec.cascade, label_std=lab_std, stability_thresholds=spec.stability)
         if tier is None and prob >= 0.1:
             std_info = f", std={lab_std:.3f}" if lab_std is not None else ""
             logger.debug(

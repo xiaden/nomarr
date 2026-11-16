@@ -7,6 +7,7 @@ import { usePreferences } from "@/lib/preferences";
 import { moodsOf, type Song, useBackbones, useMoodExplanation, useSimilar, valuesOf } from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Advanced, Explain } from "@/ui/Layers";
+import { PlayButton } from "@/ui/PlayButton";
 
 const TIERS = ["strict", "regular", "loose"] as const;
 
@@ -96,8 +97,9 @@ function Similar({ song }: { song: Song }) {
           const shared = [...new Set([...moodsOf(other), ...valuesOf(other, "genre")])].filter((value) => mine.has(value));
           return (
             <li key={other.file_id} className="rounded-lg bg-raised/60 px-3 py-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate">
+              <div className="flex items-center justify-between gap-2">
+                <PlayButton song={{ fileId: other.file_id, title: other.title ?? other.path.split("/").pop() ?? "", artist: other.artist }} />
+                <span className="min-w-0 flex-1 truncate">
                   {other.title ?? other.path.split("/").pop()} <span className="text-muted">· {other.artist}</span>
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-accent">{score.toFixed(2)}</span>
@@ -129,7 +131,10 @@ export function SongPanel({ song, onClose }: { song: Song | null; onClose: () =>
             <>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <Dialog.Title className="text-lg font-semibold">{song.title ?? song.path.split("/").pop()}</Dialog.Title>
+                  <div className="flex items-center gap-2">
+                    <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
+                    <Dialog.Title className="text-lg font-semibold">{song.title ?? song.path.split("/").pop()}</Dialog.Title>
+                  </div>
                   <Dialog.Description className="text-muted">
                     {[song.artist, song.album].filter(Boolean).join(" · ")}
                   </Dialog.Description>

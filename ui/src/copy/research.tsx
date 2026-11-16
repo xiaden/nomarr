@@ -80,3 +80,13 @@ export const INSPECT_HOW: ReactNode = (
     came from your files (and any Curate edits).
   </>
 );
+
+export const THRESHOLDS_HOW: ReactNode = (
+  <>
+    Each head decides its own tiers. A label becomes <b>loose</b>, <b>regular</b> or <b>strict</b> once its
+    calibrated score reaches that cut-off. How much the score varies across the song's sections caps the tier: a song
+    that swings more than a cap allows can't reach that tier. The defaults are deliberately strict, set from one
+    collection; tune a head when its moods look too sparse or too generous. Saving re-decides every song's moods from
+    the stored analysis — no rescan.
+  </>
+);

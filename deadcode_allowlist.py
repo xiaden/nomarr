@@ -493,8 +493,8 @@ def get_embedding_output_node():
     pass  # ONNX model inspection
 
 
-def get_embedding_stream_for_song():
-    pass  # Embedding stream
+def get_embedding_stream():
+    pass  # Embedding stream read (research and re-segmentation)
 
 
 def get_enabled_models():
@@ -511,10 +511,6 @@ def get_generation_result():
 
 def has_embedding_index():
     pass  # Index existence check
-
-
-def list_embedding_streams_by_backbone():
-    pass  # Stream listing
 
 
 def ml_get_model_outputs():
@@ -553,20 +549,12 @@ def reconstruct_head_outputs_from_stats():
     pass  # Output reconstruction
 
 
-def remove_embedding_streams_for_song():
-    pass  # Stream removal
-
-
 def remove_model_output():
     pass  # Output removal
 
 
 def remove_output_streams_for_file():
     pass  # Stream removal
-
-
-def replace_embedding_stream_for_song():
-    pass  # Stream replacement
 
 
 def score_segments():
