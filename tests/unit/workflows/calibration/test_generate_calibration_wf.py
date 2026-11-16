@@ -100,3 +100,31 @@ class TestGenerateHistogramCalibration:
 
         assert result["version"] == 0
         assert result["heads_processed"] == 0
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.parametrize(("previous", "requeued"), [("gv-old", True), ("gv-1", False)])
+def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: bool) -> None:
+    """A new global version sends calibrated songs back to not_calibrated so apply re-decides them; an
+    unchanged version leaves them.
+    """
+    db = MagicMock()
+    db.ml.get_model_by_path.return_value = MagicMock(id="model-1")
+    with (
+        patch(f"{_WF}.discover_heads", return_value=[_head(labels=["happy", "not_happy"])]),
+        patch(f"{_WF}.generate_calibration_from_histogram", return_value={"p5": 0.1, "p95": 0.9, "n": 12}) as gen,
+        patch(f"{_WF}.compute_calibration_def_hash", return_value="hash-1"),
+        patch(f"{_WF}.save_calibration_state"),
+        patch(f"{_WF}.load_all_calibration_states", return_value=[]),
+        patch(f"{_WF}.compute_global_calibration_hash", return_value="gv-1"),
+        patch(f"{_WF}.get_calibration_version", return_value=previous),
+        patch(f"{_WF}.set_calibration_version"),
+        patch(f"{_WF}.set_calibration_last_run"),
+        patch(f"{_WF}.bulk_set_not_calibrated", return_value=60) as requeue,
+    ):
+        generate_histogram_calibration_wf(db, "/models")
+
+    assert requeue.called is requeued
+    # Each label is measured from the head output at its own index (labels can repeat across heads).
+    assert [call.kwargs["output_index"] for call in gen.call_args_list] == [0, 1]

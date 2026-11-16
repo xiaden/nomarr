@@ -18,6 +18,7 @@ import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Input, Label, Select } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
+import { PlayButton } from "@/ui/PlayButton";
 
 let nextId = 1;
 const newRule = (): Rule => ({ id: nextId++, tag: "nom:mood-regular", op: "contains", value: "" });
@@ -129,8 +130,11 @@ export function SmartPlaylists() {
         {preview.isError && <p className="text-sm text-alert">{preview.error.message}</p>}
         <ul className="flex flex-col gap-1 text-sm">
           {(preview.data?.sample_tracks as Record<string, string>[] | undefined)?.map((track, index) => (
-            <li key={index} className="truncate">
-              {track.title ?? track.path} <span className="text-muted">· {track.artist}</span>
+            <li key={track.file_id ?? index} className="flex items-center gap-1">
+              {track.file_id && <PlayButton song={{ fileId: track.file_id, title: track.title || track.path, artist: track.artist }} />}
+              <span className="truncate">
+                {track.title || track.path} <span className="text-muted">· {track.artist}</span>
+              </span>
             </li>
           ))}
         </ul>

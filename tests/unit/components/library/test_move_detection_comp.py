@@ -398,3 +398,104 @@ def test_relocate_song_returns_false_when_intent_returns_none() -> None:
         )
 
     assert result is False
+
+
+# ---------------------------------------------------------------------------
+# Fingerprinting a folder's new files at once
+#
+# Spec: a fingerprint is a full decode (~250 ms; ~90% of a new file's scan time,
+# measured 2026-11-16), so the scan fingerprints a folder's new files in
+# parallel. Move handling must not change: a fingerprint depends only on file
+# content, failures are the same safe misses as before, and detection given a
+# precomputed fingerprint does exactly what it did when it computed one itself.
+# ---------------------------------------------------------------------------
+
+
+def _valid_library_path(raw_path: str, _db: object) -> MagicMock:
+    library_path = MagicMock()
+    library_path.is_valid.return_value = True
+    library_path.raw = raw_path
+    return library_path
+
+
+@pytest.mark.unit
+def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
+    import threading
+
+    from nomarr.components.library.move_detection_comp import fingerprint_new_files
+
+    together = threading.Barrier(2, timeout=5)  # breaks unless two decodes overlap
+
+    def decode(library_path: MagicMock) -> str:
+        together.wait()
+        return f"fp:{library_path.raw}"
+
+    entries = [_new_file_entry(path="/music/a.flac"), _new_file_entry(path="/music/b.flac")]
+    with (
+        patch(f"{_COMPONENT}.build_library_path_from_input", side_effect=_valid_library_path),
+        patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=decode),
+    ):
+        result = fingerprint_new_files(entries, make_db())
+
+    assert result == {"/music/a.flac": "fp:/music/a.flac", "/music/b.flac": "fp:/music/b.flac"}
+
+
+@pytest.mark.unit
+def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
+    from nomarr.components.library.move_detection_comp import fingerprint_new_files
+
+    def build(raw_path: str, db: object) -> MagicMock:
+        library_path = _valid_library_path(raw_path, db)
+        library_path.is_valid.return_value = raw_path != "/music/outside.flac"
+        library_path.reason = "no library for path"
+        return library_path
+
+    def decode(library_path: MagicMock) -> str:
+        if library_path.raw == "/music/corrupt.flac":
+            raise RuntimeError("decoder failed")
+        if library_path.raw == "/music/silent.flac":
+            return ""
+        return "fp:ok"
+
+    entries = [
+        _new_file_entry(path=p)
+        for p in ("/music/ok.flac", "/music/outside.flac", "/music/corrupt.flac", "/music/silent.flac")
+    ]
+    with (
+        patch(f"{_COMPONENT}.build_library_path_from_input", side_effect=build),
+        patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=decode) as decoded,
+    ):
+        result = fingerprint_new_files(entries, make_db())
+
+    assert result == {
+        "/music/ok.flac": "fp:ok",
+        "/music/outside.flac": None,
+        "/music/corrupt.flac": None,
+        "/music/silent.flac": None,
+    }
+    assert decoded.call_count == 3  # the invalid path is never decoded
+
+
+@pytest.mark.unit
+def test_detection_with_a_precomputed_fingerprint_does_not_decode_again() -> None:
+    absent = _song(path="/music/old/song.flac", normalized_path="old/song.flac")
+    with _patched_detection([absent]) as candidates, patch(f"{_COMPONENT}.compute_chromaprint_for_file") as decode:
+        move = detect_move_for_new_file(
+            _new_file_entry(), _LIBRARY, make_db(), source_present=lambda _song: False, chromaprint="fp:x"
+        )
+
+    decode.assert_not_called()
+    candidates.assert_called_once()
+    assert candidates.call_args.args[2] == "fp:x"
+    assert move is not None
+
+
+@pytest.mark.unit
+def test_detection_of_a_file_that_could_not_be_fingerprinted_looks_nothing_up() -> None:
+    with _patched_detection([]) as candidates:
+        result = detect_move_for_new_file(
+            _new_file_entry(), _LIBRARY, make_db(), source_present=lambda _song: False, chromaprint=None
+        )
+
+    assert result is None
+    candidates.assert_not_called()

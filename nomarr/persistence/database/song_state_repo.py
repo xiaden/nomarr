@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, cast
 
-from sqlalchemy import Table, delete, func, select
+from sqlalchemy import BigInteger, Table, delete, exists, func, literal, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.file_states import (
@@ -23,9 +23,11 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
 )
 from nomarr.helpers.dto.repo_dto import SongStateAssignmentRow, SongStateRow
+from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_state import SongState
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
+from nomarr.persistence.models.worker_claim import WorkerClaim
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import insert_one
 
@@ -113,6 +115,63 @@ class SongStateRepository:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
+
+    def next_song_id_in_state(
+        self,
+        state: str,
+        *,
+        excluding_states: Sequence[str] = (),
+        exclude_claimed: bool = False,
+        library_id: int | None = None,
+    ) -> int | None:
+        """The first song in *state* (and none of *excluding_states*), in one query.
+
+        Order matches ``LibrarySongsAPI.list_songs_with_state``: library name,
+        root path, normalized path, compared byte-wise with NULL as "".
+        ``exclude_claimed`` skips songs with any worker claim, typed or not.
+        """
+        songs = cast("Table", Song.__table__)
+        libraries = cast("Table", Library.__table__)
+        claims = cast("Table", WorkerClaim.__table__)
+
+        def in_states(names: Sequence[str]):
+            return select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(names)))
+
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(songs.c.id)
+                .join(libraries, libraries.c.id == songs.c.library_id)
+                .where(songs.c.id.in_(in_states([state])))
+            )
+            if excluding_states:
+                stmt = stmt.where(songs.c.id.not_in(in_states(excluding_states)))
+            if exclude_claimed:
+                claimed = exists().where(claims.c.value["file_id"].astext.cast(BigInteger) == songs.c.id)
+                stmt = stmt.where(~claimed)
+            if library_id is not None:
+                stmt = stmt.where(songs.c.library_id == library_id)
+            stmt = stmt.order_by(
+                func.coalesce(libraries.c.name, literal("")).collate("C"),
+                func.coalesce(libraries.c.path, literal("")).collate("C"),  # domain root_path
+                songs.c.normalized_path.collate("C"),
+            ).limit(1)
+            row = self._session.execute(stmt).first()
+            return int(row[0]) if row is not None else None
+
+    def count_distinct_songs_in_state(self, state: str, *, library_id: int | None = None) -> int:
+        """Count distinct songs in *state* (whose library exists), in one query."""
+        songs = cast("Table", Song.__table__)
+        libraries = cast("Table", Library.__table__)
+        with map_persistence_exceptions(self._session):
+            in_state = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name == state)
+            stmt = (
+                select(func.count(func.distinct(func.row(songs.c.library_id, songs.c.normalized_path))))
+                .select_from(songs.join(libraries, libraries.c.id == songs.c.library_id))
+                .where(songs.c.id.in_(in_state))
+            )
+            if library_id is not None:
+                stmt = stmt.where(songs.c.library_id == library_id)
+            return int(self._session.execute(stmt).scalar_one())
 
     def list_library_song_ids_in_states(
         self, library_id: int, states: Sequence[str], *, limit: int | None = None

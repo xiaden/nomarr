@@ -55,6 +55,7 @@ from nomarr.components.ml.calibration.ml_calibration_comp import mood_tags_to_as
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     get_calibration_version,
     load_calibration_lookup,
+    load_head_thresholds,
     update_file_calibration_hash,
 )
 from nomarr.components.ml.inference.ml_output_stream_store_comp import (
@@ -73,6 +74,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
 )
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
@@ -112,9 +114,10 @@ class BatchContext:
     """
 
     heads: list[Any]
-    calibrations: dict[str, Any]
+    calibrations: dict[tuple[str, str], Any]
     calibration_version: str | None
     output_stream_lookup: dict[str, tuple[str, str]] | None = None
+    head_thresholds: dict[str, HeadThresholds] = field(default_factory=dict)
     pending_mood_commands: list[MoodReplacementCommand] = field(default_factory=list)
     pending_calibration_hashes: list[tuple[SongIdentity, str]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
@@ -222,6 +225,7 @@ def write_calibrated_tags_wf(
         output_streams=output_streams,
         head_infos=cast("list[HeadInfo]", heads_list),
         calibrations=calibrations,
+        head_thresholds=batch_ctx.head_thresholds if batch_ctx is not None else load_head_thresholds(db),
     )
     if not head_outputs:
         logger.warning("[calibrated_tags] No calibrated outputs reconstructed for %s", file_path)

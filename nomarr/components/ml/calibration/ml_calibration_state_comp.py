@@ -19,6 +19,7 @@ from nomarr.components.library.library_song_state_comp import (
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
 from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
+from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -112,21 +113,25 @@ def load_all_calibration_states(
     return [state for state, _model in db.ml.list_calibration_states_with_models()]
 
 
-def load_calibration_lookup(db: Database) -> dict[str, dict[str, Any]]:
-    """Return calibration parameters keyed by label for reconstruction and aggregation."""
+CalibrationKey = tuple[str, str]
+"""``(head_name, label)``: labels repeat across heads (two heads emit "Relaxed")."""
+
+
+def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]]:
+    """Return calibration parameters keyed by ``(head_name, label)`` for reconstruction."""
     calibration_states = load_all_calibration_states(db)
     if not calibration_states:
         logger.debug("[calibration_state] No calibrations in database (initial state)")
         return {}
 
-    calibrations: dict[str, dict[str, Any]] = {}
+    calibrations: dict[CalibrationKey, dict[str, Any]] = {}
     for state in calibration_states:
         label = state.label
         p5 = state.p5
         p95 = state.p95
         calibration_def_hash = state.calibration_def_hash
         if label and p5 is not None and p95 is not None:
-            calibrations[str(label)] = {
+            calibrations[(str(state.head_name), str(label))] = {
                 "p5": p5,
                 "p95": p95,
                 "calibration_def_hash": calibration_def_hash,
@@ -340,3 +345,25 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
     bulk_set_not_vectors_extracted(db)
 
     return {"files_updated": files_updated, "bookkeeping_values_cleared": bookkeeping_values_cleared}
+
+
+def load_head_thresholds(db: Database) -> dict[str, HeadThresholds]:
+    """Per-head tier threshold overrides keyed by head name (heads absent use the defaults)."""
+    stored = db.app.get_head_thresholds()
+    result: dict[str, HeadThresholds] = {}
+    for head_name, values in stored.items():
+        try:
+            result[head_name] = HeadThresholds.from_dict(values)
+        except (TypeError, ValueError):
+            logger.warning("[calibration] Ignoring invalid stored thresholds for head %s", head_name)
+    return result
+
+
+def save_head_thresholds(db: Database, head_name: str, thresholds: HeadThresholds | None) -> None:
+    """Store one head's thresholds, or drop its override when ``thresholds`` is None."""
+    stored = db.app.get_head_thresholds()
+    if thresholds is None:
+        stored.pop(head_name, None)
+    else:
+        stored[head_name] = thresholds.to_dict()
+    db.app.set_head_thresholds(stored)

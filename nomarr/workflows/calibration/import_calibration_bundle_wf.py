@@ -11,7 +11,7 @@ USAGE:
 
 Important:
 - Production processing/recalibration NEVER reads bundles directly
-- After import, all code uses calibration_loader_wf to read from DB
+- After import, all code reads calibrations from the DB (load_calibration_lookup)
 
 """
 

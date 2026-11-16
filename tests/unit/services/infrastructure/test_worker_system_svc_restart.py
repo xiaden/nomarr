@@ -449,6 +449,43 @@ class TestAddRemoveWorkers:
             assert mock_spawn.call_count == 2
             assert len(worker_service._workers) == 2
 
+    def test_scaling_down_does_not_bring_the_removed_workers_back(self, worker_service):
+        """Spec: lowering tagger_worker_count must leave fewer workers running. Each stopped worker's exit
+        reaches the health monitor as a death; a restart scheduled for it would swap a new worker into the
+        pool, and remove_workers would fail with "list.remove(x): x not in list".
+        """
+        mock_workers = [MagicMock() for _ in range(4)]
+        for i, mw in enumerate(mock_workers):
+            mw.worker_id = f"worker:tag:{i}"
+            mw.is_alive.return_value = False
+            # The exit is reported while remove_workers is still running.
+            mw.stop.side_effect = lambda wid=mw.worker_id: worker_service.on_status_change(
+                wid, "healthy", "dead", MagicMock(consecutive_misses=0)
+            )
+        worker_service._workers = list(mock_workers)
+
+        with patch("threading.Timer") as timer:
+            worker_service.remove_workers(3)
+
+        timer.assert_not_called()  # no restart scheduled for the removed workers
+        assert worker_service._workers == [mock_workers[0]]
+        assert worker_service._pending_restart_timers == {}
+        assert worker_service._removing == set()  # a later worker:tag:N may restart normally
+
+    def test_a_removed_workers_pending_restart_is_cancelled(self, worker_service):
+        mock_workers = [MagicMock() for _ in range(2)]
+        for i, mw in enumerate(mock_workers):
+            mw.worker_id = f"worker:tag:{i}"
+            mw.is_alive.return_value = False
+        worker_service._workers = list(mock_workers)
+        pending = MagicMock()
+        worker_service._pending_restart_timers["worker:tag:1"] = pending
+
+        worker_service.remove_workers(1)
+
+        pending.cancel.assert_called_once()
+        assert "worker:tag:1" not in worker_service._pending_restart_timers
+
     def test_remove_workers_normal(self, worker_service):
         """Normal path stops workers, joins, unregisters, removes from pool."""
         mock_workers = [MagicMock() for _ in range(3)]

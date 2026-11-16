@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.tags_dataclass import Tags
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
@@ -132,6 +133,7 @@ class DeferredBackboneVectorWrite:
 
     backbone: str
     vectors: Sequence[BackboneVectorWrite]
+    embedding_stream: EmbeddingStream | None = None
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from nomarr.components.ml.calibration.ml_calibration_comp import apply_minmax_calibration
-from nomarr.components.ml.inference.ml_embed_comp import pool_scores
+from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
 from nomarr.components.ml.inference.ml_heads_comp import (
     HeadSpec,
     decide_binary_multiclass,
@@ -28,6 +28,9 @@ from nomarr.components.tagging.tagging_aggregation_comp import (
 from nomarr.helpers.dto.ml_dto import HeadOutput, LoadedOutputStream
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 logger = logging.getLogger(__name__)
@@ -49,11 +52,7 @@ def _recompute_stream_stats(values: list[float]) -> tuple[float, float]:
     values_1d = np.asarray([float(value) for value in values], dtype=np.float32)
     if values_1d.size == 0:
         return (0.0, 0.0)
-
-    segment_matrix = values_1d.reshape(-1, 1)
-    pooled = float(pool_scores(segment_matrix, mode="trimmed_mean", trim_perc=0.1, nan_policy="omit")[0])
-    std = float(np.std(values_1d, dtype=np.float32))
-    return (pooled, std)
+    return (pool_output_stream(values), float(np.std(values_1d, dtype=np.float32)))
 
 
 def _calibration_scale(calib_data: dict[str, Any] | None) -> float:
@@ -146,11 +145,16 @@ def _recompute_head_stream_stats(
 def reconstruct_head_outputs_from_streams(
     output_streams: list[LoadedOutputStream],
     head_infos: list[HeadInfo],
-    calibrations: dict[str, dict[str, Any]] | None = None,
+    calibrations: Mapping[tuple[str, str], dict[str, Any]] | None = None,
     stability_thresholds: StabilityThresholds | None = None,
     regression_thresholds: RegressionThresholds | None = None,
+    head_thresholds: Mapping[str, HeadThresholds] | None = None,
 ) -> list[HeadOutput]:
-    """Reconstruct HeadOutputs from canonical raw output streams with optional calibration."""
+    """Reconstruct HeadOutputs from canonical raw output streams with optional calibration.
+
+    ``head_thresholds`` holds per-head tier thresholds keyed by head name; heads
+    without an entry use the defaults.
+    """
     if stability_thresholds is None:
         stability_thresholds = DEFAULT_STABILITY_THRESHOLDS
     if regression_thresholds is None:
@@ -181,7 +185,7 @@ def reconstruct_head_outputs_from_streams(
             raw_mean = stat.pooled_value
             raw_std = stat.std_value
             reg_label = normalize_tag_label(stat.label)
-            calib_data = calibrations.get(reg_label) if calibrations else None
+            calib_data = calibrations.get((head_name, reg_label)) if calibrations else None
             calib_scale = _calibration_scale(calib_data)
             applied_calibration_id: str | None = None
 
@@ -208,7 +212,7 @@ def reconstruct_head_outputs_from_streams(
             )
             continue
 
-        spec = HeadSpec.from_head_info(head_info)
+        spec = HeadSpec.from_head_info(head_info, (head_thresholds or {}).get(head_name))
         is_multiclass = head_is_multiclass(spec)
         probs = np.zeros(len(spec.labels), dtype=np.float32)
         segment_std_array = np.zeros(len(spec.labels), dtype=np.float32)
@@ -226,7 +230,7 @@ def reconstruct_head_outputs_from_streams(
 
             label = str(spec.labels[stat.output_index])
             norm_label = normalize_tag_label(label)
-            label_calib = calibrations.get(norm_label) if calibrations else None
+            label_calib = calibrations.get((head_name, norm_label)) if calibrations else None
             if label_calib is not None:
                 probs[stat.output_index] = apply_minmax_calibration(stat.pooled_value, label_calib)
                 calibration_ids_by_norm_label[norm_label] = f"minmax_{label_calib.get('calibration_def_hash')}"
@@ -282,7 +286,7 @@ def reconstruct_head_outputs_from_stats(
     *,
     output_streams: list[LoadedOutputStream],
     head_infos: list[HeadInfo],
-    calibrations: dict[str, dict[str, Any]] | None = None,
+    calibrations: Mapping[tuple[str, str], dict[str, Any]] | None = None,
     stability_thresholds: StabilityThresholds | None = None,
     regression_thresholds: RegressionThresholds | None = None,
 ) -> list[HeadOutput]:

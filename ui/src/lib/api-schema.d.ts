@@ -486,6 +486,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/web/calibration/thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Head Thresholds
+         * @description Every classification head with the tier thresholds it uses.
+         */
+        get: operations["list_head_thresholds_api_web_calibration_thresholds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/calibration/thresholds/{head_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Head Thresholds
+         * @description Give one head its own thresholds, then re-apply calibration from stored head streams.
+         */
+        put: operations["set_head_thresholds_api_web_calibration_thresholds__head_name__put"];
+        post?: never;
+        /**
+         * Reset Head Thresholds
+         * @description Return one head to the default thresholds, then re-apply.
+         */
+        delete: operations["reset_head_thresholds_api_web_calibration_thresholds__head_name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/config": {
         parameters: {
             query?: never;
@@ -833,6 +877,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/web/library/file/{file_id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Audio
+         * @description Stream the song's file, with seeking (HTTP range requests). Authorised by a play link.
+         */
+        get: operations["stream_audio_api_web_library_file__file_id__audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/library/file/{file_id}/mood-explanation": {
         parameters: {
             query?: never;
@@ -845,6 +909,26 @@ export interface paths {
          * @description Each head's raw score, calibrated score and tier, and the moods they produce.
          */
         get: operations["explain_file_moods_api_web_library_file__file_id__mood_explanation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/library/file/{file_id}/play-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Play Link
+         * @description A link that streams this song for the next few hours without the session header.
+         */
+        get: operations["get_play_link_api_web_library_file__file_id__play_link_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2877,6 +2961,53 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * HeadThresholdValues
+         * @description Tier cut-offs on the calibrated scale and segment-stability caps for one head.
+         */
+        HeadThresholdValues: {
+            /** Loose */
+            loose: number;
+            /** Max Std Any */
+            max_std_any: number;
+            /** Max Std Regular */
+            max_std_regular: number;
+            /** Max Std Strict */
+            max_std_strict: number;
+            /** Regular */
+            regular: number;
+            /** Strict */
+            strict: number;
+        };
+        /**
+         * HeadThresholdsItem
+         * @description One classification head and the thresholds it uses.
+         */
+        HeadThresholdsItem: {
+            /** Backbone */
+            backbone: string;
+            /** Head */
+            head: string;
+            /** Is Default */
+            is_default: boolean;
+            /** Labels */
+            labels: string[];
+            thresholds: components["schemas"]["HeadThresholdValues"];
+        };
+        /** HeadThresholdsListResponse */
+        HeadThresholdsListResponse: {
+            defaults: components["schemas"]["HeadThresholdValues"];
+            /** Heads */
+            heads: components["schemas"]["HeadThresholdsItem"][];
+        };
+        /**
+         * HeadThresholdsUpdateResponse
+         * @description Whether re-applying calibration started after the change.
+         */
+        HeadThresholdsUpdateResponse: {
+            /** Reapply Started */
+            reapply_started: boolean;
+        };
+        /**
          * HealthStatusResponse
          * @description Response for health status endpoint.
          */
@@ -3541,6 +3672,16 @@ export interface components {
             write_outcome?: string | null;
         };
         /**
+         * PlayLinkResponse
+         * @description A signed, expiring URL the browser's audio player can stream directly.
+         */
+        PlayLinkResponse: {
+            /** Expires At */
+            expires_at: number;
+            /** Url */
+            url: string;
+        };
+        /**
          * PlaylistDescriptorEntry
          * @description A named playlist with portable track descriptors.
          */
@@ -3661,7 +3802,7 @@ export interface components {
             query: string;
             /**
              * Sample Tracks
-             * @description Sample of matching tracks (path, title, artist, album)
+             * @description Sample of matching tracks (file_id, path, title, artist, album)
              */
             sample_tracks?: {
                 [key: string]: string;
@@ -5618,6 +5759,92 @@ export interface operations {
             };
         };
     };
+    list_head_thresholds_api_web_calibration_thresholds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadThresholdsListResponse"];
+                };
+            };
+        };
+    };
+    set_head_thresholds_api_web_calibration_thresholds__head_name__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                head_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeadThresholdValues"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadThresholdsUpdateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_head_thresholds_api_web_calibration_thresholds__head_name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                head_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadThresholdsUpdateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_config_api_web_config_get: {
         parameters: {
             query?: never;
@@ -6113,6 +6340,38 @@ export interface operations {
             };
         };
     };
+    stream_audio_api_web_library_file__file_id__audio_get: {
+        parameters: {
+            query: {
+                exp: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     explain_file_moods_api_web_library_file__file_id__mood_explanation_get: {
         parameters: {
             query?: never;
@@ -6131,6 +6390,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MoodExplanationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_play_link_api_web_library_file__file_id__play_link_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayLinkResponse"];
                 };
             };
             /** @description Validation Error */

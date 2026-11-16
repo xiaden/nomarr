@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pickle
+from collections import deque
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -17,7 +18,7 @@ from nomarr.helpers.constants.file_states import (
 )
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
+from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite, BackboneVectorWrite
 from nomarr.helpers.dto.processing_dto import (
     DeferredBackboneVectorWrite,
     DeferredFileWrites,
@@ -615,6 +616,7 @@ class TestProcessClaimedFile:
             mock_db,
             deferred_writes,
             mock_self.worker_id,
+            mock_self._record_time,  # the write reports its own duration
         )
         mock_release_claim.assert_not_called()
         mock_malloc_trim.assert_called_once_with()
@@ -686,9 +688,9 @@ class TestExecuteDeferredWrites:
         return mock_transition, mock_release
 
     def test_full_stage_relative_order_tag_scalar_ml_state(self) -> None:
-        """The deferred executor runs the tag -> chromaprint scalar -> per-backbone
-        ML aggregate -> PROCESSED/state -> update_last_tagged_at -> VECTORS_EXTRACTED
-        stages in exactly that relative order.
+        """The deferred executor runs the tag -> chromaprint scalar -> ML aggregate
+        (every backbone in one write) -> PROCESSED/state -> update_last_tagged_at ->
+        VECTORS_EXTRACTED stages in exactly that relative order.
 
         Each stage is instrumented to append a marker to one shared list, so the
         assertion is call-ordering based (no sleeps or timing)."""
@@ -704,8 +706,8 @@ class TestExecuteDeferredWrites:
         def _record_chromaprint(_db, _song, _chromaprint):
             order.append("chromaprint")
 
-        def _record_aggregate(song, backbone, *, vectors, output_streams):
-            order.append(f"ml:{backbone}")
+        def _record_aggregate(song, *, output_streams, backbones):
+            order.append("ml:" + "+".join(part.backbone for part in backbones))
 
         def _record_transition(_db, _songs, _from_state, to_state):
             order.append(f"state:{to_state}")
@@ -713,7 +715,7 @@ class TestExecuteDeferredWrites:
         def _record_update_tagged(_db, _song):
             order.append("update_last_tagged_at")
 
-        db.ml.replace_song_inference_results.side_effect = _record_aggregate
+        db.ml.replace_song_analysis_results.side_effect = _record_aggregate
         with (
             patch(self._PATCH_PARSE, return_value={"genre": ["rock"]}),
             patch(self._PATCH_SAVE_TAGS, side_effect=_record_save_tags),
@@ -751,49 +753,67 @@ class TestExecuteDeferredWrites:
             ),
         )
 
-    def test_routes_typed_vectors_and_streams_through_aggregate_single_call(self) -> None:
+    @staticmethod
+    def _part(backbone: str = "bb1", *, suite: str = "suite-hash", stream=None) -> BackboneInferenceWrite:
+        return BackboneInferenceWrite(
+            backbone=backbone, vectors=(_vector_command(suite=suite),), embedding_stream=stream
+        )
+
+    def test_routes_typed_vectors_and_streams_through_one_aggregate_call(self) -> None:
+        """One call carries the song's streams and every backbone's results."""
         db = MagicMock()
         writes = self._writes()
         _, mock_release = self._call(db, writes)
 
-        # The aggregate is addressed by the semantic identity and typed commands;
-        # the integer claim handle is used only for the non-ML claim release.
-        db.ml.replace_song_inference_results.assert_called_once_with(
-            song=_song(),
-            backbone="bb1",
-            vectors=[_vector_command()],
+        db.ml.replace_song_analysis_results.assert_called_once_with(
+            _song(),
             output_streams=[OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)],
+            backbones=[self._part()],
         )
+        db.ml.replace_song_inference_results.assert_not_called()
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
+
+    def test_the_whole_write_resolves_the_song_once(self) -> None:
+        """stop re-resolving the same song for every step. The write runs inside db.pinned_song_ids(), claim
+        release included.
+        """
+        db = MagicMock()
+        entered: list[str] = []
+        db.pinned_song_ids.return_value.__enter__.side_effect = lambda *_: entered.append("in")
+        db.pinned_song_ids.return_value.__exit__.side_effect = lambda *_: entered.append("out")
+        self._call(db, self._writes())
+
+        assert entered == ["in", "out"]
 
     def test_no_integer_song_key_or_raw_storage_dict_reaches_ml_facade(self) -> None:
         db = MagicMock()
         writes = self._writes()
         self._call(db, writes)
 
-        call = db.ml.replace_song_inference_results.call_args
-        assert call.kwargs.get("song") == _song()
-        assert isinstance(call.kwargs["song"], SongIdentity)
+        call = db.ml.replace_song_analysis_results.call_args
+        assert call.args == (_song(),)
+        assert isinstance(call.args[0], SongIdentity)
         assert "song_id" not in call.kwargs
         assert "file_id" not in call.kwargs
-        assert all(isinstance(v, BackboneVectorWrite) for v in call.kwargs["vectors"])
+        assert all(isinstance(part, BackboneInferenceWrite) for part in call.kwargs["backbones"])
+        assert all(isinstance(v, BackboneVectorWrite) for part in call.kwargs["backbones"] for v in part.vectors)
         assert all(isinstance(s, OutputStreamWrite) for s in call.kwargs["output_streams"])
-        assert not any(hasattr(v, "embed_dim") for v in call.kwargs["vectors"])
 
-    def test_routes_streams_only_sentinel_when_no_backbone_vectors(self) -> None:
+    def test_streams_without_backbones_are_still_written(self) -> None:
         db = MagicMock()
         writes = self._writes(with_vectors=False)
         _, mock_release = self._call(db, writes)
 
-        db.ml.replace_song_inference_results.assert_called_once_with(
-            song=_song(),
-            backbone="",
-            vectors=[],
+        db.ml.replace_song_analysis_results.assert_called_once_with(
+            _song(),
             output_streams=[OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)],
+            backbones=[],
         )
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    def test_multiple_backbones_never_erase_each_other(self) -> None:
+    def test_every_backbone_goes_in_the_same_write(self) -> None:
+        """Backbones never erase each other: all of a song's backbones are replaced
+        together, with the song's streams once."""
         db = MagicMock()
         writes = DeferredFileWrites(
             song=_song(),
@@ -810,31 +830,52 @@ class TestExecuteDeferredWrites:
         )
         _, mock_release = self._call(db, writes)
 
-        assert db.ml.replace_song_inference_results.call_count == 2
-        bb1_call, openl3_call = db.ml.replace_song_inference_results.call_args_list
-        assert bb1_call.kwargs["backbone"] == "bb1"
-        assert openl3_call.kwargs["backbone"] == "openl3"
-        assert bb1_call.kwargs["song"] == _song()
-        assert openl3_call.kwargs["song"] == _song()
-        # each per-backbone call carries the full stream set (with index)
-        expected_streams = [OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)]
-        assert bb1_call.kwargs["output_streams"] == expected_streams
-        assert openl3_call.kwargs["output_streams"] == expected_streams
+        db.ml.replace_song_analysis_results.assert_called_once()
+        call = db.ml.replace_song_analysis_results.call_args
+        assert call.kwargs["backbones"] == [self._part("bb1", suite="h1"), self._part("openl3", suite="h2")]
+        assert call.kwargs["output_streams"] == [
+            OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)
+        ]
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
+    def test_each_backbones_embedding_stream_is_saved_with_its_results(self) -> None:
+        """Each backbone's per-patch stream goes into the song's atomic inference write (ADR-038)."""
+        from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
+
+        def stream(backbone: str) -> EmbeddingStream:
+            return EmbeddingStream(backbone, 1, 1, 2.0, 1.5, embeddings=b"\x00\x3c", loudness_db=b"\x00\xd4")
+
+        db = MagicMock()
+        writes = DeferredFileWrites(
+            song=_song(),
+            path="/music/a.flac",
+            db_tags={},
+            namespace="nom",
+            tagger_version="v-test",
+            chromaprint=None,
+            raw_output_streams=[],
+            backbone_vectors=[
+                DeferredBackboneVectorWrite(backbone="effnet", vectors=[], embedding_stream=stream("effnet")),
+                DeferredBackboneVectorWrite(backbone="musicnn", vectors=[], embedding_stream=stream("musicnn")),
+            ],
+        )
+        self._call(db, writes)
+
+        parts = db.ml.replace_song_analysis_results.call_args.kwargs["backbones"]
+        assert {part.backbone: part.embedding_stream for part in parts} == {
+            "effnet": stream("effnet"),
+            "musicnn": stream("musicnn"),
+        }
+
     def test_backbones_without_streams_replaces_streams_with_none(self) -> None:
-        """Backbones present with no streams: aggregate called with vectors and
-        output_streams=[], replacing the song's streams per the aggregate replace
-        contract."""
+        """Backbones present with no streams: output_streams=[] replaces the song's
+        streams with none, per the aggregate replace contract."""
         db = MagicMock()
         writes = self._writes(with_vectors=True, with_streams=False)
         _, mock_release = self._call(db, writes)
 
-        db.ml.replace_song_inference_results.assert_called_once_with(
-            song=_song(),
-            backbone="bb1",
-            vectors=[_vector_command()],
-            output_streams=[],
+        db.ml.replace_song_analysis_results.assert_called_once_with(
+            _song(), output_streams=[], backbones=[self._part()]
         )
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
@@ -857,8 +898,7 @@ class TestExecuteDeferredWrites:
         )
         self._call(db, writes)
 
-        call = db.ml.replace_song_inference_results.call_args
-        assert call.kwargs["output_streams"] == [
+        assert db.ml.replace_song_analysis_results.call_args.kwargs["output_streams"] == [
             OutputStreamWrite(output_id="head_0", values=[0.1, 0.9], output_index=0),
             OutputStreamWrite(output_id="head_0", values=[0.4, 0.6], output_index=0),
         ]
@@ -884,26 +924,20 @@ class TestExecuteDeferredWrites:
 
     def test_aggregate_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
-        db.ml.replace_song_inference_results.side_effect = RuntimeError("db down")
+        db.ml.replace_song_analysis_results.side_effect = RuntimeError("db down")
         writes = self._writes()
         mock_transition, mock_release = self._call(db, writes)
 
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    def test_multi_backbone_partial_failure_keeps_earlier_commits_and_releases(self) -> None:
-        """Injected failure on a later backbone leaves the earlier backbone call
-        committed and prevents the processed transitions; song is marked errored
+    def test_a_failed_analysis_write_leaves_no_backbone_half_written(self) -> None:
+        """Every backbone is written in one transaction, so a failure stores no
+        backbone at all (before, the earlier backbone's separate write stayed
+        committed). The processed transitions never run; the song is marked errored
         (retry-eligible) and the claim is released."""
         db = MagicMock()
-        received: list[tuple[str, SongIdentity, list[BackboneVectorWrite], list[OutputStreamWrite]]] = []
-
-        def _flaky(song, backbone, *, vectors, output_streams):
-            received.append((backbone, song, list(vectors), list(output_streams)))
-            if backbone == "openl3":
-                raise RuntimeError("injected second-backbone failure")
-
-        db.ml.replace_song_inference_results.side_effect = _flaky
+        db.ml.replace_song_analysis_results.side_effect = RuntimeError("injected failure")
         writes = DeferredFileWrites(
             song=_song(),
             path="/music/a.flac",
@@ -919,13 +953,8 @@ class TestExecuteDeferredWrites:
         )
         mock_transition, mock_release = self._call(db, writes)
 
-        # bb1 was dispatched (committed), then the later backbone failed.
-        assert [r[0] for r in received] == ["bb1", "openl3"]
-        assert received[0][1] == _song()
-        assert isinstance(received[0][1], SongIdentity)
-        assert all(isinstance(v, BackboneVectorWrite) for v in received[0][2])
-        assert all(isinstance(s, OutputStreamWrite) for s in received[0][3])
-        # success-path processed transition never runs; errored marking did.
+        db.ml.replace_song_analysis_results.assert_called_once()  # one atomic write, not one per backbone
+        db.ml.replace_song_inference_results.assert_not_called()
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         assert STATE_PROCESSED not in [a.args[-1] for a in mock_transition.call_args_list]
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
@@ -935,6 +964,7 @@ class TestExecuteDeferredWrites:
         writes = self._writes(with_vectors=False, with_streams=False)
         _, mock_release = self._call(db, writes)
 
+        db.ml.replace_song_analysis_results.assert_not_called()
         db.ml.replace_song_inference_results.assert_not_called()
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
@@ -962,9 +992,9 @@ class TestExecuteDeferredWrites:
         assert isinstance(vector_cmd, BackboneVectorWrite)
 
     def test_retry_after_injected_failure_dispatches_fresh_semantic_commands(self) -> None:
-        """After a restart-style reload and an injected later-backbone
-        failure, a retry re-dispatches fresh semantic commands from the same DTO
-        — it never replays partial persistence state or a storage key."""
+        """After a restart-style reload and an injected write failure, a retry
+        re-dispatches fresh semantic commands from the same DTO — it never replays
+        partial persistence state or a storage key."""
         from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
         writes = pickle.loads(
@@ -987,16 +1017,16 @@ class TestExecuteDeferredWrites:
             )
         )
         db = MagicMock()
-        received: list[tuple[str, SongIdentity, list[BackboneVectorWrite], list[OutputStreamWrite]]] = []
+        received: list[tuple[SongIdentity, list[BackboneInferenceWrite], list[OutputStreamWrite]]] = []
         failures_left = {"n": 1}
 
-        def flaky(song, backbone, *, vectors, output_streams):
-            received.append((backbone, song, list(vectors), list(output_streams)))
-            if backbone == "openl3" and failures_left["n"] > 0:
+        def flaky(song, *, output_streams, backbones):
+            received.append((song, list(backbones), list(output_streams)))
+            if failures_left["n"] > 0:
                 failures_left["n"] -= 1
-                raise RuntimeError("injected failure on later backbone")
+                raise RuntimeError("injected failure")
 
-        db.ml.replace_song_inference_results.side_effect = flaky
+        db.ml.replace_song_analysis_results.side_effect = flaky
         with (
             patch(self._PATCH_PARSE, return_value={}),
             patch(self._PATCH_SAVE_TAGS),
@@ -1005,19 +1035,17 @@ class TestExecuteDeferredWrites:
             patch(self._PATCH_RELEASE),
             patch(self._PATCH_UPDATE_TAGGED),
         ):
-            # first attempt fails on the later backbone (after bb1 committed)
-            _execute_deferred_writes(db, writes, "worker:tag:0")
-            # retry after restart — fresh semantic commands from the same DTO
-            _execute_deferred_writes(db, writes, "worker:tag:0")
+            _execute_deferred_writes(db, writes, "worker:tag:0")  # first attempt fails
+            _execute_deferred_writes(db, writes, "worker:tag:0")  # retry after restart
 
-        # dispatched order: bb1 (attempt), openl3 (failed attempt), then the
-        # retry re-dispatches fresh semantic commands bb1 then openl3 — never a
-        # replay of partial persistence state or a storage key.
-        assert [r[0] for r in received] == ["bb1", "openl3", "bb1", "openl3"]
-        for _backbone, song, vectors, streams in received:
+        # The retry re-dispatches the same fresh semantic command; nothing partial to replay.
+        assert len(received) == 2
+        assert received[0] == received[1]
+        for song, backbones, streams in received:
             assert song == _song()
             assert isinstance(song, SongIdentity)
-            assert all(isinstance(v, BackboneVectorWrite) for v in vectors)
+            assert [part.backbone for part in backbones] == ["bb1", "openl3"]
+            assert all(isinstance(v, BackboneVectorWrite) for part in backbones for v in part.vectors)
             assert all(isinstance(s, OutputStreamWrite) for s in streams)
 
 
@@ -1083,13 +1111,22 @@ class TestWarmOnnxCacheVramPromise:
 # ---------------------------------------------------------------------------
 
 
+def _assert_both_pools_drained(mock_executor_cls):
+    """The prefetch pool is cancelled and the write pool drained, in that order."""
+    assert mock_executor_cls.return_value.shutdown.call_args_list == [
+        call(wait=True, cancel_futures=True),
+        call(wait=True),
+    ]
+
+
 class TestRunShutdownLifecycle:
     """``DiscoveryWorker.run`` lifecycle closure proof.
 
     Covers cooperative cancellation before any discovery work and the
     shutdown drain of an in-flight deferred write. Both paths must release the
-    worker cleanly, mark health ``stopping``, and shut the write executor down
-    without an integer Song/storage handle ever entering the loop.
+    worker cleanly, mark health ``stopping``, release any song claimed ahead,
+    and shut the prefetch and write executors down without an integer
+    Song/storage handle ever entering the loop.
     """
 
     _PATCH_DISCOVER = "nomarr.components.workers.worker_discovery_comp.discover_and_claim_file"
@@ -1123,9 +1160,10 @@ class TestRunShutdownLifecycle:
         )
 
         mock_discover.assert_not_called()
+        mock_self._drop_prefetched.assert_not_called()  # nothing was claimed ahead
         db.app.update_health.assert_called_once()
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
-        mock_executor_cls.return_value.shutdown.assert_called_once_with(wait=True)
+        _assert_both_pools_drained(mock_executor_cls)
 
     @pytest.mark.unit
     def test_run_drains_pending_write_on_shutdown(self):
@@ -1146,7 +1184,7 @@ class TestRunShutdownLifecycle:
         pending_write.result.assert_called_once_with(timeout=30)
         db.app.update_health.assert_called_once()
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
-        mock_executor_cls.return_value.shutdown.assert_called_once_with(wait=True)
+        _assert_both_pools_drained(mock_executor_cls)
 
     @pytest.mark.unit
     def test_run_suppresses_pending_write_error_and_still_completes_shutdown(self):
@@ -1169,9 +1207,259 @@ class TestRunShutdownLifecycle:
         mock_discover.assert_called_once_with(db, "worker:tag:0")
         pending_write.result.assert_called_once_with(timeout=30)
         # The exception is swallowed; shutdown still completes fully.
-        mock_executor_cls.return_value.shutdown.assert_called_once_with(wait=True)
+        _assert_both_pools_drained(mock_executor_cls)
         db.app.update_health.assert_called_once()
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         mock_release_promises.assert_called_once_with(db, "worker:tag:0")
         mock_shutdown_audio.assert_called_once_with()
         mock_shutdown_heads.assert_called_once_with()
+
+
+# ---------------------------------------------------------------------------
+# Claiming and decoding the next song ahead of time (prefetch)
+#
+# Spec: while one song runs, the worker holds a claim on the next one and decodes
+# it on a separate thread, so the decode overlaps the current song's work. The
+# prefetched song is processed next with that decode; a claim that will not be
+# processed (stop, error exit, missing row) is released.
+# ---------------------------------------------------------------------------
+
+_PATCH_RELEASE_CLAIM = "nomarr.components.workers.worker_discovery_comp.release_claim"
+
+
+def _warm_cache(sample_rate: int = 16000) -> MagicMock:
+    cache = MagicMock()
+    cache.backbones = {"effnet": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=sample_rate))}
+    return cache
+
+
+class TestPrefetch:
+    @staticmethod
+    def _run_with_lookahead(mock_self, fills, stops_after):
+        """Run the loop; each _fill_lookahead call appends the next batch from ``fills``."""
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
+
+        mock_self._stop_event.is_set.side_effect = [False] * stops_after + [True] * 5
+        mock_self._check_resource_headroom.return_value = None
+        mock_self._warm_onnx_cache.return_value = _warm_cache()
+        mock_self._process_claimed_file.return_value = (None, True)
+        batches = iter(fills)
+        mock_self._fill_lookahead.side_effect = lambda _db, _ex, _cache, ahead: ahead.extend(next(batches, []))
+        db = MagicMock()
+        mock_self._preflight_and_connect.return_value = (db, MagicMock(), None)
+        with (
+            patch(f"{_MODULE}.ThreadPoolExecutor") as executor_cls,
+            patch("nomarr.components.ml.audio.ml_audio_comp.shutdown_audio_loader"),
+            patch("nomarr.components.ml.inference.ml_head_pipeline_comp.shutdown_head_pool"),
+            patch("nomarr.components.ml.resources.ml_vram_coordinator_comp.release_worker_promises"),
+            patch(
+                "nomarr.components.workers.worker_discovery_comp.discover_and_claim_file",
+                return_value=_song("first.flac"),
+            ) as discover,
+        ):
+            DiscoveryWorker.run(mock_self)
+        return db, discover, executor_cls
+
+    @pytest.mark.unit
+    def test_songs_claimed_ahead_run_next_in_claim_order_with_their_decodes(self):
+        from nomarr.services.workers.discovery_worker import _NextSong
+
+        b, c = _NextSong(_song("b.flac"), MagicMock()), _NextSong(_song("c.flac"), MagicMock())
+        mock_self = _make_worker_self()
+        db, discover, _ = self._run_with_lookahead(mock_self, [[b, c]], stops_after=3)
+
+        discover.assert_called_once_with(db, "worker:tag:0")  # only the first song is claimed inline
+        processed = [(call_.args[1], call_.args[6]) for call_ in mock_self._process_claimed_file.call_args_list]
+        assert processed == [(_song("first.flac"), None), (b.song, b.audio), (c.song, c.audio)]
+
+    @pytest.mark.unit
+    def test_decodes_run_in_two_slots(self):
+        from nomarr.services.workers.discovery_worker import PREFETCH_DECODE_SLOTS
+
+        _db, _discover, executor_cls = self._run_with_lookahead(_make_worker_self(), [], stops_after=1)
+
+        assert PREFETCH_DECODE_SLOTS == 2
+        assert call(max_workers=2, thread_name_prefix="audio-prefetch") in executor_cls.call_args_list
+
+    @pytest.mark.unit
+    def test_every_song_still_claimed_ahead_is_released_on_stop(self):
+        from nomarr.services.workers.discovery_worker import _NextSong
+
+        waiting = [_NextSong(_song(f"{name}.flac"), MagicMock()) for name in "bcde"]
+        mock_self = _make_worker_self()
+        db, _discover, _ = self._run_with_lookahead(mock_self, [waiting], stops_after=1)
+
+        assert mock_self._drop_prefetched.call_args_list == [call(db, n) for n in waiting]
+
+    @pytest.mark.unit
+    def test_the_lookahead_fills_to_eight_and_stops_when_no_work_is_left(self):
+        from nomarr.services.workers.discovery_worker import PREFETCH_DEPTH, DiscoveryWorker, _NextSong
+
+        assert PREFETCH_DEPTH == 8  # two decode slots, each up to four songs ahead
+        endless = _make_worker_self()
+        endless._claim_and_prefetch.side_effect = lambda *_: _NextSong(_song("x.flac"), MagicMock())
+        ahead: deque[_NextSong] = deque([_NextSong(_song("w.flac"), MagicMock())])
+        DiscoveryWorker._fill_lookahead(endless, MagicMock(), MagicMock(), _warm_cache(), ahead)
+        assert len(ahead) == 8
+        assert endless._claim_and_prefetch.call_count == 7
+
+        running_out = _make_worker_self()
+        running_out._claim_and_prefetch.side_effect = [_NextSong(_song("y.flac"), MagicMock()), None]
+        ahead = deque()
+        DiscoveryWorker._fill_lookahead(running_out, MagicMock(), MagicMock(), _warm_cache(), ahead)
+        assert len(ahead) == 1
+        assert running_out._claim_and_prefetch.call_count == 2
+
+    @pytest.mark.unit
+    def test_claiming_ahead_starts_the_decode_at_the_backbone_rate(self):
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
+
+        mock_self = _make_worker_self()
+        db = MagicMock()
+        db.library.get_song.return_value = SimpleNamespace(path="/music/b.flac")
+        executor = MagicMock()
+        with (
+            patch(
+                "nomarr.components.workers.worker_discovery_comp.discover_and_claim_file", return_value=_song("b.flac")
+            ),
+            patch("nomarr.components.ml.audio.ml_audio_comp.load_audio_mono") as load,
+        ):
+            next_song = DiscoveryWorker._claim_and_prefetch(mock_self, db, executor, _warm_cache(16000))
+
+        assert next_song is not None
+        assert next_song.song == _song("b.flac")
+        executor.submit.assert_called_once_with(load, "/music/b.flac", 16000)
+        assert next_song.audio is executor.submit.return_value
+
+    @pytest.mark.unit
+    def test_claiming_ahead_releases_a_claim_whose_row_is_gone(self):
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
+
+        mock_self = _make_worker_self()
+        db = MagicMock()
+        db.library.get_song.return_value = None
+        executor = MagicMock()
+        with (
+            patch(
+                "nomarr.components.workers.worker_discovery_comp.discover_and_claim_file", return_value=_song("b.flac")
+            ),
+            patch(_PATCH_RELEASE_CLAIM) as release,
+        ):
+            assert DiscoveryWorker._claim_and_prefetch(mock_self, db, executor, _warm_cache()) is None
+
+        release.assert_called_once_with(db, _song("b.flac"), "worker:tag:0")
+        executor.submit.assert_not_called()
+
+    @pytest.mark.unit
+    def test_no_claim_ahead_while_stopping_or_before_models_are_loaded(self):
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
+
+        stopping = _make_worker_self()
+        stopping._stop_event.is_set.return_value = True
+        with patch("nomarr.components.workers.worker_discovery_comp.discover_and_claim_file") as discover:
+            assert DiscoveryWorker._claim_and_prefetch(stopping, MagicMock(), MagicMock(), _warm_cache()) is None
+            assert DiscoveryWorker._claim_and_prefetch(_make_worker_self(), MagicMock(), MagicMock(), None) is None
+        discover.assert_not_called()
+
+    @pytest.mark.unit
+    def test_dropping_a_claim_ahead_waits_for_its_decode_then_releases_it(self):
+        from nomarr.services.workers.discovery_worker import PREFETCH_SHUTDOWN_WAIT_S, DiscoveryWorker, _NextSong
+
+        mock_self = _make_worker_self()
+        db = MagicMock()
+        decode = MagicMock()
+        decode.cancel.return_value = False  # already decoding
+        with patch(_PATCH_RELEASE_CLAIM) as release:
+            DiscoveryWorker._drop_prefetched(mock_self, db, _NextSong(_song("b.flac"), decode))
+            DiscoveryWorker._drop_prefetched(mock_self, db, None)
+
+        decode.result.assert_called_once_with(timeout=PREFETCH_SHUTDOWN_WAIT_S)
+        release.assert_called_once_with(db, _song("b.flac"), "worker:tag:0")
+
+
+# ---------------------------------------------------------------------------
+# Worker processes start with one BLAS thread
+#
+# Spec: numpy's OpenBLAS pool (one thread per core, spinning after each call)
+# starved worker threads once the mel moved to a matrix multiply; measured 108%
+# system CPU per worker with the GPU at 2%. Spawned workers therefore start with
+# OPENBLAS_NUM_THREADS=1 unless the operator set it; the parent keeps its own.
+# ---------------------------------------------------------------------------
+
+
+class TestWorkerThreadEnv:
+    @pytest.mark.unit
+    def test_the_worker_is_spawned_with_one_blas_thread_and_the_parent_is_untouched(self, monkeypatch):
+        import os
+
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
+
+        monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
+        seen: dict[str, str] = {}
+        with patch("multiprocessing.Process.start", lambda _self: seen.update(os.environ)):
+            DiscoveryWorker("worker:tag:0", "postgresql://db/x", "", {}).start()
+
+        assert seen["OPENBLAS_NUM_THREADS"] == "1"
+        assert "OPENBLAS_NUM_THREADS" not in os.environ
+
+    @pytest.mark.unit
+    def test_an_operator_setting_wins(self, monkeypatch):
+        import os
+
+        from nomarr.services.workers.discovery_worker import DiscoveryWorker
+
+        monkeypatch.setenv("OPENBLAS_NUM_THREADS", "4")
+        seen: dict[str, str] = {}
+        with patch("multiprocessing.Process.start", lambda _self: seen.update(os.environ)):
+            DiscoveryWorker("worker:tag:0", "postgresql://db/x", "", {}).start()
+
+        assert seen["OPENBLAS_NUM_THREADS"] == "4"
+        assert os.environ["OPENBLAS_NUM_THREADS"] == "4"
+
+
+# ---------------------------------------------------------------------------
+# Where a worker's time goes, in the progress line
+#
+# Spec: each minute line reports the per-song average of waiting for the decode, the analysis, waiting for the
+# previous write, and the write itself.
+# ---------------------------------------------------------------------------
+
+
+class TestProgressStages:
+    @pytest.mark.unit
+    def test_the_minute_line_reports_per_song_stage_averages_and_resets(self, caplog):
+        from nomarr.services.workers.discovery_worker import _ProgressLog
+
+        progress = _ProgressLog("worker:tag:0")
+        for ms in (100.0, 300.0):
+            progress.add_time("workflow", ms)
+        progress.add_time("write", 50.0)
+        progress.window_start -= 61
+        with caplog.at_level("INFO"):
+            progress.song_done(2)
+
+        assert "per song: analysis 200 ms, write (own thread) 50 ms" in caplog.text
+        caplog.clear()
+        progress.window_start -= 61
+        with caplog.at_level("INFO"):
+            progress.song_done(3)
+        assert "per song" not in caplog.text  # the window's timings were reset
+
+    @pytest.mark.unit
+    def test_a_write_reports_its_duration_even_when_it_fails(self):
+        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
+
+        recorded: list[tuple[str, float]] = []
+        writes = MagicMock()
+        with (
+            patch("nomarr.components.library.song_sync_comp.save_song_tags", side_effect=RuntimeError("db down")),
+            patch("nomarr.components.tagging.tag_parsing_comp.parse_tag_values", return_value={}),
+            patch("nomarr.components.library.library_song_state_comp.transition_song_state"),
+            patch("nomarr.components.workers.worker_discovery_comp.release_claim"),
+        ):
+            _execute_deferred_writes(
+                MagicMock(), writes, "worker:tag:0", lambda stage, ms: recorded.append((stage, ms))
+            )
+
+        assert [stage for stage, _ in recorded] == ["write"]
+        assert recorded[0][1] >= 0

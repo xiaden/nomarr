@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Protocol
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     get_calibration_version,
+    load_calibration_lookup,
+    load_head_thresholds,
     update_file_calibration_hashes_batch,
 )
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
@@ -17,7 +19,6 @@ from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_
 from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
 from nomarr.helpers.time_helper import internal_ms
-from nomarr.workflows.calibration.calibration_loader_wf import load_calibrations_from_db_wf
 from nomarr.workflows.calibration.write_calibrated_tags_wf import BatchContext, write_calibrated_tags_wf
 
 if TYPE_CHECKING:
@@ -102,8 +103,9 @@ def apply_calibration_wf(
     _t0 = internal_ms()
     logger.info("[apply_calibration] Pre-computing batch context...")
     heads = discover_heads(models_dir, db)
-    calibrations = load_calibrations_from_db_wf(db)
+    calibrations = load_calibration_lookup(db)
     calibration_version = get_calibration_version(db)
+    head_thresholds = load_head_thresholds(db)
 
     _t_setup = (internal_ms().value - _t0.value) / 1000
     n_chunks = math.ceil(total / prefetch_chunk_size)
@@ -151,6 +153,7 @@ def apply_calibration_wf(
                 heads=heads,
                 calibrations=calibrations,
                 calibration_version=calibration_version,
+                head_thresholds=head_thresholds,
             )
 
             _t_io_start = internal_ms()

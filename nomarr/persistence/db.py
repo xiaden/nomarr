@@ -8,6 +8,7 @@ scoped session, and all repository instances, and exposes the ``app``,
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import scoped_session
 
@@ -29,6 +30,10 @@ from nomarr.persistence.database.song_tag_repo import SongTagRepository
 from nomarr.persistence.database.tag_repo import TagRepository
 from nomarr.persistence.database.vector_repo import VectorRepo
 from nomarr.persistence.pg_engine import create_pg_engine, session_factory
+from nomarr.persistence.sql.song_id_pin import pinned_song_ids
+
+if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +116,11 @@ class Database:
             song_repo=self._song_repo,
         )
         self._calibration_repo = CalibrationRepo(self._scoped)
-        self._embedding_stream_repo = EmbeddingStreamRepository(self._scoped)
+        self._embedding_stream_repo = EmbeddingStreamRepository(
+            self._scoped,
+            library_repo=self._library_repo,
+            song_repo=self._song_repo,
+        )
         self._ml_inference_repo = MlInferenceRepo(self._scoped)
         self._library_reset_repo = LibraryResetRepo(self._scoped)
 
@@ -182,6 +191,14 @@ class Database:
             embedding_stream_repo=self._embedding_stream_repo,
             ml_inference_repo=self._ml_inference_repo,
         )
+
+    def pinned_song_ids(self) -> AbstractContextManager[None]:
+        """Within the block, each song locator is resolved to its row at most once.
+
+        For a unit of work on one song that spans several facade operations (a
+        worker's write), so they stop re-resolving the same song. Per thread.
+        """
+        return pinned_song_ids()
 
     def close(self) -> None:
         """Remove the scoped session and dispose the PostgreSQL engine."""

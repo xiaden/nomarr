@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# A worker must stay healthy this long before its crash count is forgiven.
+HEALTHY_UPTIME_BEFORE_RESET_S = 300.0
+
 
 class WorkerDeathOpsMixin:
     """Mixin for worker death handling, restart decisions, and drain/restart logic.
@@ -33,6 +36,7 @@ class WorkerDeathOpsMixin:
     - ``self.health_monitor`` (HealthMonitorService | None)
     - ``self._workers`` (list[DiscoveryWorker])
     - ``self._shutting_down`` (bool)
+    - ``self._removing`` (set[str]: workers being scaled down on purpose)
     - ``self._pending_restart_timers`` (dict[str, threading.Timer])
     - ``self._db_hosts`` (str)
     - ``self._db_password`` (str)
@@ -45,7 +49,9 @@ class WorkerDeathOpsMixin:
     health_monitor: HealthMonitorService | None
     _workers: list[DiscoveryWorker]
     _shutting_down: bool
+    _removing: set[str]
     _pending_restart_timers: dict[str, threading.Timer]
+    _healthy_reset_timers: dict[str, threading.Timer]
     _db_hosts: str
     _db_password: str
     _tier_selection: TierSelection | None
@@ -66,7 +72,24 @@ class WorkerDeathOpsMixin:
         except Exception:
             logger.warning("[WorkerSystemService] Failed to reset restart count for %s", component_id, exc_info=True)
 
+    def _schedule_restart_count_reset(self, component_id: str) -> None:
+        """Reset the crash count only after the worker has stayed up for a while.
+
+        A worker that reports healthy and then crashes seconds later (a crash
+        loop) must keep its count, or the restart limit can never stop it.
+        """
+        previous = self._healthy_reset_timers.pop(component_id, None)
+        if previous is not None:
+            previous.cancel()
+        timer = threading.Timer(HEALTHY_UPTIME_BEFORE_RESET_S, self._reset_restart_count, args=(component_id,))
+        timer.daemon = True
+        self._healthy_reset_timers[component_id] = timer
+        timer.start()
+
     def _handle_worker_death(self, component_id: str) -> None:
+        pending_reset = self._healthy_reset_timers.pop(component_id, None)
+        if pending_reset is not None:
+            pending_reset.cancel()
         released_count = release_claims_for_worker(self.db, component_id)
         if released_count:
             logger.info(
@@ -82,6 +105,9 @@ class WorkerDeathOpsMixin:
             )
         if self._shutting_down:
             logger.info("[WorkerSystemService] Worker %s stopped gracefully, not restarting", component_id)
+            return
+        if component_id in self._removing:
+            logger.info("[WorkerSystemService] Worker %s stopped for scale-down, not restarting", component_id)
             return
         existing_timer = self._pending_restart_timers.pop(component_id, None)
         if existing_timer:
@@ -136,6 +162,9 @@ class WorkerDeathOpsMixin:
         self._pending_restart_timers.pop(component_id, None)
         if self._shutting_down:
             logger.info("[WorkerSystemService] Skipping restart for %s (shutdown in progress)", component_id)
+            return
+        if component_id in self._removing:
+            logger.info("[WorkerSystemService] Skipping restart for %s (scaled down)", component_id)
             return
         if not self.is_worker_system_enabled():
             logger.info("[WorkerSystemService] Skipping restart for %s (worker system disabled)", component_id)

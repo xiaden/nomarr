@@ -8,6 +8,7 @@ This module handles:
 
 from __future__ import annotations
 
+import mimetypes
 from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_records_comp import get_library_record
@@ -36,11 +37,47 @@ if TYPE_CHECKING:
     from .config import LibraryFacadeConfig
 
 
+_AUDIO_TYPES = {
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".wav": "audio/wav",
+    ".aac": "audio/aac",
+    ".wma": "audio/x-ms-wma",
+}
+
+
 class LibrarySongsMixin:
     """Mixin providing library song operations."""
 
     db: Database
     cfg: LibraryFacadeConfig
+
+    def audio_file(self, song: SongIdentity) -> tuple[Path, str]:
+        """The song's file on disk and its media type, for playback.
+
+        Only songs Nomarr knows are served, and the path is resolved inside the
+        song's library root (no traversal out of it).
+
+        Raises:
+            LookupError: the song is unknown or its file is missing.
+
+        """
+        library = self.db.library.get_library_by_uuid(song.library.library_uuid)
+        if library is None or self.db.library.get_song(song) is None:
+            msg = "Song not found"
+            raise LookupError(msg)
+        try:
+            path = resolve_path_within_library(library.root_path, song.normalized_path, must_be_file=True)
+        except (ValueError, OSError) as error:
+            msg = "Song file not found"
+            raise LookupError(msg) from error
+        suffix = path.suffix.lower()
+        return path, _AUDIO_TYPES.get(suffix) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
     def _get_library_or_error(self, library: Library) -> Library:
         """Re-fetch a library by its natural identity or raise an error.

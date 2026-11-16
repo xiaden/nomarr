@@ -10,6 +10,12 @@ The live persistence API is intent-facade based. The former `nomarr/persistence/
 
 ---
 
+## Per-patch embedding streams
+
+Each analysis also stores the backbone's whole per-patch stream in `ml_embedding_streams`, one row per (song, backbone), in the same transaction as the song's head streams and pooled vector (ADR-038: the stream is the source of truth). Embeddings are little-endian float16 `[n_patches, embed_dim]`. `loudness_db` holds one float16 RMS level (dBFS) per patch, so silence can be decided at segmentation time rather than at analysis. `patch_seconds` and `hop_seconds` give each patch's span: effnet 2.048 s every 1.488 s, musicnn 2.992 s every 2.048 s. Patch counts match the head streams in `ml_output_streams`.
+
+Size is about 346 KB per song for effnet and 39 KB for musicnn, roughly 3.8 GB per 10,000 songs. Read a stream with `db.ml.get_embedding_stream(song, backbone)` and decode it with `ml_embedding_stream_comp.stream_embeddings` / `stream_loudness_db`. The pooled vectors in `embeddings` are still computed at analysis time; deriving them from the stored stream (re-segmentation without re-analysis) is the next step.
+
 ## Migration Path (Alembic)
 
 Schema is versioned via Alembic migrations in `alembic/versions/` (e.g.

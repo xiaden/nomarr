@@ -11,6 +11,7 @@ import { Card, CardTitle } from "@/ui/Card";
 import { Select } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
+import { PlayButton } from "@/ui/PlayButton";
 
 export function ImportPlaylist() {
   const libraries = useLibraries();
@@ -103,7 +104,22 @@ export function ImportPlaylist() {
                     <td className="pr-2">
                       {match.input_track.title} · {match.input_track.artist}
                     </td>
-                    <td className="text-muted">{match.matched_file ? match.matched_file.path : "—"}</td>
+                    <td className="text-muted">
+                      {match.matched_file ? (
+                        <span className="flex items-center gap-1">
+                          <PlayButton
+                            song={{
+                              fileId: match.matched_file.file_id,
+                              title: match.matched_file.title || match.matched_file.path,
+                              artist: match.matched_file.artist,
+                            }}
+                          />
+                          <span className="break-all">{match.matched_file.path}</span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="pl-2 tabular-nums text-faint">{match.confidence.toFixed(2)}</td>
                   </tr>
                 ))}

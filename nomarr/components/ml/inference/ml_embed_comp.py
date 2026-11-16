@@ -108,6 +108,18 @@ def score_segments(segments: Segments, predict_fn: Callable[[np.ndarray, int], n
 
 
 # Pooling
+def pool_output_stream(values: list[float]) -> float:
+    """Pool one song's raw per-segment head stream into its track-level raw score.
+
+    This is the value calibration measures and later rescales, so histogram
+    generation and tag reconstruction must both use it.
+    """
+    values_1d = np.asarray([float(value) for value in values], dtype=np.float32)
+    if values_1d.size == 0:
+        return 0.0
+    return float(pool_scores(values_1d.reshape(-1, 1), mode="trimmed_mean", trim_perc=0.1, nan_policy="omit")[0])
+
+
 def pool_scores(
     scores: np.ndarray,
     mode: str = "mean",

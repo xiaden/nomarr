@@ -93,6 +93,23 @@ def _state_candidates(db: Database, state: str, library: Library | None = None) 
     return db.library.list_songs_with_state(state, library=library_identity)
 
 
+def _next_candidate(
+    db: Database, state: str, library: Library | None, *, exclude_claimed: bool
+) -> SongStateCandidate | None:
+    """First song in *state* that is not errored (and, optionally, not claimed).
+
+    One query, so a claim costs the same with 10 songs queued or 40,000. Loading
+    every queued song to keep the first one made claims O(queue): ~590 ms each
+    with 8k songs queued, measured 2026-11-16.
+    """
+    library_identity = _library_identity(library) if library is not None else None
+    if library is not None and library_identity is None:
+        return None
+    return db.library.next_song_with_state(
+        state, excluding_states=(STATE_ERRORED,), exclude_claimed=exclude_claimed, library=library_identity
+    )
+
+
 def _library_song_identities(db: Database, library: Library) -> list[SongIdentity]:
     """Derive locators from semantic library-scoped songs."""
     library_identity = _library_identity(library)
@@ -102,14 +119,6 @@ def _library_song_identities(db: Database, library: Library) -> list[SongIdentit
         SongIdentity(library=library_identity, normalized_path=song.normalized_path)
         for song in db.library.list_songs(library_identity, limit=None)
     ]
-
-
-def _exclude_claimed(db: Database, candidates: list[SongStateCandidate]) -> list[SongStateCandidate]:
-    """Remove claimed candidates using their semantic locators directly."""
-    claimed_identities = {claim.song for claim in db.app.list_claims()}
-    if not claimed_identities:
-        return candidates
-    return [candidate for candidate in candidates if candidate.identity not in claimed_identities]
 
 
 def _state_membership_for_songs(db: Database, songs: Sequence[SongIdentity]) -> Mapping[SongIdentity, set[str]]:
@@ -178,19 +187,16 @@ def discover_next_untagged_file(
     library: Library | None = None,
     exclude_claimed: bool = True,
 ) -> SongStateCandidate | None:
-    """Find the next semantic candidate eligible for ML discovery."""
-    candidates = _state_candidates(db, STATE_NOT_PROCESSED, library)
-    errored = {candidate.identity for candidate in _state_candidates(db, STATE_ERRORED, library)}
-    candidates = [candidate for candidate in candidates if candidate.identity not in errored]
-    if exclude_claimed:
-        candidates = _exclude_claimed(db, candidates)
-    return candidates[0] if candidates else None
+    """Find the next semantic candidate eligible for ML discovery (one query)."""
+    return _next_candidate(db, STATE_NOT_PROCESSED, library, exclude_claimed=exclude_claimed)
 
 
 def count_untagged_files(db: Database, library: Library | None = None) -> int:
-    """Count semantic candidates in the ``not_processed`` state."""
-    candidates = _state_candidates(db, STATE_NOT_PROCESSED, library)
-    return len({candidate.identity for candidate in candidates})
+    """Count semantic candidates in the ``not_processed`` state (one query)."""
+    library_identity = _library_identity(library) if library is not None else None
+    if library is not None and library_identity is None:
+        return 0
+    return db.library.count_songs_with_state(STATE_NOT_PROCESSED, library=library_identity)
 
 
 def discover_next_file_needing_tags(
@@ -198,13 +204,8 @@ def discover_next_file_needing_tags(
     library: Library | None = None,
     exclude_claimed: bool = True,
 ) -> SongStateCandidate | None:
-    """Find the next semantic candidate needing audio tag extraction."""
-    candidates = _state_candidates(db, STATE_NOT_HYDRATED, library)
-    errored = {candidate.identity for candidate in _state_candidates(db, STATE_ERRORED, library)}
-    candidates = [candidate for candidate in candidates if candidate.identity not in errored]
-    if exclude_claimed:
-        candidates = _exclude_claimed(db, candidates)
-    return candidates[0] if candidates else None
+    """Find the next semantic candidate needing audio tag extraction (one query)."""
+    return _next_candidate(db, STATE_NOT_HYDRATED, library, exclude_claimed=exclude_claimed)
 
 
 def count_pending_tag_writes(db: Database) -> int:

@@ -213,6 +213,7 @@ class TestWriteCalibratedTagsWorkflow:
             output_streams=output_streams,
             head_infos=head_infos,
             calibrations={"happy": {"p5": 0.1}},
+            head_thresholds={},
         )
         aggregate_mood_tags.assert_called_once_with(head_outputs)
         db.library.tags.replace_mood_tags.assert_called_once_with(

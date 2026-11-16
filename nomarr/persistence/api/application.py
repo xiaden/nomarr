@@ -549,6 +549,14 @@ class AppDb:
         """Replace the web UI's preferences document."""
         self._app_repo.set_ui_preferences(preferences)
 
+    def get_head_thresholds(self) -> dict[str, Any]:
+        """Per-head tier threshold overrides, keyed by head name."""
+        return self._app_repo.get_head_thresholds()
+
+    def set_head_thresholds(self, thresholds: dict[str, Any]) -> None:
+        """Replace the per-head tier threshold overrides."""
+        self._app_repo.set_head_thresholds(thresholds)
+
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its configuration identity."""
         self._app_repo.remove_config_option(self._config_storage_key(key))

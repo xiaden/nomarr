@@ -18,8 +18,12 @@ persistence projections and no duplicate identity fields.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+
+if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,4 +126,19 @@ class BackboneVectorWrite:
             raise ValueError("BackboneVectorWrite.segmentation_hash must remain None")
 
 
-__all__ = ["BackboneVectorWrite", "EmbeddingCounts", "SongVector", "VectorMatch"]
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BackboneInferenceWrite:
+    """One backbone's part of a song's inference results: its vectors and embedding stream."""
+
+    backbone: str
+    vectors: tuple[BackboneVectorWrite, ...] = ()
+    embedding_stream: EmbeddingStream | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.backbone, str) or not self.backbone.strip():
+            raise ValueError("BackboneInferenceWrite.backbone must be a non-blank str")
+        if not isinstance(self.vectors, tuple) or not all(isinstance(v, BackboneVectorWrite) for v in self.vectors):
+            raise TypeError("BackboneInferenceWrite.vectors must be a tuple of BackboneVectorWrite")
+
+
+__all__ = ["BackboneInferenceWrite", "BackboneVectorWrite", "EmbeddingCounts", "SongVector", "VectorMatch"]

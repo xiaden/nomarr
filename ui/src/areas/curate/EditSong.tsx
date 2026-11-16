@@ -9,6 +9,7 @@ import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Input } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
+import { PlayButton } from "@/ui/PlayButton";
 
 const COMMON = ["title", "artist", "album_artist", "album", "genre", "year", "composer", "label"];
 
@@ -43,7 +44,10 @@ function TagEditor({ fileId }: { fileId: string }) {
   if (!tags.data) return null;
   return (
     <div className="mt-4">
-      <p className="mb-2 break-all text-xs text-faint">{tags.data.path}</p>
+      <p className="mb-2 flex items-center gap-1 break-all text-xs text-faint">
+        <PlayButton song={{ fileId, title: tags.data.path.split("/").pop() ?? "" }} />
+        {tags.data.path}
+      </p>
       <div className="grid gap-2">
         {current.map(([key, values]) => (
           <label key={key} className="grid items-center gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -83,7 +87,8 @@ export function EditSong() {
       {deferred && !fileId && (
         <ul className="mt-2 max-h-56 overflow-y-auto text-sm">
           {songs.data?.files.map((song) => (
-            <li key={song.file_id}>
+            <li key={song.file_id} className="flex items-center gap-1">
+              <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
               <button type="button" onClick={() => setFileId(song.file_id)} className="w-full truncate rounded px-2 py-1 text-left hover:bg-raised">
                 {song.title ?? song.path.split("/").pop()} <span className="text-faint">· {song.artist}</span>
               </button>
