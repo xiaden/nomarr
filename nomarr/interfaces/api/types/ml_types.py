@@ -79,3 +79,26 @@ class MarkConfiguredRequest(BaseModel):
     """Request body for POST /api/web/machine-learning/model/{model_id}/mark-configured."""
 
     value: bool
+
+
+class SectionThresholdItem(BaseModel):
+    """One backbone's section threshold: what is in use and the measured default."""
+
+    backbone: str
+    threshold: float
+    default: float
+    is_default: bool
+
+
+class SectionThresholdsResponse(BaseModel):
+    """Every backbone's section threshold, with the allowed range."""
+
+    backbones: list[SectionThresholdItem]
+    minimum: float
+    maximum: float
+
+
+class SectionThresholdRequest(BaseModel):
+    """A new section threshold for one backbone."""
+
+    threshold: float

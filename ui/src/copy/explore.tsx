@@ -18,6 +18,15 @@ export const MOOD_TIERS: ReactNode = (
   </>
 );
 
+export const SHARES_HOW: ReactNode = (
+  <>
+    Nomarr cuts each song into sections where its sound holds steady, and asks each head about every section. The
+    bar is how much of the song (quiet parts left out) reads as that quality, so a song with a happy chorus and sad
+    verses can be 40% happy. Each head gives one number: a song 40% happy is not &ldquo;60% not happy&rdquo; by a
+    second measure, it is the same reading. <b>High-pitch voice</b> counts only the parts that are sung.
+  </>
+);
+
 export const MOOD_WHY: ReactNode = (
   <>
     Each row is one head: a small model that scores one quality from the song's embedding. <b>Raw</b> is the head's own

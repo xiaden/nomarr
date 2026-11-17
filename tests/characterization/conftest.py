@@ -36,6 +36,8 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, Tag
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.db import Database
 
+from .db_guard import require_test_database
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -89,7 +91,7 @@ def test_db_url(request) -> str:
     """
     override = os.environ.get("NOMARR_TEST_DATABASE_URL")
     if override:
-        return override
+        return require_test_database(override)  # never a live database: fixtures delete everything
     pg = request.getfixturevalue("postgres_container")
     return (
         f"postgresql+psycopg2://{pg.username}:{pg.password}"

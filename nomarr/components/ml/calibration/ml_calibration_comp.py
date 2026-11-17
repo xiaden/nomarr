@@ -12,6 +12,8 @@ import logging
 import os
 from typing import TYPE_CHECKING, Any, cast
 
+import numpy as np
+
 from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
@@ -19,32 +21,36 @@ from nomarr.helpers.dto.ml_dto import SaveCalibrationSidecarsResult
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
     from nomarr.helpers.dataclasses.tags_dataclass import Tags
     from nomarr.persistence.db import Database
 
 
-def mood_tags_to_assignments(mood_tags: Tags | None) -> MoodAssignments | None:
+def mood_tags_to_assignments(mood_tags: Tags | None, shares: Mapping[str, int] | None = None) -> MoodAssignments | None:
     """Canonicalize aggregated mood tags into the tag owner's assignment value.
 
     The tag owner validates and canonicalizes again before SQL; this conversion
     only maps the aggregation output's unprefixed tier names (``mood-strict``)
     onto the owner's literal ``nom:`` tiers and normalizes values to strings.
 
-    ``None`` means no mood output and is the owner's clear-all-mood
-    representation; the marker is still applied by the owner so a calibrated
-    no-output publication is recorded.
+    ``shares`` (slug -> whole percent, see ``helpers/constants/head_shares``) are
+    published with the tiers. ``None`` means no mood output and no shares: the
+    owner's clear-all representation; the marker is still applied by the owner so a
+    calibrated no-output publication is recorded.
     """
-    if mood_tags is None:
+    if mood_tags is None and not shares:
         return None
     tiers: dict[str, tuple[str, ...]] = {}
-    for tag in mood_tags:
+    for tag in mood_tags or ():
         normalized = tag.name if tag.name.startswith("nom:") else f"nom:{tag.name}"
         tiers[normalized] = tuple(str(value) for value in tag.values)
     return MoodAssignments(
         strict=tiers.get("nom:mood-strict", ()),
         regular=tiers.get("nom:mood-regular", ()),
         loose=tiers.get("nom:mood-loose", ()),
+        shares=tuple((shares or {}).items()),
     )
 
 
@@ -199,6 +205,19 @@ def apply_minmax_calibration(raw_score: float, calibration: dict[str, Any]) -> f
     scaled = (raw_score - p5) / (p95 - p5)
     clamped: float = max(0.0, min(1.0, scaled))
     return clamped
+
+
+def apply_minmax_calibration_array(raw: np.ndarray, calibration: dict[str, Any] | None) -> np.ndarray:
+    """:func:`apply_minmax_calibration` over a whole per-patch stream (same rules, vectorised)."""
+    values = np.asarray(raw, dtype=np.float64)
+    if calibration is None:
+        return values
+    p5 = calibration.get("p5")
+    p95 = calibration.get("p95")
+    if p5 is None or p95 is None or p95 <= p5:
+        return values
+    result: np.ndarray = np.clip((values - p5) / (p95 - p5), 0.0, 1.0)
+    return result
 
 
 def compute_calibration_def_hash(model_id: str, head_name: str, label: str) -> str:

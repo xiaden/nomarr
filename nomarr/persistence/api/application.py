@@ -557,6 +557,22 @@ class AppDb:
         """Replace the per-head tier threshold overrides."""
         self._app_repo.set_head_thresholds(thresholds)
 
+    def get_compare_state(self) -> dict[str, Any]:
+        """The playlist-comparison experiment: settings, trials and votes."""
+        return self._app_repo.get_compare_state()
+
+    def set_compare_state(self, state: dict[str, Any]) -> None:
+        """Replace the playlist-comparison experiment document."""
+        self._app_repo.set_compare_state(state)
+
+    def get_section_thresholds(self) -> dict[str, Any]:
+        """Per-backbone section threshold overrides, keyed by backbone."""
+        return self._app_repo.get_section_thresholds()
+
+    def set_section_thresholds(self, thresholds: dict[str, Any]) -> None:
+        """Replace the per-backbone section threshold overrides."""
+        self._app_repo.set_section_thresholds(thresholds)
+
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its configuration identity."""
         self._app_repo.remove_config_option(self._config_storage_key(key))

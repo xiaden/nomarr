@@ -300,3 +300,52 @@ class TestMlIfModelOutputRoutes:
         assert response.status_code == 200
         assert response.json() == {"status": "probe_scheduled"}
         mock_ml_service.clear_vram_measurements.assert_called_once_with()
+
+
+# ---------------------------------------------------------------------------
+# Section thresholds (Research -> Advanced)
+#
+# Spec (the maintainer, 2026-11-16): measured defaults, editable per backbone; a bad value or an unknown
+# backbone is refused with a clear status, and every answer is the full list.
+# ---------------------------------------------------------------------------
+
+_SECTION_LIST = {
+    "backbones": [
+        {"backbone": "effnet", "threshold": 0.6, "default": 0.6, "is_default": True},
+        {"backbone": "musicnn", "threshold": 0.45, "default": 0.55, "is_default": False},
+    ],
+    "minimum": 0.3,
+    "maximum": 1.5,
+}
+
+
+@pytest.mark.unit
+def test_section_thresholds_are_listed_with_defaults_and_range(app: FastAPI, mock_ml_service: MagicMock) -> None:
+    mock_ml_service.list_section_thresholds.return_value = _SECTION_LIST
+    response = TestClient(app).get("/api/web/machine-learning/section-thresholds")
+    assert response.status_code == 200
+    assert response.json() == _SECTION_LIST
+
+
+@pytest.mark.unit
+def test_setting_and_resetting_a_section_threshold(app: FastAPI, mock_ml_service: MagicMock) -> None:
+    mock_ml_service.list_section_thresholds.return_value = _SECTION_LIST
+    client = TestClient(app)
+
+    put = client.put("/api/web/machine-learning/section-thresholds/musicnn", json={"threshold": 0.45})
+    assert put.status_code == 200
+    mock_ml_service.set_section_threshold.assert_called_with("musicnn", 0.45)
+
+    reset = client.delete("/api/web/machine-learning/section-thresholds/musicnn")
+    assert reset.status_code == 200
+    mock_ml_service.set_section_threshold.assert_called_with("musicnn", None)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("error", "status"), [(ValueError("out of range"), 422), (LookupError("Unknown"), 404)])
+def test_a_refused_section_threshold_says_why(
+    app: FastAPI, mock_ml_service: MagicMock, error: Exception, status: int
+) -> None:
+    mock_ml_service.set_section_threshold.side_effect = error
+    response = TestClient(app).put("/api/web/machine-learning/section-thresholds/effnet", json={"threshold": 9})
+    assert response.status_code == status

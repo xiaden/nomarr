@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, and_, case, delete, exists, func, or_, select, update
+from sqlalchemy import Table, case, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 _T = cast("Table", Song.__table__)
 _TAGS = cast("Table", Tag.__table__)
 _SONG_TAGS = cast("Table", SongTag.__table__)
+_RESOLVE_CHUNK = 5000  # paths per IN list when resolving song ids
 
 
 def _row_to_dto(row: Row) -> SongRow:
@@ -508,20 +509,28 @@ class SongRepository:
     def get_song_ids_by_normalized_paths(self, identities: list[tuple[int, str]]) -> dict[tuple[int, str], int]:
         """Resolve ``(library_id, normalized_path)`` natural keys to song primary keys.
 
-        Set-based: one query for the whole batch (no per-song lookup loop).
+        Set-based: one ``library_id = ? AND normalized_path IN (...)`` query per
+        library and chunk of paths (no per-song lookup loop), which uses
+        uq_songs_library_norm_path. An OR of one pair per song does not: over the
+        whole library (calibration apply) it hit the statement timeout.
         Returns ``{(library_id, normalized_path): song_id}``. This is the
         storage-side resolver the tag facade uses to translate domain
         ``SongIdentity`` values into internal song primary keys.
         """
-        if not identities:
-            return {}
-        conditions = [
-            and_(_T.c.library_id == library_id, _T.c.normalized_path == normalized_path)
-            for (library_id, normalized_path) in identities
-        ]
-        stmt = select(_T.c.library_id, _T.c.normalized_path, _T.c.id).where(or_(*conditions))
-        result = self._session.execute(stmt)
-        return {(row[0], row[1]): row[2] for row in result.all()}
+        by_library: dict[int, list[str]] = {}
+        for library_id, normalized_path in identities:
+            by_library.setdefault(library_id, []).append(normalized_path)
+        found: dict[tuple[int, str], int] = {}
+        for library_id, paths in by_library.items():
+            unique = list(dict.fromkeys(paths))
+            for start in range(0, len(unique), _RESOLVE_CHUNK):
+                stmt = select(_T.c.normalized_path, _T.c.id).where(
+                    _T.c.library_id == library_id,
+                    _T.c.normalized_path.in_(unique[start : start + _RESOLVE_CHUNK]),
+                )
+                for path, song_id in self._session.execute(stmt).all():
+                    found[(library_id, path)] = song_id
+        return found
 
     def get_song_ids_by_paths(self, library_id: int, paths: list[str]) -> dict[str, int]:
         """Return song IDs keyed by path within a library."""

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from nomarr.facades.navidrome import NavidromeFacade
     from nomarr.facades.playlist_import import PlaylistImportFacade
     from nomarr.facades.preferences import PreferencesFacade
+    from nomarr.facades.research_compare import CompareFacade
     from nomarr.facades.tagging import TaggingFacade
     from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
     from nomarr.facades.vector_search import VectorSearchFacade
@@ -169,6 +170,16 @@ def get_preferences_facade() -> PreferencesFacade:
     from nomarr.app import application
 
     return cast("PreferencesFacade", application.get_service("preferences"))
+
+
+def get_compare_service() -> CompareFacade:
+    """Get CompareFacade instance (blind playlist comparison)."""
+    from nomarr.app import application
+
+    service = application.services.get("research_compare")
+    if not service:
+        raise HTTPException(status_code=503, detail="Playlist comparison not available")
+    return cast("CompareFacade", service)
 
 
 def get_vector_search_service() -> VectorSearchFacade:

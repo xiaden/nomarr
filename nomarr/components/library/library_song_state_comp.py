@@ -221,9 +221,11 @@ def get_errored_song_ids(db: Database, library: Library, limit: int | None = 500
 
 
 def count_errored_songs(db: Database, library: Library) -> int:
-    """Count errored songs for one library."""
-    errored = get_errored_song_ids(db, library, limit=None)
-    return len(errored)
+    """Count errored songs for one library (one query; never loads the songs)."""
+    library_identity = _library_identity(library)
+    if library_identity is None:
+        return 0
+    return db.library.count_songs_with_state(STATE_ERRORED, library=library_identity)
 
 
 def mark_song_errored(db: Database, song: SongIdentity) -> None:
@@ -264,8 +266,11 @@ def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
 
 
 def library_has_tagged_files(db: Database, library: Library) -> bool:
-    """Return whether a library contains at least one tagged song."""
-    return bool(_state_candidates(db, STATE_PROCESSED, library))
+    """Return whether a library contains at least one tagged song (one query, LIMIT 1)."""
+    library_identity = _library_identity(library)
+    if library_identity is None:
+        return False
+    return db.library.next_song_with_state(STATE_PROCESSED, library=library_identity) is not None
 
 
 def song_has_tagged_state(db: Database, song: SongIdentity) -> bool:

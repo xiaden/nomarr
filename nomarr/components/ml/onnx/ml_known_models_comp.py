@@ -35,8 +35,8 @@ from __future__ import annotations
 KNOWN_MODELS: dict[str, list[tuple[int, str]]] = {
     # -- effnet backbone ---------------------------------------------------
     "approachability_2c-discogs-effnet-1": [
-        (0, "Mainstream"),
-        (1, "Fringe"),
+        (0, "Fringe"),  # upstream: "not approachable"
+        (1, "Mainstream"),  # upstream: "approachable"
     ],
     "engagement_2c-discogs-effnet-1": [
         (0, "Atmospheric"),
@@ -57,34 +57,51 @@ KNOWN_MODELS: dict[str, list[tuple[int, str]]] = {
     ],
     "mood_aggressive-msd-musicnn-1": [
         (0, "Aggressive"),
-        (1, "Relaxed"),
+        (1, "Not aggressive"),
     ],
     "mood_happy-msd-musicnn-1": [
         (0, "Happy"),
         (1, "Not happy"),
     ],
     "mood_party-msd-musicnn-1": [
-        (0, "Party-like"),
-        (1, "Not party-like"),
+        (0, "Not party-like"),  # upstream: non_party
+        (1, "Party-like"),
     ],
     "mood_relaxed-msd-musicnn-1": [
-        (0, "Relaxed"),
-        (1, "Not relaxed"),
+        (0, "Not relaxed"),  # upstream: non_relaxed
+        (1, "Relaxed"),
     ],
     "mood_sad-msd-musicnn-1": [
-        (0, "Sad"),
-        (1, "Not sad"),
-    ],
-    "tonal_atonal-msd-musicnn-1": [
-        (0, "Atonal"),
-        (1, "Tonal"),
+        (0, "Not sad"),  # upstream: non_sad
+        (1, "Sad"),
     ],
     "voice_instrumental-msd-musicnn-1": [
         (0, "Instrumental only"),
         (1, "Has vocals"),
     ],
 }
-"""Mapping of shipped model stems to their output label definitions."""
+"""Mapping of shipped model stems to their output label definitions.
+
+tonal_atonal-msd-musicnn-1 is no longer shipped (removed 2026-11-17): on clean synthetic
+clips it read major triads as 75-88% atonal and random off-scale pitches as the most
+tonal, and it called 71% of the library atonal. Essentia's effnet version of the head,
+trained on the same 345 excerpts, read every clip as atonal.
+"""
+
+# Labels shipped before 2026-11-17 that named the wrong class: four heads list the negative
+# class first upstream (non_party, non_relaxed, non_sad, "not approachable"), and
+# mood_aggressive's "not_aggressive" was called "Relaxed", the same name as mood_relaxed's
+# positive class. Checked on the shipped files: across 600 songs mood_relaxed's index 0
+# rises with mood_aggressive's "aggressive" (r = +0.74) and mood_party's index 0 falls with
+# "danceable" (r = -0.59). Registration renames a stored label that still equals one of
+# these old defaults; a label someone set by hand is kept.
+SUPERSEDED_LABELS: dict[str, dict[int, str]] = {
+    "approachability_2c-discogs-effnet-1": {0: "Mainstream", 1: "Fringe"},
+    "mood_aggressive-msd-musicnn-1": {1: "Relaxed"},
+    "mood_party-msd-musicnn-1": {0: "Party-like", 1: "Not party-like"},
+    "mood_relaxed-msd-musicnn-1": {0: "Relaxed", 1: "Not relaxed"},
+    "mood_sad-msd-musicnn-1": {0: "Sad", 1: "Not sad"},
+}
 
 
 def get_known_outputs(
@@ -114,9 +131,9 @@ def build_opponent_map(
     labels``.
 
     This enables conflict suppression without a hand-maintained pair table.
-    Cross-head conflicts are covered because labels that appear in multiple
-    stems (e.g. ``"relaxed"`` in both ``mood_aggressive`` and
-    ``mood_relaxed``) carry opponent relationships from all their source stems.
+    A label that appeared in several stems would carry opponents from all of
+    them; no shipped label does since mood_aggressive's second class became
+    "Not aggressive" (2026-11-17), so suppression is within each head.
 
     Args:
         known_models: The ``KNOWN_MODELS`` dict.

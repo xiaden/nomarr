@@ -577,12 +577,12 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert counts["stat"] == 2
         assert result.enumerated_entries == {"a.mp3", "b.flac", "notes.txt"}
 
-    def test_non_regular_audio_entry_is_isolated_failure_and_witnessed(self, tmp_path: Path) -> None:
-        """A directory whose name looks like audio is a per-file failure.
+    def test_a_folder_named_like_audio_is_skipped_quietly_and_witnessed(self, tmp_path: Path) -> None:
+        """A directory whose name looks like audio is a folder, not a failed file.
 
-        It must be counted, warned about with ``not a regular file``, left in
-        ``enumerated_entries`` as raw listing material, and excluded from the
-        discovered/upserted set so classification cannot silently change.
+        A folder whose name ends like audio (an artist called "something.mp3") is not a failed file. The
+        folder walk scans it on its own. It stays in ``enumerated_entries`` as raw listing material and out of
+        the discovered/upserted set, so classification cannot silently change.
         """
         mock_db = MagicMock()
         library_root = tmp_path / "music"
@@ -606,9 +606,35 @@ class TestEnumeratedEntriesAndPerFileClassification:
                 db=mock_db,
             )
 
-        assert result.stats["files_failed"] == 1
-        assert any("not a regular file" in warning for warning in result.warnings)
+        assert result.stats["files_failed"] == 0
+        assert result.warnings == []
         assert result.enumerated_entries == {"x.mp3", "song.mp3"}
         assert str(pseudo_track) not in result.discovered_paths
         assert result.discovered_paths == {str(real_track)}
         assert {Path(entry["path"]).name for entry in result.file_entries} == {"song.mp3"}
+
+    def test_other_non_regular_audio_entries_are_isolated_failures(self, tmp_path: Path) -> None:
+        """Anything else that is not a regular file (a named pipe here) is still a per-file
+        failure, warned about and witnessed, never discovered."""
+        mock_db = MagicMock()
+        library_root = tmp_path / "music"
+        folder_path = library_root / "Rock"
+        folder_path.mkdir(parents=True)
+        os.mkfifo(folder_path / "pipe.mp3")
+        real_track = _make_audio_file(folder_path / "song.mp3")
+
+        with (
+            patch(
+                f"{MODULE}.build_library_path_from_input",
+                side_effect=lambda path, _db: _make_valid_library_path(Path(path)),
+            ),
+            patch(f"{MODULE}.now_ms", return_value=Milliseconds(1)),
+        ):
+            result = scan_folder_files(
+                folder_path=folder_path, library_root=library_root, existing_files={}, db=mock_db
+            )
+
+        assert result.stats["files_failed"] == 1
+        assert any("not a regular file" in warning for warning in result.warnings)
+        assert result.enumerated_entries == {"pipe.mp3", "song.mp3"}
+        assert result.discovered_paths == {str(real_track)}

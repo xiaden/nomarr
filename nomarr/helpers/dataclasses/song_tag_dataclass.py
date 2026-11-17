@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from numbers import Real
 from typing import TYPE_CHECKING, Literal, get_args
 
+from nomarr.helpers.constants.head_shares import SHARE_SLUGS, SHARE_TAG_NAMES, SHARE_TAG_PREFIX
+
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
@@ -63,9 +65,10 @@ class SongTagAssignment:
 
 MoodTier = Literal["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
 
-# The only ``nom:`` tags Nomarr generates. Any other ``nom:`` tag was imported
-# from a file (an older Nomarr's keys, or source metadata such as ISRC).
-NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier))
+# The only ``nom:`` tags Nomarr generates: the mood tiers and the per-head shares
+# (``nom:share-happy`` = "38"). Any other ``nom:`` tag was imported from a file (an
+# older Nomarr's keys, or source metadata such as ISRC).
+NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier)) | SHARE_TAG_NAMES
 MoodMarkerStatus = Literal["calibrated", "uncalibrated", "UNPROVEN"]
 MoodWriteStatus = Literal[
     "UPDATED",
@@ -89,8 +92,23 @@ class MoodAssignments:
     strict: tuple[str, ...] = ()
     regular: tuple[str, ...] = ()
     loose: tuple[str, ...] = ()
+    # (slug, whole percent) per head: how much of the song reads as that head's class.
+    shares: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
+        if isinstance(self.shares, (str, bytes)):
+            raise TypeError("MoodAssignments.shares must be a sequence of (slug, percent)")
+        shares: dict[str, int] = {}
+        for item in self.shares:
+            slug, percent = item
+            if slug not in SHARE_SLUGS:
+                raise ValueError(f"unknown share {slug!r}")
+            if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
+                raise ValueError("a share is a whole percent from 0 to 100")
+            if slug in shares:
+                raise ValueError(f"share {slug!r} given twice")
+            shares[slug] = percent
+        object.__setattr__(self, "shares", tuple(sorted(shares.items())))
         for field_name in ("strict", "regular", "loose"):
             values = getattr(self, field_name)
             if isinstance(values, (str, bytes)):
@@ -112,6 +130,12 @@ class MoodAssignments:
             ("nom:mood-regular", self.regular),
             ("nom:mood-loose", self.loose),
         )
+
+    @property
+    def tags(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Every owned tag this replacement publishes: the three tiers, then one tag per share."""
+        shares = tuple((f"{SHARE_TAG_PREFIX}{slug}", (str(percent),)) for slug, percent in self.shares)
+        return (*self.tiers, *shares)
 
 
 @dataclass(frozen=True, slots=True)

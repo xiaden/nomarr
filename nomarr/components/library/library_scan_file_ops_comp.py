@@ -245,7 +245,14 @@ def save_folder_record(
     mtime: int,
     file_count: int,
 ) -> None:
-    """Upsert a folder cache record matched by its library-scoped path."""
+    """Upsert a folder cache record matched by its library-scoped path.
+
+    The library root (``rel_path == ""``) has no cache record: folder records need a
+    path, and the root's few loose files are cheap to list on every scan. Its files are
+    still scanned and the root still counts as reconciled.
+    """
+    if not rel_path:
+        return
     # One indexed path lookup per folder, not a reload of the whole cache (#180).
     db.library.save_library_folder(library, _folder_value(rel_path, mtime, file_count))
 

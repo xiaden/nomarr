@@ -25,6 +25,14 @@ stream_store_module = importlib.import_module("nomarr.components.ml.inference.ml
 wf_module = importlib.import_module("nomarr.workflows.calibration.write_calibrated_tags_wf")
 
 
+@pytest.fixture(autouse=True)
+def _no_head_share_sections(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests pin publication and hash ordering on a MagicMock database; the head shares
+    (tested in test_head_share_comp and the Postgres apply test) see no stored sections here."""
+    monkeypatch.setattr(wf_module, "load_section_thresholds", MagicMock(return_value={}))
+    monkeypatch.setattr(wf_module, "load_patch_sections", MagicMock(return_value={}))
+
+
 def _song_identity(path: str = "example.flac") -> SongIdentity:
     return SongIdentity(
         library=LibraryIdentity(library_uuid="library-1", name="Music", root_path="/music"),
@@ -43,6 +51,7 @@ _CALIBRATION_VERSION = "0123456789abcdef0123456789abcdef"
 class _FakeHeadInfo:
     def __init__(self, *, name: str, labels: list[str], model_path: str, is_regression_head: bool = False) -> None:
         self.name = name
+        self.backbone = "musicnn"  # HeadInfo always carries it; the head shares group by it
         self.labels = labels
         self.model_path = model_path
         self.is_regression_head = is_regression_head

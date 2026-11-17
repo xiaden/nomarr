@@ -6,6 +6,11 @@
 > It is NOT canonical Nomarr documentation. The content below describes upstream Essentia
 > models and may not reflect Nomarr's actual implementation, configuration, or model usage.
 >
+> **Class lists below are not output order.** A head's output index order is the `classes`
+> array in its own metadata file (`https://essentia.upf.edu/models/classification-heads/<name>/<stem>.json`).
+> For mood_party, mood_relaxed, mood_sad and approachability that array lists the negative
+> class first, unlike the lists on this page.
+>
 > **For Nomarr-specific model information**, see:
 >
 > - [Architecture Overview](../dev/architecture.md) for how models are integrated

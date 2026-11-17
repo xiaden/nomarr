@@ -13,7 +13,11 @@ Answers, per head, from data Nomarr already stores (no models are run):
                  from the second half of each song. For gender, also pooled over vocal patches only.
 
 Run inside the app container (it reads the same database as Nomarr):
-    python3 scripts/segmentation_research/measure_heads.py [--json out.json]
+    python3 scripts/segmentation_research/measure_heads.py [--sample 4000] [--json out.json]
+
+``--sample`` measures a seeded random sample of processed songs (all of them hold
+~0.8 MB of decoded embeddings each, too much for a full library). Thresholds are
+tuned on the first TUNE_SONGS of the sample and then applied to all of it.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
 from nomarr.persistence.db import Database
 
 TARGET_SECTIONS = 9  # roughly verse/chorus scale; see the sweep printed for each backbone
+TUNE_SONGS = 500  # thresholds are tuned on this many sampled songs, then applied to all
 RNG = np.random.default_rng(0)
 
 
@@ -79,7 +84,7 @@ def boundary_f1(found: set[int], reference: set[int], tolerance: int = 1) -> flo
     return 0.0 if precision + recall == 0 else 2 * precision * recall / (precision + recall)
 
 
-def load(db: Database):
+def load(db: Database, sample: int | None):
     """Per song: per backbone (embeddings, usable mask); per head: (backbone, label0 scores)."""
     models = {m.id: m for m in db.ml.list_models()}
     output_head: dict[str, tuple[str, str, str, int]] = {}
@@ -92,22 +97,28 @@ def load(db: Database):
                 output.output_index or 0,
             )
     calibration = {(s.head_name, s.label): (s.p5, s.p95) for s in load_all_calibration_states(db)}
-    songs = []
+    processed = []
     for library in db.library.list_libraries():
         identity = LibraryIdentity(library_uuid=library.library_uuid, name=library.name, root_path=library.root_path)
-        for candidate in db.library.list_songs_in_any_state([STATE_PROCESSED], library=identity):
-            song = candidate.identity
-            backbones = {}
-            for backbone in ("effnet", "musicnn"):
-                stream = db.ml.get_embedding_stream(song, backbone)
-                if stream is not None:
-                    backbones[backbone] = (stream_embeddings(stream), silence_mask(stream_loudness_db(stream)))
-            heads: dict[str, dict[int, tuple[str, str, np.ndarray]]] = defaultdict(dict)
-            for out in db.ml.list_output_streams_for_song(song):
-                if out.output_id in output_head:
-                    head, backbone, label, index = output_head[out.output_id]
-                    heads[head][index] = (backbone, label, np.asarray(out.values, dtype=np.float64))
-            songs.append((backbones, heads))
+        processed += [c.identity for c in db.library.list_songs_in_any_state([STATE_PROCESSED], library=identity)]
+    if sample is not None and sample < len(processed):
+        chosen = sorted(RNG.choice(len(processed), size=sample, replace=False).tolist())
+        processed = [processed[i] for i in chosen]
+        RNG.shuffle(processed)  # the first TUNE_SONGS are a random subset too
+    print(f"loading {len(processed)} songs", flush=True)
+    songs = []
+    for song in processed:
+        backbones = {}
+        for backbone in ("effnet", "musicnn"):
+            stream = db.ml.get_embedding_stream(song, backbone)
+            if stream is not None:
+                backbones[backbone] = (stream_embeddings(stream), silence_mask(stream_loudness_db(stream)))
+        heads: dict[str, dict[int, tuple[str, str, np.ndarray]]] = defaultdict(dict)
+        for out in db.ml.list_output_streams_for_song(song):
+            if out.output_id in output_head:
+                head, backbone, label, index = output_head[out.output_id]
+                heads[head][index] = (backbone, label, np.asarray(out.values, dtype=np.float64))
+        songs.append((backbones, heads))
     return songs, calibration
 
 
@@ -128,16 +139,17 @@ def pick_threshold(streams: list[tuple[np.ndarray, np.ndarray]]) -> tuple[float,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json")
+    parser.add_argument("--sample", type=int, default=None, help="seeded random sample of processed songs")
     args = parser.parse_args()
     db = Database(url=os.environ["PG_DATABASE_URL"])
-    songs, calibration = load(db)
+    songs, calibration = load(db, args.sample)
     print(f"songs: {len(songs)}")
     report: dict[str, object] = {"songs": len(songs), "backbones": {}, "heads": {}}
 
     emb_sections: dict[str, list[list[Section]]] = {}
     for backbone in ("effnet", "musicnn"):
         streams = [b[backbone] for b, _ in songs if backbone in b]
-        threshold, sweep = pick_threshold(streams)
+        threshold, sweep = pick_threshold(streams[:TUNE_SONGS])
         emb_sections[backbone] = [segment_stream(e, threshold) for e, _ in streams]
         report["backbones"][backbone] = {"threshold": threshold, "sweep": sweep}
         print(
@@ -160,12 +172,12 @@ def main() -> int:
         halves, vocal_halves = [], []
         backbone_of = None
         song_index = dict.fromkeys(emb_sections, 0)
-        per_song = []
+        per_song: dict[tuple[int, str], int] = {}
         for i, (backbones, heads) in enumerate(songs):
             channels = heads.get(head)
             for bb in emb_sections:
                 if bb in backbones:
-                    per_song.append((i, bb, song_index[bb]))
+                    per_song[(i, bb)] = song_index[bb]
                     song_index[bb] += 1
             if not channels:
                 continue
@@ -176,7 +188,7 @@ def main() -> int:
             _, usable = backbones[backbone]
             if raw.shape[0] != usable.shape[0]:
                 continue
-            index = next(k for (s, bb, k) in per_song if s == i and bb == backbone)
+            index = per_song[(i, backbone)]
             sections = [s for s in emb_sections[backbone][index] if s.members(usable).size]
             score = calibrated(raw, head, label, calibration)
             members = [s.members(usable) for s in sections]
@@ -209,7 +221,7 @@ def main() -> int:
             best = None
             for threshold in np.concatenate([np.arange(0.002, 0.05, 0.002), np.arange(0.05, 1.0, 0.02)]):
                 counts = []
-                for _i, (backbones, heads) in enumerate(songs):
+                for _i, (backbones, heads) in enumerate(songs[:TUNE_SONGS]):
                     channels = heads.get(head)
                     if not channels or backbone_of not in backbones:
                         continue
@@ -230,7 +242,7 @@ def main() -> int:
                 _embeddings, usable = backbones[backbone]
                 if raw.shape[0] != usable.shape[0]:
                     continue
-                index = next(k for (s, bb, k) in per_song if s == i and bb == backbone)
+                index = per_song[(i, backbone)]
                 emb_bounds = boundaries(emb_sections[backbone][index])
                 own = boundaries(segment_scores(calibrated(raw, head, label, calibration), own_threshold))
                 f = boundary_f1(own, emb_bounds)

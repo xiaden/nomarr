@@ -7,6 +7,7 @@ so they never touch persistence directly.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_records_comp import list_library_records
@@ -16,6 +17,8 @@ from nomarr.components.library.library_song_state_comp import (
     get_calibration_status_by_library,
     transition_song_state,
 )
+from nomarr.components.ml.calibration.ml_calibration_comp import compute_global_calibration_hash
+from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
 from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
@@ -23,6 +26,8 @@ from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
@@ -114,7 +119,7 @@ def load_all_calibration_states(
 
 
 CalibrationKey = tuple[str, str]
-"""``(head_name, label)``: labels repeat across heads (two heads emit "Relaxed")."""
+"""``(head_name, label)``: a label name is only unique within its head."""
 
 
 def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]]:
@@ -139,6 +144,29 @@ def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]
 
     logger.debug("[calibration_state] Loaded %d calibrations from database", len(calibrations))
     return calibrations
+
+
+def rename_calibration_labels(db: Database, model_id: str, head_name: str, renames: Mapping[str, str]) -> int:
+    """Move one head's calibration states and history from old label names to new ones.
+
+    ``renames`` maps old -> new and may swap names ("Relaxed" <-> "Not relaxed"): every
+    affected row is read first, then removed, then written back under its new name, so a
+    swap never overwrites the other side. Percentiles, histograms and snapshot times are
+    kept: they belong to the output, not to its name. Returns the states moved.
+    """
+    states = [s for s in db.ml.list_calibration_states() if s.model_id == model_id and s.head_name == head_name]
+    moving = [s for s in states if s.label in renames]
+    history = {old: db.ml.list_calibration_history(model_id, head_name, old) for old in renames}
+    for state in moving:
+        db.ml.remove_calibration_state(state)
+    for old in renames:
+        db.ml.remove_calibration_history(model_id, head_name, old, keep_count=0)
+    for state in moving:
+        db.ml.replace_calibration_state(replace(state, label=renames[state.label]))
+    for old, snapshots in history.items():
+        for snapshot in snapshots:
+            db.ml.add_calibration_history(replace(snapshot, label=renames[old]))
+    return len(moving)
 
 
 def delete_calibration_state(
@@ -226,6 +254,40 @@ def get_calibration_version(db: Database) -> str | None:
 def set_calibration_version(db: Database, version_hash: str) -> None:
     """Set the global calibration version hash."""
     db.app.set_calibration_version(version_hash)
+
+
+# Bump when the head-share computation (ml_head_share_comp) changes what it stores.
+SHARES_FORMAT = 2  # 2: the tonal share was dropped with the tonal_atonal head
+
+
+def current_calibration_version(db: Database) -> str:
+    """The version a song's calibrated tags must carry to be current.
+
+    Covers every calibration state (``compute_global_calibration_hash``) and the inputs
+    of the head shares that calibration apply also writes: the per-backbone section
+    thresholds and ``SHARES_FORMAT``. Changing any of them makes every song's tags stale.
+    """
+    import hashlib
+
+    base = compute_global_calibration_hash(load_all_calibration_states(db))
+    sections = ",".join(f"{backbone}={value:.4f}" for backbone, value in sorted(load_section_thresholds(db).items()))
+    return hashlib.md5(f"{base}|shares={SHARES_FORMAT}|sections={sections}".encode()).hexdigest()
+
+
+def refresh_calibration_version(db: Database) -> int | None:
+    """Store the current version; when it changed, send calibrated songs back for re-apply.
+
+    Returns the songs re-queued, or ``None`` when nothing changed (or the library has
+    never been calibrated, so there is nothing to bring up to date).
+    """
+    stored = get_calibration_version(db)
+    if stored is None:
+        return None
+    current = current_calibration_version(db)
+    if current == stored:
+        return None
+    set_calibration_version(db, current)
+    return bulk_set_not_calibrated(db)
 
 
 def get_calibration_last_run(db: Database) -> int | None:

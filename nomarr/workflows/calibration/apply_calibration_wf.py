@@ -15,6 +15,7 @@ from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     update_file_calibration_hashes_batch,
 )
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
+from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
@@ -106,6 +107,7 @@ def apply_calibration_wf(
     calibrations = load_calibration_lookup(db)
     calibration_version = get_calibration_version(db)
     head_thresholds = load_head_thresholds(db)
+    section_thresholds = load_section_thresholds(db)
 
     _t_setup = (internal_ms().value - _t0.value) / 1000
     n_chunks = math.ceil(total / prefetch_chunk_size)
@@ -154,6 +156,7 @@ def apply_calibration_wf(
                 calibrations=calibrations,
                 calibration_version=calibration_version,
                 head_thresholds=head_thresholds,
+                section_thresholds=section_thresholds,
             )
 
             _t_io_start = internal_ms()
