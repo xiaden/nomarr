@@ -168,20 +168,24 @@ class TestSimpleStateLookups:
         assert result is False
 
     @pytest.mark.unit
-    def test_library_has_tagged_files_uses_scoped_typed_read(self) -> None:
-        """Library is tagged when its scoped ``processed`` candidate list is non-empty."""
+    def test_library_has_tagged_files_asks_for_one_processed_song(self) -> None:
+        """Library is tagged when one ``processed`` song exists: one LIMIT 1 query, not the whole processed
+        list (46k songs on the user's library).
+        """
         mock_db = _make_mock_db()
         library = _library()
-        mock_db.library.list_songs_with_state.return_value = [_candidate("song.mp3", library=library)]
+        mock_db.library.next_song_with_state.return_value = _candidate("song.mp3", library=library)
 
         result = library_has_tagged_files(mock_db, library)
 
         assert result is True
-        mock_db.library.list_songs_with_state.assert_called_once_with(STATE_PROCESSED, library=_lib_identity(library))
+        mock_db.library.next_song_with_state.assert_called_once_with(STATE_PROCESSED, library=_lib_identity(library))
+        mock_db.library.list_songs_with_state.assert_not_called()
 
     @pytest.mark.unit
     def test_library_has_tagged_files_returns_false_when_empty(self) -> None:
         mock_db = _make_mock_db()
+        mock_db.library.next_song_with_state.return_value = None
 
         result = library_has_tagged_files(mock_db, _library())
 
@@ -273,13 +277,16 @@ class TestLibraryScopedStateQueries:
         mock_db.library.list_songs_with_state.assert_called_once_with(STATE_ERRORED, library=_lib_identity(library))
 
     @pytest.mark.unit
-    def test_count_errored_songs_counts_full_scoped_read(self) -> None:
+    def test_count_errored_songs_counts_in_one_query(self) -> None:
         mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.return_value = [_candidate("a.mp3"), _candidate("b.mp3")]
+        library = _library()
+        mock_db.library.count_songs_with_state.return_value = 2
 
-        result = count_errored_songs(mock_db, _library())
+        result = count_errored_songs(mock_db, library)
 
         assert result == 2
+        mock_db.library.count_songs_with_state.assert_called_once_with(STATE_ERRORED, library=_lib_identity(library))
+        mock_db.library.list_songs_with_state.assert_not_called()
 
     @pytest.mark.unit
     def test_get_errored_song_ids_returns_all_when_limit_is_none(self) -> None:

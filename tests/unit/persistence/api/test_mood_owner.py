@@ -478,9 +478,13 @@ class TestMoodRedactionAndForbiddenPaths:
         assert "song_id" not in single.parameters
         assert "song_id" not in batch.parameters
 
-    def test_only_three_literal_mood_tiers_are_owned(self) -> None:
-        assert _MOOD_TAG_NAMES == ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
-        assert MOOD_TAGS == _MOOD_TAG_NAMES
+    def test_only_the_three_mood_tiers_and_the_head_shares_are_owned(self) -> None:
+        # join the mood owner, so tiers, shares and marker publish together; nothing else in ``nom:`` is
+        # owned.
+        from nomarr.helpers.constants.head_shares import SHARE_TAG_NAMES
+
+        assert set(_MOOD_TAG_NAMES) == set(MOOD_TAGS) | SHARE_TAG_NAMES
+        assert all(name.startswith("nom:share-") for name in SHARE_TAG_NAMES)
 
 
 def _dbapi_error(cls: type[Any], pgcode: str | None = None) -> BaseException:

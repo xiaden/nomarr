@@ -1,9 +1,8 @@
 """Tests for the histogram calibration generation workflow.
 
-Pins the attribute-based generation contract: the workflow loads the
-``CalibrationState`` list via ``load_all_calibration_states`` and passes it
-directly to ``compute_global_calibration_hash`` (list[CalibrationState]), and
-calls ``save_calibration_state`` with the model_id keyword.
+Pins the generation contract: the stored global version is
+``current_calibration_version`` (all calibration states plus the head-share
+inputs), and ``save_calibration_state`` is called with the model_id keyword.
 """
 
 from __future__ import annotations
@@ -25,12 +24,11 @@ def _head(name: str = "mood", labels: list[str] | None = None) -> SimpleNamespac
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestGenerateHistogramCalibration:
-    def test_computes_global_hash_from_calibration_state_list(self) -> None:
+    def test_stores_the_current_calibration_version(self) -> None:
         db = MagicMock()
         model_doc = MagicMock()
         model_doc.id = "model-1"
         db.ml.get_model_by_path.return_value = model_doc
-        calib_states = [MagicMock()]
 
         with (
             patch(f"{_WF}.discover_heads", return_value=[_head()]),
@@ -41,16 +39,14 @@ class TestGenerateHistogramCalibration:
             ),
             patch(f"{_WF}.compute_calibration_def_hash", return_value="hash-1"),
             patch(f"{_WF}.save_calibration_state"),
-            patch(f"{_WF}.load_all_calibration_states", return_value=calib_states) as mock_load,
-            patch(f"{_WF}.compute_global_calibration_hash", return_value="gv-1") as mock_hash,
+            patch(f"{_WF}.current_calibration_version", return_value="gv-1") as mock_version,
             patch(f"{_WF}.set_calibration_version"),
             patch(f"{_WF}.set_calibration_last_run"),
         ):
             result = generate_histogram_calibration_wf(db, "/models")
 
-        # The global hash is computed over the CalibrationState list, not dict rows.
-        mock_load.assert_called_once_with(db)
-        mock_hash.assert_called_once_with(calib_states)
+        # The stored version is the one songs are compared against (states and share inputs).
+        mock_version.assert_called_once_with(db)
         assert result["global_version"] == "gv-1"
         assert result["heads_success"] == 1
 
@@ -69,8 +65,7 @@ class TestGenerateHistogramCalibration:
             ),
             patch(f"{_WF}.compute_calibration_def_hash", return_value="hash-1"),
             patch(f"{_WF}.save_calibration_state") as mock_save,
-            patch(f"{_WF}.load_all_calibration_states", return_value=[]),
-            patch(f"{_WF}.compute_global_calibration_hash", return_value="gv-1"),
+            patch(f"{_WF}.current_calibration_version", return_value="gv-1"),
             patch(f"{_WF}.set_calibration_version"),
             patch(f"{_WF}.set_calibration_last_run"),
         ):
@@ -116,8 +111,7 @@ def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: b
         patch(f"{_WF}.generate_calibration_from_histogram", return_value={"p5": 0.1, "p95": 0.9, "n": 12}) as gen,
         patch(f"{_WF}.compute_calibration_def_hash", return_value="hash-1"),
         patch(f"{_WF}.save_calibration_state"),
-        patch(f"{_WF}.load_all_calibration_states", return_value=[]),
-        patch(f"{_WF}.compute_global_calibration_hash", return_value="gv-1"),
+        patch(f"{_WF}.current_calibration_version", return_value="gv-1"),
         patch(f"{_WF}.get_calibration_version", return_value=previous),
         patch(f"{_WF}.set_calibration_version"),
         patch(f"{_WF}.set_calibration_last_run"),

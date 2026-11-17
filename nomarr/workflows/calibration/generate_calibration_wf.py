@@ -42,12 +42,11 @@ from scipy.stats import iqr
 from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
 from nomarr.components.ml.calibration.ml_calibration_comp import (
     compute_calibration_def_hash,
-    compute_global_calibration_hash,
     generate_calibration_from_histogram,
 )
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
+    current_calibration_version,
     get_calibration_version,
-    load_all_calibration_states,
     save_calibration_state,
     set_calibration_last_run,
     set_calibration_version,
@@ -433,8 +432,7 @@ def generate_histogram_calibration_wf(
     logger.info(f"[histogram_calibration_wf] Completed: {success_count} success, {failed_count} failed")
 
     # Compute and store global calibration version
-    all_calibration_states = load_all_calibration_states(db)
-    global_version_hash = compute_global_calibration_hash(all_calibration_states)
+    global_version_hash = current_calibration_version(db)
     current_timestamp = str(int(__import__("time").time() * 1000))
 
     previous_version = get_calibration_version(db)

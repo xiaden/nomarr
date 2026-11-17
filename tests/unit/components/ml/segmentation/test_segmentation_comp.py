@@ -113,3 +113,34 @@ def test_section_similarity_rewards_shared_sections_without_favouring_long_songs
     assert scores["same"] > scores["half"] > scores["other"]
     # Containing both seed sections as small parts does not make a song as close as an exact match.
     assert scores["sprawling"] < scores["same"]
+
+
+def test_the_section_index_scores_every_song_by_the_two_way_best_match_rule() -> None:
+    """The index's chunked float16 scoring equals the rule computed song by song: the mean of
+    (seed sections' best matches in the song, seed-weighted) and (the song's sections' best
+    matches in the seed, song-weighted). Chunks smaller than one song's sections still keep
+    every song whole. Also survives a save/load round trip."""
+    from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections
+
+    rng = np.random.default_rng(3)
+
+    def song(k: int) -> SongSections:
+        v = rng.normal(size=(k, 16)).astype(np.float32)
+        v /= np.linalg.norm(v, axis=1, keepdims=True)
+        w = rng.random(k).astype(np.float32)
+        return SongSections(v, w / w.sum())
+
+    songs = [song(int(k)) for k in rng.integers(1, 9, size=40)]
+    seed = song(5)
+
+    def by_hand(other: SongSections) -> float:
+        sims = seed.vectors @ other.vectors.T
+        return float((seed.weights @ sims.max(axis=1) + other.weights @ sims.max(axis=0)) / 2)
+
+    expected = np.array([by_hand(s) for s in songs])
+    index = SectionIndex(list(range(40)), songs)
+    index.CHUNK_SECTIONS = 7  # forces many chunks, some with a single song
+    assert np.allclose(index.scores(seed), expected, atol=2e-3)  # float16 storage
+
+    reloaded = SectionIndex.from_arrays(list(range(40)), *index.to_arrays())
+    assert np.array_equal(reloaded.scores(seed), index.scores(seed))

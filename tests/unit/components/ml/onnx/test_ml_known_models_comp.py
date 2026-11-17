@@ -1,8 +1,15 @@
 """Tests for ``nomarr.components.ml.onnx.ml_known_models_comp``.
 
 Verifies that the label index ordering in KNOWN_MODELS matches the upstream
-MTG Essentia model metadata (see ``docs/upstream/modelsinfo.md``).  These tests
-guard against accidental re-reversal of the class orderings.
+MTG Essentia model metadata.  These tests guard against accidental re-reversal
+of the class orderings.
+
+The output order is each model's own metadata file
+(https://essentia.upf.edu/models/classification-heads/<name>/<stem>.json, "classes"), not the prose class
+lists in ``docs/upstream/modelsinfo.md``: that page writes "party, non_party", "relaxed, non_relaxed" and
+"sad, non_sad", while the metadata lists the negative class first for those three and for approachability.
+Checked on the shipped ONNX files over 600 songs: mood_relaxed's index 0 rises with "aggressive" (r = +0.74)
+and mood_party's index 0 falls with "danceable" (r = -0.59).
 """
 
 from __future__ import annotations
@@ -12,6 +19,7 @@ import pytest
 from nomarr.components.ml.onnx.ml_known_models_comp import (
     KNOWN_MODELS,
     OPPONENT_MAP,
+    SUPERSEDED_LABELS,
     build_opponent_map,
     get_known_outputs,
 )
@@ -42,16 +50,6 @@ class TestKnownModelsLabelOrdering:
         """Index 1 of voice_instrumental is the *voice* (has vocals) class."""
         assert self._label_at("voice_instrumental-msd-musicnn-1", 1) == "Has vocals"
 
-    # -- tonal/atonal (upstream: "atonal, tonal") ----------------------------
-
-    def test_tonal_atonal_index0_is_atonal(self) -> None:
-        """Index 0 of tonal_atonal is the *atonal* class."""
-        assert self._label_at("tonal_atonal-msd-musicnn-1", 0) == "Atonal"
-
-    def test_tonal_atonal_index1_is_tonal(self) -> None:
-        """Index 1 of tonal_atonal is the *tonal* class."""
-        assert self._label_at("tonal_atonal-msd-musicnn-1", 1) == "Tonal"
-
     # -- engagement (upstream model: idx0=low-engagement/atmospheric, idx1=captivating)
 
     def test_engagement_2c_index0_is_atmospheric(self) -> None:
@@ -62,22 +60,42 @@ class TestKnownModelsLabelOrdering:
         """Index 1 of engagement_2c is the *high-engagement* (captivating) class."""
         assert self._label_at("engagement_2c-discogs-effnet-1", 1) == "Captivating"
 
-    # -- mood models (upstream: "positive, non_positive") --------------------
+    # -- mood models: metadata order differs per head -------------------------
 
     def test_mood_happy_index0_is_happy(self) -> None:
+        """Metadata: ["happy", "non_happy"]."""
         assert self._label_at("mood_happy-msd-musicnn-1", 0) == "Happy"
 
-    def test_mood_aggressive_index0_is_aggressive(self) -> None:
+    def test_mood_aggressive_is_aggressive_then_not_aggressive(self) -> None:
+        """Metadata: ["aggressive", "not_aggressive"]; not "Relaxed", which is mood_relaxed's class."""
         assert self._label_at("mood_aggressive-msd-musicnn-1", 0) == "Aggressive"
+        assert self._label_at("mood_aggressive-msd-musicnn-1", 1) == "Not aggressive"
 
-    def test_mood_party_index0_is_party_like(self) -> None:
-        assert self._label_at("mood_party-msd-musicnn-1", 0) == "Party-like"
+    def test_mood_party_index0_is_not_party(self) -> None:
+        """Metadata: ["non_party", "party"]."""
+        assert self._label_at("mood_party-msd-musicnn-1", 0) == "Not party-like"
+        assert self._label_at("mood_party-msd-musicnn-1", 1) == "Party-like"
 
-    def test_mood_relaxed_index0_is_relaxed(self) -> None:
-        assert self._label_at("mood_relaxed-msd-musicnn-1", 0) == "Relaxed"
+    def test_mood_relaxed_index0_is_not_relaxed(self) -> None:
+        """Metadata: ["non_relaxed", "relaxed"]."""
+        assert self._label_at("mood_relaxed-msd-musicnn-1", 0) == "Not relaxed"
+        assert self._label_at("mood_relaxed-msd-musicnn-1", 1) == "Relaxed"
 
-    def test_mood_sad_index0_is_sad(self) -> None:
-        assert self._label_at("mood_sad-msd-musicnn-1", 0) == "Sad"
+    def test_mood_sad_index0_is_not_sad(self) -> None:
+        """Metadata: ["non_sad", "sad"]."""
+        assert self._label_at("mood_sad-msd-musicnn-1", 0) == "Not sad"
+        assert self._label_at("mood_sad-msd-musicnn-1", 1) == "Sad"
+
+    def test_approachability_index0_is_fringe(self) -> None:
+        """Metadata: ["not approachable", "approachable"]."""
+        assert self._label_at("approachability_2c-discogs-effnet-1", 0) == "Fringe"
+        assert self._label_at("approachability_2c-discogs-effnet-1", 1) == "Mainstream"
+
+    def test_superseded_labels_are_the_old_defaults_and_differ_from_the_new(self) -> None:
+        """Each superseded label is what that index used to be called, never what it is now."""
+        for stem, by_index in SUPERSEDED_LABELS.items():
+            for index, old in by_index.items():
+                assert self._label_at(stem, index) != old, (stem, index)
 
     # -- other models --------------------------------------------------------
 
@@ -150,9 +168,10 @@ class TestBuildOpponentMap:
         assert "Instrumental only" in OPPONENT_MAP.get("Has vocals", set())
         assert "Has vocals" in OPPONENT_MAP.get("Instrumental only", set())
 
-    def test_tonal_and_atonal_are_opponents(self) -> None:
-        assert "Atonal" in OPPONENT_MAP.get("Tonal", set())
-        assert "Tonal" in OPPONENT_MAP.get("Atonal", set())
+    def test_tonal_atonal_is_no_longer_shipped(self) -> None:
+        """See the record this names."""
+        assert "tonal_atonal-msd-musicnn-1" not in KNOWN_MODELS
+        assert "Tonal" not in OPPONENT_MAP and "Atonal" not in OPPONENT_MAP
 
     def test_atmospheric_and_captivating_are_opponents(self) -> None:
         assert "Captivating" in OPPONENT_MAP.get("Atmospheric", set())

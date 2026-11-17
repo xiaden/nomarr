@@ -15,7 +15,7 @@ from sqlalchemy import Float, and_, case, cast, delete, exists, func, literal, s
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError
 
-from nomarr.helpers.dataclasses.song_tag_dataclass import MoodBatchResult
+from nomarr.helpers.dataclasses.song_tag_dataclass import NOMARR_GENERATED_TAG_NAMES, MoodBatchResult
 from nomarr.helpers.dto.repo_dto import NumericSongTagMatchRow, SongRow
 from nomarr.helpers.exceptions import AmbiguousCommitError, DatabaseStateError, RetryableDatabaseError
 from nomarr.persistence.models.song import Song
@@ -50,7 +50,7 @@ _S: Table = Song.__table__  # type: ignore[assignment]  # Model.__table__ is typ
 _MM: Table = SongMoodCalibrationMarker.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
 
 #: Complete mood tier tag names owned by the repository (namespace ``nom``).
-_MOOD_TAG_NAMES = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
+_MOOD_TAG_NAMES = tuple(sorted(NOMARR_GENERATED_TAG_NAMES))  # tiers and shares: what the mood owner replaces
 #: Bounded fresh-session attempts for immutable transient mood failures.
 _MAX_MOOD_TRANSACTION_ATTEMPTS = 3
 
@@ -365,7 +365,7 @@ class SongTagRepository:
                 song_id = song_ids[command.song]
                 desired: set[tuple[str, str, str]] = set()
                 if command.assignments is not None:
-                    for tier, values in command.assignments.tiers:
+                    for tier, values in command.assignments.tags:
                         for value in values:
                             desired.add(("nom", tier, value))
                             tag_rows.append({"namespace": "nom", "name": tier, "value": value})

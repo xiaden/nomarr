@@ -24,10 +24,9 @@ from typing import TYPE_CHECKING, Any
 
 from nomarr.components.ml.calibration.ml_calibration_comp import (
     compute_calibration_def_hash,
-    compute_global_calibration_hash,
 )
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
-    load_all_calibration_states,
+    current_calibration_version,
     save_calibration_state,
     set_calibration_version,
 )
@@ -193,8 +192,7 @@ def import_calibration_bundle_wf(
             logger.exception(f"[import_calibration] Failed to import {label}: {e}")
 
     # Update global calibration version
-    calibration_states = load_all_calibration_states(db)
-    global_version = compute_global_calibration_hash(calibration_states)
+    global_version = current_calibration_version(db)
     set_calibration_version(db, global_version)
 
     logger.info(
@@ -284,8 +282,7 @@ def import_calibration_bundles_from_directory_wf(
             total_skipped += 1
 
     # Final global version (computed after all imports)
-    calibration_states = load_all_calibration_states(db)
-    global_version = compute_global_calibration_hash(calibration_states)
+    global_version = current_calibration_version(db)
 
     logger.info(
         f"[import_calibration] Directory import complete: "

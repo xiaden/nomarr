@@ -63,11 +63,7 @@ class TestImportCalibrationBundle:
                 return_value="hash-1",
             ),
             patch(
-                "nomarr.workflows.calibration.import_calibration_bundle_wf.load_all_calibration_states",
-                return_value=[MagicMock()],
-            ),
-            patch(
-                "nomarr.workflows.calibration.import_calibration_bundle_wf.compute_global_calibration_hash",
+                "nomarr.workflows.calibration.import_calibration_bundle_wf.current_calibration_version",
                 return_value="gv-1",
             ),
             patch(
@@ -108,11 +104,7 @@ class TestImportCalibrationBundle:
                 "nomarr.workflows.calibration.import_calibration_bundle_wf.compute_calibration_def_hash",
             ),
             patch(
-                "nomarr.workflows.calibration.import_calibration_bundle_wf.load_all_calibration_states",
-                return_value=[],
-            ),
-            patch(
-                "nomarr.workflows.calibration.import_calibration_bundle_wf.compute_global_calibration_hash",
+                "nomarr.workflows.calibration.import_calibration_bundle_wf.current_calibration_version",
                 return_value="gv-empty",
             ),
             patch(

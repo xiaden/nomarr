@@ -447,6 +447,317 @@
     "title": "CommitResponse",
     "type": "object"
    },
+   "CompareCounts": {
+    "description": "Votes by method: playlist built from sections vs from the whole-song vector.",
+    "properties": {
+     "p_value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Exact two-sided sign test over decided votes",
+      "title": "P Value"
+     },
+     "same": {
+      "title": "Same",
+      "type": "integer"
+     },
+     "sections": {
+      "title": "Sections",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "whole_song": {
+      "title": "Whole Song",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sections",
+     "whole_song",
+     "same",
+     "skipped",
+     "p_value"
+    ],
+    "title": "CompareCounts",
+    "type": "object"
+   },
+   "CompareExperiment": {
+    "properties": {
+     "artist_cap": {
+      "title": "Artist Cap",
+      "type": "integer"
+     },
+     "finished": {
+      "title": "Finished",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "length": {
+      "title": "Length",
+      "type": "integer"
+     },
+     "revealed": {
+      "title": "Revealed",
+      "type": "boolean"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "started_at_ms": {
+      "title": "Started At Ms",
+      "type": "integer"
+     },
+     "target_votes": {
+      "title": "Target Votes",
+      "type": "integer"
+     },
+     "votes": {
+      "description": "Decided votes (A, B or same) so far",
+      "title": "Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "target_votes",
+     "length",
+     "artist_cap",
+     "started_at_ms",
+     "revealed",
+     "votes",
+     "skipped",
+     "finished"
+    ],
+    "title": "CompareExperiment",
+    "type": "object"
+   },
+   "CompareHistoryItem": {
+    "properties": {
+     "artist_cap": {
+      "title": "Artist Cap",
+      "type": "integer"
+     },
+     "ended_at_ms": {
+      "title": "Ended At Ms",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "length": {
+      "title": "Length",
+      "type": "integer"
+     },
+     "result": {
+      "$ref": "#/components/schemas/CompareResult"
+     },
+     "revealed_early": {
+      "title": "Revealed Early",
+      "type": "boolean"
+     },
+     "started_at_ms": {
+      "title": "Started At Ms",
+      "type": "integer"
+     },
+     "target_votes": {
+      "title": "Target Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "target_votes",
+     "length",
+     "artist_cap",
+     "started_at_ms",
+     "ended_at_ms",
+     "revealed_early",
+     "result"
+    ],
+    "title": "CompareHistoryItem",
+    "type": "object"
+   },
+   "CompareResult": {
+    "properties": {
+     "overall": {
+      "$ref": "#/components/schemas/CompareCounts"
+     },
+     "per_backbone": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/CompareCounts"
+      },
+      "title": "Per Backbone",
+      "type": "object"
+     }
+    },
+    "required": [
+     "overall",
+     "per_backbone"
+    ],
+    "title": "CompareResult",
+    "type": "object"
+   },
+   "CompareSettings": {
+    "properties": {
+     "artist_cap": {
+      "default": 2,
+      "maximum": 5.0,
+      "minimum": 1.0,
+      "title": "Artist Cap",
+      "type": "integer"
+     },
+     "length": {
+      "default": 100,
+      "maximum": 100.0,
+      "minimum": 5.0,
+      "title": "Length",
+      "type": "integer"
+     },
+     "target_votes": {
+      "default": 30,
+      "maximum": 200.0,
+      "minimum": 10.0,
+      "title": "Target Votes",
+      "type": "integer"
+     }
+    },
+    "title": "CompareSettings",
+    "type": "object"
+   },
+   "CompareSong": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "album"
+    ],
+    "title": "CompareSong",
+    "type": "object"
+   },
+   "CompareState": {
+    "properties": {
+     "experiment": {
+      "$ref": "#/components/schemas/CompareExperiment"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/CompareHistoryItem"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "index": {
+      "$ref": "#/components/schemas/SectionIndexStatus"
+     },
+     "open_trial_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open Trial Id"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompareResult"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only once the experiment is finished"
+     }
+    },
+    "required": [
+     "experiment",
+     "history",
+     "index"
+    ],
+    "title": "CompareState",
+    "type": "object"
+   },
+   "CompareTrial": {
+    "properties": {
+     "a": {
+      "items": {
+       "$ref": "#/components/schemas/CompareSong"
+      },
+      "title": "A",
+      "type": "array"
+     },
+     "b": {
+      "items": {
+       "$ref": "#/components/schemas/CompareSong"
+      },
+      "title": "B",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "seed": {
+      "$ref": "#/components/schemas/CompareSong"
+     }
+    },
+    "required": [
+     "id",
+     "seed",
+     "a",
+     "b"
+    ],
+    "title": "CompareTrial",
+    "type": "object"
+   },
+   "CompareVote": {
+    "properties": {
+     "choice": {
+      "pattern": "^(a|b|same|skip)$",
+      "title": "Choice",
+      "type": "string"
+     }
+    },
+    "required": [
+     "choice"
+    ],
+    "title": "CompareVote",
+    "type": "object"
+   },
    "ConfigInfoResponse": {
     "description": "Configuration info for public API.",
     "properties": {
@@ -1551,6 +1862,19 @@
      "is_running"
     ],
     "title": "HistogramGenerationStatusResponse",
+    "type": "object"
+   },
+   "IndexBuildStarted": {
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "IndexBuildStarted",
     "type": "object"
    },
    "LibraryCalibrationStatusResponse": {
@@ -3586,6 +3910,197 @@
      "offset"
     ],
     "title": "SearchFilesResponse",
+    "type": "object"
+   },
+   "SectionIndexBackbone": {
+    "properties": {
+     "backbone": {
+      "title": "Backbone",
+      "type": "string"
+     },
+     "built_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Built At Ms"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sections"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs"
+     },
+     "threshold": {
+      "title": "Threshold",
+      "type": "number"
+     }
+    },
+    "required": [
+     "backbone",
+     "threshold",
+     "ready"
+    ],
+    "title": "SectionIndexBackbone",
+    "type": "object"
+   },
+   "SectionIndexBuild": {
+    "properties": {
+     "backbone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backbone"
+     },
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "running",
+     "done",
+     "total"
+    ],
+    "title": "SectionIndexBuild",
+    "type": "object"
+   },
+   "SectionIndexStatus": {
+    "properties": {
+     "backbones": {
+      "items": {
+       "$ref": "#/components/schemas/SectionIndexBackbone"
+      },
+      "title": "Backbones",
+      "type": "array"
+     },
+     "build": {
+      "$ref": "#/components/schemas/SectionIndexBuild"
+     }
+    },
+    "required": [
+     "backbones",
+     "build"
+    ],
+    "title": "SectionIndexStatus",
+    "type": "object"
+   },
+   "SectionThresholdItem": {
+    "description": "One backbone's section threshold: what is in use and the measured default.",
+    "properties": {
+     "backbone": {
+      "title": "Backbone",
+      "type": "string"
+     },
+     "default": {
+      "title": "Default",
+      "type": "number"
+     },
+     "is_default": {
+      "title": "Is Default",
+      "type": "boolean"
+     },
+     "threshold": {
+      "title": "Threshold",
+      "type": "number"
+     }
+    },
+    "required": [
+     "backbone",
+     "threshold",
+     "default",
+     "is_default"
+    ],
+    "title": "SectionThresholdItem",
+    "type": "object"
+   },
+   "SectionThresholdRequest": {
+    "description": "A new section threshold for one backbone.",
+    "properties": {
+     "threshold": {
+      "title": "Threshold",
+      "type": "number"
+     }
+    },
+    "required": [
+     "threshold"
+    ],
+    "title": "SectionThresholdRequest",
+    "type": "object"
+   },
+   "SectionThresholdsResponse": {
+    "description": "Every backbone's section threshold, with the allowed range.",
+    "properties": {
+     "backbones": {
+      "items": {
+       "$ref": "#/components/schemas/SectionThresholdItem"
+      },
+      "title": "Backbones",
+      "type": "array"
+     },
+     "maximum": {
+      "title": "Maximum",
+      "type": "number"
+     },
+     "minimum": {
+      "title": "Minimum",
+      "type": "number"
+     }
+    },
+    "required": [
+     "backbones",
+     "minimum",
+     "maximum"
+    ],
+    "title": "SectionThresholdsResponse",
     "type": "object"
    },
    "SeedTrackDescriptor": {
@@ -8777,6 +9292,137 @@
     ]
    }
   },
+  "/api/web/machine-learning/section-thresholds": {
+   "get": {
+    "description": "How finely each backbone's embeddings are cut into sections (measured defaults, editable).",
+    "operationId": "ml_list_section_thresholds_api_web_machine_learning_section_thresholds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SectionThresholdsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ml List Section Thresholds",
+    "tags": [
+     "Machine Learning"
+    ]
+   }
+  },
+  "/api/web/machine-learning/section-thresholds/{backbone}": {
+   "delete": {
+    "description": "Return one backbone to its measured default section threshold.",
+    "operationId": "ml_reset_section_threshold_api_web_machine_learning_section_thresholds__backbone__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "backbone",
+      "required": true,
+      "schema": {
+       "title": "Backbone",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SectionThresholdsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ml Reset Section Threshold",
+    "tags": [
+     "Machine Learning"
+    ]
+   },
+   "put": {
+    "description": "Give one backbone its own section threshold.",
+    "operationId": "ml_set_section_threshold_api_web_machine_learning_section_thresholds__backbone__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "backbone",
+      "required": true,
+      "schema": {
+       "title": "Backbone",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SectionThresholdRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SectionThresholdsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ml Set Section Threshold",
+    "tags": [
+     "Machine Learning"
+    ]
+   }
+  },
   "/api/web/machine-learning/vram-probe": {
    "post": {
     "description": "Clear per-model VRAM measurements so the next worker startup re-probes.\n\nThe probe runs automatically on the next discovery worker GPU warmup cycle.\nThis endpoint only schedules the re-probe by clearing the existing measurements.",
@@ -9873,6 +10519,219 @@
     "summary": "Update Preferences",
     "tags": [
      "Preferences"
+    ]
+   }
+  },
+  "/api/web/research/compare": {
+   "get": {
+    "description": "Experiment settings and progress, index readiness, and the result once it may be shown.",
+    "operationId": "compare_state_api_web_research_compare_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Compare State",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/compare/experiment": {
+   "post": {
+    "description": "End the current experiment (its result is kept in history) and start a new one.",
+    "operationId": "new_experiment_api_web_research_compare_experiment_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompareSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "New Experiment",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/compare/index": {
+   "post": {
+    "description": "Rebuild every backbone's section index at its current threshold (background).",
+    "operationId": "build_section_index_api_web_research_compare_index_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IndexBuildStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Build Section Index",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/compare/reveal": {
+   "post": {
+    "description": "Show the result now. Ends the experiment: no more votes.",
+    "operationId": "reveal_api_web_research_compare_reveal_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reveal",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/compare/trial": {
+   "get": {
+    "description": "The open pair of playlists, or a new one.",
+    "operationId": "next_trial_api_web_research_compare_trial_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareTrial"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Next Trial",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/compare/trial/{trial_id}/vote": {
+   "post": {
+    "description": "Record which playlist fit the seed better: a, b, same, or skip.",
+    "operationId": "vote_api_web_research_compare_trial__trial_id__vote_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "trial_id",
+      "required": true,
+      "schema": {
+       "title": "Trial Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompareVote"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vote",
+    "tags": [
+     "Research"
     ]
    }
   },

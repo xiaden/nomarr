@@ -422,7 +422,7 @@ class LibraryTagsDb:
         """Count canonical mood values published by a replacement (0 for ``None``)."""
         if assignments is None:
             return 0
-        return sum(len(values) for _tier, values in assignments.tiers)
+        return sum(len(values) for _tier, values in assignments.tags)
 
     def replace_mood_tags_batch(
         self,

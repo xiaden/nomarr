@@ -1375,6 +1375,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/web/machine-learning/section-thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ml List Section Thresholds
+         * @description How finely each backbone's embeddings are cut into sections (measured defaults, editable).
+         */
+        get: operations["ml_list_section_thresholds_api_web_machine_learning_section_thresholds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/machine-learning/section-thresholds/{backbone}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ml Set Section Threshold
+         * @description Give one backbone its own section threshold.
+         */
+        put: operations["ml_set_section_threshold_api_web_machine_learning_section_thresholds__backbone__put"];
+        post?: never;
+        /**
+         * Ml Reset Section Threshold
+         * @description Return one backbone to its measured default section threshold.
+         */
+        delete: operations["ml_reset_section_threshold_api_web_machine_learning_section_thresholds__backbone__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/machine-learning/vram-probe": {
         parameters: {
             query?: never;
@@ -1878,6 +1922,126 @@ export interface paths {
         head?: never;
         /** Update Preferences */
         patch: operations["update_preferences_api_web_preferences_patch"];
+        trace?: never;
+    };
+    "/api/web/research/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare State
+         * @description Experiment settings and progress, index readiness, and the result once it may be shown.
+         */
+        get: operations["compare_state_api_web_research_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/compare/experiment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Experiment
+         * @description End the current experiment (its result is kept in history) and start a new one.
+         */
+        post: operations["new_experiment_api_web_research_compare_experiment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/compare/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build Section Index
+         * @description Rebuild every backbone's section index at its current threshold (background).
+         */
+        post: operations["build_section_index_api_web_research_compare_index_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/compare/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal
+         * @description Show the result now. Ends the experiment: no more votes.
+         */
+        post: operations["reveal_api_web_research_compare_reveal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/compare/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Trial
+         * @description The open pair of playlists, or a new one.
+         */
+        get: operations["next_trial_api_web_research_compare_trial_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/compare/trial/{trial_id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vote
+         * @description Record which playlist fit the seed better: a, b, same, or skip.
+         */
+        post: operations["vote_api_web_research_compare_trial__trial_id__vote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/web/tag-curation/commit": {
@@ -2470,6 +2634,130 @@ export interface components {
             pending_files: number;
             /** Started */
             started: boolean;
+        };
+        /**
+         * CompareCounts
+         * @description Votes by method: playlist built from sections vs from the whole-song vector.
+         */
+        CompareCounts: {
+            /**
+             * P Value
+             * @description Exact two-sided sign test over decided votes
+             */
+            p_value: number | null;
+            /** Same */
+            same: number;
+            /** Sections */
+            sections: number;
+            /** Skipped */
+            skipped: number;
+            /** Whole Song */
+            whole_song: number;
+        };
+        /** CompareExperiment */
+        CompareExperiment: {
+            /** Artist Cap */
+            artist_cap: number;
+            /** Finished */
+            finished: boolean;
+            /** Id */
+            id: string;
+            /** Length */
+            length: number;
+            /** Revealed */
+            revealed: boolean;
+            /** Skipped */
+            skipped: number;
+            /** Started At Ms */
+            started_at_ms: number;
+            /** Target Votes */
+            target_votes: number;
+            /**
+             * Votes
+             * @description Decided votes (A, B or same) so far
+             */
+            votes: number;
+        };
+        /** CompareHistoryItem */
+        CompareHistoryItem: {
+            /** Artist Cap */
+            artist_cap: number;
+            /** Ended At Ms */
+            ended_at_ms: number;
+            /** Id */
+            id: string;
+            /** Length */
+            length: number;
+            result: components["schemas"]["CompareResult"];
+            /** Revealed Early */
+            revealed_early: boolean;
+            /** Started At Ms */
+            started_at_ms: number;
+            /** Target Votes */
+            target_votes: number;
+        };
+        /** CompareResult */
+        CompareResult: {
+            overall: components["schemas"]["CompareCounts"];
+            /** Per Backbone */
+            per_backbone: {
+                [key: string]: components["schemas"]["CompareCounts"];
+            };
+        };
+        /** CompareSettings */
+        CompareSettings: {
+            /**
+             * Artist Cap
+             * @default 2
+             */
+            artist_cap?: number;
+            /**
+             * Length
+             * @default 100
+             */
+            length?: number;
+            /**
+             * Target Votes
+             * @default 30
+             */
+            target_votes?: number;
+        };
+        /** CompareSong */
+        CompareSong: {
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** File Id */
+            file_id: string;
+            /** Title */
+            title: string;
+        };
+        /** CompareState */
+        CompareState: {
+            experiment: components["schemas"]["CompareExperiment"];
+            /** History */
+            history: components["schemas"]["CompareHistoryItem"][];
+            index: components["schemas"]["SectionIndexStatus"];
+            /** Open Trial Id */
+            open_trial_id?: string | null;
+            /** @description Only once the experiment is finished */
+            result?: components["schemas"]["CompareResult"] | null;
+        };
+        /** CompareTrial */
+        CompareTrial: {
+            /** A */
+            a: components["schemas"]["CompareSong"][];
+            /** B */
+            b: components["schemas"]["CompareSong"][];
+            /** Id */
+            id: string;
+            seed: components["schemas"]["CompareSong"];
+        };
+        /** CompareVote */
+        CompareVote: {
+            /** Choice */
+            choice: string;
         };
         /**
          * ConfigInfoResponse
@@ -3069,6 +3357,11 @@ export interface components {
             running: boolean;
             /** Total Heads */
             total_heads: number;
+        };
+        /** IndexBuildStarted */
+        IndexBuildStarted: {
+            /** Started */
+            started: boolean;
         };
         /**
          * LibraryCalibrationStatusResponse
@@ -4053,6 +4346,74 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** SectionIndexBackbone */
+        SectionIndexBackbone: {
+            /** Backbone */
+            backbone: string;
+            /** Built At Ms */
+            built_at_ms?: number | null;
+            /** Ready */
+            ready: boolean;
+            /** Sections */
+            sections?: number | null;
+            /** Songs */
+            songs?: number | null;
+            /** Threshold */
+            threshold: number;
+        };
+        /** SectionIndexBuild */
+        SectionIndexBuild: {
+            /** Backbone */
+            backbone?: string | null;
+            /** Done */
+            done: number;
+            /** Error */
+            error?: string | null;
+            /** Running */
+            running: boolean;
+            /** Total */
+            total: number;
+        };
+        /** SectionIndexStatus */
+        SectionIndexStatus: {
+            /** Backbones */
+            backbones: components["schemas"]["SectionIndexBackbone"][];
+            build: components["schemas"]["SectionIndexBuild"];
+        };
+        /**
+         * SectionThresholdItem
+         * @description One backbone's section threshold: what is in use and the measured default.
+         */
+        SectionThresholdItem: {
+            /** Backbone */
+            backbone: string;
+            /** Default */
+            default: number;
+            /** Is Default */
+            is_default: boolean;
+            /** Threshold */
+            threshold: number;
+        };
+        /**
+         * SectionThresholdRequest
+         * @description A new section threshold for one backbone.
+         */
+        SectionThresholdRequest: {
+            /** Threshold */
+            threshold: number;
+        };
+        /**
+         * SectionThresholdsResponse
+         * @description Every backbone's section threshold, with the allowed range.
+         */
+        SectionThresholdsResponse: {
+            /** Backbones */
+            backbones: components["schemas"]["SectionThresholdItem"][];
+            /** Maximum */
+            maximum: number;
+            /** Minimum */
+            minimum: number;
         };
         /**
          * SeedTrackDescriptor
@@ -7136,6 +7497,92 @@ export interface operations {
             };
         };
     };
+    ml_list_section_thresholds_api_web_machine_learning_section_thresholds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionThresholdsResponse"];
+                };
+            };
+        };
+    };
+    ml_set_section_threshold_api_web_machine_learning_section_thresholds__backbone__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backbone: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionThresholdRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionThresholdsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ml_reset_section_threshold_api_web_machine_learning_section_thresholds__backbone__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backbone: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionThresholdsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ml_trigger_vram_probe_api_web_machine_learning_vram_probe_post: {
         parameters: {
             query?: never;
@@ -7809,6 +8256,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiPreferencesModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_state_api_web_research_compare_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareState"];
+                };
+            };
+        };
+    };
+    new_experiment_api_web_research_compare_experiment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_section_index_api_web_research_compare_index_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexBuildStarted"];
+                };
+            };
+        };
+    };
+    reveal_api_web_research_compare_reveal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareState"];
+                };
+            };
+        };
+    };
+    next_trial_api_web_research_compare_trial_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareTrial"];
+                };
+            };
+        };
+    };
+    vote_api_web_research_compare_trial__trial_id__vote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareVote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareState"];
                 };
             };
             /** @description Validation Error */

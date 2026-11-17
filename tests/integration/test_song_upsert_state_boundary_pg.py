@@ -24,6 +24,7 @@ import os
 import uuid
 
 import pytest
+from characterization.db_guard import require_test_database
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -44,6 +45,8 @@ from nomarr.persistence.models.song_state import SongState
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 
 _PG_URL = os.environ.get("NOMARR_TEST_DATABASE_URL")
+if _PG_URL:
+    _PG_URL = require_test_database(_PG_URL)  # never a live database
 
 pytestmark = [
     pytest.mark.integration,

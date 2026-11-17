@@ -63,6 +63,8 @@ from nomarr.components.ml.inference.ml_output_stream_store_comp import (
     load_output_streams_for_song,
 )
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
+from nomarr.components.ml.segmentation.ml_head_share_comp import load_patch_sections, song_head_shares
+from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.components.tagging.tagging_aggregation_comp import aggregate_mood_tags
 from nomarr.components.tagging.tagging_reconstruction_comp import (
     reconstruct_head_outputs_from_streams,
@@ -110,6 +112,8 @@ class BatchContext:
         pending_mood_commands: Accumulated typed mood commands for the owner's
             deferred all-or-none batch write.
         pending_calibration_hashes: Accumulated (song, calibration_version) updates.
+        section_thresholds: Per-backbone section thresholds for the head shares
+            (``None``: read them per file).
 
     """
 
@@ -118,6 +122,7 @@ class BatchContext:
     calibration_version: str | None
     output_stream_lookup: dict[str, tuple[str, str]] | None = None
     head_thresholds: dict[str, HeadThresholds] = field(default_factory=dict)
+    section_thresholds: dict[str, float] | None = None
     pending_mood_commands: list[MoodReplacementCommand] = field(default_factory=list)
     pending_calibration_hashes: list[tuple[SongIdentity, str]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
@@ -221,11 +226,12 @@ def write_calibrated_tags_wf(
         logger.warning("[calibrated_tags] No output streams found for %s", file_path)
         return False
 
+    head_thresholds = batch_ctx.head_thresholds if batch_ctx is not None else load_head_thresholds(db)
     head_outputs = reconstruct_head_outputs_from_streams(
         output_streams=output_streams,
         head_infos=cast("list[HeadInfo]", heads_list),
         calibrations=calibrations,
-        head_thresholds=batch_ctx.head_thresholds if batch_ctx is not None else load_head_thresholds(db),
+        head_thresholds=head_thresholds,
     )
     if not head_outputs:
         logger.warning("[calibrated_tags] No calibrated outputs reconstructed for %s", file_path)
@@ -241,7 +247,20 @@ def write_calibrated_tags_wf(
             file_path,
         )
 
-    assignments = mood_tags_to_assignments(mood_tags)
+    # "x% happy": one share per head from its per-patch stream, cut into sections.
+    section_thresholds = (
+        batch_ctx.section_thresholds
+        if batch_ctx is not None and batch_ctx.section_thresholds is not None
+        else load_section_thresholds(db)
+    )
+    shares = song_head_shares(
+        output_streams,
+        backbone_of={head.name: head.backbone for head in heads_list},
+        sections=load_patch_sections(db, song, section_thresholds),
+        calibrations=calibrations,
+        head_thresholds=head_thresholds,
+    )
+    assignments = mood_tags_to_assignments(mood_tags, shares)
     global_version = batch_ctx.calibration_version if batch_ctx is not None else get_calibration_version(db)
     marker = (
         CalibrationMoodMarker.calibrated(global_version)

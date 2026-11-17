@@ -114,6 +114,10 @@ def scan_folder_files(
             stats["files_failed"] += 1
             warnings.append(f"Scan failed: {entry_path} - {str(e)[:100]}")
             continue
+        if stat.S_ISDIR(entry_stat.st_mode):
+            # A folder whose name ends like audio (an artist called "cafe.wav"): the
+            # folder walk scans it on its own; it is not a failed file.
+            continue
         if not stat.S_ISREG(entry_stat.st_mode):
             logger.warning("Not a regular file: %s", entry_path)
             stats["files_failed"] += 1

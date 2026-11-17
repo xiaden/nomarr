@@ -58,6 +58,7 @@ from sqlalchemy.exc import IntegrityError
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
+    NOMARR_GENERATED_TAG_NAMES,
     CalibrationMoodMarker,
     MoodAssignments,
     MoodReplacementCommand,
@@ -91,6 +92,15 @@ _MARKER_TABLE = "song_mood_calibration_markers"
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _share_tags(session: Session, song_id: int) -> set[tuple[str, str]]:
+    stmt = (
+        select(Tag.name, Tag.value)
+        .join(SongTag, SongTag.tag_id == Tag.id)
+        .where(SongTag.song_id == song_id, Tag.namespace == "nom", Tag.name.like("nom:share-%"))
+    )
+    return {(str(row[0]), str(row[1])) for row in session.execute(stmt).all()}
 
 
 def _mood_tags(session: Session, song_id: int) -> set[tuple[str, str]]:
@@ -691,6 +701,37 @@ class TestMoodReplacementOutcomes:
 
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
+
+    def test_shares_publish_change_and_clear_with_the_tiers(
+        self, db: Database, inference_session: Session, mood_world: dict
+    ) -> None:
+        """are owned with the tiers: one value per share tag, replaced (never accumulated) on every
+        publication, cleared with the tiers, and never touched by the unowned-``nom:`` cleanup.
+        """
+        song_id = mood_world["song_ids"][0]
+        identity = mood_world["identities"][0]
+        _seed_non_mood_tag(db, identity, "rock")
+        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+
+        first = MoodAssignments(strict=("happy",), shares=(("happy", 38), ("sad", 0)))
+        assert db.library.tags.replace_mood_tags(identity, first, marker).status == "UPDATED"
+        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "38"), ("nom:share-sad", "0")}
+
+        second = MoodAssignments(strict=("happy",), shares=(("happy", 41),))
+        assert db.library.tags.replace_mood_tags(identity, second, marker).status == "UPDATED"
+        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "41")}
+        assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
+        assert db.library.tags.replace_mood_tags(identity, second, marker).status == "UNCHANGED"
+
+        unowned_before = db.library.count_unowned_namespace_tags("nom", NOMARR_GENERATED_TAG_NAMES)
+        assert unowned_before[0] >= 1  # the seeded nom:genre, never a share
+        db.library.remove_unowned_namespace_tags("nom", NOMARR_GENERATED_TAG_NAMES)
+        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "41")}
+
+        assert db.library.tags.replace_mood_tags(identity, None, CalibrationMoodMarker.uncalibrated()).status == (
+            "UPDATED"
+        )
+        assert _share_tags(inference_session, song_id) == set()
 
     def test_stale_locator_is_typed_missing_without_id_disclosure(
         self, db: Database, inference_session: Session, mood_world: dict

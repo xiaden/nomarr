@@ -21,6 +21,7 @@ import os
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from nomarr.facades.analytics import AnalyticsFacade
@@ -366,6 +367,16 @@ class Application:
 
         vector_search_service = VectorSearchFacade(db=self.db, config_svc=self._config_service)
         self.register_service("vector_search", vector_search_service)
+
+        # Research: blind playlist comparison over a cached section index
+        from nomarr.facades.research_compare import CompareFacade
+        from nomarr.services.section_index_svc import SectionIndexService
+
+        section_cache = Path(os.environ.get("NOMARR_CONFIG", "/app/config/config.yaml")).parent / "cache"
+        section_index_service = SectionIndexService(db=self.db, bts=background_tasks, cache_dir=section_cache)
+        self.register_service("section_index", section_index_service)
+        section_index_service.preload()
+        self.register_service("research_compare", CompareFacade(db=self.db, sections=section_index_service))
 
         vector_maintenance_service = VectorMaintenanceFacade(
             db=self.db,

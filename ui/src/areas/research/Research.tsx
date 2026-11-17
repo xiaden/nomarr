@@ -4,6 +4,7 @@ import { Card } from "@/ui/Card";
 import { Tabs } from "@/ui/Tabs";
 
 import { CalibrationTab } from "./Calibration";
+import { CompareTab } from "./Compare";
 import { InspectTab } from "./Inspect";
 import { ModelsTab } from "./Models";
 import { RelationsTab } from "./Relations";
@@ -17,7 +18,12 @@ export function Research() {
       </Card>
       <Tabs
         tabs={[
-          { value: "calibration", label: "Calibration", content: <CalibrationTab /> },
+          {
+            value: "calibration",
+            label: "Calibration",
+            content: <CalibrationTab />,
+          },
+          { value: "compare", label: "Compare", content: <CompareTab /> },
           { value: "relations", label: "Relations", content: <RelationsTab /> },
           { value: "vectors", label: "Embeddings", content: <VectorsTab /> },
           { value: "models", label: "Models", content: <ModelsTab /> },

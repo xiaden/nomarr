@@ -347,6 +347,26 @@ class AppRepository:
         """Replace the stored per-head tier thresholds document."""
         self._upsert_meta("head_thresholds", {"value": thresholds})
 
+    def get_compare_state(self) -> dict[str, Any]:
+        """Return the stored playlist-comparison experiment document (empty when never saved)."""
+        row = self._get_meta("research_compare")
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_compare_state(self, state: dict[str, Any]) -> None:
+        """Replace the stored playlist-comparison experiment document."""
+        self._upsert_meta("research_compare", {"value": state})
+
+    def get_section_thresholds(self) -> dict[str, Any]:
+        """Return the stored per-backbone section threshold overrides (empty when never saved)."""
+        row = self._get_meta("section_thresholds")
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_section_thresholds(self, thresholds: dict[str, Any]) -> None:
+        """Replace the stored per-backbone section threshold overrides."""
+        self._upsert_meta("section_thresholds", {"value": thresholds})
+
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its full storage identity."""
         self._delete_meta(key)
