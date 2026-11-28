@@ -13,11 +13,13 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.components.ml.audio.ml_mel_frontend_comp import gpu_mel_frontend
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel
 from nomarr.components.ml.onnx.ml_backbone import mel_key
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
+    from nomarr.components.ml.audio.ml_preprocess_comp import BackbonePreprocessParams
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
     from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
 
@@ -60,6 +62,22 @@ class BackboneEmbeddingResult:
     """Timing entries: ``emb_wall`` (parallel only) and ``emb_<backbone>`` per backbone."""
 
 
+def _log_mel(cache: ONNXModelCache, wave: np.ndarray, params: BackbonePreprocessParams) -> np.ndarray:
+    """The spectrogram on the GPU when its graph is available there, else on the CPU.
+
+    The GPU graph matches the CPU path to float32 rounding; the embeddings it leads to
+    differ from the CPU spectrogram's by less than running the same backbone on the CPU
+    instead of the GPU does (scripts/diagnostics/gpu_mel_equivalence.py, 2026-11-27).
+    """
+    frontend = gpu_mel_frontend(cache.models_dir, params) if cache.device == "gpu" else None
+    if frontend is not None:
+        try:
+            return frontend.log_mel(wave)
+        except Exception:  # e.g. GPU memory taken by another process: the CPU path still works
+            logger.warning("[embeddings] GPU log-mel failed; using the CPU spectrogram", exc_info=True)
+    return compute_log_mel(wave, params)
+
+
 def compute_backbone_embeddings(
     cache: ONNXModelCache,
     heads_by_backbone: dict[str, list[ONNXHeadModel]],
@@ -95,7 +113,7 @@ def compute_backbone_embeddings(
         key = mel_key(model.preprocess_params)
         if key not in mels:
             try:
-                mels[key] = compute_log_mel(wave_f32, model.preprocess_params)
+                mels[key] = _log_mel(cache, wave_f32, model.preprocess_params)
             except (RuntimeError, ValueError) as e:
                 # The backbone then runs from the waveform and reports its own error.
                 logger.warning("[embeddings] Shared spectrogram failed for %s: %s", backbone, e)

@@ -71,6 +71,11 @@ def _make_predict(m: ONNXHeadModel, e: np.ndarray) -> Callable[[], np.ndarray]:
     return _fn
 
 
+def _precomputed_predict(scores: np.ndarray) -> Callable[[], np.ndarray]:
+    """A predictor returning scores a fused graph already computed for this head."""
+    return lambda: scores
+
+
 def run_single_head(
     head_model: ONNXHeadModel,
     predict_fn: Callable[[], np.ndarray],
@@ -174,6 +179,7 @@ def run_heads(
     embeddings_2d: np.ndarray,
     tags_accum: dict[str, Any] | None = None,
     head_thresholds: Mapping[str, HeadThresholds] | None = None,
+    precomputed: Mapping[str, np.ndarray] | None = None,
 ) -> ProcessHeadPredictionsResult:
     """Process all head predictions for a single backbone using cached embeddings.
 
@@ -186,6 +192,8 @@ def run_heads(
         backbone_heads: List of heads for this backbone.
         embeddings_2d: Pre-computed embeddings.
         tags_accum: Accumulator dict for tags (modified in place).
+        precomputed: Per-patch scores already computed for each head, keyed by model stem
+            (a fused pipeline graph runs the heads itself); those heads are not run again.
 
     Returns:
         ProcessHeadPredictionsResult with per-head outcomes.
@@ -194,7 +202,12 @@ def run_heads(
     # Pre-resolve cached predictors on the main thread (no lock contention).
     # Each predict_fn is a lightweight closure binding the ONNX session + embeddings.
     predict_fns: dict[str, Callable[[], np.ndarray]] = {
-        hm.name: _make_predict(hm, embeddings_2d) for hm in backbone_heads
+        hm.name: (
+            _precomputed_predict(precomputed[hm.meta.model_stem])
+            if precomputed is not None and hm.meta.model_stem in precomputed
+            else _make_predict(hm, embeddings_2d)
+        )
+        for hm in backbone_heads
     }
 
     head_results_list: list[SingleHeadResult] = []

@@ -34,11 +34,55 @@ from nomarr.persistence.sql.primitives import insert_one
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from sqlalchemy import Select
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
 _A: Table = SongStateAssignment.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
 _S: Table = SongState.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
+
+
+def next_song_in_state_statement(
+    state: str,
+    *,
+    excluding_states: Sequence[str] = (),
+    exclude_claimed: bool = False,
+    library_id: int | None = None,
+) -> Select[tuple[int]]:
+    """The claim query behind :meth:`SongStateRepository.next_song_id_in_state`.
+
+    The songs in *state* are gathered first (a materialized CTE) and only they
+    are joined, filtered and sorted. Filtering ``songs`` with ``IN (...)``
+    instead let the planner sort the whole library by path and walk it until a
+    match turned up: 145-340 ms per claim at 46k songs, run for every claim.
+    """
+    songs = cast("Table", Song.__table__)
+    libraries = cast("Table", Library.__table__)
+    claims = cast("Table", WorkerClaim.__table__)
+
+    def in_states(names: Sequence[str]) -> Select[tuple[int]]:
+        return select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(names)))
+
+    candidates = in_states([state]).distinct().cte("candidates").prefix_with("MATERIALIZED")
+    stmt = (
+        select(songs.c.id)
+        .select_from(candidates)
+        .join(songs, songs.c.id == candidates.c.song_id)
+        .join(libraries, libraries.c.id == songs.c.library_id)
+    )
+    if excluding_states:
+        stmt = stmt.where(songs.c.id.not_in(in_states(excluding_states)))
+    if exclude_claimed:
+        claimed = exists().where(claims.c.value["file_id"].astext.cast(BigInteger) == songs.c.id)
+        stmt = stmt.where(~claimed)
+    if library_id is not None:
+        stmt = stmt.where(songs.c.library_id == library_id)
+    return stmt.order_by(
+        func.coalesce(libraries.c.name, literal("")).collate("C"),
+        func.coalesce(libraries.c.path, literal("")).collate("C"),  # domain root_path
+        songs.c.normalized_path.collate("C"),
+    ).limit(1)
+
 
 _NEGATIVE_STATE_VERTICES = tuple(negative for _, negative in AXIS_PAIRS.values())
 _STATE_DESCRIPTIONS = {
@@ -130,31 +174,10 @@ class SongStateRepository:
         root path, normalized path, compared byte-wise with NULL as "".
         ``exclude_claimed`` skips songs with any worker claim, typed or not.
         """
-        songs = cast("Table", Song.__table__)
-        libraries = cast("Table", Library.__table__)
-        claims = cast("Table", WorkerClaim.__table__)
-
-        def in_states(names: Sequence[str]):
-            return select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(names)))
-
+        stmt = next_song_in_state_statement(
+            state, excluding_states=excluding_states, exclude_claimed=exclude_claimed, library_id=library_id
+        )
         with map_persistence_exceptions(self._session):
-            stmt = (
-                select(songs.c.id)
-                .join(libraries, libraries.c.id == songs.c.library_id)
-                .where(songs.c.id.in_(in_states([state])))
-            )
-            if excluding_states:
-                stmt = stmt.where(songs.c.id.not_in(in_states(excluding_states)))
-            if exclude_claimed:
-                claimed = exists().where(claims.c.value["file_id"].astext.cast(BigInteger) == songs.c.id)
-                stmt = stmt.where(~claimed)
-            if library_id is not None:
-                stmt = stmt.where(songs.c.library_id == library_id)
-            stmt = stmt.order_by(
-                func.coalesce(libraries.c.name, literal("")).collate("C"),
-                func.coalesce(libraries.c.path, literal("")).collate("C"),  # domain root_path
-                songs.c.normalized_path.collate("C"),
-            ).limit(1)
             row = self._session.execute(stmt).first()
             return int(row[0]) if row is not None else None
 

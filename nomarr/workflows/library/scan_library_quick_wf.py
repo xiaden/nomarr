@@ -35,6 +35,7 @@ from nomarr.components.library.move_detection_comp import (
     fingerprint_new_files,
     relocate_song,
     song_identity_for,
+    store_new_file_fingerprints,
 )
 from nomarr.components.library.scan_absence_comp import (
     authorize_absent,
@@ -323,6 +324,8 @@ def scan_library_quick_workflow(
 
                         if genuine_new:
                             song_identities = upsert_scanned_files(db, library, genuine_new, batch.edge_bootstraps)
+                            # Keep the move-detection fingerprints, so the ML worker need not redo them.
+                            store_new_file_fingerprints(db, song_identities, genuine_new, fingerprints)
                             transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
                             transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)
                             transition_song_state(db, song_identities, STATE_HYDRATED, STATE_NOT_HYDRATED)

@@ -25,7 +25,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     import onnxruntime as ort
 
@@ -71,6 +71,7 @@ def create_session(
     model_path: str,
     device: str = "cpu",
     vram_limit_bytes: int | None = None,
+    cuda_options: Mapping[str, object] | None = None,
 ) -> ort.InferenceSession:
     """Create an ONNX Runtime InferenceSession for the given model file.
 
@@ -109,7 +110,7 @@ def create_session(
     if device == "gpu":
         available = _ort.get_available_providers()
         if "CUDAExecutionProvider" in available:
-            cuda_opts = _build_cuda_provider_options(vram_limit_bytes)
+            cuda_opts = {**_build_cuda_provider_options(vram_limit_bytes), **(cuda_options or {})}
             providers.append(("CUDAExecutionProvider", cuda_opts))
             logger.info(
                 "[onnx] CUDAExecutionProvider selected for %s (gpu_mem_limit=%s)",

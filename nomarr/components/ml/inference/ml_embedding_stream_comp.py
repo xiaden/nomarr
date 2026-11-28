@@ -43,8 +43,14 @@ def patch_loudness_db(waveform: np.ndarray, backbone: str, n_patches: int) -> np
     return levels
 
 
-def build_embedding_stream(backbone: str, embeddings_2d: np.ndarray, waveform: np.ndarray) -> EmbeddingStream:
-    """Encode one backbone's per-patch embeddings, with per-patch loudness, for storage."""
+def build_embedding_stream(
+    backbone: str, embeddings_2d: np.ndarray, waveform: np.ndarray, loudness_db: np.ndarray | None = None
+) -> EmbeddingStream:
+    """Encode one backbone's per-patch embeddings, with per-patch loudness, for storage.
+
+    ``loudness_db`` is used when already computed (a fused pipeline graph outputs it, equal to
+    :func:`patch_loudness_db` to float32 rounding); otherwise it is computed from the waveform.
+    """
     matrix = np.asarray(embeddings_2d, dtype=np.float32)
     if matrix.ndim != 2 or matrix.shape[0] < 1:
         msg = f"embeddings must be [n_patches, embed_dim], got {matrix.shape}"
@@ -58,7 +64,9 @@ def build_embedding_stream(backbone: str, embeddings_2d: np.ndarray, waveform: n
         patch_seconds=float(patch_seconds),
         hop_seconds=float(hop_seconds),
         embeddings=np.ascontiguousarray(matrix, dtype=_LE_FLOAT16).tobytes(),
-        loudness_db=patch_loudness_db(waveform, backbone, int(n_patches)).astype(_LE_FLOAT16).tobytes(),
+        loudness_db=(loudness_db if loudness_db is not None else patch_loudness_db(waveform, backbone, int(n_patches)))
+        .astype(_LE_FLOAT16)
+        .tobytes(),
     )
 
 

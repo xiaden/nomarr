@@ -11,7 +11,7 @@ import logging
 import os
 import sys
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 import nomarr.components.ml.resources.ml_vram_coordinator_comp as _coordinator
 import nomarr.components.ml.resources.ml_worker_context_comp as _worker_ctx
@@ -24,6 +24,8 @@ from nomarr.components.ml.resources.ml_vram_oom_helper_comp import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     import numpy as np
     import onnxruntime as ort
 
@@ -56,6 +58,13 @@ class BaseONNXModel(ABC):
     - Setting the same device is a no-op.
     - ``model.device`` returns ``None`` while unloaded.
     """
+
+    # Extra CUDA provider options for this model's sessions (none by default).
+    cuda_options: ClassVar[Mapping[str, object]] = {}
+
+    def _session_options(self) -> dict[str, Mapping[str, object]]:
+        """Keyword arguments for ``create_session``: the model's CUDA options, when it has any."""
+        return {"cuda_options": self.cuda_options} if self.cuda_options else {}
 
     def __init__(self, path: str) -> None:
         """Store the model path; does not load a session.
@@ -102,7 +111,7 @@ class BaseONNXModel(ABC):
         ctx = _worker_ctx.get_worker_context() if device == "gpu" else None
         if ctx is None:
             # CPU, or a GPU load outside a worker (probe, tests): no cap, no promise.
-            self._session = backend_onnx.create_session(self._path, device, None)
+            self._session = backend_onnx.create_session(self._path, device, None, **self._session_options())
             self._device = device
             return
         db, worker_id = ctx
@@ -115,7 +124,7 @@ class BaseONNXModel(ABC):
             if not _coordinator.register_vram_promise(db, worker_id, os.getpid(), self._path, limit / (1024 * 1024)):
                 raise VramFitError(f"VRAM coordinator rejected GPU placement for {self._path}: no room on the GPU")
             try:
-                self._session = backend_onnx.create_session(self._path, "gpu", limit)
+                self._session = backend_onnx.create_session(self._path, "gpu", limit, **self._session_options())
             except Exception as error:
                 _coordinator.release_vram_promise(db, worker_id, self._path)
                 requested = parse_oom_requested_bytes(error)

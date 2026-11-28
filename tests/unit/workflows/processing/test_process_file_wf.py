@@ -57,6 +57,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
         "Any",
         SimpleNamespace(
             warm=True,
+            pipelines={},
             heads={"bb1": [head_model]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
         ),
@@ -173,6 +174,7 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
         "Any",
         SimpleNamespace(
             warm=True,
+            pipelines={},
             heads={"bb1": [head]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
         ),
@@ -284,6 +286,7 @@ def test_all_heads_skipped_returns_tags_none() -> None:
         "Any",
         SimpleNamespace(
             warm=True,
+            pipelines={},
             heads={"bb1": [head]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
         ),
@@ -372,6 +375,7 @@ def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, Backb
         "Any",
         SimpleNamespace(
             warm=True,
+            pipelines={},
             heads={"bb1": [head]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
         ),
@@ -455,3 +459,124 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
     load.assert_not_called()
     assert result.head_results == {"_crash": {"status": "crash", "reason": "decoder unavailable"}}
     assert result.tags is None
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.parametrize(("stored", "computed"), [("stored-fp", False), (None, True)])
+def test_the_worker_fingerprints_only_songs_without_a_stored_fingerprint(stored: str | None, computed: bool) -> None:
+    """The scan stores each new file's fingerprint; the worker computes one only when none is stored (a
+    changed file whose fingerprint the rescan cleared).
+    """
+    config, cache, db, library_path, embed_result = _skipping_setup()
+    prefetched = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0))
+
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
+        patch("nomarr.workflows.processing.process_file_wf.stored_chromaprint", return_value=stored),
+        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp") as fingerprint,
+        patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
+    ):
+        process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
+
+    assert fingerprint.called is computed
+
+
+def _fused_setup(run_song: Any) -> tuple[Any, Any, Any]:
+    """A cache whose backbone ``bb1`` has a fused graph, and the head decisions' result."""
+    import numpy as np
+
+    from nomarr.components.ml.onnx.ml_pipeline import PipelineOutputs
+
+    head = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head", model_stem="genre-stem")))
+    outputs = PipelineOutputs(
+        embeddings=np.ones((3, 4), dtype=np.float32),
+        loudness_db=np.array([-10.0, -20.0, -30.0], dtype=np.float32),
+        head_scores={"genre-stem": np.full((3, 2), 0.5, dtype=np.float32)},
+    )
+    pipeline = SimpleNamespace(run_song=MagicMock(side_effect=run_song(outputs)))
+    cache = SimpleNamespace(
+        warm=True,
+        pipelines={"bb1": pipeline},
+        heads={"bb1": [head]},
+        backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
+        drop_pipeline=MagicMock(),
+    )
+    heads_result = ProcessHeadPredictionsResult(
+        heads_succeeded=1,
+        head_results={"genre-head": {"status": "success"}},
+        regression_heads=[],
+        all_head_outputs=[],
+        raw_output_streams_by_model_path={},
+        per_head_timings={},
+    )
+    return cache, outputs, heads_result
+
+
+def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str, Any]:
+    config = ProcessorConfig(
+        models_dir="models",
+        min_duration_s=30,
+        allow_short=False,
+        batch_size=4,
+        namespace="nom",
+        version_tag_key="tagger_version",
+        tagger_version="v-test",
+    )
+    library_path = MagicMock()
+    library_path.is_valid.return_value = True
+    library_path.absolute = Path("/music/song.flac")
+    library_path.library_id = "libraries/lib1"
+    audio = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=120.0))
+    wf = "nomarr.workflows.processing.process_file_wf"
+    with (
+        patch(f"{wf}.build_library_path_from_db", return_value=library_path),
+        patch(f"{wf}.compute_model_suite_hash", return_value="suite-hash"),
+        patch(f"{wf}.stored_chromaprint", return_value="fp"),
+        patch(f"{wf}.compute_backbone_embeddings", return_value=separate_result) as separate,
+        patch(f"{wf}.run_heads", return_value=heads_result) as heads,
+        patch(f"{wf}.persist_backbone_vector", return_value=None),
+        patch(f"{wf}.build_embedding_stream") as stream,
+        patch(f"{wf}.collect_mood_outputs", return_value={}),
+        patch(f"{wf}.build_timing_summary", return_value="t"),
+    ):
+        process_file_workflow("song.flac", config, cache, MagicMock(), song=_song(), audio=audio)
+    return {"separate": separate, "heads": heads, "stream": stream}
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_fused_graph_feeds_the_head_decisions_and_the_stored_stream() -> None:
+    """A backbone with a fused graph runs it once: its embeddings, loudness and head scores go to the same
+    head decisions and embedding stream the separate models fed; the separate path is not run.
+    """
+    cache, outputs, heads_result = _fused_setup(lambda out: [out])
+    calls = _run_fused(cache, heads_result, BackboneEmbeddingResult())
+
+    calls["separate"].assert_not_called()
+    (heads_call,) = calls["heads"].call_args_list
+    assert heads_call.args[1] is outputs.embeddings
+    assert heads_call.kwargs["precomputed"] is outputs.head_scores
+    (stream_call,) = calls["stream"].call_args_list
+    assert stream_call.args[1] is outputs.embeddings
+    assert stream_call.kwargs["loudness_db"] is outputs.loudness_db
+    cache.drop_pipeline.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_song() -> None:
+    import numpy as np
+
+    cache, _outputs, heads_result = _fused_setup(lambda _out: RuntimeError("CUDA failure"))
+    embeddings = np.zeros((3, 4), dtype=np.float32)
+    separate_result = BackboneEmbeddingResult(
+        embeddings=[BackboneEmbedding(backbone="bb1", heads=cache.heads["bb1"], embeddings=embeddings)]
+    )
+    calls = _run_fused(cache, heads_result, separate_result)
+
+    cache.drop_pipeline.assert_called_once_with("bb1")
+    assert set(calls["separate"].call_args.args[1]) == {"bb1"}
+    assert calls["heads"].call_args.kwargs["precomputed"] is None
+    assert calls["stream"].call_args.kwargs["loudness_db"] is None

@@ -10,7 +10,9 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from nomarr.helpers.constants.file_states import (
+    STATE_CALIBRATED,
     STATE_ERRORED,
+    STATE_NOT_CALIBRATED,
     STATE_NOT_ERRORED,
     STATE_NOT_PROCESSED,
     STATE_PROCESSED,
@@ -730,10 +732,24 @@ class TestExecuteDeferredWrites:
             "tags",
             "chromaprint",
             "ml:bb1",
+            f"state:{STATE_NOT_CALIBRATED}",
             f"state:{STATE_PROCESSED}",
             "update_last_tagged_at",
             f"state:{STATE_VECTORS_EXTRACTED}",
         ]
+
+    @pytest.mark.parametrize("with_outputs", [True, False])
+    def test_new_outputs_send_the_song_back_to_calibration(self, with_outputs: bool) -> None:
+        """A re-analysed song that stays calibrated is skipped by apply, and keeps tags decided from its
+        replaced outputs.
+
+        Saving a song's model outputs moves it calibrated -> not_calibrated so apply decides
+        its moods and shares again; a write that saves no outputs leaves calibration alone.
+        """
+        writes = self._writes(with_vectors=with_outputs, with_streams=with_outputs)
+        mock_transition, _ = self._call(MagicMock(), writes)
+        moves = [(c.args[2], c.args[3]) for c in mock_transition.call_args_list]
+        assert ((STATE_CALIBRATED, STATE_NOT_CALIBRATED) in moves) is with_outputs
 
     def _writes(self, *, with_vectors: bool = True, with_streams: bool = True) -> DeferredFileWrites:
         return DeferredFileWrites(
@@ -915,10 +931,11 @@ class TestExecuteDeferredWrites:
         db = MagicMock()
         writes = self._writes()
         mock_transition, mock_release = self._call(
-            db, writes, transition_side_effect=[RuntimeError("state down"), None]
+            db, writes, transition_side_effect=[None, RuntimeError("state down"), None]
         )
 
-        assert mock_transition.call_args_list[0].args == (db, [_song()], STATE_NOT_PROCESSED, STATE_PROCESSED)
+        # The first transition sends the song back to calibration; the second fails.
+        assert mock_transition.call_args_list[1].args == (db, [_song()], STATE_NOT_PROCESSED, STATE_PROCESSED)
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
@@ -1279,7 +1296,10 @@ class TestPrefetch:
         _db, _discover, executor_cls = self._run_with_lookahead(_make_worker_self(), [], stops_after=1)
 
         assert PREFETCH_DECODE_SLOTS == 2
-        assert call(max_workers=2, thread_name_prefix="audio-prefetch") in executor_cls.call_args_list
+        slots = [
+            c.kwargs for c in executor_cls.call_args_list if c.kwargs.get("thread_name_prefix") == "audio-prefetch"
+        ]
+        assert [k["max_workers"] for k in slots] == [2]
 
     @pytest.mark.unit
     def test_every_song_still_claimed_ahead_is_released_on_stop(self):
@@ -1328,8 +1348,14 @@ class TestPrefetch:
 
         assert next_song is not None
         assert next_song.song == _song("b.flac")
-        executor.submit.assert_called_once_with(load, "/music/b.flac", 16000)
         assert next_song.audio is executor.submit.return_value
+        # The submitted task decodes this song at the backbone's rate and records how long the
+        # decode itself took ("decode (own slot)" in the progress line, 2026-11-28).
+        (task,) = executor.submit.call_args.args
+        load.assert_not_called()  # nothing decodes until a slot runs the task
+        task()
+        load.assert_called_once_with("/music/b.flac", 16000)
+        assert mock_self._record_time.call_args.args[0] == "decode"
 
     @pytest.mark.unit
     def test_claiming_ahead_releases_a_claim_whose_row_is_gone(self):
@@ -1463,3 +1489,20 @@ class TestProgressStages:
 
         assert [stage for stage, _ in recorded] == ["write"]
         assert recorded[0][1] >= 0
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("raw", "expected"), [(None, None), ("", None), ("0", 0), ("-30", -20), ("25", 19), ("x", None)]
+)
+def test_io_thread_nice_comes_from_the_environment(monkeypatch, raw, expected) -> None:
+    """The decode and write threads take NOMARR_IO_THREAD_NICE when set (clamped to Linux's range), else
+    inherit.
+    """
+    from nomarr.services.workers.discovery_worker import io_thread_nice
+
+    if raw is None:
+        monkeypatch.delenv("NOMARR_IO_THREAD_NICE", raising=False)
+    else:
+        monkeypatch.setenv("NOMARR_IO_THREAD_NICE", raw)
+    assert io_thread_nice() == expected

@@ -1,0 +1,76 @@
+"""The model cache loads a backbone's fused graph instead of the backbone and its heads.
+
+One session per backbone instead of 1 + heads. The heads' metadata stays (decisions need labels and
+thresholds) but their sessions are not loaded. On the CPU the separate models run (the graphs are built for
+the GPU). A graph that fails is dropped and the separate models are loaded.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from nomarr.components.ml.onnx import ml_cache
+from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
+from nomarr.components.ml.onnx.ml_pipeline_manifest import PipelineManifest
+
+
+def _cache(device: str) -> ONNXModelCache:
+    cache = ONNXModelCache("/models", device)  # type: ignore[arg-type]
+    cache.backbones = {"musicnn": MagicMock(name="backbone", _session=None)}
+    cache.heads = {
+        "musicnn": [
+            MagicMock(name=f"head-{s}", meta=SimpleNamespace(model_stem=s), _session=None) for s in ("happy", "sad")
+        ]
+    }
+    return cache
+
+
+def _manifest(heads: tuple[str, ...]) -> tuple[PipelineManifest, str]:
+    return PipelineManifest("musicnn", "/models/musicnn/pipeline/p.onnx", heads), "ok"
+
+
+@pytest.mark.unit
+def test_on_the_gpu_the_graph_replaces_the_backbone_and_heads_it_covers() -> None:
+    cache = _cache("gpu")
+    with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
+        cache._discover_pipelines()
+    models: list[Any] = list(cache._all_models())
+    assert list(cache.pipelines) == ["musicnn"]
+    assert models == [cache.pipelines["musicnn"]]
+
+
+@pytest.mark.unit
+def test_a_graph_missing_a_head_this_cache_runs_is_not_used() -> None:
+    cache = _cache("gpu")
+    with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy",))):
+        cache._discover_pipelines()
+    assert cache.pipelines == {}
+    assert len(list(cache._all_models())) == 3
+
+
+@pytest.mark.unit
+def test_the_cpu_keeps_the_separate_models() -> None:
+    cache = _cache("cpu")
+    with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))) as load:
+        cache._discover_pipelines()
+    load.assert_not_called()
+    assert cache.pipelines == {}
+
+
+@pytest.mark.unit
+def test_dropping_a_failed_graph_loads_the_separate_models() -> None:
+    cache = _cache("gpu")
+    with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
+        cache._discover_pipelines()
+    pipeline = cache.pipelines["musicnn"]
+    with patch.object(pipeline, "unload") as unload:
+        cache.drop_pipeline("musicnn")
+    unload.assert_called_once()
+    assert cache.pipelines == {}
+    assert cache.backbones["musicnn"].device == "gpu"
+    assert all(h.device == "gpu" for h in cache.heads["musicnn"])
+    assert len(list(cache._all_models())) == 3

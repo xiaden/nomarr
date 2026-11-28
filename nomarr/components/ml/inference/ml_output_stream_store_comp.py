@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import logging
+import threading
+import weakref
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.helpers.constants.file_states import STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.helpers.dto.ml_dto import LoadedOutputStream
+from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
@@ -141,3 +146,28 @@ def load_output_streams_for_song(
         file_path,
     )
     return output_streams
+
+
+_INDEX_MAP_TTL_S = 300.0
+_index_maps: weakref.WeakKeyDictionary[Database, tuple[float, Mapping[str, Mapping[int, str]]]] = (
+    weakref.WeakKeyDictionary()
+)
+_index_map_lock = threading.Lock()
+
+
+def cached_model_output_index_map(db: Database) -> Mapping[str, Mapping[int, str]]:
+    """``db.ml.model_output_index_map()``, re-read at most every 5 minutes per database.
+
+    Analysis looked it up for every song (~6 ms each, 2026-11-27 profile). It changes only
+    when models are registered, which happens at start-up before workers run; the TTL
+    bounds staleness if that ever changes.
+    """
+    now = internal_s().value
+    with _index_map_lock:
+        cached = _index_maps.get(db)
+        if cached is not None and now - cached[0] < _INDEX_MAP_TTL_S:
+            return cached[1]
+    fresh = db.ml.model_output_index_map()
+    with _index_map_lock:
+        _index_maps[db] = (now, fresh)
+    return fresh
