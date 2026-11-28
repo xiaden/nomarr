@@ -166,6 +166,18 @@ class _MelPlan(NamedTuple):
 _COMPRESSIONS: dict[str, Callable[[np.ndarray], np.ndarray]] = {"log10": np.log10, "log": np.log, "ln": np.log}
 
 
+def mel_frontend_name(params: BackbonePreprocessParams) -> str:
+    """File name of the GPU log-mel graph for these settings (patch size and stride excluded).
+
+    Backbones whose spectrogram settings match share one file; a change to any setting
+    gives a new name, so a stale graph is never used for different settings.
+    """
+    import hashlib
+
+    key = repr(tuple(params._replace(patch_frames=0, patch_hop=0)))
+    return f"log-mel-{hashlib.sha1(key.encode()).hexdigest()[:10]}.onnx"
+
+
 @functools.cache
 def _mel_plan(params: BackbonePreprocessParams) -> _MelPlan:
     """Read the window and mel filterbank out of Essentia itself.

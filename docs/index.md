@@ -54,6 +54,7 @@ Technical architecture and implementation details:
 - **[Vector Stores](dev/vector-stores.md)** — Embedding storage and similarity search
 - **[Versioning](dev/versioning.md)** — Model and tag versioning strategy
 - **[QC System](dev/qc.md)** — Quality control tools, linting, and architecture enforcement
+- **[Governance Records](dev/governance.md)** — Source of authority for ASRs and migration from the local corpus
 
 **Reference:**
 

@@ -36,6 +36,9 @@ _T = cast("Table", Embedding.__table__)
 
 _HNSW_PREFIX = "ix_embeddings_cold_hnsw_"
 
+# Rows per drain statement: ~4 s of HNSW inserts for effnet, well under the 30 s statement timeout.
+_DRAIN_CHUNK = 1000
+
 
 def _hnsw_index_name(backbone_id: str) -> str:
     """Per-backbone cold HNSW index name (identifier-safe)."""
@@ -252,27 +255,34 @@ class VectorRepo:
 
     # ── tier lifecycle ──────────────────────────────────────────
 
-    def drain_hot_to_cold(self, backbone_id: str) -> int:
+    def drain_hot_to_cold(self, backbone_id: str, chunk: int = _DRAIN_CHUNK) -> int:
         """Move all hot-tier embeddings to cold for a given backbone.
 
-        Single UPDATE statement — no document copying.  The partial HNSW
-        index picks up newly-cold rows on next VACUUM.  Returns the
-        number of rows updated.
+        Every row that turns cold is inserted into the backbone's partial HNSW
+        index by the same UPDATE, which costs ~4 ms per 1280-dim effnet row
+        (RTX-host Postgres, 2026-11-28). One UPDATE over a large backlog ran into
+        the 30 s statement timeout and moved nothing (25,809 effnet rows), so the
+        rows move in chunks of *chunk*, each its own statement and commit. Rows
+        added while the drain runs are moved too. Returns the number moved.
         """
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                now = now_ms().value
-                stmt = (
-                    update(_T)
-                    .where(
-                        _T.c.backbone_id == backbone_id,
-                        _T.c.tier == "hot",
+        moved = 0
+        while True:
+            with map_persistence_exceptions(self._session):
+                with self._session.begin_nested():
+                    batch = (
+                        select(_T.c.id)
+                        .where(_T.c.backbone_id == backbone_id, _T.c.tier == "hot")
+                        .order_by(_T.c.id)
+                        .limit(chunk)
+                        .scalar_subquery()
                     )
-                    .values(tier="cold", updated_at=now)
-                )
-                result = self._session.execute(stmt)
-            self._session.commit()
-            moved = int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime
+                    stmt = update(_T).where(_T.c.id.in_(batch)).values(tier="cold", updated_at=now_ms().value)
+                    result = self._session.execute(stmt)
+                self._session.commit()
+            count = int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime
+            moved += count
+            if count < chunk:
+                break
         if moved:
             self.ensure_cold_hnsw_index(backbone_id)
         return moved
@@ -291,8 +301,11 @@ class VectorRepo:
             name = _hnsw_index_name(backbone_id)
             engine = cast("Engine", self._session.get_bind())
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-                # Enough build memory that HNSW construction stays in RAM.
+                # Enough build memory that HNSW construction stays in RAM. A first build
+                # over a whole library can outlast the engine's 30 s statement timeout, and
+                # CONCURRENTLY does not block other work while it runs.
                 connection.execute(text("SET maintenance_work_mem = '2GB'"))
+                connection.execute(text("SET statement_timeout = 0"))
                 connection.execute(
                     text(
                         f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON embeddings "

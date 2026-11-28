@@ -34,6 +34,8 @@ from nomarr.components.ml.onnx.ml_discovery_comp import (
     discover_head_models,
     discover_head_models_no_db,
 )
+from nomarr.components.ml.onnx.ml_pipeline import ONNXPipelineModel
+from nomarr.components.ml.onnx.ml_pipeline_manifest import load_pipeline_manifest
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -78,6 +80,9 @@ class ONNXModelCache:
         self.db = db
         self.backbones: dict[str, ONNXBackboneModel] = {}
         self.heads: dict[str, list[ONNXHeadModel]] = {}
+        # Backbone -> its fused waveform-to-outputs graph (ml_pipeline). Such a backbone and
+        # its heads are not loaded: the graph replaces them. GPU only; see _discover_pipelines.
+        self.pipelines: dict[str, ONNXPipelineModel] = {}
 
     def _discover(self) -> None:
         """Shared discovery logic. Discovers backbone models from filesystem and head models from database. Called by the create() factory."""
@@ -93,6 +98,7 @@ class ONNXModelCache:
         self.heads = {}
         for head in head_list:
             self.heads.setdefault(head.meta.backbone, []).append(head)
+        self._discover_pipelines()
 
         logger.debug(
             "[cache] Discovered %d backbone(s), %d head(s) in %s (device=%s)",
@@ -118,11 +124,50 @@ class ONNXModelCache:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _discover_pipelines(self) -> None:
+        """Use a backbone's fused graph when it was built from exactly the installed models
+        and outputs every head this cache runs. The graphs are built and measured for the
+        GPU (FP16 musicnn, TF32 off), so the CPU keeps the separate models."""
+        self.pipelines = {}
+        if self._device != "gpu":
+            return
+        for backbone, heads in self.heads.items():
+            if backbone not in self.backbones:
+                continue
+            manifest, why = load_pipeline_manifest(self._models_dir, backbone)
+            if manifest is None:
+                logger.info("[cache] %s runs as separate models: %s", backbone, why)
+                continue
+            missing = {h.meta.model_stem for h in heads} - set(manifest.heads)
+            if missing:
+                logger.info("[cache] %s runs as separate models: its graph lacks %s", backbone, sorted(missing))
+                continue
+            self.pipelines[backbone] = ONNXPipelineModel(manifest)
+            logger.info("[cache] %s runs as one fused graph (%d heads)", backbone, len(manifest.heads))
+
     def _all_models(self) -> Generator[BaseONNXModel, None, None]:
-        """Yield all backbone and head models in a consistent order."""
-        yield from self.backbones.values()
-        for head_list in self.heads.values():
-            yield from head_list
+        """Yield every model to load: a fused graph in place of the backbone and heads it covers."""
+        for backbone, model in self.backbones.items():
+            if backbone not in self.pipelines:
+                yield model
+        for backbone, head_list in self.heads.items():
+            if backbone not in self.pipelines:
+                yield from head_list
+        yield from self.pipelines.values()
+
+    def drop_pipeline(self, backbone: str) -> None:
+        """Stop using *backbone*'s fused graph (it failed) and load its separate models instead."""
+        pipeline = self.pipelines.pop(backbone, None)
+        if pipeline is None:
+            return
+        pipeline.unload()
+        for m in [self.backbones[backbone], *self.heads.get(backbone, [])]:
+            if m._session is None:
+                try:
+                    m.device = self._device
+                except VramFitError:
+                    logger.info("[cache] VRAM coordinator rejected GPU for %s — loaded on CPU instead", m._path)
+        logger.warning("[cache] %s fell back to separate models", backbone)
 
     # ------------------------------------------------------------------
     # warm
@@ -167,6 +212,11 @@ class ONNXModelCache:
             for m in self._all_models():
                 m.unload()
             logger.info("[cache] Unloaded all %d models", self.model_count)
+
+    @property
+    def models_dir(self) -> str:
+        """Root of the models tree (backbones, heads, and the GPU log-mel frontend)."""
+        return self._models_dir
 
     # ------------------------------------------------------------------
     # device

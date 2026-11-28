@@ -900,3 +900,13 @@ def get_artist_album_frequencies(db: Database, limit: int) -> dict[str, list[tup
 def clear_library_data(db: Database) -> None:
     """Perform a destructive full reset, delegated to the single maintenance intent."""
     db.library.maintenance.reset_library_data()
+
+
+def stored_chromaprint(db: Database, song: SongIdentity) -> str | None:
+    """The song's stored fingerprint, or ``None`` (none yet, unknown song, or cleared by a rescan).
+
+    A scan clears the fingerprint when it updates a changed file, and stores one for each
+    file it adds, so a stored value always belongs to the file as it is now.
+    """
+    row = db.library.get_song(song)
+    return row.chromaprint if row is not None and row.chromaprint else None

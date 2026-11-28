@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_input
-from nomarr.components.library.library_song_mutation_comp import update_song_path
+from nomarr.components.library.library_song_mutation_comp import set_chromaprint, update_song_path
 from nomarr.components.library.library_song_query_comp import find_move_candidates_by_chromaprint
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 from nomarr.helpers.dataclasses.song_command_dataclass import (
@@ -25,7 +25,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from types import EllipsisType
 
     from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -258,3 +258,25 @@ def detect_move_for_new_file(
         new_file_size=new_file_entry["file_size"],
         new_modified_time=new_file_entry["modified_time"],
     )
+
+
+def store_new_file_fingerprints(
+    db: Database,
+    songs: Sequence[SongIdentity],
+    entries: Sequence[dict[str, Any]],
+    fingerprints: Mapping[str, str | None],
+) -> int:
+    """Keep the fingerprints the scan computed for move detection on the songs it just added.
+
+    The ML workers do not make fingerprints: the scan already fingerprints every new file to look for moves,
+    and fingerprinting it again in a worker costs a second decode (18 ms per song). ``songs`` and ``entries``
+    are in the same order (``upsert_scanned_files`` returns one locator per entry, in input order). Returns
+    how many were stored.
+    """
+    stored = 0
+    for song, entry in zip(songs, entries, strict=True):
+        fingerprint = fingerprints.get(entry["path"])
+        if fingerprint:
+            set_chromaprint(db, song, fingerprint)
+            stored += 1
+    return stored

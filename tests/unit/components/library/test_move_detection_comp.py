@@ -499,3 +499,27 @@ def test_detection_of_a_file_that_could_not_be_fingerprinted_looks_nothing_up() 
 
     assert result is None
     candidates.assert_not_called()
+
+
+@pytest.mark.unit
+def test_the_scan_keeps_each_new_songs_own_fingerprint() -> None:
+    """The scan fingerprints new files for move detection. The fingerprints are stored on the songs just
+    added, paired by position, so that the ML worker does not decode and fingerprint every song again; a file
+    that could not be fingerprinted gets none (the worker computes it).
+    """
+    from unittest.mock import MagicMock, call, patch
+
+    from nomarr.components.library.move_detection_comp import store_new_file_fingerprints
+    from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+
+    library = LibraryIdentity(library_uuid="00000000-0000-4000-8000-000000000001", name="m", root_path="/m")
+    songs = [SongIdentity(library, "a.flac"), SongIdentity(library, "b.flac"), SongIdentity(library, "c.flac")]
+    entries = [{"path": "/m/a.flac"}, {"path": "/m/b.flac"}, {"path": "/m/c.flac"}]
+    db = MagicMock()
+    with patch("nomarr.components.library.move_detection_comp.set_chromaprint") as store:
+        count = store_new_file_fingerprints(
+            db, songs, entries, {"/m/a.flac": "fa", "/m/b.flac": None, "/m/c.flac": "fc"}
+        )
+
+    assert count == 2
+    assert store.call_args_list == [call(db, songs[0], "fa"), call(db, songs[2], "fc")]

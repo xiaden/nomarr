@@ -12,6 +12,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
+from nomarr.components.library.library_song_query_comp import stored_chromaprint
 from nomarr.components.ml.audio.ml_audio_comp import (
     AudioLoadCrashError,
     AudioLoadShutdownError,
@@ -19,9 +20,14 @@ from nomarr.components.ml.audio.ml_audio_comp import (
 )
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
 from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
-from nomarr.components.ml.inference.ml_backbone_embed_comp import compute_backbone_embeddings
+from nomarr.components.ml.inference.ml_backbone_embed_comp import (
+    BackboneEmbedding,
+    BackboneEmbeddingResult,
+    compute_backbone_embeddings,
+)
 from nomarr.components.ml.inference.ml_embedding_stream_comp import build_embedding_stream
 from nomarr.components.ml.inference.ml_head_pipeline_comp import run_heads
+from nomarr.components.ml.inference.ml_output_stream_store_comp import cached_model_output_index_map
 from nomarr.components.ml.onnx.ml_discovery_comp import compute_model_suite_hash
 from nomarr.components.ml.resources.ml_timing_comp import build_timing_summary
 from nomarr.components.ml.vectors.ml_vector_persist_comp import persist_backbone_vector
@@ -41,6 +47,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
 
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
+    from nomarr.components.ml.onnx.ml_pipeline import PipelineOutputs
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
@@ -154,11 +161,45 @@ def process_file_workflow(
             mood_aggregations=None,
             tags=None,
         )
-    shared_chromaprint = compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
+    # The scan stores each new file's fingerprint; compute one only when it is missing
+    # (an older library, or a changed file whose fingerprint the rescan cleared).
+    shared_chromaprint = (
+        None
+        if song is not None and stored_chromaprint(db, song)
+        else compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
+    )
     timings["audio_load"] = internal_ms().value - t_audio_load.value
     duration_final = float(shared_audio.duration)
-    embed_result = compute_backbone_embeddings(cache, heads_by_backbone, shared_audio.waveform)
+    # A backbone with a fused graph (ml_pipeline) runs it once per song: embeddings, loudness
+    # and every head's scores in one call. If it fails, the cache falls back to the separate
+    # models and this song's backbone runs the usual way below.
+    pipeline_outputs: dict[str, PipelineOutputs] = {}
+    pipeline_errors: dict[str, str] = {}
+    for backbone in [bb for bb in cache.pipelines if bb in heads_by_backbone]:
+        t_pipeline = internal_ms()
+        try:
+            outputs = cache.pipelines[backbone].run_song(shared_audio.waveform)
+        except Exception:
+            logger.warning("[processor] Fused graph failed for %s on %s", backbone, path, exc_info=True)
+            cache.drop_pipeline(backbone)
+            continue
+        timings[f"pipeline_{backbone}"] = internal_ms().value - t_pipeline.value
+        if outputs is None:
+            pipeline_errors[backbone] = f"No patches produced for backbone {backbone!r} — audio may be too short"
+        else:
+            pipeline_outputs[backbone] = outputs
+    separate = {
+        bb: heads for bb, heads in heads_by_backbone.items() if bb not in pipeline_outputs and bb not in pipeline_errors
+    }
+    embed_result = (
+        compute_backbone_embeddings(cache, separate, shared_audio.waveform) if separate else BackboneEmbeddingResult()
+    )
     timings.update(embed_result.timings)
+    embed_result.errors.update(pipeline_errors)
+    embed_result.embeddings.extend(
+        BackboneEmbedding(backbone=bb, heads=heads_by_backbone[bb], embeddings=out.embeddings)
+        for bb, out in pipeline_outputs.items()
+    )
 
     # Mark skipped heads from failed backbones
     for bb, error_message in embed_result.errors.items():
@@ -171,7 +212,13 @@ def process_file_workflow(
     for item in embed_result.embeddings:
         backbone, backbone_heads, embeddings_2d = item.backbone, item.heads, item.embeddings
         t_heads_start = internal_ms()
-        result = run_heads(backbone_heads, embeddings_2d, head_thresholds=head_thresholds)
+        fused = pipeline_outputs.get(backbone)
+        result = run_heads(
+            backbone_heads,
+            embeddings_2d,
+            head_thresholds=head_thresholds,
+            precomputed=fused.head_scores if fused is not None else None,
+        )
         timings[f"heads_{backbone}"] = internal_ms().value - t_heads_start.value
         # Store per-head timings
         for head_name, head_time_ms in result.per_head_timings.items():
@@ -193,7 +240,12 @@ def process_file_workflow(
             # ADR-038: keep the whole per-patch stream (with per-patch loudness) so
             # segmentation and pooling can change later without re-running models.
             if embeddings_2d.ndim == 2 and embeddings_2d.shape[0] > 0:
-                embedding_streams[backbone] = build_embedding_stream(backbone, embeddings_2d, shared_audio.waveform)
+                embedding_streams[backbone] = build_embedding_stream(
+                    backbone,
+                    embeddings_2d,
+                    shared_audio.waveform,
+                    loudness_db=fused.loudness_db if fused is not None else None,
+                )
         del embeddings_2d
         logger.debug(f"[processor] Released {backbone} embeddings from memory")
     if total_heads_succeeded == 0:
@@ -223,7 +275,7 @@ def process_file_workflow(
     tags_accum.update(mood_tags)
     resolved_output_streams: list[DeferredOutputStreamWrite] = []
     if all_raw_output_streams:
-        output_index_map = db.ml.model_output_index_map()
+        output_index_map = cached_model_output_index_map(db)
         for model_path, output_streams in all_raw_output_streams.items():
             output_ids_by_index = output_index_map.get(model_path)
             if output_ids_by_index is None:

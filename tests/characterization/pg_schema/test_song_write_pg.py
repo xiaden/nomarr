@@ -185,7 +185,10 @@ def test_a_song_write_stores_exactly_what_the_old_sequence_stored(db, seed_data)
 
 def test_a_song_write_resolves_once_and_inserts_streams_once(db, seed_data) -> None:
     """Before (measured 2026-11-16): 104 statements, 48 stream inserts (24 streams,
-    once per backbone) and 9 resolutions of the same song (18 lookups). After: 40."""
+    once per backbone) and 9 resolutions of the same song (18 lookups). After: 40.
+
+    45 since 2026-11-28: saving new outputs also sends the song back to calibration
+    (one state transition, 5 statements) so its moods and shares are decided again."""
     from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
     song = seed_data["song_identities"][0]
@@ -199,4 +202,4 @@ def test_a_song_write_resolves_once_and_inserts_streams_once(db, seed_data) -> N
     # ...and the song once; the other two song reads belong to the guarded writes
     # themselves (chromaprint compare-and-set, last-tagged only moves forward).
     assert counts["SELECT songs"] == 3
-    assert sum(counts.values()) <= 40
+    assert sum(counts.values()) <= 45

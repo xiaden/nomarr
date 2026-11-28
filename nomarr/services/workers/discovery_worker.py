@@ -18,13 +18,16 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from nomarr.components.library.library_song_mutation_comp import update_last_tagged_at
 from nomarr.helpers.constants.file_states import (
+    STATE_CALIBRATED,
     STATE_ERRORED,
+    STATE_NOT_CALIBRATED,
     STATE_NOT_ERRORED,
     STATE_NOT_PROCESSED,
     STATE_NOT_VECTORS_EXTRACTED,
     STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
+from nomarr.helpers.thread_name_helper import thread_initializer
 from nomarr.helpers.time_helper import internal_ms, internal_s, now_ms
 
 if TYPE_CHECKING:
@@ -201,6 +204,9 @@ def _execute_deferred_writes(
                         for part in writes.backbone_vectors
                     ],
                 )
+                # Its moods and shares were decided from the outputs just replaced:
+                # calibration apply must decide them again from the new ones.
+                transition_song_state(db, [writes.song], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, writes.song)
             transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
@@ -217,6 +223,23 @@ def _execute_deferred_writes(
                 record("write", internal_ms().value - started)
 
 
+# OS names of the decode and write threads.
+DECODE_THREAD_OS_NAME = "nomarr-decode"
+WRITE_THREAD_OS_NAME = "nomarr-write"
+
+
+def io_thread_nice() -> int | None:
+    """Nice value for the decode and write threads (NOMARR_IO_THREAD_NICE), or None to inherit."""
+    raw = os.environ.get("NOMARR_IO_THREAD_NICE", "").strip()
+    if not raw:
+        return None
+    try:
+        return max(-20, min(19, int(raw)))
+    except ValueError:
+        logger.warning("Ignoring NOMARR_IO_THREAD_NICE=%r (not an integer)", raw)
+        return None
+
+
 PROGRESS_LOG_INTERVAL_S = 60.0
 # Per-song stages reported in the progress line, in pipeline order.
 _PROGRESS_STAGES = (
@@ -228,6 +251,7 @@ _PROGRESS_STAGES = (
     ("write_wait", "waiting for the previous write"),
     ("loop", "whole loop"),
     ("write", "write (own thread)"),
+    ("decode", "decode (own slot)"),
 )
 
 
@@ -620,7 +644,15 @@ class DiscoveryWorker(multiprocessing.Process):
             release_claim(db, song, self.worker_id)
             return None
         sample_rate = next(iter(onnx_cache.backbones.values())).preprocess_params.sample_rate
-        return _NextSong(song, executor.submit(load_audio_mono, song_value.path, sample_rate))
+
+        def timed_decode() -> LoadAudioMonoResult:
+            started = internal_ms().value
+            try:
+                return load_audio_mono(song_value.path, sample_rate)
+            finally:
+                self._record_time("decode", internal_ms().value - started)
+
+        return _NextSong(song, executor.submit(timed_decode))
 
     def _fill_lookahead(
         self,
@@ -670,9 +702,19 @@ class DiscoveryWorker(multiprocessing.Process):
         recovering_until: float | None = None
         idle_consecutive_polls = 0
         idle_frame_sent: bool = False
-        write_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="db-write")
+        # Named at the OS level; with NOMARR_IO_THREAD_NICE they also take their own priority.
+        io_nice = io_thread_nice()
+        write_executor = ThreadPoolExecutor(
+            max_workers=1,
+            thread_name_prefix="db-write",
+            initializer=thread_initializer(WRITE_THREAD_OS_NAME, io_nice),
+        )
         pending_write: Future[None] | None = None
-        prefetch_executor = ThreadPoolExecutor(max_workers=PREFETCH_DECODE_SLOTS, thread_name_prefix="audio-prefetch")
+        prefetch_executor = ThreadPoolExecutor(
+            max_workers=PREFETCH_DECODE_SLOTS,
+            thread_name_prefix="audio-prefetch",
+            initializer=thread_initializer(DECODE_THREAD_OS_NAME, io_nice),
+        )
         ahead: deque[_NextSong] = deque()
         progress = _ProgressLog(self.worker_id)
         self._progress = progress
