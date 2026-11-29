@@ -5,6 +5,8 @@ import { Tabs } from "@/ui/Tabs";
 
 import { CalibrationTab } from "./Calibration";
 import { CompareTab } from "./Compare";
+import { DuelsTab } from "./Duels";
+import { MoodsTab } from "./Moods";
 import { InspectTab } from "./Inspect";
 import { ModelsTab } from "./Models";
 import { RelationsTab } from "./Relations";
@@ -24,6 +26,8 @@ export function Research() {
             content: <CalibrationTab />,
           },
           { value: "compare", label: "Compare", content: <CompareTab /> },
+          { value: "duels", label: "Duels", content: <DuelsTab /> },
+          { value: "moods", label: "Moods", content: <MoodsTab /> },
           { value: "relations", label: "Relations", content: <RelationsTab /> },
           { value: "vectors", label: "Embeddings", content: <VectorsTab /> },
           { value: "models", label: "Models", content: <ModelsTab /> },

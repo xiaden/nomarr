@@ -357,6 +357,26 @@ class AppRepository:
         """Replace the stored playlist-comparison experiment document."""
         self._upsert_meta("research_compare", {"value": state})
 
+    def get_duel_state(self) -> dict[str, Any]:
+        """Return the stored head-to-head duel experiment document (empty when never saved)."""
+        row = self._get_meta("research_duels")
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_duel_state(self, state: dict[str, Any]) -> None:
+        """Replace the stored head-to-head duel experiment document."""
+        self._upsert_meta("research_duels", {"value": state})
+
+    def get_mood_duel_state(self) -> dict[str, Any]:
+        """Return the stored mood duel experiment document (empty when never saved)."""
+        row = self._get_meta("research_mood_duels")
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_mood_duel_state(self, state: dict[str, Any]) -> None:
+        """Replace the stored mood duel experiment document."""
+        self._upsert_meta("research_mood_duels", {"value": state})
+
     def get_section_thresholds(self) -> dict[str, Any]:
         """Return the stored per-backbone section threshold overrides (empty when never saved)."""
         row = self._get_meta("section_thresholds")

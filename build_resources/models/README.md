@@ -53,28 +53,46 @@ If you use these models in your research, please cite:
 }
 ```
 
+## Modified models shipped with Nomarr
+
+The licence's **Attribution** term asks that changes be indicated, and its **ShareAlike**
+term covers adaptations. The two fused graphs below are adaptations of the Essentia models
+in this directory. They are licensed **CC BY-NC-SA 4.0**, like the originals, and remain
+for non-commercial use only.
+
+| File | Built from | Changes |
+| --- | --- | --- |
+| `effnet/pipeline/pipeline-*.onnx` | `discogs-effnet-bsdynamic-1` and its 3 heads | backbone and heads fused into one ONNX graph (opset 13); log-mel spectrogram, patch cutting and per-patch loudness computed inside the graph |
+| `musicnn/pipeline/pipeline-*.onnx` | `msd-musicnn-1` and its 8 heads | as effnet, plus: the two one-channel time convolutions rewritten as an equivalent matrix product; backbone weights and arithmetic in float16 |
+
+Each graph's `pipeline.json` lists the SHA-256 of every model it was built from and has a
+`license` block with the licence, the attribution and these changes. The same entries are
+in the graph's own ONNX metadata (`license`, `license_url`, `attribution`, `modified`,
+`changes`), so they travel with the file. Both are written by
+`scripts/tools/build_pipeline_models.py`.
+
+`frontend/log-mel-*.onnx` is Nomarr's own log-mel spectrogram (`scripts/tools/build_mel_frontend.py`).
+It contains no Essentia model weights. It is part of Nomarr, which is also CC BY-NC-SA 4.0.
+
 ## Model Descriptions
 
-See `docs/modelsinfo.md` for detailed information about each model, including:
-
-- Feature extractors (VGGish, EffNet, YAMNet)
-- Classification models (genre, mood, instruments, voice)
-- Audio embeddings and similarity models
+See `docs/upstream/modelsinfo.md` for detailed information about each model.
 
 ## Directory Structure
 
 ```
 models/
 ├── effnet/
-│   ├── embeddings/     # Embedding models (.pb + .json)
-│   └── heads/          # Classification heads (.pb + .json)
-├── yamnet/
-│   ├── embeddings/
-│   └── heads/
+│   ├── embeddings/     # discogs-effnet backbone (.onnx)
+│   ├── heads/softmax/  # classification heads (.onnx)
+│   └── pipeline/       # fused graph (adaptation, see above) + pipeline.json
+├── musicnn/
+│   ├── embeddings/     # msd-musicnn backbone (.onnx)
+│   ├── heads/softmax/
+│   └── pipeline/
+├── frontend/           # Nomarr's GPU log-mel spectrogram (.onnx)
 └── README.md           # This file
 ```
 
-Each model consists of:
-
-- `.pb` file - TensorFlow graph weights
-- `.json` file - Model metadata and configuration
+The app uses a backbone's fused graph on the GPU while every model it was built from is
+installed unchanged; otherwise, and on the CPU, it runs the separate models.

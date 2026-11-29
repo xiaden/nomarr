@@ -1,14 +1,14 @@
 """Blind playlist comparison: the rules both playlists follow, and how votes are counted.
 
-compared by ear. Both playlists come from the same seed and obey the same rules (seed left out, at most
-``artist_cap`` songs per artist, ``length`` songs); only the similarity differs. Votes are counted per
-experiment, and the result stays hidden until the number of votes fixed before the first vote is reached (or
-the experiment is revealed early, which ends it).
+A playlist with segmentation and the same playlist without it are compared by ear. Both come from the same
+seed and obey the same rules (seed left out, each recording once, ``length`` songs); only the similarity
+differs. There is no cap on songs per artist: it pushed both lists deep into their rankings and so hurt them.
+Votes are counted per experiment, and the result stays hidden until the number of votes fixed before the first
+vote is reached (or the experiment is revealed early, which ends it).
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass
 from math import comb
 from typing import TYPE_CHECKING, TypeVar
@@ -26,23 +26,21 @@ def _norm(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
-def capped_playlist[SongT: "Hashable"](
+def ranked_playlist[SongT: "Hashable"](
     ranked: Iterable[tuple[SongT, str, str]],
     *,
     length: int,
-    artist_cap: int,
     exclude: SongT,
     exclude_recording: tuple[str, str] | None = None,
 ) -> list[SongT]:
-    """The first ``length`` songs of a best-first ranking, at most ``artist_cap`` per artist.
+    """The first ``length`` songs of a best-first ranking, each recording once.
 
     ``ranked`` yields ``(song, artist, title)``. Skipped: ``exclude`` (the seed), the seed's
     own recording in other files (``exclude_recording`` = its ``(artist, title)``), and
     repeats of a recording already chosen (same artist and title, e.g. single and album
-    versions). Songs with no artist are capped together under the empty name.
+    versions). Any number of songs by one artist may appear.
     """
     chosen: list[SongT] = []
-    per_artist: Counter[str] = Counter()
     seen = {exclude}
     recordings: set[tuple[str, str]] = set()
     if exclude_recording is not None and exclude_recording[1].strip():
@@ -51,14 +49,10 @@ def capped_playlist[SongT: "Hashable"](
         if song in seen:
             continue
         seen.add(song)
-        key = _norm(artist)
-        recording = (key, _norm(title))
+        recording = (_norm(artist), _norm(title))
         if title.strip() and recording in recordings:
             continue
-        if per_artist[key] >= artist_cap:
-            continue
         recordings.add(recording)
-        per_artist[key] += 1
         chosen.append(song)
         if len(chosen) == length:
             break

@@ -29,6 +29,14 @@ https://creativecommons.org/licenses/by-nc-sa/4.0/
 The models are for NON-COMMERCIAL USE ONLY.
 For commercial licensing, contact: https://www.upf.edu/web/mtg/contact
 
+Modified versions: build_resources/models/{effnet,musicnn}/pipeline/*.onnx are
+adaptations of these models, made by Nomarr. Each fuses a backbone and its heads
+into one ONNX graph that also computes the log-mel spectrogram, patch cutting and
+per-patch loudness. In the musicnn graph, the time convolutions are also rewritten
+as an equivalent matrix product, and the backbone runs in float16. They are
+licensed under the same CC BY-NC-SA 4.0 licence. The changes are listed in each
+graph's pipeline.json and ONNX metadata, and in build_resources/models/README.md.
+
 ================================================================================
 Essentia Audio Analysis Library
 ================================================================================
@@ -42,6 +50,11 @@ https://github.com/MTG/essentia
 
 Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 https://www.gnu.org/licenses/agpl-3.0.html
+
+Modified version: Nomarr builds Essentia from a fork, the build_resources/essentia
+submodule (branch "nomarr"). Its AudioLoader frees the packets it skips and its decoded
+frame, which upstream leaked. Source of the modified version:
+https://github.com/xiaden/essentia (branch "nomarr"), at the commit this repository pins.
 
 ================================================================================
 TensorFlow

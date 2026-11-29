@@ -15,6 +15,16 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.ml.segmentation.ml_mood_index_comp import (
+    BACKBONE as MOOD_BACKBONE,
+)
+from nomarr.components.ml.segmentation.ml_mood_index_comp import (
+    MoodIndex,
+    build_mood_index,
+    load_mood_index,
+    mood_index_file,
+    save_mood_index,
+)
 from nomarr.components.ml.segmentation.ml_section_index_comp import (
     SectionIndexInfo,
     build_section_index,
@@ -61,11 +71,15 @@ class _Build:
 class SectionIndexService:
     """Builds and serves the per-backbone section indexes."""
 
-    def __init__(self, db: Database, bts: BackgroundTaskService, cache_dir: Path) -> None:
+    def __init__(
+        self, db: Database, bts: BackgroundTaskService, cache_dir: Path, models_dir: str | None = None
+    ) -> None:
         self._db = db
         self._bts = bts
         self._cache_dir = cache_dir
+        self._models_dir = models_dir  # needed for the mood index (head discovery)
         self._loaded: dict[str, LoadedIndex] = {}
+        self._mood: MoodIndex | None = None
         self._load_lock = threading.Lock()
         self._build = _Build()
         self._stop = threading.Event()
@@ -74,6 +88,10 @@ class SectionIndexService:
         """Load every cached index in the background, so the first comparison doesn't wait on disk."""
 
         def load_all() -> None:
+            try:
+                self.get_mood()
+            except Exception:  # a background convenience: never take the app down
+                logger.warning("[sections] Preloading the mood index failed", exc_info=True)
             for backbone in load_section_thresholds(self._db):
                 try:
                     self.get(backbone)
@@ -102,6 +120,36 @@ class SectionIndexService:
             loaded = LoadedIndex(info, keys, index, {key: i for i, key in enumerate(keys)})
             self._loaded[backbone] = loaded
             return loaded
+
+    def get_mood(self) -> MoodIndex | None:
+        """The mood index at musicnn's current section threshold, loading the cached file if needed."""
+        threshold = load_section_thresholds(self._db).get(MOOD_BACKBONE)
+        if threshold is None:
+            return None
+        with self._load_lock:
+            if self._mood is not None and self._mood.threshold == threshold:
+                return self._mood
+            path = mood_index_file(self._cache_dir, threshold)
+            if not path.exists():
+                return None
+            try:
+                self._mood = load_mood_index(path)
+            except (OSError, ValueError, KeyError):
+                logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
+                return None
+            return self._mood
+
+    def mood_status(self) -> dict[str, Any]:
+        """Whether the mood index is ready at musicnn's current threshold, and its size."""
+        threshold = load_section_thresholds(self._db).get(MOOD_BACKBONE)
+        mood = self._mood if self._mood is not None and self._mood.threshold == threshold else None
+        ready = mood is not None or (threshold is not None and mood_index_file(self._cache_dir, threshold).exists())
+        return {
+            "ready": ready,
+            "threshold": threshold,
+            "songs": len(mood.keys) if mood else None,
+            "built_at_ms": mood.built_at_ms if mood else None,
+        }
 
     def status(self) -> dict[str, Any]:
         """Per backbone: threshold in use and whether its index is ready; plus the build's progress."""
@@ -133,8 +181,11 @@ class SectionIndexService:
             }
         return {"backbones": backbones, "build": build}
 
-    def start_build(self) -> bool:
-        """Rebuild every backbone's index at its current threshold. False if a build is running."""
+    def start_build(self, *, moods_only: bool = False) -> bool:
+        """Rebuild every backbone's index (and the mood index) at its current threshold.
+
+        ``moods_only`` builds just the mood index. False if a build is already running.
+        """
         with self._build.lock:
             if self._build.running:
                 return False
@@ -143,21 +194,48 @@ class SectionIndexService:
             self._build.done = self._build.total = 0
         self._stop.clear()
         try:
-            self._bts.start_task(ManagedTask(task_id=BUILD_TASK_ID, fn=self._run_build, daemon=True))
+            self._bts.start_task(
+                ManagedTask(task_id=BUILD_TASK_ID, fn=lambda: self._run_build(moods_only=moods_only), daemon=True)
+            )
         except ValueError:
             with self._build.lock:
                 self._build.running = False
             return False
         return True
 
+    def _build_mood(self, threshold: float) -> None:
+        if self._models_dir is None:
+            return
+        with self._build.lock:
+            self._build.backbone = f"{MOOD_BACKBONE} moods"
+            self._build.done = self._build.total = 0
+
+        def progress(done: int, total: int) -> None:
+            with self._build.lock:
+                self._build.done, self._build.total = done, total
+
+        mood, raw = build_mood_index(
+            self._db, self._models_dir, threshold, progress=progress, should_stop=self._stop.is_set
+        )
+        path = mood_index_file(self._cache_dir, threshold)
+        save_mood_index(path, mood, raw)
+        with self._load_lock:
+            self._mood = None
+        self.get_mood()
+        logger.info("[sections] Built mood index: %d songs -> %s", len(mood.keys), path)
+
     def stop(self) -> None:
         """Ask a running build to stop (it checks between songs)."""
         self._stop.set()
 
-    def _run_build(self) -> None:
+    def _run_build(self, *, moods_only: bool = False) -> None:
         # Never raise: the task runner treats a task exception as fatal for the app.
         try:
             for backbone, threshold in sorted(load_section_thresholds(self._db).items()):
+                if moods_only:
+                    if backbone == MOOD_BACKBONE:
+                        self._build_mood(threshold)
+                    continue
                 with self._build.lock:
                     self._build.backbone = backbone
                     self._build.done = self._build.total = 0
@@ -175,6 +253,8 @@ class SectionIndexService:
                     self._loaded.pop(backbone, None)
                 self.get(backbone)  # load it now: the comparison needs it next
                 logger.info("[sections] Built %s index at %.2f: %d songs -> %s", backbone, threshold, len(keys), path)
+                if backbone == MOOD_BACKBONE:
+                    self._build_mood(threshold)
         except InterruptedError:
             logger.info("[sections] Index build stopped")
         except Exception as error:

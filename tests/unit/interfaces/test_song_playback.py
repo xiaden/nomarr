@@ -13,6 +13,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from nomarr.facades.library.config import LibraryFacadeConfig
 from nomarr.facades.library.songs import LibrarySongsMixin
 from nomarr.interfaces.api.auth import sign_play_link, verify_play_link
 from nomarr.interfaces.api.web import songs_if
@@ -39,6 +40,7 @@ def test_a_signed_link_plays_only_its_own_song_until_it_expires() -> None:
 
 def _facade(tmp_path, *, known: bool = True) -> LibrarySongsMixin:
     facade = LibrarySongsMixin()
+    facade.cfg = LibraryFacadeConfig(models_dir="/models", namespace="nom", tagger_version="v")  # no playback cache
     facade.db = MagicMock()
     facade.db.library.get_library_by_uuid.return_value = SimpleNamespace(root_path=str(tmp_path))
     facade.db.library.get_song.return_value = object() if known else None

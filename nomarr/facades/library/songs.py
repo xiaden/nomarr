@@ -9,11 +9,13 @@ This module handles:
 from __future__ import annotations
 
 import mimetypes
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_records_comp import get_library_record
 from nomarr.components.library.library_root_comp import resolve_path_within_library
 from nomarr.components.library.library_song_state_comp import get_errored_song_ids, transition_song_state
+from nomarr.components.library.playback_audio_comp import TRANSCODED_MEDIA_TYPE, playable_file
 from nomarr.components.library.song_tags_comp import get_song_tags_with_path
 from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
@@ -27,8 +29,6 @@ from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_t
 from nomarr.workflows.library.reconcile_paths_wf import reconcile_library_paths_workflow
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from nomarr.components.library.reconcile_paths_comp import ReconcilePolicy, ReconcileResult
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -76,6 +76,14 @@ class LibrarySongsMixin:
         except (ValueError, OSError) as error:
             msg = "Song file not found"
             raise LookupError(msg) from error
+        # Apple Lossless: browsers cannot play it, so a converted AAC copy is served instead.
+        cache = Path(self.cfg.playback_cache_dir) if self.cfg.playback_cache_dir else None
+        try:
+            served, converted = playable_file(path, cache)
+        except OSError as error:
+            raise LookupError(str(error)) from error
+        if converted:
+            return served, TRANSCODED_MEDIA_TYPE
         suffix = path.suffix.lower()
         return path, _AUDIO_TYPES.get(suffix) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 

@@ -120,7 +120,7 @@ export const SECTIONS_HOW: ReactNode = (
 export const COMPARE_HOW: ReactNode = (
   <>
     Each pair starts from a random song. Both playlists are built the same way —
-    the seed left out, at most a set number of songs per artist, the same length
+    the seed left out, each recording once, the same length
     — except for one thing: one ranks songs by the whole-song embedding Nomarr
     uses today, the other by <b>sections</b>, matching each part of the seed to
     the closest parts of other songs. Which is A and which is B changes at
@@ -128,5 +128,38 @@ export const COMPARE_HOW: ReactNode = (
     seed better. The tally stays hidden until you reach the number of votes you
     set at the start, so early results can't steer you. Revealing early shows
     it, but ends the experiment.
+  </>
+);
+
+export const DUELS_HOW: ReactNode = (
+  <>
+    Each duel starts from a random song. Both methods rank the whole library
+    against it: the whole-song embedding Nomarr uses today, and <b>sections</b>,
+    which matches each part of the seed to the closest parts of other songs.
+    Each method gives one song the other doesn't rate. In some duels that is its
+    best song outside the other's top 100; in others, the song in its top 25
+    the other ranks lowest, where they disagree most. Which kind a duel is, and
+    which pick is A or B, is random and you are not told. Answer two questions:
+    which sounds closer to the seed, and which you would rather hear next. Pick
+    "Both fit" or "Neither fits" when neither wins. Each question gets its own
+    tally, hidden until you reach the number of duels you set at the start.
+    Skipped duels don't count. Revealing early shows the tally, but ends the
+    experiment.
+  </>
+);
+
+export const MOODS_HOW: ReactNode = (
+  <>
+    Each duel asks one question about a mood. <b>Mood alone</b> duels ask which
+    song fits a happy (or sad, aggressive…) playlist better. One song is the
+    mood's pick when the mood is read over the whole song, as Nomarr's mood tags
+    do; the other is its pick when the mood is read section by section, as the
+    share does (how much of the song is in the mood). <b>Mood from a seed</b>{" "}
+    duels give you a song in that mood and ask which fits a playlist of that
+    mood built from it: one pick has the closest overall mood to the seed, the
+    other the closest mood section by section. Which pick is which, and whether
+    it is a close call or a wide disagreement, is random and hidden. Answer A,
+    B, "Both fit" or "Neither fits". The tally stays hidden until you reach the
+    number of duels you set at the start.
   </>
 );

@@ -18,6 +18,36 @@ from pathlib import Path
 PIPELINE_DIR = "pipeline"
 MANIFEST_NAME = "pipeline.json"
 
+# A fused graph carries the Essentia models' weights, changed (fused, converted, and for musicnn FP16 with
+# rewritten convolutions), so it is an adaptation under CC BY-NC-SA 4.0: same licence, attribution, and a
+# statement of the changes. Written into each manifest and each graph's ONNX metadata by
+# scripts/tools/build_pipeline_models.py.
+MODEL_LICENSE = "CC-BY-NC-SA-4.0"
+MODEL_LICENSE_URL = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+MODEL_ATTRIBUTION = (
+    "Essentia models by the Music Technology Group, Universitat Pompeu Fabra "
+    "(https://essentia.upf.edu/models.html), licensed CC BY-NC-SA 4.0. Non-commercial use only."
+)
+
+
+def pipeline_license(precision: str, *, time_convs_rewritten: bool) -> dict[str, object]:
+    """Licence, attribution and the changes made, for a fused graph built this way."""
+    changes = [
+        "The backbone and every head are fused into one ONNX graph (opset 13).",
+        "The log-mel spectrogram, patch cutting and per-patch loudness are computed inside the graph.",
+    ]
+    if time_convs_rewritten:
+        changes.append("The backbone's one-channel time convolutions are rewritten as an equivalent matrix product.")
+    if precision == "fp16":
+        changes.append("The backbone's weights and arithmetic are converted to float16.")
+    return {
+        "license": MODEL_LICENSE,
+        "license_url": MODEL_LICENSE_URL,
+        "attribution": MODEL_ATTRIBUTION,
+        "modified": True,
+        "changes": changes,
+    }
+
 
 def head_output_name(stem: str) -> str:
     """Graph output name carrying the per-patch scores of the head with this model stem."""

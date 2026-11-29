@@ -308,6 +308,9 @@ class Application:
                 namespace=self.namespace,
                 tagger_version=self.tagger_version,
                 library_root=self.library_root,
+                playback_cache_dir=str(
+                    Path(os.environ.get("NOMARR_CONFIG", "/app/config/config.yaml")).parent / "cache" / "playback"
+                ),
             )
             from nomarr.services.file_watcher_svc import FileWatcherService
 
@@ -373,10 +376,18 @@ class Application:
         from nomarr.services.section_index_svc import SectionIndexService
 
         section_cache = Path(os.environ.get("NOMARR_CONFIG", "/app/config/config.yaml")).parent / "cache"
-        section_index_service = SectionIndexService(db=self.db, bts=background_tasks, cache_dir=section_cache)
+        section_index_service = SectionIndexService(
+            db=self.db, bts=background_tasks, cache_dir=section_cache, models_dir=str(self.models_dir)
+        )
         self.register_service("section_index", section_index_service)
         section_index_service.preload()
         self.register_service("research_compare", CompareFacade(db=self.db, sections=section_index_service))
+        from nomarr.facades.research_duels import DuelFacade
+
+        self.register_service("research_duels", DuelFacade(db=self.db, sections=section_index_service))
+        from nomarr.facades.research_moods import MoodDuelFacade
+
+        self.register_service("research_moods", MoodDuelFacade(db=self.db, sections=section_index_service))
 
         vector_maintenance_service = VectorMaintenanceFacade(
             db=self.db,

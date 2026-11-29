@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from nomarr.facades.playlist_import import PlaylistImportFacade
     from nomarr.facades.preferences import PreferencesFacade
     from nomarr.facades.research_compare import CompareFacade
+    from nomarr.facades.research_duels import DuelFacade
+    from nomarr.facades.research_moods import MoodDuelFacade
     from nomarr.facades.tagging import TaggingFacade
     from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
     from nomarr.facades.vector_search import VectorSearchFacade
@@ -180,6 +182,26 @@ def get_compare_service() -> CompareFacade:
     if not service:
         raise HTTPException(status_code=503, detail="Playlist comparison not available")
     return cast("CompareFacade", service)
+
+
+def get_duel_service() -> DuelFacade:
+    """Get DuelFacade instance (blind head-to-head duels)."""
+    from nomarr.app import application
+
+    service = application.services.get("research_duels")
+    if not service:
+        raise HTTPException(status_code=503, detail="Duels not available")
+    return cast("DuelFacade", service)
+
+
+def get_mood_duel_service() -> MoodDuelFacade:
+    """Get MoodDuelFacade instance (blind mood duels)."""
+    from nomarr.app import application
+
+    service = application.services.get("research_moods")
+    if not service:
+        raise HTTPException(status_code=503, detail="Mood duels not available")
+    return cast("MoodDuelFacade", service)
 
 
 def get_vector_search_service() -> VectorSearchFacade:

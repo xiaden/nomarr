@@ -69,7 +69,8 @@ class LabelShare:
     sections: int  # sections the share was read from (patches, for "vocal")
 
 
-def _trimmed_mean(values: np.ndarray) -> float:
+def trimmed_mean(values: np.ndarray) -> float:
+    """The mean without the top and bottom ``TRIM`` share of the values."""
     ordered = np.sort(values)
     k = int(len(ordered) * TRIM)
     kept = ordered[k : len(ordered) - k] if len(ordered) - 2 * k > 0 else ordered
@@ -100,7 +101,7 @@ def label_share(
         sung = scores[usable & vocal]
         if sung.size == 0:
             return None
-        return LabelShare(float(np.mean(sung >= cutoff)), _trimmed_mean(sung), int(sung.size))
+        return LabelShare(float(np.mean(sung >= cutoff)), trimmed_mean(sung), int(sung.size))
 
     if mode == "embedding":
         if embedding_sections is None:
@@ -118,7 +119,7 @@ def label_share(
         members = section.members(usable)
         if members.size:
             sizes.append(members.size)
-            values.append(_trimmed_mean(scores[members]))
+            values.append(trimmed_mean(scores[members]))
     if not sizes:
         return None
     weights = np.asarray(sizes, dtype=np.float64) / float(sum(sizes))

@@ -7,6 +7,7 @@ import { Explain } from "@/ui/Layers";
 
 import { AreaPage } from "./AreaPage";
 import { ConfigGroups } from "./settings/Config";
+import { Licences } from "./settings/Licences";
 import { ApiKey, Maintenance } from "./settings/Maintenance";
 
 export function SettingsArea() {
@@ -34,6 +35,7 @@ export function SettingsArea() {
       <ConfigGroups />
       <ApiKey />
       <Maintenance />
+      <Licences />
     </AreaPage>
   );
 }

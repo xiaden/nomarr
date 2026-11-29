@@ -23,6 +23,8 @@ from nomarr.interfaces.api.web import navidrome_if as navidrome
 from nomarr.interfaces.api.web import playlist_import_if as playlist_import
 from nomarr.interfaces.api.web import preferences_if as preferences
 from nomarr.interfaces.api.web import research_compare_if as research_compare
+from nomarr.interfaces.api.web import research_duels_if as research_duels
+from nomarr.interfaces.api.web import research_moods_if as research_moods
 from nomarr.interfaces.api.web import songs_if as songs
 from nomarr.interfaces.api.web import tag_curation_if as tag_curation
 from nomarr.interfaces.api.web import tags_if as tags
@@ -38,6 +40,8 @@ router.include_router(analytics.router)
 router.include_router(api_key.router)
 router.include_router(calibration.router)
 router.include_router(research_compare.router)
+router.include_router(research_duels.router)
+router.include_router(research_moods.router)
 router.include_router(config.router)
 router.include_router(events.router)
 router.include_router(preferences.router)

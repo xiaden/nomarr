@@ -10,6 +10,7 @@ the previous result in history.
 from __future__ import annotations
 
 import copy
+from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -58,7 +59,7 @@ def _hydrate(_db, songs, identities):
 
 @pytest.fixture(autouse=True)
 def _patch_hydration():
-    with patch("nomarr.facades.research_compare.hydrate_songs_with_metadata", side_effect=_hydrate):
+    with patch("nomarr.facades.research_rankings.hydrate_songs_with_metadata", side_effect=_hydrate):
         yield
 
 
@@ -74,8 +75,10 @@ def test_both_playlists_follow_the_same_rules_and_hide_their_method() -> None:
     for side in ("a", "b"):
         songs = [c["song"] for c in trial[side]]
         assert seed not in songs
-        artists = [ARTIST[s] for s in songs]
-        assert max(artists.count(a) for a in artists) <= 2
+        assert len(set(songs)) == len(songs)
+    # no cap per artist: with three songs per artist, ten songs must include an artist 3 times
+    whole = [c["song"] for c in trial["a" if stored["sections_side"] == "b" else "b"]]
+    assert max(Counter(ARTIST[s] for s in whole).values()) == 3
     assert stored["sections_side"] in ("a", "b")  # kept server-side...
     assert "sections_side" not in trial and "backbone" not in trial  # ...never shown
 
@@ -121,14 +124,14 @@ def test_revealing_early_shows_the_result_and_ends_the_experiment() -> None:
 def test_a_new_experiment_keeps_the_last_result_in_history() -> None:
     facade, _ = _facade()
     facade.vote(facade.next_trial()["id"], "a")
-    state = facade.new_experiment({"target_votes": 40, "length": 8, "artist_cap": 1})
+    state = facade.new_experiment({"target_votes": 40, "length": 8})
     assert len(state["history"]) == 1 and state["history"][0]["revealed_early"] is False
     assert state["experiment"]["votes"] == 0 and state["experiment"]["target_votes"] == 40
     assert len(facade.next_trial()["a"]) == 8
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("settings", [{"target_votes": 5}, {"length": 101}, {"artist_cap": 0}])
+@pytest.mark.parametrize("settings", [{"target_votes": 5}, {"length": 101}])
 def test_settings_outside_their_limits_are_refused(settings: dict) -> None:
     facade, _ = _facade()
     with pytest.raises(ValueError):
@@ -170,3 +173,26 @@ def test_long_playlists_draw_enough_candidates_from_both_methods() -> None:
     trial = facade.next_trial()
     assert facade._db.ml.search_similar_vectors.call_args.kwargs["limit"] == 800
     assert len(trial["a"]) == len(trial["b"]) > 10  # the 40-song test library caps it below 100
+
+
+@pytest.mark.unit
+def test_an_open_trial_whose_songs_are_gone_is_replaced_and_votes_are_kept() -> None:
+    """An open trial from before a library was created anew points at songs that no longer exist, so none of
+    them can be played.
+
+    An open trial has no vote, so it is replaced by a playable one. Voted trials stay as they
+    are: they are the experiment's result.
+    """
+    facade, store = _facade()
+    facade.vote(facade.next_trial()["id"], "a")
+    stale = facade.next_trial()
+    gone = {stale["seed"]["song"]}
+    facade._db.library.list_songs_by_identity.side_effect = lambda ids: [MagicMock() for i in ids if i not in gone]
+
+    fresh = facade.next_trial()
+
+    assert fresh["id"] != stale["id"]
+    trials = store["doc"]["trials"]
+    assert [t["id"] for t in trials if t["vote"] is None] == [fresh["id"]]
+    assert stale["id"] not in [t["id"] for t in trials]
+    assert [t["vote"] for t in trials if t["vote"] is not None] == ["a"]

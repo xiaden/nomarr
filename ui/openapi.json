@@ -491,10 +491,6 @@
    },
    "CompareExperiment": {
     "properties": {
-     "artist_cap": {
-      "title": "Artist Cap",
-      "type": "integer"
-     },
      "finished": {
       "title": "Finished",
       "type": "boolean"
@@ -533,7 +529,6 @@
      "id",
      "target_votes",
      "length",
-     "artist_cap",
      "started_at_ms",
      "revealed",
      "votes",
@@ -546,8 +541,16 @@
    "CompareHistoryItem": {
     "properties": {
      "artist_cap": {
-      "title": "Artist Cap",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Songs-per-artist cap of experiments before 2026-11-29; none since",
+      "title": "Artist Cap"
      },
      "ended_at_ms": {
       "title": "Ended At Ms",
@@ -581,7 +584,6 @@
      "id",
      "target_votes",
      "length",
-     "artist_cap",
      "started_at_ms",
      "ended_at_ms",
      "revealed_early",
@@ -612,13 +614,6 @@
    },
    "CompareSettings": {
     "properties": {
-     "artist_cap": {
-      "default": 2,
-      "maximum": 5.0,
-      "minimum": 1.0,
-      "title": "Artist Cap",
-      "type": "integer"
-     },
      "length": {
       "default": 100,
       "maximum": 100.0,
@@ -1091,6 +1086,299 @@
      "percentage"
     ],
     "title": "DominantVibeItemResponse",
+    "type": "object"
+   },
+   "Duel": {
+    "properties": {
+     "a": {
+      "$ref": "#/components/schemas/CompareSong"
+     },
+     "b": {
+      "$ref": "#/components/schemas/CompareSong"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "seed": {
+      "$ref": "#/components/schemas/CompareSong"
+     }
+    },
+    "required": [
+     "id",
+     "seed",
+     "a",
+     "b"
+    ],
+    "title": "Duel",
+    "type": "object"
+   },
+   "DuelCounts": {
+    "properties": {
+     "both_fit": {
+      "default": 0,
+      "title": "Both Fit",
+      "type": "integer"
+     },
+     "neither_fits": {
+      "default": 0,
+      "title": "Neither Fits",
+      "type": "integer"
+     },
+     "p_value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Exact two-sided sign test over A/B answers",
+      "title": "P Value"
+     },
+     "same": {
+      "default": 0,
+      "description": "The single tie answer of duels before 2026-11-29",
+      "title": "Same",
+      "type": "integer"
+     },
+     "sections": {
+      "title": "Sections",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "whole_song": {
+      "title": "Whole Song",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sections",
+     "whole_song",
+     "skipped"
+    ],
+    "title": "DuelCounts",
+    "type": "object"
+   },
+   "DuelExperiment": {
+    "properties": {
+     "finished": {
+      "title": "Finished",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "revealed": {
+      "title": "Revealed",
+      "type": "boolean"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "started_at_ms": {
+      "title": "Started At Ms",
+      "type": "integer"
+     },
+     "target_votes": {
+      "title": "Target Votes",
+      "type": "integer"
+     },
+     "votes": {
+      "description": "Duels answered (not skipped) so far",
+      "title": "Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "target_votes",
+     "started_at_ms",
+     "revealed",
+     "votes",
+     "skipped",
+     "finished"
+    ],
+    "title": "DuelExperiment",
+    "type": "object"
+   },
+   "DuelHistoryItem": {
+    "properties": {
+     "ended_at_ms": {
+      "title": "Ended At Ms",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "result": {
+      "$ref": "#/components/schemas/DuelResult"
+     },
+     "revealed_early": {
+      "title": "Revealed Early",
+      "type": "boolean"
+     },
+     "started_at_ms": {
+      "title": "Started At Ms",
+      "type": "integer"
+     },
+     "target_votes": {
+      "title": "Target Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "target_votes",
+     "started_at_ms",
+     "ended_at_ms",
+     "revealed_early",
+     "result"
+    ],
+    "title": "DuelHistoryItem",
+    "type": "object"
+   },
+   "DuelQuestionResult": {
+    "properties": {
+     "overall": {
+      "$ref": "#/components/schemas/DuelCounts"
+     },
+     "per_backbone": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/DuelCounts"
+      },
+      "title": "Per Backbone",
+      "type": "object"
+     },
+     "per_mode": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/DuelCounts"
+      },
+      "description": "By kind of pick: top (best outside the other's top 100), outlier",
+      "title": "Per Mode",
+      "type": "object"
+     }
+    },
+    "required": [
+     "overall",
+     "per_backbone"
+    ],
+    "title": "DuelQuestionResult",
+    "type": "object"
+   },
+   "DuelResult": {
+    "properties": {
+     "closer": {
+      "$ref": "#/components/schemas/DuelQuestionResult",
+      "description": "Which pick sounded closer to the seed"
+     },
+     "next": {
+      "$ref": "#/components/schemas/DuelQuestionResult",
+      "description": "Which pick the listener would rather hear next"
+     }
+    },
+    "required": [
+     "closer",
+     "next"
+    ],
+    "title": "DuelResult",
+    "type": "object"
+   },
+   "DuelSettings": {
+    "properties": {
+     "target_votes": {
+      "default": 75,
+      "maximum": 500.0,
+      "minimum": 20.0,
+      "title": "Target Votes",
+      "type": "integer"
+     }
+    },
+    "title": "DuelSettings",
+    "type": "object"
+   },
+   "DuelState": {
+    "properties": {
+     "experiment": {
+      "$ref": "#/components/schemas/DuelExperiment"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/DuelHistoryItem"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "open_duel_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open Duel Id"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DuelResult"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only once the experiment is finished"
+     }
+    },
+    "required": [
+     "experiment",
+     "history"
+    ],
+    "title": "DuelState",
+    "type": "object"
+   },
+   "DuelVote": {
+    "properties": {
+     "closer": {
+      "anyOf": [
+       {
+        "pattern": "^(a|b|both|neither)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closer"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "pattern": "^(a|b|both|neither)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next"
+     },
+     "skip": {
+      "default": false,
+      "title": "Skip",
+      "type": "boolean"
+     }
+    },
+    "title": "DuelVote",
     "type": "object"
    },
    "EntityCountsResponse": {
@@ -2843,6 +3131,51 @@
     "title": "MoodChange",
     "type": "object"
    },
+   "MoodCounts": {
+    "properties": {
+     "both_fit": {
+      "title": "Both Fit",
+      "type": "integer"
+     },
+     "neither_fits": {
+      "title": "Neither Fits",
+      "type": "integer"
+     },
+     "p_value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Exact two-sided sign test over A/B answers",
+      "title": "P Value"
+     },
+     "sections": {
+      "title": "Sections",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "whole_song": {
+      "title": "Whole Song",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sections",
+     "whole_song",
+     "both_fit",
+     "neither_fits",
+     "skipped"
+    ],
+    "title": "MoodCounts",
+    "type": "object"
+   },
    "MoodCoverageResponse": {
     "description": "Mood coverage across all tiers.",
     "properties": {
@@ -2927,6 +3260,48 @@
      }
     },
     "title": "MoodDistributionResponse",
+    "type": "object"
+   },
+   "MoodDuel": {
+    "properties": {
+     "a": {
+      "$ref": "#/components/schemas/CompareSong"
+     },
+     "b": {
+      "$ref": "#/components/schemas/CompareSong"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "description": "unseeded: which fits a {mood} playlist; seeded: built from the seed",
+      "title": "Kind",
+      "type": "string"
+     },
+     "mood": {
+      "title": "Mood",
+      "type": "string"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompareSong"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "mood",
+     "a",
+     "b"
+    ],
+    "title": "MoodDuel",
     "type": "object"
    },
    "MoodExplanationResponse": {
@@ -3020,6 +3395,93 @@
     "title": "MoodHeadExplanation",
     "type": "object"
    },
+   "MoodHistoryItem": {
+    "properties": {
+     "ended_at_ms": {
+      "title": "Ended At Ms",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "result": {
+      "$ref": "#/components/schemas/MoodResult"
+     },
+     "revealed_early": {
+      "title": "Revealed Early",
+      "type": "boolean"
+     },
+     "started_at_ms": {
+      "title": "Started At Ms",
+      "type": "integer"
+     },
+     "target_votes": {
+      "title": "Target Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "target_votes",
+     "started_at_ms",
+     "ended_at_ms",
+     "revealed_early",
+     "result"
+    ],
+    "title": "MoodHistoryItem",
+    "type": "object"
+   },
+   "MoodIndexStatus": {
+    "properties": {
+     "build": {
+      "$ref": "#/components/schemas/SectionIndexBuild"
+     },
+     "built_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Built At Ms"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs"
+     },
+     "threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Threshold"
+     }
+    },
+    "required": [
+     "ready",
+     "build"
+    ],
+    "title": "MoodIndexStatus",
+    "type": "object"
+   },
    "MoodPairItemResponse": {
     "description": "Co-occurring mood pair.",
     "properties": {
@@ -3045,6 +3507,113 @@
      "count"
     ],
     "title": "MoodPairItemResponse",
+    "type": "object"
+   },
+   "MoodResult": {
+    "properties": {
+     "overall": {
+      "$ref": "#/components/schemas/MoodCounts"
+     },
+     "per_kind": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/MoodCounts"
+      },
+      "description": "unseeded, seeded",
+      "title": "Per Kind",
+      "type": "object"
+     },
+     "per_mode": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/MoodCounts"
+      },
+      "description": "top, outlier",
+      "title": "Per Mode",
+      "type": "object"
+     },
+     "per_mood": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/MoodCounts"
+      },
+      "title": "Per Mood",
+      "type": "object"
+     }
+    },
+    "required": [
+     "overall",
+     "per_kind",
+     "per_mood",
+     "per_mode"
+    ],
+    "title": "MoodResult",
+    "type": "object"
+   },
+   "MoodState": {
+    "properties": {
+     "experiment": {
+      "$ref": "#/components/schemas/DuelExperiment"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/MoodHistoryItem"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "index": {
+      "$ref": "#/components/schemas/MoodIndexStatus"
+     },
+     "open_duel_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open Duel Id"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MoodResult"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only once the experiment is finished"
+     }
+    },
+    "required": [
+     "experiment",
+     "history",
+     "index"
+    ],
+    "title": "MoodState",
+    "type": "object"
+   },
+   "MoodVote": {
+    "properties": {
+     "answer": {
+      "anyOf": [
+       {
+        "pattern": "^(a|b|both|neither)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answer"
+     },
+     "skip": {
+      "default": false,
+      "title": "Skip",
+      "type": "boolean"
+     }
+    },
+    "title": "MoodVote",
     "type": "object"
    },
    "NavidromeConfigResponse": {
@@ -10730,6 +11299,405 @@
      }
     ],
     "summary": "Vote",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/duels": {
+   "get": {
+    "description": "Experiment settings and progress, and the result once it may be shown.",
+    "operationId": "duel_state_api_web_research_duels_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DuelState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Duel State",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/duels/duel": {
+   "get": {
+    "description": "The open duel, or a new one.",
+    "operationId": "next_duel_api_web_research_duels_duel_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Duel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Next Duel",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/duels/duel/{duel_id}/vote": {
+   "post": {
+    "description": "Answer both questions (closer, rather hear next: a, b, both or neither), or skip the duel.",
+    "operationId": "vote_api_web_research_duels_duel__duel_id__vote_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "duel_id",
+      "required": true,
+      "schema": {
+       "title": "Duel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DuelVote"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DuelState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vote",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/duels/experiment": {
+   "post": {
+    "description": "End the current experiment (its result is kept in history) and start a new one.",
+    "operationId": "new_experiment_api_web_research_duels_experiment_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DuelSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DuelState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "New Experiment",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/duels/reveal": {
+   "post": {
+    "description": "Show the result now. Ends the experiment: no more votes.",
+    "operationId": "reveal_api_web_research_duels_reveal_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DuelState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reveal",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/moods": {
+   "get": {
+    "description": "Experiment settings and progress, mood index readiness, and the result once it may be shown.",
+    "operationId": "mood_state_api_web_research_moods_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mood State",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/moods/duel": {
+   "get": {
+    "description": "The open duel, or a new one.",
+    "operationId": "next_duel_api_web_research_moods_duel_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodDuel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Next Duel",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/moods/duel/{duel_id}/vote": {
+   "post": {
+    "description": "Answer the duel (a, b, both or neither), or skip it.",
+    "operationId": "vote_api_web_research_moods_duel__duel_id__vote_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "duel_id",
+      "required": true,
+      "schema": {
+       "title": "Duel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MoodVote"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vote",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/moods/experiment": {
+   "post": {
+    "description": "End the current experiment (its result is kept in history) and start a new one.",
+    "operationId": "new_experiment_api_web_research_moods_experiment_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DuelSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "New Experiment",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/moods/index": {
+   "post": {
+    "description": "Build the mood index from stored head streams (background; section indexes untouched).",
+    "operationId": "build_mood_index_api_web_research_moods_index_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IndexBuildStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Build Mood Index",
+    "tags": [
+     "Research"
+    ]
+   }
+  },
+  "/api/web/research/moods/reveal": {
+   "post": {
+    "description": "Show the result now. Ends the experiment: no more votes.",
+    "operationId": "reveal_api_web_research_moods_reveal_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reveal",
     "tags": [
      "Research"
     ]

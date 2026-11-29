@@ -8,21 +8,24 @@ from __future__ import annotations
 
 import pytest
 
-from nomarr.components.research.compare_comp import capped_playlist, sign_test_p, tally
+from nomarr.components.research.compare_comp import ranked_playlist, sign_test_p, tally
 
 
 @pytest.mark.unit
-def test_a_playlist_takes_the_best_ranked_songs_with_at_most_n_per_artist() -> None:
+def test_a_playlist_is_the_best_ranked_songs_with_no_cap_per_artist() -> None:
+    """An artist's songs are kept as ranked, however many there are; only the seed and repeated files are
+    skipped.
+    """
     ranked = [
         ("seed", "X", "s"), ("a1", "A", "1"), ("a2", "a ", "2"), ("a3", "A", "3"),
-        ("b1", "B", "1"), ("a1", "A", "1"), ("c1", "", "1"), ("d1", "", "2"),
+        ("a4", "A", "4"), ("a1", "A", "1"), ("b1", "B", "1"),
     ]  # fmt: skip
-    assert capped_playlist(ranked, length=4, artist_cap=2, exclude="seed") == ["a1", "a2", "b1", "c1"]
+    assert ranked_playlist(ranked, length=5, exclude="seed") == ["a1", "a2", "a3", "a4", "b1"]
 
 
 @pytest.mark.unit
 def test_a_short_ranking_gives_a_short_playlist() -> None:
-    assert capped_playlist([("a", "A", "x")], length=10, artist_cap=2, exclude="seed") == ["a"]
+    assert ranked_playlist([("a", "A", "x")], length=10, exclude="seed") == ["a"]
 
 
 @pytest.mark.unit
@@ -37,9 +40,7 @@ def test_one_recording_appears_once_and_never_the_seeds_own() -> None:
         ("x4", "Other", ""),  # no title: never matched as a repeat
         ("x5", "Other", ""),
     ]
-    result = capped_playlist(
-        ranked, length=10, artist_cap=3, exclude="seed", exclude_recording=("Seed Band", "run the numbers")
-    )
+    result = ranked_playlist(ranked, length=10, exclude="seed", exclude_recording=("Seed Band", "run the numbers"))
     assert result == ["x1", "x3", "x4", "x5"]
 
 
