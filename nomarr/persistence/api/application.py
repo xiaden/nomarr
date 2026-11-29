@@ -565,6 +565,22 @@ class AppDb:
         """Replace the playlist-comparison experiment document."""
         self._app_repo.set_compare_state(state)
 
+    def get_duel_state(self) -> dict[str, Any]:
+        """The head-to-head duel experiment: settings, duels and votes."""
+        return self._app_repo.get_duel_state()
+
+    def set_duel_state(self, state: dict[str, Any]) -> None:
+        """Replace the head-to-head duel experiment document."""
+        self._app_repo.set_duel_state(state)
+
+    def get_mood_duel_state(self) -> dict[str, Any]:
+        """The mood duel experiment: settings, duels and votes."""
+        return self._app_repo.get_mood_duel_state()
+
+    def set_mood_duel_state(self, state: dict[str, Any]) -> None:
+        """Replace the mood duel experiment document."""
+        self._app_repo.set_mood_duel_state(state)
+
     def get_section_thresholds(self) -> dict[str, Any]:
         """Per-backbone section threshold overrides, keyed by backbone."""
         return self._app_repo.get_section_thresholds()

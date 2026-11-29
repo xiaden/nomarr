@@ -24,7 +24,7 @@ import numpy as np
 
 from nomarr.components.ml.calibration.ml_calibration_state_comp import load_all_calibration_states, load_head_thresholds
 from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embeddings, stream_loudness_db
-from nomarr.components.ml.segmentation.ml_head_share_comp import _trimmed_mean, head_mode, label_share
+from nomarr.components.ml.segmentation.ml_head_share_comp import head_mode, label_share, trimmed_mean
 from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.components.ml.segmentation.ml_segmentation_comp import segment_stream, silence_mask
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
@@ -101,7 +101,7 @@ def main() -> int:
                     scores, usable, cutoff, mode=mode, embedding_sections=sections, own_threshold=own, vocal=vocal
                 )
                 if result is not None and usable.any():
-                    rows[(head, label)].append((result.share, _trimmed_mean(scores[usable])))
+                    rows[(head, label)].append((result.share, trimmed_mean(scores[usable])))
         if n % 250 == 0:
             print(f"  {n}/{len(picked)}", flush=True)
 

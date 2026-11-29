@@ -2044,6 +2044,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/web/research/duels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Duel State
+         * @description Experiment settings and progress, and the result once it may be shown.
+         */
+        get: operations["duel_state_api_web_research_duels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/duels/duel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Duel
+         * @description The open duel, or a new one.
+         */
+        get: operations["next_duel_api_web_research_duels_duel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/duels/duel/{duel_id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vote
+         * @description Answer both questions (closer, rather hear next: a, b, both or neither), or skip the duel.
+         */
+        post: operations["vote_api_web_research_duels_duel__duel_id__vote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/duels/experiment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Experiment
+         * @description End the current experiment (its result is kept in history) and start a new one.
+         */
+        post: operations["new_experiment_api_web_research_duels_experiment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/duels/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal
+         * @description Show the result now. Ends the experiment: no more votes.
+         */
+        post: operations["reveal_api_web_research_duels_reveal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/moods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mood State
+         * @description Experiment settings and progress, mood index readiness, and the result once it may be shown.
+         */
+        get: operations["mood_state_api_web_research_moods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/moods/duel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Duel
+         * @description The open duel, or a new one.
+         */
+        get: operations["next_duel_api_web_research_moods_duel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/moods/duel/{duel_id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vote
+         * @description Answer the duel (a, b, both or neither), or skip it.
+         */
+        post: operations["vote_api_web_research_moods_duel__duel_id__vote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/moods/experiment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Experiment
+         * @description End the current experiment (its result is kept in history) and start a new one.
+         */
+        post: operations["new_experiment_api_web_research_moods_experiment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/moods/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build Mood Index
+         * @description Build the mood index from stored head streams (background; section indexes untouched).
+         */
+        post: operations["build_mood_index_api_web_research_moods_index_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/research/moods/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal
+         * @description Show the result now. Ends the experiment: no more votes.
+         */
+        post: operations["reveal_api_web_research_moods_reveal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/tag-curation/commit": {
         parameters: {
             query?: never;
@@ -2656,8 +2876,6 @@ export interface components {
         };
         /** CompareExperiment */
         CompareExperiment: {
-            /** Artist Cap */
-            artist_cap: number;
             /** Finished */
             finished: boolean;
             /** Id */
@@ -2680,8 +2898,11 @@ export interface components {
         };
         /** CompareHistoryItem */
         CompareHistoryItem: {
-            /** Artist Cap */
-            artist_cap: number;
+            /**
+             * Artist Cap
+             * @description Songs-per-artist cap of experiments before 2026-11-29; none since
+             */
+            artist_cap?: number | null;
             /** Ended At Ms */
             ended_at_ms: number;
             /** Id */
@@ -2706,11 +2927,6 @@ export interface components {
         };
         /** CompareSettings */
         CompareSettings: {
-            /**
-             * Artist Cap
-             * @default 2
-             */
-            artist_cap?: number;
             /**
              * Length
              * @default 100
@@ -2989,6 +3205,130 @@ export interface components {
              * @description Percentage of tracks
              */
             percentage: number;
+        };
+        /** Duel */
+        Duel: {
+            a: components["schemas"]["CompareSong"];
+            b: components["schemas"]["CompareSong"];
+            /** Id */
+            id: string;
+            seed: components["schemas"]["CompareSong"];
+        };
+        /** DuelCounts */
+        DuelCounts: {
+            /**
+             * Both Fit
+             * @default 0
+             */
+            both_fit?: number;
+            /**
+             * Neither Fits
+             * @default 0
+             */
+            neither_fits?: number;
+            /**
+             * P Value
+             * @description Exact two-sided sign test over A/B answers
+             */
+            p_value?: number | null;
+            /**
+             * Same
+             * @description The single tie answer of duels before 2026-11-29
+             * @default 0
+             */
+            same?: number;
+            /** Sections */
+            sections: number;
+            /** Skipped */
+            skipped: number;
+            /** Whole Song */
+            whole_song: number;
+        };
+        /** DuelExperiment */
+        DuelExperiment: {
+            /** Finished */
+            finished: boolean;
+            /** Id */
+            id: string;
+            /** Revealed */
+            revealed: boolean;
+            /** Skipped */
+            skipped: number;
+            /** Started At Ms */
+            started_at_ms: number;
+            /** Target Votes */
+            target_votes: number;
+            /**
+             * Votes
+             * @description Duels answered (not skipped) so far
+             */
+            votes: number;
+        };
+        /** DuelHistoryItem */
+        DuelHistoryItem: {
+            /** Ended At Ms */
+            ended_at_ms: number;
+            /** Id */
+            id: string;
+            result: components["schemas"]["DuelResult"];
+            /** Revealed Early */
+            revealed_early: boolean;
+            /** Started At Ms */
+            started_at_ms: number;
+            /** Target Votes */
+            target_votes: number;
+        };
+        /** DuelQuestionResult */
+        DuelQuestionResult: {
+            overall: components["schemas"]["DuelCounts"];
+            /** Per Backbone */
+            per_backbone: {
+                [key: string]: components["schemas"]["DuelCounts"];
+            };
+            /**
+             * Per Mode
+             * @description By kind of pick: top (best outside the other's top 100), outlier
+             */
+            per_mode?: {
+                [key: string]: components["schemas"]["DuelCounts"];
+            };
+        };
+        /** DuelResult */
+        DuelResult: {
+            /** @description Which pick sounded closer to the seed */
+            closer: components["schemas"]["DuelQuestionResult"];
+            /** @description Which pick the listener would rather hear next */
+            next: components["schemas"]["DuelQuestionResult"];
+        };
+        /** DuelSettings */
+        DuelSettings: {
+            /**
+             * Target Votes
+             * @default 75
+             */
+            target_votes?: number;
+        };
+        /** DuelState */
+        DuelState: {
+            experiment: components["schemas"]["DuelExperiment"];
+            /** History */
+            history: components["schemas"]["DuelHistoryItem"][];
+            /** Open Duel Id */
+            open_duel_id?: string | null;
+            /** @description Only once the experiment is finished */
+            result?: components["schemas"]["DuelResult"] | null;
+        };
+        /** DuelVote */
+        DuelVote: {
+            /** Closer */
+            closer?: string | null;
+            /** Next */
+            next?: string | null;
+            /**
+             * Skip
+             * @default false
+             */
+            skip?: boolean;
         };
         /**
          * EntityCountsResponse
@@ -3765,6 +4105,24 @@ export interface components {
             /** Tier */
             tier: string;
         };
+        /** MoodCounts */
+        MoodCounts: {
+            /** Both Fit */
+            both_fit: number;
+            /** Neither Fits */
+            neither_fits: number;
+            /**
+             * P Value
+             * @description Exact two-sided sign test over A/B answers
+             */
+            p_value?: number | null;
+            /** Sections */
+            sections: number;
+            /** Skipped */
+            skipped: number;
+            /** Whole Song */
+            whole_song: number;
+        };
         /**
          * MoodCoverageResponse
          * @description Mood coverage across all tiers.
@@ -3831,6 +4189,21 @@ export interface components {
              */
             mood_distribution?: components["schemas"]["MoodDistributionItemResponse"][];
         };
+        /** MoodDuel */
+        MoodDuel: {
+            a: components["schemas"]["CompareSong"];
+            b: components["schemas"]["CompareSong"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @description unseeded: which fits a {mood} playlist; seeded: built from the seed
+             */
+            kind: string;
+            /** Mood */
+            mood: string;
+            seed?: components["schemas"]["CompareSong"] | null;
+        };
         /**
          * MoodExplanationResponse
          * @description Why a song has its moods.
@@ -3865,6 +4238,32 @@ export interface components {
             /** Tier */
             tier: string | null;
         };
+        /** MoodHistoryItem */
+        MoodHistoryItem: {
+            /** Ended At Ms */
+            ended_at_ms: number;
+            /** Id */
+            id: string;
+            result: components["schemas"]["MoodResult"];
+            /** Revealed Early */
+            revealed_early: boolean;
+            /** Started At Ms */
+            started_at_ms: number;
+            /** Target Votes */
+            target_votes: number;
+        };
+        /** MoodIndexStatus */
+        MoodIndexStatus: {
+            build: components["schemas"]["SectionIndexBuild"];
+            /** Built At Ms */
+            built_at_ms?: number | null;
+            /** Ready */
+            ready: boolean;
+            /** Songs */
+            songs?: number | null;
+            /** Threshold */
+            threshold?: number | null;
+        };
         /**
          * MoodPairItemResponse
          * @description Co-occurring mood pair.
@@ -3885,6 +4284,49 @@ export interface components {
              * @description Second mood
              */
             mood2: string;
+        };
+        /** MoodResult */
+        MoodResult: {
+            overall: components["schemas"]["MoodCounts"];
+            /**
+             * Per Kind
+             * @description unseeded, seeded
+             */
+            per_kind: {
+                [key: string]: components["schemas"]["MoodCounts"];
+            };
+            /**
+             * Per Mode
+             * @description top, outlier
+             */
+            per_mode: {
+                [key: string]: components["schemas"]["MoodCounts"];
+            };
+            /** Per Mood */
+            per_mood: {
+                [key: string]: components["schemas"]["MoodCounts"];
+            };
+        };
+        /** MoodState */
+        MoodState: {
+            experiment: components["schemas"]["DuelExperiment"];
+            /** History */
+            history: components["schemas"]["MoodHistoryItem"][];
+            index: components["schemas"]["MoodIndexStatus"];
+            /** Open Duel Id */
+            open_duel_id?: string | null;
+            /** @description Only once the experiment is finished */
+            result?: components["schemas"]["MoodResult"] | null;
+        };
+        /** MoodVote */
+        MoodVote: {
+            /** Answer */
+            answer?: string | null;
+            /**
+             * Skip
+             * @default false
+             */
+            skip?: boolean;
         };
         /**
          * NavidromeConfigResponse
@@ -8413,6 +8855,282 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duel_state_api_web_research_duels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelState"];
+                };
+            };
+        };
+    };
+    next_duel_api_web_research_duels_duel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Duel"];
+                };
+            };
+        };
+    };
+    vote_api_web_research_duels_duel__duel_id__vote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                duel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelVote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_experiment_api_web_research_duels_experiment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reveal_api_web_research_duels_reveal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelState"];
+                };
+            };
+        };
+    };
+    mood_state_api_web_research_moods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodState"];
+                };
+            };
+        };
+    };
+    next_duel_api_web_research_moods_duel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodDuel"];
+                };
+            };
+        };
+    };
+    vote_api_web_research_moods_duel__duel_id__vote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                duel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoodVote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_experiment_api_web_research_moods_experiment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_mood_index_api_web_research_moods_index_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexBuildStarted"];
+                };
+            };
+        };
+    };
+    reveal_api_web_research_moods_reveal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodState"];
                 };
             };
         };

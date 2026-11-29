@@ -18,7 +18,7 @@ type Counts = components["schemas"]["CompareCounts"];
 
 const KEY = ["research", "compare"];
 
-function SongRow({ song }: { song: Song }) {
+export function SongRow({ song }: { song: Song }) {
   return (
     <li className="flex items-center gap-2 py-1">
       <PlayButton
@@ -168,7 +168,11 @@ function TrialCard() {
   );
 }
 
-function verdict(c: Counts): string {
+export function verdict(c: {
+  sections: number;
+  whole_song: number;
+  p_value?: number | null;
+}): string {
   const decided = c.sections + c.whole_song;
   if (decided === 0) return "No decided votes yet.";
   const leader =
@@ -180,7 +184,7 @@ function verdict(c: Counts): string {
   return `${leader} won ${Math.max(c.sections, c.whole_song)} of ${decided} decided votes.${odds}`;
 }
 
-function CountsLine({ c }: { c: Counts }) {
+export function CountsLine({ c }: { c: Counts }) {
   return (
     <span className="tabular-nums">
       sections {c.sections} · whole-song {c.whole_song} · same {c.same} ·
@@ -194,7 +198,6 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
   const [form, setForm] = useState({
     target_votes: current.target_votes,
     length: current.length,
-    artist_cap: current.artist_cap,
   });
   const start = useMutation({
     mutationFn: async () =>
@@ -226,7 +229,6 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
     <div className="flex flex-wrap items-end gap-3">
       {field("target_votes", "Votes before the result", 10, 200)}
       {field("length", "Songs per playlist", 5, 100)}
-      {field("artist_cap", "Most songs per artist", 1, 5)}
       <ConfirmButton
         tone="quiet"
         title="Start a new experiment?"
@@ -326,7 +328,7 @@ export function CompareTab() {
                 <p>{verdict(h.result.overall)}</p>
                 <p className="text-xs text-faint">
                   {new Date(h.ended_at_ms).toLocaleDateString()} · {h.length}{" "}
-                  songs, at most {h.artist_cap} per artist
+                  songs{h.artist_cap != null && `, at most ${h.artist_cap} per artist`}
                   {h.revealed_early && " · revealed early"}
                 </p>
               </li>

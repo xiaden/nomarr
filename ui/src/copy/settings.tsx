@@ -163,3 +163,57 @@ export const VRAM_HOW: ReactNode = (
 export const RESTART_HOW: ReactNode = (
   <>Restarts the Nomarr server. Running jobs stop and resume afterwards; the page reconnects by itself.</>
 );
+
+const LICENSE_LINK = "https://creativecommons.org/licenses/by-nc-sa/4.0/";
+
+/** Licences card. */
+export const LICENSES: { title: string; body: ReactNode }[] = [
+  {
+    title: "Nomarr",
+    body: (
+      <>
+        Licensed{" "}
+        <a className="text-accent hover:underline" href={LICENSE_LINK} target="_blank" rel="noreferrer">
+          CC BY-NC-SA 4.0
+        </a>
+        . Non-commercial use only.
+      </>
+    ),
+  },
+  {
+    title: "Analysis models",
+    body: (
+      <>
+        The models that tag your music are the{" "}
+        <a className="text-accent hover:underline" href="https://essentia.upf.edu/models.html" target="_blank" rel="noreferrer">
+          Essentia models
+        </a>{" "}
+        by the Music Technology Group, Universitat Pompeu Fabra, licensed{" "}
+        <a className="text-accent hover:underline" href={LICENSE_LINK} target="_blank" rel="noreferrer">
+          CC BY-NC-SA 4.0
+        </a>
+        . They may not be used commercially. For a commercial licence, contact the MTG.
+      </>
+    ),
+  },
+  {
+    title: "Modified models",
+    body: (
+      <>
+        On the GPU, Nomarr runs adapted versions of these models, under the same licence. Each one combines a model with
+        its mood and style classifiers in a single graph, which also computes the spectrogram. The musicnn version also
+        runs in half precision, and two of its layers are rewritten as an equivalent matrix product. The full list of
+        changes is in <code>models/README.md</code> and in each graph's <code>pipeline.json</code>.
+      </>
+    ),
+  },
+  {
+    title: "Essentia library",
+    body: (
+      <>
+        Audio decoding uses Essentia (AGPL-3.0), built from a fork that fixes a memory leak in its audio loader. Every
+        third-party licence is listed in <code>NOTICE</code>.
+      </>
+    ),
+  },
+];

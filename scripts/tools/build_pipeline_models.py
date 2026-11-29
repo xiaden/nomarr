@@ -18,6 +18,10 @@ Needs `onnx` (not an app dependency); run in the app image like build_mel_fronte
     docker run --rm --entrypoint python3 -w /repo \
         -e PYTHONPATH=/repo:/usr/local/lib/python3/dist-packages:/onnxpkg -v $ONNX:/onnxpkg:ro \
         -v $PWD:/repo nomarr-dev:local /repo/scripts/tools/build_pipeline_models.py /repo/build_resources/models
+Add ``--restamp`` to write the licence into graphs already built, without rebuilding them.
+
+Each graph is an adaptation of the Essentia models (CC BY-NC-SA 4.0): its manifest and its
+ONNX metadata carry the licence, the attribution and the changes made (pipeline_license).
 """
 
 from __future__ import annotations
@@ -35,14 +39,15 @@ from onnx import TensorProto, compose, helper, numpy_helper, version_converter
 from onnxruntime.transformers.float16 import convert_float_to_float16
 
 sys.path.insert(0, os.path.dirname(__file__))
-from build_mel_frontend import mel_parts  # noqa: E402
-from onnx_rewrites import rewrite_time_convs, topological_sort  # noqa: E402
+from build_mel_frontend import mel_parts
+from onnx_rewrites import is_time_conv, rewrite_time_convs, topological_sort
 
-from nomarr.components.ml.audio.ml_preprocess_comp import get_params  # noqa: E402
-from nomarr.components.ml.onnx.ml_pipeline_manifest import (  # noqa: E402
+from nomarr.components.ml.audio.ml_preprocess_comp import get_params
+from nomarr.components.ml.onnx.ml_pipeline_manifest import (
     MANIFEST_NAME,
     PIPELINE_DIR,
     head_output_name,
+    pipeline_license,
 )
 
 OPSET = 13
@@ -184,9 +189,7 @@ def build(models_dir: str, backbone: str) -> tuple[onnx.ModelProto, dict[str, ob
     onnx.checker.check_model(model)
     manifest = {
         "backbone": backbone,
-        "sources": {
-            os.path.relpath(p, models_dir): sha256(p) for p in [backbone_path, *head_paths]
-        },
+        "sources": {os.path.relpath(p, models_dir): sha256(p) for p in [backbone_path, *head_paths]},
         "heads": sorted(heads),
         "build_version": BUILD_VERSION,
         "precision": "fp16" if settings["fp16"] else "fp32",
@@ -196,8 +199,58 @@ def build(models_dir: str, backbone: str) -> tuple[onnx.ModelProto, dict[str, ob
     return model, manifest
 
 
+def stamp_license(model: onnx.ModelProto, licence: dict[str, object]) -> None:
+    """Write the licence, attribution and changes into the graph's ONNX metadata."""
+    entries = {
+        "license": str(licence["license"]),
+        "license_url": str(licence["license_url"]),
+        "attribution": str(licence["attribution"]),
+        "modified": "true",
+        "changes": " ".join(str(c) for c in licence["changes"]),  # type: ignore[union-attr]
+    }
+    kept = [p for p in model.metadata_props if p.key not in entries]
+    del model.metadata_props[:]
+    model.metadata_props.extend(kept)
+    for key, value in entries.items():
+        model.metadata_props.add(key=key, value=value)
+
+
+def licence_for(models_dir: str, manifest: dict[str, object]) -> dict[str, object]:
+    """The graph's licence block; whether convolutions were rewritten is read from its backbone."""
+    sources: dict[str, str] = manifest["sources"]  # type: ignore[assignment]
+    trunk = next(rel for rel in sources if "/embeddings/" in rel)
+    source = onnx.load(os.path.join(models_dir, trunk))
+    inits = {i.name: numpy_helper.to_array(i) for i in source.graph.initializer}
+    rewritten = any(is_time_conv(node, inits) for node in source.graph.node)
+    return pipeline_license(str(manifest["precision"]), time_convs_rewritten=rewritten)
+
+
+def write_manifest(out: Path, manifest: dict[str, object], name: str, licence: dict[str, object]) -> None:
+    """The manifest plus the graph's file name and licence (neither is part of the digest)."""
+    full = {**manifest, "file": name, "license": licence}
+    (out / MANIFEST_NAME).write_text(json.dumps(full, indent=1, sort_keys=True) + "\n")
+
+
+def restamp(models_dir: str) -> None:
+    """Add the licence to graphs already built, without rebuilding them (same names)."""
+    for backbone in ("effnet", "musicnn"):
+        out = Path(models_dir) / backbone / PIPELINE_DIR
+        data = json.loads((out / MANIFEST_NAME).read_text())
+        name = data.pop("file")
+        data.pop("license", None)
+        licence = licence_for(models_dir, data)
+        model = onnx.load(out / name)
+        stamp_license(model, licence)
+        onnx.save(model, out / name)
+        write_manifest(out, data, name, licence)
+        print(f"{backbone}: licence written to {out / name} and {out / MANIFEST_NAME}")
+
+
 def main() -> int:
     models_dir = sys.argv[1]
+    if "--restamp" in sys.argv[2:]:
+        restamp(models_dir)
+        return 0
     for backbone in ("effnet", "musicnn"):
         model, manifest = build(models_dir, backbone)
         out = Path(models_dir) / backbone / PIPELINE_DIR
@@ -206,8 +259,10 @@ def main() -> int:
         name = f"pipeline-{digest}.onnx"
         for old in out.glob("pipeline-*.onnx"):
             old.unlink()
+        licence = licence_for(models_dir, manifest)
+        stamp_license(model, licence)
         onnx.save(model, out / name)
-        (out / MANIFEST_NAME).write_text(json.dumps({**manifest, "file": name}, indent=1, sort_keys=True) + "\n")
+        write_manifest(out, manifest, name, licence)
         print(f"{backbone}: {out / name} ({len(manifest['heads'])} heads, {(out / name).stat().st_size / 1e6:.1f} MB)")
     return 0
 

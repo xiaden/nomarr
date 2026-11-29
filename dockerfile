@@ -63,7 +63,7 @@ COPY build_resources/scripts/ /app/scripts/
 COPY docs/ /app/docs/
 COPY tests/ /app/tests/
 # Copy individual files in one layer
-COPY readme.md pyproject.toml alembic.ini /app/
+COPY readme.md pyproject.toml alembic.ini LICENSE NOTICE /app/
 COPY alembic/ /app/alembic/
 COPY build_resources/scripts/*.sh /app/docker/
 RUN cp /app/docker/cleanup-cron.sh /app/ && \

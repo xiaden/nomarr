@@ -19,38 +19,37 @@ import threading
 import uuid
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
-from nomarr.components.library.tag_hydration_comp import hydrate_songs_with_metadata
-from nomarr.components.ml.segmentation.ml_section_similarity_comp import SongSections
-from nomarr.components.research.compare_comp import CHOICES, SIDES, capped_playlist, tally
-from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.components.research.compare_comp import CHOICES, SIDES, ranked_playlist, tally
+from nomarr.facades.research_rankings import (
+    ResearchUnavailableError,
+    key_song,
+    pick_seed,
+    section_ranking,
+    section_scores,
+    song_key,
+    song_metadata,
+    songs_exist,
+    whole_song_ranking,
+)
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
-    from nomarr.services.section_index_svc import LoadedIndex, SectionIndexService
+    from nomarr.services.section_index_svc import SectionIndexService
 
 logger = logging.getLogger(__name__)
 
 CANDIDATE_FACTOR = 8  # ranked songs considered per playlist slot, before the artist cap and repeats
 CANDIDATE_RANGE = (150, 1000)  # whole-song search returns the full limit (pgvector iterative scan, ~0.2 s at 1000)
-SEED_ATTEMPTS = 25
-DEFAULTS = {"target_votes": 30, "length": 100, "artist_cap": 2}
-LIMITS = {"target_votes": (10, 200), "length": (5, 100), "artist_cap": (1, 5)}
+DEFAULTS = {"target_votes": 30, "length": 100}
+LIMITS = {"target_votes": (10, 200), "length": (5, 100)}
 HISTORY_KEEP = 20
 
 
-class CompareUnavailableError(RuntimeError):
-    """No backbone has both a built section index and a searchable vector index."""
-
-
-def _key(song: SongIdentity) -> list[str]:
-    return [song.library.library_uuid, song.normalized_path]
-
-
-def _song(key: list[str]) -> SongIdentity:
-    return SongIdentity(library=LibraryIdentity(library_uuid=key[0]), normalized_path=key[1])
+CompareUnavailableError = ResearchUnavailableError  # the name the interface catches
+_key = song_key
+_song = key_song
 
 
 class CompareFacade:
@@ -127,6 +126,12 @@ class CompareFacade:
                 msg = "This experiment is finished; start a new one"
                 raise RuntimeError(msg)
             open_trial = next((t for t in doc["trials"] if t["vote"] is None), None)
+            if open_trial is not None and not self._songs_exist(open_trial):
+                # Its songs are gone (removed, or their library was re-created): it cannot be
+                # played, and it has no vote to lose, so it is replaced.
+                logger.info("Compare: replacing open trial %s, its songs are no longer in a library", open_trial["id"])
+                doc["trials"].remove(open_trial)
+                open_trial = None
             if open_trial is None:
                 open_trial = self._make_trial(doc["experiment"])
                 doc["trials"].append(open_trial)
@@ -210,9 +215,7 @@ class CompareFacade:
             doc["history"].insert(
                 0,
                 {
-                    **{
-                        k: doc["experiment"][k] for k in ("id", "target_votes", "length", "artist_cap", "started_at_ms")
-                    },
+                    **{k: doc["experiment"][k] for k in ("id", "target_votes", "length", "started_at_ms")},
                     "ended_at_ms": now_ms().value,
                     "revealed_early": bool(doc["experiment"]["revealed"])
                     and len([t for t in self._votes(doc) if t["vote"] != "skip"]) < doc["experiment"]["target_votes"],
@@ -229,10 +232,7 @@ class CompareFacade:
         open_trial = next((t for t in doc["trials"] if t["vote"] is None), None)
         return {
             "experiment": {
-                **{
-                    k: experiment[k]
-                    for k in ("id", "target_votes", "length", "artist_cap", "started_at_ms", "revealed")
-                },
+                **{k: experiment[k] for k in ("id", "target_votes", "length", "started_at_ms", "revealed")},
                 "votes": len(decided),
                 "skipped": len(votes) - len(decided),
                 "finished": finished,
@@ -242,41 +242,13 @@ class CompareFacade:
             "history": doc["history"],
         }
 
-    def _usable(self) -> list[tuple[str, LoadedIndex]]:
-        usable = []
-        for row in self._sections.status()["backbones"]:
-            loaded = self._sections.get(row["backbone"]) if row["ready"] else None
-            if loaded is not None and self._db.ml.has_vector_index(row["backbone"]):
-                usable.append((row["backbone"], loaded))
-        return usable
-
     def _make_trial(self, experiment: dict[str, Any]) -> dict[str, Any]:
-        usable = self._usable()
-        if not usable:
-            msg = "Build the section index first (and promote vectors so whole-song search has an index)"
-            raise CompareUnavailableError(msg)
-        backbone, loaded = self._random.choice(usable)
-        for _ in range(SEED_ATTEMPTS):
-            seed = self._random.choice(loaded.keys)
-            seed_vector = self._db.ml.get_song_vector(backbone, seed)
-            if seed_vector is not None:
-                break
-        else:
-            msg = f"No song with both sections and a searchable {backbone} vector was found"
-            raise CompareUnavailableError(msg)
-
+        backbone, loaded, seed, seed_vector = pick_seed(self._db, self._sections, self._random)
         candidates = min(max(experiment["length"] * CANDIDATE_FACTOR, CANDIDATE_RANGE[0]), CANDIDATE_RANGE[1])
         # without sections: today's whole-song vector search
-        whole = [m.song for m in self._db.ml.search_similar_vectors(backbone, seed_vector.vector, limit=candidates)]
+        whole = whole_song_ranking(self._db, backbone, seed_vector, candidates)
         # with sections: two-way weighted best match against every song's sections
-        i = loaded.position[seed]
-        lo, hi = int(loaded.index.offsets[i]), int(loaded.index.offsets[i + 1])
-        seed_sections = SongSections(
-            loaded.index.vectors[lo:hi].astype(np.float32), loaded.index.weights[lo:hi].astype(np.float32)
-        )
-        scores = loaded.index.scores(seed_sections)
-        top = np.argpartition(-scores, min(candidates, scores.size - 1))[:candidates]
-        sectioned = [loaded.keys[j] for j in top[np.argsort(-scores[top])]]
+        sectioned = section_ranking(loaded, section_scores(loaded, seed), candidates)
 
         meta = self._metadata([seed, *whole, *sectioned])
 
@@ -285,11 +257,9 @@ class CompareFacade:
 
         seed_meta = meta.get(seed, {})
         recording = (str(seed_meta.get("artist", "")), str(seed_meta.get("title", "")))
-        length, cap = experiment["length"], experiment["artist_cap"]
+        length = experiment["length"]
         lists = {
-            name: capped_playlist(
-                named(ranked), length=length, artist_cap=cap, exclude=seed, exclude_recording=recording
-            )
+            name: ranked_playlist(named(ranked), length=length, exclude=seed, exclude_recording=recording)
             for name, ranked in (("whole", whole), ("sections", sectioned))
         }
         shared = min(len(lists["whole"]), len(lists["sections"]))  # both sides always the same length
@@ -307,15 +277,12 @@ class CompareFacade:
             "voted_at_ms": None,
         }
 
+    def _songs_exist(self, trial: dict[str, Any]) -> bool:
+        """Whether every song of *trial* (seed and both lists) is still in a library."""
+        return songs_exist(self._db, [_song(k) for k in [trial["seed"], *trial["a"], *trial["b"]]])
+
     def _metadata(self, songs: list[SongIdentity]) -> dict[SongIdentity, dict[str, Any]]:
-        unique = list(dict.fromkeys(songs))
-        found = self._db.library.list_songs_by_identity(unique)
-        if len(found) != len(unique):  # some did not resolve: pair them one by one instead
-            pairs = [(s, self._db.library.get_song(s)) for s in unique]
-            unique = [s for s, row in pairs if row is not None]
-            found = [row for _, row in pairs if row is not None]
-        hydrated = hydrate_songs_with_metadata(self._db, found, unique)
-        return {song: dict(h.metadata) for song, h in zip(unique, hydrated, strict=True)}
+        return song_metadata(self._db, songs)
 
     def _view_trial(self, trial: dict[str, Any]) -> dict[str, Any]:
         """The trial as the listener sees it: seed and lists A and B, with no hint of method."""

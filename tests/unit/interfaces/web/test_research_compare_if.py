@@ -28,7 +28,7 @@ SONG = SongIdentity(
 )
 STATE = {
     "experiment": {
-        "id": "e1", "target_votes": 30, "length": 10, "artist_cap": 2, "started_at_ms": 1,
+        "id": "e1", "target_votes": 30, "length": 10, "started_at_ms": 1,
         "revealed": False, "votes": 3, "skipped": 0, "finished": False,
     },
     "open_trial_id": "t1",

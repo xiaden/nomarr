@@ -10,6 +10,16 @@
   "engagement_2c-discogs-effnet-1",
   "timbre-discogs-effnet-1"
  ],
+ "license": {
+  "attribution": "Essentia models by the Music Technology Group, Universitat Pompeu Fabra (https://essentia.upf.edu/models.html), licensed CC BY-NC-SA 4.0. Non-commercial use only.",
+  "changes": [
+   "The backbone and every head are fused into one ONNX graph (opset 13).",
+   "The log-mel spectrogram, patch cutting and per-patch loudness are computed inside the graph."
+  ],
+  "license": "CC-BY-NC-SA-4.0",
+  "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "modified": true
+ },
  "pad_last_block": true,
  "precision": "fp32",
  "sources": {

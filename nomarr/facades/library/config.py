@@ -21,6 +21,7 @@ class LibraryFacadeConfig:
     namespace: str
     tagger_version: str
     library_root: str | None = None
+    playback_cache_dir: str | None = None  # where ALAC files converted for browsers are kept
 
     def __post_init__(self) -> None:
         if not self.models_dir:
