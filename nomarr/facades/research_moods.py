@@ -43,6 +43,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Paused: both kinds rest on the share's unvalidated 0.75 cut-off (the unseeded pick is the share's; seeded
+# seeds and candidates are filtered by it), so votes would test the share tag, not segmentation. To be
+# redesigned on raw section scores.
+PAUSED = (
+    "Mood duels are paused: they read mood through the share's cut-off, which is itself being decided. "
+    "They will return rebuilt on raw section scores."
+)
 KINDS = ("unseeded", "seeded")
 MODES = ("top", "outlier")
 DEPTH = 1000
@@ -146,6 +153,8 @@ class MoodDuelFacade:
             RuntimeError: the experiment is finished; start a new one.
 
         """
+        if PAUSED:
+            raise ResearchUnavailableError(PAUSED)
         with self._lock:
             doc = self._doc()
             if self._finished(doc):
