@@ -107,3 +107,38 @@ class SectionIndex:
             first_song = last_song
         forward = seed.weights.astype(np.float32) @ best_for_seed
         return ((forward + backward) / 2).astype(np.float32)
+
+    def scores_many(self, seeds: list[SongSections]) -> np.ndarray:
+        """:meth:`scores` for several seeds at once: ``[len(seeds), songs]``.
+
+        Each chunk of the library is widened to float32 once and scored against every
+        seed's sections in one matrix product, instead of once per seed: for evaluations
+        over thousands of seeds, where re-reading the ~1 GB effnet index per seed
+        dominates (2026-12-01: 1.3 s of 1.5 s per effnet seed). Same rule as
+        :meth:`scores`; results match to float32 rounding.
+        """
+        n = len(self.keys)
+        if n == 0 or not seeds:
+            return np.zeros((len(seeds), n), dtype=np.float32)
+        query = np.concatenate([s.vectors for s in seeds]).astype(np.float32)  # [all seed sections, dim]
+        row_weights = np.concatenate([s.weights for s in seeds]).astype(np.float32)
+        seed_starts = np.concatenate([[0], np.cumsum([s.vectors.shape[0] for s in seeds])[:-1]]).astype(np.int64)
+        forward = np.empty((len(seeds), n), dtype=np.float32)
+        backward = np.empty((len(seeds), n), dtype=np.float32)
+        song_starts = self.offsets[:-1]
+        first_song = 0
+        while first_song < n:
+            limit = self.offsets[first_song] + self.CHUNK_SECTIONS
+            last_song = max(first_song + 1, int(np.searchsorted(self.offsets, limit, side="right")) - 1)
+            last_song = min(last_song, n)
+            lo, hi = int(self.offsets[first_song]), int(self.offsets[last_song])
+            sims = query @ self.vectors[lo:hi].astype(np.float32).T  # [all seed sections, chunk sections]
+            starts = song_starts[first_song:last_song] - lo
+            # seed -> song: each seed section's best match per song, weighted within its seed
+            best = np.maximum.reduceat(sims, starts, axis=1)  # [all seed sections, songs]
+            forward[:, first_song:last_song] = np.add.reduceat(best * row_weights[:, None], seed_starts, axis=0)
+            # song -> seed: each song section's best match among each seed's sections, weighted
+            per_seed = np.maximum.reduceat(sims, seed_starts, axis=0)  # [seeds, chunk sections]
+            backward[:, first_song:last_song] = np.add.reduceat(per_seed * self.weights[lo:hi], starts, axis=1)
+            first_song = last_song
+        return ((forward + backward) / 2).astype(np.float32)

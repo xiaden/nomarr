@@ -58,6 +58,7 @@ def _small_library():
         patch("nomarr.facades.research_rankings.hydrate_songs_with_metadata", side_effect=_hydrate),
         patch.object(research_moods, "TOP_DEPTH", 10),
         patch.object(research_moods, "TOP", 10),
+        patch.object(research_moods, "PAUSED", ""),
     ):
         yield
 
@@ -129,3 +130,14 @@ def test_without_a_mood_index_there_is_nothing_to_duel() -> None:
     facade._sections.get_mood.return_value = None
     with pytest.raises(ResearchUnavailableError):
         facade.next_duel()
+
+
+@pytest.mark.unit
+def test_while_paused_no_duel_is_offered() -> None:
+    """The duels read mood through the share's unvalidated cut-off, which is itself under decision, so they
+    are paused rather than collecting votes.
+    """
+    facade, store, _ = _facade()
+    with patch.object(research_moods, "PAUSED", "paused for redesign"), pytest.raises(ResearchUnavailableError):
+        facade.next_duel()
+    assert store.get("doc", {}).get("duels", []) == []

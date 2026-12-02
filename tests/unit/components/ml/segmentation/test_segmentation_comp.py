@@ -144,3 +144,30 @@ def test_the_section_index_scores_every_song_by_the_two_way_best_match_rule() ->
 
     reloaded = SectionIndex.from_arrays(list(range(40)), *index.to_arrays())
     assert np.array_equal(reloaded.scores(seed), index.scores(seed))
+
+
+@pytest.mark.unit
+def test_scoring_many_seeds_at_once_gives_each_seeds_own_scores() -> None:
+    """to batched scoring for evaluations): scoring seeds in a batch must give exactly what scoring each seed
+    alone gives, across chunk boundaries.
+    """
+    from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections
+
+    rng = np.random.default_rng(7)
+
+    def sections(k: int) -> SongSections:
+        v = rng.normal(size=(k, 16)).astype(np.float32)
+        w = rng.uniform(0.1, 1, size=k).astype(np.float32)
+        return SongSections(v / np.linalg.norm(v, axis=1, keepdims=True), w / w.sum())
+
+    songs = [sections(int(k)) for k in rng.integers(1, 9, size=120)]
+    index = SectionIndex(list(range(120)), songs)
+    index.CHUNK_SECTIONS = 37  # many chunks, each holding whole songs
+    seeds = [songs[3], songs[50], sections(1), sections(12)]
+
+    batched = index.scores_many(seeds)
+
+    assert batched.shape == (4, 120)
+    for row, seed in zip(batched, seeds, strict=True):
+        assert np.allclose(row, index.scores(seed), atol=1e-5)
+    assert index.scores_many([]).shape == (0, 120)

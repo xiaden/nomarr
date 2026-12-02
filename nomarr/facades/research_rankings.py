@@ -86,6 +86,18 @@ def section_scores(loaded: LoadedIndex, seed: SongIdentity) -> np.ndarray:
     return loaded.index.scores(seed_sections)
 
 
+def section_scores_many(loaded: LoadedIndex, seeds: list[SongIdentity]) -> np.ndarray:
+    """:func:`section_scores` for several seeds at once (``[len(seeds), songs]``), for evaluations."""
+    rows = []
+    for seed in seeds:
+        i = loaded.position[seed]
+        lo, hi = int(loaded.index.offsets[i]), int(loaded.index.offsets[i + 1])
+        rows.append(
+            SongSections(loaded.index.vectors[lo:hi].astype(np.float32), loaded.index.weights[lo:hi].astype(np.float32))
+        )
+    return loaded.index.scores_many(rows)
+
+
 def section_ranking(loaded: LoadedIndex, scores: np.ndarray, limit: int) -> list[SongIdentity]:
     """The *limit* songs with the highest section scores, best first."""
     limit = min(limit, scores.size)
