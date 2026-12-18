@@ -1,0 +1,19 @@
+"""Spec: the default personal-playlist backbone names a backbone Nomarr stores.
+
+A default ``pp_backbone_id`` that matches no stored embedding backbone ("effnet-discogs"; they are keyed
+"effnet" / "musicnn") makes personal playlists return no_data.
+
+| Requirement | Test |
+|---|---|
+| Default pp_backbone_id is a known stored backbone id | test_pp_backbone_default_is_known_backbone |
+"""
+
+import pytest
+
+from nomarr.helpers.config_schema import DynamicConfig
+from nomarr.helpers.tag_key_mapping import _KNOWN_BACKBONES
+
+
+@pytest.mark.unit
+def test_pp_backbone_default_is_known_backbone() -> None:
+    assert DynamicConfig().pp_backbone_id in _KNOWN_BACKBONES

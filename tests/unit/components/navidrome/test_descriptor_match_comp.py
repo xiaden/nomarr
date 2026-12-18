@@ -259,24 +259,32 @@ def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projectio
 
     resolved, status = resolve_seed_descriptor_to_file(db, _seed())
 
-    assert resolved is None
-    assert status == "descriptor_ambiguous"
+    # Duplicate copies of one song resolve to one copy (lowest path when
+    # durations tie) instead of failing the request.
+    assert status == ""
+    assert resolved is not None
+    assert decode_song_locator(resolved).path == "music/first.flac"
     assert cast("MagicMock", db.library.list_songs_by_identity).call_count == 3
 
 
 @pytest.mark.unit
 @pytest.mark.mocked
-def test_resolve_seed_descriptor_is_ambiguous_on_multiple_matches() -> None:
+def test_resolve_seed_descriptor_picks_one_copy_of_duplicate_songs() -> None:
+    """Requirement: several library copies of the seed song resolve to one copy.
+
+    Spec: with duplicate editions (e.g. Da Funk / Daft Punk) a copy is picked instead of a 404.
+    """
     tags = {
-        "music/1.flac": _assignments(title="Song A", artist="Artist A", album="Album A"),
         "music/2.flac": _assignments(title="Song A", artist="Artist A", album="Album A"),
+        "music/1.flac": _assignments(title="Song A", artist="Artist A", album="Album A"),
     }
-    db = _make_db({"music/1.flac": _song("music/1.flac"), "music/2.flac": _song("music/2.flac")}, tags)
+    db = _make_db({"music/2.flac": _song("music/2.flac"), "music/1.flac": _song("music/1.flac")}, tags)
 
     resolved, status = resolve_seed_descriptor_to_file(db, _seed())
 
-    assert resolved is None
-    assert status == "descriptor_ambiguous"
+    assert status == ""
+    assert resolved is not None
+    assert decode_song_locator(resolved).path == "music/1.flac"
 
 
 @pytest.mark.unit

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.navidrome_dto import (
     NavidromePersonalPlaylistContext,
@@ -76,6 +77,52 @@ def _tag_values_for_locators(
         locator: {str(assignment.value) for assignment in assigns if assignment.name == name}
         for locator, assigns in assignments.items()
     }
+
+
+def _same_song_keys(db: Database, locators: Sequence[SongIdentity]) -> dict[SongIdentity, tuple[str, str]]:
+    """Normalized (title, artist) per locator; songs missing either tag get no key."""
+    if not locators:
+        return {}
+    keys: dict[SongIdentity, tuple[str, str]] = {}
+    for locator, assigns in db.library.list_song_tags_for_songs(list(locators)).items():
+        title = next((str(a.value) for a in assigns if a.name == "title"), "")
+        artist = next((str(a.value) for a in assigns if a.name == "artist"), "")
+        if title and artist:
+            keys[locator] = (normalize_title(title), normalize_artist(artist))
+    return keys
+
+
+def _distinct_songs(
+    db: Database,
+    picks: Sequence[tuple[SongIdentity, str]],
+    limit: int,
+    exclude: Sequence[tuple[SongIdentity, str]] = (),
+) -> list[tuple[SongIdentity, str]]:
+    """Keep the first copy of each song, in rank order, up to ``limit``.
+
+    Library copies of one song (duplicate files or editions) share a
+    normalized title + artist; only the best-ranked copy is kept. Picks in
+    ``exclude`` (and every copy of their songs) are dropped.
+    """
+    keys = _same_song_keys(db, [locator for locator, _ in [*picks, *exclude]])
+    seen_tokens = {token for _, token in exclude}
+    seen_keys = {keys[locator] for locator, _ in exclude if locator in keys}
+    kept: list[tuple[SongIdentity, str]] = []
+    for locator, token in picks:
+        if len(kept) >= limit:
+            break
+        key = keys.get(locator)
+        if token in seen_tokens or (key is not None and key in seen_keys):
+            continue
+        seen_tokens.add(token)
+        if key is not None:
+            seen_keys.add(key)
+        kept.append((locator, token))
+    return kept
+
+
+def _tokens(picks: Sequence[tuple[SongIdentity, str]]) -> list[str]:
+    return [token for _, token in picks]
 
 
 def _ann_search_cold(
@@ -140,13 +187,12 @@ def build_familiar_playlist(
     if raw_results is None:
         return []
 
-    file_ids: list[str] = []
+    picks: list[tuple[SongIdentity, str]] = []
     for match in raw_results:
-        if len(file_ids) >= ctx["max_songs"]:
-            break
         token = _match_to_token(db, match)
         if token is not None and token in played:
-            file_ids.append(token)
+            picks.append((match.song, token))
+    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"]))
 
     return [
         NavidromePersonalPlaylistEntry(
@@ -157,30 +203,36 @@ def build_familiar_playlist(
     ]
 
 
+def _discovery_picks(db: Database, ctx: NavidromePersonalPlaylistContext) -> list[tuple[SongIdentity, str]] | None:
+    """Discovery's selection: best-ranked unplayed songs, one copy each."""
+    played = set(ctx["played_file_ids"])
+
+    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=2)
+    if raw_results is None:
+        return None
+
+    picks: list[tuple[SongIdentity, str]] = []
+    for match in raw_results:
+        token = _match_to_token(db, match)
+        if token is not None and token not in played:
+            picks.append((match.song, token))
+    return _distinct_songs(db, picks, ctx["max_songs"])
+
+
 def build_discovery_playlist(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
     """Build a Discovery playlist: ANN search excluding played tracks."""
-    played = set(ctx["played_file_ids"])
-
-    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=2)
-    if raw_results is None:
+    picks = _discovery_picks(db, ctx)
+    if picks is None:
         return []
-
-    file_ids: list[str] = []
-    for match in raw_results:
-        if len(file_ids) >= ctx["max_songs"]:
-            break
-        token = _match_to_token(db, match)
-        if token is not None and token not in played:
-            file_ids.append(token)
 
     return [
         NavidromePersonalPlaylistEntry(
             playlist_type="discovery",
             playlist_name="Discover Weekly",
-            file_ids=file_ids,
+            file_ids=_tokens(picks),
         ),
     ]
 
@@ -189,7 +241,11 @@ def build_hidden_gems_playlist(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
-    """Build a Hidden Gems playlist: ANN search excluding known-artist tracks."""
+    """Build a Hidden Gems playlist: ANN search excluding known-artist tracks.
+
+    Songs Discovery picks for the same context are left out, so the two
+    playlists never share a song.
+    """
     played_locators = [
         loc for loc in (_resolve_token(db, token) for token in ctx["played_file_ids"]) if loc is not None
     ]
@@ -217,7 +273,9 @@ def build_hidden_gems_playlist(
             if not (candidate_artists.get(match.song, set()) & known_artists)
         ]
 
-    file_ids = [token for _, token in candidates][: ctx["max_songs"]]
+    discovery = _discovery_picks(db, ctx) or []
+    picks = [(match.song, token) for match, token in candidates]
+    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"], exclude=discovery))
 
     return [
         NavidromePersonalPlaylistEntry(
@@ -237,11 +295,12 @@ def build_universal_playlist(
     if raw_results is None:
         return []
 
-    adapted_file_ids: list[str] = []
+    picks: list[tuple[SongIdentity, str]] = []
     for match in raw_results:
         token = _match_to_token(db, match)
         if token is not None:
-            adapted_file_ids.append(token)
+            picks.append((match.song, token))
+    adapted_file_ids = _tokens(_distinct_songs(db, picks, len(picks)))
 
     file_ids: list[str] = []
     if adapted_file_ids:
@@ -354,13 +413,12 @@ def build_genre_playlists(
             )
             continue
 
-        file_ids: list[str] = []
+        genre_picks: list[tuple[SongIdentity, str]] = []
         for match in raw_results:
-            if len(file_ids) >= ctx["max_songs"]:
-                break
             match_token = _match_to_token(db, match)
             if match_token is not None:
-                file_ids.append(match_token)
+                genre_picks.append((match.song, match_token))
+        file_ids = _tokens(_distinct_songs(db, genre_picks, ctx["max_songs"]))
 
         playlists.append(
             NavidromePersonalPlaylistEntry(

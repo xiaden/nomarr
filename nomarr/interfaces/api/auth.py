@@ -43,6 +43,20 @@ async def verify_key(creds: HTTPAuthorizationCredentials = Depends(auth_scheme))
         raise HTTPException(status_code=403, detail="Invalid API key")
 
 
+async def verify_navidrome_access(creds: HTTPAuthorizationCredentials | None = Depends(auth_scheme)) -> None:
+    """Accept the Nomarr API key or an enrolled Navidrome plugin credential."""
+    if creds is None:
+        raise HTTPException(status_code=401, detail="Missing Authorization header")
+    token = creds.credentials.strip()
+    key_service = get_key_service()
+    api_key = key_service.get_api_key()
+    if api_key is not None and hmac.compare_digest(token, api_key):
+        return
+    if key_service.verify_navidrome_client(token):
+        return
+    raise HTTPException(status_code=403, detail="Invalid credential")
+
+
 async def verify_session(creds: HTTPAuthorizationCredentials = Depends(auth_scheme)) -> None:
     """Verify session token using the singleton KeyFacade instance."""
     if creds is None:

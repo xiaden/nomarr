@@ -11,7 +11,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
 from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.helpers.song_locator_codec import encode_song_locator
-from nomarr.interfaces.api.auth import verify_key
+from nomarr.interfaces.api.auth import verify_navidrome_access
 from nomarr.interfaces.api.v1.navidrome_v1_if import router as navidrome_router
 from nomarr.interfaces.api.web.dependencies import get_navidrome_service
 
@@ -40,7 +40,7 @@ def app(mock_navidrome_service: MagicMock) -> Iterator[FastAPI]:
     async def allow_key() -> None:
         return None
 
-    test_app.dependency_overrides[verify_key] = allow_key
+    test_app.dependency_overrides[verify_navidrome_access] = allow_key
     test_app.dependency_overrides[get_navidrome_service] = lambda: mock_navidrome_service
 
     yield test_app
@@ -360,3 +360,87 @@ class TestGeneratePlaylistsEndpoint:
         assert response.status_code == 200
         assert response.json()["playlists"][0]["track_count"] == 1
         assert len(response.json()["playlists"][0]["songs"]) == 1
+
+    # Spec: the Navidrome plugin (navidrome-plugin/src/playlists.go) knows played
+    # tracks only from Navidrome's scrobble history, so it sends them as
+    # descriptors; the endpoint resolves each to a locator token before the
+    # workflow runs, and drops plays that match no single song.
+    def test_descriptor_plays_are_resolved_to_tokens_and_unresolved_dropped(
+        self,
+        client: TestClient,
+        mock_navidrome_service: MagicMock,
+    ) -> None:
+        mock_navidrome_service.generate_playlists.return_value = NavidromeGeneratePlaylistsResult(
+            status="no_data",
+            message="",
+            playlists=[],
+        )
+        mock_navidrome_service.resolve_descriptor_to_token.side_effect = lambda d: (
+            _TOKEN if d["title"] == "Known" else None
+        )
+
+        response = client.post(
+            "/api/v1/navidrome/playlist/generate",
+            json={
+                "user_id": "user-1",
+                "top_plays": [
+                    {"track": {"title": "Known", "artist": "A", "duration_ms": 1000}, "playcount": 4, "last_played": 9},
+                    {"track": {"title": "Unknown", "artist": "B"}, "playcount": 3},
+                ],
+            },
+        )
+
+        assert response.status_code == 200
+        sent = mock_navidrome_service.resolve_descriptor_to_token.call_args_list[0].args[0]
+        assert sent["title"] == "Known"
+        assert sent["duration_ms"] == 1000
+        top_plays = mock_navidrome_service.generate_playlists.call_args.kwargs["top_plays"]
+        assert top_plays == [{"file_id": _TOKEN, "playcount": 4, "last_played": 9}]
+
+    # Spec: every play must name its track, by token or by descriptor.
+    def test_play_without_file_id_or_track_is_rejected(
+        self,
+        client: TestClient,
+    ) -> None:
+        response = client.post(
+            "/api/v1/navidrome/playlist/generate",
+            json={"user_id": "user-1", "top_plays": [{"playcount": 5}]},
+        )
+
+        assert response.status_code == 422
+
+
+@pytest.mark.integration
+@pytest.mark.mocked
+class TestEnrolEndpoint:
+    """Spec: /enroll is authorised by the one-time code alone and returns the plugin's credentials."""
+
+    def test_valid_code_returns_credential_and_access_token(self, app: FastAPI, client: TestClient) -> None:
+        from nomarr.facades.keys import NavidromeEnrolment
+        from nomarr.interfaces.api.auth import get_key_service
+
+        keys = MagicMock()
+        keys.enrol_navidrome_client.return_value = NavidromeEnrolment("c1", "nmc1.c1.s", "cid", "csec")
+        app.dependency_overrides[get_key_service] = lambda: keys
+
+        response = client.post("/api/v1/navidrome/enroll", json={"code": "abcdefgh12", "name": "pod"})
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "client_id": "c1",
+            "credential": "nmc1.c1.s",
+            "cf_access_client_id": "cid",
+            "cf_access_client_secret": "csec",
+        }
+        keys.enrol_navidrome_client.assert_called_once_with("abcdefgh12", "pod")
+
+    def test_spent_or_unknown_code_is_403(self, app: FastAPI, client: TestClient) -> None:
+        from nomarr.interfaces.api.auth import get_key_service
+
+        keys = MagicMock()
+        keys.enrol_navidrome_client.return_value = None
+        app.dependency_overrides[get_key_service] = lambda: keys
+
+        response = client.post("/api/v1/navidrome/enroll", json={"code": "abcdefgh12"})
+
+        assert response.status_code == 403

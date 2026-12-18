@@ -241,7 +241,8 @@ class Application:
             last_seen=now_ms().value,
         )
         logger.debug("[Application] Initializing authentication...")
-        key_service = KeyFacade(self.db)
+        cf_access_file = os.environ.get("NOMARR_NAVIDROME_CF_ACCESS_FILE")
+        key_service = KeyFacade(self.db, cf_access_file=Path(cf_access_file) if cf_access_file else None)
         self.api_key = key_service.get_or_create_api_key()
         self.admin_password = key_service.get_or_create_admin_password(self.admin_password_config)
         key_service.load_sessions_from_db()

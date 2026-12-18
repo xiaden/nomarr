@@ -1381,6 +1381,69 @@
     "title": "DuelVote",
     "type": "object"
    },
+   "EnrolRequest": {
+    "description": "A plugin trading a one-time enrolment code for its own credential.",
+    "properties": {
+     "code": {
+      "maxLength": 200,
+      "minLength": 8,
+      "title": "Code",
+      "type": "string"
+     },
+     "name": {
+      "default": "navidrome",
+      "maxLength": 80,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "EnrolRequest",
+    "type": "object"
+   },
+   "EnrolResponse": {
+    "description": "The plugin's credential, plus the Cloudflare Access token when Nomarr has one.",
+    "properties": {
+     "cf_access_client_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cf Access Client Id"
+     },
+     "cf_access_client_secret": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cf Access Client Secret"
+     },
+     "client_id": {
+      "title": "Client Id",
+      "type": "string"
+     },
+     "credential": {
+      "title": "Credential",
+      "type": "string"
+     }
+    },
+    "required": [
+     "client_id",
+     "credential"
+    ],
+    "title": "EnrolResponse",
+    "type": "object"
+   },
    "EntityCountsResponse": {
     "description": "Total counts for all entity collections.",
     "properties": {
@@ -3616,6 +3679,30 @@
     "title": "MoodVote",
     "type": "object"
    },
+   "NavidromeClientResponse": {
+    "description": "An enrolled Navidrome plugin client (no secret).",
+    "properties": {
+     "client_id": {
+      "title": "Client Id",
+      "type": "string"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "client_id",
+     "name",
+     "created_at"
+    ],
+    "title": "NavidromeClientResponse",
+    "type": "object"
+   },
    "NavidromeConfigResponse": {
     "description": "Pydantic model for Navidrome TOML configuration response.",
     "properties": {
@@ -3629,6 +3716,27 @@
      "config"
     ],
     "title": "NavidromeConfigResponse",
+    "type": "object"
+   },
+   "NavidromeEnrolmentCodeResponse": {
+    "description": "A one-time code for the Navidrome plugin's enrolment_code setting.",
+    "properties": {
+     "code": {
+      "description": "Paste into the plugin's enrolment_code setting; single use",
+      "title": "Code",
+      "type": "string"
+     },
+     "expires_at": {
+      "description": "Unix time after which the code is refused",
+      "title": "Expires At",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "code",
+     "expires_at"
+    ],
+    "title": "NavidromeEnrolmentCodeResponse",
     "type": "object"
    },
    "NavidromeStatusResponse": {
@@ -5652,11 +5760,18 @@
     "type": "object"
    },
    "TrackPlayInput": {
-    "description": "Play history entry provided by the Navidrome plugin.\n\n``file_id`` is the opaque ``nom1`` SongLocator token the plugin received as\n``nomarr_file_key`` in prior descriptor responses.",
+    "description": "Play history entry provided by the Navidrome plugin.\n\nThe played track is given either as ``file_id``, the opaque ``nom1``\nSongLocator token from a prior ``nomarr_file_key``, or as ``track``, a\nportable descriptor that Nomarr resolves to a token. Entries whose\ndescriptor resolves to no single song are dropped.",
     "properties": {
      "file_id": {
-      "title": "File Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "File Id"
      },
      "last_played": {
       "anyOf": [
@@ -5673,10 +5788,19 @@
       "minimum": 0.0,
       "title": "Playcount",
       "type": "integer"
+     },
+     "track": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SeedTrackDescriptor"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
-     "file_id",
      "playcount"
     ],
     "title": "TrackPlayInput",
@@ -6730,6 +6854,49 @@
     ]
    }
   },
+  "/api/v1/navidrome/enroll": {
+   "post": {
+    "description": "Spend a one-time enrolment code and issue a plugin credential.\n\nNo other auth: the code (random, single use, 15 minutes) is the authorisation,\nso this path can sit outside Cloudflare Access.",
+    "operationId": "navidrome_enroll_api_v1_navidrome_enroll_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EnrolRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnrolResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Navidrome Enroll",
+    "tags": [
+     "Integration: Navidrome",
+     "navidrome"
+    ]
+   }
+  },
   "/api/v1/navidrome/playlist/generate": {
    "post": {
     "description": "Generate personal playlists for a Navidrome user.\n\nAccepts play history from the plugin as ``top_plays`` and returns\nportable track descriptors the plugin resolves to Navidrome mediafile IDs.",
@@ -7255,6 +7422,105 @@
      }
     ],
     "summary": "Get Api Key",
+    "tags": [
+     "API Key"
+    ]
+   }
+  },
+  "/api/web/api-key/navidrome-clients": {
+   "get": {
+    "description": "List enrolled Navidrome plugin clients.",
+    "operationId": "list_navidrome_clients_api_web_api_key_navidrome_clients_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/NavidromeClientResponse"
+         },
+         "title": "Response List Navidrome Clients Api Web Api Key Navidrome Clients Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Navidrome Clients",
+    "tags": [
+     "API Key"
+    ]
+   }
+  },
+  "/api/web/api-key/navidrome-clients/{client_id}": {
+   "delete": {
+    "description": "Revoke an enrolled Navidrome plugin client.",
+    "operationId": "revoke_navidrome_client_api_web_api_key_navidrome_clients__client_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "client_id",
+      "required": true,
+      "schema": {
+       "title": "Client Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Revoke Navidrome Client",
+    "tags": [
+     "API Key"
+    ]
+   }
+  },
+  "/api/web/api-key/navidrome-enrolment-code": {
+   "post": {
+    "description": "Create a one-time code (15 minutes) that a Navidrome plugin trades for its own credential.",
+    "operationId": "create_navidrome_enrolment_code_api_web_api_key_navidrome_enrolment_code_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NavidromeEnrolmentCodeResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Navidrome Enrolment Code",
     "tags": [
      "API Key"
     ]

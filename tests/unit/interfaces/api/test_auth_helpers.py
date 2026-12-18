@@ -105,3 +105,35 @@ class TestAuthHelpers:
 
         assert result is False
         mock_key_service.validate_session.assert_called_once_with("invalid_session_token")
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestVerifyNavidromeAccess:
+    """Spec: the Navidrome routes accept the API key or an enrolled plugin credential, nothing else."""
+
+    @staticmethod
+    def _run(token: str | None, *, client_ok: bool) -> None:
+        import asyncio
+
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        keys = MagicMock()
+        keys.get_api_key.return_value = "the-api-key"
+        keys.verify_navidrome_client.return_value = client_ok
+        creds = None if token is None else HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+        with patch.object(auth, "get_key_service", return_value=keys):
+            asyncio.run(auth.verify_navidrome_access(creds))
+
+    def test_api_key_accepted(self) -> None:
+        self._run("the-api-key", client_ok=False)
+
+    def test_enrolled_credential_accepted(self) -> None:
+        self._run("nmc1.c1.secret", client_ok=True)
+
+    @pytest.mark.parametrize("token", [None, "wrong"])
+    def test_anything_else_refused(self, token: str | None) -> None:
+        from fastapi import HTTPException
+
+        with pytest.raises(HTTPException):
+            self._run(token, client_ok=False)

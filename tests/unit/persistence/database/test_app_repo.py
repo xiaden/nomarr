@@ -1166,3 +1166,23 @@ class TestAppRepository:
         active = repo.get_active_sessions(1000, 100)
         ids = {s["id"] for s in active}
         assert "session22" in ids
+
+
+@pytest.mark.unit
+@pytest.mark.integration
+class TestNavidromeEnrolmentStorage:
+    """Spec: a Navidrome enrolment code is spent exactly once (navidrome-plugin README, Enrolment)."""
+
+    def test_enrolment_code_is_single_use(self, pg_session) -> None:
+        repo = AppRepository(pg_session)
+        repo.put_navidrome_enrolment_code("h1", 123)
+        assert repo.take_navidrome_enrolment_code("h1") == 123
+        assert repo.take_navidrome_enrolment_code("h1") is None
+
+    def test_clients_are_listed_and_revoked(self, pg_session) -> None:
+        repo = AppRepository(pg_session)
+        repo.put_navidrome_client("c1", {"secret_hash": "x", "name": "pod", "created_at": 1})
+        assert repo.list_navidrome_clients() == {"c1": {"secret_hash": "x", "name": "pod", "created_at": 1}}
+        assert repo.delete_navidrome_client("c1") is True
+        assert repo.get_navidrome_client("c1") is None
+        assert repo.delete_navidrome_client("c1") is False

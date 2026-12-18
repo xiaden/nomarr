@@ -10,7 +10,10 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from nomarr.components.navidrome.descriptor_match_comp import descriptor_for_locator
+from nomarr.components.navidrome.descriptor_match_comp import (
+    descriptor_for_locator,
+    resolve_seed_descriptor_to_file,
+)
 from nomarr.components.navidrome.subsonic_client_comp import SubsonicClient
 from nomarr.components.navidrome.templates_comp import generate_template_files, get_template_summary
 from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
@@ -402,7 +405,7 @@ class NavidromeFacade:
             DTO containing playlist generation status and generated playlists.
 
         """
-        backbone_id: str = self._config_service.get("pp_backbone_id", "effnet-discogs")
+        backbone_id: str = self._config_service.get("pp_backbone_id", "effnet")
 
         type_flag_keys = ["familiar", "discovery", "hidden_gems", "genre", "universal"]
         resolved_enabled_types = (
@@ -473,6 +476,16 @@ class NavidromeFacade:
             if descriptor is not None:
                 descriptors[token] = descriptor
         return descriptors
+
+    def resolve_descriptor_to_token(self, descriptor: TrackDescriptor) -> str | None:
+        """Resolve a portable track descriptor to its opaque SongLocator token.
+
+        Used for play history sent by the Navidrome plugin, which knows tracks
+        only by title/artist/album/duration. Returns ``None`` when the
+        descriptor matches no song or more than one.
+        """
+        token, _status = resolve_seed_descriptor_to_file(self._db, descriptor)
+        return token
 
     def _locator_for_token(self, token: str) -> SongIdentity | None:
         """Strictly decode a locator token and resolve its owning library."""
