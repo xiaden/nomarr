@@ -63,7 +63,7 @@ class DynamicConfig:
 
     # Personal playlists
     pp_enabled: bool = False
-    pp_backbone_id: str = "effnet-discogs"
+    pp_backbone_id: str = "effnet"
     pp_half_life_days: float = 30.0
     pp_top_n: int = 200
     pp_min_play_count: int = 3

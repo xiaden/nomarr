@@ -15,8 +15,12 @@ Architecture Notes:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 import secrets
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import bcrypt
@@ -26,9 +30,37 @@ from nomarr.helpers.time_helper import now_s
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from nomarr.persistence.db import Database
 SESSION_TIMEOUT_SECONDS = 86400
+ENROLMENT_CODE_TTL_SECONDS = 900
+_CLIENT_CREDENTIAL_PREFIX = "nmc1"
 _session_cache: dict[str, float] = {}
+
+
+def _sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class NavidromeEnrolment:
+    """What an enrolling plugin receives: its own credential and, if configured, the
+    Cloudflare Access service token it needs to reach Nomarr from outside the LAN."""
+
+    client_id: str
+    credential: str
+    cf_access_client_id: str | None
+    cf_access_client_secret: str | None
+
+
+@dataclass(frozen=True)
+class NavidromeClientInfo:
+    """An enrolled plugin client, without secrets."""
+
+    client_id: str
+    name: str
+    created_at: int
 
 
 class KeyFacade:
@@ -40,7 +72,7 @@ class KeyFacade:
     or the CLI bootstrap service for standalone commands.
     """
 
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, cf_access_file: Path | None = None) -> None:
         """Initialize the key management service with injected dependencies.
 
         Args:
@@ -52,6 +84,7 @@ class KeyFacade:
 
         """
         self._db = db
+        self._cf_access_file = cf_access_file
 
     def get_api_key(self) -> str | None:
         """Get the public API key (returns None if not found).
@@ -92,6 +125,94 @@ class KeyFacade:
         self._db.app.set_api_key(new_key)
         logger.info("[KeyManagement] API key regenerated.")
         return new_key
+
+    # ------------------------------------------------------------------
+    # Navidrome plugin enrolment
+    #
+    # A plugin's settings are readable by every Navidrome admin, so they must
+    # hold no secret. The admin puts a one-time code there instead; the plugin
+    # trades it once for its own credential and keeps that in its private store.
+    # Codes and credentials are stored only as SHA-256 hashes (both are 128+
+    # bits of randomness, so a fast hash is enough).
+    # ------------------------------------------------------------------
+
+    def create_navidrome_enrolment_code(self) -> tuple[str, int]:
+        """Create a one-time enrolment code. Returns ``(code, expires_at)``."""
+        code = secrets.token_urlsafe(18)
+        expires_at = now_s().value + ENROLMENT_CODE_TTL_SECONDS
+        self._db.app.put_navidrome_enrolment_code(_sha256(code), expires_at)
+        logger.info("[KeyManagement] Navidrome enrolment code created (expires %d).", expires_at)
+        return code, expires_at
+
+    def enrol_navidrome_client(self, code: str, name: str) -> NavidromeEnrolment | None:
+        """Spend an enrolment code and issue a client credential.
+
+        Returns ``None`` when the code is unknown, already used or expired.
+        """
+        expires_at = self._db.app.take_navidrome_enrolment_code(_sha256(code.strip()))
+        if expires_at is None or expires_at < now_s().value:
+            logger.warning("[KeyManagement] Navidrome enrolment refused: code unknown, spent or expired.")
+            return None
+        client_id = secrets.token_hex(8)
+        secret = secrets.token_urlsafe(32)
+        self._db.app.put_navidrome_client(
+            client_id,
+            {"secret_hash": _sha256(secret), "name": name.strip()[:80], "created_at": now_s().value},
+        )
+        cf_id, cf_secret = self._cf_access_token()
+        logger.info("[KeyManagement] Navidrome client %s (%s) enrolled.", client_id, name)
+        return NavidromeEnrolment(
+            client_id=client_id,
+            credential=f"{_CLIENT_CREDENTIAL_PREFIX}.{client_id}.{secret}",
+            cf_access_client_id=cf_id,
+            cf_access_client_secret=cf_secret,
+        )
+
+    def verify_navidrome_client(self, credential: str) -> bool:
+        """Check a client credential issued by :meth:`enrol_navidrome_client`."""
+        parts = credential.split(".", 2)
+        if len(parts) != 3 or parts[0] != _CLIENT_CREDENTIAL_PREFIX:
+            return False
+        record = self._db.app.get_navidrome_client(parts[1])
+        if record is None:
+            return False
+        return hmac.compare_digest(_sha256(parts[2]), str(record.get("secret_hash", "")))
+
+    def list_navidrome_clients(self) -> list[NavidromeClientInfo]:
+        """List enrolled clients, oldest first."""
+        clients = [
+            NavidromeClientInfo(client_id=cid, name=str(r.get("name", "")), created_at=int(r.get("created_at", 0)))
+            for cid, r in self._db.app.list_navidrome_clients().items()
+        ]
+        return sorted(clients, key=lambda c: (c.created_at, c.client_id))
+
+    def revoke_navidrome_client(self, client_id: str) -> bool:
+        """Revoke a client's credential. Returns whether it existed."""
+        revoked = self._db.app.delete_navidrome_client(client_id)
+        if revoked:
+            logger.info("[KeyManagement] Navidrome client %s revoked.", client_id)
+        return revoked
+
+    def _cf_access_token(self) -> tuple[str | None, str | None]:
+        """Read the Cloudflare Access service token handed to enrolling plugins.
+
+        The file is the JSON Cloudflare returns when the token is created
+        (``client_id`` and ``client_secret``, optionally under ``result``).
+        No file means no token: plugins on the LAN do not need one.
+        """
+        if self._cf_access_file is None:
+            return None, None
+        try:
+            data = json.loads(self._cf_access_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            logger.exception("[KeyManagement] Cannot read the Cloudflare Access token file.")
+            return None, None
+        data = data.get("result", data)
+        cf_id, cf_secret = data.get("client_id"), data.get("client_secret")
+        if not cf_id or not cf_secret:
+            logger.error("[KeyManagement] Cloudflare Access token file lacks client_id or client_secret.")
+            return None, None
+        return str(cf_id), str(cf_secret)
 
     @staticmethod
     def hash_password(password: str) -> str:

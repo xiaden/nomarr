@@ -17,6 +17,7 @@ from nomarr.components.navidrome.descriptor_match_comp import (
     descriptor_for_locator,
     resolve_seed_descriptor_to_file,
 )
+from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 
@@ -73,11 +74,8 @@ def find_similar_tracks(
     """
     # 1. Resolve seed descriptor to an opaque SongLocator token, then to a
     # mutable SongIdentity locator. No generated integer id is introduced.
-    seed_token, seed_resolution_status = resolve_seed_descriptor_to_file(db, seed_descriptor)
+    seed_token, _status = resolve_seed_descriptor_to_file(db, seed_descriptor)
     if seed_token is None:
-        if seed_resolution_status == "descriptor_ambiguous":
-            msg = "Seed descriptor matched multiple tracks in Nomarr and is ambiguous."
-            raise ValueError(msg)
         msg = "Seed descriptor could not be resolved to an analyzed Nomarr track."
         raise ValueError(msg)
     try:
@@ -104,8 +102,9 @@ def find_similar_tracks(
     seed_vector = seed_song_vector.vector
     logger.debug("Seed vector retrieved, dim=%d", len(seed_vector))
 
-    # 3. ANN search on per-backbone cold tier.
-    fetch_limit = count + 1  # +1 for potential self-match
+    # 3. ANN search on per-backbone cold tier. Fetch extra so results stay
+    # full after dropping the seed and duplicate library copies.
+    fetch_limit = 2 * count + 1
     raw_matches = search_similar_cold_track_vectors(
         db=db,
         backbone_id=backbone_id,
@@ -122,11 +121,30 @@ def find_similar_tracks(
 
     # 4. Enrich with metadata by resolving each match's natural SongIdentity
     # through the shared descriptor builder. No integer file id is introduced.
+    # Library copies of one song (same normalized title + artist) appear once,
+    # and copies of the seed song not at all.
+    def same_song_key(title: str, artist: str) -> tuple[str, str] | None:
+        return (normalize_title(title), normalize_artist(artist)) if title and artist else None
+
+    seen_keys: set[tuple[str, str]] = set()
+    seed_descriptor_found = descriptor_for_locator(db, seed_identity)
+    if seed_descriptor_found is not None:
+        seed_key = same_song_key(seed_descriptor_found["title"], seed_descriptor_found["artist"])
+        if seed_key is not None:
+            seen_keys.add(seed_key)
+
     output: list[SimilarTrackResult] = []
-    for match in retained[:count]:
+    for match in retained:
+        if len(output) >= count:
+            break
         descriptor = descriptor_for_locator(db, match.song)
         if descriptor is None:
             continue
+        key = same_song_key(descriptor["title"], descriptor["artist"])
+        if key is not None:
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
         output.append(
             SimilarTrackResult(
                 title=descriptor["title"],

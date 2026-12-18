@@ -1,22 +1,37 @@
 {
   "name": "nomarr",
   "author": "Nomarr",
-  "version": "0.3.0",
-  "description": "Nomarr ML-powered audio similarity for Instant Mix and personal playlist generation",
+  "version": "0.5.0",
+  "description": "Nomarr audio-similarity Instant Mix and scheduled personal playlists",
   "website": "https://github.com/xiaden/nomarr",
   "permissions": {
     "http": {
-      "reason": "To query Nomarr API for ML-powered audio similarity and playlist generation",
-      "requiredHosts": ["*"]
+      "reason": "Call the Nomarr API (enroll, similar-track, playlist/generate). Hosts are pinned at build time: make package NOMARR_HOSTS=...",
+      "requiredHosts": [
+        "@NOMARR_HOSTS@"
+      ]
     },
-    "scheduler": {
-      "reason": "Schedule recurring personal playlist generation"
+    "library": {
+      "reason": "Required by the matcher service"
+    },
+    "matcher": {
+      "reason": "Resolve Nomarr's title/artist/album descriptors to library tracks, and describe seed and played tracks"
+    },
+    "scrobbleRetriever": {
+      "reason": "Read each configured user's play history to build their personal playlists"
     },
     "users": {
-      "reason": "Access user information for Subsonic API calls and playlist generation"
+      "reason": "Act as the configured users when writing their playlists"
     },
     "subsonicapi": {
-      "reason": "Manage personal playlists in Navidrome on behalf of configured users"
+      "reason": "List and write the configured users' own playlists"
+    },
+    "scheduler": {
+      "reason": "Run personal playlist generation on a schedule"
+    },
+    "kvstore": {
+      "reason": "Keep the credential from enrolment out of the plugin settings, which every Navidrome admin can read",
+      "maxSize": "64KB"
     }
   },
   "config": {
@@ -26,14 +41,14 @@
         "nomarr_url": {
           "type": "string",
           "title": "Nomarr API URL",
-          "description": "Base URL of your Nomarr instance (e.g. http://nomarr:8356)",
-          "minLength": 1
+          "description": "Base URL of Nomarr, e.g. http://nomarr:8356 on the same Docker network, or https://nomarr.example.org from outside. Its host must be one the plugin was built for.",
+          "minLength": 1,
+          "pattern": "^https?://"
         },
-        "nomarr_api_key": {
+        "enrolment_code": {
           "type": "string",
-          "title": "Nomarr API Key",
-          "description": "API key for authenticating with Nomarr",
-          "minLength": 1
+          "title": "Enrolment Code",
+          "description": "One-time code from Nomarr (POST /api/web/api-key/navidrome-enrolment-code, valid 15 minutes). Spent on the next start; the credential it buys is kept in the plugin's private store, not in these settings. Enter a new code to re-enrol."
         },
         "backbone_id": {
           "type": "string",
@@ -105,11 +120,15 @@
                 "default": 5
               }
             },
-            "required": ["username"]
+            "required": [
+              "username"
+            ]
           }
         }
       },
-      "required": ["nomarr_url", "nomarr_api_key"]
+      "required": [
+        "nomarr_url"
+      ]
     },
     "uiSchema": {
       "type": "VerticalLayout",
@@ -120,10 +139,7 @@
         },
         {
           "type": "Control",
-          "scope": "#/properties/nomarr_api_key",
-          "options": {
-            "format": "password"
-          }
+          "scope": "#/properties/enrolment_code"
         },
         {
           "type": "Control",

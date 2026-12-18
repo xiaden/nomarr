@@ -21,6 +21,7 @@ from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embed
 from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections, song_sections
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.npz_mmap_helper import npz_member
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -138,7 +139,10 @@ def load_section_index(path: Path) -> tuple[SectionIndexInfo, list[SongIdentity]
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))
             for lib, p in zip(data["song_library"], data["song_path"], strict=True)
         ]
-        index = SectionIndex.from_arrays(keys, data["vectors"], data["weights"], data["counts"])
+        weights, counts = data["weights"], data["counts"]
+    # The vectors (about 1.3 GB for effnet over 46k songs) are mapped, not read: the page cache holds them,
+    # and the process keeps no private copy.
+    index = SectionIndex.from_arrays(keys, npz_member(path, "vectors"), weights, counts)
     info = SectionIndexInfo(
         backbone=meta["backbone"],
         threshold=float(meta["threshold"]),

@@ -18,7 +18,6 @@ from nomarr.components.library.library_scan_state_comp import (
     get_pipeline_state,
     get_scan_state,
 )
-from nomarr.components.library.library_song_query_comp import get_library_counts
 from nomarr.components.library.library_song_state_comp import count_untagged_files
 from nomarr.helpers.constants.pipeline_states import ML_IN_PROGRESS
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -226,7 +225,6 @@ def find_ml_complete_libraries(db: Database, min_files: int) -> list[dict[str, A
     """
     del min_files
     libraries = db.library.list_libraries()
-    counts = get_library_counts(db)
     completed: list[dict[str, Any]] = []
 
     for library in libraries:
@@ -236,7 +234,9 @@ def find_ml_complete_libraries(db: Database, min_files: int) -> list[dict[str, A
         if count_untagged_files(db, library) != 0:
             continue
 
-        tagged_count = counts.get(library.name, {}).get("file_count", 0)
+        # A COUNT query, only for libraries that are actually complete: idle
+        # workers call this every poll, so it must never load song rows.
+        tagged_count = db.library.count_songs_for_library(library)
         completed.append({"library": library, "tagged_count": tagged_count})
 
     return completed

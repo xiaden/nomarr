@@ -626,6 +626,38 @@ class AppDb:
         self._app_repo.set_admin_password_hash(value)
 
     # ------------------------------------------------------------------
+    # Navidrome plugin enrolment (hashes only)
+    # ------------------------------------------------------------------
+
+    def put_navidrome_enrolment_code(self, code_hash: str, expires_at: int) -> None:
+        """Store a one-time enrolment code by its hash."""
+        self._app_repo.put_navidrome_enrolment_code(code_hash, expires_at)
+
+    def take_navidrome_enrolment_code(self, code_hash: str) -> int | None:
+        """Spend an enrolment code; returns its expiry, or ``None`` if unknown or spent."""
+        return self._app_repo.take_navidrome_enrolment_code(code_hash)
+
+    def delete_navidrome_enrolment_codes(self) -> None:
+        """Delete every outstanding enrolment code."""
+        self._app_repo.delete_navidrome_enrolment_codes()
+
+    def put_navidrome_client(self, client_id: str, record: dict[str, Any]) -> None:
+        """Store an enrolled plugin client."""
+        self._app_repo.put_navidrome_client(client_id, record)
+
+    def get_navidrome_client(self, client_id: str) -> dict[str, Any] | None:
+        """Return an enrolled client's record, or ``None``."""
+        return self._app_repo.get_navidrome_client(client_id)
+
+    def list_navidrome_clients(self) -> dict[str, dict[str, Any]]:
+        """Return all enrolled clients keyed by client id."""
+        return self._app_repo.list_navidrome_clients()
+
+    def delete_navidrome_client(self, client_id: str) -> bool:
+        """Revoke an enrolled client; returns whether it existed."""
+        return self._app_repo.delete_navidrome_client(client_id)
+
+    # ------------------------------------------------------------------
     # Calibration bookkeeping
     # ------------------------------------------------------------------
 

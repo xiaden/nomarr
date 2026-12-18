@@ -1,23 +1,25 @@
 """Navidrome v1 API endpoints for integration use.
 
-Routes: /v1/navidrome/similar-track, /v1/navidrome/playlist/generate.
-Auth: API key (verify_key).
+Routes: /v1/navidrome/similar-track, /v1/navidrome/playlist/generate, /v1/navidrome/enroll.
+Auth: the API key or an enrolled plugin credential (verify_navidrome_access);
+/enroll is authorised by its one-time code alone.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from nomarr.facades.keys import KeyFacade  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 from nomarr.facades.navidrome import (
     NavidromeFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
-from nomarr.interfaces.api.auth import verify_key
+from nomarr.interfaces.api.auth import get_key_service, verify_navidrome_access
 from nomarr.interfaces.api.web.dependencies import get_navidrome_service
 
 if TYPE_CHECKING:
@@ -62,7 +64,7 @@ class SimilarTracksResponse(BaseModel):
     songs: list[SongDescriptor]
 
 
-@router.post("/similar-track", dependencies=[Depends(verify_key)])
+@router.post("/similar-track", dependencies=[Depends(verify_navidrome_access)])
 async def navidrome_similar_tracks(
     body: SimilarTracksRequest,
     svc: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
@@ -119,13 +121,23 @@ async def navidrome_similar_tracks(
 class TrackPlayInput(BaseModel):
     """Play history entry provided by the Navidrome plugin.
 
-    ``file_id`` is the opaque ``nom1`` SongLocator token the plugin received as
-    ``nomarr_file_key`` in prior descriptor responses.
+    The played track is given either as ``file_id``, the opaque ``nom1``
+    SongLocator token from a prior ``nomarr_file_key``, or as ``track``, a
+    portable descriptor that Nomarr resolves to a token. Entries whose
+    descriptor resolves to no single song are dropped.
     """
 
-    file_id: str
+    file_id: str | None = None
+    track: SeedTrackDescriptor | None = None
     playcount: int = Field(ge=0)
     last_played: int | None = None
+
+    @model_validator(mode="after")
+    def _needs_track_reference(self) -> TrackPlayInput:
+        if self.file_id is None and self.track is None:
+            msg = "each top_plays entry needs file_id or track"
+            raise ValueError(msg)
+        return self
 
 
 class GeneratePlaylistsRequest(BaseModel):
@@ -156,7 +168,7 @@ class GeneratePlaylistsResponse(BaseModel):
     playlists: list[PlaylistResultResponse]
 
 
-@router.post("/playlist/generate", dependencies=[Depends(verify_key)])
+@router.post("/playlist/generate", dependencies=[Depends(verify_navidrome_access)])
 async def navidrome_generate_playlists(
     body: GeneratePlaylistsRequest,
     svc: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
@@ -166,20 +178,24 @@ async def navidrome_generate_playlists(
     Accepts play history from the plugin as ``top_plays`` and returns
     portable track descriptors the plugin resolves to Navidrome mediafile IDs.
     """
-    # Convert Pydantic models to TrackPlayData TypedDicts
-    top_plays: list[TrackPlayData] = [
-        TrackPlayData(
-            file_id=p.file_id,
-            playcount=p.playcount,
-            last_played=p.last_played,
-        )
-        for p in body.top_plays
-    ]
+    # Convert Pydantic models to TrackPlayData TypedDicts, resolving
+    # descriptor-only plays to locator tokens.
+    top_plays: list[TrackPlayData] = []
+    unresolved = 0
+    for p in body.top_plays:
+        file_id = p.file_id
+        if file_id is None and p.track is not None:
+            file_id = svc.resolve_descriptor_to_token(cast("TrackDescriptor", p.track.model_dump()))
+        if file_id is None:
+            unresolved += 1
+            continue
+        top_plays.append(TrackPlayData(file_id=file_id, playcount=p.playcount, last_played=p.last_played))
 
     logger.info(
-        "[navidrome] playlist/generate request: user_id=%s top_plays=%d enabled_types=%s max_songs=%s",
+        "[navidrome] playlist/generate request: user_id=%s top_plays=%d unresolved=%d enabled_types=%s max_songs=%s",
         body.user_id,
         len(top_plays),
+        unresolved,
         body.enabled_types,
         body.max_songs,
     )
@@ -230,4 +246,41 @@ async def navidrome_generate_playlists(
             )
             for playlist in result.playlists
         ],
+    )
+
+
+class EnrolRequest(BaseModel):
+    """A plugin trading a one-time enrolment code for its own credential."""
+
+    code: str = Field(min_length=8, max_length=200)
+    name: str = Field(default="navidrome", max_length=80)
+
+
+class EnrolResponse(BaseModel):
+    """The plugin's credential, plus the Cloudflare Access token when Nomarr has one."""
+
+    client_id: str
+    credential: str
+    cf_access_client_id: str | None = None
+    cf_access_client_secret: str | None = None
+
+
+@router.post("/enroll")
+async def navidrome_enroll(
+    body: EnrolRequest,
+    keys: Annotated[KeyFacade, Depends(get_key_service)],
+) -> EnrolResponse:
+    """Spend a one-time enrolment code and issue a plugin credential.
+
+    No other auth: the code (random, single use, 15 minutes) is the authorisation,
+    so this path can sit outside Cloudflare Access.
+    """
+    enrolment = keys.enrol_navidrome_client(body.code, body.name)
+    if enrolment is None:
+        raise HTTPException(status_code=403, detail="Enrolment code unknown, used or expired")
+    return EnrolResponse(
+        client_id=enrolment.client_id,
+        credential=enrolment.credential,
+        cf_access_client_id=enrolment.cf_access_client_id,
+        cf_access_client_secret=enrolment.cf_access_client_secret,
     )

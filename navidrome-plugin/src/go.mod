@@ -2,7 +2,7 @@ module github.com/nomarr/navidrome-plugin
 
 go 1.25
 
-require github.com/navidrome/navidrome/plugins/pdk/go v0.0.0-20260307170009-e1b341299981
+require github.com/navidrome/navidrome/plugins/pdk/go v0.0.0-20260923224211-101145742f47
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect

@@ -313,10 +313,6 @@ class TestFindMlCompleteLibraries:
         mock_db.library.list_libraries.return_value = []
 
         with (
-            patch(
-                "nomarr.components.library.library_records_comp.get_library_counts",
-                return_value={},
-            ) as mock_get_library_counts,
             patch("nomarr.components.library.library_records_comp.count_untagged_files") as mock_count_untagged_files,
         ):
             result = find_ml_complete_libraries(mock_db, min_files=10)
@@ -324,7 +320,7 @@ class TestFindMlCompleteLibraries:
         assert result == []
         mock_db.library.list_libraries.assert_called_once_with()
         mock_db.library.get_pipeline_state.assert_not_called()
-        mock_get_library_counts.assert_called_once_with(mock_db)
+        mock_db.library.count_songs_for_library.assert_not_called()
         mock_count_untagged_files.assert_not_called()
 
     @pytest.mark.unit
@@ -341,10 +337,6 @@ class TestFindMlCompleteLibraries:
 
         with (
             patch(
-                "nomarr.components.library.library_records_comp.get_library_counts",
-                return_value={"lib-42": {"file_count": 12}},
-            ),
-            patch(
                 "nomarr.components.library.library_records_comp.count_untagged_files",
                 return_value=5,
             ) as mock_count_untagged_files,
@@ -359,6 +351,7 @@ class TestFindMlCompleteLibraries:
         mock_db = MagicMock()
         library = Library(name="lib-42", root_path="/m")
         mock_db.library.list_libraries.return_value = [library]
+        mock_db.library.count_songs_for_library.return_value = 12
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state="scanned",
             ml_state=ML_IN_PROGRESS,
@@ -368,10 +361,6 @@ class TestFindMlCompleteLibraries:
 
         with (
             patch(
-                "nomarr.components.library.library_records_comp.get_library_counts",
-                return_value={"lib-42": {"file_count": 12}},
-            ),
-            patch(
                 "nomarr.components.library.library_records_comp.count_untagged_files",
                 return_value=0,
             ) as mock_count_untagged_files,
@@ -380,6 +369,9 @@ class TestFindMlCompleteLibraries:
 
         assert result == [{"library": library, "tagged_count": 12}]
         mock_count_untagged_files.assert_called_once_with(mock_db, library)
+        # Idle workers call this every poll: it counts, never loads song rows.
+        mock_db.library.count_songs_for_library.assert_called_once_with(library)
+        mock_db.library.list_songs.assert_not_called()
 
     @pytest.mark.unit
     def test_returns_only_fully_tagged_libraries_when_state_docs_are_mixed(self) -> None:
@@ -387,6 +379,7 @@ class TestFindMlCompleteLibraries:
         lib7 = Library(name="lib-7", root_path="/m7")
         lib42 = Library(name="lib-42", root_path="/m42")
         mock_db.library.list_libraries.return_value = [lib7, lib42]
+        mock_db.library.count_songs_for_library.return_value = 12
         mock_db.library.get_pipeline_state.side_effect = [
             LibraryPipelineState(
                 scan_state="scanned",
@@ -404,13 +397,6 @@ class TestFindMlCompleteLibraries:
 
         with (
             patch(
-                "nomarr.components.library.library_records_comp.get_library_counts",
-                return_value={
-                    "lib-7": {"file_count": 3},
-                    "lib-42": {"file_count": 12},
-                },
-            ),
-            patch(
                 "nomarr.components.library.library_records_comp.count_untagged_files",
                 side_effect=[4, 0],
             ) as mock_count_untagged_files,
@@ -418,6 +404,7 @@ class TestFindMlCompleteLibraries:
             result = find_ml_complete_libraries(mock_db, min_files=2)
 
         assert result == [{"library": lib42, "tagged_count": 12}]
+        mock_db.library.count_songs_for_library.assert_called_once_with(lib42)
         assert mock_count_untagged_files.call_args_list == [
             ((mock_db, lib7),),
             ((mock_db, lib42),),

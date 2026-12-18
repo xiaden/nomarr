@@ -45,6 +45,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/navidrome/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Navidrome Enroll
+         * @description Spend a one-time enrolment code and issue a plugin credential.
+         *
+         *     No other auth: the code (random, single use, 15 minutes) is the authorisation,
+         *     so this path can sit outside Cloudflare Access.
+         */
+        post: operations["navidrome_enroll_api_v1_navidrome_enroll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/navidrome/playlist/generate": {
         parameters: {
             query?: never;
@@ -280,6 +303,66 @@ export interface paths {
         get: operations["get_api_key_api_web_api_key_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/api-key/navidrome-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Navidrome Clients
+         * @description List enrolled Navidrome plugin clients.
+         */
+        get: operations["list_navidrome_clients_api_web_api_key_navidrome_clients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/api-key/navidrome-clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Navidrome Client
+         * @description Revoke an enrolled Navidrome plugin client.
+         */
+        delete: operations["revoke_navidrome_client_api_web_api_key_navidrome_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/api-key/navidrome-enrolment-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Navidrome Enrolment Code
+         * @description Create a one-time code (15 minutes) that a Navidrome plugin trades for its own credential.
+         */
+        post: operations["create_navidrome_enrolment_code_api_web_api_key_navidrome_enrolment_code_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3331,6 +3414,33 @@ export interface components {
             skip?: boolean;
         };
         /**
+         * EnrolRequest
+         * @description A plugin trading a one-time enrolment code for its own credential.
+         */
+        EnrolRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Name
+             * @default navidrome
+             */
+            name?: string;
+        };
+        /**
+         * EnrolResponse
+         * @description The plugin's credential, plus the Cloudflare Access token when Nomarr has one.
+         */
+        EnrolResponse: {
+            /** Cf Access Client Id */
+            cf_access_client_id?: string | null;
+            /** Cf Access Client Secret */
+            cf_access_client_secret?: string | null;
+            /** Client Id */
+            client_id: string;
+            /** Credential */
+            credential: string;
+        };
+        /**
          * EntityCountsResponse
          * @description Total counts for all entity collections.
          */
@@ -4329,6 +4439,18 @@ export interface components {
             skip?: boolean;
         };
         /**
+         * NavidromeClientResponse
+         * @description An enrolled Navidrome plugin client (no secret).
+         */
+        NavidromeClientResponse: {
+            /** Client Id */
+            client_id: string;
+            /** Created At */
+            created_at: number;
+            /** Name */
+            name: string;
+        };
+        /**
          * NavidromeConfigResponse
          * @description Pydantic model for Navidrome TOML configuration response.
          */
@@ -4338,6 +4460,22 @@ export interface components {
              * @description TOML configuration content
              */
             config: string;
+        };
+        /**
+         * NavidromeEnrolmentCodeResponse
+         * @description A one-time code for the Navidrome plugin's enrolment_code setting.
+         */
+        NavidromeEnrolmentCodeResponse: {
+            /**
+             * Code
+             * @description Paste into the plugin's enrolment_code setting; single use
+             */
+            code: string;
+            /**
+             * Expires At
+             * @description Unix time after which the code is refused
+             */
+            expires_at: number;
         };
         /**
          * NavidromeStatusResponse
@@ -5392,16 +5530,19 @@ export interface components {
          * TrackPlayInput
          * @description Play history entry provided by the Navidrome plugin.
          *
-         *     ``file_id`` is the opaque ``nom1`` SongLocator token the plugin received as
-         *     ``nomarr_file_key`` in prior descriptor responses.
+         *     The played track is given either as ``file_id``, the opaque ``nom1``
+         *     SongLocator token from a prior ``nomarr_file_key``, or as ``track``, a
+         *     portable descriptor that Nomarr resolves to a token. Entries whose
+         *     descriptor resolves to no single song are dropped.
          */
         TrackPlayInput: {
             /** File Id */
-            file_id: string;
+            file_id?: string | null;
             /** Last Played */
             last_played?: number | null;
             /** Playcount */
             playcount: number;
+            track?: components["schemas"]["SeedTrackDescriptor"] | null;
         };
         /**
          * TrackPlayRequestItem
@@ -6013,6 +6154,39 @@ export interface operations {
             };
         };
     };
+    navidrome_enroll_api_v1_navidrome_enroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     navidrome_generate_playlists_api_v1_navidrome_playlist_generate_post: {
         parameters: {
             query?: never;
@@ -6345,6 +6519,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiKeyResponse"];
+                };
+            };
+        };
+    };
+    list_navidrome_clients_api_web_api_key_navidrome_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavidromeClientResponse"][];
+                };
+            };
+        };
+    };
+    revoke_navidrome_client_api_web_api_key_navidrome_clients__client_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_navidrome_enrolment_code_api_web_api_key_navidrome_enrolment_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavidromeEnrolmentCodeResponse"];
                 };
             };
         };

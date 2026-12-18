@@ -182,7 +182,7 @@ class TestFindSimilarTracksHappyPath:
         ann = tuple(
             VectorMatch(song=_sid(f"songs/m{i}.mp3"), backbone="effnet", score=0.9 - i * 0.01) for i in range(10)
         )
-        descriptor_map = {_sid(f"songs/m{i}.mp3"): _descriptor(f"songs/m{i}.mp3") for i in range(10)}
+        descriptor_map = {_sid(f"songs/m{i}.mp3"): _descriptor(f"songs/m{i}.mp3", title=f"Song {i}") for i in range(10)}
         db = _make_db(seed_song_vector=_seed_vector(), descriptor_map=descriptor_map)
         _captured_state["ann_matches"] = ann
 
@@ -191,13 +191,38 @@ class TestFindSimilarTracksHappyPath:
         assert len(results) == 3
 
     @pytest.mark.unit
-    def test_fetches_count_plus_one(self) -> None:
+    def test_fetches_headroom_for_seed_and_duplicate_copies(self) -> None:
         db = _make_db(seed_song_vector=_seed_vector())
         _captured_state["ann_matches"] = ()
 
         find_similar_tracks(SEED, count=25, backbone_id="effnet", db=db)
 
-        assert _captured_state["search"]["result_limit"] == 26  # type: ignore[index]
+        assert _captured_state["search"]["result_limit"] == 51  # type: ignore[index]
+
+    @pytest.mark.unit
+    def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
+        """Requirement: similar tracks list each song once and never the seed song.
+
+        Spec: duplicate library copies of a song do not appear twice in an Instant Mix.
+        """
+        db = _make_db(
+            seed_song_vector=_seed_vector(),
+            descriptor_map={
+                _SEED_SONG: _descriptor("songs/seed.mp3", title="Da Funk", artist="Daft Punk"),
+                _sid("songs/seed-copy.mp3"): _descriptor("songs/seed-copy.mp3", title="Da Funk", artist="Daft Punk"),
+                _sid("songs/a.mp3"): _descriptor("songs/a.mp3", title="Cream Of The Crop", artist="Getdown"),
+                _sid("songs/b.mp3"): _descriptor("songs/b.mp3", title="Cream of the Crop", artist="Getdown"),
+                _sid("songs/c.mp3"): _descriptor("songs/c.mp3", title="Other", artist="Getdown"),
+            },
+        )
+        _captured_state["ann_matches"] = tuple(
+            VectorMatch(song=_sid(path), backbone="effnet", score=0.9)
+            for path in ("songs/seed-copy.mp3", "songs/a.mp3", "songs/b.mp3", "songs/c.mp3")
+        )
+
+        results = find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
+
+        assert [r["nomarr_file_key"] for r in results] == ["songs/a.mp3", "songs/c.mp3"]
 
     @pytest.mark.unit
     def test_does_not_use_navidrome_song_map_table(self) -> None:
@@ -220,13 +245,6 @@ class TestFindSimilarTracksErrors:
         db = _make_db(seed_token=None, seed_resolution_status="descriptor_unresolved", seed_song_vector=None)
 
         with pytest.raises(ValueError, match="Seed descriptor could not be resolved"):
-            find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
-
-    @pytest.mark.unit
-    def test_raises_when_seed_descriptor_ambiguous(self) -> None:
-        db = _make_db(seed_token=None, seed_resolution_status="descriptor_ambiguous", seed_song_vector=None)
-
-        with pytest.raises(ValueError, match="is ambiguous"):
             find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
 
     @pytest.mark.unit

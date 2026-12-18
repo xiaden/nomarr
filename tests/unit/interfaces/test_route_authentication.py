@@ -10,6 +10,8 @@ PUBLIC_ROUTES = {
     ("GET", "/info"),
     ("GET", "/api/v1/info"),
     ("POST", "/api/web/authentication/login"),
+    # Authorised by its one-time enrolment code (KeyFacade.enrol_navidrome_client).
+    ("POST", "/api/v1/navidrome/enroll"),
     ("GET", "/"),
     ("GET", "/{full_path:path}"),
 }

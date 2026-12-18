@@ -143,6 +143,7 @@ def test_the_section_index_scores_every_song_by_the_two_way_best_match_rule() ->
     assert np.allclose(index.scores(seed), expected, atol=2e-3)  # float16 storage
 
     reloaded = SectionIndex.from_arrays(list(range(40)), *index.to_arrays())
+    reloaded.CHUNK_SECTIONS = 7  # same chunking, so the same float32 sums in the same order
     assert np.array_equal(reloaded.scores(seed), index.scores(seed))
 
 

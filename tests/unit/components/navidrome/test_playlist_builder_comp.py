@@ -465,7 +465,7 @@ def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
     """When no known artists, behaves like discovery (no artist exclusion)."""
     ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
 
-    db = _make_db(cold_count=1000, search_results=[[_make_result(10), _make_result(11)], [_make_result(12)]])
+    db = _make_db(cold_count=1000, search_results=[[_make_result(10), _make_result(11)], [_make_result(12)], [], []])
 
     result = build_hidden_gems_playlist(db, ctx)
 
@@ -486,7 +486,7 @@ def test_hidden_gems_known_artists_excludes_artist_tracks() -> None:
     ann_c2 = [_make_result(13)]
     db = _make_db(
         cold_count=1000,
-        search_results=[ann_c1, ann_c2],
+        search_results=[ann_c1, ann_c2, [], []],
         tags_by_song_id={
             1: {"artist": "Known Artist"},
             10: {"artist": "Unknown Artist"},
@@ -516,7 +516,7 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
     ann_c2 = [_make_result(2), _make_result(12)]
     db = _make_db(
         cold_count=1000,
-        search_results=[ann_c1, ann_c2],
+        search_results=[ann_c1, ann_c2, [], []],
         tags_by_song_id={
             1: {"artist": "Known Artist"},
             2: {"artist": "Known Artist"},
@@ -535,6 +535,56 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
     assert _token_for(10) not in entry["file_ids"]
     assert _token_for(11) in entry["file_ids"]
     assert _token_for(12) in entry["file_ids"]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_hidden_gems_leaves_out_discovery_songs() -> None:
+    """Requirement: Hidden Gems never repeats a song Discovery picked.
+
+    Spec: the two playlists do not open with the same tracks; copies of a Discovery song are left out too.
+    """
+    ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
+    gems_search = [[_make_result(10), _make_result(11), _make_result(12)], [_make_result(13)]]
+    discovery_search = [[_make_result(10)], [_make_result(20)]]
+    db = _make_db(
+        cold_count=1000,
+        search_results=[*gems_search, *discovery_search],
+        tags_by_song_id={
+            1: {"artist": "Known Artist"},
+            10: {"title": "Song Ten", "artist": "Band"},
+            12: {"title": "Song Twenty", "artist": "Other Band"},
+            20: {"title": "song twenty", "artist": "Other Band"},
+        },
+    )
+
+    result = build_hidden_gems_playlist(db, ctx)
+
+    assert result[0]["file_ids"] == [_token_for(11), _token_for(13)]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_discovery_keeps_one_copy_of_each_song() -> None:
+    """Requirement: a playlist holds one copy of a song, the best-ranked one.
+
+    Spec: same title + artist repeats are removed, so duplicate library files do not land back to back.
+    """
+    ctx = _make_ctx(max_songs=10)
+    db = _make_db(
+        cold_count=1000,
+        search_results=[[_make_result(10), _make_result(11), _make_result(12)], [_make_result(13)]],
+        tags_by_song_id={
+            10: {"title": "Super Cool", "artist": "Band"},
+            11: {"title": "Super Cool", "artist": "Band"},
+            12: {"title": "Cream Of The Crop", "artist": "Getdown"},
+            13: {"title": "Cream of the Crop", "artist": "Getdown"},
+        },
+    )
+
+    result = build_discovery_playlist(db, ctx)
+
+    assert result[0]["file_ids"] == [_token_for(10), _token_for(12)]
 
 
 # ===================================================================

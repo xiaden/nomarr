@@ -16,7 +16,7 @@ from nomarr.components.library.library_song_query_comp import (
 from nomarr.components.library.song_query_types import TaggedSong, TrackSong
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
-from nomarr.helpers.song_locator_codec import encode_song_locator
+from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -134,8 +134,29 @@ def _descriptors_by_key(db: Database, locators: Sequence[SongIdentity]) -> dict[
     return descriptors
 
 
+def _pick_copy(keys: list[str], descriptors_by_key: dict[str, TrackDescriptor], seed: TrackDescriptor) -> str:
+    """Pick one of several library copies that match a seed at the same step.
+
+    Copies matching at one step are the same song (duplicate files or
+    editions), so any of them answers "tracks like this". The pick is
+    deterministic: closest duration first, then the lowest library path.
+    """
+    seed_ms = seed.get("duration_ms")
+
+    def distance(key: str) -> tuple[float, str, str]:
+        copy_ms = descriptors_by_key[key].get("duration_ms")
+        gap = float("inf") if seed_ms is None or copy_ms is None else float(abs(copy_ms - seed_ms))
+        return (gap, decode_song_locator(key).path, key)
+
+    return min(keys, key=distance)
+
+
 def resolve_seed_descriptor_to_file(db: Database, seed: TrackDescriptor) -> tuple[str | None, str]:
-    """Resolve a portable seed descriptor to one opaque Nomarr locator token."""
+    """Resolve a portable seed descriptor to one opaque Nomarr locator token.
+
+    When several library copies match at the same step, one is picked by
+    ``_pick_copy`` instead of failing the request.
+    """
     candidate_locators = _candidate_locators(db, seed)
     if not candidate_locators:
         return None, "descriptor_unresolved"
@@ -155,10 +176,8 @@ def resolve_seed_descriptor_to_file(db: Database, seed: TrackDescriptor) -> tupl
         and _normalize_title(descriptor["album"]) == album
         and _duration_close(descriptor.get("duration_ms"), seed.get("duration_ms"))
     ]
-    if len(step2_matches) == 1:
-        return step2_matches[0], ""
-    if len(step2_matches) > 1:
-        return None, "descriptor_ambiguous"
+    if step2_matches:
+        return _pick_copy(step2_matches, descriptors_by_key, seed), ""
 
     step3_matches = [
         key
@@ -169,10 +188,8 @@ def resolve_seed_descriptor_to_file(db: Database, seed: TrackDescriptor) -> tupl
         and descriptor.get("track_number") == seed.get("track_number")
         and descriptor.get("disc_number") == seed.get("disc_number")
     ]
-    if len(step3_matches) == 1:
-        return step3_matches[0], ""
-    if len(step3_matches) > 1:
-        return None, "descriptor_ambiguous"
+    if step3_matches:
+        return _pick_copy(step3_matches, descriptors_by_key, seed), ""
 
     step4_matches = [
         key
@@ -181,18 +198,14 @@ def resolve_seed_descriptor_to_file(db: Database, seed: TrackDescriptor) -> tupl
         and normalize_artist(descriptor["artist"]) == artist
         and _duration_close(descriptor.get("duration_ms"), seed.get("duration_ms"))
     ]
-    if len(step4_matches) == 1:
-        return step4_matches[0], ""
-    if len(step4_matches) > 1:
-        return None, "descriptor_ambiguous"
+    if step4_matches:
+        return _pick_copy(step4_matches, descriptors_by_key, seed), ""
 
     fallback_matches = [
         key
         for key, descriptor in descriptors_by_key.items()
         if _normalize_title(descriptor["title"]) == title and normalize_artist(descriptor["artist"]) == artist
     ]
-    if len(fallback_matches) == 1:
-        return fallback_matches[0], ""
-    if len(fallback_matches) > 1:
-        return None, "descriptor_ambiguous"
+    if fallback_matches:
+        return _pick_copy(fallback_matches, descriptors_by_key, seed), ""
     return None, "descriptor_unresolved"

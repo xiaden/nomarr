@@ -421,6 +421,57 @@ class AppRepository:
         """Persist the admin password hash."""
         self._upsert_meta("admin_password_hash", {"value": value})
 
+    # Navidrome plugin enrolment: one-time codes and per-client credentials,
+    # both stored only as hashes in meta rows.
+
+    def put_navidrome_enrolment_code(self, code_hash: str, expires_at: int) -> None:
+        """Store a one-time enrolment code by its hash."""
+        self._upsert_meta(f"navidrome_enrol_code:{code_hash}", {"value": {"expires_at": expires_at}})
+
+    def take_navidrome_enrolment_code(self, code_hash: str) -> int | None:
+        """Delete an enrolment code and return its expiry; ``None`` if it does not exist.
+
+        The delete and the read are one statement, so a code is spent exactly once.
+        """
+        key = f"navidrome_enrol_code:{code_hash}"
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                row = self._session.execute(delete(_M).where(_M.c.key == key).returning(_M.c.value)).first()
+            self._session.commit()
+        if row is None:
+            return None
+        return int(cast("dict[str, Any]", row[0])["expires_at"])
+
+    def delete_navidrome_enrolment_codes(self) -> None:
+        """Delete every outstanding enrolment code."""
+        self._delete_meta_keys_atomic(self._list_meta_keys_by_prefix("navidrome_enrol_code:"))
+
+    def put_navidrome_client(self, client_id: str, record: dict[str, Any]) -> None:
+        """Store an enrolled plugin client (``secret_hash``, ``name``, ``created_at``)."""
+        self._upsert_meta(f"navidrome_client:{client_id}", {"value": record})
+
+    def get_navidrome_client(self, client_id: str) -> dict[str, Any] | None:
+        """Return an enrolled client's record, or ``None``."""
+        row = self._get_meta(f"navidrome_client:{client_id}")
+        return cast("dict[str, Any]", row["value"]) if row is not None else None
+
+    def list_navidrome_clients(self) -> dict[str, dict[str, Any]]:
+        """Return all enrolled clients keyed by client id."""
+        prefix = "navidrome_client:"
+        out: dict[str, dict[str, Any]] = {}
+        for key in self._list_meta_keys_by_prefix(prefix):
+            row = self._get_meta(key)
+            if row is not None:
+                out[key[len(prefix) :]] = cast("dict[str, Any]", row["value"])
+        return out
+
+    def delete_navidrome_client(self, client_id: str) -> bool:
+        """Revoke an enrolled client. Returns whether it existed."""
+        if self.get_navidrome_client(client_id) is None:
+            return False
+        self._delete_meta(f"navidrome_client:{client_id}")
+        return True
+
     def get_calibration_version(self) -> str | None:
         """Return the calibration version hash, or ``None`` when not set."""
         row = self._get_meta("calibration_version")

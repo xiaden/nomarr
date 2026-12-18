@@ -1,259 +1,179 @@
-# Nomarr — Navidrome Plugin
+# Nomarr Navidrome plugin
 
-A Navidrome WASM plugin that powers **Instant Mix** with Nomarr's ML-derived audio
-similarity. When a user clicks Instant Mix on a track in Navidrome, this plugin
-queries Nomarr's vector similarity API and returns sonically similar tracks.
+A Navidrome WASM plugin that connects Navidrome to Nomarr's audio embeddings:
 
-## Prerequisites
+- **Instant Mix**: Nomarr's nearest-neighbour search over audio embeddings
+  supplies the tracks.
+- **Personal playlists**: on a schedule, each configured user's play history
+  goes to Nomarr, and the playlists it returns are written to that user's
+  account.
 
-- **Go 1.24+** — required for native `//go:wasmexport` support
-  ([download](https://go.dev/dl/))
-- **make** and **zip** — for packaging
-- **Nomarr** instance with the Navidrome integration API enabled and an API key
-  configured
-- **Navidrome v0.60.0+** with plugins enabled
+Tracks cross between the two as title/artist/album/duration descriptors, so
+Nomarr and Navidrome only need to hold the same songs. They can run on
+different machines, and Navidrome can be a hosted instance outside the LAN.
 
-> **Note:** TinyGo is also supported. Set `USE_TINYGO=1` when running `make build`
-> to use TinyGo instead of standard Go.
+## Requirements
+
+- Navidrome **0.64.2 or newer**: the plugin uses the matcher and
+  scrobble-history host services. It is built against the 0.64.2 PDK and tested
+  on 0.64.2 and 0.65.0. Scrobble history (`EnableScrobbleHistory`, on by
+  default) is required for personal playlists.
+- A one-time enrolment code from Nomarr (see [Enrolment](#enrolment)).
+- For building: Go 1.25 (the Makefile pins `GOTOOLCHAIN=go1.25.5`), `make`,
+  `jq`, `zip`.
 
 ## Build
 
-### PowerShell (Windows / cross-platform)
-
-```powershell
-# Compile WASM from src/ into dist/
-./build.ps1
-
-# Compile and package as dist/nomarr.ndp
-./build.ps1 -Package
-
-# Clean dist/ directory
-./build.ps1 -Clean
-
-# Build with TinyGo instead of standard Go
-./build.ps1 -UseTinyGo
-```
-
-### Make (Linux / macOS)
+The hosts the plugin may call are fixed in its manifest when you package it.
+Navidrome refuses every other host, so each deployment gets its own build:
 
 ```bash
-# Compile WASM from src/ into dist/
-make build
-
-# Compile and package as dist/nomarr.ndp
-make package
-
-# Clean dist/ directory
-make clean
+make test
+# Nomarr reached by a public hostname (Navidrome outside the LAN):
+make package NOMARR_HOSTS="nomarr.example.org" NAME=public
+# Nomarr on the same Docker network as Navidrome:
+make package NOMARR_HOSTS="nomarr 172.18.0.0/16" NAME=lan
 ```
 
-The package command produces `dist/nomarr.ndp` — a ZIP archive containing
-`plugin.wasm` and `manifest.json`.
+`NOMARR_HOSTS` is a space-separated list of hostnames (`*.example.org` wildcards
+work), IPs or CIDRs. Navidrome refuses private and loopback addresses unless an IP
+or CIDR covering them is listed, so a LAN build also lists the Docker network's
+subnet (`docker network inspect <net> --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'`).
+`*` is rejected. The output is `dist/nomarr-NAME.ndp`, and `dist/` is not committed.
 
-## Deployment
+## Install
 
-1. **Copy the plugin** to Navidrome's plugins directory:
+1. Copy the `.ndp` into Navidrome's plugins folder (`<DataFolder>/plugins`
+   by default, `/data/plugins` in the Docker image). On PikaPods, enable SFTP for
+   the pod and upload the file to `data/plugins/`.
+2. Plugins are enabled by default (`Plugins.Enabled`). In the Navidrome web UI,
+   open **Plugins** and click **Rescan**, or restart Navidrome.
+3. Open the nomarr plugin, then:
+   - grant it **library** access (the matcher needs it),
+   - grant it the **users** whose playlists it writes,
+   - fill in the configuration below, then enable it.
+4. To use Nomarr for Instant Mix, add `nomarr` to Navidrome's `Agents` list
+   (`ND_AGENTS`), ahead of the agents it should be tried before.
 
-   ```bash
-   cp dist/nomarr.ndp /path/to/navidrome/plugins/nomarr/
-   cd /path/to/navidrome/plugins/nomarr/
-   unzip nomarr.ndp
-   ```
-
-   The directory should contain `plugin.wasm` and `manifest.json`.
-
-2. **Enable plugins** in Navidrome's config (if not already):
-
-   ```toml
-   [Plugins]
-   Enabled = true
-   ```
-
-   Or via environment variable: `ND_PLUGINS_ENABLED=true`
-
-3. **Restart Navidrome** to load the plugin.
+The same steps from the command line: `navidrome plugin edit nomarr --config '<json>' --users alice --all-libraries`,
+then `navidrome plugin enable nomarr`. `navidrome plugin validate file.ndp` checks a package.
 
 ## Configuration
 
-After the plugin is loaded, configure it in Navidrome's admin UI under
-**Settings → Plugins → nomarr**:
+| Setting | Required | Meaning |
+| --- | --- | --- |
+| `nomarr_url` | yes | Base URL of Nomarr, e.g. `http://nomarr:8356` or `https://nomarr.example.org`. Its host must be in the build's `NOMARR_HOSTS`. |
+| `enrolment_code` | first start | One-time code from Nomarr. Spent once; see below. |
+| `backbone_id` | no | Embedding backbone for Instant Mix (default `effnet`). |
+| `pp_enabled` | no | Turn scheduled personal playlists on. |
+| `pp_schedule_cron` | no | When to generate them (default `0 3 * * *`). |
+| `users` | for playlists | Users to generate playlists for (see below). |
 
- | Setting | Required | Description |
- | --------- | ---------- | ------------- |
- | **Nomarr API URL** | Yes | Base URL of your Nomarr instance (e.g. `http://nomarr:8356`) |
- | **Nomarr API Key** | Yes | API key for authenticating with Nomarr's v1 API |
- | **ML Backbone** | No | ML backbone model for similarity (default: `effnet`) |
+The settings hold no secret: Navidrome returns plugin settings verbatim to
+every admin (`GET /api/plugin`), so a key stored there is readable by anyone
+with admin rights.
 
-### Generating a Nomarr API Key
+### Enrolment
 
-In Nomarr's web UI, go to **Settings → API Keys** and create a new key.
-Copy the key value into the plugin's configuration in Navidrome.
+1. In Nomarr, create a code (valid 15 minutes, single use). From the web API,
+   logged in: `POST /api/web/api-key/navidrome-enrolment-code`.
+2. Put it in `enrolment_code` and save (or enable) the plugin.
+3. On start the plugin trades the code at `POST /api/v1/navidrome/enroll` for
+   its own client credential and, if Nomarr has one configured
+   (`NOMARR_NAVIDROME_CF_ACCESS_FILE`), a Cloudflare Access service token. It
+   keeps both in its KV store, which no Navidrome API exposes, and logs
+   `enrolled with Nomarr as client …`.
+4. The spent code may stay in the settings: it is only traded again if it
+   changes. A refused code leaves earlier credentials in use.
 
-## How It Works
+Nomarr lists clients at `GET /api/web/api-key/navidrome-clients` and revokes
+one with `DELETE /api/web/api-key/navidrome-clients/{id}`. After a revoke, enter
+a new code. Nomarr's own API key still works on the plugin endpoints but is no
+longer needed by the plugin.
 
-When a user triggers Instant Mix on a track in Navidrome:
+### Reaching Nomarr from outside the LAN
 
-1. Navidrome sends the track's mediafile ID to the plugin
-2. The plugin POSTs a portable seed descriptor to Nomarr's
-   `/api/v1/navidrome/similar-track` endpoint
-3. Nomarr performs vector ANN search over ML audio embeddings to find similar tracks
-4. Nomarr returns portable descriptors for similar tracks
-5. The plugin resolves descriptors to Navidrome mediafile IDs locally
-6. Navidrome creates a playlist from the similar tracks
+The plugin never follows redirects, so a Cloudflare Access login redirect is
+reported as one ("redirected, most likely to a Cloudflare Access login") and
+not mistaken for an answer. Behind Access, `/api/v1/navidrome/enroll` needs a
+bypass (it is called before the plugin has the service token); every other
+path stays behind the token, and Nomarr still checks the credential. Use
+`https://` for any URL that leaves the LAN.
 
-The plugin uses Navidrome's host HTTP service for network requests, respecting
-the sandbox permissions declared in `manifest.json`.
+## Instant Mix
 
-### Instant Mix architecture boundary
+1. Navidrome asks the plugin for tracks similar to a seed track.
+2. The plugin looks the seed up through the matcher (by id) to get its album,
+   duration and track number, falling back to the title and artist Navidrome sent.
+3. It POSTs the seed descriptor to `POST /api/v1/navidrome/similar-track`
+   (one attempt, 30 s timeout to cover Nomarr's first search after a restart;
+   on error Navidrome falls back to its other agents).
+4. Nomarr's descriptors go back to Navidrome as song references. Navidrome's own
+   matcher resolves them: fuzzy title + artist, ranked by album and duration.
+   Tracks not in this library are dropped.
 
-- Plugin Instant Mix / similar-track uses **descriptor-only** exchange with Nomarr.
-- Nomarr returns portable descriptors.
-- The plugin resolves those descriptors to Navidrome mediafile IDs locally.
-- **Sync Songs is not required** for this plugin recommendation flow.
+## Personal playlists
 
-## Personal Playlists
+For each user in `users`, on every schedule run:
 
-The plugin can generate personal playlists on a schedule and push them directly
-to Navidrome via the Subsonic `createPlaylist` API. Playlists are built from
-Nomarr's ML audio embeddings and tailored per user.
+1. Count the user's scrobbles from the last 365 days (at most 50,000 per run)
+   and keep the 200 most played tracks.
+2. Describe them through the matcher and send them as `top_plays` to
+   `POST /api/v1/navidrome/playlist/generate`. Nomarr resolves each descriptor
+   to its own track and drops the ones it cannot place. The call uses a 120 s
+   timeout and up to 3 attempts on network errors and 429/502/503/504.
+3. Match each returned playlist against the library as that user, so only
+   tracks they can see are used.
+4. Write it with Subsonic `createPlaylist` as that user. A playlist the user
+   already owns with the same name has its tracks replaced; another user's
+   playlist with that name is never touched.
 
-### Configuration
-
-Enable personal playlists with the **Enable Personal Playlists** toggle and set
-a cron schedule via **Playlist Schedule** (default: `0 3 * * *`, daily at 3 AM).
-
-The **Users (JSON)** field accepts a JSON array of user configurations. Each
-entry maps a Navidrome username to the playlist types you want generated for
-that user:
-
-> **Tip:** In Navidrome's plugin settings UI, each playlist-user row is labeled
-> with that entry's `username`, making it easier to tell users apart at a glance.
+One user's failure is logged and does not stop the others. A user without
+scrobbles in the window is skipped.
 
 ```json
 [
-  {
-    "username": "alice",
-    "enabled_types": ["familiar", "discovery", "genre"],
-    "max_songs": 30,
-    "max_genre_playlists": 5
-  },
-  {
-    "username": "bob"
-  }
+  { "username": "alice", "enabled_types": ["familiar", "discovery", "genre"], "max_songs": 30 },
+  { "username": "bob" }
 ]
 ```
 
- | Field | Type | Description |
- | ------- | ------ | ------------- |
- | `username` | string (required) | Navidrome username |
- | `enabled_types` | string[] (optional) | Playlist types to generate. Omit to generate all types. |
- | `max_songs` | int (optional) | Maximum tracks per playlist |
- | `min_songs` | int (optional) | Minimum tracks required to create a playlist |
- | `max_genre_playlists` | int (optional) | Maximum number of genre playlists to generate per user (1–25, default 5) |
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `username` | required | Navidrome username. The plugin must be granted this user. |
+| `enabled_types` | Nomarr's config | Any of `familiar`, `discovery`, `hidden_gems`, `universal`, `genre`. |
+| `max_songs` | Nomarr's config (50) | Most tracks per playlist. |
+| `min_songs` | Nomarr's config (10) | Nomarr skips playlists with fewer tracks. |
+| `max_genre_playlists` | Nomarr's config (5) | 1-25. |
 
-### Playlist Types
-
- | `enabled_types` value | Playlist Name | Description |
- | ----------------------- | --------------- | ------------- |
- | `familiar` | Your Favorites | Sonically coherent mix of tracks from your most-played genres, proportionally interleaved from each taste cluster |
- | `discovery` | Discover Weekly | Unplayed tracks matched across your taste clusters, proportionally interleaved |
- | `hidden_gems` | Hidden Gems | Unplayed tracks from unfamiliar artists |
- | `universal` | Your Mix | Diversified blend sampled across your full taste profile |
- | `genre` | Your {Genre} Mix | One playlist per genre in your taste profile (e.g. "Your Rock Mix") |
-
-> **Note:** If `enabled_types` is omitted for a user, all five types are generated.
-
-> **Note:** `genre` playlists are only created for genres that have at least 100
-> similar tracks in the ML index.
-
-### Playlist Generation Behavior
-
-When the plugin asks Nomarr to generate personal playlists, it applies a few
-guards before pushing anything back to Navidrome.
-
-For plugin-backed personal playlists, Nomarr returns portable track descriptors.
-The plugin resolves each descriptor locally to Navidrome mediafile IDs before
-calling `createPlaylist`.
-
-Sync Songs/song-map sync in Nomarr is not required for this plugin-backed
-personal-playlist flow.
-
-#### Empty playlists are skipped
-
-If Nomarr returns a playlist with zero tracks, the plugin logs a WARN message
-and skips that playlist instead of calling Navidrome's `createPlaylist` API.
-This protects existing Navidrome playlists from being overwritten with empty
-content when no Navidrome track IDs could be resolved for the generated playlist.
-
-> **Note:** Personal-playlist push is a separate backend-managed flow. Any
-> Nomarr-side sync/mapping requirements in that flow do not apply to plugin
-> Instant Mix / similar-track recommendations.
-
-#### Backend response status handling
-
-The plugin now handles the following response statuses from Nomarr's
-generate-playlists endpoint:
-
-- `ok` (or an empty status for backward compatibility): process playlists
-  normally
-- `no_data`: no playlists were generated, such as when there is not enough
-  listen history yet; logged at INFO and nothing is pushed to Navidrome
-- `misconfigured`: the backend is misconfigured; logged at ERROR with the
-  backend-provided message and nothing is pushed to Navidrome
-
-#### Optional `backbone_id` override
-
-The generate-playlists request also accepts an optional `backbone_id` field.
-When provided, it allows the ML backbone model to be overridden for that
-request. When omitted, Nomarr uses its normal backend default behavior.
+Playlist names come from Nomarr (e.g. "Discover Weekly", "Your Rock Mix").
 
 ## Troubleshooting
 
-### Plugin not loading
+All plugin log lines start with `nomarr:`. Raise `Plugins.LogLevel` to `debug`
+for more detail.
 
-- Check Navidrome logs for plugin load errors:
+| Log says | Cause |
+| --- | --- |
+| `host "…" is not allowed` / `dial to private/loopback address … blocked` | `nomarr_url`'s host is not in the build's `NOMARR_HOSTS`, or the LAN build lacks the network's CIDR. Rebuild. |
+| `redirected, most likely to a Cloudflare Access login` | Nomarr is behind Access and the service token is missing or wrong; on enrolment, `/enroll` has no Access bypass. |
+| `enrolment refused` | The code is unknown, used or expired. Create a new one. |
+| `not enrolled` | No credentials stored yet: enter an enrolment code. |
+| `Nomarr rejected the credential` | The client was revoked in Nomarr. Enter a new code. |
+| `matcher: no libraries configured for this plugin` | Grant the plugin library access. |
+| `user … is not authorized for this plugin` | Grant the plugin that user. |
+| `no play history in the last year` | No scrobbles for that user, or scrobble history is off. |
 
-  ```
-  ND_PLUGINS_LOGLEVEL=debug
-  ```
+## Development
 
-- Verify `plugin.wasm` and `manifest.json` are in the plugins directory
-- Ensure Navidrome v0.60.0+ is running with plugins enabled
-
-### No results from Instant Mix
-
-- Verify Nomarr is reachable from the Navidrome host:
-
-  ```bash
-  curl -H "Authorization: Bearer YOUR_KEY" http://nomarr:8356/api/v1/navidrome/similar-track \
-    -H "Content-Type: application/json" \
-    -d '{"seed":{"title":"Song","artist":"Artist"},"count":10}'
-  ```
-
-- Review Navidrome plugin logs for error messages from the nomarr plugin
-
-### Configuration errors
-
-- Ensure both **Nomarr API URL** and **Nomarr API Key** are set in the plugin
-  settings
-- The URL should not have a trailing slash
-- The API key must match a valid key in Nomarr's settings
-
-## Manual Integration Testing
-
-1. Build and deploy the plugin as described above
-2. Configure the plugin with your Nomarr instance URL and API key
-3. In a Navidrome client (web UI or Subsonic app), select a track and click
-   **Instant Mix** (or "Play Radio")
-4. Check Navidrome logs for plugin invocation messages:
-
-   ```
-   nomarr: querying http://nomarr:8356/api/v1/navidrome/similar-track for song <id>
-   nomarr: found N similar tracks for song <id>
-   ```
-
-5. Verify similar tracks appear in the generated playlist
+The source is `src/`: `config.go` (settings), `client.go` (HTTP to Nomarr),
+`instantmix.go`, `playlists.go`, `descriptors.go` (descriptor ↔ Navidrome
+types) and `main.go` (registration and schedule). Host calls go through package
+variables (`sendFunc`, `matchFunc`, `scrobblesFunc`, `subsonicFunc`,
+`configFunc`), so `main_test.go` runs on the host without Navidrome. The API
+contract is `nomarr/interfaces/api/v1/navidrome_v1_if.py`. Change both sides
+together.
 
 ## License
 
-Part of the [Nomarr](https://github.com/xiaden/nomarr) project.
+Same as Nomarr.
