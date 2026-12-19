@@ -15,6 +15,8 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Literal, TypedDict, cast
 
+from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
+
 # ---------------------------------------------------------------------------
 # Static config — set once via file / ENV, never changed at runtime
 # ---------------------------------------------------------------------------
@@ -77,6 +79,9 @@ class DynamicConfig:
     pp_type_hidden_gems: bool = True
     pp_type_genre: bool = True
     pp_type_universal: bool = True
+    pp_artist_repeat_step: float = 0.18
+    mood_mix_half_life_days: float = 7.0
+    pp_genre_families: str = DEFAULT_GENRE_FAMILIES
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +251,31 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "label": "Universal Type",
         "description": "Generate a universal mix playlist blending all taste dimensions",
         "ui_type": "boolean",
+    },
+    "pp_artist_repeat_step": {
+        "label": "Artist Spread",
+        "description": (
+            "How far each song already taken from an artist pushes that artist's next song back, "
+            "as a share of the playlist length (0.18 = 9 places in 50). 0 keeps pure similarity order."
+        ),
+        "ui_type": "number",
+    },
+    "pp_genre_families": {
+        "label": "Genre Families",
+        "description": (
+            "Genre mixes are one per family. 'Family: keyword, keyword | Family: ...'; a genre tag joins the first "
+            "family with a keyword starting one of its words, else the family its songs most often also carry. "
+            "Empty = one mix per genre tag."
+        ),
+        "ui_type": "text",
+    },
+    "mood_mix_half_life_days": {
+        "label": "Mood Mix Seed Half-Life (days)",
+        "description": (
+            "Nightly mood mixes are seeded from recent plays of songs carrying the mood; "
+            "a play this many days old counts half as much as one today."
+        ),
+        "ui_type": "number",
     },
 }
 

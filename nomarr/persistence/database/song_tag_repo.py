@@ -823,6 +823,33 @@ class SongTagRepository:
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
+    def search_songs_by_tag_values_ci(
+        self,
+        tag_name: str,
+        values: Collection[str],
+        *,
+        namespace: str,
+    ) -> list[tuple[str, SongRow]]:
+        """``(tag value, song)`` for songs whose *tag_name* value equals one of *values*, ignoring case.
+
+        One query for many values; *values* must already be lower-cased.
+        """
+        if not values:
+            return []
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(_S, _T.c.value.label("matched_tag_value"))
+                .join(_ST, _S.c.id == _ST.c.song_id)
+                .join(_T, _T.c.id == _ST.c.tag_id)
+                .where(
+                    _T.c.namespace == namespace,
+                    _T.c.name == tag_name,
+                    func.lower(_T.c.value).in_(list(values)),
+                )
+            )
+            result = self._session.execute(stmt)
+            return [(str(r._mapping["matched_tag_value"]), _row_to_dto(r)) for r in result.all()]
+
     def _unowned_assignments(self, namespace: str, keep_names: Collection[str]) -> Any:
         return (
             select(_ST.c.song_id, _ST.c.tag_id)

@@ -10,10 +10,13 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
 from nomarr.components.navidrome.descriptor_match_comp import (
     descriptor_for_locator,
     resolve_seed_descriptor_to_file,
+    resolve_seed_descriptors_to_files,
 )
+from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
 from nomarr.components.navidrome.subsonic_client_comp import SubsonicClient
 from nomarr.components.navidrome.templates_comp import generate_template_files, get_template_summary
 from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
@@ -42,6 +45,8 @@ from nomarr.workflows.navidrome.generate_playlists_wf import generate_playlists
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
     from nomarr.helpers.dto.navidrome_dto import PlaylistPreviewResult
     from nomarr.persistence.db import Database
@@ -367,6 +372,7 @@ class NavidromeFacade:
             count=count,
             backbone_id=backbone_id,
             db=self._db,
+            artist_repeat_share=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
         )
 
     # ------------------------------------------------------------------
@@ -438,6 +444,8 @@ class NavidromeFacade:
             min_songs=resolved_min_songs,
             max_genre_playlists=resolved_max_genre_playlists,
             pp_max_clusters=resolved_max_clusters,
+            artist_repeat_step=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
+            genre_families=self._config_service.get("pp_genre_families", DEFAULT_GENRE_FAMILIES),
         )
 
         if playlists:
@@ -486,6 +494,10 @@ class NavidromeFacade:
         """
         token, _status = resolve_seed_descriptor_to_file(self._db, descriptor)
         return token
+
+    def resolve_descriptors_to_tokens(self, descriptors: Sequence[TrackDescriptor]) -> list[str | None]:
+        """``resolve_descriptor_to_token`` for many descriptors in input order, reading the library in batches."""
+        return [token for token, _status in resolve_seed_descriptors_to_files(self._db, descriptors)]
 
     def _locator_for_token(self, token: str) -> SongIdentity | None:
         """Strictly decode a locator token and resolve its owning library."""

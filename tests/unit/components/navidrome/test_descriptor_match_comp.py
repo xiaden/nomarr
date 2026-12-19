@@ -77,6 +77,8 @@ def _make_db(
     db.library.list_libraries.return_value = [_LIBRARY]
     db.library.find_songs_with_tag_pattern.return_value = tuple(song_values)
     db.library.find_songs_with_tag.return_value = tuple(song_values)
+    # The batch title lookup answers what the single ILIKE search would, so tests that override it still apply.
+    db.library.find_songs_with_tag_values_ci.side_effect = lambda _name, values: dict.fromkeys(values, db.library.find_songs_with_tag_pattern.return_value)
     db.library.list_songs_by_identity.side_effect = lambda locators: [
         songs[locator.normalized_path] for locator in locators if locator.normalized_path in songs
     ]
@@ -137,7 +139,7 @@ def test_resolve_seed_descriptor_preserves_requested_uuid_for_colliding_paths() 
     other_song = _song("music/shared.flac")
     db: MagicMock = MagicMock()
     db.library.list_libraries.return_value = [requested, other]
-    db.library.find_songs_with_tag_pattern.return_value = (requested_song, other_song)
+    db.library.find_songs_with_tag_values_ci.return_value = {"song a": (requested_song, other_song)}
     db.library.list_songs_by_identity.side_effect = lambda locators: [
         requested_song if locator.library.library_uuid == _UUID else other_song for locator in locators
     ]
@@ -180,8 +182,41 @@ def test_resolve_seed_descriptor_uses_targeted_title_query() -> None:
 
     resolve_seed_descriptor_to_file(db, _seed())
 
-    cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_called_once_with("title", "Song A", limit=None)
+    cast("MagicMock", db.library.find_songs_with_tag_values_ci).assert_called_once_with("title", {"song a"})
+    cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_not_called()
     cast("MagicMock", db.library.find_songs_with_tag).assert_not_called()
+
+
+# Spec: a play-history request resolves every descriptor with one title query, not one per play
+# (the plugin's generate call must answer inside Navidrome's 30 s limit).
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_resolve_many_seeds_reads_titles_in_one_query_and_keeps_order() -> None:
+    song_a, song_b = _song("music/a.flac"), _song("music/b.flac", duration_seconds=180.0)
+    tags = {
+        "music/a.flac": _assignments(title="Song A", artist="Artist A", album="Album A"),
+        "music/b.flac": _assignments(title="Song B", artist="Artist B", album="Album B"),
+    }
+    db = _make_db({"music/a.flac": song_a, "music/b.flac": song_b}, tags)
+    cast("MagicMock", db.library.find_songs_with_tag_values_ci).side_effect = lambda _name, values: {
+        key: songs for key, songs in {"song a": (song_a,), "song b": (song_b,)}.items() if key in values
+    }
+    seeds = [
+        _seed(title="Song B", artist="Artist B", album="Album B", duration_ms=180000),
+        _seed(title="Nowhere", artist="Nobody", album="None"),
+        _seed(),
+    ]
+
+    results = descriptor_match_comp.resolve_seed_descriptors_to_files(db, seeds)
+
+    assert [token and decode_song_locator(token).path for token, _ in results] == [
+        "music/b.flac",
+        None,
+        "music/a.flac",
+    ]
+    cast("MagicMock", db.library.find_songs_with_tag_values_ci).assert_called_once()
+    # A title the batch misses falls back to the single ILIKE search, once.
+    cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_called_once_with("title", "Nowhere", limit=None)
 
 
 @pytest.mark.unit
@@ -251,10 +286,10 @@ def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projectio
     }
     db = _make_db({"music/first.flac": first, "music/second.flac": second}, tags)
     cast("MagicMock", db.library.find_songs_with_tag_pattern).return_value = (first, second)
+    # Locating both candidates, then one batched tag read that projects only the first.
     cast("MagicMock", db.library.list_songs_by_identity).side_effect = [
         [first, second],
         [first],
-        [second],
     ]
 
     resolved, status = resolve_seed_descriptor_to_file(db, _seed())
@@ -264,7 +299,7 @@ def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projectio
     assert status == ""
     assert resolved is not None
     assert decode_song_locator(resolved).path == "music/first.flac"
-    assert cast("MagicMock", db.library.list_songs_by_identity).call_count == 3
+    assert cast("MagicMock", db.library.list_songs_by_identity).call_count == 2
 
 
 @pytest.mark.unit

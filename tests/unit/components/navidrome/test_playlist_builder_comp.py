@@ -30,6 +30,7 @@ from nomarr.components.navidrome.playlist_builder_comp import (
     build_hidden_gems_playlist,
     build_universal_playlist,
 )
+from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts, SongVector, VectorMatch
@@ -67,6 +68,8 @@ def _make_ctx(**overrides: object) -> dict:
         "played_tracks": [],
         "max_genre_playlists": 10,
         "half_life_days": 30.0,
+        "artist_repeat_step": 0.18,
+        "genre_families": DEFAULT_GENRE_FAMILIES,
     }
     base.update(overrides)
     return base
@@ -127,7 +130,7 @@ def _make_db(
     to ``db.ml.search_similar_vectors`` returns the next list (converted to a
     tuple) from ``search_results``, else an empty tuple. ``db.library`` resolves
     opaque tokens through ``get_library_by_uuid`` and locators through
-    ``get_song``; ``list_song_tags_for_songs`` returns the configured sealed tag
+    ``list_songs_by_identity``; ``list_song_tags_for_songs`` returns the configured sealed tag
     assignments keyed by the requested locator.
     """
     db = MagicMock()
@@ -142,17 +145,26 @@ def _make_db(
         return_value=SimpleNamespace(library_uuid=_LIB_UUID, name="test-lib", root_path="/test-lib")
     )
 
-    if known_songs:
-        db.library.get_song = MagicMock(return_value=SimpleNamespace(normalized_path="rel/0.mp3"))
-    else:
-        db.library.get_song = MagicMock(return_value=None)
+    # Every matched song still exists unless ``known_songs`` is False (one batched read per library).
+    db.library.list_songs_by_identity = MagicMock(
+        side_effect=lambda locators: (
+            [SimpleNamespace(normalized_path=locator.normalized_path) for locator in locators] if known_songs else []
+        )
+    )
 
     configured_tags = tags_by_song_id or {}
-    db.library.list_song_tags_for_songs = MagicMock(
-        side_effect=lambda locators: {
-            locator: _assignments_for(_fid_from_path(locator.normalized_path), configured_tags) for locator in locators
+
+    def _tags(locators: list[SongIdentity], name_starts_with: str | None = None) -> dict[SongIdentity, object]:
+        return {
+            locator: tuple(
+                a
+                for a in _assignments_for(_fid_from_path(locator.normalized_path), configured_tags)
+                if name_starts_with is None or a.name.startswith(name_starts_with)
+            )
+            for locator in locators
         }
-    )
+
+    db.library.list_song_tags_for_songs = MagicMock(side_effect=_tags)
 
     configured_vectors = vectors or {}
 
@@ -565,6 +577,32 @@ def test_hidden_gems_leaves_out_discovery_songs() -> None:
 
 @pytest.mark.unit
 @pytest.mark.mocked
+def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
+    """Requirement: every personal playlist follows the artist re-ranking (artist_rerank_comp), at the step set in Settings.
+
+    One rule holds for every playlist type; its step is adjustable in Settings.
+    """
+    ctx = _make_ctx(max_songs=6, artist_repeat_step=0.5)  # step 3 places
+    big = [_make_result(i) for i in range(10, 17)]
+    db = _make_db(
+        cold_count=1000,
+        search_results=[big, [_make_result(30)]],
+        tags_by_song_id={**{i: {"artist": "Big"} for i in range(10, 17)}, 30: {"artist": "Other"}},
+    )
+
+    result = build_discovery_playlist(db, ctx)
+
+    # Big's songs sit at ranks 0, 1+3, 2+6, ...; Other (rank 7) lands between Big's 2nd and 3rd.
+    assert result[0]["file_ids"] == [
+        _token_for(10),
+        _token_for(11),
+        _token_for(30),
+        *(_token_for(i) for i in range(12, 15)),
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
 def test_discovery_keeps_one_copy_of_each_song() -> None:
     """Requirement: a playlist holds one copy of a song, the best-ranked one.
 
@@ -740,6 +778,58 @@ def test_genre_builds_playlist_from_played_tracks() -> None:
     assert set(entry["file_ids"]) == expected
 
 
+def _genre_case(artist_of: dict[int, str], max_songs: int) -> list[str]:
+    """Run the genre builder over ranked results 1000.. with the given artist tags."""
+    played = [1, 2, 3]
+    played_tokens = [_token_for(fid) for fid in played]
+    ctx = _make_ctx(
+        played_file_ids=played_tokens,
+        max_songs=max_songs,
+        played_tracks=[{"file_id": token, "playcount": 5, "last_played": 100_000_000} for token in played_tokens],
+    )
+    tags = {fid: {"genre": "Rock"} for fid in played}
+    tags.update({fid: {"artist": artist} for fid, artist in artist_of.items()})
+    search = [_make_result(i) for i in sorted(artist_of)]
+    db = _make_db(
+        cold_count=1000,
+        search_results=[search],
+        vectors={fid: _make_song_vector(fid, seed=fid) for fid in played},
+        tags_by_song_id=tags,
+    )
+    return build_genre_playlists(db, ctx)[0]["file_ids"]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_genre_mix_spreads_out_an_artists_songs() -> None:
+    """Requirement: a genre mix re-ranks by artist (artist_rerank_comp), default step 0.18 of the length.
+
+    """
+    # Ranked: 10 songs by Big first, then 110 songs by 110 different artists.
+    artist_of = {1000 + i: "Big" for i in range(10)}
+    artist_of.update({1010 + i: f"Artist {i}" for i in range(_GENRE_MIN_SONGS + 10)})
+
+    file_ids = _genre_case(artist_of, max_songs=20)
+
+    # 20 songs -> step round(3.6) = 4: Big's k-th song sits at rank k + 4k.
+    big = [_token_for(1000 + i) for i in range(5)]
+    others = [_token_for(1010 + i) for i in range(15)]
+    assert file_ids == [*big[:3], *others[:5], big[3], *others[5:10], big[4], *others[10:15]]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_genre_mix_of_one_artist_still_fills() -> None:
+    """Requirement: re-ranking drops nothing: a genre held by one artist still fills, in rank order.
+
+    """
+    artist_of = {1000 + i: "Solo" for i in range(_GENRE_MIN_SONGS + 10)}
+
+    file_ids = _genre_case(artist_of, max_songs=20)
+
+    assert file_ids == [_token_for(1000 + i) for i in range(20)]
+
+
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_below_min_songs_is_skipped() -> None:
@@ -760,3 +850,37 @@ def test_genre_below_min_songs_is_skipped() -> None:
     result = build_genre_playlists(db, ctx)
 
     assert result == []
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_genre_mixes_are_one_per_family() -> None:
+    """Requirement: genre tags of one family make one mix, named after the family (genre_family_comp).
+
+    Without families, death metal, heavy metal, melodic death metal, metal, power metal and symphonic metal
+    each get a mix.
+    """
+    played = [1, 2, 3, 4]
+    played_tokens = [_token_for(fid) for fid in played]
+    ctx = _make_ctx(
+        played_file_ids=played_tokens,
+        max_songs=20,
+        played_tracks=[{"file_id": token, "playcount": 5, "last_played": 100_000_000} for token in played_tokens],
+    )
+    tags = {
+        1: {"genre": "Death Metal"},
+        2: {"genre": "Power Metal"},
+        3: {"genre": "Metal"},
+        4: {"genre": "Symphonic Metal"},
+    }
+    tags.update({1000 + i: {"artist": f"Artist {i}"} for i in range(_GENRE_MIN_SONGS + 10)})
+    db = _make_db(
+        cold_count=1000,
+        search_results=[[_make_result(1000 + i) for i in range(_GENRE_MIN_SONGS + 10)]],
+        vectors={fid: _make_song_vector(fid, seed=fid) for fid in played},
+        tags_by_song_id=tags,
+    )
+
+    playlists = build_genre_playlists(db, ctx)
+
+    assert [(p["playlist_type"], p["playlist_name"]) for p in playlists] == [("genre_metal", "Your Metal Mix")]

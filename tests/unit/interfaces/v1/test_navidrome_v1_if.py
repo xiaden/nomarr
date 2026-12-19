@@ -375,9 +375,9 @@ class TestGeneratePlaylistsEndpoint:
             message="",
             playlists=[],
         )
-        mock_navidrome_service.resolve_descriptor_to_token.side_effect = lambda d: (
-            _TOKEN if d["title"] == "Known" else None
-        )
+        mock_navidrome_service.resolve_descriptors_to_tokens.side_effect = lambda ds: [
+            _TOKEN if d["title"] == "Known" else None for d in ds
+        ]
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
@@ -391,11 +391,14 @@ class TestGeneratePlaylistsEndpoint:
         )
 
         assert response.status_code == 200
-        sent = mock_navidrome_service.resolve_descriptor_to_token.call_args_list[0].args[0]
+        # Spec: all descriptor plays are resolved in one batch call, in request order.
+        assert mock_navidrome_service.resolve_descriptors_to_tokens.call_count == 1
+        sent = mock_navidrome_service.resolve_descriptors_to_tokens.call_args.args[0][0]
         assert sent["title"] == "Known"
         assert sent["duration_ms"] == 1000
         top_plays = mock_navidrome_service.generate_playlists.call_args.kwargs["top_plays"]
-        assert top_plays == [{"file_id": _TOKEN, "playcount": 4, "last_played": 9}]
+        # Spec: last_played arrives in Unix seconds (Navidrome scrobble time); workflows weigh recency in ms.
+        assert top_plays == [{"file_id": _TOKEN, "playcount": 4, "last_played": 9000}]
 
     # Spec: every play must name its track, by token or by descriptor.
     def test_play_without_file_id_or_track_is_rejected(

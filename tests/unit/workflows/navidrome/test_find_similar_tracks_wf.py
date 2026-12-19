@@ -197,7 +197,7 @@ class TestFindSimilarTracksHappyPath:
 
         find_similar_tracks(SEED, count=25, backbone_id="effnet", db=db)
 
-        assert _captured_state["search"]["result_limit"] == 51  # type: ignore[index]
+        assert _captured_state["search"]["result_limit"] == 151  # type: ignore[index]
 
     @pytest.mark.unit
     def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
@@ -223,6 +223,24 @@ class TestFindSimilarTracksHappyPath:
         results = find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
 
         assert [r["nomarr_file_key"] for r in results] == ["songs/a.mp3", "songs/c.mp3"]
+
+    @pytest.mark.unit
+    def test_spreads_out_an_artists_songs(self) -> None:
+        """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp).
+
+        """
+        paths = [f"songs/big{i}.mp3" for i in range(7)] + ["songs/other.mp3"]
+        descriptor_map = {
+            _sid(p): _descriptor(p, title=f"Song {i}", artist="Big" if "big" in p else "Other")
+            for i, p in enumerate(paths)
+        }
+        db = _make_db(seed_song_vector=_seed_vector(), descriptor_map=descriptor_map)
+        _captured_state["ann_matches"] = tuple(VectorMatch(song=_sid(p), backbone="effnet", score=0.9) for p in paths)
+
+        results = find_similar_tracks(SEED, count=6, backbone_id="effnet", db=db)
+
+        # count 6 -> step 1: Big's k-th song sits at 2k, so Other (rank 7) beats Big's 5th (8).
+        assert [r["nomarr_file_key"] for r in results] == [*paths[:4], "songs/other.mp3", paths[4]]
 
     @pytest.mark.unit
     def test_does_not_use_navidrome_song_map_table(self) -> None:

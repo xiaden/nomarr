@@ -547,6 +547,9 @@ class LibraryDb:
     ) -> tuple[Song, ...]:
         return self._tags.find_songs_with_tag_pattern(tag_name, pattern, limit=limit)
 
+    def find_songs_with_tag_values_ci(self, tag_name: str, values: Collection[str]) -> dict[str, tuple[Song, ...]]:
+        return self._tags.find_songs_with_tag_values_ci(tag_name, values)
+
     def replace_song_tags(
         self,
         song: SongIdentity,

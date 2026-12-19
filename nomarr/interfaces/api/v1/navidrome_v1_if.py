@@ -1,26 +1,32 @@
 """Navidrome v1 API endpoints for integration use.
 
-Routes: /v1/navidrome/similar-track, /v1/navidrome/playlist/generate, /v1/navidrome/enroll.
+Routes: /v1/navidrome/similar-track, /v1/navidrome/mood-mix, /v1/navidrome/playlist/generate, /v1/navidrome/enroll.
 Auth: the API key or an enrolled plugin credential (verify_navidrome_access);
 /enroll is authorised by its one-time code alone.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from nomarr.facades.keys import KeyFacade  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+from nomarr.facades.mood_mix import (
+    MoodMixFacade,  # FastAPI resolves Annotated[...] at route registration
+    MoodMixUnavailableError,
+)
 from nomarr.facades.navidrome import (
     NavidromeFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
+from nomarr.helpers.time_helper import now_s
 from nomarr.interfaces.api.auth import get_key_service, verify_navidrome_access
-from nomarr.interfaces.api.web.dependencies import get_navidrome_service
+from nomarr.interfaces.api.web.dependencies import get_mood_mix_service, get_navidrome_service
 
 if TYPE_CHECKING:
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
@@ -118,6 +124,95 @@ async def navidrome_similar_tracks(
     )
 
 
+class MoodHistoryInput(BaseModel):
+    """One played track for a history-seeded mood mix.
+
+    ``play_times`` holds its plays of the last 28 days (unix seconds); ``playcount`` its plays over the year.
+    """
+
+    track: SeedTrackDescriptor
+    play_times: list[float] = Field(default_factory=list, max_length=10_000)
+    playcount: int = Field(default=0, ge=0)
+
+
+class MoodMixRequest(BaseModel):
+    """Request body for the mood mix endpoint: a single ``seed``, or the user's listening ``history``."""
+
+    seed: SeedTrackDescriptor | None = None
+    history: list[MoodHistoryInput] | None = Field(default=None, max_length=5_000)
+    now: float | None = None
+    mood: Literal["happy", "sad", "aggressive", "relaxed", "party", "danceable"]
+    count: int = Field(default=50, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def _one_seed_source(self) -> MoodMixRequest:
+        if (self.seed is None) == (self.history is None):
+            msg = "Give exactly one of seed or history."
+            raise ValueError(msg)
+        return self
+
+
+class MoodMixResponse(SimilarTracksResponse):
+    """Mood mix songs; for a history-seeded mix also the chosen seed and the window (days) that chose it."""
+
+    seed: SeedTrackDescriptor | None = None
+    window_days: int | None = None
+
+
+@router.post("/mood-mix", dependencies=[Depends(verify_navidrome_access)])
+async def navidrome_mood_mix(
+    body: MoodMixRequest,
+    svc: Annotated[MoodMixFacade, Depends(get_mood_mix_service)],
+) -> MoodMixResponse:
+    """Songs carrying a mood whose kind of it is closest to the seed's ("happy, but the same happy").
+
+    With ``history`` the seed is the weighted medoid of the user's recent plays that carry the mood
+    (``mood_seed_comp``); 404 when none was played in the last year.
+    """
+    if body.history is not None:
+        logger.info(
+            "[navidrome] mood-mix request: history=%d tracks mood=%s count=%d", len(body.history), body.mood, body.count
+        )
+        history = [
+            {"track": entry.track.model_dump(), "play_times": entry.play_times, "playcount": entry.playcount}
+            for entry in body.history
+        ]
+        now = body.now if body.now is not None else float(now_s().value)
+        try:
+            mix = await asyncio.to_thread(svc.mix_for_history, history, body.mood, body.count, now)
+        except MoodMixUnavailableError as exc:
+            logger.warning("[navidrome] mood-mix unavailable: %s", exc)
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            logger.info("[navidrome] mood-mix has no history seed: %s", exc)
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return MoodMixResponse(
+            songs=[SongDescriptor(**r) for r in mix["songs"]],
+            seed=SeedTrackDescriptor(**mix["seed"]) if mix["seed"] is not None else None,
+            window_days=mix["window_days"],
+        )
+
+    seed = cast("SeedTrackDescriptor", body.seed)
+    logger.info(
+        "[navidrome] mood-mix request: title=%r artist=%r mood=%s count=%d",
+        seed.title,
+        seed.artist,
+        body.mood,
+        body.count,
+    )
+    try:
+        results = await asyncio.to_thread(svc.mix_for_descriptor, seed.model_dump(), body.mood, body.count)
+    except MoodMixUnavailableError as exc:
+        logger.warning("[navidrome] mood-mix unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        logger.warning(
+            "[navidrome] mood-mix seed unresolved: title=%r artist=%r error=%s", seed.title, seed.artist, exc
+        )
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return MoodMixResponse(songs=[SongDescriptor(**r) for r in results])
+
+
 class TrackPlayInput(BaseModel):
     """Play history entry provided by the Navidrome plugin.
 
@@ -130,7 +225,7 @@ class TrackPlayInput(BaseModel):
     file_id: str | None = None
     track: SeedTrackDescriptor | None = None
     playcount: int = Field(ge=0)
-    last_played: int | None = None
+    last_played: int | None = Field(default=None, description="Unix time of the last play, in seconds.")
 
     @model_validator(mode="after")
     def _needs_track_reference(self) -> TrackPlayInput:
@@ -182,14 +277,19 @@ async def navidrome_generate_playlists(
     # descriptor-only plays to locator tokens.
     top_plays: list[TrackPlayData] = []
     unresolved = 0
+    by_descriptor = [p for p in body.top_plays if p.file_id is None and p.track is not None]
+    resolved_tokens = svc.resolve_descriptors_to_tokens(
+        [cast("TrackDescriptor", p.track.model_dump()) for p in by_descriptor if p.track is not None]
+    )
+    token_of = {id(p): token for p, token in zip(by_descriptor, resolved_tokens, strict=True)}
     for p in body.top_plays:
-        file_id = p.file_id
-        if file_id is None and p.track is not None:
-            file_id = svc.resolve_descriptor_to_token(cast("TrackDescriptor", p.track.model_dump()))
+        file_id = p.file_id if p.file_id is not None else token_of.get(id(p))
         if file_id is None:
             unresolved += 1
             continue
-        top_plays.append(TrackPlayData(file_id=file_id, playcount=p.playcount, last_played=p.last_played))
+        # The API takes seconds (Navidrome's scrobble time); the workflows weigh recency in ms.
+        last_played_ms = p.last_played * 1000 if p.last_played is not None else None
+        top_plays.append(TrackPlayData(file_id=file_id, playcount=p.playcount, last_played=last_played_ms))
 
     logger.info(
         "[navidrome] playlist/generate request: user_id=%s top_plays=%d unresolved=%d enabled_types=%s max_songs=%s",

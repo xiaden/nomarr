@@ -16,9 +16,9 @@ import contextlib
 import json
 import logging
 import multiprocessing
-import os
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.database_url_helper import database_url
 from nomarr.helpers.dataclasses.app_dataclasses import GpuResourceSnapshot
 
 logger = logging.getLogger(__name__)
@@ -80,9 +80,7 @@ class GPUHealthMonitor(multiprocessing.Process):
 
         logger.info("[GPUHealthMonitor] Starting GPU health monitoring process")
         try:
-            db = Database(
-                url=os.environ.get("PG_DATABASE_URL", "postgresql+psycopg2://nomarr:nomarr@localhost:5432/nomarr")
-            )
+            db = Database(url=database_url())
         except OSError as e:
             logger.exception("[GPUHealthMonitor] Failed to create DB connection: %s", e)
             self._send_heartbeat("unhealthy")

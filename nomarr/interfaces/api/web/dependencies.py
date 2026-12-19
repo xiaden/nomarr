@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from nomarr.facades.library import LibraryFacade
     from nomarr.facades.metadata import MetadataFacade
     from nomarr.facades.ml import MLFacade
+    from nomarr.facades.mood_mix import MoodMixFacade
     from nomarr.facades.navidrome import NavidromeFacade
     from nomarr.facades.playlist_import import PlaylistImportFacade
     from nomarr.facades.preferences import PreferencesFacade
@@ -202,6 +203,16 @@ def get_mood_duel_service() -> MoodDuelFacade:
     if not service:
         raise HTTPException(status_code=503, detail="Mood duels not available")
     return cast("MoodDuelFacade", service)
+
+
+def get_mood_mix_service() -> MoodMixFacade:
+    """Get MoodMixFacade instance (mood mixes)."""
+    from nomarr.app import application
+
+    service = application.services.get("mood_mix")
+    if not service:
+        raise HTTPException(status_code=503, detail="Mood mixes not available")
+    return cast("MoodMixFacade", service)
 
 
 def get_vector_search_service() -> VectorSearchFacade:

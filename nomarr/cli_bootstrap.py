@@ -20,6 +20,7 @@ import logging
 
 from nomarr.facades.keys import KeyFacade
 from nomarr.facades.metadata import MetadataFacade
+from nomarr.helpers.database_url_helper import database_url
 from nomarr.persistence.db import Database
 from nomarr.services.config_svc import ConfigService
 
@@ -29,16 +30,15 @@ logger = logging.getLogger(__name__)
 def get_database() -> Database:
     """Get Database instance for CLI operations.
 
-    Connects to PostgreSQL using PG_DATABASE_URL environment variable.
+    Connects to PostgreSQL at ``database_url()``: the ``PG_DATABASE_URL``
+    environment variable, else the Compose secret file (``docker exec``
+    does not inherit the server's environment).
 
     Returns:
         Database instance
 
     """
-    import os
-
-    url = os.environ.get("PG_DATABASE_URL", "postgresql+psycopg2://nomarr:nomarr@localhost:5432/nomarr")
-    return Database(url=url)
+    return Database(url=database_url())
 
 
 def get_keys_service() -> KeyFacade:

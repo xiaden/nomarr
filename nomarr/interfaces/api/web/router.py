@@ -19,6 +19,7 @@ from nomarr.interfaces.api.web import library_if as library
 from nomarr.interfaces.api.web import library_scan_if as library_scan
 from nomarr.interfaces.api.web import metadata_if as metadata
 from nomarr.interfaces.api.web import ml_if as ml
+from nomarr.interfaces.api.web import mood_mix_if as mood_mix
 from nomarr.interfaces.api.web import navidrome_if as navidrome
 from nomarr.interfaces.api.web import playlist_import_if as playlist_import
 from nomarr.interfaces.api.web import preferences_if as preferences
@@ -52,6 +53,7 @@ router.include_router(songs.router)
 router.include_router(library_scan.router)
 router.include_router(metadata.router)
 router.include_router(ml.router)
+router.include_router(mood_mix.router)
 router.include_router(navidrome.router)
 router.include_router(playlist_import.router)
 router.include_router(tag_curation.router)

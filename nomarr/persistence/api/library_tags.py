@@ -370,6 +370,25 @@ class LibraryTagsDb:
             )
         )
 
+    def find_songs_with_tag_values_ci(
+        self,
+        tag_name: str,
+        values: Collection[str],
+    ) -> dict[str, tuple[Song, ...]]:
+        """Songs per lower-cased value, for ``default``-namespace *tag_name* values equal to any of *values* ignoring case.
+
+        The batch form of an ILIKE search without wildcards: one query for many
+        values. Keys are ``str.lower()`` of the stored value; a stored value
+        that Postgres and Python lower-case differently is not found.
+        """
+        wanted = {value.lower() for value in values}
+        found: dict[str, list[Song]] = {}
+        for value, row in self._song_tag_repo.search_songs_by_tag_values_ci(tag_name, wanted, namespace="default"):
+            key = value.lower()
+            if key in wanted:
+                found.setdefault(key, []).append(song_from_row(row))
+        return {key: tuple(songs) for key, songs in found.items()}
+
     # ------------------------------------------------------------------
     # Song-tag mutations
     # ------------------------------------------------------------------

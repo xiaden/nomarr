@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -13,6 +14,9 @@ from nomarr.cli_bootstrap import (
     get_metadata_service,
 )
 from nomarr.persistence.db import Database
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class TestGetDatabase:
@@ -39,17 +43,32 @@ class TestGetDatabase:
 
         mock_db_cls.assert_called_once_with(url="postgresql://custom:url@host:5432/customdb")
 
+    # Spec: `docker exec nomarr nom ...` reaches the server's database. The entrypoint copies the
+    # Compose secret into the main process's environment only, so the CLI reads the secret file.
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_uses_default_url_when_env_not_set(self) -> None:
-        """get_database() falls back to default URL when PG_DATABASE_URL is not set."""
-        import os
-
+    def test_reads_compose_secret_when_env_not_set(self, tmp_path: Path) -> None:
+        """get_database() reads /run/secrets/PG_DATABASE_URL when the variable is unset."""
+        secret = tmp_path / "PG_DATABASE_URL"
+        secret.write_text("postgresql://from:secret@nomarr-postgres:5432/nomarr\n", encoding="utf-8")
         with (
             patch("nomarr.cli_bootstrap.Database") as mock_db_cls,
             patch.dict("os.environ", {}, clear=True),
+            patch("nomarr.helpers.database_url_helper.SECRET_FILE", secret),
         ):
-            os.environ.pop("PG_DATABASE_URL", None)
+            get_database()
+
+        mock_db_cls.assert_called_once_with(url="postgresql://from:secret@nomarr-postgres:5432/nomarr")
+
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_uses_default_url_when_env_and_secret_missing(self, tmp_path: Path) -> None:
+        """get_database() falls back to the local development URL with neither variable nor secret."""
+        with (
+            patch("nomarr.cli_bootstrap.Database") as mock_db_cls,
+            patch.dict("os.environ", {}, clear=True),
+            patch("nomarr.helpers.database_url_helper.SECRET_FILE", tmp_path / "absent"),
+        ):
             get_database()
 
         mock_db_cls.assert_called_once_with(url="postgresql+psycopg2://nomarr:nomarr@localhost:5432/nomarr")

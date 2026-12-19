@@ -3458,6 +3458,33 @@
     "title": "MoodHeadExplanation",
     "type": "object"
    },
+   "MoodHistoryInput": {
+    "description": "One played track for a history-seeded mood mix.\n\n``play_times`` holds its plays of the last 28 days (unix seconds); ``playcount`` its plays over the year.",
+    "properties": {
+     "play_times": {
+      "items": {
+       "type": "number"
+      },
+      "maxItems": 10000,
+      "title": "Play Times",
+      "type": "array"
+     },
+     "playcount": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Playcount",
+      "type": "integer"
+     },
+     "track": {
+      "$ref": "#/components/schemas/SeedTrackDescriptor"
+     }
+    },
+    "required": [
+     "track"
+    ],
+    "title": "MoodHistoryInput",
+    "type": "object"
+   },
    "MoodHistoryItem": {
     "properties": {
      "ended_at_ms": {
@@ -3543,6 +3570,78 @@
      "build"
     ],
     "title": "MoodIndexStatus",
+    "type": "object"
+   },
+   "MoodMixSong": {
+    "description": "One song of the mix.",
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Opaque SongLocator token (nomarr_file_key)",
+      "title": "File Id"
+     },
+     "score": {
+      "description": "Cosine similarity of the song's kind of the mood to the seed's",
+      "title": "Score",
+      "type": "number"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "artist",
+     "album",
+     "score"
+    ],
+    "title": "MoodMixSong",
+    "type": "object"
+   },
+   "MoodMixStatus": {
+    "description": "Whether mood mixes can be made yet.",
+    "properties": {
+     "moods": {
+      "items": {
+       "enum": [
+        "happy",
+        "sad",
+        "aggressive",
+        "relaxed",
+        "party",
+        "danceable"
+       ],
+       "type": "string"
+      },
+      "title": "Moods",
+      "type": "array"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ready",
+     "moods"
+    ],
+    "title": "MoodMixStatus",
     "type": "object"
    },
    "MoodPairItemResponse": {
@@ -5782,6 +5881,7 @@
         "type": "null"
        }
       ],
+      "description": "Unix time of the last play, in seconds.",
       "title": "Last Played"
      },
      "playcount": {
@@ -6799,6 +6899,161 @@
     ],
     "title": "LibraryStatsResponse",
     "type": "object"
+   },
+   "nomarr__interfaces__api__types__mood_mix_types__MoodMixRequest": {
+    "description": "A seed song, a mood, and how many songs to return.",
+    "properties": {
+     "count": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "file_id": {
+      "description": "Opaque SongLocator token for the seed song",
+      "title": "File Id",
+      "type": "string"
+     },
+     "mood": {
+      "enum": [
+       "happy",
+       "sad",
+       "aggressive",
+       "relaxed",
+       "party",
+       "danceable"
+      ],
+      "title": "Mood",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_id",
+     "mood"
+    ],
+    "title": "MoodMixRequest",
+    "type": "object"
+   },
+   "nomarr__interfaces__api__types__mood_mix_types__MoodMixResponse": {
+    "description": "The ranked mix, best first.",
+    "properties": {
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/MoodMixSong"
+      },
+      "title": "Songs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "songs"
+    ],
+    "title": "MoodMixResponse",
+    "type": "object"
+   },
+   "nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixRequest": {
+    "description": "Request body for the mood mix endpoint: a single ``seed``, or the user's listening ``history``.",
+    "properties": {
+     "count": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "history": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MoodHistoryInput"
+        },
+        "maxItems": 5000,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "History"
+     },
+     "mood": {
+      "enum": [
+       "happy",
+       "sad",
+       "aggressive",
+       "relaxed",
+       "party",
+       "danceable"
+      ],
+      "title": "Mood",
+      "type": "string"
+     },
+     "now": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Now"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SeedTrackDescriptor"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "mood"
+    ],
+    "title": "MoodMixRequest",
+    "type": "object"
+   },
+   "nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixResponse": {
+    "description": "Mood mix songs; for a history-seeded mix also the chosen seed and the window (days) that chose it.",
+    "properties": {
+     "seed": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SeedTrackDescriptor"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/SongDescriptor"
+      },
+      "title": "Songs",
+      "type": "array"
+     },
+     "window_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Window Days"
+     }
+    },
+    "required": [
+     "songs"
+    ],
+    "title": "MoodMixResponse",
+    "type": "object"
    }
   },
   "securitySchemes": {
@@ -6891,6 +7146,54 @@
      }
     },
     "summary": "Navidrome Enroll",
+    "tags": [
+     "Integration: Navidrome",
+     "navidrome"
+    ]
+   }
+  },
+  "/api/v1/navidrome/mood-mix": {
+   "post": {
+    "description": "Songs carrying a mood whose kind of it is closest to the seed's (\"happy, but the same happy\").\n\nWith ``history`` the seed is the weighted medoid of the user's recent plays that carry the mood\n(``mood_seed_comp``); 404 when none was played in the last year.",
+    "operationId": "navidrome_mood_mix_api_v1_navidrome_mood_mix_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Navidrome Mood Mix",
     "tags": [
      "Integration: Navidrome",
      "navidrome"
@@ -10722,6 +11025,80 @@
     "summary": "List Songs For Entity",
     "tags": [
      "metadata"
+    ]
+   }
+  },
+  "/api/web/mood-mix": {
+   "post": {
+    "description": "Songs carrying the mood whose kind of it is closest to the seed's, best first.",
+    "operationId": "mood_mix_api_web_mood_mix_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/nomarr__interfaces__api__types__mood_mix_types__MoodMixRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/nomarr__interfaces__api__types__mood_mix_types__MoodMixResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mood Mix",
+    "tags": [
+     "Mood mix"
+    ]
+   }
+  },
+  "/api/web/mood-mix/status": {
+   "get": {
+    "description": "Whether the mood mix index is built, and the moods a mix can be made for.",
+    "operationId": "mood_mix_status_api_web_mood_mix_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodMixStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mood Mix Status",
+    "tags": [
+     "Mood mix"
     ]
    }
   },

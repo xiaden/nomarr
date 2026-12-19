@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.components.navidrome.artist_rerank_comp import artist_repeat_step, rerank_by_artist
+from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.navidrome_dto import (
@@ -57,11 +59,19 @@ def _resolve_token(db: Database, token: str) -> SongIdentity | None:
     return SongIdentity(library=identity, normalized_path=payload.path)
 
 
-def _match_to_token(db: Database, match: VectorMatch) -> str | None:
-    """Validate an ANN match's locator and return its opaque token, else ``None``."""
-    if db.library.get_song(match.song) is None:
-        return None
-    return encode_song_locator(match.song)
+def _match_tokens(db: Database, matches: Sequence[VectorMatch]) -> list[tuple[VectorMatch, str]]:
+    """ANN matches whose song still exists, with their opaque tokens, in rank order (one read per library)."""
+    by_library: dict[str, list[SongIdentity]] = {}
+    for match in matches:
+        by_library.setdefault(match.song.library.library_uuid, []).append(match.song)
+    present: set[tuple[str, str]] = set()
+    for library_uuid, songs in by_library.items():
+        present.update((library_uuid, song.normalized_path) for song in db.library.list_songs_by_identity(songs))
+    return [
+        (match, encode_song_locator(match.song))
+        for match in matches
+        if (match.song.library.library_uuid, match.song.normalized_path) in present
+    ]
 
 
 def _tag_values_for_locators(
@@ -72,24 +82,31 @@ def _tag_values_for_locators(
     """Batch-read one tag's values per locator through the authoritative facade."""
     if not locators:
         return {}
-    assignments = db.library.list_song_tags_for_songs(list(locators))
+    assignments = db.library.list_song_tags_for_songs(list(locators), name_starts_with=name)
     return {
         locator: {str(assignment.value) for assignment in assigns if assignment.name == name}
         for locator, assigns in assignments.items()
     }
 
 
-def _same_song_keys(db: Database, locators: Sequence[SongIdentity]) -> dict[SongIdentity, tuple[str, str]]:
-    """Normalized (title, artist) per locator; songs missing either tag get no key."""
+def _title_artist(db: Database, locators: Sequence[SongIdentity]) -> dict[SongIdentity, tuple[str, str]]:
+    """Normalized (title, artist) per locator; either may be empty when its tag is missing."""
     if not locators:
         return {}
-    keys: dict[SongIdentity, tuple[str, str]] = {}
-    for locator, assigns in db.library.list_song_tags_for_songs(list(locators)).items():
-        title = next((str(a.value) for a in assigns if a.name == "title"), "")
-        artist = next((str(a.value) for a in assigns if a.name == "artist"), "")
-        if title and artist:
-            keys[locator] = (normalize_title(title), normalize_artist(artist))
-    return keys
+    titles = db.library.list_song_tags_for_songs(list(locators), name_starts_with="title")
+    artists = db.library.list_song_tags_for_songs(list(locators), name_starts_with="artist")
+    out: dict[SongIdentity, tuple[str, str]] = {}
+    for locator in {*titles, *artists}:
+        title = next((str(a.value) for a in titles.get(locator, ()) if a.name == "title"), "")
+        artist = next((str(a.value) for a in artists.get(locator, ()) if a.name == "artist"), "")
+        out[locator] = (normalize_title(title) if title else "", normalize_artist(artist) if artist else "")
+    return out
+
+
+def _same_song_key(names: dict[SongIdentity, tuple[str, str]], locator: SongIdentity) -> tuple[str, str] | None:
+    """Library copies of one song share a normalized title + artist; ``None`` when either is missing."""
+    title, artist = names.get(locator, ("", ""))
+    return (title, artist) if title and artist else None
 
 
 def _distinct_songs(
@@ -97,28 +114,41 @@ def _distinct_songs(
     picks: Sequence[tuple[SongIdentity, str]],
     limit: int,
     exclude: Sequence[tuple[SongIdentity, str]] = (),
+    *,
+    artist_step: int | None,
 ) -> list[tuple[SongIdentity, str]]:
-    """Keep the first copy of each song, in rank order, up to ``limit``.
+    """Keep the first copy of each song, in rank order, up to ``limit``, re-ranked by artist.
 
-    Library copies of one song (duplicate files or editions) share a
-    normalized title + artist; only the best-ranked copy is kept. Picks in
-    ``exclude`` (and every copy of their songs) are dropped.
+    Library copies of one song (duplicate files or editions) share a normalized title +
+    artist; only the best-ranked copy is kept. Picks in ``exclude`` (and every copy of their
+    songs) are dropped. Then the universal artist rule (``artist_rerank_comp``) pushes each
+    artist's next song back ``artist_step`` places per song already taken from them; ``None``
+    keeps rank order.
     """
-    keys = _same_song_keys(db, [locator for locator, _ in [*picks, *exclude]])
+    names = _title_artist(db, [locator for locator, _ in [*picks, *exclude]])
     seen_tokens = {token for _, token in exclude}
-    seen_keys = {keys[locator] for locator, _ in exclude if locator in keys}
-    kept: list[tuple[SongIdentity, str]] = []
+    seen_keys = {key for locator, _ in exclude if (key := _same_song_key(names, locator)) is not None}
+    distinct: list[tuple[SongIdentity, str]] = []
     for locator, token in picks:
-        if len(kept) >= limit:
-            break
-        key = keys.get(locator)
+        key = _same_song_key(names, locator)
         if token in seen_tokens or (key is not None and key in seen_keys):
             continue
         seen_tokens.add(token)
         if key is not None:
             seen_keys.add(key)
-        kept.append((locator, token))
-    return kept
+        distinct.append((locator, token))
+    if artist_step is None:
+        return distinct[:limit]
+    return rerank_by_artist(distinct, lambda pick: _artist_of(names, pick), limit, artist_step)
+
+
+def _artist_step(ctx: NavidromePersonalPlaylistContext) -> int:
+    """Places an artist's next song moves back per song already in the playlist."""
+    return artist_repeat_step(ctx["max_songs"], ctx["artist_repeat_step"])
+
+
+def _artist_of(names: dict[SongIdentity, tuple[str, str]], pick: tuple[SongIdentity, str]) -> str:
+    return names.get(pick[0], ("", ""))[1]
 
 
 def _tokens(picks: Sequence[tuple[SongIdentity, str]]) -> list[str]:
@@ -188,11 +218,10 @@ def build_familiar_playlist(
         return []
 
     picks: list[tuple[SongIdentity, str]] = []
-    for match in raw_results:
-        token = _match_to_token(db, match)
-        if token is not None and token in played:
+    for match, token in _match_tokens(db, raw_results):
+        if token in played:
             picks.append((match.song, token))
-    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"]))
+    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"], artist_step=_artist_step(ctx)))
 
     return [
         NavidromePersonalPlaylistEntry(
@@ -212,11 +241,10 @@ def _discovery_picks(db: Database, ctx: NavidromePersonalPlaylistContext) -> lis
         return None
 
     picks: list[tuple[SongIdentity, str]] = []
-    for match in raw_results:
-        token = _match_to_token(db, match)
-        if token is not None and token not in played:
+    for match, token in _match_tokens(db, raw_results):
+        if token not in played:
             picks.append((match.song, token))
-    return _distinct_songs(db, picks, ctx["max_songs"])
+    return _distinct_songs(db, picks, ctx["max_songs"], artist_step=_artist_step(ctx))
 
 
 def build_discovery_playlist(
@@ -259,11 +287,7 @@ def build_hidden_gems_playlist(
     if raw_results is None:
         return []
 
-    candidates: list[tuple[VectorMatch, str]] = []
-    for match in raw_results:
-        token = _match_to_token(db, match)
-        if token is not None:
-            candidates.append((match, token))
+    candidates = _match_tokens(db, raw_results)
 
     if known_artists:
         candidate_artists = _tag_values_for_locators(db, [match.song for match, _ in candidates], "artist")
@@ -275,7 +299,7 @@ def build_hidden_gems_playlist(
 
     discovery = _discovery_picks(db, ctx) or []
     picks = [(match.song, token) for match, token in candidates]
-    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"], exclude=discovery))
+    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"], exclude=discovery, artist_step=_artist_step(ctx)))
 
     return [
         NavidromePersonalPlaylistEntry(
@@ -295,17 +319,20 @@ def build_universal_playlist(
     if raw_results is None:
         return []
 
-    picks: list[tuple[SongIdentity, str]] = []
-    for match in raw_results:
-        token = _match_to_token(db, match)
-        if token is not None:
-            picks.append((match.song, token))
-    adapted_file_ids = _tokens(_distinct_songs(db, picks, len(picks)))
+    picks = [(match.song, token) for match, token in _match_tokens(db, raw_results)]
+    distinct = _distinct_songs(db, picks, len(picks), artist_step=None)
+    names = _title_artist(db, [locator for locator, _ in distinct])
+    stride = max(1, len(distinct) // ctx["max_songs"])
+    # Re-rank the whole pool before stride sampling; the push-back is scaled by the stride so
+    # it means the same number of places in the finished playlist as in the other types.
+    reranked = rerank_by_artist(
+        distinct, lambda pick: _artist_of(names, pick), len(distinct), _artist_step(ctx) * stride
+    )
+    adapted_file_ids = _tokens(reranked)
 
     file_ids: list[str] = []
     if adapted_file_ids:
-        step = max(1, len(adapted_file_ids) // ctx["max_songs"])
-        sampled = adapted_file_ids[::step][: ctx["max_songs"]]
+        sampled = adapted_file_ids[::stride][: ctx["max_songs"]]
         random.shuffle(sampled)
         file_ids = sampled
 
@@ -322,7 +349,7 @@ def build_genre_playlists(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
 ) -> list[NavidromePersonalPlaylistEntry]:
-    """Build per-genre playlists using per-genre recency-weighted centroids."""
+    """Build one playlist per genre family (``genre_family_comp``) from recency-weighted family centroids."""
     played_tracks = ctx["played_tracks"]
     if not played_tracks:
         return []
@@ -358,20 +385,30 @@ def build_genre_playlists(
     decay_lambda = math.log(2) / half_life
     fallback_days = half_life * 2
 
-    genre_data: dict[str, list[tuple[float, list[float]]]] = {}
+    weighted_plays: list[tuple[SongIdentity, float, list[float]]] = []
     for play in played_tracks:
         pid = play["file_id"]
         if pid is None or pid not in vector_map:
             continue
-        vec = vector_map[pid]
-        song = token_to_song[pid]
-
         last_ms = play["last_played"]
         days_since = (now_ms_val - last_ms) / _MS_PER_DAY if last_ms is not None else fallback_days
         weight = math.log(1 + play["playcount"]) * math.exp(-decay_lambda * days_since)
+        weighted_plays.append((token_to_song[pid], weight, vector_map[pid]))
 
-        for genre in file_genres.get(song, set()):
-            genre_data.setdefault(genre, []).append((weight, vec))
+    weight_by_song: dict[SongIdentity, float] = {}
+    for song, weight, _ in weighted_plays:
+        weight_by_song[song] = weight_by_song.get(song, 0.0) + weight
+    family_of = assign_families(
+        {song: file_genres.get(song, set()) for song in weight_by_song},
+        weight_by_song,
+        parse_families(ctx["genre_families"]),
+    )
+
+    # A play counts once per family, however many of the family's tags its song carries.
+    genre_data: dict[str, list[tuple[float, list[float]]]] = {}
+    for song, weight, vec in weighted_plays:
+        for family in {family_of[genre] for genre in file_genres.get(song, set())}:
+            genre_data.setdefault(family, []).append((weight, vec))
 
     if not genre_data:
         logger.debug("[navidrome] No genre affinities found for user; skipping genre playlists")
@@ -392,7 +429,8 @@ def build_genre_playlists(
             centroid = centroid / norm
         genre_centroids[genre] = centroid.tolist()
 
-    fetch_limit = ctx["max_songs"] * 3
+    # Deeper than max_songs so the artist cap still has other artists to draw on.
+    fetch_limit = ctx["max_songs"] * 6
 
     playlists: list[NavidromePersonalPlaylistEntry] = []
     for genre in top_genres:
@@ -413,17 +451,13 @@ def build_genre_playlists(
             )
             continue
 
-        genre_picks: list[tuple[SongIdentity, str]] = []
-        for match in raw_results:
-            match_token = _match_to_token(db, match)
-            if match_token is not None:
-                genre_picks.append((match.song, match_token))
-        file_ids = _tokens(_distinct_songs(db, genre_picks, ctx["max_songs"]))
+        genre_picks = [(match.song, token) for match, token in _match_tokens(db, raw_results)]
+        file_ids = _tokens(_distinct_songs(db, genre_picks, ctx["max_songs"], artist_step=_artist_step(ctx)))
 
         playlists.append(
             NavidromePersonalPlaylistEntry(
                 playlist_type=f"genre_{genre.lower()}",
-                playlist_name=f"Your {genre.title()} Mix",
+                playlist_name=f"Your {genre if genre != genre.lower() else genre.title()} Mix",
                 file_ids=file_ids,
             ),
         )

@@ -62,6 +62,7 @@ class TestNavidromeServiceGeneratePlaylists:
             "pp_type_hidden_gems": True,
             "pp_type_genre": True,
             "pp_type_universal": True,
+            "pp_artist_repeat_step": 0.25,
         }
         service, config_service = _make_service(config_values)
 
@@ -87,6 +88,8 @@ class TestNavidromeServiceGeneratePlaylists:
             "pp_half_life_days",
             "pp_top_n",
             "pp_min_play_count",
+            "pp_artist_repeat_step",
+            "pp_genre_families",
         ]
         assert "vector_backbone_id" not in called_keys
         assert not any(key.startswith("playlist_") for key in called_keys)

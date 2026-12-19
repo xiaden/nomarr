@@ -1,0 +1,53 @@
+"""Mood mixes: songs with the same kind of a mood as a seed song (web UI).
+
+Auth: session token (verify_session).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Annotated, cast
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from nomarr.facades.library import LibraryFacade  # FastAPI resolves Annotated[...] at route registration
+from nomarr.facades.mood_mix import MoodMixFacade, MoodMixUnavailableError
+from nomarr.interfaces.api.auth import verify_session
+from nomarr.interfaces.api.types.mood_mix_types import MoodMixRequest, MoodMixResponse, MoodMixSong, MoodMixStatus
+from nomarr.interfaces.api.web.dependencies import get_library_service, get_mood_mix_service, resolve_song_locator
+
+if TYPE_CHECKING:
+    from nomarr.interfaces.api.types.mood_mix_types import MoodName
+
+router = APIRouter(prefix="/mood-mix", tags=["Mood mix"])
+
+Service = Annotated[MoodMixFacade, Depends(get_mood_mix_service)]
+Library = Annotated[LibraryFacade, Depends(get_library_service)]
+
+
+@router.get("/status", dependencies=[Depends(verify_session)])
+async def mood_mix_status(service: Service) -> MoodMixStatus:
+    """Whether the mood mix index is built, and the moods a mix can be made for."""
+    return MoodMixStatus(
+        ready=await asyncio.to_thread(service.ready), moods=cast("list[MoodName]", list(service.moods))
+    )
+
+
+@router.post("", dependencies=[Depends(verify_session)])
+async def mood_mix(body: MoodMixRequest, service: Service, library: Library) -> MoodMixResponse:
+    """Songs carrying the mood whose kind of it is closest to the seed's, best first."""
+    seed = await resolve_song_locator(library, body.file_id)
+    try:
+        results = await asyncio.to_thread(service.mix_for_locator, seed, body.mood, body.count)
+    except MoodMixUnavailableError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    return MoodMixResponse(
+        songs=[
+            MoodMixSong(
+                file_id=r["nomarr_file_key"], title=r["title"], artist=r["artist"], album=r["album"], score=r["score"]
+            )
+            for r in results
+        ]
+    )

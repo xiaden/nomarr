@@ -57,9 +57,9 @@ def _verify_password(service: KeyFacade) -> int:
     password = getpass.getpass("Enter password to verify: ")
 
     if service.verify_password(password, password_hash):
-        print_success("✓ Password is correct")
+        print_success("Password is correct")
         return 0
-    print_error("✗ Password is incorrect")
+    print_error("Password is incorrect")
     return 1
 
 
@@ -85,8 +85,6 @@ def _reset_password(service: KeyFacade) -> int:
     # Use service method to reset password (hashes and stores internally)
     service.reset_admin_password(password1)
 
-    print_success("✓ Admin password updated successfully")
-    print_info("You can now log in to the web UI with the new password")
-    print_info("Web UI: http://<server>:8356/")
+    print_success("Admin password updated; existing web UI logins were signed out")
 
     return 0

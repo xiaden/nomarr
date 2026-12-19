@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
+from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
 from nomarr.components.navidrome.playlist_builder_comp import (
     build_discovery_playlist,
     build_familiar_playlist,
@@ -51,6 +53,8 @@ def generate_playlists(
     min_songs: int,
     max_genre_playlists: int = 5,
     pp_max_clusters: int = 10,
+    artist_repeat_step: float = DEFAULT_ARTIST_REPEAT_STEP,
+    genre_families: str = DEFAULT_GENRE_FAMILIES,
 ) -> list[NavidromePersonalPlaylistEntry]:
     """Generate personal playlists for *user_id* from caller-provided play history.
 
@@ -77,6 +81,8 @@ def generate_playlists(
         min_songs: Minimum tracks for a playlist to be kept.
         max_genre_playlists: Maximum genre-specific playlists to generate (hard cap: 25).
         pp_max_clusters: Maximum number of genre clusters for taste profile computation.
+        artist_repeat_step: Artist re-ranking push-back as a share of ``max_songs``.
+        genre_families: Genre family list for genre mixes (``genre_family_comp``); empty = one per tag.
 
     Returns:
         List of generated playlists, each containing ``playlist_type``,
@@ -120,6 +126,8 @@ def generate_playlists(
         played_tracks=played_tracks,
         max_genre_playlists=max_genre_playlists,
         half_life_days=half_life_days,
+        artist_repeat_step=artist_repeat_step,
+        genre_families=genre_families,
     )
 
     # Step 4: Dispatch enabled types to component builders

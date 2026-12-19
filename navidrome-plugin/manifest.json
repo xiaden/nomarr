@@ -1,12 +1,12 @@
 {
   "name": "nomarr",
   "author": "Nomarr",
-  "version": "0.5.0",
-  "description": "Nomarr audio-similarity Instant Mix and scheduled personal playlists",
+  "version": "0.11.0",
+  "description": "Nomarr audio-similarity Instant Mix, scheduled personal playlists and mood mixes",
   "website": "https://github.com/xiaden/nomarr",
   "permissions": {
     "http": {
-      "reason": "Call the Nomarr API (enroll, similar-track, playlist/generate). Hosts are pinned at build time: make package NOMARR_HOSTS=...",
+      "reason": "Call the Nomarr API (enroll, similar-track, playlist/generate, mood-mix). Hosts are pinned at build time: make package NOMARR_HOSTS=...",
       "requiredHosts": [
         "@NOMARR_HOSTS@"
       ]
@@ -32,6 +32,10 @@
     "kvstore": {
       "reason": "Keep the credential from enrolment out of the plugin settings, which every Navidrome admin can read",
       "maxSize": "64KB"
+    },
+    "taskqueue": {
+      "reason": "Run the nightly playlists and mood mixes as small queued jobs: Navidrome stops any single plugin call after 30 seconds",
+      "maxConcurrency": 1
     }
   },
   "config": {
@@ -118,6 +122,23 @@
                 "minimum": 1,
                 "maximum": 25,
                 "default": 5
+              },
+              "moods": {
+                "type": "array",
+                "title": "Mood Mixes",
+                "description": "One playlist per mood (\"Happy Mix\", ...), refreshed on each run from this user's most played tracks. Leave unset for all six; an empty list turns mood mixes off.",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "happy",
+                    "sad",
+                    "aggressive",
+                    "relaxed",
+                    "party",
+                    "danceable"
+                  ]
+                },
+                "uniqueItems": true
               }
             },
             "required": [
@@ -168,6 +189,10 @@
                 {
                   "type": "Control",
                   "scope": "#/properties/enabled_types"
+                },
+                {
+                  "type": "Control",
+                  "scope": "#/properties/moods"
                 },
                 {
                   "type": "Control",
