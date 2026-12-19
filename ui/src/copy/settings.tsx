@@ -119,8 +119,26 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { key: "pp_type_familiar", label: "Familiar mix", help: "Songs that sound like their favourites, leaning towards ones they already play.", kind: "boolean" },
       { key: "pp_type_discovery", label: "Discovery mix", help: "Songs that sound like their favourites but that they have never played.", kind: "boolean" },
       { key: "pp_type_hidden_gems", label: "Hidden gems mix", help: "Close matches from artists they don't listen to yet.", kind: "boolean" },
-      { key: "pp_type_genre", label: "Genre mixes", help: "One mix per favourite genre, weighted by how recently they played it.", kind: "boolean" },
+      { key: "pp_type_genre", label: "Genre mixes", help: "One mix per favourite genre family, weighted by how recently they played it.", kind: "boolean" },
+      {
+        key: "pp_genre_families",
+        label: "Genre families",
+        help: "Which genre tags share a mix. Write it as Family: keyword, keyword | Family: … A tag joins the first family with a keyword that starts one of its words (Melodic Death Metal → Metal), so put specific families before broad ones. Tags with no keyword join the family their songs usually also carry. Leave it empty for one mix per tag.",
+        kind: "text",
+      },
       { key: "pp_type_universal", label: "Universal mix", help: "A deliberately varied blend across their whole taste.", kind: "boolean" },
+      {
+        key: "pp_artist_repeat_step",
+        label: "Artist spread",
+        help: "Each song already in a mix from an artist pushes that artist's next song this share of the mix further back (0.18 = 9 places in a 50-song mix). Applies to every mix, Instant Mix and mood mixes. 0 turns it off.",
+        kind: "number",
+      },
+      {
+        key: "mood_mix_half_life_days",
+        label: "Mood mix memory (days)",
+        help: "Nightly mood mixes start from what someone played lately in that mood. A play this many days old counts half as much as one today.",
+        kind: "number",
+      },
     ],
   },
   {

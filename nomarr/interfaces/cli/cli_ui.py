@@ -70,4 +70,5 @@ def print_warning(message: str) -> None:
 
 def print_info(message: str) -> None:
     """Print an info message."""
-    console.print(f"[{COLOR_INFO}][i][/{COLOR_INFO}] {message}")
+    # Escaped: Rich reads a bare [i] as italic markup and prints nothing.
+    console.print(f"[{COLOR_INFO}]\\[i][/{COLOR_INFO}] {message}")

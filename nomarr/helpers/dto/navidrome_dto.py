@@ -251,6 +251,11 @@ class NavidromePersonalPlaylistContext(TypedDict):
 
     ``half_life_days`` is the recency decay parameter used for per-genre
     centroid computation in the genre builder.
+
+    ``artist_repeat_step`` is the artist re-ranking push-back as a share of ``max_songs``
+    (see ``artist_rerank_comp``).
+
+    ``genre_families`` is the genre family list (``genre_family_comp``); empty = one mix per tag.
     """
 
     backbone_id: str
@@ -260,6 +265,8 @@ class NavidromePersonalPlaylistContext(TypedDict):
     played_tracks: list[TrackPlayData]
     max_genre_playlists: int
     half_life_days: float
+    artist_repeat_step: float
+    genre_families: str
 
 
 class NavidromePersonalPlaylistEntry(TypedDict):

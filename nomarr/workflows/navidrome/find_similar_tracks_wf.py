@@ -12,16 +12,24 @@ from typing import TYPE_CHECKING, TypedDict
 from nomarr.components.ml.vectors.ml_vector_retrieve_comp import (
     search_similar_cold_track_vectors,
 )
+from nomarr.components.navidrome.artist_rerank_comp import (
+    DEFAULT_ARTIST_REPEAT_STEP,
+    artist_repeat_step,
+    rerank_by_artist,
+)
 from nomarr.components.navidrome.descriptor_match_comp import (
     TrackDescriptor,
+    artist_key,
     descriptor_for_locator,
     resolve_seed_descriptor_to_file,
+    same_song_key,
 )
-from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -47,6 +55,7 @@ def find_similar_tracks(
     count: int,
     backbone_id: str,
     db: Database,
+    artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
 ) -> list[SimilarTrackResult]:
     """Find tracks similar to a portable seed descriptor.
 
@@ -103,8 +112,8 @@ def find_similar_tracks(
     logger.debug("Seed vector retrieved, dim=%d", len(seed_vector))
 
     # 3. ANN search on per-backbone cold tier. Fetch extra so results stay
-    # full after dropping the seed and duplicate library copies.
-    fetch_limit = 2 * count + 1
+    # full after dropping the seed, duplicate library copies and capped artists.
+    fetch_limit = 6 * count + 1
     raw_matches = search_similar_cold_track_vectors(
         db=db,
         backbone_id=backbone_id,
@@ -123,9 +132,6 @@ def find_similar_tracks(
     # through the shared descriptor builder. No integer file id is introduced.
     # Library copies of one song (same normalized title + artist) appear once,
     # and copies of the seed song not at all.
-    def same_song_key(title: str, artist: str) -> tuple[str, str] | None:
-        return (normalize_title(title), normalize_artist(artist)) if title and artist else None
-
     seen_keys: set[tuple[str, str]] = set()
     seed_descriptor_found = descriptor_for_locator(db, seed_identity)
     if seed_descriptor_found is not None:
@@ -133,20 +139,17 @@ def find_similar_tracks(
         if seed_key is not None:
             seen_keys.add(seed_key)
 
-    output: list[SimilarTrackResult] = []
-    for match in retained:
-        if len(output) >= count:
-            break
-        descriptor = descriptor_for_locator(db, match.song)
-        if descriptor is None:
-            continue
-        key = same_song_key(descriptor["title"], descriptor["artist"])
-        if key is not None:
-            if key in seen_keys:
+    def distinct_results() -> Iterator[SimilarTrackResult]:
+        for match in retained:
+            descriptor = descriptor_for_locator(db, match.song)
+            if descriptor is None:
                 continue
-            seen_keys.add(key)
-        output.append(
-            SimilarTrackResult(
+            key = same_song_key(descriptor["title"], descriptor["artist"])
+            if key is not None:
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+            yield SimilarTrackResult(
                 title=descriptor["title"],
                 artist=descriptor["artist"],
                 album=descriptor["album"],
@@ -160,7 +163,10 @@ def find_similar_tracks(
                 # produced by the vector repository.
                 score=match.score,
             )
-        )
+
+    # The universal artist rule (artist_rerank_comp): each artist's next song moves back per song taken.
+    step = artist_repeat_step(count, artist_repeat_share)
+    output = rerank_by_artist(distinct_results(), lambda r: artist_key(r["artist"]), count, step)
 
     logger.info(
         "find_similar_tracks: seed=%s, requested=%d, returned=%d",

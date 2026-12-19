@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/host"
-	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
-	"github.com/navidrome/navidrome/plugins/pdk/go/types"
 )
 
 const (
-	generateTimeout  = 120 * time.Second
-	generateAttempts = 3
+	// Navidrome stops any plugin call after 30 s, so each queued task keeps
+	// its HTTP calls well under that and leaves retries to the queue.
+	generateTimeout  = 25 * time.Second
+	generateAttempts = 1
 	historyWindow    = 365 * 24 * time.Hour
 	maxScrobbles     = 50000 // per user per run
 	maxTopPlays      = 200   // Nomarr's pp_top_n default
@@ -58,14 +58,16 @@ var (
 
 // playStat aggregates one track's scrobbles.
 type playStat struct {
-	ID    string
-	Count int
-	Last  int64
+	ID     string
+	Count  int
+	Last   int64
+	Recent []int64 // play times within moodRecentWindow, newest first
 }
 
 // collectPlays counts the user's scrobbles in the history window, most played first.
 func collectPlays(username string, since time.Time) ([]playStat, error) {
 	from := since.Unix()
+	recentFrom := nowFunc().Add(-moodRecentWindow).Unix()
 	opts := host.ScrobbleOptions{FromTimestamp: &from, Descending: true, MaxItems: 5000}
 	stats := map[string]*playStat{}
 	total := 0
@@ -81,6 +83,9 @@ func collectPlays(username string, since time.Time) ([]playStat, error) {
 				stats[s.MediaFileID] = st
 			}
 			st.Count++
+			if s.SubmissionTime >= recentFrom {
+				st.Recent = append(st.Recent, s.SubmissionTime)
+			}
 			if s.SubmissionTime > st.Last {
 				st.Last = s.SubmissionTime
 			}
@@ -107,45 +112,19 @@ func collectPlays(username string, since time.Time) ([]playStat, error) {
 	return out, nil
 }
 
-// matchAll runs the matcher in batches, keeping input positions.
-func matchAll(refs []types.SongRef, opts host.MatchOptions) ([]*types.Track, error) {
-	out := make([]*types.Track, 0, len(refs))
-	for start := 0; start < len(refs); start += matchBatch {
-		end := min(start+matchBatch, len(refs))
-		tracks, err := matchFunc(refs[start:end], opts)
-		if err != nil {
-			return nil, err
-		}
-		if len(tracks) != end-start {
-			return nil, fmt.Errorf("matcher returned %d results for %d songs", len(tracks), end-start)
-		}
-		out = append(out, tracks...)
-	}
-	return out, nil
-}
-
-// topPlays turns the most played library tracks into descriptors for Nomarr.
-func topPlays(stats []playStat) ([]trackPlay, error) {
-	if len(stats) > maxTopPlays {
-		stats = stats[:maxTopPlays]
-	}
-	refs := make([]types.SongRef, len(stats))
+// topPlays is the most played described tracks, for playlist generation.
+func topPlays(stats []playStat, described map[string]songDescriptor) []trackPlay {
+	plays := make([]trackPlay, 0, maxTopPlays)
 	for i, st := range stats {
-		refs[i] = types.SongRef{ID: st.ID}
-	}
-	tracks, err := matchAll(refs, host.MatchOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("describing played tracks: %w", err)
-	}
-	plays := make([]trackPlay, 0, len(stats))
-	for i, t := range tracks {
-		if t == nil || t.ID != stats[i].ID || t.Title == "" {
-			continue // deleted since it was played
+		if i >= maxTopPlays {
+			break
 		}
-		last := stats[i].Last
-		plays = append(plays, trackPlay{Track: descriptorFromTrack(t), Playcount: stats[i].Count, LastPlayed: &last})
+		if d, ok := described[st.ID]; ok {
+			last := st.Last
+			plays = append(plays, trackPlay{Track: d, Playcount: st.Count, LastPlayed: &last})
+		}
 	}
-	return plays, nil
+	return plays
 }
 
 // subsonicAs calls a Subsonic endpoint as the given user.
@@ -172,15 +151,34 @@ func subsonicAs(endpoint string, params url.Values, username string) (map[string
 // ownedPlaylists maps playlist name to id for playlists the user owns. Public
 // playlists of other users are left out, so they are never overwritten.
 func ownedPlaylists(username string) (map[string]string, error) {
+	list, err := ownedPlaylistList(username)
+	if err != nil {
+		return nil, err
+	}
+	owned := make(map[string]string, len(list))
+	for _, p := range list {
+		owned[p.Name] = p.ID
+	}
+	return owned, nil
+}
+
+type ownedPlaylist struct {
+	ID      string
+	Name    string
+	Created time.Time
+}
+
+func ownedPlaylistList(username string) ([]ownedPlaylist, error) {
 	resp, err := subsonicAs("getPlaylists", url.Values{}, username)
 	if err != nil {
 		return nil, err
 	}
 	var body struct {
 		Playlist []struct {
-			ID    string `json:"id"`
-			Name  string `json:"name"`
-			Owner string `json:"owner"`
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Owner   string `json:"owner"`
+			Created string `json:"created"`
 		} `json:"playlist"`
 	}
 	if raw, ok := resp["playlists"]; ok {
@@ -188,13 +186,14 @@ func ownedPlaylists(username string) (map[string]string, error) {
 			return nil, fmt.Errorf("getPlaylists: %w", err)
 		}
 	}
-	owned := make(map[string]string, len(body.Playlist))
+	out := make([]ownedPlaylist, 0, len(body.Playlist))
 	for _, p := range body.Playlist {
 		if strings.EqualFold(p.Owner, username) {
-			owned[p.Name] = p.ID
+			created, _ := time.Parse(time.RFC3339Nano, p.Created)
+			out = append(out, ownedPlaylist{ID: p.ID, Name: p.Name, Created: created})
 		}
 	}
-	return owned, nil
+	return out, nil
 }
 
 // writePlaylist creates the playlist, or replaces the tracks of the user's
@@ -215,111 +214,4 @@ func writePlaylist(username, name string, ids []string, existing map[string]stri
 		return "", err
 	}
 	return action, nil
-}
-
-func generateForUser(cfg pluginConfig, user userConfig) error {
-	stats, err := collectPlays(user.Username, nowFunc().Add(-historyWindow))
-	if err != nil {
-		return err
-	}
-	plays, err := topPlays(stats)
-	if err != nil {
-		return err
-	}
-	if len(plays) == 0 {
-		logf(pdk.LogInfo, "user %s: no play history in the last year, skipping", user.Username)
-		return nil
-	}
-
-	var resp generateResponse
-	err = postJSON(cfg, "/api/v1/navidrome/playlist/generate", generateRequest{
-		UserID:            user.Username,
-		TopPlays:          plays,
-		EnabledTypes:      user.EnabledTypes,
-		MaxSongs:          user.MaxSongs,
-		MinSongs:          user.MinSongs,
-		MaxGenrePlaylists: user.MaxGenrePlaylists,
-	}, &resp, generateTimeout, generateAttempts)
-	if err != nil {
-		return err
-	}
-	if resp.Status != "ok" {
-		logf(pdk.LogInfo, "user %s: nomarr status %q: %s", user.Username, resp.Status, resp.Message)
-		return nil
-	}
-
-	existing, err := ownedPlaylists(user.Username)
-	if err != nil {
-		return fmt.Errorf("listing playlists: %w", err)
-	}
-	var written, skipped, failed int
-	for _, pl := range resp.Playlists {
-		name := strings.TrimSpace(pl.PlaylistName)
-		if name == "" {
-			skipped++
-			continue
-		}
-		refs := make([]types.SongRef, 0, len(pl.Songs))
-		for _, d := range pl.Songs {
-			if d.Title != "" {
-				refs = append(refs, songRefFromDescriptor(d))
-			}
-		}
-		tracks, err := matchAll(refs, host.MatchOptions{Username: user.Username})
-		if err != nil {
-			logf(pdk.LogError, "user %s, playlist %q: matching failed: %v", user.Username, name, err)
-			failed++
-			continue
-		}
-		ids, unmatched := matchedIDs(tracks)
-		if len(ids) == 0 {
-			logf(pdk.LogWarn, "user %s, playlist %q: none of %d tracks are in this library", user.Username, name, len(refs))
-			skipped++
-			continue
-		}
-		action, err := writePlaylist(user.Username, name, ids, existing)
-		if err != nil {
-			logf(pdk.LogError, "user %s, playlist %q: %v", user.Username, name, err)
-			failed++
-			continue
-		}
-		written++
-		logf(pdk.LogInfo, "user %s: %s playlist %q with %d tracks (%d not in library)", user.Username, action, name, len(ids), unmatched)
-	}
-	logf(pdk.LogInfo, "user %s: %d playlists written, %d skipped, %d failed (from %d plays)", user.Username, written, skipped, failed, len(plays))
-	if failed > 0 {
-		return fmt.Errorf("%d playlists failed", failed)
-	}
-	return nil
-}
-
-// generateAllPlaylists runs playlist generation for every configured user.
-// One user's failure does not stop the others.
-func generateAllPlaylists() error {
-	cfg, err := loadConfig()
-	if err != nil {
-		logf(pdk.LogError, "playlist generation skipped: %v", err)
-		return err
-	}
-	raw, _ := configFunc("users")
-	users, err := parseUsers(raw)
-	if err != nil {
-		logf(pdk.LogError, "playlist generation skipped: %v", err)
-		return err
-	}
-	if len(users) == 0 {
-		logf(pdk.LogWarn, "playlist generation is on but no users are configured")
-		return nil
-	}
-	failedUsers := 0
-	for _, u := range users {
-		if err := generateForUser(cfg, u); err != nil {
-			failedUsers++
-			logf(pdk.LogError, "user %s: playlist generation failed: %v", u.Username, err)
-		}
-	}
-	if failedUsers > 0 {
-		return fmt.Errorf("playlist generation failed for %d of %d users", failedUsers, len(users))
-	}
-	return nil
 }

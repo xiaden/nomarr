@@ -25,6 +25,13 @@ from nomarr.components.ml.segmentation.ml_mood_index_comp import (
     mood_index_file,
     save_mood_index,
 )
+from nomarr.components.ml.segmentation.ml_mood_subspace_comp import (
+    MoodSubspaceIndex,
+    build_mood_subspace_index,
+    load_mood_subspace_index,
+    mood_subspace_file,
+    save_mood_subspace_index,
+)
 from nomarr.components.ml.segmentation.ml_section_index_comp import (
     SectionIndexInfo,
     build_section_index,
@@ -80,6 +87,7 @@ class SectionIndexService:
         self._models_dir = models_dir  # needed for the mood index (head discovery)
         self._loaded: dict[str, LoadedIndex] = {}
         self._mood: MoodIndex | None = None
+        self._subspace: MoodSubspaceIndex | None = None
         self._load_lock = threading.Lock()
         self._build = _Build()
         self._stop = threading.Event()
@@ -92,6 +100,10 @@ class SectionIndexService:
                 self.get_mood()
             except Exception:  # a background convenience: never take the app down
                 logger.warning("[sections] Preloading the mood index failed", exc_info=True)
+            try:
+                self.get_mood_subspace()
+            except Exception:  # a background convenience: never take the app down
+                logger.warning("[sections] Preloading the mood subspace index failed", exc_info=True)
             for backbone in load_section_thresholds(self._db):
                 try:
                     self.get(backbone)
@@ -138,6 +150,25 @@ class SectionIndexService:
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             return self._mood
+
+    def get_mood_subspace(self) -> MoodSubspaceIndex | None:
+        """The mood subspace index (mood mixes), memory-mapped from its cached file; ``None`` until built."""
+        with self._load_lock:
+            if self._subspace is not None:
+                return self._subspace
+            path = mood_subspace_file(self._cache_dir)
+            if not path.exists():
+                return None
+            try:
+                self._subspace = load_mood_subspace_index(path)
+            except (OSError, ValueError, KeyError):
+                logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
+                return None
+            return self._subspace
+
+    def mood_subspace_ready(self) -> bool:
+        """Whether the mood subspace index is built (loaded or cached on disk)."""
+        return self._subspace is not None or mood_subspace_file(self._cache_dir).exists()
 
     def mood_status(self) -> dict[str, Any]:
         """Whether the mood index is ready at musicnn's current threshold, and its size."""
@@ -223,6 +254,29 @@ class SectionIndexService:
             self._mood = None
         self.get_mood()
         logger.info("[sections] Built mood index: %d songs -> %s", len(mood.keys), path)
+        self._build_mood_subspace()
+
+    def _build_mood_subspace(self) -> None:
+        """The mood mix index: each song's medoid contribution vector per mood (no section threshold)."""
+        if self._models_dir is None:
+            return
+        with self._build.lock:
+            self._build.backbone = f"{MOOD_BACKBONE} mood mixes"
+            self._build.done = self._build.total = 0
+
+        def progress(done: int, total: int) -> None:
+            with self._build.lock:
+                self._build.done, self._build.total = done, total
+
+        keys, medoids = build_mood_subspace_index(
+            self._db, self._models_dir, progress=progress, should_stop=self._stop.is_set
+        )
+        path = mood_subspace_file(self._cache_dir)
+        save_mood_subspace_index(path, keys, medoids)
+        with self._load_lock:
+            self._subspace = None
+        self.get_mood_subspace()
+        logger.info("[sections] Built mood subspace index: %d songs -> %s", len(keys), path)
 
     def stop(self) -> None:
         """Ask a running build to stop (it checks between songs)."""

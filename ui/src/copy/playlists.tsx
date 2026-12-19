@@ -72,3 +72,20 @@ export const PERSONAL: ReactNode = (
     listening history; Nomarr finds songs near your favourites and groups them into mixes.
   </>
 );
+
+export const MOOD_MIX_INTRO: ReactNode = (
+  <>
+    A mood mix finds songs with the same <i>kind</i> of a mood as your seed: &ldquo;happy, but the same happy&rdquo;.
+    Pick a song and a mood, and Nomarr lists the songs tagged with that mood whose reasons for it are closest to the
+    seed's, best first.
+  </>
+);
+
+export const MOOD_MIX_HOW: ReactNode = (
+  <>
+    Each mood has its own detector that scores a song by weighing about a hundred small signals. A mood mix compares
+    which signals drove the score, not the score itself, using the most typical moment of each song. Only songs
+    that carry the mood in their <code>mood regular</code> tags (or stronger) are offered, and the seed needn't carry
+    it. Songs analysed after the last index build join the mixes at the next build (Research &rarr; Moods).
+  </>
+);

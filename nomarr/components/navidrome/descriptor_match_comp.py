@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, TypedDict
 from nomarr.components.library.library_song_query_comp import (
     locators_for_carriers,
     tagged_songs_for_locators,
+    tagged_songs_with_locators,
 )
 from nomarr.components.library.song_query_types import TaggedSong, TrackSong
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dataclasses.song_dataclass import Song
     from nomarr.helpers.dto.library_dto import FileTag
     from nomarr.persistence.db import Database
 
@@ -38,6 +40,16 @@ class TrackDescriptor(TypedDict):
     disc_number: int | None
     year: int | None
     nomarr_file_key: str | None
+
+
+def same_song_key(title: str, artist: str) -> tuple[str, str] | None:
+    """Library copies of one song share this key (normalized title + artist); ``None`` when either is blank."""
+    return (normalize_title(title), normalize_artist(artist)) if title and artist else None
+
+
+def artist_key(artist: str) -> str:
+    """Normalized artist for the per-artist cap; empty when the artist is blank."""
+    return normalize_artist(artist) if artist else ""
 
 
 def _tag_map(tags: Sequence[FileTag]) -> dict[str, str]:
@@ -96,17 +108,51 @@ def build_track_descriptor(carrier: TaggedSong, locator: SongIdentity) -> TrackD
     return _descriptor_from_carrier(carrier, locator)
 
 
-def _candidate_locators(db: Database, seed: TrackDescriptor) -> list[SongIdentity]:
-    """Locate candidate songs by title pattern or artist tag and resolve locators."""
-    title = seed.get("title", "")
-    if title:
-        songs = list(db.library.find_songs_with_tag_pattern("title", title, limit=None))
-    elif seed.get("artist", ""):
-        songs = list(db.library.find_songs_with_tag(TagRef(name="artist", value=seed["artist"]), limit=None))
-    else:
-        return []
-    carriers = [TrackSong(song=song, metadata={}, isrc=None) for song in songs]
-    return [locator for locator in locators_for_carriers(db, carriers) if locator is not None]
+def _candidate_songs(db: Database, seeds: Sequence[TrackDescriptor]) -> list[list[Song]]:
+    """Candidate songs per seed: same title ignoring case, else (no title) the exact artist tag.
+
+    Titles are looked up in one query; a title the batch misses falls back to
+    the single ILIKE search, so case folding Postgres and Python disagree on
+    still resolves.
+    """
+    titled = {seed["title"].lower() for seed in seeds if seed.get("title", "")}
+    by_title = db.library.find_songs_with_tag_values_ci("title", titled) if titled else {}
+    out: list[list[Song]] = []
+    for seed in seeds:
+        title = seed.get("title", "")
+        if title:
+            songs = by_title.get(title.lower())
+            if songs is None:
+                songs = db.library.find_songs_with_tag_pattern("title", title, limit=None)
+        elif seed.get("artist", ""):
+            songs = db.library.find_songs_with_tag(TagRef(name="artist", value=seed["artist"]), limit=None)
+        else:
+            songs = ()
+        out.append(list(songs))
+    return out
+
+
+def _candidate_locators(db: Database, seeds: Sequence[TrackDescriptor]) -> list[list[SongIdentity]]:
+    """Locate candidate songs per seed, resolving all their locators in one pass."""
+    per_seed = _candidate_songs(db, seeds)
+    unique: dict[tuple[str, str], Song] = {}
+    for songs in per_seed:
+        for song in songs:
+            unique.setdefault((song.path, song.normalized_path), song)
+    keys = list(unique)
+    carriers = [TrackSong(song=unique[key], metadata={}, isrc=None) for key in keys]
+    locator_of = dict(zip(keys, locators_for_carriers(db, carriers), strict=True))
+    out: list[list[SongIdentity]] = []
+    for songs in per_seed:
+        seen: set[SongIdentity] = set()
+        located: list[SongIdentity] = []
+        for song in songs:
+            locator = locator_of[(song.path, song.normalized_path)]
+            if locator is not None and locator not in seen:
+                seen.add(locator)
+                located.append(locator)
+        out.append(located)
+    return out
 
 
 def _carrier_for_locator(db: Database, locator: SongIdentity) -> TaggedSong | None:
@@ -124,14 +170,11 @@ def descriptor_for_locator(db: Database, locator: SongIdentity) -> TrackDescript
 
 
 def _descriptors_by_key(db: Database, locators: Sequence[SongIdentity]) -> dict[str, TrackDescriptor]:
-    """Build descriptors keyed by the opaque locator token for each candidate."""
-    descriptors: dict[str, TrackDescriptor] = {}
-    for locator in locators:
-        carrier = _carrier_for_locator(db, locator)
-        if carrier is None:
-            continue
-        descriptors[encode_song_locator(locator)] = _descriptor_from_carrier(carrier, locator)
-    return descriptors
+    """Build descriptors keyed by the opaque locator token for each candidate, in one read."""
+    return {
+        encode_song_locator(locator): _descriptor_from_carrier(carrier, locator)
+        for locator, carrier in tagged_songs_with_locators(db, locators)
+    }
 
 
 def _pick_copy(keys: list[str], descriptors_by_key: dict[str, TrackDescriptor], seed: TrackDescriptor) -> str:
@@ -157,12 +200,24 @@ def resolve_seed_descriptor_to_file(db: Database, seed: TrackDescriptor) -> tupl
     When several library copies match at the same step, one is picked by
     ``_pick_copy`` instead of failing the request.
     """
-    candidate_locators = _candidate_locators(db, seed)
-    if not candidate_locators:
-        return None, "descriptor_unresolved"
+    return resolve_seed_descriptors_to_files(db, [seed])[0]
 
-    descriptors_by_key = _descriptors_by_key(db, candidate_locators)
 
+def resolve_seed_descriptors_to_files(db: Database, seeds: Sequence[TrackDescriptor]) -> list[tuple[str | None, str]]:
+    """``resolve_seed_descriptor_to_file`` for many seeds, in input order, reading the library in a few batches."""
+    candidates = _candidate_locators(db, seeds)
+    all_locators = list(dict.fromkeys(locator for located in candidates for locator in located))
+    descriptors = _descriptors_by_key(db, all_locators)
+    results: list[tuple[str | None, str]] = []
+    for seed, located in zip(seeds, candidates, strict=True):
+        keys = [encode_song_locator(locator) for locator in located]
+        seed_descriptors = {key: descriptors[key] for key in keys if key in descriptors}
+        results.append(_match_seed(seed, seed_descriptors) if seed_descriptors else (None, "descriptor_unresolved"))
+    return results
+
+
+def _match_seed(seed: TrackDescriptor, descriptors_by_key: dict[str, TrackDescriptor]) -> tuple[str | None, str]:
+    """Pick the candidate matching *seed* at the earliest step (album + duration, track position, duration, name)."""
     title = _normalize_title(seed.get("title", ""))
     artist = normalize_artist(seed.get("artist", "")) if seed.get("artist") else ""
     album = _normalize_title(seed.get("album", ""))

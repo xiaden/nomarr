@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -128,7 +129,7 @@ func TestErrorsNameCauseWithoutLeakingKey(t *testing.T) {
 	}{
 		{302, "", "Cloudflare Access"},
 		{401, "application/json", "enrolment code"}, // Nomarr's own answer
-		{401, "text/html", "Access service token"}, // Access without (valid) service token
+		{401, "text/html", "Access service token"},  // Access without (valid) service token
 	}
 	for _, c := range cases {
 		status, want, ctype := c.status, c.want, c.ctype
@@ -226,11 +227,17 @@ func TestCollectPlaysAggregatesPages(t *testing.T) {
 		}
 		return []host.ScrobbleRef{{MediaFileID: "a", SubmissionTime: 20}, {MediaFileID: "c", SubmissionTime: 5}}, nil, nil
 	}
+	oldNow := nowFunc
+	t.Cleanup(func() { nowFunc = oldNow })
+	// Only plays at or after 15 fall inside the mood window.
+	nowFunc = func() time.Time { return time.Unix(15, 0).Add(moodRecentWindow) }
 	got, err := collectPlays("ann", time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 || got[0] != (playStat{"a", 2, 20}) || got[1].ID != "b" || got[2].ID != "c" {
+	a := got[0]
+	if len(got) != 3 || a.ID != "a" || a.Count != 2 || a.Last != 20 || len(a.Recent) != 1 || a.Recent[0] != 20 ||
+		got[1].ID != "b" || len(got[1].Recent) != 1 || got[2].ID != "c" || got[2].Recent != nil {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -254,10 +261,42 @@ func TestOwnedPlaylistsIgnoresOtherOwners(t *testing.T) {
 	}
 }
 
+// fakeQueue records enqueued jobs so a test can run them in order.
+func fakeQueue(t *testing.T) *[][]byte {
+	var q [][]byte
+	old := enqueueFunc
+	enqueueFunc = func(name string, payload []byte) (string, error) {
+		if name != playlistQueue {
+			t.Fatalf("queue %q", name)
+		}
+		q = append(q, payload)
+		return "t", nil
+	}
+	t.Cleanup(func() { enqueueFunc = old })
+	return &q
+}
+
+// drain runs queued jobs until none are left, returning the job kinds run.
+func drain(t *testing.T, q *[][]byte) []string {
+	var kinds []string
+	for len(*q) > 0 {
+		next := (*q)[0]
+		*q = (*q)[1:]
+		var j job
+		_ = json.Unmarshal(next, &j)
+		kinds = append(kinds, j.Kind)
+		if _, err := runJob(next); err != nil {
+			t.Fatalf("%s job: %v", j.Kind, err)
+		}
+	}
+	return kinds
+}
+
 // REQ playlists end to end: history -> descriptors -> Nomarr -> user-scoped
 // match -> createPlaylist as that user, updating by id when the user owns one.
+// REQ 30 s limit: the run is split into queued jobs, one bounded step each.
 func TestGenerateForUserFlow(t *testing.T) {
-	cfg := enrolledConfig(t)
+	enrolledConfig(t)
 	oldS, oldSub := scrobblesFunc, subsonicFunc
 	t.Cleanup(func() { scrobblesFunc, subsonicFunc = oldS, oldSub })
 	scrobblesFunc = func(string, host.ScrobbleOptions) ([]host.ScrobbleRef, *host.ScrobbleOptions, error) {
@@ -287,15 +326,22 @@ func TestGenerateForUserFlow(t *testing.T) {
 		}
 		return `{"subsonic-response":{"status":"ok"}}`, nil
 	}
-	if err := generateForUser(cfg, userConfig{Username: "ann"}); err != nil {
+	q := fakeQueue(t)
+	if err := enqueue(job{Kind: "plays", User: userConfig{Username: "ann", Moods: []string{}, EnabledTypes: []string{"genre"}}}); err != nil {
 		t.Fatal(err)
+	}
+	if kinds := strings.Join(drain(t, q), ","); kinds != "plays,describe,generate,write,cleanup,commit" {
+		t.Fatalf("jobs: %s", kinds)
+	}
+	if len(gen.EnabledTypes) != 1 || gen.EnabledTypes[0] != "genre" {
+		t.Fatalf("one type per generate call: %v", gen.EnabledTypes)
 	}
 	if len(gen.TopPlays) != 1 || gen.TopPlays[0].Playcount != 2 || gen.TopPlays[0].Track.Title != "Played" || *gen.TopPlays[0].LastPlayed != 200 {
 		t.Fatalf("top_plays: %+v", gen.TopPlays)
 	}
 	create, _ := url.Parse(calls[len(calls)-1])
-	q := create.Query()
-	if create.Path != "createPlaylist" || q.Get("playlistId") != "9" || q.Get("u") != "ann" || len(q["songId"]) != 1 || q.Get("songId") != "n1" {
+	cq := create.Query()
+	if create.Path != "createPlaylist" || cq.Get("playlistId") != "9" || cq.Get("u") != "ann" || len(cq["songId"]) != 1 || cq.Get("songId") != "n1" {
 		t.Fatalf("createPlaylist: %s", calls[len(calls)-1])
 	}
 }
@@ -384,5 +430,197 @@ func TestRefusedEnrolment(t *testing.T) {
 	configFunc = cfgMap(baseConfig)
 	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "not enrolled") {
 		t.Fatalf("no credentials: %v", err)
+	}
+}
+
+// REQ mood mixes: describe queues one mood job per configured mood; each
+// becomes the user's "<Mood> Mix" playlist. The request carries the play
+// history (recent play times plus year counts), not a seed; Nomarr picks the
+// seed. A 404 (nothing played carries the mood) leaves the playlist alone.
+// Unset moods mean all six, an empty list none.
+func TestMoodMixesSeedFromHistory(t *testing.T) {
+	enrolledConfig(t)
+	var reqs []moodRequest
+	withSend(t, func(r host.HTTPRequest) (*host.HTTPResponse, error) {
+		if strings.HasSuffix(r.URL, "/playlist/generate") {
+			return jsonResp(200, generateResponse{Status: "ok"}), nil
+		}
+		var req moodRequest
+		_ = json.Unmarshal(r.Body, &req)
+		reqs = append(reqs, req)
+		if req.Mood == "sad" {
+			return &host.HTTPResponse{StatusCode: 404, Body: []byte(`{"detail":"no qualifying plays"}`), Headers: map[string]string{"Content-Type": "application/json"}}, nil
+		}
+		return jsonResp(200, moodResponse{Songs: []songDescriptor{{Title: "M1", Artist: "B"}}}), nil
+	})
+	withMatch(t, func(refs []types.SongRef, o host.MatchOptions) ([]*types.Track, error) {
+		return []*types.Track{{ID: "m1", Title: "Played", Artist: "A"}}, nil
+	})
+	old, oldNow := subsonicFunc, nowFunc
+	t.Cleanup(func() { subsonicFunc, nowFunc = old, oldNow })
+	nowFunc = func() time.Time { return time.Unix(1000, 0) }
+	stats := []playStat{{ID: "m1", Count: 7, Last: 100, Recent: []int64{100, 90}}}
+	var names []string
+	subsonicFunc = func(uri string) (string, error) {
+		u, _ := url.Parse(uri)
+		if u.Path == "createPlaylist" {
+			names = append(names, u.Query().Get("name"))
+		}
+		return `{"subsonic-response":{"status":"ok"}}`, nil
+	}
+	q := fakeQueue(t)
+	user := userConfig{Username: "ann", Moods: []string{"happy", "Sad", "bogus"}, EnabledTypes: []string{"familiar"}}
+	if err := enqueue(job{Kind: "describe", User: user, Stats: stats}); err != nil {
+		t.Fatal(err)
+	}
+	if kinds := strings.Join(drain(t, q), ","); kinds != "describe,generate,mood,mood,write,commit" {
+		t.Fatalf("jobs: %s", kinds)
+	}
+	if strings.Join(names, ",") != "Happy Mix" {
+		t.Fatalf("names %v (a 404 must not write)", names)
+	}
+	r := reqs[0]
+	if len(reqs) != 2 || r.Seed != nil || r.Now != 1000 || r.Count != defaultMoodSongs || len(r.History) != 1 ||
+		r.History[0].Playcount != 7 || len(r.History[0].PlayTimes) != 2 {
+		t.Fatalf("requests %+v", reqs)
+	}
+	if len(userMoods(userConfig{})) != 6 || len(userMoods(userConfig{Moods: []string{}})) != 0 {
+		t.Fatal("unset moods must mean all, empty none")
+	}
+}
+
+// REQ mood history: every recently played track is sent, even outside the
+// year's top 200, alongside the top tracks (with no recent plays) for the
+// fallback; tracks no longer in the library are left out.
+func TestMoodHistoryCoversRecentAndTop(t *testing.T) {
+	stats := make([]playStat, maxTopPlays+2)
+	described := map[string]songDescriptor{}
+	for i := range stats {
+		id := fmt.Sprintf("t%d", i)
+		stats[i] = playStat{ID: id, Count: 1000 - i}
+		described[id] = songDescriptor{Title: id, Artist: "A"}
+	}
+	stats[maxTopPlays].Recent = []int64{5} // recent, outside the top 200
+	delete(described, "t1")                // deleted since played
+	h := moodHistory(stats, described)
+	if len(h) != maxTopPlays || h[len(h)-1].Track.Title != fmt.Sprintf("t%d", maxTopPlays) || h[0].PlayTimes == nil {
+		t.Fatalf("%d entries, last %+v", len(h), h[len(h)-1])
+	}
+	if len(topPlays(stats, described)) != maxTopPlays-1 {
+		t.Fatal("topPlays must stop at the top 200 and skip deleted tracks")
+	}
+}
+
+// REQ jobs: a failed write is returned as an error so the queue retries it;
+// an unreadable job is dropped instead of retried forever.
+func TestJobFailuresRetryOrDrop(t *testing.T) {
+	enrolledConfig(t)
+	old := subsonicFunc
+	t.Cleanup(func() { subsonicFunc = old })
+	subsonicFunc = func(string) (string, error) { return "", errors.New("navidrome busy") }
+	raw, _ := json.Marshal(job{Kind: "commit", User: userConfig{Username: "ann"}, Name: "X", IDs: []string{"a"}})
+	if _, err := runJob(raw); err == nil {
+		t.Fatal("failed write not retried")
+	}
+	if res, err := runJob([]byte("{")); err != nil || res != "dropped" {
+		t.Fatalf("bad payload: %q %v", res, err)
+	}
+}
+
+// REQ genre cleanup: genre mixes Nomarr no longer returns are deleted, but
+// only ones the plugin can tell it wrote. First run (no record): owned
+// "Your … Mix" playlists created since the plugin started are swept, while
+// older look-alikes, mood mixes and this run's playlists stay. Later runs
+// delete only recorded genre names that dropped out. An empty genre answer
+// while genre mixes are on deletes nothing (a Nomarr fault, not a change).
+func TestGenreCleanupDeletesOnlyOwnStaleMixes(t *testing.T) {
+	kv := fakeKV{}
+	withKV(t, kv)
+	old := subsonicFunc
+	t.Cleanup(func() { subsonicFunc = old })
+	lists := `[
+		{"id":"1","name":"Your Death Metal Mix","owner":"ann","created":"2026-12-18T03:00:20Z"},
+		{"id":"2","name":"Your Metal Mix","owner":"ann","created":"2026-12-18T03:00:21Z"},
+		{"id":"3","name":"Your Road Trip Mix","owner":"ann","created":"2025-06-01T10:00:00Z"},
+		{"id":"4","name":"Happy Mix","owner":"ann","created":"2026-12-18T03:01:00Z"},
+		{"id":"5","name":"Discover Weekly","owner":"ann","created":"2026-12-18T03:00:10Z"},
+		{"id":"6","name":"Your Power Metal Mix","owner":"bob","created":"2026-12-18T03:00:22Z"}]`
+	var deleted []string
+	subsonicFunc = func(uri string) (string, error) {
+		u, _ := url.Parse(uri)
+		switch u.Path {
+		case "getPlaylists":
+			return `{"subsonic-response":{"status":"ok","playlists":{"playlist":` + lists + `}}}`, nil
+		case "deletePlaylist":
+			if u.Query().Get("u") != "ann" {
+				t.Fatalf("deleted as %q", u.Query().Get("u"))
+			}
+			deleted = append(deleted, u.Query().Get("id"))
+		}
+		return `{"subsonic-response":{"status":"ok"}}`, nil
+	}
+	keep := map[string]bool{"Your Metal Mix": true, "Discover Weekly": true}
+	cleanupGenreMixes("ann", true, []string{"Your Metal Mix"}, keep)
+	if strings.Join(deleted, ",") != "1" {
+		t.Fatalf("first run deleted %v", deleted)
+	}
+	if string(kv[genreMixesKeyPrefix+"ann"]) != `["Your Metal Mix"]` {
+		t.Fatalf("recorded %s", kv[genreMixesKeyPrefix+"ann"])
+	}
+	// An empty genre answer while genre mixes are on is not trusted.
+	deleted = nil
+	cleanupGenreMixes("ann", true, nil, map[string]bool{"Discover Weekly": true})
+	if len(deleted) != 0 || string(kv[genreMixesKeyPrefix+"ann"]) != `["Your Metal Mix"]` {
+		t.Fatalf("empty answer deleted %v / recorded %s", deleted, kv[genreMixesKeyPrefix+"ann"])
+	}
+	// Next run: Metal drops out for Rock; the old-looking Road Trip mix is never touched.
+	cleanupGenreMixes("ann", true, []string{"Your Rock Mix"}, map[string]bool{"Your Rock Mix": true, "Discover Weekly": true})
+	if strings.Join(deleted, ",") != "2" {
+		t.Fatalf("second run deleted %v", deleted)
+	}
+}
+
+// REQ 30 s limit: matching stops after matchBudget and the job queues itself
+// with the rest, so a slow server never pushes one call past Navidrome's cap.
+// The matched ids carry over and the playlist is written once, by a commit.
+func TestWriteJobContinuesInChunks(t *testing.T) {
+	enrolledConfig(t)
+	clock := time.Unix(0, 0)
+	oldNow := nowFunc
+	t.Cleanup(func() { nowFunc = oldNow })
+	nowFunc = func() time.Time { return clock }
+	var chunks []int
+	withMatch(t, func(refs []types.SongRef, o host.MatchOptions) ([]*types.Track, error) {
+		chunks = append(chunks, len(refs))
+		clock = clock.Add(7 * time.Second) // a slow server
+		out := make([]*types.Track, len(refs))
+		for i, r := range refs {
+			out[i] = &types.Track{ID: "id-" + r.Name}
+		}
+		return out, nil
+	})
+	old := subsonicFunc
+	t.Cleanup(func() { subsonicFunc = old })
+	var created []string
+	subsonicFunc = func(uri string) (string, error) {
+		u, _ := url.Parse(uri)
+		if u.Path == "createPlaylist" {
+			created = append(created, strings.Join(u.Query()["songId"], ","))
+		}
+		return `{"subsonic-response":{"status":"ok"}}`, nil
+	}
+	songs := make([]songDescriptor, 25)
+	for i := range songs {
+		songs[i] = songDescriptor{Title: fmt.Sprintf("s%02d", i), Artist: "A"}
+	}
+	q := fakeQueue(t)
+	if err := enqueue(job{Kind: "write", User: userConfig{Username: "ann"}, Name: "X", Songs: songs}); err != nil {
+		t.Fatal(err)
+	}
+	if kinds := strings.Join(drain(t, q), ","); kinds != "write,write,commit" {
+		t.Fatalf("jobs: %s (chunks %v)", kinds, chunks)
+	}
+	if len(created) != 1 || strings.Count(created[0], ",") != 24 {
+		t.Fatalf("created %v", created)
 	}
 }

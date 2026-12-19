@@ -277,6 +277,12 @@ def get_file_ids_for_tags(
     return result
 
 
+def get_file_ids_with_exact_tag(db: Database, name: str, value: str, namespace: str = "nom") -> set[SongIdentity]:
+    """Song locators carrying exactly this tag value (no substring matching: "Happy" is not "Not happy")."""
+    songs = db.library.find_songs_with_tag(TagRef(name=name, value=value, namespace=namespace), limit=None)
+    return set(_project_song_locators(db, songs))
+
+
 def get_file_ids_for_mood_tags(
     db: Database,
     mood_values: list[str],

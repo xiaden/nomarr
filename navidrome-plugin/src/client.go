@@ -36,9 +36,9 @@ var sleepFunc = time.Sleep
 
 func requestHeaders(cfg pluginConfig) map[string]string {
 	h := map[string]string{
-		"Content-Type":  "application/json",
-		"Accept":        "application/json",
-		"User-Agent":    "nomarr-navidrome-plugin/" + pluginVersion,
+		"Content-Type": "application/json",
+		"Accept":       "application/json",
+		"User-Agent":   "nomarr-navidrome-plugin/" + pluginVersion,
 	}
 	if cfg.APIKey != "" {
 		h["Authorization"] = "Bearer " + cfg.APIKey

@@ -180,7 +180,9 @@ class TestGeneratePlaylistsWorkflow:
             name="test-library",
             root_path="/music",
         )
-        db.library.get_song.return_value = SimpleNamespace(normalized_path="track.flac")
+        db.library.list_songs_by_identity.side_effect = lambda locators: [
+            SimpleNamespace(normalized_path=locator.normalized_path) for locator in locators
+        ]
         db.ml.get_song_vector.side_effect = lambda _backbone, song: vectors.get(
             next(fid for fid, identity in identities.items() if identity == song),
         )

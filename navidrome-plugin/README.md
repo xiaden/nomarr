@@ -6,7 +6,7 @@ A Navidrome WASM plugin that connects Navidrome to Nomarr's audio embeddings:
   supplies the tracks.
 - **Personal playlists**: on a schedule, each configured user's play history
   goes to Nomarr, and the playlists it returns are written to that user's
-  account.
+  account, along with one mood mix per mood.
 
 Tracks cross between the two as title/artist/album/duration descriptors, so
 Nomarr and Navidrome only need to hold the same songs. They can run on
@@ -114,19 +114,30 @@ path stays behind the token, and Nomarr still checks the credential. Use
 
 ## Personal playlists
 
-For each user in `users`, on every schedule run:
+Navidrome stops any plugin call after 30 seconds, so the scheduled run only
+queues work. A task queue (one job at a time, two retries a minute apart)
+then runs one small job per step for each user in `users`:
 
-1. Count the user's scrobbles from the last 365 days (at most 50,000 per run)
-   and keep the 200 most played tracks.
-2. Describe them through the matcher and send them as `top_plays` to
-   `POST /api/v1/navidrome/playlist/generate`. Nomarr resolves each descriptor
-   to its own track and drops the ones it cannot place. The call uses a 120 s
-   timeout and up to 3 attempts on network errors and 429/502/503/504.
-3. Match each returned playlist against the library as that user, so only
-   tracks they can see are used.
-4. Write it with Subsonic `createPlaylist` as that user. A playlist the user
-   already owns with the same name has its tracks replaced; another user's
-   playlist with that name is never touched.
+1. **plays**: count the user's scrobbles from the last 365 days (at most
+   50,000); keep the 200 most played and every track played in the last 28
+   days.
+2. **describe**: describe those tracks through the matcher.
+3. **generate**: one job per enabled playlist type, so each Nomarr call stays
+   short. Each sends the top 200 as `top_plays` to
+   `POST /api/v1/navidrome/playlist/generate` with that single type (25 s
+   timeout). Nomarr resolves each descriptor to its own track and drops the
+   ones it cannot place. Each returned playlist gets a **write** job; after the
+   genre call, a **cleanup** job runs. **describe** also queues one **mood** job
+   per mood.
+4. **write**: match the playlist against the library as that user, so only
+   tracks they can see are used; then **commit** writes it with Subsonic
+   `createPlaylist` as that user. A playlist the user already owns with the same
+   name has its tracks replaced; another user's playlist with that name is never
+   touched.
+
+Matching is the slow step on a busy server. **describe** and **write** match
+10 tracks at a time and stop after 12 s, queueing themselves again with the
+rest, so no job comes near the 30 s limit.
 
 One user's failure is logged and does not stop the others. A user without
 scrobbles in the window is skipped.
@@ -145,8 +156,41 @@ scrobbles in the window is skipped.
 | `max_songs` | Nomarr's config (50) | Most tracks per playlist. |
 | `min_songs` | Nomarr's config (10) | Nomarr skips playlists with fewer tracks. |
 | `max_genre_playlists` | Nomarr's config (5) | 1-25. |
+| `moods` | all six | Mood mixes to write: any of `happy`, `sad`, `aggressive`, `relaxed`, `party`, `danceable`. `[]` turns them off. |
 
 Playlist names come from Nomarr (e.g. "Discover Weekly", "Your Rock Mix").
+
+Genre mixes come and go with what the user plays. The **cleanup** job deletes
+the user's genre mixes that Nomarr no longer returns, and only ones the plugin
+wrote: names it recorded as genre mixes on an earlier run (in its KV store).
+The first time, before any record exists, it removes owned "Your … Mix"
+playlists created since 2026-12-17 that are not in this run's answer. That was
+added for the switch from one mix per genre tag to one per genre family. Mood
+mixes and every playlist in the current answer are never deleted.
+
+### Mood mixes
+
+After a user's playlists, each mood in `moods` (all six when unset) becomes
+the user's playlist "Happy Mix", "Sad Mix", "Aggressive Mix", "Relaxed Mix",
+"Party Mix" or "Danceable Mix". Navidrome gives plugins no UI of their own, so
+playlists are how mood mixes reach the player.
+
+1. The **plays** job also collects the user's play history for mood seeding:
+   the time of every play in the last 28 days, and the year's play count for
+   each of their 200 most played tracks.
+2. Each mood is its own queued job. It sends that history to
+   `POST /api/v1/navidrome/mood-mix` (20 s timeout), and Nomarr picks the seed:
+   - only plays of songs that carry the mood count;
+   - the window starts at 7 days and widens a week at a time until it holds
+     at least 3 such plays, up to 4 weeks; past that, the year's play counts
+     are used;
+   - each play's weight halves for every week of age;
+   - the seed is the weighted medoid of those songs in the mood's own subspace.
+   Nomarr returns songs carrying the mood, ranked by how close their kind of
+   it is to the seed's. When nothing played carries the mood, Nomarr answers
+   404 and the existing playlist is left as it was.
+3. The songs are matched and written like the other playlists. `max_songs`
+   sets the length (default 50, at most 100).
 
 ## Troubleshooting
 

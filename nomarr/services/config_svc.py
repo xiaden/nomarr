@@ -24,6 +24,7 @@ from nomarr.helpers.config_schema import (
     DynamicConfig,
     StaticConfig,
 )
+from nomarr.helpers.database_url_helper import database_url
 from nomarr.helpers.dto.config_dto import ConfigResult, GetInternalInfoResult, WebConfigResult
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
 from nomarr.persistence.db import Database
@@ -233,9 +234,7 @@ class ConfigService:
         Raises whatever the database raises; ``set()`` relies on that to keep
         the cache from claiming a value that was never saved.
         """
-        db = Database(
-            url=os.environ.get("PG_DATABASE_URL", "postgresql+psycopg2://nomarr:nomarr@localhost:5432/nomarr")
-        )
+        db = Database(url=database_url())
         try:
             db.app.set_config_option(key, value)
         finally:
@@ -329,9 +328,7 @@ class ConfigService:
         bootstrap_config = self._build_bootstrap_config()
 
         try:
-            db = Database(
-                url=os.environ.get("PG_DATABASE_URL", "postgresql+psycopg2://nomarr:nomarr@localhost:5432/nomarr")
-            )
+            db = Database(url=database_url())
             try:
                 # Batch-read existing config keys from DB
                 docs = db.app.list_config_options()

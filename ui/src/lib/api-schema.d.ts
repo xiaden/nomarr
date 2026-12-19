@@ -68,6 +68,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/navidrome/mood-mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Navidrome Mood Mix
+         * @description Songs carrying a mood whose kind of it is closest to the seed's ("happy, but the same happy").
+         *
+         *     With ``history`` the seed is the weighted medoid of the user's recent plays that carry the mood
+         *     (``mood_seed_comp``); 404 when none was played in the last year.
+         */
+        post: operations["navidrome_mood_mix_api_v1_navidrome_mood_mix_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/navidrome/playlist/generate": {
         parameters: {
             query?: never;
@@ -1680,6 +1703,46 @@ export interface paths {
          *     Returns all songs where this artist is the primary credited artist.
          */
         get: operations["list_songs_for_entity_api_web_metadata__collection___entity_id__song_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/mood-mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mood Mix
+         * @description Songs carrying the mood whose kind of it is closest to the seed's, best first.
+         */
+        post: operations["mood_mix_api_web_mood_mix_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/mood-mix/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mood Mix Status
+         * @description Whether the mood mix index is built, and the moods a mix can be made for.
+         */
+        get: operations["mood_mix_status_api_web_mood_mix_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4348,6 +4411,22 @@ export interface components {
             /** Tier */
             tier: string | null;
         };
+        /**
+         * MoodHistoryInput
+         * @description One played track for a history-seeded mood mix.
+         *
+         *     ``play_times`` holds its plays of the last 28 days (unix seconds); ``playcount`` its plays over the year.
+         */
+        MoodHistoryInput: {
+            /** Play Times */
+            play_times?: number[];
+            /**
+             * Playcount
+             * @default 0
+             */
+            playcount?: number;
+            track: components["schemas"]["SeedTrackDescriptor"];
+        };
         /** MoodHistoryItem */
         MoodHistoryItem: {
             /** Ended At Ms */
@@ -4373,6 +4452,38 @@ export interface components {
             songs?: number | null;
             /** Threshold */
             threshold?: number | null;
+        };
+        /**
+         * MoodMixSong
+         * @description One song of the mix.
+         */
+        MoodMixSong: {
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /**
+             * File Id
+             * @description Opaque SongLocator token (nomarr_file_key)
+             */
+            file_id?: string | null;
+            /**
+             * Score
+             * @description Cosine similarity of the song's kind of the mood to the seed's
+             */
+            score: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * MoodMixStatus
+         * @description Whether mood mixes can be made yet.
+         */
+        MoodMixStatus: {
+            /** Moods */
+            moods: ("happy" | "sad" | "aggressive" | "relaxed" | "party" | "danceable")[];
+            /** Ready */
+            ready: boolean;
         };
         /**
          * MoodPairItemResponse
@@ -5538,7 +5649,10 @@ export interface components {
         TrackPlayInput: {
             /** File Id */
             file_id?: string | null;
-            /** Last Played */
+            /**
+             * Last Played
+             * @description Unix time of the last play, in seconds.
+             */
             last_played?: number | null;
             /** Playcount */
             playcount: number;
@@ -6105,6 +6219,67 @@ export interface components {
             /** Unique Artists */
             unique_artists: number;
         };
+        /**
+         * MoodMixRequest
+         * @description A seed song, a mood, and how many songs to return.
+         */
+        nomarr__interfaces__api__types__mood_mix_types__MoodMixRequest: {
+            /**
+             * Count
+             * @default 50
+             */
+            count?: number;
+            /**
+             * File Id
+             * @description Opaque SongLocator token for the seed song
+             */
+            file_id: string;
+            /**
+             * Mood
+             * @enum {string}
+             */
+            mood: "happy" | "sad" | "aggressive" | "relaxed" | "party" | "danceable";
+        };
+        /**
+         * MoodMixResponse
+         * @description The ranked mix, best first.
+         */
+        nomarr__interfaces__api__types__mood_mix_types__MoodMixResponse: {
+            /** Songs */
+            songs: components["schemas"]["MoodMixSong"][];
+        };
+        /**
+         * MoodMixRequest
+         * @description Request body for the mood mix endpoint: a single ``seed``, or the user's listening ``history``.
+         */
+        nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixRequest: {
+            /**
+             * Count
+             * @default 50
+             */
+            count?: number;
+            /** History */
+            history?: components["schemas"]["MoodHistoryInput"][] | null;
+            /**
+             * Mood
+             * @enum {string}
+             */
+            mood: "happy" | "sad" | "aggressive" | "relaxed" | "party" | "danceable";
+            /** Now */
+            now?: number | null;
+            seed?: components["schemas"]["SeedTrackDescriptor"] | null;
+        };
+        /**
+         * MoodMixResponse
+         * @description Mood mix songs; for a history-seeded mix also the chosen seed and the window (days) that chose it.
+         */
+        nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixResponse: {
+            seed?: components["schemas"]["SeedTrackDescriptor"] | null;
+            /** Songs */
+            songs: components["schemas"]["SongDescriptor"][];
+            /** Window Days */
+            window_days?: number | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -6174,6 +6349,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnrolResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    navidrome_mood_mix_api_v1_navidrome_mood_mix_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["nomarr__interfaces__api__v1__navidrome_v1_if__MoodMixResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8495,6 +8703,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mood_mix_api_web_mood_mix_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["nomarr__interfaces__api__types__mood_mix_types__MoodMixRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["nomarr__interfaces__api__types__mood_mix_types__MoodMixResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mood_mix_status_api_web_mood_mix_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodMixStatus"];
                 };
             };
         };

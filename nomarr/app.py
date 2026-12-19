@@ -389,6 +389,11 @@ class Application:
         from nomarr.facades.research_moods import MoodDuelFacade
 
         self.register_service("research_moods", MoodDuelFacade(db=self.db, sections=section_index_service))
+        from nomarr.facades.mood_mix import MoodMixFacade
+
+        self.register_service(
+            "mood_mix", MoodMixFacade(db=self.db, sections=section_index_service, config_service=self._config_service)
+        )
 
         vector_maintenance_service = VectorMaintenanceFacade(
             db=self.db,
