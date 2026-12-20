@@ -15,11 +15,12 @@ auto-generated admin password from the container log, and runs Chromium.
 
 Start a fresh stack (an empty library root is best: `setup.spec.ts` adds a
 library under it, so it fails if an existing library already covers the root),
-then:
+for example `docker compose -f docker/compose.yaml up -d` (the first start logs an auto-generated admin password: `docker compose -f docker/compose.yaml logs nomarr`). Never point it at a real music library. Then:
 
 ```bash
 cd e2e
 npm ci
+npx playwright install chromium   # once
 E2E_BASE_URL=http://localhost:8356 \
 E2E_WEB_PASSWORD=<admin password> \
 NOMARR_CONTAINER_NAME=<app container> \

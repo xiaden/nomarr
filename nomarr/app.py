@@ -399,10 +399,9 @@ class Application:
             backbone=lambda: str(self._config_service.get("pp_backbone_id", "effnet")),
         )
         self.register_service("sound_neighbours", sound_neighbours)
-        self.register_service(
-            "genre_sound",
-            GenreSoundFacade(db=self.db, neighbours=sound_neighbours, config_service=self._config_service),
-        )
+        genre_sound = GenreSoundFacade(db=self.db, neighbours=sound_neighbours, config_service=self._config_service)
+        self.register_service("genre_sound", genre_sound)
+        genre_sound.preload()
         from nomarr.facades.format_conversion import FormatConversionFacade
 
         self.register_service(

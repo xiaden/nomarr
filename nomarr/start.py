@@ -41,6 +41,14 @@ if __name__ == "__main__":
     console_handler.addFilter(NomarrLogFilter())
     logging.basicConfig(level=logging.INFO, handlers=[file_handler, console_handler])
 
+    from nomarr.helpers.memory_helper import limit_heap_arenas, start_heap_trimmer
+    from nomarr.helpers.telemetry import start_tracing
+
+    limit_heap_arenas()  # before any thread starts; see memory_helper
+    start_heap_trimmer()
+
+    start_tracing()  # before nomarr.app builds the database engine, so its SQL is traced
+
     from nomarr.app import application
 
     logger = logging.getLogger(__name__)

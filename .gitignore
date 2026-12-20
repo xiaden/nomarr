@@ -178,3 +178,6 @@ v2/
 
 # Docker skill credentials (local only)
 .opencode/skills/docker/references/credentials.md
+
+# import-linter graph cache
+.cache/

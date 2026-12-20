@@ -308,10 +308,6 @@ def _numeric_value(value: object) -> float:
     return 0.0
 
 
-def _path_parent(path_value: str) -> str | None:
-    return path_value.rsplit("/", 1)[0] if "/" in path_value else ""
-
-
 def _is_numeric_target_value(value: float | str) -> bool:
     """Whether a curated tag target value is numeric (int/float, non-bool)."""
     return is_numeric_tag_value(value)
@@ -875,17 +871,18 @@ def get_library_stats(db: Database, library: Library | None = None) -> dict[str,
 
 
 def get_library_counts(db: Database) -> dict[str, dict[str, int]]:
-    """Return song and folder counts for all libraries, keyed by natural library name."""
-    result: dict[str, dict[str, int]] = {}
-    for library in db.library.list_libraries():
-        library_identity = _library_identity(library)
-        songs = db.library.list_songs(library_identity, limit=None)
-        folder_paths = {parent for song in songs if (parent := _path_parent(song.path)) is not None}
-        result[library.name] = {
-            "file_count": len(songs),
-            "folder_count": len(folder_paths),
+    """Return song and folder counts for all libraries, keyed by natural library name.
+
+    Two COUNT queries per library. Folders come from the scan's folder records
+    (folders holding audio files), which match the songs' own folders after a scan.
+    """
+    return {
+        library.name: {
+            "file_count": db.library.count_songs_for_library(library),
+            "folder_count": db.library.count_library_folders(library),
         }
-    return result
+        for library in db.library.list_libraries()
+    }
 
 
 def get_artist_album_frequencies(db: Database, limit: int) -> dict[str, list[tuple[str, int]]]:

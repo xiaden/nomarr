@@ -34,6 +34,7 @@ background jobs, persistence, schema and test policy.
 - Schema changes edit `001_current_schema_baseline.py` and the ORM model together (no stacked revisions before 1.0).
 - Don't change search, calibration or nom-tagging algorithms without the user's sign-off.
 - `uv` manages Python (`uv sync --locked`); never `pip install`.
+- PRs target `develop` from `feat/*`, `fix/*`, `chore/*`, `refactor/*` or `docs/*` branches; CI details are in `CONTRIBUTING.md`. A PR that changes `.py` files under `nomarr/` must also touch `readme.md` (docs-check).
 - Essentia is imported only in `components/ml/audio/ml_audio_comp.py` and `ml_preprocess_comp.py`; the dev venv doesn't have it.
 
 ## Checks

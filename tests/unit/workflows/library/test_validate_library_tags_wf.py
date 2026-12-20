@@ -66,17 +66,18 @@ class TestValidateLibraryTagsWorkflow:
             _candidate("a.mp3", ("model-a:mood",)),
             _candidate("b.mp3", ("model-a:mood", "model-b:energy")),
         ]
-        head = SimpleNamespace(backbone="model-a", name="mood", labels=["happy"])
+        head = SimpleNamespace(backbone="musicnn", name="mood_happy-msd-musicnn-1", labels=["happy"])
 
         with (
             patch(f"{MODULE}.discover_heads", return_value=[head]),
             patch(f"{MODULE}.get_songs_with_incomplete_tags", return_value=candidates),
+            patch(f"{MODULE}.count_songs_in_state", return_value=5),
             patch(f"{MODULE}.transition_song_state") as mock_transition,
         ):
             result = validate_library_tags_workflow(db, "models", library=MagicMock())
 
-        assert result["files_checked"] == 2
-        assert result["complete_files"] == 0
+        assert result["files_checked"] == 5  # every written song, not just the incomplete ones
+        assert result["complete_files"] == 3
         assert result["incomplete_files"] == 2
         assert result["files_repaired"] == 2
         assert result["missing_names_summary"] == {"model-a:mood": 2, "model-b:energy": 1}
@@ -93,11 +94,12 @@ class TestValidateLibraryTagsWorkflow:
         """``auto_repair=False`` reports typed candidates without transitioning state."""
         db = MagicMock()
         candidates = [_candidate("a.mp3", ("model-a:mood",))]
-        head = SimpleNamespace(backbone="model-a", name="mood", labels=["happy"])
+        head = SimpleNamespace(backbone="musicnn", name="mood_happy-msd-musicnn-1", labels=["happy"])
 
         with (
             patch(f"{MODULE}.discover_heads", return_value=[head]),
             patch(f"{MODULE}.get_songs_with_incomplete_tags", return_value=candidates),
+            patch(f"{MODULE}.count_songs_in_state", return_value=1),
             patch(f"{MODULE}.transition_song_state") as mock_transition,
         ):
             result = validate_library_tags_workflow(db, "models", library=MagicMock(), auto_repair=False)
@@ -129,3 +131,28 @@ class TestValidateLibraryTagsWorkflow:
         assert "details" not in result
         mock_incomplete.assert_not_called()
         mock_transition.assert_not_called()
+
+    # Spec: the check looks for the tags Nomarr actually writes, one nom:share-<slug> per head
+    # (HEAD_SHARE_CLASSES); a head with no share class is not checked.
+    @pytest.mark.unit
+    def test_expects_each_heads_share_tag(self) -> None:
+        db = MagicMock()
+        heads = [
+            SimpleNamespace(backbone="musicnn", name="mood_happy-msd-musicnn-1", labels=["happy"]),
+            SimpleNamespace(backbone="effnet", name="approachability_2c-discogs-effnet-1", labels=["x"]),
+            SimpleNamespace(backbone="effnet", name="not-a-share-head", labels=["y"]),
+        ]
+
+        with (
+            patch(f"{MODULE}.discover_heads", return_value=heads),
+            patch(f"{MODULE}.get_songs_with_incomplete_tags", return_value=[]) as mock_incomplete,
+            patch(f"{MODULE}.count_songs_in_state", return_value=0),
+            patch(f"{MODULE}.transition_song_state"),
+        ):
+            result = validate_library_tags_workflow(db, "models", library=MagicMock())
+
+        assert result["expected_heads"] == 2
+        assert mock_incomplete.call_args.kwargs["expected_heads"] == [
+            {"head_key": "musicnn:mood_happy-msd-musicnn-1", "tag_name": "nom:share-happy"},
+            {"head_key": "effnet:approachability_2c-discogs-effnet-1", "tag_name": "nom:share-mainstream"},
+        ]

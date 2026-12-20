@@ -27,14 +27,10 @@ Each axis has a positive and negative pole. A song holds one pole per axis:
 
 A transition is valid only between the two poles of the same axis. Positive-to-negative and negative-to-positive transitions are both allowed; cross-axis transitions are rejected.
 
-## Historical/non-operative material
-
-Earlier versions of this page described a `file_states` API addressed by `file_ids`, including `transition_file_state()` and `db.file_states.transition()`. That model is historical and non-operative: it must not be used for new code or treated as the current persistence contract. The current owner is `nomarr/components/library/library_song_state_comp.py`, with semantic `SongIdentity` inputs and `db.app` song-state intents as described above.
-
 ## Adding a new axis
 
 1. Add positive and negative constants to `file_states.py`.
 2. Add both vertices to `ALL_STATE_VERTICES` and the pair to `AXIS_PAIRS`.
 3. Extend the state-axis type.
-4. Add the corresponding schema/migration data and initialize existing songs to the appropriate pole.
+4. Add a description for each new vertex to `_STATE_DESCRIPTIONS` in `nomarr/persistence/database/song_state_repo.py`; the `song_states` rows are seeded from `ALL_STATE_VERTICES`. Initialize existing songs to the appropriate pole.
 5. Export the constants in `__all__` where that module requires it.

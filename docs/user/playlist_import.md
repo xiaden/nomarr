@@ -12,9 +12,9 @@ Nomarr's Playlist Import feature allows you to paste Spotify or Deezer playlist 
 
 - **Paste URL** to fetch playlist metadata from Spotify or Deezer
 - **Automatic matching** using ISRC codes and fuzzy metadata matching
-- **Match quality reporting** with confidence scores and tier classifications
+- **Match quality reporting** with a confidence score for every track and a status per match (exact, fuzzy, ambiguous, not found)
 - **M3U export** compatible with Navidrome, Plex, and other music servers
-- **Unmatched track detection** to identify gaps in your library
+- **Unmatched track list** to identify gaps in your library
 
 ---
 
@@ -34,19 +34,21 @@ Generate M3U file
 Display results & allow download
 ```
 
-**Matching Strategy:**
+**Matching Strategy** (each track gets the first rule that applies):
 
-1. **ISRC Match (Tier: isrc, Confidence: 100%)** - Exact match using International Standard Recording Code
-2. **Exact Metadata Match (Tier: exact, Confidence: 95%)** - Perfect title + artist match after normalization
-3. **High Fuzzy Match (Tier: fuzzy_high, Confidence: 85%+)** - Strong similarity using fuzzy string matching
-4. **Low Fuzzy Match (Tier: fuzzy_low, Confidence: 70-85%)** - Moderate similarity (may need review)
-5. **No Match (Tier: none)** - Track not found in library
+1. **Exact, by ISRC (confidence 100%)** - the track's International Standard Recording Code equals a library file's ISRC
+2. **Exact, by metadata (confidence 95%)** - title and artist are identical after normalization
+3. **Fuzzy (confidence 85% or more)** - title (70%) and artist (30%) are strongly similar. If a second candidate scores within 5 points, the match is reported as ambiguous instead
+4. **Ambiguous (confidence 70-85%, or a near tie)** - several songs fit about equally well, or the best one is only moderately similar. Review these by hand
+5. **Not found** - nothing scored 70% or better
+
+Only exact and fuzzy matches go into the M3U file. Ambiguous and not-found tracks are left out.
 
 **Normalization:**
 
 - Unicode NFKC normalization
 - Lowercase conversion
-- Removal of "feat.", "ft.", "remaster", "deluxe" suffixes
+- Removal of "feat."/"ft." credits, and of bracketed suffixes such as "(Remastered 2011)", "(Live ...)", "(Radio Edit)", "(Mono)", "(Explicit)" and "(Bonus Track)"
 - Punctuation removal for comparison
 
 ---
@@ -54,7 +56,7 @@ Display results & allow download
 ## Prerequisites
 
 1. **Nomarr installed and configured** (see [Getting Started](getting_started.md))
-2. **Library imported** with at least one library configured
+2. **At least one library** added and scanned
 3. **For Spotify playlists**: Spotify API credentials (see Configuration below)
 4. **For Deezer playlists**: No additional configuration needed (public API)
 
@@ -79,27 +81,9 @@ To import from Spotify, you need to create a Spotify app and obtain API credenti
 6. Click "Settings" to view your credentials
 7. Copy **Client ID** and **Client Secret**
 
-**2. Add to Nomarr Config:**
+**2. Add to Nomarr:**
 
-Edit `config/nomarr.yaml`:
-
-```yaml
-spotify_client_id: "your_client_id_here"
-spotify_client_secret: "your_client_secret_here"
-```
-
-**Or use environment variables:**
-
-```bash
-export NOMARR_SPOTIFY_CLIENT_ID="your_client_id_here"
-export NOMARR_SPOTIFY_CLIENT_SECRET="your_client_secret_here"
-```
-
-**3. Restart Nomarr:**
-
-```bash
-docker compose restart
-```
+In the web UI, open **Settings**, find the **Playlists and imports** group, and fill in **Spotify client ID** and **Spotify client secret** (these are the settings `spotify_client_id` and `spotify_client_secret`). The secret is stored on the server and never shown again. No restart is needed; credentials are read each time you match a playlist.
 
 ### Deezer (No Configuration Needed)
 
@@ -111,38 +95,33 @@ Deezer playlists work out of the box using their public API. No credentials requ
 
 ### Web UI
 
-1. **Navigate to Playlist Import page**
-   - Open Nomarr web UI at `http://localhost:8356`
-   - Click "Playlist Import" in the sidebar
+1. **Open Playlists, then the Import tab**
+   - Open the Nomarr web UI at `http://localhost:8356` and click **Playlists** in the navigation
 
 2. **Paste playlist URL**
    - Copy a playlist URL from Spotify or Deezer:
-     - Spotify: `https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M`
-     - Deezer: `https://www.deezer.com/playlist/1282483245`
-     - Deezer short link: `https://deezer.page.link/abc123`
-   - Paste into the URL field
+     - Spotify: `https://open.spotify.com/playlist/<playlist-id>`
+     - Deezer: `https://www.deezer.com/playlist/<playlist-id>`
+     - Deezer short link: `https://link.deezer.com/s/<code>`
+   - Paste it into the URL field
 
-3. **Select library**
-   - Choose which library to match against from the dropdown
+3. **Optionally pick one library**
+   - By default every library is searched. Open **Search one library only** to restrict it to one
 
-4. **Click "Convert Playlist"**
-   - Nomarr fetches the playlist and matches tracks
-   - Progress indicator shows while processing
+4. **Click "Match tracks"**
+   - Nomarr fetches the playlist and matches tracks; the button reads "Matching..." while it works
 
 5. **Review results**
-   - **Match statistics**: Shows matched/unmatched counts and success percentage
-   - **Results table**: Lists each track with:
-     - Input track name and artist
-     - Match tier badge (ISRC/Exact/High Fuzzy/Low Fuzzy/Not Found)
-     - Confidence percentage
+   - A line such as "42 of 44 tracks found in your library" with a progress bar, then counts: exact, fuzzy, ambiguous, not found
+   - **Not in your library** lists the tracks that were not found
+   - **Every match** (an expandable section, shown in Expert mode or when pinned) lists each track with its status, the matched file's path, and a confidence from 0 to 1, with a play button to check the match by ear
 
-6. **Download M3U**
-   - Click "Download M3U" button to save the playlist file
-   - File is named `{playlist_name}.m3u`
+6. **Download .m3u**
+   - Click **Download .m3u** to save the playlist file, named `<playlist name>.m3u`. The button is disabled when nothing matched
 
 ### API
 
-See the interactive API docs at `http://localhost:8356/docs` for programmatic usage.
+See the interactive API docs at `http://localhost:8356/docs` for programmatic usage (`POST /api/web/playlist-import/convert`, with `playlist_url` and an optional `library_id`).
 
 ---
 
@@ -150,13 +129,13 @@ See the interactive API docs at `http://localhost:8356/docs` for programmatic us
 
 ### Spotify
 
-- **Web URL**: `https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M`
-- **URI**: `spotify:playlist:37i9dQZF1DXcBWIGoYBM5M`
+- **Web URL**: `https://open.spotify.com/playlist/<playlist-id>`
+- **URI**: `spotify:playlist:<playlist-id>`
 
 ### Deezer
 
-- **Web URL**: `https://www.deezer.com/playlist/1282483245`
-- **Short link**: `https://deezer.page.link/abc123` (auto-resolves to full URL)
+- **Web URL**: `https://www.deezer.com/playlist/<playlist-id>` (a language segment such as `/en/` is accepted)
+- **Short link**: `https://link.deezer.com/s/<code>` (auto-resolves to full URL)
 
 ---
 
@@ -164,32 +143,36 @@ See the interactive API docs at `http://localhost:8356/docs` for programmatic us
 
 ### Understanding Confidence Scores
 
-- **100% (ISRC)**: Perfect match via ISRC code - safe to include
-- **95% (Exact)**: Perfect metadata match - safe to include
-- **85%+ (High Fuzzy)**: Strong similarity - usually correct
-- **70-85% (Low Fuzzy)**: Moderate similarity - review recommended
-- **Not Found**: Track not in library
+- **100% (exact, ISRC)**: Perfect match via ISRC code - safe to include
+- **95% (exact, metadata)**: Perfect title and artist match - safe to include
+- **85%+ (fuzzy)**: Strong similarity - usually correct
+- **70-85% (ambiguous)**: Moderate similarity, or a near tie between candidates - review by hand; not included in the M3U
+- **Not found**: Nothing scored 70% or better
 
 ### Tips for Better Matching
 
 1. **Ensure metadata quality**: Accurate tags improve fuzzy matching
 2. **Check ISRC tags**: ISRC codes provide perfect matching when present
-3. **Review low confidence matches**: Manual verification recommended for 70-85% confidence
+3. **Review ambiguous matches**: They are left out of the M3U; find the right file under **Every match** and add it by hand
 4. **Import missing tracks**: Use unmatched tracks list to identify library gaps
 
 ---
 
 ## M3U File Format
 
-Generated M3U files follow the extended M3U format:
+Generated M3U files follow the extended M3U format, with a short header and one entry per matched track:
 
 ```m3u
 #EXTM3U
+#PLAYLIST:Playlist Name
+# Source: https://open.spotify.com/playlist/<playlist-id>
+# Converted from spotify
+
 #EXTINF:234,Artist Name - Track Title
 /path/to/music/library/Artist/Album/Track.mp3
-#EXTINF:187,Another Artist - Another Track
-/path/to/music/library/Another Artist/Album/Track.mp3
 ```
+
+Paths are the file paths as Nomarr sees them (inside the container).
 
 **Compatible with:**
 
@@ -204,33 +187,32 @@ Generated M3U files follow the extended M3U format:
 
 ### Spotify Playlists Not Working
 
-**Problem**: "Spotify credentials not configured" warning
+**Problem**: "Spotify credentials not configured"
 
 **Solution**:
 
-1. Verify credentials are in `config/nomarr.yaml`:
+1. Check that **Spotify client ID** and **Spotify client secret** are both filled in under **Settings**, **Playlists and imports**
+2. Check logs for authentication errors: `docker logs nomarr`
 
-   ```yaml
-   spotify_client_id: "your_client_id"
-   spotify_client_secret: "your_client_secret"
-   ```
+**Problem**: "Playlist not found ... Make sure the playlist is public."
 
-2. Restart Nomarr: `docker compose restart`
-3. Check logs for authentication errors: `docker logs nomarr`
+**Solution**: Only public playlists can be fetched. Make the playlist public, or copy its tracks into a new public playlist.
+
+**Problem**: "Cannot access playlist ... 'Made For You' and personalized playlists (IDs starting with 37i9dQZF1) cannot be fetched with app credentials"
+
+**Solution**: Spotify's own editorial and personalized playlists are not available to app credentials. Copy the tracks into a playlist of your own and import that.
 
 **Problem**: "Failed to convert playlist" error
 
 **Possible causes**:
 
 - Invalid client ID or secret
-- Playlist is private and not accessible
 - Network connectivity issues
 
 **Solution**:
 
-1. Verify credentials are correct in Spotify Developer Dashboard
-2. Ensure playlist is public or accessible with your Spotify account
-3. Check network connectivity to `api.spotify.com`
+1. Verify the credentials in the Spotify Developer Dashboard
+2. Check network connectivity to `api.spotify.com`
 
 ### Low Match Rates
 
@@ -252,7 +234,7 @@ Generated M3U files follow the extended M3U format:
 
 ### Deezer Short Links Not Resolving
 
-**Problem**: Deezer short links (deezer.page.link) fail to convert
+**Problem**: Deezer short links (`link.deezer.com`) fail to convert
 
 **Solution**:
 
@@ -267,9 +249,9 @@ Generated M3U files follow the extended M3U format:
 ## Limitations
 
 1. **Spotify API Rate Limits**: Spotify enforces rate limits on API calls. Large playlists may take time to fetch.
-2. **Fuzzy Matching Accuracy**: Metadata variations can cause false positives or negatives. Review low confidence matches.
+2. **Fuzzy Matching Accuracy**: Metadata variations can cause false positives or negatives. Review fuzzy and ambiguous matches.
 3. **Path Format**: Generated M3U files use absolute paths from your Nomarr library. Ensure your music server uses the same path mounting.
-4. **Public Playlists Only**: Private playlists require additional OAuth implementation (not currently supported).
+4. **Public Playlists Only**: Private playlists, and Spotify's own personalized playlists, are not supported.
 
 ---
 
@@ -277,34 +259,26 @@ Generated M3U files follow the extended M3U format:
 
 ### Converting a Spotify Playlist
 
-1. **Find playlist on Spotify**:
-   - Example: "This Is The Beatles" playlist
-   - URL: `https://open.spotify.com/playlist/37i9dQZF1DZ06evO3nMr04`
+1. **Find a public playlist on Spotify** and copy its link.
 
-2. **Convert in Nomarr**:
-   - Navigate to Playlist Import page
-   - Paste URL
-   - Select library: "Main Music Library"
-   - Click "Convert Playlist"
+2. **Match it in Nomarr**:
+   - Open **Playlists**, then **Import**
+   - Paste the link and click **Match tracks**
 
-3. **Review results**:
-   - Matched: 42 tracks (95%)
-   - Unmatched: 2 tracks (5%)
-   - Average confidence: 96%
+3. **Review results**, for example "42 of 44 tracks found in your library", with the two others listed under **Not in your library**.
 
-4. **Download M3U**:
-   - Click "Download M3U"
-   - Save as `this_is_the_beatles.m3u`
+4. **Download the M3U**:
+   - Click **Download .m3u**
 
 5. **Import to Navidrome**:
-   - Copy M3U to Navidrome's playlist directory
-   - Scan playlists in Navidrome
-   - Playlist appears with 42 matched tracks
+   - Copy the M3U to Navidrome's playlists folder
+   - Rescan in Navidrome
+   - The playlist appears with the 42 matched tracks
 
 ---
 
 ## See Also
 
 - Interactive API docs at `http://localhost:8356/docs` for programmatic usage
-- [Navidrome Integration](navidrome.md) - Smart playlists using Nomarr tags
+- [Navidrome Integration](navidrome.md) - Smart playlists using Nomarr tags and the plugin
 - [Getting Started](getting_started.md) - Initial setup and configuration

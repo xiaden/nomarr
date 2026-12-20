@@ -11,42 +11,33 @@ The QC system is designed to catch:
 - Layering violations
 - Type drift
 - Broken imports
-- Missing test coverage in critical paths
 - Persistence/API drift after refactors
 
 ---
 
 ## Main QC Checks
 
-### 1. Backend lint suite
+CI runs these as independent workflows (see `CONTRIBUTING.md` for the full list and the workflow files under `.github/workflows/`).
 
-Covers formatting, lint, typing, import rules, and tests.
+### 1. Backend quality (`backend-quality.yml`)
 
-Typical checks include:
+```bash
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/mypy nomarr/ --config-file pyproject.toml
+.venv/bin/lint-imports
+.venv/bin/deptry . --known-first-party nomarr
+```
 
-- Ruff
-- Mypy
-- Import-linter
-- Pytest
+### 2. Architecture QC (ADR-042)
 
-### 2. Architecture QC
+Dependency direction is enforced by the `import-linter` contracts in `pyproject.toml` (`[tool.importlinter]`, 8 contracts). `tests/test_architecture_qc.py` runs them under pytest and adds the one rule they cannot express: Essentia is imported only in `components/ml/audio/ml_audio_comp.py` and `ml_preprocess_comp.py`. Its tests carry the `code_smell` marker, which the default pytest selection excludes, so select it explicitly:
 
-Architecture QC verifies that dependency direction remains intact.
+```bash
+.venv/bin/pytest tests/test_architecture_qc.py -v -m code_smell
+```
 
-Relevant areas include:
-
-- `nomarr/workflows/processing/` — audio processing workflows
-- `nomarr/components/ml/` — ONNX inference and audio preprocessing
-- `nomarr/components/tagging/` — tag extraction and aggregation
-- `nomarr/facades/library/` — library management
-- `nomarr/facades/calibration_svc.py` — calibration
-- `nomarr/facades/tagging.py` — tagging operations
-- `nomarr/services/worker_system_svc.py` — worker lifecycle
-- `nomarr/persistence/db.py` — database facade
-- `nomarr/persistence/api/` — intent-level sub-facades (`LibraryDb`, `AppDb`, `MlDb`)
-- `nomarr/persistence/database/` — private repository classes
-- `nomarr/interfaces/api/` — FastAPI routes and auth
-- `nomarr/interfaces/cli/` — CLI commands
+Layers the contracts cover: `nomarr/interfaces/`, `facades/`, `services/`, `workflows/`, `components/`, `persistence/`, `helpers/`.
 
 ### 3. Persistence surface checks
 
@@ -74,8 +65,8 @@ Good QC output should make it obvious:
 When persistence internals change:
 
 1. update the intent facade surface (`api/`) or repository wiring (`database/`)
-2. run backend lint
-3. run targeted tests or the full suite as appropriate
+2. run the backend quality commands above
+3. run targeted tests or the full suite as appropriate (`pytest tests/ -m requires_database` needs Docker)
 4. run architecture QC to confirm boundaries still hold
 
 That combo catches most refactor gremlins before they escape into the wild.

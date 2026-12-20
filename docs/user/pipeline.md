@@ -1,25 +1,29 @@
 # Pipeline Automation
 
-Nomarr can automate the path from a fresh library scan to calibrated tags and optional file writeback. This page explains what the pipeline does, what the **auto-write** setting controls, and how to interpret the pipeline states shown in the UI.
+Nomarr can automate the path from a fresh library scan to calibrated tags and optional file writeback. This page explains what the pipeline does, what the **auto-write** setting controls, and how to read the pipeline progress shown in the **Pipeline** area of the web UI.
 
 ## What pipeline automation does
 
-After you add or rescan a library, Nomarr can move through these stages automatically:
+After you add or rescan a library, Nomarr moves through four steps, in order, on its own. They are the four steps shown on each library card in the Pipeline area (click a step to read what it does):
 
-1. Discover files during scanning
-2. Run ML tagging on files that still need tags
-3. Wait for or generate calibration data when the library has enough processed files
-4. Apply the calibration to the library's tagged files
-5. Optionally write the curated tags into the audio files themselves
+1. **Read files** - scan the music folder: what is there, what changed, existing tags, and an audio fingerprint so moved files are recognised
+2. **Analyse** - run the ML models on every song that still needs tags
+3. **Calibrate** - place each model's scores on one common scale across your whole library. Calibration starts by itself once a library has at least 100 tagged files; a smaller library stops after Analyse until you add more music and rescan
+4. **Write tags** - write the results into the audio files as `nom:` tags, if the library allows it
 
-The first four stages work on Nomarr's database state. The last stage writes tags back into the music files on disk.
+The first three steps work on Nomarr's database. Only the last step changes files on disk. Add a library with **Add library** at the top of the Pipeline area: a three-step dialog asks for the folder ("Your music"), whether Nomarr may write into your files ("Your files"), and whether to watch for changes ("Keep watching"), then starts the first scan.
 
 ## Auto-write setting
 
-`library_auto_write` is the per-library setting that decides what happens **after calibration apply finishes**.
+Each library has two settings that control file writeback. Both are under **Library controls** on the library's card (an expandable section; in Simple mode it may need to be opened or pinned):
 
-- **Enabled:** when the library reaches `write_ready`, Nomarr starts file writeback automatically
-- **Disabled:** Nomarr stops at `write_ready` and waits for you to start file writeback manually
+- **Write tags into files** - `none`, `minimal` or `full`. `none` keeps results inside Nomarr and the Write tags step shows as skipped. `minimal` writes the mood tiers. `full` (every raw score) is disabled in the UI until calibration of the classification heads settles.
+- **automatically after analysis** (`library_auto_write`) - decides what happens once analysis and calibration finish.
+
+With auto-write:
+
+- **Enabled:** Nomarr starts file writeback by itself when the library has tags waiting to be written
+- **Disabled:** Nomarr stops with the card reading "Analysed - tags ready to write" and a **Write tags** button; nothing is written until you click it
 
 This setting lets you choose between a fully automatic flow and a review-first flow.
 
@@ -39,29 +43,26 @@ Leave it disabled when:
 
 ### How to enable or disable it
 
-1. Open the library in the web UI
-2. Edit the library settings
-3. Toggle **Auto-write** on or off
-4. Save the change
+1. Open **Pipeline** in the web UI
+2. On the library's card, open **Library controls**
+3. Tick or untick **automatically after analysis**; the change is saved immediately
 
-If you enable auto-write while the library is already `write_ready`, Nomarr starts writing immediately.
+If you enable auto-write while the library has tags waiting to be written (its write step is `not_written`), Nomarr starts writing immediately. If you disable it while a write is running, Nomarr asks the write to stop gracefully; unwritten files stay pending and resumable.
 
 ## Pipeline states
 
-Each library has exactly one current pipeline state.
+Each library tracks four independent states, one per step. Any of them can move backwards: new files or a changed setting put a step back to its first state, and the pipeline picks the work up again.
 
-| State | What it means |
+| Step | States |
 | --- | --- |
-| `idle` | The pipeline is not currently active for the library. This is the resting state before work starts or after an empty scan. |
-| `scanning` | Nomarr is scanning the library for files and updates. |
-| `ml_running` | Discovery workers are still processing files that need ML tags. |
-| `too_small` | The library finished ML tagging, but it does not yet have enough tagged files to continue into calibration. Add more files and rescan to resume. |
-| `awaiting_calibration` | All current files are tagged and the library is waiting for calibration to start. |
-| `calibrating` | Nomarr is generating calibration data. |
-| `applying` | Nomarr is applying the current calibration to the library's tagged files. |
-| `write_ready` | Database-side processing is complete. The library is ready for file writeback, but writing has not started yet — either because it has not begun, or because a previous write run ended with files still pending. |
-| `writing` | Nomarr is writing curated tags into the music files on disk. |
-| `done` | The pipeline finished all currently required stages for the library. |
+| Read files (`scan_state`) | `not_scanned`, `scanning`, `scanned` |
+| Analyse (`ml_state`) | `not_ML_processed`, `ML_processing`, `ML_processed` |
+| Calibrate (`calibration_state`) | `not_calibrated`, `calibrating`, `calibrated` |
+| Write tags (`tag_write_state`) | `not_written`, `writing`, `written` |
+
+The card summarises these in one line: "Not scanned yet", "Reading your files", "Listening to your music", "Calibrating moods", "Writing tags into your files", "Analysed - tags ready to write", or "Up to date". When **Write tags into files** is `none`, the write step shows as skipped and the card says "Up to date (tags kept in Nomarr only)".
+
+The work-status API also reports one combined `state` key per library for compatibility, derived from the four states (first step that still needs work): `scanning`, `scan_ready`, `ml_ready`, `ml_running`, `awaiting_calibration`, `calibrating`, `write_ready`, `writing`, `done`, or `idle` when nothing is recorded. `write_ready` means everything before file writeback is done and the write step has not completed, either because it has not started or because a previous run ended with files still pending.
 
 ## The two-phase tag model
 
@@ -75,7 +76,7 @@ This phase is where Nomarr decides **what the tags should be**.
 
 ### Phase 2: File writeback
 
-Only after database curation is complete does Nomarr write those curated tags back into your audio files.
+Only after database curation is complete does Nomarr write those curated tags back into your audio files. It checks that the file has not changed since it was scanned, writes a copy, and only then swaps it in.
 
 This phase is where Nomarr decides **whether to copy the curated tags into the files on disk**.
 
@@ -85,17 +86,27 @@ Keeping these phases separate gives you control:
 - You can disable auto-write for libraries where you want manual approval
 - You can still benefit from database-side tagging even if you do not want automatic file changes
 
+## Other library controls
+
+Under **Library controls** you will also find:
+
+- **Full rescan** and **Cancel scan**. The **Scan for changes** button on the card runs a quick scan that re-reads only files whose size or modified time differ.
+- **Repair tags** - marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong. ML results are kept. Run it once after upgrading if you have Opus or Ogg files that were scanned by an older version, because those were read with no tags before.
+- **Watch for changes** - `off`, `poll` or `event`. Poll checks every 5 minutes and works on any drive, including network shares. Event reacts instantly but only works on local disks. Off means you scan by hand.
+- **Rename** and **Remove**. Removing forgets the library and its analysis; your music files are not touched.
+
 ## Partial writes
 
-A tag-write run does not always finish every file. If Nomarr cannot write some files — for example because they were changed outside Nomarr, or because of a transient filesystem problem — the run ends with those files still pending instead of failing outright.
+A tag-write run does not always finish every file. If Nomarr cannot write some files - for example because they were changed outside Nomarr, or because of a transient filesystem problem - the run ends with those files still pending instead of failing outright.
 
 When this happens:
 
-- The library shows the **Partial write** marker, and a caption reads "Tag write ended with files still pending."
-- The library's pipeline state returns to `write_ready`, so the pending files remain resumable.
+- The library's write step returns to `not_written` (the combined `state` reads `write_ready`), so the pending files remain resumable. The card shows "Analysed - tags ready to write" with the count of files still waiting.
 - The Navidrome rescan is deliberately skipped until a later run writes every pending file.
 
-To resume, start another file writeback run for the library. Nomarr attempts to write each pending file at most 3 times per run, and a new run starts with a fresh retry budget, so files still pending after one run are picked up again on the next.
+To resume, click **Write tags** again. Nomarr attempts to write each pending file at most 3 times per run, and a new run starts with a fresh retry budget, so files still pending after one run are picked up again on the next.
+
+Files changed by another app (a tag editor, a Lidarr retag) are skipped by a normal write. The Curate area counts them and offers to resolve them; see [Curate](curate.md#files-another-app-changed). In **Library controls**, **Write now, with authority** offers the same choice per library: **Normal** (skip files changed outside Nomarr), **Trust files** (re-baseline same-audio files that changed elsewhere, then write) and **Trust Nomarr** (refresh Nomarr's record from same-audio files that changed elsewhere).
 
 A scan or write request can also be rejected with HTTP `409 Conflict` while another lifecycle operation owns the library. The response detail includes `code`, `operation`, `scan_state`, `tag_write_state`, and `not_hydrated_count`. Do not treat this as a permanent failure: wait for the active scan/write or hydration work to finish, then retry. Automatic watchers and pipeline workers apply the same rule by deferring work so it remains resumable.
 
@@ -134,28 +145,23 @@ These fields are optional while no write run has produced recovery information. 
 
 ## What to expect in practice
 
-For a typical library with auto-write disabled:
+For a typical library with auto-write disabled, the card moves through:
 
 ```text
-idle → scanning → ml_running → awaiting_calibration → calibrating/applying → write_ready
+Reading your files -> Listening to your music -> Calibrating moods -> Analysed - tags ready to write
 ```
 
-For a typical library with auto-write enabled:
+and waits there until you click **Write tags**. With auto-write enabled, it continues:
 
 ```text
-idle → scanning → ml_running → awaiting_calibration → calibrating/applying → writing → done
+... -> Calibrating moods -> Writing tags into your files -> Up to date
 ```
 
-For a small library that has not reached the calibration minimum yet:
-
-```text
-idle → scanning → ml_running → too_small
-```
-
-Once you add more music and rescan, the pipeline can continue from there.
+For a library below the 100-file calibration minimum, the pipeline stops after the analyse step; the Calibrate and Write tags steps stay waiting. Once you add more music and rescan, the pipeline continues from there.
 
 ## Related pages
 
 - [Getting Started](getting_started.md)
+- [Curate](curate.md)
 - [Deployment](deployment.md)
 - [Troubleshooting](troubleshooting.md)

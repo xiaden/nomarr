@@ -86,7 +86,7 @@ class GenreFixView(TypedDict):
     votes: int  # remove: voters carrying the genre's family; add: voters carrying the genre
     voters: int
     base: float  # library share of the family (remove) or genre (add)
-    strength: float  # summed -log10 chance of so few (remove) or so many (add) over its songs
+    strength: float  # mean over its songs of -log10 chance of so few (remove) or so many (add)
 
 
 class SongGenreFixes(TypedDict):

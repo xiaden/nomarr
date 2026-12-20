@@ -6,22 +6,22 @@
 
 ## Supported Versions
 
-Currently, only the latest commit on the `main` branch is supported. Version numbers are provisional during alpha.
+Only the latest commit on the `main` branch (and the newest published image built from it) is supported. Version numbers are provisional during alpha.
 
  | Version | Supported |
  | ------- | ------------------ |
  | latest (main) | :white_check_mark: |
- | < 0.1.x | :x: |
+ | anything older | :x: |
 
 ## Security Considerations
 
 ### Current Security Features
 
 - **API Key Authentication** - Bearer token auth for API endpoints
-- **Session-based Auth** - Web UI uses secure session cookies
+- **Session-based Auth** - Web UI logs in with the admin password and receives a session token sent as a Bearer token
 - **Docker Isolation** - Runs in containerized environment
 - **Database Authentication** - PostgreSQL requires credentials
-- **No External Network Access** - ML models run locally, no telemetry
+- **Local ML** - Models ship in the image and run locally; no analysis data is sent anywhere
 
 ### Known Limitations (Alpha)
 
@@ -41,7 +41,7 @@ Currently, only the latest commit on the `main` branch is supported. Version num
 3. **Bind to localhost** - Use `127.0.0.1:8356` and proxy from reverse proxy
 4. **Strong passwords** - Change auto-generated admin password immediately
 5. **Regular updates** - Pull latest images frequently during alpha
-6. **Filesystem permissions** - Music library should be read-only for Nomarr
+6. **Filesystem permissions** - Nomarr writes tags into audio files by default (per-library write mode `full`/`minimal`/`none`). Mount the library read-only (`:ro`) only if you set the write mode to `none`; otherwise give it write access to the library and nothing else
 7. **Backup database** - PostgreSQL data should be backed up regularly
 
 **Docker security:**
@@ -68,14 +68,11 @@ services:
 
 ### How to Report
 
-1. **GitHub Security Advisories** (preferred):
-   - Go to <https://github.com/xiaden/nomarr/security/advisories>
-   - Click "Report a vulnerability"
-   - Fill in the details
+Use GitHub's private vulnerability reporting:
 
-2. **Via GitHub Discussions** (for lower-severity issues):
-   - Open a private discussion with the maintainer
-   - Tag as "security"
+1. Go to <https://github.com/xiaden/nomarr/security/advisories>
+2. Click "Report a vulnerability"
+3. Fill in the details
 
 ### What to Include
 
@@ -106,7 +103,7 @@ services:
 
 ### File System Access
 
-- **Mount music libraries read-only** when possible:
+- **Mount music libraries read-only** when write mode is `none` (tag writing needs write access):
 
   ```yaml
   volumes:
@@ -159,11 +156,11 @@ Nomarr relies on:
 
 - **Python 3.12+** - Security updates via official Python channels
 - **FastAPI** - Web framework security
-- **PostgreSQL** - Database security
-- **Essentia** - ML model security
-- **TensorFlow** - ML inference security
+- **PostgreSQL** (with pgvector) - Database security
+- **ONNX Runtime** - ML inference
+- **Essentia** - audio decoding and spectrogram preprocessing
 
-**Dependency updates:** Automated via Dependabot (once configured). Security advisories for dependencies are monitored.
+**Dependency updates:** Dependabot (`.github/dependabot.yml`) opens update PRs for Python (uv), npm, GitHub Actions and Docker. CodeQL scans run on `main` and weekly.
 
 ## Future Security Roadmap
 
@@ -174,9 +171,9 @@ Nomarr relies on:
 - [ ] CSP headers for web UI
 - [ ] Input sanitization hardening
 - [ ] Secrets management (HashiCorp Vault, etc.)
-- [ ] Security scanning in CI/CD
+- [x] Security scanning in CI/CD (CodeQL)
 - [ ] Penetration testing
 
 ---
 
-**Last Updated:** February 4, 2026
+**Last Updated:** December 20, 2026

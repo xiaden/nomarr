@@ -653,7 +653,7 @@ def test_list_songs_delegates_with_library_scope() -> None:
     assert isinstance(result[0], Song)
     assert not hasattr(result[0], "song_id")
     library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
-    song_repo.list_songs.assert_called_once_with(1, limit=None)
+    song_repo.list_songs.assert_called_once_with(1, limit=None, with_chromaprint=True)
 
 
 @pytest.mark.unit

@@ -381,30 +381,33 @@ class TestIncompleteTags:
     def _assignment(name: str) -> SongTagAssignment:
         return SongTagAssignment(name=name, value="x", namespace="nom")
 
+    # Spec: a song is incomplete only when it carries none of the heads' share tags. Matching an older naming
+    # scheme flagged all 45,827 written songs on the user's library (2026-12-20) and auto-repair re-queued
+    # every one for writing; an instrumental lacking only the vocal-pitch share (1,715 songs) is complete.
     @pytest.mark.unit
-    def test_returns_typed_candidate_for_missing_heads(self) -> None:
+    def test_only_songs_with_none_of_the_expected_tags_are_incomplete(self) -> None:
         mock_db = _make_mock_db()
         expected_heads = [
-            {"head_key": "mood", "labels": ["mood"], "model_key_for_tag": "modelA"},
-            {"head_key": "energy", "labels": ["energy"], "model_key_for_tag": "modelB"},
+            {"head_key": "effnet:mood_happy", "tag_name": "nom:share-happy"},
+            {"head_key": "musicnn:gender", "tag_name": "nom:share-high-pitch-vocal"},
         ]
-        candidate = _candidate("song1.mp3", states=(STATE_WRITTEN,))
-        mock_db.library.list_songs_with_state.return_value = [candidate]
+        instrumental = _candidate("instrumental.mp3", states=(STATE_WRITTEN,))
+        bare = _candidate("bare.mp3", states=(STATE_WRITTEN,))
+        mock_db.library.list_songs_with_state.return_value = [instrumental, bare]
         mock_db.library.list_song_tags_for_songs.return_value = {
-            candidate.identity: (self._assignment("nom:mood_modelA_happy"),)
+            instrumental.identity: (self._assignment("nom:share-happy"), self._assignment("nom:mood-loose")),
+            bare.identity: (self._assignment("nom:mood-loose"),),
         }
 
         result = get_songs_with_incomplete_tags(mock_db, expected_heads, namespace_prefix="nom:")
 
-        assert len(result) == 1
-        assert result[0].identity == candidate.identity
-        assert result[0].song == candidate.song
-        assert result[0].matched_count == 1
-        assert result[0].missing_count == 1
-        assert result[0].missing_heads == ("energy",)
+        assert [r.identity for r in result] == [bare.identity]
+        assert result[0].song == bare.song
+        assert (result[0].matched_count, result[0].missing_count) == (0, 2)
+        assert result[0].missing_heads == ("effnet:mood_happy", "musicnn:gender")
         mock_db.library.list_songs_with_state.assert_called_once_with(STATE_WRITTEN, library=None)
         mock_db.library.list_song_tags_for_songs.assert_called_once_with(
-            [candidate.identity],
+            [instrumental.identity, bare.identity],
             name_starts_with="nom:",
         )
 
@@ -418,7 +421,7 @@ class TestIncompleteTags:
 
         result = get_songs_with_incomplete_tags(
             mock_db,
-            [{"head_key": "mood", "labels": ["mood"], "model_key_for_tag": "modelA"}],
+            [{"head_key": "mood", "tag_name": "nom:share-happy"}],
             namespace_prefix="nom:",
             library=library,
         )

@@ -149,7 +149,7 @@ class TestAppDbFileStateMethods:
     ) -> None:
         first = SongIdentity(LibraryIdentity("library-uuid"), "first.mp3")
         second = SongIdentity(LibraryIdentity("library-uuid"), "second.mp3")
-        mock_app_repo._resolve_song_id.side_effect = [1, 2]
+        mock_app_repo._resolve_song_ids_map.return_value = {first: 1, second: 2}
         mock_song_state_repo.get_song_states_for_songs.return_value = {1: {"queued"}, 2: {"tagged", "queued"}}
 
         result = app_db.song_state_memberships([first, second, first])
@@ -204,14 +204,17 @@ class TestAppDbFileStateMethods:
         self, app_db: AppDb, mock_app_repo: MagicMock, mock_song_state_repo: MagicMock
     ) -> None:
         songs = [SongIdentity(LibraryIdentity("library-uuid"), "one.mp3")]
-        mock_app_repo._resolve_song_id.return_value = 3
+        mock_app_repo._resolve_song_ids.return_value = [3]
 
         app_db.set_song_state(songs, "queued")
 
         mock_song_state_repo.set_state_for_songs.assert_called_once_with([3], "queued")
 
     @pytest.mark.unit
-    def test_add_file_states_empty_list_no_calls(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
+    def test_add_file_states_empty_list_no_calls(
+        self, app_db: AppDb, mock_app_repo: MagicMock, mock_song_state_repo: MagicMock
+    ) -> None:
+        mock_app_repo._resolve_song_ids.return_value = []
         app_db.set_song_state([], "queued")
 
         mock_song_state_repo.set_state_for_songs.assert_called_once_with([], "queued")
@@ -221,14 +224,17 @@ class TestAppDbFileStateMethods:
         self, app_db: AppDb, mock_app_repo: MagicMock, mock_song_state_repo: MagicMock
     ) -> None:
         songs = [SongIdentity(LibraryIdentity("library-uuid"), "one.mp3")]
-        mock_app_repo._resolve_song_id.return_value = 3
+        mock_app_repo._resolve_song_ids.return_value = [3]
 
         app_db.transition_song_states(songs, "not_processed", "processed")
 
         mock_song_state_repo.transition_state_for_songs.assert_called_once_with([3], "not_processed", "processed")
 
     @pytest.mark.unit
-    def test_remove_file_states_skips_empty_batch(self, app_db: AppDb, mock_song_state_repo: MagicMock) -> None:
+    def test_remove_file_states_skips_empty_batch(
+        self, app_db: AppDb, mock_app_repo: MagicMock, mock_song_state_repo: MagicMock
+    ) -> None:
+        mock_app_repo._resolve_song_ids.return_value = []
         app_db.clear_song_states([])
 
         mock_song_state_repo.remove_states_for_songs.assert_called_once_with([])
@@ -239,7 +245,7 @@ class TestAppDbFileStateMethods:
     ) -> None:
         first = SongIdentity(LibraryIdentity("library-uuid"), "first.mp3")
         second = SongIdentity(LibraryIdentity("library-uuid"), "second.mp3")
-        mock_app_repo._resolve_song_id.side_effect = [10, 20]
+        mock_app_repo._resolve_song_ids.return_value = [10, 20]
 
         app_db.clear_song_states([first, second])
 

@@ -136,29 +136,10 @@ def _state_membership_for_songs(db: Database, songs: Sequence[SongIdentity]) -> 
 def _extract_matching_head_keys(
     tags: Sequence[Any],
     expected_heads: list[dict[str, Any]],
-    namespace_prefix: str,
 ) -> list[str]:
-    """Return expected `head_key` values matched by namespace-prefixed tags on label and model key."""
-    matched_heads: list[str] = []
-    seen_heads: set[str] = set()
-    for tag in tags:
-        name = tag.name
-        if not isinstance(name, str) or not name.startswith(namespace_prefix):
-            continue
-        name_without_prefix = name[4:]
-        first_underscore = name_without_prefix.find("_")
-        label = name_without_prefix[:first_underscore] if first_underscore >= 0 else name_without_prefix
-        for expected in expected_heads:
-            head_key = expected.get("head_key")
-            labels = expected.get("labels", [])
-            model_key_for_tag = expected.get("model_key_for_tag")
-            if not isinstance(head_key, str) or not isinstance(model_key_for_tag, str):
-                continue
-            if label not in labels or model_key_for_tag not in name_without_prefix or head_key in seen_heads:
-                continue
-            matched_heads.append(head_key)
-            seen_heads.add(head_key)
-    return matched_heads
+    """Return the ``head_key`` of each expected head whose ``tag_name`` the song carries."""
+    names = {tag.name for tag in tags}
+    return [expected["head_key"] for expected in expected_heads if expected["tag_name"] in names]
 
 
 def initialize_song_states(db: Database, song: SongIdentity) -> None:
@@ -278,27 +259,38 @@ def song_has_tagged_state(db: Database, song: SongIdentity) -> bool:
     return STATE_PROCESSED in db.app.song_state_membership(song)
 
 
+def count_songs_in_state(db: Database, state: str, library: Library | None = None) -> int:
+    """How many songs are in *state*, in one library or all of them."""
+    library_identity = _library_identity(library) if library is not None else None
+    if library is not None and library_identity is None:
+        return 0
+    return db.library.count_songs_with_state(state, library=library_identity)
+
+
 def get_songs_with_incomplete_tags(
     db: Database,
     expected_heads: list[dict[str, Any]],
     namespace_prefix: str,
     library: Library | None = None,
 ) -> list[IncompleteTagCandidate]:
-    """Return written songs missing one or more expected model heads.
+    """Return written songs carrying none of the expected heads' tags.
+
+    A song missing only some of them is complete: a head is left out when it has
+    nothing to read (the vocal-pitch share of an instrumental, for one).
 
     Args:
         db: Database handle used to inspect written songs and their tag names.
-        expected_heads: List of dicts where each item defines ``head_key``,
-            ``labels``, and ``model_key_for_tag`` for one expected model head.
-        namespace_prefix: Tag name prefix used to identify model-generated tags, such as ``"nom:"``.
+        expected_heads: One dict per head with ``head_key`` and the ``tag_name``
+            Nomarr writes for it (``nom:share-<slug>``).
+        namespace_prefix: Prefix every expected tag name shares, used to fetch
+            only those tags (``"nom:"``).
         library: Optional domain ``Library`` used to restrict the scan to one
             library.
 
     Returns:
-        List of ``IncompleteTagCandidate`` values, one per written song missing one or
-            more expected heads. Each carries the song's ``identity`` (a
-            ``SongIdentity``) and ``song`` record alongside ``matched_count``,
-            ``missing_count``, and the ``missing_heads`` tuple of expected head keys.
+        List of ``IncompleteTagCandidate`` values, one per written song with none
+            of the expected tags, each with its ``identity`` (a ``SongIdentity``),
+            ``song`` record and the ``missing_heads`` it lacks.
 
     """
     candidates = _state_candidates(db, STATE_WRITTEN, library)
@@ -311,12 +303,10 @@ def get_songs_with_incomplete_tags(
     )
     results: list[IncompleteTagCandidate] = []
     for candidate in candidates:
-        matched_heads = _extract_matching_head_keys(
-            tags_by_identity.get(candidate.identity, []), expected_heads, namespace_prefix
-        )
-        missing_heads = [
-            expected["head_key"] for expected in expected_heads if expected["head_key"] not in matched_heads
-        ]
+        matched_heads = _extract_matching_head_keys(tags_by_identity.get(candidate.identity, []), expected_heads)
+        if matched_heads:
+            continue
+        missing_heads = [expected["head_key"] for expected in expected_heads]
         if missing_heads:
             results.append(
                 IncompleteTagCandidate(

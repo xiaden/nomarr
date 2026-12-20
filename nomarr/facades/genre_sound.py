@@ -16,6 +16,7 @@ Wikipedia for 10 minutes.
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections import Counter
 from typing import TYPE_CHECKING, Literal
@@ -55,6 +56,7 @@ from nomarr.helpers.dto.genre_sound_dto import (
     VoteCount,
     WikiState,
 )
+from nomarr.helpers.memory_helper import return_freed_memory
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.helpers.time_helper import now_ms
 
@@ -66,6 +68,8 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
     from nomarr.services.sound_neighbour_svc import SoundNeighbourService
+
+logger = logging.getLogger(__name__)
 
 KeepKind = Literal["family", "genre", "value", "keep_on"]
 """What a kept result is about.
@@ -141,6 +145,23 @@ class GenreSoundFacade:
         """Start building the index now; False if a build is already running."""
         return self._neighbours.start_build()
 
+    def preload(self) -> None:
+        """Read the library in the background, so the first open of the Genres check is quick.
+
+        The first read takes seconds (7-10 s measured cold, 2026-12-20). Only an existing,
+        current index is read; this never starts a build.
+        """
+
+        def read() -> None:
+            try:
+                index = self._neighbours.get()
+                if index is not None and not self._neighbours.is_stale(index):
+                    self._read(index)
+            except Exception:  # a background convenience: never take the app down
+                logger.warning("[genre-sound] Preloading the genre reading failed", exc_info=True)
+
+        threading.Thread(target=read, name="genre-sound-preload", daemon=True).start()
+
     # ── cached derivations ───────────────────────────────────────
 
     def _labels(self) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
@@ -151,6 +172,10 @@ class GenreSoundFacade:
         setting = str(self._config.get("pp_genre_families", DEFAULT_GENRE_FAMILIES))
         key = (self._db.library.tag_values_by_song_signature(LABEL_TAGS), setting)
         if key != self._labels_key or self._labels_value is None:
+            # Drop the old answers first: building beside them held two copies (peak ~980 MB
+            # against ~790 MB cold, measured 2026-12-20).
+            self._labels_key = self._labels_value = self._derived_key = self._reading = None
+            self._positions = []
             labels = song_labels(self._db.library.list_tag_values_by_song(LABEL_TAGS))
             family_of = assign_families(
                 {song: set(lab.genres) for song, lab in labels.items() if lab.genres},
@@ -158,6 +183,7 @@ class GenreSoundFacade:
                 parse_families(setting),
             )
             self._labels_key, self._labels_value = key, (labels, family_of)
+            return_freed_memory()
         return self._labels_value
 
     def _derive_locked(self, index: SoundNeighbourIndex) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
@@ -232,6 +258,9 @@ class GenreSoundFacade:
             _labels, family_of = self._derive_locked(index)
             if self._reading is None:
                 self._reading = read_library(index, self._positions, family_of, base=self._base)
+                # The read's transient lists are several times what it keeps (474 MB peak for
+                # ~110 MB kept); hand the rest back instead of holding it in the heap.
+                return_freed_memory()
             return self._reading, self._album_sizes
 
     def suggestions(

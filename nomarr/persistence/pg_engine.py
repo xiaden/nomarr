@@ -9,6 +9,8 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 
+from nomarr.helpers.telemetry import trace_engine
+
 
 def create_pg_engine(
     database_url: str,
@@ -29,7 +31,7 @@ def create_pg_engine(
         Configured Engine instance.
 
     """
-    return create_engine(
+    engine = create_engine(
         database_url,
         echo=echo,
         pool_size=pool_size,
@@ -39,6 +41,8 @@ def create_pg_engine(
             "options": "-c statement_timeout=30000",
         },
     )
+    trace_engine(engine)
+    return engine
 
 
 def session_factory(

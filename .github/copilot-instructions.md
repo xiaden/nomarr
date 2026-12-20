@@ -2,18 +2,18 @@
 
 ## MANDATORY FIRST ACTION
 
-Before any other tool call, invoke tool_search with query "nomarr_dev code navigation" to load the MCP toolset. This is required on every session start. Skipping it is a policy violation.
+If your environment provides a `nomarr_dev` code-navigation MCP toolset, load it first with tool_search (query "nomarr_dev code navigation") before any other tool call, on every session start. No such server is defined in this repository; without it, use your normal search and edit tools.
 
-> Generic agent policy (artifact logging, ADR workflow, hard rules for context
-> management, dependency injection, typed code) is in
-> `code-intel/instructions/copilot-base.md` and is loaded automatically via
-> workspace settings. This file contains only Nomarr-specific rules.
+> Generic agent policy (artifact logging, ADR workflow, context management) lives
+> in `code-intel/instructions/copilot-base.md` when that checkout is present
+> (it is not part of this repository). This file contains only Nomarr-specific
+> rules. See also `AGENTS.md`.
 
 ---
 
 ## Alpha Development Policy
 
-Nomarr is **alpha software** with forward-only migrations. Breaking changes are allowed before 1.0, but the system self-repairs via database migrations on startup. When you change contracts and something breaks, fix the breakage by updating callers and adding migrations if schema changes. Priority is always clean architecture over preserving old code.
+Nomarr is **alpha software**. Breaking changes are allowed before 1.0. Before 1.0 there is one flat Alembic baseline and no installed-database upgrade path: a database built from an older baseline is recreated. When you change contracts and something breaks, fix the breakage by updating callers and tests. Priority is always clean architecture over preserving old code.
 
 **Do break:**
 
@@ -21,20 +21,20 @@ Nomarr is **alpha software** with forward-only migrations. Breaking changes are 
 - Rename modules to match actual responsibilities
 - Delete unused code even if recently added
 - Refactor workflows to eliminate temporal coupling
-- Change database schemas (add a migration in `nomarr/migrations/` — do NOT edit `ensure_schema`, it is a frozen baseline)
+- Change database schemas (edit `alembic/versions/001_current_schema_baseline.py` and the ORM model together; do NOT add stacked revisions before 1.0)
 
 **Fix the breakage by:**
 
-- Updating all callers (use `find_referencing_symbols`)
-- Running `lint_project_backend` to find compile errors
-- Updating tests to match new contracts
-- Writing a forward-only migration if schema changes (see `docs/dev/migrations.md`)
+- Updating all callers (find every reference to the symbol)
+- Running `.venv/bin/ruff check .`, `.venv/bin/mypy nomarr/ --config-file pyproject.toml` and `.venv/bin/lint-imports`
+- Updating tests to match new contracts (new or changed tests carry an `` line, see `AGENTS.md`)
+- Updating the baseline and ORM model together if the schema changes (see `docs/dev/migrations.md`)
 
 **Priority order:**
 
 1. Clean architecture (proper layers, clear contracts)
 2. Working code (passes lint + tests)
-3. Self-repairing (migrations for schema changes)
+3. Schema changes land in the single baseline
 4. Git history / preserving old code (irrelevant)
 
 ---
@@ -42,10 +42,11 @@ Nomarr is **alpha software** with forward-only migrations. Breaking changes are 
 ## Dependency Direction
 
 ```
-interfaces → services → workflows → components → (persistence / helpers)
+interfaces → facades → services → workflows → components → (persistence / helpers)
 ```
 
-- **Interfaces** call services only
+- **Interfaces** call facades (and services) only
+- **Facades** are one domain API each; services never import facades
 - **Services** own wiring, call workflows and/or components directly
 - **Workflows** orchestrate multi-step use cases, call components and other workflows
 - **Components** contain reusable domain logic, call persistence/helpers
@@ -78,7 +79,7 @@ After performing deep research on a **stable, non-churning** subsystem — readi
 
 - Assume causality without evidence.
 - Import `essentia` anywhere except `components/ml/audio/ml_audio_comp.py` (MonoLoader audio loading) and `components/ml/audio/ml_preprocess_comp.py` (mel spectrogram preprocessing). Essentia is no longer the ML backend — ONNX is. Essentia is a thin set of functions for audio I/O and preprocessing only.
-- Rename primary key or foreign key columns without a migration
+- Rename primary key or foreign key columns without updating the baseline, the ORM model and every query together
 - Let workflows import services or interfaces
 - Let helpers import any `nomarr.*` modules
 - Read files when directed to dispatch them to subagents. **Pass the file paths — the subagent reads them itself.** Reading the content first wastes tokens and delays dispatch without adding value, while risking adding misaligned intent to the dispatch.

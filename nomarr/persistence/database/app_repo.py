@@ -669,9 +669,36 @@ class AppRepository:
         row = self._song_repo.get_song_by_normalized_path(library_id, song.normalized_path)
         return remember(song, row["id"] if row is not None else None)
 
+    def _resolve_song_ids_map(self, songs: Sequence[SongIdentity]) -> dict[SongIdentity, int]:
+        """Resolve a batch of song locators to storage ids, keyed by identity, in input order.
+
+        Set-based: one query for the libraries and one per chunk of paths, not one
+        per song (marking a 46k-song library for re-reading took 140 s that way).
+        Missing or stale locators are left out.
+        """
+        unique = list(dict.fromkeys(songs))
+        if not unique:
+            return {}
+        known = {s: pinned for s in unique if (pinned := pinned_id(s)) is not None}
+        if len(known) == len(unique) or self._library_repo is None or self._song_repo is None:
+            return known
+        library_ids = self._library_repo.get_library_ids_by_uuids(list({s.library.library_uuid for s in unique}))
+        for library_uuid, library_id in library_ids.items():
+            remember_library(library_uuid, library_id)
+        pending = [s for s in unique if s not in known and s.library.library_uuid in library_ids]
+        found = self._song_repo.get_song_ids_by_normalized_paths(
+            [(library_ids[s.library.library_uuid], s.normalized_path) for s in pending]
+        )
+        for s in pending:
+            song_id = found.get((library_ids[s.library.library_uuid], s.normalized_path))
+            if song_id is not None:
+                remember(s, song_id)
+                known[s] = song_id
+        return {s: known[s] for s in unique if s in known}
+
     def _resolve_song_ids(self, songs: Sequence[SongIdentity]) -> list[int]:
-        """Resolve a batch of natural song identities to storage song ids."""
-        return [sid for sid in (self._resolve_song_id(song) for song in songs) if sid is not None]
+        """Resolve a batch of natural song identities to storage song ids (set-based)."""
+        return list(self._resolve_song_ids_map(songs).values())
 
     def _song_identity_for_id(self, song_id: int) -> SongIdentity | None:
         """Resolve a storage song id to its natural identity, or ``None``."""

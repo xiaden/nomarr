@@ -14,6 +14,7 @@ import functools
 import json
 import logging
 import subprocess
+import threading
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -29,6 +30,9 @@ _PROBE_TIMEOUT_S = 60
 _DECODE_TIMEOUT_S = 120
 _ANALYSIS_SECONDS = 60.0
 _FRAME = 4096
+_MIN_FRAMES = 7  # four frames' worth of samples: too short to judge below this
+_CHUNK_FRAMES = 64  # frames transformed at once (~1 MB of float32)
+_READ_SAMPLES = _CHUNK_FRAMES * _FRAME // 2  # samples read from ffmpeg at a time
 _SEARCH_FROM_HZ = 8000.0  # lower walls than this are musical, not an encoder's
 _WINDOW_HZ = 500.0  # width of the "below" and "above" bands compared at each bin
 _SMOOTH_HZ = 100.0
@@ -130,23 +134,46 @@ def measure_cutoff_hz(path: Path, source: SourceAudio) -> int | None:
         "f32le",
         "-",
     ]
+    # Streamed: the decoded minute is never held whole (at 96 kHz it is ~23 MB of
+    # float32, and four workers at once made the main process hold ~100 MB each).
+    spectrum = _SpectrumSum()
     try:
-        completed = subprocess.run(cmd, capture_output=True, timeout=_DECODE_TIMEOUT_S, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError as exc:
         logger.warning("[conversion] Could not decode %s for the lowpass check: %s", path, exc)
         return None
-    if completed.returncode != 0:
+    killer = threading.Timer(_DECODE_TIMEOUT_S, proc.kill)
+    killer.start()
+    try:
+        assert proc.stdout is not None
+        while block := proc.stdout.read(_READ_SAMPLES * 4):
+            usable = len(block) - len(block) % 4
+            spectrum.add(np.frombuffer(block[:usable], dtype="<f4"))
+        returncode = proc.wait()
+    finally:
+        killer.cancel()
+        if proc.stdout is not None:
+            proc.stdout.close()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    if returncode != 0:
         logger.warning("[conversion] Could not decode %s for the lowpass check", path)
         return None
-    samples = np.frombuffer(completed.stdout, dtype="<f4")
-    return lowpass_cutoff_hz(samples, source.sample_rate)
+    return _cutoff_from_spectrum(spectrum, source.sample_rate)
 
 
 def lowpass_cutoff_hz(samples: np.ndarray, sample_rate: int) -> int | None:
     """Frequency of a brick-wall lowpass in mono *samples*, or ``None`` when there is none."""
-    if samples.size < _FRAME * 4 or sample_rate <= 0:
+    spectrum = _SpectrumSum()
+    spectrum.add(samples.astype(np.float32, copy=False))
+    return _cutoff_from_spectrum(spectrum, sample_rate)
+
+
+def _cutoff_from_spectrum(spectrum: _SpectrumSum, sample_rate: int) -> int | None:
+    if spectrum.frames < _MIN_FRAMES or sample_rate <= 0:
         return None
-    level_db = _mean_spectrum_db(samples.astype(np.float64, copy=False))
+    level_db = spectrum.level_db()
     bin_hz = sample_rate / _FRAME
     freqs = np.arange(level_db.size) * bin_hz
 
@@ -182,19 +209,34 @@ def lowpass_cutoff_hz(samples: np.ndarray, sample_rate: int) -> int | None:
     return round(wall * bin_hz)
 
 
-def _mean_spectrum_db(samples: np.ndarray) -> np.ndarray:
-    """Long-term mean power spectrum in dB (Hann frames, 50% overlap), computed in chunks."""
-    hop = _FRAME // 2
-    window = np.hanning(_FRAME)
-    starts = np.arange(0, samples.size - _FRAME + 1, hop)
-    total = np.zeros(_FRAME // 2 + 1)
-    for chunk_start in range(0, starts.size, 256):
-        chunk = starts[chunk_start : chunk_start + 256]
-        frames = np.stack([samples[s : s + _FRAME] for s in chunk]) * window
-        total += (np.abs(np.fft.rfft(frames, axis=1)) ** 2).sum(axis=0)
-    power = total / max(1, starts.size)
-    level: np.ndarray = 10.0 * np.log10(power + 1e-20)
-    return level
+class _SpectrumSum:
+    """Running long-term power spectrum of a sample stream (Hann frames, 50% overlap).
+
+    Samples arrive in blocks; the tail that does not yet fill a frame is carried
+    into the next block, so the result is the same as for the whole signal at once.
+    """
+
+    def __init__(self) -> None:
+        self._window = np.hanning(_FRAME).astype(np.float32)
+        self._carry = np.zeros(0, dtype=np.float32)
+        self._total = np.zeros(_FRAME // 2 + 1)
+        self.frames = 0
+
+    def add(self, samples: np.ndarray) -> None:
+        hop = _FRAME // 2
+        buffer = np.concatenate([self._carry, samples]) if self._carry.size else samples
+        count = (buffer.size - _FRAME) // hop + 1 if buffer.size >= _FRAME else 0
+        for first in range(0, count, _CHUNK_FRAMES):
+            last = min(count, first + _CHUNK_FRAMES)
+            views = np.lib.stride_tricks.sliding_window_view(buffer, _FRAME)[first * hop : (last - 1) * hop + 1 : hop]
+            self._total += (np.abs(np.fft.rfft(views * self._window, axis=1)) ** 2).sum(axis=0)
+        self.frames += count
+        self._carry = buffer[count * hop :].copy()
+
+    def level_db(self) -> np.ndarray:
+        power = self._total / max(1, self.frames)
+        level: np.ndarray = 10.0 * np.log10(power + 1e-20)
+        return level
 
 
 @functools.cache

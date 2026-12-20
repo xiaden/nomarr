@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 
 import nomarr
 from nomarr.helpers.exceptions import FilesystemError
+from nomarr.helpers.telemetry import trace_app
 from nomarr.interfaces.api import web
 from nomarr.interfaces.api.v1 import navidrome_v1_if, public_if
 
@@ -46,6 +47,7 @@ async def lifespan(_app_instance: FastAPI):
 
 
 api_app = FastAPI(title="Nomarr", version="1.2", lifespan=lifespan)
+trace_app(api_app)
 
 
 @api_app.exception_handler(Exception)

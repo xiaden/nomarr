@@ -6,7 +6,7 @@ from itertools import count
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, update
 from sqlalchemy.exc import IntegrityError
 
 from nomarr.helpers.exceptions import DatabaseStateError
@@ -319,6 +319,25 @@ class TestSongRepository:
         repo = SongRepository(pg_session)
         result = repo.list_songs(lib_id, limit=3)
         assert len(result) == 3
+
+    def test_list_songs_can_leave_out_chromaprints(self, pg_session) -> None:
+        """with_chromaprint=False reads no fingerprint; every other field is still there.
+
+        A format job must not hold every song's ~1.7 KB fingerprint for its whole run without using it.
+        """
+        lib_id = _create_library(pg_session)
+        song_id = _create_song(pg_session, lib_id, "/music/printed.flac")
+        pg_session.execute(update(Song).where(Song.id == song_id).values(chromaprint="AQADtErCpNMWIfwD"))
+        repo = SongRepository(pg_session)
+
+        (light,) = repo.list_songs(lib_id, with_chromaprint=False)
+        (full,) = repo.list_songs(lib_id)
+
+        assert light["chromaprint"] is None
+        assert full["chromaprint"] == "AQADtErCpNMWIfwD"
+        assert {k: v for k, v in light.items() if k != "chromaprint"} == {
+            k: v for k, v in full.items() if k != "chromaprint"
+        }
 
     def test_count_songs(self, pg_session) -> None:
         """count_songs should return the song count for a library."""

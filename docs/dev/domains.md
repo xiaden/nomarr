@@ -8,7 +8,8 @@ Nomarr's architecture has TWO orthogonal organizing principles:
 
 ```
 interfaces  ← Transport (HTTP, CLI)
-services    ← Wiring, DI
+facades     ← One convenience API per domain
+services    ← Stateful machinery (threads, workers, config cache)
 workflows   ← Orchestration
 components  ← Atomic operations, domain logic
 persistence ← Database access
@@ -131,7 +132,9 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `libraries` — Library definitions, root paths
 - `songs` — File records, paths, audio metadata, tagging state
 - `library_folders` — Folder cache for quick scanning
-- `song_states` / `song_state_assignments` — Song lifecycle state lookup and per-song state assignments (e.g., `ml_tagged`)
+- `library_scans` — Scan runs and progress
+- `pipeline_states` — Per-library pipeline axes (`scan_state`, `ml_state`, `calibration_state`, `tag_write_state`)
+- `song_states` / `song_state_assignments` — Song lifecycle state lookup and per-song state assignments (e.g., `processed`, `not_hydrated`; see [Song State Machine](file-state-machine.md))
 
 **Invariants:**
 
@@ -148,6 +151,8 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `move_detection_comp.py` — Match chromaprints for moved files
 - `reconcile_paths_comp.py` — Path reconciliation with claim locking
 - `search_files_comp.py` — Library search queries
+- `library_song_state_comp.py` — Validated song-state transitions
+- `library_scan_state_comp.py` — Per-library pipeline-axis state
 
 ---
 
@@ -199,6 +204,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `tag_normalization_comp.py` — Normalize tag labels
 - `tag_parsing_comp.py` — Parse tag strings
 - `tagging_remove_comp.py` — Remove tags from files
+- `tag_write_comp.py`, `safe_write_comp.py` — Tag write planning and safe file writes
 - `tagging_reconstruction_comp.py` — Reconstruct tags from model outputs
 
 ---
@@ -221,6 +227,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 **Subpackages:**
 
 - `audio/` — Audio loading (`ml_audio_comp.py` via Essentia MonoLoader), chromaprint, mel preprocessing
+- `segmentation/` — Section/segment indexes, mood subspace, head-share and section similarity
 - `calibration/` — Per-label calibration computation and state
 - `inference/` — Backbone embedding, head pipeline, segment stats
 - `onnx/` — ONNX Runtime session management, model discovery, caching
@@ -274,6 +281,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `templates_comp.py` — Playlist template management
 - `taste_profile_comp.py` — User taste profile computation
 - `tag_query_comp.py` — Tag-based track queries
+- `artist_rerank_comp.py`, `genre_family_comp.py`, `mood_seed_comp.py` — Playlist ranking and seeding helpers
 
 ---
 
@@ -284,7 +292,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 **Owns:**
 
 - `worker_claims` — Ephemeral worker claims (work leases)
-- `worker_restart_policy` — Per-worker restart policy tracking
+- `worker_restart_policies` — Per-worker restart policy tracking
 
 **Invariants:**
 
@@ -293,10 +301,11 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 **Key components:**
 
-- `worker_discovery_comp.py` — Find next file needing processing
-- `worker_crash_comp.py` — Crash recovery and claim cleanup
+- `worker_discovery_comp.py` — Find next song needing ML processing; claim, release and stale-claim cleanup
+- `worker_tag_comp.py` — Find next song needing tag extraction (`not_hydrated`)
+- `worker_crash_comp.py` — Restart/backoff decision logic (`should_restart_worker`)
 
-**Note:** Worker *process management* lives in `services/infrastructure/` (`WorkerSystemService`, `DiscoveryWorker`). Components handle only domain logic (discovery, claims, crash recovery).
+**Note:** Worker *process management* lives in `services/` (`worker_system_svc/` for `WorkerSystemService`, `workers/` for `DiscoveryWorker` and `TagExtractionWorker`). Components handle only domain logic (discovery, claims, crash recovery).
 
 ---
 
@@ -307,15 +316,15 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 **Owns:**
 
 - App bookkeeping & operational state (schema version, worker_enabled flag, VRAM limits, capacity estimates, GPU snapshots) — exposed through the semantic `db.app` intents
-- `health` — Health status snapshots (history-only, written by `HealthMonitorService`)
+- `worker_health` — Latest health status per component (history-only, written by `HealthMonitorService`)
+- `locks` and `meta` — Operational locks and key/value bookkeeping
 - `sessions` — API session data
 - `applied_migrations` — Migration tracking
 
 **Key components:**
 
-- `db_bootstrap_comp.py` — Database schema creation
-- `db_first_run_comp.py` — First-run provisioning
-- `migration_runner_comp.py` — Migration execution
+- `migration_runner_comp.py` — Alembic migration execution
+- `locks_comp.py` — Operational locks
 - `gpu_probe_comp.py` — GPU hardware detection
 - `gpu_monitor_comp.py` — GPU health monitoring
 - `resource_monitor_comp.py` — System resource monitoring
@@ -357,6 +366,35 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 ---
 
+### conversion
+
+**Components:** `components/conversion/`
+
+**Owns:**
+
+- No persistent tables (audio probing, format policy/plan, transcoding and container-tag cleanup for Curate's format jobs)
+
+**Key components:**
+
+- `format_policy_comp.py` / `format_plan_comp.py` — Target format and per-file plan
+- `transcode_comp.py` — Transcode a file (the `nom:source` / `nom:reacquire` tags are built by `conversion_tags_comp.py`)
+- `container_tags_comp.py` — Remove other containers' fields from file tags
+- `audio_probe_comp.py` — Probe a file's codec and bitrate
+
+Jobs are orchestrated by `workflows/library/convert_library_format_wf.py` and `clean_container_tags_wf.py`, started by `LibraryPipelineService`.
+
+---
+
+### research
+
+**Components:** `components/research/`
+
+**Owns:**
+
+- No persistent tables (`compare_comp.py`, `duel_comp.py`: comparison and duel helpers behind the research facades)
+
+---
+
 ### infrastructure
 
 **Components:** `components/infrastructure/`
@@ -374,7 +412,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 - `HealthMonitorService` — Reads worker health and pipeline frames from OS pipes
 - `WorkerSystemService` — Owns worker process lifecycle and health callback wiring
-- `LibraryPipelineService` — Coordinates startup recovery, calibration triggers, apply callbacks, and file-write transitions for the per-library automation pipeline
+- `LibraryPipelineService` (`services/pipeline_svc.py`) — Runs scans, tag writes, calibration and format jobs, advances each library's pipeline axes, and handles startup recovery
 
 ---
 
@@ -399,9 +437,9 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
  | Question | Answer |
  | ---------- | -------- |
  | Where does "normalize tag label" belong? | `components/tagging/tag_normalization_comp.py` — enforces tagging invariants |
- | Where does "discover next file to process" belong? | `components/workers/worker_discovery_comp.py` — queries songs |
+ | Where does "discover next file to process" belong? | `components/workers/worker_discovery_comp.py` — queries the song state graph |
  | Where does "load audio file" belong? | `components/ml/audio/ml_audio_comp.py` — ML domain audio I/O |
- | Where does "bootstrap database" belong? | `components/platform/db_bootstrap_comp.py` — infrastructure |
+ | Where does "bootstrap database" belong? | `components/platform/migration_runner_comp.py` — infrastructure |
  | Where does "match Spotify tracks" belong? | `components/playlist_import/track_matcher_comp.py` — playlist_import domain |
 
 ---
@@ -410,12 +448,12 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 ### Import Linter
 
-`import-linter` enforces that only components import persistence. Workflows and services cannot bypass domain boundaries.
+`import-linter` enforces that only `nomarr.persistence` touches storage internals (`persistence.database`, `.sql`, `.models`, `.mappers`), and that interfaces never import workflows, components or persistence. Layers above persistence receive an injected `Database` and call its intent facades; keeping domain invariants in components is a convention, not a linter rule.
 
 ### Code Review Checklist
 
-- ☐ Does this component import persistence? (Only if it owns that table)
-- ☐ Does this workflow import persistence? (Should be NO)
+- ☐ Does this component write a table? (Only if it owns that table)
+- ☐ Does this workflow or service do more than a thin single-intent `db.*` call? (If so, move it into a component)
 - ☐ Are invariants enforced before writing?
 - ☐ Is the component in the correct domain folder?
 - ☐ Cross-domain access goes through the target domain's components?

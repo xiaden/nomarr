@@ -1,583 +1,89 @@
 # Versioning Strategy
 
-**How Nomarr manages versions, breaking changes, and CI/CD.**
+How Nomarr numbers releases, tags container images, and what CI does on release.
 
 ---
 
 ## Overview
 
-Nomarr uses **Semantic Versioning (SemVer)** with modifications for alpha status.
+Nomarr is **alpha** software and uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) with relaxed rules before 1.0:
 
-**Current status: Alpha (0.x.x)**
+- Breaking changes are allowed in any release before 1.0.
+- There is one flat Alembic schema baseline and no upgrade path for installed databases; a database built from an older baseline is recreated (see [migrations.md](migrations.md)).
+- Config format changes are possible; call them out in release notes.
 
-- Breaking changes allowed before 1.0
-- Forward-only migrations for database schema changes (auto-apply on startup)
-- Config format changes possible (document in release notes)
+From 1.0.0, strict SemVer applies and schema changes need real migrations.
 
-**When 1.0.0 releases:**
+## Where the version lives
 
-- Strict SemVer enforced
-- Migrations required for DB schema changes
-- Backward compatibility maintained within major versions
+- `nomarr/__version__.py` (`__version__`) is the version the running app reports (for example from its health endpoint).
+- `pyproject.toml` carries a `version` field as well.
+- Container image tags are **not** read from either file. They come from the git tag that triggers publication (below).
 
----
+The three are not kept in step automatically. Before cutting a release, check that `nomarr/__version__.py` and `pyproject.toml` match the tag you are about to push.
 
-## Semantic Versioning Format
+## SemVer rules
 
-```
-MAJOR.MINOR.PATCH
-```
+| Bump | Before 1.0 (`0.MINOR.PATCH`) | From 1.0 |
+|---|---|---|
+| MAJOR | n/a | breaking API/CLI/config/data change, with a migration guide and prior deprecation warnings |
+| MINOR | breaking change or significant new feature | new backward-compatible features, endpoints, optional config |
+| PATCH | fixes, small features, docs | fixes and security patches only; no new features or config changes |
 
-### Version Components
-
-**MAJOR (first number):**
-
-- Breaking changes to public APIs
-- Database schema changes requiring migrations
-- Config format changes requiring manual updates
-- Incompatible upgrades
-
-**MINOR (second number):**
-
-- New features (backward compatible)
-- New API endpoints
-- New CLI commands
-- Performance improvements
-
-**PATCH (third number):**
-
-- Bug fixes only
-- No new features
-- No API changes
-- Security patches
+What counts as breaking: removing or renaming an API endpoint, response field, CLI command, config option or database column; changing a required parameter, authentication requirement, default value, or how tags are calculated (it breaks reproducibility). Additive changes (new endpoint, optional parameter, new response field, new optional config) are not breaking.
 
 ---
 
-## Alpha Rules (0.x.x)
+## Container images
 
-**Current version scheme: `0.MINOR.PATCH`**
+All publication is driven by `.github/workflows/docker-publish.yml`. It publishes to `ghcr.io/<repo owner>/nomarr` and **never runs on ordinary pushes or PR merges**. Triggers:
 
-### What the `0.x.x` prefix means
+| Trigger | Tags published |
+|---|---|
+| push of tag `vX.Y.Z` (stable) | immutable `sha-<full commit sha>`, plus aliases `vX.Y.Z`, `X.Y.Z`, `X.Y`, `latest` |
+| push of tag `vX.Y.Z-<suffix>` (prerelease, for example `v1.0.0-rc.1`) | `sha-<full commit sha>`, plus `vX.Y.Z-<suffix>` and `X.Y.Z-<suffix>` (no `latest`) |
+| manual dispatch, channel `preview` or `develop` | `sha-<full commit sha>`, plus the moving alias `preview` or `develop` |
+| manual dispatch, channel `none` | `sha-<full commit sha>` only |
 
-- **Breaking changes allowed:** Breaking changes can happen in any release before 1.0
-- **Forward-only migrations:** Database schema changes include migrations that auto-run on startup (see [migrations.md](migrations.md))
-- **No rollback support:** Migrations are forward-only; rolling back requires manual intervention
-- **No deprecation warnings:** Old features can be removed without notice
-- **Rapid iteration:** Focus on architecture and features over long-term compatibility
+Any other tag shape fails the workflow. The `sha-<full commit sha>` image is immutable and is what the E2E workflow tests by default.
 
-### Migration Policy
+A tag push also requires every check named in the repository variable `RELEASE_REQUIRED_CHECKS` (a comma-separated list of check-run names) to have passed on the exact tagged commit; the workflow fails if the variable is unset. `scripts/validate_commit.py` ([validate-commit.md](validate-commit.md)) checks the same thing locally.
 
-Starting with SCHEMA_VERSION 6, Nomarr uses a **forward-only migration system**:
+### Base image and `BASE_VERSION`
 
-- Migrations run automatically during startup via `prepare_database_workflow()`
-- Applied migrations are tracked in the `applied_migrations` collection
-- Schema version is a persistence-owned app-state value exposed via `db.app.get_schema_version()` / `set_schema_version()`
-- If the database schema is ahead of the code, startup aborts
-- See [migrations.md](migrations.md) for architecture details and how to write migrations
+The heavy dependencies (CUDA, Essentia, the locked Python set) live in a separate base image built from `dockerfile.base` (`ghcr.io/<owner>/nomarr-base`, tagged `sha-<sha>`; branch aliases only on explicit opt-in). `BASE_VERSION` at the repo root is the **base image's** version, not the app's. `base-version-bump.yml` opens a PR against `develop` that bumps its patch number whenever `dockerfile.base`, `build_resources/essentia/**`, `build_resources/scripts/**`, `pyproject.toml`, `uv.lock` or `.python-version` change on `develop`.
 
-### Version bumping in alpha
-
-**0.x.0 (minor bump):**
-
-- New major feature
-- Significant architecture change
-- Breaking database schema change
-- Breaking config format change
-- Breaking API change
-
-**0.x.x (patch bump):**
-
-- Bug fixes
-- Small features
-- Non-breaking improvements
-- Documentation updates
-
-### Examples
-
-```
-0.1.0 → Initial release
-0.2.0 → Added calibration system (new feature)
-0.2.1 → Fixed calibration race condition (bug fix)
-0.3.0 → Added hot/cold vector architecture (breaking change)
-0.3.1 → Fixed vector promotion race condition (bug fix)
-```
-
----
-
-## Post-1.0 Rules (Stable)
-
-**When Nomarr reaches 1.0.0, strict SemVer applies:**
-
-### Major version (1.x.x → 2.x.x)
-
-**Allowed:**
-
-- Remove endpoints
-- Change response formats
-- Rename database collections
-- Remove config options
-- Change CLI command syntax
-
-**Required:**
-
-- Migration guide
-- Deprecation warnings in previous major version
-- Clear upgrade path documented
-
-### Minor version (1.1.x → 1.2.x)
-
-**Allowed:**
-
-- Add new endpoints
-- Add optional config fields
-- Add database collections or fields (with defaults)
-- Add CLI commands
-- Performance improvements
-
-**Not allowed:**
-
-- Remove endpoints
-- Remove config options
-- Change required parameters
-- Break existing workflows
-
-### Patch version (1.1.1 → 1.1.2)
-
-**Allowed:**
-
-- Bug fixes only
-- Security patches
-- Documentation corrections
-- Internal refactoring (no behavior change)
-
-**Not allowed:**
-
-- New features
-- API changes
-- Config changes
-- New dependencies
-
----
-
-## Version Bumping Process
-
-### How to decide what version to bump
-
-**Step 1: Identify changes**
-
-Classify each change:
-
-- **Breaking:** Existing code/config/data will fail
-- **Feature:** New capability added
-- **Fix:** Bug corrected, no new behavior
-
-**Step 2: Apply rules**
-
-Pre-alpha (0.x.x):
-
-- Any breaking change → bump MINOR
-- Multiple fixes/small features → bump PATCH
-
-Post-1.0:
-
-- Any breaking change → bump MAJOR
-- New features → bump MINOR
-- Only fixes → bump PATCH
-
-**Step 3: Update version**
-
-Edit `nomarr/__version__.py`:
-
-```python
-__version__ = "0.3.1"
-```
-
-**Step 4: Tag release**
-
-```bash
-git tag -a v0.3.1 -m "Release 0.3.1: Fix vector promotion race condition"
-git push origin v0.3.1
-```
-
----
-
-## Docker Image Tags
-
-### Tagging Strategy
-
-**Stable tags from `main`:**
-
-- `ghcr.io/xiaden/nomarr:latest` - Current stable release
-- `ghcr.io/xiaden/nomarr:v0.3.1` - Specific pinned release
-- `ghcr.io/xiaden/nomarr:<sha>` - Commit-specific image for the exact main build
-
-**Development tags from `develop`:**
-
-- `ghcr.io/xiaden/nomarr:0.3.1.dev42` - PEP 440 development build from `develop`
-- `ghcr.io/xiaden/nomarr:<sha>` - Commit-specific image for the exact develop build
-
-### When CI creates tags
-
-**On PR merge to `develop`:**
-
-- Build and push `{version}.devN`
-- Build and push `{sha}`
-
-**On push to `main`:**
-
-- Build and push `latest`
-- Build and push `v{semver}`
-- Build and push `{sha}`
-
-**On version tag push (`v0.3.1`):**
-
-- Run the same stable publication flow as `main`
-- Publish `latest`
-- Publish `v0.3.1`
-- Publish `{sha}`
-
-### Usage recommendations
-
-**Development:**
+### Choosing a tag
 
 ```yaml
-# compose.yaml
-services:
-  nomarr:
-    image: ghcr.io/xiaden/nomarr:0.3.1.dev42
-```
-
-**Production:**
-
-```yaml
-# compose.yaml
-services:
-  nomarr:
-    image: ghcr.io/xiaden/nomarr:v0.3.1  # Pin to specific version
-```
-
-**Adventurous users:**
-
-```yaml
-# compose.yaml
-services:
-  nomarr:
-    image: ghcr.io/xiaden/nomarr:latest  # Always get latest release
+image: ghcr.io/xiaden/nomarr:v1.0.0   # pin a release in production
+image: ghcr.io/xiaden/nomarr:latest   # newest stable tag; risky in alpha
 ```
 
 ---
 
-## CI/CD Behavior
+## Release process
 
-### GitHub Actions Workflows
+1. Make sure the release commit is on `main` (merge `develop` into `main` by PR) and every required check passed for it.
+2. Make `nomarr/__version__.py` and `pyproject.toml` agree with the version you are releasing.
+3. Tag and push (the tag name drives the image tags):
 
-**Mandatory CI gates:**
+   ```bash
+   git tag -a v0.3.1 -m "Release 0.3.1"
+   git push origin v0.3.1
+   ```
 
-- Lint: `ruff check nomarr/ tests/`
-- Backend tests: `pytest tests/ -m "not container_only and not requires_database and not code_smell"`
-- Web UI checks: `npm run typecheck --prefix ui && npm run test --prefix ui`
-- CodeQL: runs weekly and on pull requests to `main`
+4. `docker-publish.yml` builds the image and pushes the tags above to GHCR.
+5. Verify: `docker pull ghcr.io/xiaden/nomarr:v0.3.1`.
 
-**On pull request to `main` or `develop`:**
+There is no `CHANGELOG.md` yet; describe user-visible and breaking changes in the GitHub release notes.
 
-- Run lint
-- Run backend tests
-- Run frontend tests
-- All required checks must pass before merge
+## CI on pull requests and branches
 
-**On PR merge to `develop`:**
+Workflow files live in `.github/workflows/`. On pushes to `main`, `develop` and `feat/**`, and on pull requests to `main` and `develop` (path-filtered), Backend Quality, Backend Tests and Frontend Checks run. CodeQL runs on pushes and pull requests to `main` and weekly (Wednesdays 05:40 UTC). Docs check runs on non-draft pull requests. E2E is manual. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the exact commands.
 
-- Run lint
-- Run backend tests
-- Run frontend tests
-- Build Docker image
-- Push develop image tags using `{version}.devN` and `{sha}`
+## Related
 
-**On push to `main`:**
-
-- Run lint
-- Run backend tests
-- Run frontend tests
-- Build Docker image
-- Push `latest`
-- Push `v{semver}`
-- Push `{sha}`
-
-**On version tag (`v0.3.1`):**
-
-- Run the same checks as `main`
-- Build Docker image
-- Push `latest`
-- Push `v{semver}`
-- Push `{sha}`
-
-**CodeQL schedule:**
-
-- Runs weekly on Monday at 06:00 UTC
-- Runs on pull requests targeting `main`
-
-### Automatic Version Detection
-
-CI reads version from `nomarr/__version__.py`:
-
-```python
-# nomarr/__version__.py
-__version__ = "0.3.1"
-```
-
-No manual version specification in CI config needed.
-
----
-
-## Breaking Changes
-
-### What counts as breaking
-
-**API:**
-
-- Remove endpoint
-- Change response format (remove/rename fields)
-- Change required parameters
-- Change authentication requirements
-
-**CLI:**
-
-- Remove command
-- Change command syntax
-- Remove required argument
-- Change output format (for scripts)
-
-**Config:**
-
-- Remove config option
-- Rename config option
-- Change config format (YAML → TOML)
-- Change required fields
-
-**Database:**
-
-- Remove collection or field
-- Change collection field type (incompatible)
-- Change schema without migration
-- Change worker claim format (persistence-internal encoding; not consumer-facing)
-
-**Behavior:**
-
-- Change tag calculation logic (breaks reproducibility)
-- Change default values (affects existing users)
-- Change file naming/organization
-
-### What is NOT breaking
-
-**API:**
-
-- Add new endpoint
-- Add optional parameters
-- Add fields to response (additive only)
-- Add new authentication method (alongside existing)
-
-**CLI:**
-
-- Add new command
-- Add optional flags
-- Improve help text
-- Add output formats (alongside existing)
-
-**Config:**
-
-- Add optional config option
-- Add config validation
-- Improve error messages
-
-**Database:**
-
-- Add collection or field (with defaults)
-- Add index
-- Add migration support
-
-**Behavior:**
-
-- Fix bugs
-- Improve performance
-- Better error messages
-
----
-
-## Changelog
-
-### Format
-
-Use [Keep a Changelog](https://keepachangelog.com/) format:
-
-```markdown
-# Changelog
-
-All notable changes to Nomarr will be documented in this file.
-
-## [Unreleased]
-
-### Added
-- New feature X
-
-### Fixed
-- Bug Y
-
-## [0.3.1] - 2025-01-15
-
-### Fixed
-- Queue concurrency bug causing duplicate processing
-
-## [0.3.0] - 2025-01-10
-
-### Added
-- Calibration system for tag thresholding
-- Analytics API for tag statistics
-
-### Changed
-- **BREAKING:** Restructured vector storage (hot/cold architecture)
-
-### Removed
-- Legacy processing mode
-```
-
-### Sections
-
-- **Added:** New features
-- **Changed:** Changes in existing functionality
-- **Deprecated:** Features planned for removal
-- **Removed:** Features removed
-- **Fixed:** Bug fixes
-- **Security:** Security patches
-
----
-
-## Release Process
-
-### Pre-Release Checklist
-
-- [ ] All tests pass (`pytest tests/`)
-- [ ] Linting clean (`ruff check .`)
-- [ ] Type checking clean (`mypy nomarr/`)
-- [ ] Documentation updated
-- [ ] Changelog updated
-- [ ] Version bumped in `nomarr/__version__.py`
-
-### Release Steps
-
-**1. Update version:**
-
-```bash
-# Edit nomarr/__version__.py
-echo '__version__ = "0.3.1"' > nomarr/__version__.py
-```
-
-**2. Update changelog:**
-
-```bash
-# Edit CHANGELOG.md
-# Move items from [Unreleased] to [0.3.1]
-```
-
-**3. Commit and tag:**
-
-```bash
-git add nomarr/__version__.py CHANGELOG.md
-git commit -m "Release 0.3.1"
-git tag -a v0.3.1 -m "Release 0.3.1: Fix vector promotion race condition"
-git push origin main
-git push origin v0.3.1
-```
-
-**4. CI builds and publishes:**
-
-- GitHub Actions builds Docker image
-- Pushes to GHCR with version tags
-- Creates GitHub release (if configured)
-
-**5. Verify:**
-
-```bash
-docker pull ghcr.io/xiaden/nomarr:v0.3.1
-docker pull ghcr.io/xiaden/nomarr:latest
-```
-
----
-
-## Version History
-
-### Version Lifecycle
-
-```
-0.1.0 (2024-12-01) - Initial release
-  ↓
-0.2.0 (2024-12-15) - Calibration system
-  ↓
-0.2.1 (2024-12-20) - Calibration bug fixes
-  ↓
-0.3.0 (2025-01-10) - Hot/cold vector architecture (breaking)
-  ↓
-0.3.1 (2025-01-15) - Vector promotion fix
-  ↓
-... (future releases)
-  ↓
-1.0.0 (TBD) - Stable release, strict SemVer begins
-```
-
-### Milestone: 1.0.0
-
-**Requirements for 1.0.0:**
-
-- [ ] Core features stable and tested
-- [ ] Database schema finalized
-- [ ] Migration system implemented
-- [ ] Public API stable
-- [ ] Documentation complete
-- [ ] Production deployments running successfully
-- [ ] No known critical bugs
-
-**When 1.0.0 releases:**
-
-- Strict SemVer enforced
-- Backward compatibility guaranteed within major versions
-- Deprecation warnings required before breaking changes
-- Migration guides for major version upgrades
-
----
-
-## Related Documentation
-
-- [Deployment](../user/deployment.md) - Docker deployment guide
-- [Getting Started](../user/getting_started.md) - Installation instructions
-- [Architecture](architecture.md) - System design
-
----
-
-## Summary
-
-**Alpha (0.x.x):**
-
-- Breaking changes allowed before 1.0
-- Forward-only migrations for schema changes (auto-apply on startup)
-- Rapid iteration
-- Version bumps: breaking/major feature → MINOR, fixes/small features → PATCH
-
-**Post-1.0:**
-
-- Strict SemVer
-- Migrations required for breaking changes
-- Backward compatibility within major versions
-- Version bumps: breaking → MAJOR, features → MINOR, fixes → PATCH
-
-**Docker tags:**
-
-- Pin to specific version in production: `v0.3.1`
-- Use `0.3.1.dev42`-style tags for development builds from `develop`
-- Use `latest` for auto-updates (risky in alpha)
-
-**Release process:**
-
-1. Update version in `nomarr/__version__.py`
-2. Update `CHANGELOG.md`
-3. Commit and tag
-4. Push to trigger CI
-5. Verify Docker images published
+- [Deployment](../user/deployment.md)
+- [Getting Started](../user/getting_started.md)
+- [Architecture](architecture.md)

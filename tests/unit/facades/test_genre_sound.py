@@ -243,3 +243,47 @@ def test_about_caches_wikipedia_and_retries_an_unreachable_one(monkeypatch: pyte
     assert about["wiki"] is not None and about["wiki"]["description"] == "Early style of rock and roll music"
     assert (about["family"], about["songs"]) == ("Rock", 2)
     assert [e["file_id"] for e in about["examples"]] == [encode_song_locator(_s(0)), encode_song_locator(_s(1))]
+
+
+class _CountingLibrary(_TaggedLibrary):
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def list_tag_values_by_song(self, names: Any) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
+        self.reads += 1
+        return super().list_tag_values_by_song(names)
+
+
+def _preloaded(*, stale: bool) -> tuple[GenreSoundFacade, _CountingLibrary]:
+    import threading
+
+    facade, _app = _sound_facade()
+    index = facade._neighbours.ensure_fresh()  # type: ignore[attr-defined]
+    library = _CountingLibrary()
+    facade._db = SimpleNamespace(library=library, app=_WikiApp())  # type: ignore[assignment]
+    facade._neighbours = SimpleNamespace(  # type: ignore[assignment]
+        get=lambda: index, is_stale=lambda _index: stale, ensure_fresh=lambda: index
+    )
+    facade.preload()
+    for thread in threading.enumerate():
+        if thread.name == "genre-sound-preload":
+            thread.join(timeout=10)
+    return facade, library
+
+
+def test_preload_reads_the_library_once_before_the_first_open() -> None:
+    # Spec: the first open of the Genres check took 7-10 s (measured 2026-12-20); the app reads
+    # the library in the background at start, so opening the tab answers from that reading.
+    facade, library = _preloaded(stale=False)
+    assert library.reads == 1
+    assert facade._reading is not None
+
+    facade.suggestions(limit=50)
+    assert library.reads == 1
+
+
+def test_preload_skips_a_stale_index() -> None:
+    # Spec: preloading never reads against an out-of-date index (and never starts a build).
+    facade, library = _preloaded(stale=True)
+    assert library.reads == 0
+    assert facade._reading is None

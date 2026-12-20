@@ -43,23 +43,15 @@ GPU inference isn't optional if you value your time.
 
 ## What it looks like
 
-### Dashboard
+The web UI has seven areas, listed in the sidebar:
 
-Monitor scans, track velocity, watch your library grow.
-
-![Dashboard](docs/screenshots/dashboard.png)
-
-### Browse & Manage
-
-Explore your library, check tag coverage, manage library settings.
-
-![Browse](docs/screenshots/browse.png)
-
-### Insights
-
-Collection-level analytics and tag distribution across your music.
-
-![Insights](docs/screenshots/insights.png)
+- **Home** — what is happening and what to do next; the first-run setup lives here until you add a library
+- **Pipeline** — add libraries, scan, watch analysis progress, write tags into files
+- **Explore** — search your music, find similar-sounding tracks, see collection-level stats
+- **Playlists** — smart playlists, mood mixes, playlist import (Spotify/Deezer), Navidrome connection
+- **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags
+- **Research** — calibration, comparisons, moods, embeddings, models: how the tagging works under the hood
+- **Settings** — configuration, API key, maintenance (clean old `nom:` tags, re-measure GPU memory, restart), licences. A header switch toggles Simple and Expert mode; every area is reachable in both.
 
 ---
 
@@ -67,7 +59,7 @@ Collection-level analytics and tag distribution across your music.
 
 - **Scan & tag** — analyze audio with ONNX-accelerated ML, write results to file metadata
 - **Safe rescanning & move detection** — a file is treated as changed when either its modified time or its size differs, so edits that preserve the timestamp are still caught; and move detection refuses automatic relocation whenever the candidate match set was truncated, so a live duplicate is never repointed
-- **File watching** — optional per-library modes (`off` / `event` / `poll`), not always-on by default
+- **File watching** — per-library modes (`off` / `event` / `poll`); the setup dialog turns on `poll`, and libraries created through the API start `off`
 - **Calibration** — tune model output before applying it across your collection
 - **Vector search** — find similar tracks, explore your library by audio similarity
 - **Navidrome integration** — not just playlist export, but real integration:
@@ -75,7 +67,8 @@ Collection-level analytics and tag distribution across your music.
   - **Smart playlist builder** — tag-based rules that auto-update
   - **Daily mixes** — scheduled playlist generation based on your library's characteristics
 - **Playlist import** — pull Spotify or Deezer playlists into local M3U files with fuzzy matching
-- **Full web UI** — Dashboard, Library, Insights, Calibration, Vector Search, Navidrome, Playlist Import, Config, Admin
+- **Tag curation** — fix genre and other tag values in bulk, and convert your library to a single format and bitrate
+- **Full web UI** — Home, Pipeline, Explore, Playlists, Curate, Research, Settings
 - **API access** — session auth for the UI, API keys for automation
 
 ---
@@ -86,7 +79,7 @@ For the technically curious:
 
 - **Dual embedding models** — out of the box, every song gets processed by TWO different embedding models. BYO models supported with proper folder structure.
 - **Custom Essentia build** — audio loading and preprocessing via a hardened Essentia fork. Corrupt files won't crash the application. This is why Docker-only is the supported path.
-- **PostgreSQL** — relational database for all library, file, tag, scan, and ML metadata storage with efficient indexing and querying.
+- **PostgreSQL + pgvector** — a separate database container (included in the compose file) stores all library, file, tag, scan, and ML metadata and the embedding vectors.
 
 ---
 
@@ -105,13 +98,17 @@ Let's be honest about what you're getting into:
 ```bash
 git clone https://github.com/xiaden/nomarr.git
 cd nomarr/docker
-cp nomarr.env.example nomarr.env
-# Edit the .env file — map your music library volume, set your preferences
+# Defaults work for a first try; change the Postgres password in both
+# nomarr.env and nomarr-postgres.env before exposing anything.
+# Edit compose.yaml: change the /media:/media volume to your music folder.
+# Nomarr runs as uid 1000: it needs to write its config folder, and your
+# music folder too if it writes tags or converts formats.
+mkdir -p config && sudo chown 1000:1000 config
 docker compose up -d
-docker compose logs nomarr | grep "Admin password"
+docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"
 ```
 
-That gets you running. The **[Getting Started guide](docs/user/getting_started.md)** has the full walkthrough — GPU setup, reverse proxy, first scan.
+Open `http://localhost:8356` and log in with the generated admin password (printed once, on first start). The compose file also starts the PostgreSQL container Nomarr needs. That gets you running. The **[Getting Started guide](docs/user/getting_started.md)** has the full walkthrough — GPU setup, reverse proxy, first scan.
 
 ### Local development setup
 
@@ -135,10 +132,10 @@ dependency set from `pyproject.toml` and `uv.lock`. See
 
 If you pull published images from GHCR instead of building locally, use these tags:
 
-- `ghcr.io/xiaden/nomarr:latest` — current stable release from `main`
-- `ghcr.io/xiaden/nomarr:v0.2.3` — pinned stable release from `main`
-- `ghcr.io/xiaden/nomarr:0.2.3.dev42` — pre-release development build from `develop`
-- `ghcr.io/xiaden/nomarr:<sha>` — commit-specific image for an exact build
+- `ghcr.io/xiaden/nomarr:latest` — newest stable release (tagged `vX.Y.Z`)
+- `ghcr.io/xiaden/nomarr:X.Y.Z` — pinned stable release (also `:X.Y` and `:vX.Y.Z`)
+- `ghcr.io/xiaden/nomarr:X.Y.Z-<suffix>` — pre-release build (from a `vX.Y.Z-<suffix>` tag)
+- `ghcr.io/xiaden/nomarr:sha-<commit>` — commit-specific image for an exact build
 
 Once running, the API docs live at **`/docs`** (FastAPI's built-in OpenAPI UI).
 
@@ -175,6 +172,8 @@ mirror each gate.
 
 - [Getting Started](docs/user/getting_started.md)
 - [Deployment Guide](docs/user/deployment.md)
+- [The Pipeline](docs/user/pipeline.md)
+- [Curate](docs/user/curate.md)
 - [Navidrome Integration](docs/user/navidrome.md)
 - [Playlist Import](docs/user/playlist_import.md)
 - [Troubleshooting](docs/user/troubleshooting.md)
@@ -209,16 +208,14 @@ mirror each gate.
 Nomarr writes tags using the `nom:` namespace prefix:
 
 ```
-nom:happy_essentia21b6dev1389_effnet20220825_happy20220825 = 0.7234
-nom:aggressive_essentia21b6dev1389_effnet20220825_aggressive20220825 = 0.1203
-nom:danceability_essentia21b6dev1389_effnet20220825_danceability20220825 = 0.8941
 nom:mood-strict = ["peppy", "party-like", "synth-like", "bright timbre"]
 nom:mood-regular = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to"]
 nom:mood-loose = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to", "has vocals"]
-nom_version = 1.0.0
+nom:share-happy = 38
+nom:share-danceable = 89
 ```
 
-Each numeric tag includes the full model head identifier: `{label}_{framework}_{embedder}_{head}`. Aggregated mood tags combine predictions across multiple heads into three confidence tiers (strict ⊂ regular ⊂ loose) using human-readable labels.
+Aggregated mood tags combine predictions across multiple model heads into three confidence tiers (strict ⊂ regular ⊂ loose). `nom:share-<name>` is a whole-percent share for one class of a two-class head. Curate → Formats also writes `nom:source` (what the file was before conversion) and `nom:reacquire` (why it is worth re-acquiring). Whether you get any of these depends on each library's write mode (Pipeline → Library controls): `none` writes nothing, `minimal` (the setup default) writes the summary tags; `full` is currently not selectable in the UI.
 
 ---
 
