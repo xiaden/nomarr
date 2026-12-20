@@ -7,6 +7,8 @@ import pytest
 
 from nomarr.components.ml.vectors.ml_sound_neighbour_comp import SoundNeighbourIndex
 from nomarr.components.tagging.genre_sound_comp import (
+    GenreFix,
+    SongFixes,
     SongLabels,
     base_rates,
     group_fixes,
@@ -260,6 +262,27 @@ def test_group_fixes_shares_album_fixes_and_drops_dismissed_ones() -> None:
     assert ("remove", "Rock") in {(f.direction, f.genre) for f in a1.fixes}
 
 
+# Spec: albums rank by how strong their fixes are per song, not by how many songs they have:
+# a shared fix's strength is its songs' mean surprise, so a 40-song album of weak fixes
+# does not outrank a 2-song album of strong ones.
+@pytest.mark.unit
+def test_albums_rank_by_mean_surprise_not_album_size() -> None:
+    def fix(surprise: float) -> GenreFix:
+        return GenreFix("add", "Classical", "Classical", 8, 10, 0.1, surprise)
+
+    def entry(i: int, album: str, surprise: float) -> SongFixes:
+        return SongFixes(_song(i), _labels(("Pop",), album, album=album), 10, (), (fix(surprise),))
+
+    big = [entry(i, "Big", 3.0) for i in range(40)]
+    small = [entry(100 + i, "Small", 5.0) for i in range(2)]
+
+    albums = group_fixes(big + small, {("Big", "Big"): 40, ("Small", "Small"): 2})
+
+    assert [a.album for a in albums] == ["Small", "Big"]
+    assert albums[1].shared[0].strength == pytest.approx(3.0)
+    assert (albums[1].shared[0].votes, albums[1].shared[0].voters) == (320, 400)  # support stays summed
+
+
 # Spec: the genre popover shows the songs most typical of a genre: those carrying it whose
 # sound-alikes carry it most.
 @pytest.mark.unit
@@ -271,3 +294,12 @@ def test_examples_are_the_songs_whose_voters_carry_the_genre_most() -> None:
     rock = reading.examples["Rock"]
     assert [song for song, _votes, _n in rock[:3]] == [_song(2), _song(3), _song(4)]
     assert [votes for _song_, votes, _n in rock] == [2, 2, 2, 0, 0]
+
+
+# Spec: the genre popover scores "often with" over thousands of songs, where the chance of a
+# count underflows to 0; the score stays finite (JSON has no infinity) instead of failing the request.
+@pytest.mark.unit
+def test_telling_values_stay_finite_when_the_chance_underflows() -> None:
+    [told] = telling_values([({"Rock": 5000}, 5000)], {"Rock": 0.001}, limit=1)
+
+    assert told[0].surprise == 300.0

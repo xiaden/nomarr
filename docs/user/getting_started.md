@@ -21,12 +21,12 @@ Nomarr is **alpha** software:
 
 - **OS:** Linux (Ubuntu 22.04+ recommended) or Windows/macOS with Docker Desktop
 - **RAM:** 8 GB minimum, 16 GB recommended
-- **Storage:** 5 GB for application + space for your music library
+- **Storage:** a few GB for the image, plus database space of roughly 4–5 GB per 10,000 songs (measured on one install), plus your music library
 - **Docker:** Docker 24.0+ and Docker Compose 2.20+
 
 ### GPU Requirements (Strongly Recommended)
 
-Nomarr uses ONNX Runtime for audio analysis. CPU-only inference is **extremely slow** (10–30x slower than GPU).
+Nomarr uses ONNX Runtime for audio analysis. CPU-only inference works but is much slower than GPU.
 
 **Supported GPUs:**
 
@@ -38,12 +38,7 @@ Nomarr uses ONNX Runtime for audio analysis. CPU-only inference is **extremely s
 - Older NVIDIA cards (pre-Pascal architecture)
 - AMD GPUs (no ONNX Runtime ROCm support in Nomarr currently)
 
-> **Performance Example:**
-> Processing 1,000 tracks:
->
-> - NVIDIA RTX 3060: ~15 minutes
-> - CPU (16 cores): ~4–8 hours
-> - CPU (8 cores): ~10–20 hours
+> **Performance example:** one 30,000-song library took about 8 hours on an RTX 2080 Ti with 2 workers. See the [readme](../../readme.md) for how that compares.
 
 ---
 
@@ -100,82 +95,49 @@ Verify GPU access:
 docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
 ```
 
-### 3. Create Deployment Directory
+### 3. Get the Compose Files
 
 ```bash
-mkdir -p /opt/nomarr
-cd /opt/nomarr
+git clone https://github.com/xiaden/nomarr.git
+cd nomarr/docker
+cp nomarr.env.example nomarr.env
 ```
 
-### 4. Create Environment File
+The `docker/` directory holds everything Compose needs:
 
-**`nomarr.env`** (for the Nomarr container):
+- `compose.yaml` — two services: `nomarr` (the app, port 8356) and `nomarr-postgres` (PostgreSQL 17 with pgvector)
+- `nomarr.env` — gives the app its database connection (`PG_DATABASE_URL`); the example already points at the `nomarr-postgres` service
+- `nomarr-postgres.env` — the database's `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`; the user, password and database name in `PG_DATABASE_URL` must match them
 
-```bash
-# Database connection is managed internally by the application.
-# No external database container is required.
-```
+!!! warning
+    The database is a separate container and is **required**. Nomarr will not start without `PG_DATABASE_URL`. The compose file also publishes PostgreSQL on host port 5432; remove that `ports:` entry (or firewall it) unless you need outside access, and change the default credentials in both env files if the host is reachable by others.
 
-!!! tip
-    Nomarr manages its own PostgreSQL database internally. You do not need to set up or configure a separate database container.
+### 4. Point Compose at Your Music
 
-### 5. Create `config/nomarr.yaml`
-
-```bash
-mkdir -p config
-```
-
-Create `config/nomarr.yaml`:
+Edit `compose.yaml` and change the music volume on the `nomarr` service:
 
 ```yaml
-# Nomarr Configuration
-# Most settings use sensible defaults. Libraries are managed via the Web UI.
-
-# Library root — base path for all libraries (inside container)
-library_root: "/media"
-
-# Models directory (packaged in image, usually no need to change)
-models_dir: "/app/models"
-```
-
-!!! note
-    Database connection and provisioning are handled automatically by Nomarr on first run. You do not need to manage database credentials manually.
-
-### 6. Create `compose.yaml`
-
-Create a `compose.yaml` in your deployment directory. The example below matches the official configuration:
-
-```yaml
-services:
-  nomarr:
-    image: ghcr.io/xiaden/nomarr:latest
-    container_name: nomarr
-    user: "1000:1000"
-    stop_grace_period: 30s
-    ports:
-      - "8356:8356"
     volumes:
       - ./config:/app/config
-      - /path/to/your/music:/media:ro  # CHANGE THIS to your music library path
-    env_file:
-      - nomarr.env
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    restart: unless-stopped
-
+      - /path/to/your/music:/media   # CHANGE THIS to your music library path
 ```
 
-**Key changes to make:**
+- The container runs as user `1000:1000`. `./config` must be writable by that user (`mkdir -p config && sudo chown 1000:1000 config`).
+- Nomarr writes tags into your files (and Curate → Formats rewrites and deletes files), so the music folder must be **writable** by uid 1000. Only mount it `:ro` if every library is set to not write tags and you will not use Curate → Formats.
+- Remove the `deploy.resources` GPU section if running CPU-only (not recommended).
 
-- Replace `/path/to/your/music` with your actual music library path
-- Remove the `deploy.resources` GPU section if running CPU-only (not recommended)
+### 5. Optional: `config/config.yaml`
 
-### 7. Start Nomarr
+Nomarr reads `/app/config/config.yaml` (that is `./config/config.yaml` on the host) if it exists. You do not need one; libraries are added in the Web UI and most settings are editable in **Settings**. A minimal file:
+
+```yaml
+# Where music lives inside the container, and the base for the library picker
+library_root: "/media"
+```
+
+Any setting can also be set as an `NOMARR_<KEY>` environment variable in `nomarr.env` (for example `NOMARR_LIBRARY_ROOT=/media`). Defaults and the full list are in [Deployment](deployment.md).
+
+### 6. Start Nomarr
 
 Models are **pre-packaged** in the Docker image — no separate download needed.
 
@@ -183,7 +145,7 @@ Models are **pre-packaged** in the Docker image — no separate download needed.
 docker compose up -d
 ```
 
-View logs:
+The first start runs database migrations and can take a minute. View logs:
 
 ```bash
 docker compose logs -f nomarr
@@ -199,107 +161,55 @@ docker compose down
 
 ## First-Time Setup
 
-### 1. Access the Web UI
+### 1. Log In
 
-Nomarr runs on port **8356** inside the container. How you access it depends on your setup:
+Open `http://localhost:8356` (or your reverse proxy address; Nomarr listens on port **8356**).
 
-- **With reverse proxy:** `https://nomarr.yourdomain.com`
-- **Direct access:** Open `http://localhost:8356`
+On first start Nomarr generates an admin password and prints it **once** in the logs:
 
-You should see the Nomarr dashboard.
+```bash
+docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"
+```
+
+If you missed it, set a new one with `docker exec -it nomarr nom manage-password reset`. (Setting `admin_password` in `config.yaml` only works before the first start; after that the stored password wins.)
 
 ### 2. Add Your Music Library
 
-All library management is done via the Web UI:
+On a fresh install the **Home** area shows a three-step setup; later, use **Pipeline → Add library**.
 
-1. Navigate to the **Libraries** page from the sidebar
-2. Click **Add Library**
-3. Enter a library name (e.g., "My Music")
-4. Use the path picker to select a directory (must be within the configured `library_root`)
-5. Enable/disable the library as needed
-6. Click **Create**
+1. **Your music** — pick the folder (the picker browses inside the container, under `library_root`) and name the library.
+2. **Your files** — choose whether Nomarr may write results into your files as `nom:` tags (mood tiers). "No" keeps your files untouched; you can change it later.
+3. **Keep watching** — whether Nomarr picks up new music on its own (Poll, Event or Off).
+
+Click **Start**: the library is created and a full scan begins.
 
 !!! note
-    The library path must be accessible inside the Nomarr container. Ensure your music directory is mounted as a volume in `compose.yaml`.
+    The folder must exist inside the container. If the picker shows nothing, check the music volume in `compose.yaml`.
 
-### 3. Scan Your Library
+### 3. Scan, Analysis and Tag Writing
 
-1. Go to the **Libraries** page
-2. Find your library in the list
-3. Click the **Scan** button on the library card
-4. Monitor progress — the scan state updates in real-time
+Each library card on **Pipeline** shows four steps: read files, listen (ML analysis), calibrate, write. They run in order on their own. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis (**Settings → Analysis** can turn that off).
 
-**Scan behavior:**
+- **Scan for changes** — incremental scan
+- **Library controls** (expand) — **Full rescan**, **Cancel scan**, **Repair tags** (re-read every file's tags), the per-library write mode, and removing the library
 
-- Finds all audio files in the library directory
-- Reads file metadata (artist, album, title, duration)
-- Discovers new and changed files for processing
-- **Workers automatically start processing** discovered files (no manual intervention needed)
+### 4. File Watching
 
-**Preview before scanning:** Click **Preview** to see how many files will be found without actually starting processing.
-
-**Expected time:** 1–5 minutes for 10,000 tracks (scan only; ML processing is separate).
-
-### 4. File Watching (Automatic Incremental Scanning)
-
-Once a library is added and initially scanned, Nomarr automatically monitors the directory for changes:
-
-- **Detects:** File additions, modifications, and deletions
-- **Response time:** 2–5 seconds (event mode) or 30–120 seconds (polling mode)
-- **Incremental scans:** Only changed folders are rescanned
-
-**Watch Modes:**
+Each library has a watch mode, set at creation or in **Library controls**:
 
  | Mode | How it works | Best for |
  | ------ | ------------- | ---------- |
- | **Event** (default) | Real-time filesystem events via watchdog | Local filesystems |
- | **Polling** | Periodic full scans at fixed intervals | Network mounts (NFS/SMB) |
+ | **Poll** (setup default) | Checks for changes every few minutes | Any drive, including NFS/SMB |
+ | **Event** | Reacts instantly to filesystem events | Local disks only |
+ | **Off** | Nothing; scan by hand | |
 
-**Enabling Polling Mode** (for network-mounted libraries):
+### 5. Pausing and Monitoring
 
-Add to your `nomarr.env`:
+Analysis runs automatically; there is no pause switch in the UI. Watch progress on **Home** and **Pipeline**. To stop work, use **Cancel scan** or stop the container. To free the GPU, set analysis workers in **Settings → Workers** (Advanced) or stop Nomarr.
 
-```bash
-NOMARR_WATCH_MODE=poll
-```
+### 6. Calibration
 
-Then restart: `docker compose restart nomarr`
-
-### 5. Processing Runs Automatically
-
-**Discovery workers start automatically** when Nomarr launches. There's no need to manually start processing.
-
-**How it works:**
-
-- Workers discover files that need processing and analyze them
-- Each file: compute audio embeddings → run ML head models → extract tags
-- Results are stored in the database and visible in the Web UI
-- Failed files are logged with errors
-
-**Expected time:**
-
-- With GPU: ~1–2 minutes per 100 tracks
-- Without GPU: ~30–60 minutes per 100 tracks
-
-**Pause/Resume workers:**
-
-- Navigate to the **Admin** page in the Web UI
-- Use the **Pause Workers** / **Resume Workers** buttons
-- Workers finish their current work before pausing
-
-### 6. Monitor Progress
-
-The **Dashboard** page shows:
-
-- Total tracks processed
-- Worker status (active/paused)
-- Processing rate (tracks/minute)
-- Library statistics
-
-The **Admin** page shows:
-
-- Worker health and status
-- Pause/Resume controls
+Calibration places each model head's scores on one scale based on your whole library, and is what produces the mood tiers. It runs automatically once at least 100 songs are analysed. **Research → Calibration** shows its state; see [Calibration Troubleshooting](../dev/calibration-troubleshooting.md).
 
 ---
 
@@ -307,39 +217,22 @@ The **Admin** page shows:
 
 ### Adding New Music Files
 
-**Automatic (Recommended):**
+Copy files into the library folder. With watching on, they are found and analysed on their own; otherwise click **Scan for changes** on **Pipeline**.
 
-- Copy files to your library directory
-- File watcher detects changes within seconds
-- Incremental scan triggers automatically
-- New files are discovered and processed
-- **No manual action required**
+### Export to Navidrome
 
-**Manual:**
+Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Import** (Spotify/Deezer to M3U) and **Navidrome** (connection settings). See [Navidrome Integration](navidrome.md).
 
-1. Go to the **Libraries** page
-2. Click **Scan** on your library
-3. Workers automatically process new files
+### Fix Tags and Convert Formats
 
-### Pause Processing
+**Curate** has tabs for **Genres** (songs that don't sound like their genre, probable genres), **Small genres**, **All values** (rename, merge, split, remove), **Edit one song**, **Formats** and **Re-acquire**.
 
-Useful before system maintenance or to free GPU:
+- **Formats** converts the whole library to one format and bitrate (for example Opus 160k). **Originals are deleted** once their conversion checks out, and players that track songs by file path will lose them. Songs worth replacing with a better source (for example a 128k MP3) are flagged and listed on **Re-acquire**. Back up first.
+- Curate edits change Nomarr's record immediately; a banner on the Curate page (**Write them now**) puts them into the files.
 
-1. Go to the **Admin** page
-2. Click **Pause Workers**
-3. Workers finish current work and stop
-4. Click **Resume Workers** when ready to continue
+### Explore and Research
 
-### Export Tags to Navidrome
-
-After processing, generate smart playlists:
-
-1. Go to the **Navidrome** page
-2. Preview your tag statistics
-3. Use playlist templates or create custom queries
-4. Generate playlist files or push directly to Navidrome
-
-See [Navidrome Integration](navidrome.md) for detailed instructions.
+**Explore** searches your music and finds similar tracks; **Research** shows calibration, moods, embeddings and models.
 
 ---
 
@@ -404,7 +297,7 @@ docker exec -it nomarr nom manage-password reset
 3. **Verify ONNX Runtime sees GPU:**
 
     ```bash
-    docker exec -it nomarr python -c "import onnxruntime; print(onnxruntime.get_available_providers())"
+    docker exec -it nomarr python3 -c "import onnxruntime; print(onnxruntime.get_available_providers())"
     ```
 
     Should include `CUDAExecutionProvider`. If only `CPUExecutionProvider`, the GPU is not available to ONNX Runtime.
@@ -423,9 +316,7 @@ docker exec -it nomarr nom manage-password reset
 
     Look for worker startup errors.
 
-2. **Verify workers are active:**
-
-    Check the **Admin** page in the Web UI to see worker status.
+2. **Check the library card on Pipeline:** make sure a step is not waiting on an earlier one (for example a scan still running), and that **Settings → Analysis → Analyse new songs automatically** is on.
 
 3. **Restart Nomarr:**
 
@@ -451,22 +342,24 @@ docker exec -it nomarr nom manage-password reset
     docker compose restart
     ```
 
-3. **If the database data appears corrupted, reset:**
+3. **Check the database container is healthy:**
 
     ```bash
-    docker compose down
-    rm -rf config/db
-    docker compose up -d
+    docker compose ps
+    docker compose logs nomarr-postgres
     ```
+
+    Also confirm `PG_DATABASE_URL` in `nomarr.env` matches the credentials in `nomarr-postgres.env`. Nomarr retries the connection for about 60 seconds at startup.
+
+### Permission Denied When Writing Tags or Config
+
+The container runs as `1000:1000`. Make `./config` and your music folder writable by that user, and do not mount the music `:ro` if tag writing is enabled.
 
 ### Calibration
 
-Calibration adjusts tag confidence thresholds based on your specific library. It improves tagging accuracy.
-
-- Need at least 100 processed tracks for calibration to run
-- More tracks = better calibration (1,000+ recommended)
-- Navigate to the **Calibration** page in the Web UI to see status
-- See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md) for advanced details
+- Needs at least 100 analysed songs to run; 1,000+ recommended
+- **Research → Calibration** shows status
+- See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md)
 
 ---
 
@@ -485,7 +378,7 @@ Calibration adjusts tag confidence thresholds based on your specific library. It
 **Before asking for help:**
 
 1. Check logs: `docker compose logs -f nomarr | grep -i error`
-2. Check system health in the Web UI (**Dashboard** and **Admin** pages)
+2. Check the **Home** and **Pipeline** areas in the Web UI
 3. Verify GPU status: `docker exec -it nomarr nvidia-smi`
 4. Check the [Troubleshooting](troubleshooting.md) guide
 
@@ -496,7 +389,7 @@ Calibration adjusts tag confidence thresholds based on your specific library. It
 
 **When reporting issues, include:**
 
-- Nomarr version (shown in Web UI footer)
+- Nomarr version (`curl http://localhost:8356/info`)
 - Relevant logs (last 50 lines)
 - GPU hardware and driver version
 - Steps to reproduce

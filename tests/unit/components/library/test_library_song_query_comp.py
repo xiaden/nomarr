@@ -817,12 +817,15 @@ class TestAggregatesAndResilience:
 
     @pytest.mark.unit
     def test_get_library_counts(self) -> None:
+        # Spec: the library list is polled by the UI; its counts come from two COUNT
+        # queries, never from loading every song (that took ~0.7 s and 16% of Nomarr's CPU).
         db = _db()
         db.library.list_libraries.return_value = [MUSIC_LIB]
-        db.library.list_songs.return_value = [_song("a.flac"), _song("sub/b.flac")]
+        db.library.count_songs_for_library.return_value = 46464
+        db.library.count_library_folders.return_value = 10231
         counts = get_library_counts(db)
-        assert counts["music"]["file_count"] == 2
-        assert counts["music"]["folder_count"] == 2  # "" root + "sub"
+        assert counts["music"] == {"file_count": 46464, "folder_count": 10231}
+        db.library.list_songs.assert_not_called()
 
     @pytest.mark.unit
     def test_get_artist_album_frequencies(self) -> None:

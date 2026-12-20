@@ -78,6 +78,10 @@ The sole exception is the CodeQL matrix: `analyze` matches real runs prefixed
 | `docs-check` | `docs-check.yml` | pr |
 | `analyze` | `codeql.yml` | main-target only (matrix `Analyze (<lang>)` runs; see below) |
 
+### Known mismatch: Docker publish job names
+
+The contract keys `build-and-push` and `promote` are the *job ids* in `docker-publish.yml`, but those jobs set a display `name:` (`Build immutable image`, `Promote immutable image`), and the Checks API reports the display name. Until the contract or the workflow is reconciled, the validator reports both as missing for a real release-tag run. Docker publish runs only on `v*` tag pushes and manual dispatch, so for an ordinary branch commit pass `--skip build-and-push --skip promote`. The other keys (`lint`, `deptry`, `test`, `architecture-qc`, `database-tests`, `frontend-checks`, `e2e`, `docs-check`) match the job names in the workflows.
+
 ### Conditionality is explicit
 
 A check is either **required** for the selected trigger, or reported as
@@ -87,7 +91,8 @@ explicitly listed as N/A in the report — it is never silently counted as succe
 and never silently ignored.
 
 * **`push`** (default): requires backend quality, backend tests (`test`,
-  `architecture-qc`, `database-tests`), frontend checks, and Docker publish.
+  `architecture-qc`, `database-tests`), frontend checks, and Docker publish
+  (which only runs for release tags; see the mismatch note above).
   `e2e` (manual-only), `docs-check` (PR-only), and
   `analyze` (main-target) are NOT-APPLICABLE.
 * **`pr`**: requires backend quality, backend tests (`test`, `architecture-qc`,

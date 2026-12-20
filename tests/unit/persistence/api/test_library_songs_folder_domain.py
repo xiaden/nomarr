@@ -299,7 +299,7 @@ def test_list_songs_resolves_library_and_returns_domain_songs() -> None:
 
     result = songs.list_songs(_main_library(), limit=100)
 
-    song_repo.list_songs.assert_called_once_with(7, limit=100)
+    song_repo.list_songs.assert_called_once_with(7, limit=100, with_chromaprint=True)
     assert len(result) == 1
     assert result[0].path == "Album/track.mp3"
     assert not hasattr(result[0], "song_id")  # generated songs.id stays persistence-private

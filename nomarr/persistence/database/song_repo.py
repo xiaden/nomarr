@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, case, delete, exists, func, select, update
+from sqlalchemy import Table, and_, case, delete, func, null, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
@@ -485,10 +485,18 @@ class SongRepository:
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
-    def list_songs(self, library_id: int, *, limit: int | None = None) -> list[SongRow]:
-        """Return full song rows belonging to a library."""
+    def list_songs(self, library_id: int, *, limit: int | None = None, with_chromaprint: bool = True) -> list[SongRow]:
+        """Return full song rows belonging to a library.
+
+        ``with_chromaprint=False`` reads ``NULL`` in place of each fingerprint
+        (~1.7 KB a song): for whole-library jobs that never use it.
+        """
         with map_persistence_exceptions(self._session):
-            stmt = select(_T).where(_T.c.library_id == library_id)
+            columns = [
+                column if with_chromaprint or column.name != "chromaprint" else null().label("chromaprint")
+                for column in _T.c
+            ]
+            stmt = select(*columns).where(_T.c.library_id == library_id)
             if limit is not None:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
@@ -738,49 +746,60 @@ class SongRepository:
         last. Returns ``(page_ids, total_matches)``.
         """
 
-        def has_tag(name: str, pattern: str) -> Any:
-            return exists(
-                select(1)
-                .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
-                .where(
-                    _SONG_TAGS.c.song_id == _T.c.id,
-                    _TAGS.c.namespace == "default",
-                    _TAGS.c.name == name,
-                    _TAGS.c.value.ilike(pattern),
-                )
-            )
+        # One grouped pass over the artist, album and title tags gives every song its sort
+        # keys and match flags. Per-song subqueries for the keys ran 3 x 46k lookups before
+        # the LIMIT: 6.8 s to browse, 3.3 s for "the" (measured 2026-12-20); this is 0.3 s.
+        tag = _TAGS.c
+        lowered = func.lower(tag.value)
 
-        def first_value(name: str) -> Any:
-            return (
-                select(func.min(func.lower(_TAGS.c.value)))
-                .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
-                .where(_SONG_TAGS.c.song_id == _T.c.id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
-                .scalar_subquery()
-            )
+        def hit(name: str, pattern: str) -> Any:
+            return func.bool_or(and_(tag.name == name, tag.value.ilike(pattern)))
 
-        conditions: list[Any] = []
+        columns: list[Any] = [
+            _SONG_TAGS.c.song_id.label("song_id"),
+            func.min(lowered).filter(tag.name == "artist").label("artist"),
+            func.min(lowered).filter(tag.name == "album").label("album"),
+            func.min(lowered).filter(tag.name == "title").label("title"),
+        ]
+        conditions: list[str] = []
         if artist_pattern:
-            conditions.append(has_tag("artist", artist_pattern))
+            columns.append(hit("artist", artist_pattern).label("artist_hit"))
+            conditions.append("artist_hit")
         if album_pattern:
-            conditions.append(has_tag("album", album_pattern))
+            columns.append(hit("album", album_pattern).label("album_hit"))
+            conditions.append("album_hit")
         if text_pattern:
+            columns.append(hit("title", text_pattern).label("title_hit"))
             if artist_pattern or album_pattern:
-                conditions.append(has_tag("title", text_pattern))
+                conditions.append("title_hit")
             else:
-                conditions.append(
-                    has_tag("title", text_pattern) | has_tag("artist", text_pattern) | has_tag("album", text_pattern)
-                )
+                columns.append(hit("artist", text_pattern).label("text_artist_hit"))
+                columns.append(hit("album", text_pattern).label("text_album_hit"))
+                conditions.append("text_hit")
+        keys = (
+            select(*columns)
+            .select_from(_SONG_TAGS.join(_TAGS, tag.id == _SONG_TAGS.c.tag_id))
+            .where(tag.namespace == "default", tag.name.in_(("artist", "album", "title")))
+            .group_by(_SONG_TAGS.c.song_id)
+            .cte("song_keys")
+        )
+        k = keys.c
+
+        def flag(name: str) -> Any:
+            if name == "text_hit":
+                return or_(k.title_hit.is_(True), k.text_artist_hit.is_(True), k.text_album_hit.is_(True))
+            return keys.c[name].is_(True)
+
+        where = [flag(name) for name in conditions]
+        joined = _T.outerjoin(keys, k.song_id == _T.c.id)
         with map_persistence_exceptions(self._session):
-            total = int(self._session.execute(select(func.count()).select_from(_T).where(*conditions)).scalar() or 0)
+            count = select(func.count()).select_from(joined if where else _T).where(*where)
+            total = int(self._session.execute(count).scalar() or 0)
             stmt = (
                 select(_T.c.id)
-                .where(*conditions)
-                .order_by(
-                    first_value("artist").asc().nulls_last(),
-                    first_value("album").asc().nulls_last(),
-                    first_value("title").asc().nulls_last(),
-                    _T.c.id,
-                )
+                .select_from(joined)
+                .where(*where)
+                .order_by(k.artist.asc().nulls_last(), k.album.asc().nulls_last(), k.title.asc().nulls_last(), _T.c.id)
                 .limit(limit)
                 .offset(offset)
             )

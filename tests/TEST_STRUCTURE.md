@@ -1,349 +1,84 @@
 # Test Structure and Guidelines
 
-This document describes how tests are organized in Nomarr and when to use each pytest marker.
+How tests are organized in Nomarr, which pytest markers exist, and what a new test must carry.
 
-## Directory Structure
+## Policy
 
-The `tests/` directory mirrors the structure of `nomarr/` to make it easy to find tests for specific modules:
+A test exists to prove a condition someone asked for: a user request, an issue, or a recorded decision. Each new or materially changed test carries an `` line (usually in the module or test docstring) naming that source. Tests that only exercise internals, pin the shape of source or config files, or pad coverage are not accepted. See `docs/dev/architecture.md` and `tests/test_architecture_qc.py` for examples of the form.
+
+## Directory structure
 
 ```
 tests/
-├── unit/                           # Unit tests (fast, isolated)
-│   ├── components/                 # Tests for nomarr/components/
-│   │   ├── analytics/              # Analytics components
-│   │   ├── events/                 # Event system components
-│   │   ├── library/                # Library management components
-│   │   ├── ml/                     # ML inference components
-│   │   ├── queue/                  # Queue management components
-│   │   ├── tagging/                # Tagging logic components
-│   │   └── workers/                # Worker components
-│   ├── helpers/                    # Tests for nomarr/helpers/
-│   │   └── dto/                    # DTO validation tests
-│   ├── interfaces/                 # Tests for nomarr/interfaces/
-│   │   ├── api/                    # API interface tests
-│   │   │   ├── types/              # API type/model tests
-│   │   │   └── web/                # Web endpoint tests
-│   │   └── cli/                    # CLI interface tests
-│   ├── persistence/                # Tests for nomarr/persistence/
-│   │   └── database/               # Database operations tests
-│   ├── services/                   # Tests for nomarr/services/
-│   │   ├── domain/                 # Domain service tests
-│   │   └── infrastructure/         # Infrastructure service tests
-│   └── workflows/                  # Tests for nomarr/workflows/
-│       ├── calibration/            # Calibration workflow tests
-│       ├── library/                # Library workflow tests
-│       ├── navidrome/              # Navidrome playlist workflow tests
-│       ├── processing/             # Processing workflow tests
-│       └── queue/                  # Queue workflow tests
-│
-├── integration/                    # Integration tests (multiple components)
-│   └── ...                         # Organized by feature/workflow
-│
-├── fixtures/                       # Shared test fixtures and data
-│   ├── audio/                      # Test audio files
-│   └── config/                     # Test configuration files
-│
-└── conftest.py                     # Shared fixtures and configuration
-
+├── unit/                    # Fast, no real database; mirrors the nomarr/ layers
+│   ├── components/ facades/ helpers/ interfaces/ persistence/ services/ workflows/
+│   ├── scripts/             # tests of scripts/ helpers
+│   └── test_app.py, test_transaction_guard.py
+├── characterization/        # Facade/service behavior snapshots and PostgreSQL contract tests
+├── integration/             # Multi-component tests against a real PostgreSQL (and one VRAM test)
+├── sabotage/                # Tests that fail if a forbidden pattern appears (for example facades opening transactions)
+├── fixtures/                # library/good (sample library), probe audio, a tiny ONNX warm-up model
+├── test_architecture_qc.py  # ADR-042 gates: import-linter contracts + Essentia isolation (code_smell)
+└── conftest.py              # Repo-wide fixtures
 ```
 
-### Naming Conventions
+Place a unit test where the module lives: `nomarr/components/tagging/x_comp.py` is tested by `tests/unit/components/tagging/test_x_comp.py`.
 
-- **Test files**: `test_<module_name>.py` (e.g., `test_library_service.py` for `library_service.py`)
-- **Test classes**: `Test<ClassName>` (e.g., `TestLibraryService`)
-- **Test functions**: `test_<behavior>` (e.g., `test_scan_library_queues_files`)
+### Naming
 
-## Test Types and Markers
+- Files: `test_<module>.py`; classes `Test<Name>`; functions `test_<behavior>` (these are what pytest collects, per `pyproject.toml`).
 
-### Core Test Type Markers
+## Markers
 
-#### `@pytest.mark.unit`
+Markers are declared in `pyproject.toml` and `--strict-markers` is on, so an unregistered marker fails collection.
 
-Fast, isolated tests for individual functions/classes with minimal mocking.
+The default selection (`addopts`) is `-m "not container_only and not requires_database and not code_smell"`. A `-m` on the command line replaces it, so say what you want explicitly.
 
-**When to use:**
+| Marker | Meaning | Run by default? |
+|---|---|---|
+| `unit` | Minimal mocking, fast | yes |
+| `integration` | Multiple components, real DB | yes unless also `requires_database` |
+| `e2e` | Full pipeline | yes |
+| `slow` | Model loading, heavy computation | yes |
+| `requires_models`, `requires_audio`, `requires_essentia`, `requires_tensorflow` | Needs model files, real audio, Essentia, TensorFlow | yes (tests skip themselves when the dependency is missing, for example `pytest.importorskip("essentia")`; the dev venv has no Essentia) |
+| `requires_database` | Needs PostgreSQL + pgvector | **no**; own CI job |
+| `container_only` | Needs the Docker image (GPU, packaged models) | **no** |
+| `code_smell` | Architecture/style gates in `tests/test_architecture_qc.py` | **no**; own CI job |
+| `characterization` | Facade and service behavior snapshots | yes unless also `requires_database` |
+| `mocked` | Informational: uses mocked dependencies | yes |
+| `hnsw_build` | Heavy HNSW index build; skip locally with `-m 'not hnsw_build'` | yes |
+| `serial` | Must not run in parallel | yes |
 
-- Testing pure functions
-- Testing single methods with mocked dependencies
-- No database, no filesystem, no network
-- Should run in milliseconds
+Use `container_only` for anything that needs a GPU or the container. Do not invent a `gpu_required` marker.
 
-**Example:**
+## Database tests
 
-```python
-@pytest.mark.unit
-def test_normalize_tag_key():
-    assert normalize_tag_key("Genre") == "genre"
-    assert normalize_tag_key("ALBUM_ARTIST") == "albumartist"
-```
+Tests marked `requires_database` use fixtures in `tests/characterization/conftest.py` and `tests/integration/conftest.py`. They start a `pgvector/pgvector:pg17` container with testcontainers (Docker required), apply the Alembic baseline, and clean up. To use an already-running PostgreSQL instead, set `NOMARR_TEST_DATABASE_URL`. Never point it at a database you care about.
 
-#### `@pytest.mark.integration`
+## Running tests
 
-Tests multiple components working together with real dependencies.
-
-**When to use:**
-
-- Testing workflows that call multiple components
-- Testing service layer orchestration
-- Using real database (PostgreSQL test instance)
-- Testing file I/O with test fixtures
-
-**Example:**
-
-```python
-@pytest.mark.integration
-def test_library_scan_workflow(test_db, tmp_audio_files):
-    # Tests workflow → components → persistence
-    result = start_scan_workflow(db=test_db, library_id="libraries/1", background_tasks=None)
-    assert result["files_scanned"] > 0
-```
-
-#### `@pytest.mark.e2e`
-
-End-to-end tests that exercise full pipelines through API/CLI.
-
-**When to use:**
-
-- Testing complete user workflows
-- API endpoint → service → workflow → components → database
-- CLI command execution
-- Rarely used (expensive, fragile)
-
-### Resource Requirement Markers
-
-#### `@pytest.mark.slow`
-
-Tests that take >1 second to complete.
-
-**When to use:**
-
-- Model loading/inference
-- Heavy computation
-- Processing multiple files
-- May be skipped in watch mode
-
-**Example:**
-
-```python
-@pytest.mark.slow
-@pytest.mark.requires_models
-def test_embedding_generation(audio_file):
-    embeddings = compute_embeddings_for_backbone(...)
-    assert embeddings.shape[0] > 0
-```
-
-#### `@pytest.mark.requires_models`
-
-Tests that need model files (embeddings, heads) to be present.
-
-**When to use:**
-
-- ML inference tests
-- Embedding generation
-- Head prediction
-- Should be skipped if models not downloaded
-
-#### `@pytest.mark.requires_audio`
-
-Tests that need real audio files (not just fixtures).
-
-**When to use:**
-
-- Audio metadata extraction
-- Audio file validation
-- Processing real-world audio files
-
-#### `@pytest.mark.requires_essentia`
-
-Tests that need the Essentia library (optional dependency).
-
-**When to use:**
-
-- Tests importing `essentia` or `essentia_tensorflow`
-- Audio analysis using Essentia
-- Should be skipped if Essentia not installed
-
-#### `@pytest.mark.requires_tensorflow`
-
-Tests that need TensorFlow (optional ML dependency).
-
-**When to use:**
-
-- Tests using TensorFlow models
-- Tests importing `tensorflow`
-- Should be skipped if TensorFlow not installed
-
-#### `@pytest.mark.container_only`
-
-Tests designed to run only in Docker container environment.
-
-**When to use:**
-
-- Tests requiring GPU (containers provide GPU access)
-- Tests requiring specific container setup
-- Tests with models/data only available in container
-- **Replaces `gpu_required`** - if a test needs GPU, mark it `container_only`
-
-**Note:** This marker implies the test may need GPU, models, or other container-specific resources. Do NOT use both `container_only` and `gpu_required`.
-
-### Informational Markers
-
-#### `@pytest.mark.code_smell`
-
-Architecture/style tests that don't indicate broken functionality.
-
-**When to use:**
-
-- Import-linter checks
-- Code structure validation
-- Naming convention checks
-- Should be skipped in CI (doesn't block merges)
-
-**Example:**
-
-```python
-@pytest.mark.code_smell
-def test_no_circular_imports():
-    # Validates architecture rules
-    result = subprocess.run(["lint-imports"], ...)
-    assert result.returncode == 0
-```
-
-#### `@pytest.mark.mocked`
-
-Informational marker indicating test uses mocked dependencies.
-
-**When to use:**
-
-- Optional, for documentation
-- Helps identify tests that might need integration equivalents
-- Not used for test selection
-
-#### `@pytest.mark.real_db`
-
-Informational marker indicating test uses real database (not in-memory).
-
-**When to use:**
-
-- Tests using persistent PostgreSQL instance
-- Helps identify tests that need cleanup
-- Usually combined with `@pytest.mark.integration`
-
-## Running Tests
-
-### By Test Type
+These match the CI jobs in `.github/workflows/backend-tests.yml`:
 
 ```bash
-# Fast unit tests only
-pytest -m unit
+# Backend tests (job `test`)
+.venv/bin/pytest tests/ -v -m "not container_only and not requires_database and not code_smell"
 
-# Integration tests
-pytest -m integration
+# Architecture gates (job `architecture-qc`)
+.venv/bin/pytest tests/test_architecture_qc.py -v -m code_smell
 
-# Unit + integration (skip slow/expensive)
-pytest -m "unit or integration"
+# PostgreSQL-backed tests (job `database-tests`; needs Docker)
+.venv/bin/pytest tests/ -v -m requires_database
 
-# Everything except slow tests
-pytest -m "not slow"
+# One file or one test while developing
+.venv/bin/pytest tests/unit/helpers/test_thread_name_helper.py -k name
 ```
 
-### By Resource Requirements
+UI tests are separate: `npm run test --prefix ui` (Vitest). End-to-end browser checks live in `e2e/` (see `e2e/README.md`).
 
-```bash
-# Skip tests needing models
-pytest -m "not requires_models"
+## Guidelines
 
-# Skip tests needing Essentia
-pytest -m "not requires_essentia"
-
-# Skip container-only tests (typical for local dev)
-pytest -m "not container_only"
-
-# Skip code smell tests (typical for CI)
-pytest -m "not code_smell"
-```
-
-### Common Combinations
-
-```bash
-# Fast local development (unit tests, no external deps)
-pytest -m "unit and not slow and not requires_models"
-
-# Pre-commit checks (fast unit + integration, skip expensive)
-pytest -m "(unit or integration) and not slow and not container_only"
-
-# Full test suite (CI with models)
-pytest -m "not container_only and not code_smell"
-
-# Container-only tests (in Docker)
-pytest -m "container_only"
-```
-
-## Test Development Guidelines
-
-### 1. Start with Unit Tests
-
-- Test individual functions/methods in isolation
-- Mock external dependencies (DB, filesystem, ML models)
-- Aim for 100% coverage of business logic
-
-### 2. Add Integration Tests for Complex Flows
-
-- Test workflows that orchestrate multiple components
-- Use real database (PostgreSQL test instance)
-- Test actual file operations with fixtures
-
-### 3. Use Appropriate Markers
-
-- Always mark tests with at least one type marker (`unit`/`integration`/`e2e`)
-- Add resource markers (`slow`, `requires_*`) as needed
-- Use `container_only` for tests that need GPU or container setup
-- Mark architecture tests with `code_smell`
-
-### 4. Keep Tests Fast
-
-- Unit tests should run in milliseconds
-- Integration tests should run in <1 second
-- Mark anything slower with `@pytest.mark.slow`
-- Consider mocking expensive operations
-
-### 5. Make Tests Deterministic
-
-- No reliance on system time (mock `datetime.now()`)
-- No network calls (mock API clients)
-- Use fixtures for test data
-- Clean up after tests (temp files, DB state)
-
-### 6. Structure Tests by Behavior
-
-```python
-class TestLibraryService:
-    """Tests for LibraryFacade."""
-    
-    def test_scan_library_discovers_files(self, ...):
-        """Library scan should discover all audio files."""
-        ...
-    
-    def test_scan_library_skips_unchanged_files(self, ...):
-        """Library scan should skip files with matching mtimes."""
-        ...
-    
-    def test_scan_library_handles_missing_paths(self, ...):
-        """Library scan should log warning for missing paths."""
-        ...
-```
-
-## Deprecated/Removed Markers
-
-The following markers have been removed to avoid duplication:
-
-- ~~`gpu_required`~~ - Use `container_only` instead (GPU tests run in containers)
-
-## Future Considerations
-
-As the test suite grows, consider adding:
-
-- Performance benchmarking marks
-- Flaky test identification
-- Test ownership/team tags
-- Browser/UI testing marks (if web UI tests added)
+1. **Prove a requested condition.** Name it in the `` line; if you cannot, the test probably should not exist.
+2. **Prefer unit tests** with external dependencies (database, filesystem, ML models) mocked; use `requires_database` tests when the behavior lives in SQL or transactions.
+3. **Keep tests deterministic.** No reliance on wall-clock time or the network; use fixtures and temp directories, and clean up.
+4. **Never use a real music library.** Tag writes modify files; use `tests/fixtures/library/good` or a temp copy.
+5. **Mark honestly.** Add a resource marker (`requires_*`, `slow`, `container_only`) whenever the test needs one, so the default run stays fast and green on a plain `uv sync --locked` environment.

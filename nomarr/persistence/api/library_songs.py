@@ -264,8 +264,12 @@ class LibrarySongsDb:
         library: LibraryIdentity,
         *,
         limit: int | None = None,
+        with_chromaprint: bool = True,
     ) -> list[Song]:
         """Return domain songs belonging to a library, with optional limit.
+
+        ``with_chromaprint=False`` leaves each song's ``chromaprint`` ``None``
+        without reading it, for whole-library jobs that never use it.
 
         ``library`` is the required natural ``LibraryIdentity`` locator (there
         is no cross-library listing primitive. An unresolvable
@@ -273,7 +277,8 @@ class LibrarySongsDb:
         integer fallback.
         """
         library_id = self._resolve_library_identity(library)
-        return [song_row_to_domain(row) for row in self._song_repo.list_songs(library_id, limit=limit)]
+        rows = self._song_repo.list_songs(library_id, limit=limit, with_chromaprint=with_chromaprint)
+        return [song_row_to_domain(row) for row in rows]
 
     def count_songs(self, library: Library) -> int:
         """Count songs in a library."""
@@ -284,6 +289,10 @@ class LibrarySongsDb:
         """Return the number of songs belonging to a library."""
         library_id = self._resolve_library_id(library)
         return self._song_repo.count_songs(library_id)
+
+    def count_library_folders(self, library: Library) -> int:
+        """Return the number of a library's folders holding audio files, as of the last scan."""
+        return self._folder_repo.count_folders_with_files(self._resolve_library_id(library))
 
     def _candidates_for_song_ids(self, song_ids: list[int]) -> list[SongStateCandidate]:
         """Typed candidates (locator, song, states) for song ids, in input order."""

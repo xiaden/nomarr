@@ -35,3 +35,24 @@ def test_search_pages_matches_in_artist_album_title_order(db, seed_data) -> None
 
     title_only, total = db.library.search_song_page(text="o", artist="alpha", limit=10)
     assert [c.identity for c in title_only] == [song3, song2]
+
+
+def test_search_filters_combine_and_untagged_songs_sort_last(db, seed_data) -> None:
+    """Browsing sorts in one pass instead of with subqueries per song; filters still combine and a song with
+    no tags still lists, last.
+    """
+    song1, song2, song3 = seed_data["song_identities"]
+    db.library.replace_song_tags(song2, _tag(song2, artist="Alpha", album="Blue", title="Two"))
+    db.library.replace_song_tags(song3, _tag(song3, artist="alpha", album="Red", title="One"))
+
+    everything, total = db.library.search_song_page(limit=10)
+    assert (total, [c.identity for c in everything]) == (3, [song2, song3, song1])
+
+    by_album, total = db.library.search_song_page(album="red", limit=10)
+    assert (total, [c.identity for c in by_album]) == (1, [song3])
+
+    text_in_album, total = db.library.search_song_page(text="tw", album="blue", limit=10)
+    assert (total, [c.identity for c in text_in_album]) == (1, [song2])
+
+    none, total = db.library.search_song_page(text="zzz", limit=10)
+    assert (total, none) == (0, [])

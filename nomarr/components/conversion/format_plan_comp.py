@@ -28,14 +28,21 @@ _FILE_LIMIT = 500
 
 
 def songs_in_scope(db: Database, library: Library, folder: str | None) -> list[Song]:
-    """A library's songs, or those under one library-relative *folder*, in path order."""
+    """A library's songs, or those under one library-relative *folder*, in path order.
+
+    Songs come without their stored chromaprint, which is never read from the
+    database: no format job uses it, and across a whole library (~1.7 KB each)
+    it was most of what a job held for its whole run.
+    """
     if library.library_uuid is None:
         raise ValueError(f"Library {library.name!r} has no library_uuid")
     identity = LibraryIdentity(library_uuid=library.library_uuid, name=library.name, root_path=library.root_path)
-    songs = db.library.list_songs(identity)
     prefix = (folder or "").strip().strip("/")
-    if prefix:
-        songs = [s for s in songs if s.normalized_path == prefix or s.normalized_path.startswith(prefix + "/")]
+    songs = [
+        song
+        for song in db.library.list_songs(identity, with_chromaprint=False)
+        if not prefix or song.normalized_path == prefix or song.normalized_path.startswith(prefix + "/")
+    ]
     return sorted(songs, key=lambda s: s.normalized_path)
 
 

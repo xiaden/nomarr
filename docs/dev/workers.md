@@ -2,21 +2,21 @@
 
 **Audience:** Developers working on worker processes, health monitoring, or debugging worker behavior.
 
-Nomarr uses a unified discovery-based worker system for background ML processing. Workers query `songs` for work and claim files via the canonical `db.app` claim facade. This document describes the worker lifecycle, claim-based processing, and crash recovery.
+Nomarr runs three kinds of background execution: `DiscoveryWorker` processes for ML analysis (claim-based, crash-recovered), one in-process `TagExtractionWorker` thread that reads file tags during scans, and `BackgroundTaskService` threads for library jobs (scan, tag write, calibration, format conversion). Workers query the song state graph for work and claim songs via the canonical `db.app` claim facade. This document describes the worker lifecycle, claim-based processing, and crash recovery.
 
 ---
 
 ## Worker Process Model
 
-### Single Worker Type: DiscoveryWorker
+### ML Worker: DiscoveryWorker
 
-**Location:** `services/infrastructure/workers/discovery_worker.py`
+**Location:** `nomarr/services/workers/discovery_worker.py`
 
-All workers are identical `DiscoveryWorker` processes. There are no separate scanner, calibration, or queue workers.
+All ML workers are identical `DiscoveryWorker` processes (`multiprocessing.Process`). There are no separate scanner, calibration, or queue ML workers. The only other worker is the `TagExtractionWorker` thread described below.
 
 **Worker loop:**
 
-1. Query `songs` for next unprocessed file (`needs_tagging=1`)
+1. Query the song state graph for the next song in the `not_processed` state (excluding errored and already-claimed songs)
 2. Claim file via the canonical `db.app.add_claim` intent (single active claim per song)
 3. Process file using `process_file_workflow` (ONNX backbone + heads → tags)
 4. Execute deferred DB writes (tags, model outputs, segment stats) on background thread
@@ -35,10 +35,16 @@ Each worker:
 Workers are identified by hierarchical component IDs:
 
 ```
-worker:discovery:{index}
+worker:tag:{index}
 ```
 
-Examples: `worker:discovery:0`, `worker:discovery:1`
+Examples: `worker:tag:0`, `worker:tag:1`. (The `tag` is historical; these are the ML discovery workers.)
+
+### Tag extraction worker
+
+**Location:** `nomarr/services/workers/tag_extraction_worker.py`
+
+`TagExtractionWorker` is a single daemon `threading.Thread` started by `Application` when a library root is configured. It is pass 2 of the two-pass scan: it claims songs in the `not_hydrated` state (`discover_and_claim_file_for_tags`), reads their audio tags, and submits one atomic `db.library.songs.hydrate_song` call. It is not a `multiprocessing` worker and is not registered with `HealthMonitorService`. It shares the claim mechanism below and stops after 10 consecutive errors.
 
 ---
 
@@ -50,7 +56,7 @@ This is **not** the same as the multiprocessing worker system documented above:
 
  | Mechanism | Runtime model | Best for |
  | ----------- | --------------- | ---------- |
- | `BackgroundTaskService` | `threading.Thread` in the API process | Short-to-medium in-process background work, such as write-tags dispatch |
+ | `BackgroundTaskService` | `threading.Thread` in the API process | Library jobs run by `LibraryPipelineService`: scan, tag write, calibration generate/apply, format conversion and container-tag clean |
  | `DiscoveryWorker` pool | `multiprocessing.Process` subprocesses | Isolated ML file processing, claim-based discovery, and crash recovery |
 
 Use BTS when the task should share the application's existing services and process state. Use worker processes when the task needs isolation, separate process lifecycle management, or the full discovery/claim pipeline.
@@ -64,10 +70,11 @@ from functools import partial
 
 from nomarr.helpers import ManagedTask
 
-# Managed task IDs are derived from the persisted, immutable library UUID.
+# Managed task IDs are derived from the persisted, immutable library UUID
+# (nomarr/helpers/task_ids.py: write_tags_task_id, library_task_id).
 task = ManagedTask(
-    task_id=f"write_tags:{library.library_uuid}",
-    fn=partial(tagging_service.write_tags_to_files, library),
+    task_id=write_tags_task_id(library),  # "write_tags:<library_uuid>"
+    fn=partial(reconcile_library_tags_workflow, db, library, stop_event, "none"),
 )
 ```
 
@@ -78,26 +85,21 @@ task = ManagedTask(
  | `task_id` | Stable UUID-owned identifier used for deduplication, cancellation, and polling |
  | `fn` | Zero-argument callable executed on the background thread; prefer `functools.partial(...)` when you need to bind arguments |
  | `stop_event` | Cooperative cancellation signal checked by the task at safe checkpoints |
- | `on_complete` | Optional callback invoked after the task's work succeeds. BTS records `complete` only once this callback itself succeeds; if it raises, the task is recorded as `error` instead |
+ | `on_complete` | Optional callback invoked with the task result after the task's work succeeds. BTS records `complete` only once this callback itself succeeds; if it raises, the task is recorded as `error` instead |
+ | `requested_mode` | Optional tag-write mode metadata (`none`, `files`, `database`) carried with write tasks |
  | `daemon` | Whether the thread runs as a daemon; BTS tasks default to `True` |
 
 ### Canonical Dispatch Example: Write-Tags
 
-The write-tags flow is the canonical BTS example. `TaggingFacade.start_write_tags_background()` builds a task ID, defines the reconcile loop, and submits it through BTS:
+The write-tags flow is the canonical BTS example. `TaggingFacade.start_write_tags_background()` delegates to `LibraryPipelineService.start_write()`, which admits the write (`db.library.regions.admit_tag_write`), builds the task ID, and submits the reconcile workflow through BTS. Files are written 8 at a time (`WRITE_CONCURRENCY` in `workflows/processing/reconcile_library_tags_wf.py`).
 
 ```python
 import threading
 
-library = library_service.get_library_by_name("library_name")
-stop_event = threading.Event()
-task_id = tagging_service.start_write_tags_background(
-    library,
-    stop_event,
-    on_complete=lambda: navidrome_service.trigger_rescan(),
-)
+task_id = tagging_service.start_write_tags_background(library, requested_mode="none")
 ```
 
-Inside the service, the task is dispatched as a managed in-process thread. The
+Inside `LibraryPipelineService.start_write()`, the task is dispatched as a managed in-process thread, and its `on_complete` advances the `tag_write` axis and triggers the Navidrome rescan. The
 persisted `library_uuid` is the strict owner; a UUID-less library is invalid for
 managed-task construction. Natural `(name, root_path)` lookup is only a
 persistence-internal construction fallback and never an operation identity:
@@ -105,24 +107,29 @@ persistence-internal construction fallback and never an operation identity:
 ```python
 from nomarr.helpers import ManagedTask
 
-task_id = self._bts.start_task(
+task_id = self.bts.start_task(
     ManagedTask(
-        task_id=f"write_tags:{library.library_uuid}",
-        fn=_task,
+        task_id=write_tags_task_id(library),
+        fn=functools.partial(reconcile_library_tags_workflow, self.db, library, stop_event, requested_mode),
         stop_event=stop_event,
         on_complete=on_complete,
+        requested_mode=requested_mode,
         daemon=True,
     ),
 )
 ```
 
-The `_task` function is a **three-exit, bounded-retry driver** (ADR-051), not a loop that runs until `remaining == 0`:
+`reconcile_library_tags_workflow` is a **three-exit, bounded-retry driver**, not a loop that runs until `remaining == 0`:
 
 1. **Drained** — `remaining == 0`: returns the result with `outcome="complete"`.
 2. **Partial** — `remaining > 0` but no eligible candidate remains (`eligible_remaining == 0` after every retryable failure either succeeded or entered the run-scoped exclusion set): returns a result with `outcome="partial"`. The task still reaches BTS `complete` and `on_complete` fires with a partial signal; the `tag_write` axis returns to `not_written` and the Navidrome rescan is skipped until a later run fully drains the library.
 3. **Cancelled** — `stop_event` set with work outstanding: raises `TaskCancelledError`, so BTS records `cancelled` and skips `on_complete`.
 
 Each locator receives a bounded, run-local retry budget — at most `_MAX_WRITE_ATTEMPTS` (3) total attempts per run, with a fixed `_INTER_ATTEMPT_DELAY_SECONDS` (1.0 s) delay applied via `stop_event.wait` (cancellation-responsive). A non-retryable structured outcome excludes the locator immediately; a retryable failure is excluded once its budget is exhausted. The exclusion set and attempt counters are created fresh per dispatch and never persisted, so a new write-tags run gets a fresh budget.
+
+### Other pipeline jobs
+
+`LibraryPipelineService` also runs scans, calibration generation/apply (fixed ids `calibration_generate` / `calibration_apply`), and Curate's format jobs. Scan and format tasks use `library_task_id(library, operation)` = `library-<operation>-<library_uuid>`. Format conversion and container-tag clean share one per-library slot, `library-format_convert-<uuid>`, so only one runs at a time per library; both hold the library's tag-write admission while they rewrite files, so scans and tag writes are refused meanwhile. When a conversion converted or recorded songs, the service queues them for a tag write and starts it on completion. Conversion records `nom:source` / `nom:reacquire` tags.
 
 ### Cancellation Protocol
 
@@ -135,7 +142,7 @@ BTS uses **cooperative** cancellation — it never forcibly kills threads:
 Example:
 
 ```python
-was_signaled = bts.cancel_task(f"write_tags:{library.library_uuid}")
+was_signaled = bts.cancel_task(write_tags_task_id(library))
 
 if was_signaled:
     logger.info("Write-tags cancellation requested")
@@ -150,7 +157,7 @@ A task that stops cooperatively with work still pending is **not** considered co
 Use `bts.get_task_status(task_id)` to inspect current state:
 
 ```python
-status = bts.get_task_status(f"write_tags:{library.library_uuid}")
+status = bts.get_task_status(write_tags_task_id(library))
 ```
 
 Return values:
@@ -173,8 +180,8 @@ When `WorkerSystemService.start_all_workers()` is called:
 
 1. **Admission control** runs: GPU capability check → capacity probe → tier selection → worker count
 2. Service creates one OS pipe per worker (read-end for parent, write-end for worker)
-3. Service spawns `DiscoveryWorker` as `multiprocessing.Process` with stagger delay (2s between workers)
-4. Service registers each worker with `HealthMonitorService` (pipe + policy + callback handler)
+3. Service spawns `DiscoveryWorker` as `multiprocessing.Process` with stagger delay (2s between workers, `WORKER_STAGGER_DELAY_S`)
+4. Service registers each worker with `HealthMonitorService` (pipe + `DEFAULT_WORKER_POLICY` + callback handler)
 5. Worker subprocess:
    - Configures subprocess logging
    - Starts health writer thread (sends `HEALTH|{json}` frames every 3s)
@@ -185,15 +192,10 @@ When `WorkerSystemService.start_all_workers()` is called:
 
 ### 2. Discovery & Claiming
 
-**Work discovery** uses `components/workers/worker_discovery_comp.py`:
+**Work discovery** uses `nomarr/components/workers/worker_discovery_comp.py`:
 
 ```python
-file_id = discover_and_claim_file(
-    db,
-    worker_id="worker:discovery:0",
-    min_duration_s=config.min_duration_s,
-    allow_short=config.allow_short,
-)
+song = discover_and_claim_file(db, worker_id="worker:tag:0")  # SongIdentity | None
 ```
 
 **Claim mechanism** goes through the `db.app` intent facade (post-ADR-040 sync persistence). Worker claims live in the `worker_claims` table, but worker processes never touch it directly and never see storage rows, claim keys, or JSON payloads — they use the canonical `AppDb` claim methods with frozen domain values:
@@ -221,14 +223,14 @@ file_id = discover_and_claim_file(
 
 For each claimed file:
 
-1. Fetch song row from `songs`
+1. Receive the claimed song's `SongIdentity`
 2. Lazy-warm ONNX model cache on first file (avoids VRAM allocation until work arrives)
 3. Run `process_file_workflow` (audio load → mel spectrogram → backbone embedding → head inference → tag aggregation)
 4. Submit deferred DB writes to background thread (overlaps I/O with next file's ML)
 5. Trim glibc heap to release freed numpy arrays back to OS
 6. Release claim (via deferred write chain, or immediately on skip/error)
 
-**Resource management:** If both VRAM and RAM are exhausted, the worker releases the claim, enters `recovering` status (reported via health frame), and waits 30 seconds before retrying.
+**Resource management:** If resource management is enabled and both VRAM and RAM are exhausted, the worker releases the claim, enters `recovering` status (reported via health frame), and waits 30 seconds before retrying. Audio for upcoming songs is decoded ahead on prefetch threads (`PREFETCH_DECODE_SLOTS`).
 
 ### 4. Idle Behavior
 
@@ -236,16 +238,13 @@ When no work is found:
 
 - Sleep for 1 second between polls (`IDLE_SLEEP_S`)
 - After 40 seconds idle (`CACHE_IDLE_TIMEOUT_S`), evict ONNX model cache to free VRAM
-- After enough idle polls, spawn background vector promotion thread
+- After 3 consecutive empty polls, send an `IDLE|{json}` frame over the health pipe; when every worker is idle, `WorkerSystemService` dispatches one vector promotion task (`idle_promotion_vectors_wf`) on a daemon thread
 
 ### Idle-Path Pipeline Trigger
 
 The worker idle path also advances the library automation pipeline.
 
-When `discover_and_claim_file()` returns `None`, the subprocess checks `find_ml_complete_libraries(db, ...)` (in `nomarr/components/library/library_records_comp.py`) for libraries still in `ml_running` whose untagged file count has reached zero. For each completed library, the worker transitions the pipeline state to:
-
-- `awaiting_calibration` when the tagged file count meets the calibration minimum
-- `too_small` when the library is fully tagged but still below that minimum
+When `discover_and_claim_file()` returns `None`, the subprocess checks `find_ml_complete_libraries(db, ...)` (in `nomarr/components/library/library_records_comp.py`) for libraries whose untagged file count has reached zero. For each, the worker transitions the library's `ml_state` axis to `ML_processed` and, when the tagged file count meets `INTERNAL_CALIBRATION_MIN_FILES`, resets `calibration_state` to `not_calibrated`.
 
 If at least one transition fires, the worker sends a pipeline frame over the existing health pipe:
 
@@ -253,7 +252,7 @@ If at least one transition fires, the worker sends a pipeline frame over the exi
 PIPELINE|calibration_trigger
 ```
 
-`HealthMonitorService` reads that frame in the main process and forwards it through the registered pipeline callback. `WorkerSystemService` wires the callback directly to `pipeline_svc.trigger_calibration()`, keeping calibration dispatch in the main process where `BackgroundTaskService`, `CalibrationFacade`, and the other long-lived services already live.
+`HealthMonitorService` reads that frame in the main process and forwards it through the registered pipeline callback. `WorkerSystemService` wires the callback to `pipeline_svc.trigger_calibration()` (run on a short-lived daemon thread so the monitor thread is not blocked), keeping calibration dispatch in the main process where `BackgroundTaskService`, `CalibrationFacade`, and the other long-lived services already live.
 
 ### 5. Pause/Resume
 
@@ -298,7 +297,7 @@ See [Health System](health.md) for the full status state machine.
 
 When `HealthMonitorService` transitions a worker to `dead`, it calls `WorkerSystemService.on_status_change()`:
 
-1. **Release file claims:** `release_claims_for_worker(worker_id)` frees all claimed files for rediscovery
+1. **Release file claims:** `release_claims_for_worker(worker_id)` frees all claimed songs for rediscovery
 2. **Release VRAM promises:** Reclaims fleet headroom from the dead worker
 3. **Consult restart policy:** `worker_restart_policy` table tracks per-worker restart count and history
 4. **Decision:**
@@ -307,10 +306,10 @@ When `HealthMonitorService` transitions a worker to `dead`, it calls `WorkerSyst
 
 ### Restart Policy
 
-Restart decisions use `should_restart_worker(restart_count, last_restart_wall_ms)` which returns:
+Restart decisions use `should_restart_worker(restart_count, last_restart_ms)` (`nomarr/components/workers/worker_crash_comp.py`) which returns:
 
-- `action="restart"` with `backoff_seconds` (exponential backoff)
-- `action="mark_failed"` with `failure_reason` (restart limit exceeded)
+- `action="restart"` with `backoff_seconds` (exponential: 1, 2, 4 ... capped at 60 s)
+- `action="mark_failed"` with `failure_reason` when either limit is hit: 5 restarts within a 5-minute window, or 20 restarts in total
 
 **Restart state** is tracked in `worker_restart_policy` table per component ID.
 
@@ -320,7 +319,7 @@ When a worker crashes mid-file:
 
 - Its claim row remains in `worker_claims`
 - `WorkerSystemService.on_status_change("dead")` immediately releases the claim
-- The file returns to `needs_tagging=1` state and becomes rediscoverable
+- The song stays in the `not_processed` state and becomes rediscoverable
 - The replacement worker (or any other worker) will pick it up
 
 Additionally, `WorkerSystemService.cleanup_stale_claims()` can be called periodically to catch edge cases.
@@ -329,7 +328,7 @@ Additionally, `WorkerSystemService.cleanup_stale_claims()` can be called periodi
 
 ## WorkerSystemService
 
-**Location:** `services/infrastructure/worker_system_svc.py`
+**Location:** `nomarr/services/worker_system_svc/` (`main.py`, with `gpu_admission_ops.py` and `worker_death_ops.py` mixins)
 
 Manages the worker pool lifecycle and implements `ComponentLifecycleHandler` for health callbacks.
 
@@ -355,10 +354,12 @@ Before spawning workers, `WorkerSystemService` runs admission control:
 
 1. **GPU capability check:** `nvidia-smi` succeeds? (cached at startup)
 2. **Capacity probe:** Measure available GPU/CPU resources
-3. **Tier selection:** Choose execution tier (0–4)
+3. **Tier selection:** Choose execution tier 0–4 (Fast Path, Reduced Cache, Sequential GPU, Sequential CPU, Refuse; `ExecutionTier` in `ml_tier_selection_comp.py`)
    - Tier 0–3: Workers started with varying resource allocation
    - Tier 4: Refusal — no workers started (insufficient resources)
 4. **Worker count:** Calculated based on tier and available resources
+
+If resource management is disabled in config, admission control is skipped and the configured worker count runs at tier 0.
 
 ---
 
@@ -382,7 +383,7 @@ If a model fails to load or falls back to CPU (silent CUDA EP rejection), it is 
 ONNX Runtime's BFC arena grows dynamically and can OOM mid-inference even if the initial load succeeded (e.g. model needs more memory for a longer input sequence than the probe used). When this happens inside `BaseONNXModel.run()`:
 
 1. The BFC error message is parsed to extract the **requested byte count**
-2. The stored probe value is bumped by **25%** via `update_model_vram_from_oom()`
+2. The stored probe value is raised via `update_model_vram_from_oom()` to the larger of 125% of the old value or the old value plus the requested bytes
 3. The model is unloaded and reloaded on GPU with the updated VRAM cap
 4. If the coordinator rejects the new (larger) promise — not enough free headroom — the model falls back to **CPU** automatically
 5. The loop repeats until inference succeeds or the model is running on CPU
@@ -407,7 +408,7 @@ curl http://127.0.0.1:8356/api/v1/info
 docker logs nomarr
 
 # Filter for specific worker
-docker logs nomarr 2>&1 | grep "worker:discovery:0"
+docker logs nomarr 2>&1 | grep "worker:tag:0"
 ```
 
 ### Common Issues
@@ -428,14 +429,14 @@ docker logs nomarr 2>&1 | grep "worker:discovery:0"
 **`[vram_probe] OOM self-heal` warnings on startup:**
 
 - Expected on first run or after model files change — see [VRAM Probe & OOM Self-Healing](#vram-probe--oom-self-healing)
-- Each warning bumps the stored VRAM cap by 25% and reloads
+- Each warning raises the stored VRAM cap (by at least 25%) and reloads
 - Cycles converge within a few files; logs should stop once limits stabilize
 - If a model consistently ends up on CPU after several cycles, the GPU simply does not have enough free headroom for it at that time
 
 **Workers not processing files:**
 
-- Verify `worker_enabled=True` (check `/api/v1/info`)
-- Ensure files exist in `songs` with tagging state needing processing
+- Verify `worker_enabled` is true (`/api/v1/info`)
+- Ensure songs exist in the `not_processed` state and are not `errored`
 - Check worker is `healthy` (health pipe active)
 - Check for orphaned claims: query `worker_claims` table
 

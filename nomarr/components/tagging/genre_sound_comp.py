@@ -49,6 +49,8 @@ VOTERS = 30
 SUGGESTIONS_PER_SONG = 3
 SONGS_PER_SMALL_VALUE = 50
 EXAMPLES_PER_GENRE = 5
+# A chance below 1e-300 underflows to 0, whose -log10 is infinite (not valid JSON); report it as 300.
+SURPRISE_CEILING = 300.0
 LABEL_TAGS = ("genre", "artist", "album", "album_artist", "albumartist", "title")
 
 
@@ -117,7 +119,11 @@ class LibraryReading:
 
 @dataclass(frozen=True, slots=True)
 class SharedFix:
-    """A fix two or more songs of one album share; votes, voters and ``strength`` are summed over them."""
+    """A fix two or more songs of one album share.
+
+    ``votes`` and ``voters`` are summed over its songs; ``strength`` is their
+    mean surprise, so a long album does not outrank a short one just by size.
+    """
 
     direction: Direction
     genre: str
@@ -162,26 +168,6 @@ class SmallValue:
     values: tuple[TellingValue, ...]  # other genre values the voters tell, most telling first
     families: tuple[tuple[str, int], ...]
     members: tuple[SmallValueSong, ...]  # the first SONGS_PER_SMALL_VALUE songs, by artist, album, title
-
-
-@dataclass(frozen=True, slots=True)
-class SongSuggestion:
-    """Genres a song's voters tell that the song does not carry."""
-
-    song: SongIdentity
-    labels: SongLabels
-    genres: tuple[TellingValue, ...]  # most telling first
-
-
-@dataclass(frozen=True, slots=True)
-class AlbumSuggestion:
-    """An album's songs with suggestions, and each suggested genre across them."""
-
-    album: str
-    album_artist: str
-    strength: float  # the strongest genre's summed surprise over the album's songs
-    genres: tuple[tuple[str, int, float], ...]  # (genre, songs it is suggested for, summed surprise), strongest first
-    songs: tuple[SongSuggestion, ...]
 
 
 def song_labels(values_by_song: Mapping[SongIdentity, Mapping[str, tuple[str, ...]]]) -> dict[SongIdentity, SongLabels]:
@@ -270,7 +256,7 @@ def telling_values(
         votes_a = np.fromiter((r[2] for r in rows), dtype=np.int64, count=len(rows))
         n_a = np.fromiter((r[3] for r in rows), dtype=np.int64, count=len(rows))
         p_a = np.fromiter((r[4] for r in rows), dtype=np.float64, count=len(rows))
-        surprise = -binom.logsf(votes_a - 1, n_a, p_a) / math.log(10)
+        surprise = np.minimum(-binom.logsf(votes_a - 1, n_a, p_a) / math.log(10), SURPRISE_CEILING)
         for (i, name, votes, n, p), score in zip(rows, surprise.tolist(), strict=True):
             out[i].append(TellingValue(name=name, votes=votes, voters=n, base=p, surprise=float(score)))
     return [tuple(sorted(values, key=lambda v: (-v.surprise, -v.votes, v.name))[:limit]) for values in out]
@@ -367,7 +353,7 @@ def _scarcity(rows: Sequence[tuple[int, int, float]]) -> list[float]:
     votes = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
     n = np.fromiter((r[1] for r in rows), dtype=np.int64, count=len(rows))
     p = np.fromiter((r[2] for r in rows), dtype=np.float64, count=len(rows))
-    return [float(x) for x in -binom.logcdf(votes, n, p) / math.log(10)]
+    return [float(x) for x in np.minimum(-binom.logcdf(votes, n, p) / math.log(10), SURPRISE_CEILING)]
 
 
 def read_library(
@@ -493,7 +479,7 @@ def group_fixes(
                     votes=sum(f.votes for _, f in fixes),
                     voters=sum(f.voters for _, f in fixes),
                     base=fixes[0][1].base,
-                    strength=float(sum(f.surprise for _, f in fixes)),
+                    strength=float(sum(f.surprise for _, f in fixes)) / len(fixes),
                 )
                 for fixes in per_fix.values()
                 if len(fixes) > 1

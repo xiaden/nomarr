@@ -1,0 +1,78 @@
+# Curate
+
+**Tidy the tags your music came with, check genres against how songs sound, and convert a library to one format**
+
+The **Curate** area of the web UI has six tabs: **Genres**, **Small genres**, **All values**, **Edit one song**, **Formats** and **Re-acquire**. A banner above the tabs appears when edits are waiting to be written into your files.
+
+## How edits reach your files
+
+Every edit in Curate changes Nomarr's record of your tags straight away, so search, playlists and Explore see it immediately. Your files change only when the tags are written. When edits are waiting, a card at the top of the area reads "N files have edits not yet written into the file" with a **Write them now** button. Otherwise they are written the next time tags are written for the library (see [Pipeline Automation](pipeline.md)).
+
+Nomarr's own `nom:` tags are not editable here. They come from the models, and your edits would be overwritten by the next analysis.
+
+### Files another app changed
+
+If a tag editor, or something like Lidarr retagging, changed a file after Nomarr read it, Nomarr leaves that file alone when writing. The card then adds "N of them were changed by another app" and asks which tags should win:
+
+- **Write Nomarr's tags over them** - Nomarr's tags replace what is in those files.
+- **Keep the files' tags** (asks for confirmation) - Nomarr takes the tags the files have now. Edits you made to those songs here and have not written yet are lost.
+
+## Genres
+
+Compares each song's genre tags with how the song sounds. Every song has a list of its nearest songs by sound, from the same embeddings the playlists use. The first 30 of those that carry a genre vote with their genres; tracks by the same artist do not vote, since an album's tracks share tags. A genre is suggested for removal when the song's sound-alikes carry its family (Rock, Electronic, Hip Hop...) less often than random songs would, and suggested for adding when they carry it far more often than its share of your library predicts.
+
+Suggestions are grouped by album, clearest first. Genres to remove are red, genres to add are dashed.
+
+1. If the tab shows **Build the sound index**, click it once. Building compares every song with every other and takes about a minute on a library of tens of thousands.
+2. Use the **All / Remove / Add** switch and the **Family** menu to narrow the list.
+3. Click a genre to apply it. **Undo** is offered right there.
+4. Click **(i)** next to a genre to see what it is (this looks the genre up on Wikipedia, so it needs internet access).
+5. Click **x** if the suggestion is wrong for that song or album. **Dismissed** shows what you said no to; **Suggest again** brings one back.
+6. **Refresh** recomputes the list with your changes. Nothing reshuffles until you click it.
+
+## Small genres
+
+Genres with the fewest songs first, to catch near-duplicates and typos. For each genre you can play its songs and:
+
+- **Move this song** to another genre the song's sound-alikes agree on, or **Remove from this song**;
+- **Merge every song into it** (the genre it is merged into is chosen from the menu), or **Remove from every song**;
+- **Keep it** if the small genre is intentional. **Kept** lists those, and **List it again** undoes it.
+
+## All values
+
+Every value of one tag, most used first: choose the tag (artist, album artist, album, genre, composer, label or year) and search by prefix.
+
+- **Rename** changes a value everywhere it is used; if the new value already exists, the two become one.
+- **Merge**: tick two or more values, pick the one to keep, and click **Merge**. Every song moves onto it.
+- **Split**: click a value to list its songs, tick some, type a new value and click **Split**. Only the ticked songs move.
+- **Remove** (trash icon, asks for confirmation) takes the value off every song that has it; their other values stay.
+
+## Edit one song
+
+Search for a song, then edit any of its tags. Separate several values with a semicolon (`Rock; Pop`); clear a box to remove that tag. Click **Save** (or **Discard**).
+
+## Formats
+
+Converts a library, or one folder of it, to a single format and bitrate. The defaults are Opus at 160 kbps (variable bitrate). The other targets are AAC (.m4a), MP3 and FLAC.
+
+> **Warning: originals are deleted.** Each converted file replaces its original (same folder, same name, new extension) once the conversion checks out. There is no undo; back up first if you want the originals. Players that know songs by file path, such as Navidrome, will see new songs: their stars, ratings and play counts do not carry over for converted files. Nomarr's own Navidrome playlists are unaffected.
+
+Tags and cover art are carried over, and Nomarr moves the song's analysis, tags and edits to the new file, so nothing is analysed again.
+
+1. Under **What to convert to**, choose **Convert to**, **Bitrate (kbps)** and whether to convert lossless files (FLAC, ALAC, WAV) and lossy files (MP3, AAC, Vorbis...). Lossy files are only ever converted into a lossy format, never FLAC. **Save** the settings. Under **Re-acquire bars and more** you can also set a "keep lossy files under" bitrate (default 0: every lossy file is converted), downmix to stereo (on by default) and how many files convert at once (default 2; each uses about one CPU core).
+2. Under **Convert**, choose the library and optionally a folder inside it (blank means the whole library). Nomarr shows a plan: songs by current format, what happens to them, size now and after, and how many would be flagged. The plan comes from what Nomarr already knows, so it is approximate.
+3. Click **Convert** and confirm. A progress line shows the current file; **Stop after the current files** ends the run early. Failures are listed when it ends.
+
+New tags for converted songs are written on the next tag write, which starts by itself when the run ends.
+
+**After you convert, run Repair tags once.** Older versions of Nomarr read Opus and Ogg files with no tags. If you already had such files in a library, open **Pipeline**, then **Library controls** on the library, and click **Repair tags** so their tags are read.
+
+### Clean format-specific tags
+
+Converted files can carry fields from the old container as if they were tags: an M4A's `major_brand`, `minor_version`, `compatible_brands`, `handler_name`, and iTunes' `iTunSMPB` and `iTunNORM`, plus a `language` of "und". The **Clean format-specific tags** button on the Formats tab removes them from Opus, Ogg, FLAC and MP3 files in the chosen library and folder. M4A files keep their own fields, MP3s keep the gapless data iTunes writes, and every other tag stays. Only files that carry such tags are rewritten.
+
+## Re-acquire
+
+During conversion Nomarr records what each file was (`nom:source`, for example "mp3 128k"). A song is flagged for re-acquiring when its source fell short: its bitrate was under the bar for its format, it was sampled under 38 kHz (twice the cutoff), or its sound stops short of the cutoff (a "FLAC" made from an MP3 does). Defaults: `mp3:224, aac:192, vorbis:192, opus:160, other:256` kbps and a 19 kHz cutoff; both are editable under **Re-acquire bars and more** on the Formats tab (set the cutoff to 0 to turn off the cutoff and sample-rate checks). A lossy file above its bar, such as a 320k MP3, is not flagged just for being turned into something smaller.
+
+Flagged songs are still converted. The **Re-acquire** tab lists them grouped by reason: find a better copy and replace the file, then click **Done** on the song, or click **Done** if you are happy with it as it is.

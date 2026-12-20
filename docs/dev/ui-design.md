@@ -1,8 +1,7 @@
 # UI design
 
-The web UI lives in `ui/`, rebuilt from the ground up in place of the old MUI
-`frontend/` (deleted once `ui/` covered everything). Decided with the user on
-2026-11-16.
+The web UI lives in `ui/` (React + TypeScript + Vite). It replaced an earlier
+MUI front end, which is gone.
 
 ## Purpose
 
@@ -20,9 +19,9 @@ do the thing" happy path.
 | Pipeline | Libraries, scans, progress, tag writing, file watchers |
 | Explore | Browse and search, similar tracks, collection insights |
 | Playlists | Navidrome smart and personal playlists, playlist import |
-| Curate | Tag curation: rename, merge, split, edit |
-| Research | Calibration histograms, embeddings and vector store, tag co-occurrence, models and heads, inspect tags |
-| Settings | Config, API key, restart, clean `nom:` tags, VRAM probe |
+| Curate | Genre checks by sound, tag curation (rename, merge, split, edit), song edits, and Formats (convert a library's audio format, clean container tags) |
+| Research | Calibration (histograms, thresholds), compare, duels, moods, tag relations, embeddings and vector store, models and heads, inspect tags |
+| Settings | Config, API key, restart, clean `nom:` tags, VRAM probe, licences |
 
 ## Disclosure
 
@@ -39,8 +38,7 @@ do the thing" happy path.
   thresholds and tier), why tracks are similar (backbone, score, shared moods
   and genres), and what calibration changed (threshold moves, moods gained or
   lost).
-- Copy is drafted from code, ADRs and research docs per area and reviewed by
-  the user for science and voice.
+- Explanatory copy lives in `ui/src/copy/`, one file per area.
 
 ## Happy path
 
@@ -59,10 +57,12 @@ Explore and Playlists also lay out properly on a phone.
 
 - React + TypeScript + Vite, Tailwind with design tokens, headless
   components (Radix primitives in shadcn-style local components).
-- API types generated from the backend OpenAPI schema; one shared query
-  layer; live status over server-sent events.
+- API types generated from the backend OpenAPI schema (`ui/openapi.json`,
+  `ui/src/lib/api-schema.d.ts`); one shared query layer (TanStack Query);
+  live status over server-sent events (`/api/web/events`).
 - UI preferences (mode, seen intros, open layers) stored server-side per
   account, with a "replay intros" option.
-- Backend additions: an event stream, a preferences store, and the three
-  "why" endpoints.
-- Order: foundations, then Home + Pipeline, then the remaining areas.
+- Backend additions: the event stream, a preferences store
+  (`/api/web/preferences`), and per-song mood explanations
+  (`/api/web/library/file/{id}/mood-explanation`). The similarity and calibration
+  "why" views are built from existing endpoints.

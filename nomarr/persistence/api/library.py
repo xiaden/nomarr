@@ -233,8 +233,10 @@ class LibraryDb:
     def list_songs_by_identity(self, identities: Sequence[SongIdentity]) -> list[Song]:
         return self._songs.list_songs_by_identity(identities)
 
-    def list_songs(self, library: LibraryIdentity, *, limit: int | None = None) -> list[Song]:
-        return self._songs.list_songs(library, limit=limit)
+    def list_songs(
+        self, library: LibraryIdentity, *, limit: int | None = None, with_chromaprint: bool = True
+    ) -> list[Song]:
+        return self._songs.list_songs(library, limit=limit, with_chromaprint=with_chromaprint)
 
     def list_songs_with_state(
         self,
@@ -302,6 +304,9 @@ class LibraryDb:
 
     def count_songs_for_library(self, library: Library) -> int:
         return self._songs.count_songs_for_library(library)
+
+    def count_library_folders(self, library: Library) -> int:
+        return self._songs.count_library_folders(library)
 
     def find_library_song_by_chromaprint(
         self,

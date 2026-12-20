@@ -6,41 +6,12 @@
 
 ## Overview
 
-Nomarr can generate smart playlists for [Navidrome](https://www.navidrome.org/) based on the ML tags it extracts from your music. You can create playlists like "Energetic Electronic", "Mellow Acoustic", or "Danceable Pop" and either download them as files or push them directly to Navidrome.
+Nomarr connects to [Navidrome](https://www.navidrome.org/) in two ways:
 
-**What this integration provides:**
+- **From the web UI** (this page): build smart playlists from Nomarr's tags and download them as `.nsp` files, get the `navidrome.toml` snippet that makes Navidrome show Nomarr's tags, and let Nomarr trigger a Navidrome rescan after it writes tags.
+- **Through the Navidrome plugin** (see [navidrome-plugin/README.md](../../navidrome-plugin/README.md)): Instant Mix from audio similarity, scheduled personal playlists built from your listening, and one mood mix per mood. The plugin is the part that talks to Navidrome's playlists; Nomarr only returns portable track descriptors (title, artist, album, duration), so Nomarr and Navidrome only need to hold the same songs.
 
-- **Smart playlist generation** using a visual rule builder with nested AND/OR logic
-- **Plugin-mediated push to Navidrome** — Nomarr resolves files to portable track descriptors; the Navidrome plugin performs the actual push
-- **Static M3U playlists** from hand-picked tracks
-- **Playlist templates** for common genres and moods with batch generation
-- **Plugin-backed recommendation & playlist output** — personal playlists and similar-track results return portable track descriptors; the Navidrome plugin resolves them to Navidrome song IDs. No song-map sync.
-- **Connectivity testing** to verify your Navidrome connection
-
-**Flow boundary:**
-
-- **Plugin-backed recommendation/playlist flows**: descriptor-only payloads; plugin resolves Navidrome IDs locally.
-- **Backend-managed Navidrome-ID output paths**: removed.
-
----
-
-## How It Works
-
-```
-Nomarr Processing
-    ↓
-Audio Analysis (ML models)
-    ↓
-Tag Extraction (mood, genre, energy, etc.)
-    ↓
-Tag Storage (database)
-    ↓
-Playlist Builder (Web UI rule builder)
-    ↓
-Download .nsp file  OR  Push to Navidrome via plugin (Nomarr resolves descriptors, plugin pushes)
-```
-
-Unlike file-based export workflows, playlists reach Navidrome through the Navidrome plugin: Nomarr resolves tracks to portable descriptors and returns them over the network, and the plugin then pushes the playlist into Navidrome. No shared volumes or file copying required (see [Pushing Playlists to Navidrome](#pushing-playlists-to-navidrome)).
+All of the web UI parts live in the **Playlists** area, in four tabs: **Smart playlists**, **Mood mix**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
 
 ---
 
@@ -52,211 +23,119 @@ Unlike file-based export workflows, playlists reach Navidrome through the Navidr
 
 **Navidrome requirements:**
 
-- Navidrome with Subsonic API enabled (enabled by default)
-- A Navidrome user account with playlist permissions
+- Navidrome with the Subsonic API enabled (enabled by default)
+- A Navidrome user account
 - Network connectivity between Nomarr and Navidrome containers (or hosts)
+- For the plugin: Navidrome 0.64.2 or newer (see the plugin README)
 
 ---
 
-## Configuration
+## Connecting Nomarr to Navidrome
 
-All Navidrome configuration is done through the Web UI — no config file editing required.
+Connecting lets Nomarr trigger a Navidrome rescan after tags are written.
 
-### 1. Open the Navidrome Page
-
-In the Nomarr Web UI, click **Navidrome** in the sidebar.
-
-### 2. Configure API Settings
-
-Expand the **API Settings** panel at the bottom of the page:
-
-1. **Navidrome URL** — The base URL of your Navidrome server (e.g., `http://navidrome:4533` or `https://music.yourdomain.com`)
-2. **Username** — Your Navidrome username
-3. **Password** — Your Navidrome password
-4. Click **Save**
-
-### 3. Test Connectivity
-
-Click the **Ping** button to verify Nomarr can reach your Navidrome server. You should see a success message.
+1. Open **Playlists**, then the **Navidrome** tab.
+2. Under **Connect to Navidrome**, fill in:
+    - **Navidrome address** - the base URL, with scheme and port (e.g., `http://navidrome:4533` or `https://music.example.org`)
+    - **User** - your Navidrome username
+    - **Password** - your Navidrome password
+3. Click **Save**. Nomarr tests the connection right away.
+4. Click **Test connection** at any time. A green "Connected" means Nomarr can reach Navidrome; otherwise the error is shown next to the button.
 
 !!! tip
     If Navidrome and Nomarr both run in Docker, use the Navidrome container name and internal port (e.g., `http://navidrome:4533`). They must share a Docker network.
 
-### 4. Plugin-backed descriptor flow
+These three fields are stored as the settings `navidrome_api_url`, `navidrome_api_user` and `navidrome_api_password`.
 
-Plugin-backed recommendation/playlist flows do **not** require Sync Songs/song-map
-sync in Nomarr. Nomarr returns portable descriptors and the Navidrome plugin
-resolves mediafile IDs locally.
+If Navidrome sees your music at a different path than Nomarr does, set **Navidrome path mapping** (`navidrome_path_prefix_map`, comma-separated `from:to` pairs such as `/music:/media/music`) under **Settings**, in the **Playlists and imports** group.
+
+### Show Nomarr's tags in Navidrome
+
+Navidrome only shows tags it has been told about. On the **Navidrome** tab, open **Show Nomarr's tags in Navidrome**, then the `navidrome.toml` section, and click **Copy**. Add that snippet to Navidrome's `navidrome.toml`, restart Navidrome, and rescan. It maps Nomarr's `nom:` tags to fields Navidrome can filter and sort on, and smart playlists depend on it.
 
 ---
 
 ## Generating Smart Playlists
 
-The **Playlist Maker** panel is where you build smart playlists using Nomarr’s ML tags.
+A smart playlist is a set of rules, not a fixed list: Navidrome re-evaluates it as your library changes, so new songs that match join it on their own. Build the rules on the **Smart playlists** tab, check what matches, then save the playlist file into Navidrome's playlists folder.
 
 ### Using the Rule Builder
 
-1. **Add a rule** — Select a tag (e.g., "electronic"), an operator (e.g., "greater than"), and a threshold value (e.g., 0.7)
-2. **Combine rules** — Use AND/OR logic to combine multiple tag conditions
-3. **Add groups** — Click "Add Group" to create nested rule groups for complex boolean logic
-4. **Sort and limit** — Use the sort picker and limit to control playlist order and size
-5. **Preview** — Click "Preview" to see matching tracks before generating
-6. **Generate** — Click "Generate" to create a `.nsp` playlist file for download
+1. Under **Rules**, choose whether to keep songs matching **all** or **any** of the rules.
+2. Each rule is a tag, an operator and a value. Text tags use *contains*, *doesn't contain*, *is*, *isn't*; numbers (year, BPM) use *is*, *isn't*, *above*, *below*. Mood rules use Nomarr's tiers: `mood strict` holds only each song's strongest moods, `mood loose` the widest set. Click **Add rule** for more.
+3. **What matches** shows the number of matching songs and a sample you can play.
+4. Under **Save for Navidrome**, set the playlist **Name**, **At most** (the song limit, default 100) and **Order** (Shuffled, Title, Artist or Album).
+5. Click **Download playlist file** to get `<name>.nsp`.
 
-### Example Queries
+Navidrome reads smart playlists from `.nsp` files (JSON rules) in its playlists folder. Drop the file there; Navidrome picks it up on its next scan.
 
-**Energetic Electronic:**
+### Writing the query directly
 
-```
-tag:electronic > 0.7 AND tag:energetic > 0.7
-```
-
-**Mellow Acoustic:**
+The rules become a query such as:
 
 ```
-tag:mellow > 0.7 AND tag:acoustic > 0.6
+tag:nom:mood-regular contains Relaxed AND tag:year > 2010
 ```
 
-**Rock or Metal (Energetic):**
+Open **Query** (under **Rules**) to edit it directly, for things the builder cannot express. The operators are `>`, `<`, `=`, `!=`, `contains` and `notcontains`. Groups go in parentheses and can nest up to 5 levels deep. Within one level, use either AND or OR, not both; use parentheses to combine them:
 
 ```
-(tag:rock > 0.7 OR tag:metal > 0.7) AND tag:energetic > 0.6
+(tag:genre contains rock OR tag:genre contains metal) AND tag:nom:mood-strict contains Aggressive
 ```
 
-**Happy Dance Music OR Calm Acoustic:**
+Click **Back to the builder** to return to the rule builder (this discards the hand-edited query).
 
-```
-(tag:happy > 0.6 AND tag:danceable > 0.6) OR (tag:calm > 0.7 AND tag:acoustic > 0.6)
-```
+### Mood mix
 
-### Nested Rule Groups
+On the **Mood mix** tab, find a seed song, pick a mood, and Nomarr lists songs tagged with that mood whose *kind* of that mood is closest to the seed's ("happy, but the same happy"), best first. Only songs that carry the mood in their `mood regular` tags (or stronger) are offered. Songs analysed after the last index build join at the next build (Research, then Moods).
 
-The rule builder supports nested AND/OR groups up to 5 levels deep, giving you full boolean control over playlist criteria.
+### Templates, static playlists and plugin pushes
 
-Without nesting, you can only express "all must match" (AND) or "any can match" (OR). Nesting lets you combine both:
-
-```
-# Electronic dance OR acoustic chill, but must be happy
-((tag:electronic > 0.7 AND tag:danceable > 0.7) OR (tag:acoustic > 0.7 AND tag:mellow > 0.6)) AND tag:happy > 0.5
-```
-
-### Using Templates
-
-Templates are predefined playlist configurations for common genres and moods:
-
-1. Expand the **Playlist Maker** panel
-2. View available templates with descriptions
-3. Click a template to load its rules into the builder
-4. Preview matching tracks
-5. Generate the playlist
-
-**Batch generation:** Use the **Generate All Templates** option to create all template playlists at once.
+These exist as API endpoints only; the web UI has no panel for them. See [API Integration](#api-integration).
 
 ---
 
-## Pushing Playlists to Navidrome
+## Plugin and personal playlists
 
-Instead of downloading `.nsp` files, you can push playlists directly to Navidrome:
+For Instant Mix, personal playlists and mood-mix playlists inside Navidrome, install the Navidrome plugin. Its [README](../../navidrome-plugin/README.md) covers building it for your hostnames, installing it, enrolling it with Nomarr, and its settings.
 
-1. Build your playlist using the rule builder or templates
-2. Preview the matching tracks
-3. Click **Push to Navidrome**
-4. Nomarr returns portable track descriptors for the selected tracks
-5. The Navidrome plugin resolves the descriptors to Navidrome song IDs and creates (or updates) the playlist in Navidrome
+Personal playlists are built from a *taste profile*: genre-scoped clusters derived from your most-played tracks, for each Navidrome user the plugin is configured for.
 
-!!! note
-    Backend-managed Navidrome-ID mapping is removed. Nomarr never persists
-    song↔Navidrome-ID mappings; playlists are pushed as portable track
-    descriptors that the Navidrome plugin resolves on its side.
+| Type | Description |
+| ------ | ------------- |
+| `familiar` | Songs you have played frequently that match your taste profile |
+| `discovery` | Unheard songs that are similar to your favourites |
+| `hidden_gems` | Rarely-played songs that match your taste profile |
+| `genre` | One playlist per top genre family (up to `pp_max_genre_playlists`) |
+| `universal` | A broad mix blending all taste dimensions |
 
----
+### Settings
 
-## Static Playlists (M3U)
+Personal mix settings are under **Settings**, in the **Personal mixes** group (an Advanced section: in Simple mode, pin it or switch to Expert). Turn on **Generate personal mixes** (`pp_enabled`) first. The plugin must also have personal playlists enabled in its own settings.
 
-For hand-picked playlists (not based on tags), you can create static M3U playlists:
+| Setting | Default | Description |
+| --------- | --------- | ------------- |
+| `pp_enabled` | `false` | Enable personal playlist generation |
+| `pp_backbone_id` | `effnet` | Embedding backbone used for similarity calculations |
+| `pp_half_life_days` | `30` | Half-life in days for time-decay weighting of play history |
+| `pp_top_n` | `200` | Number of top-played songs to consider when building taste profiles |
+| `pp_min_play_count` | `3` | Minimum play count for a song to count toward the taste profile |
+| `pp_max_songs` | `50` | Maximum songs per generated playlist |
+| `pp_min_songs` | `10` | Minimum songs required for a playlist to be kept |
+| `pp_max_genre_playlists` | `5` | Maximum number of genre-focused playlists per run (max: 25) |
+| `pp_max_clusters` | `10` | Maximum number of genre clusters per taste profile. Caps ANN query count to clusters x 4 builders. |
+| `pp_overwrite_playlists` | `true` | Replace existing playlists instead of appending |
+| `pp_type_familiar` | `true` | Generate the familiar playlist |
+| `pp_type_discovery` | `true` | Generate the discovery playlist |
+| `pp_type_hidden_gems` | `true` | Generate the hidden gems playlist |
+| `pp_type_genre` | `true` | Generate genre-focused playlists |
+| `pp_type_universal` | `true` | Generate the universal mix playlist |
+| `pp_artist_repeat_step` | `0.18` | How far each song already taken from an artist pushes that artist's next song back, as a share of the playlist length; `0` keeps pure similarity order |
+| `pp_genre_families` | built-in list | How genre mixes are grouped: `Family: keyword, keyword | Family: ...`; empty means one mix per genre tag |
 
-1. Select specific tracks by their opaque `nom1` SongLocator tokens (returned as the `nomarr_file_key` field of a prior descriptor/push response)
-2. Generate an M3U playlist file
-3. Download or use in Navidrome
+### API usage
 
-This is useful for curated playlists that don’t follow tag-based rules.
-
----
-
-## Generating Navidrome Config
-
-The **Generate Config** panel lets you:
-
-1. **Preview tag statistics** — See which tags are available and how they’re distributed across your library
-2. **Generate TOML config** — Create a Navidrome-compatible configuration file based on your tag data
-
----
-
-## Tag Vocabulary Reference
-
-**Common tags extracted by Nomarr:**
-
- | Category | Examples |
- | ---------- | ---------- |
- | **Mood** | energetic, mellow, happy, sad, aggressive, peaceful |
- | **Genre** | rock, pop, electronic, jazz, classical, hip hop, metal |
- | **Instrumentation** | acoustic, electric, vocal, instrumental |
- | **Rhythm** | danceable, fast, slow |
- | **Production** | live, studio, lo-fi, hi-fi |
-
-See the full tag vocabulary in the Nomarr Web UI under the **Tags** page.
-
-**Tag scores** range from 0.0 to 1.0, where higher values indicate stronger presence of that characteristic. When building playlists, you set threshold values to filter tracks.
-
-If you’ve enabled **calibration**, tag thresholds are automatically tuned to your specific library for better accuracy.
-
----
-
-## Personal Playlists (Taste-Based)
-
-Nomarr can generate playlists automatically based on your Navidrome play history by building a *taste profile* — a set of genre-scoped clusters derived from your most-played tracks, capturing each facet of your listening taste. These playlists are distinct from the rule-builder playlists: they require no configuration of tag thresholds and adapt to your listening over time.
-
-**Playlist types generated:**
-
- | Type | Description |
- | ------ | ------------- |
- | `familiar` | Songs you have played frequently that match your taste profile |
- | `discovery` | Unheard songs that are similar to your favourites |
- | `hidden_gems` | Rarely-played songs that match your taste profile |
- | `genre` | One playlist per top genre preference (up to `pp_max_genre_playlists`) |
- | `universal` | A broad mix blending all taste dimensions |
-
-### Prerequisites
-
-1. **Navidrome connection configured** — URL, username, and password saved
-2. **Music processed** — Tracks need ML embeddings; run a library scan first
-3. **`pp_enabled`** set to `true` in settings
-
-### Configuration
-
-All `pp_*` settings are configurable from the Web UI settings panel:
-
- | Setting | Default | Description |
- | --------- | --------- | ------------- |
- | `pp_enabled` | `false` | Enable personal playlist generation |
- | `pp_backbone_id` | `effnet-discogs` | Embedding backbone model used for similarity calculations |
- | `pp_half_life_days` | `30` | Half-life in days for time-decay weighting of play history |
- | `pp_top_n` | `200` | Number of top-played songs to consider when building taste profiles |
- | `pp_min_play_count` | `3` | Minimum play count for a song to count toward the taste profile |
- | `pp_max_songs` | `50` | Maximum songs per generated playlist |
- | `pp_min_songs` | `10` | Minimum songs required for a playlist to be kept |
- | `pp_max_genre_playlists` | `5` | Maximum number of genre-focused playlists to generate per run (max: 25) |
- | `pp_max_clusters` | `10` | Maximum number of genre clusters per taste profile. Caps ANN query count to clusters × 4 builders. |
- | `pp_overwrite_playlists` | `true` | Replace existing playlists instead of appending |
- | `pp_type_familiar` | `true` | Generate Familiar Favorites playlist |
- | `pp_type_discovery` | `true` | Generate Discovery playlist |
- | `pp_type_hidden_gems` | `true` | Generate Hidden Gems playlist |
- | `pp_type_genre` | `true` | Generate genre-focused playlists |
- | `pp_type_universal` | `true` | Generate universal mix playlist |
-
-### API Usage
-
-Personal playlists are generated via a direct API call (not the Web UI rule builder):
+The plugin generates personal playlists with a direct API call. It authenticates with its own enrolled credential (or Nomarr's API key from **Settings**, sent as a bearer token):
 
 ```
 POST /api/v1/navidrome/playlist/generate
@@ -267,13 +146,21 @@ Request body:
  | Field | Type | Description |
  | ------- | ------ | ------------- |
  | `user_id` | string | Navidrome user identifier |
- | `top_plays` | object[] | Play history entries supplied by the Navidrome plugin (required). Each entry: `file_id` (string, opaque `nom1` SongLocator token resolved from a prior `nomarr_file_key` descriptor — never a generated integer id), `playcount` (int ≥ 0), `last_played` (int \| null) |
- | `enabled_types` | string[] \ | null | Override which playlist types to generate; `null` uses config |
- | `max_songs` | int \ | null | Override max songs per playlist; `null` uses config |
- | `min_songs` | int \ | null | Override min songs per playlist; `null` uses config |
- | `max_genre_playlists` | int \ | null | Override max genre playlists (1–25); `null` uses config |
+ | `top_plays` | object[] | Play history entries supplied by the Navidrome plugin (required). Each entry has `playcount` (int >= 0), `last_played` (int or null, Unix seconds), and either `file_id` (an opaque `nom1` SongLocator token) or `track` (a portable descriptor Nomarr resolves) |
+ | `enabled_types` | string[] or null | Override which playlist types to generate; `null` uses config |
+ | `max_songs` | int or null | Override max songs per playlist; `null` uses config |
+ | `min_songs` | int or null | Override min songs per playlist; `null` uses config |
+ | `max_genre_playlists` | int or null | Override max genre playlists (1-25); `null` uses config |
 
 Returns `status: "ok"` with a list of generated playlists, or `status: "no_data"` when there is insufficient play history. Returns HTTP 422 with `status: "misconfigured"` when the Navidrome API user (`navidrome_api_user`) is not configured.
+
+---
+
+## Tag Vocabulary Reference
+
+Nomarr's own tags are written with the `nom:` prefix, for example `nom:mood-strict`, `nom:mood-regular` and `nom:mood-loose`. The tag list in the rule builder is the authoritative list for your library: it offers the standard tags (artist, album, genre, year, ...) and every `nom:` tag found in your files.
+
+If you've enabled **calibration**, mood tiers are placed on one common scale across your library, which is what makes the tiers comparable between moods.
 
 ---
 
@@ -281,40 +168,35 @@ Returns `status: "ok"` with a list of generated playlists, or `status: "no_data"
 
 ### Cannot Connect to Navidrome
 
-**Symptoms:** Ping fails, "connection refused" or timeout errors.
+**Symptoms:** **Test connection** fails, "connection refused" or timeout errors.
 
 **Solutions:**
 
-1. **Check the URL** — Ensure the Navidrome URL is correct and includes the port (e.g., `http://navidrome:4533`)
-2. **Docker networking** — If both run in Docker, they must share a network. Add Navidrome to your `front_network` or create a shared network.
-3. **Firewall** — Ensure the Navidrome port is accessible from the Nomarr container
-4. **Credentials** — Verify username and password are correct
+1. **Check the URL** - Ensure the Navidrome address is correct and includes the port (e.g., `http://navidrome:4533`)
+2. **Docker networking** - If both run in Docker, they must share a network. Add Navidrome to a shared network with Nomarr.
+3. **Firewall** - Ensure the Navidrome port is accessible from the Nomarr container
+4. **Credentials** - Verify username and password are correct
 
-### Push Fails with "Song Not Found"
+### Plugin problems
 
-**Symptoms:** Push to Navidrome reports unresolved songs.
-
-**Solutions:**
-
-1. **Check plugin configuration** — Ensure plugin can query Navidrome and Nomarr.
-2. **Check library metadata** — Descriptor matching depends on track metadata (title/artist/album/duration/MBIDs).
+See the plugin README's troubleshooting table: it lists each log message and its cause.
 
 ### Empty Playlist Results
 
-**Symptoms:** Preview shows no matching tracks.
+**Symptoms:** **What matches** shows no songs.
 
 **Solutions:**
 
-1. **Check processing** — Ensure tracks have been analyzed (check the Dashboard)
-2. **Lower thresholds** — Try reducing tag threshold values (e.g., from 0.8 to 0.5)
-3. **Check calibration** — If calibration is enabled, ensure it has completed. Visit the Calibration page.
-4. **Preview tags** — Use the Generate Config panel to see which tags have data in your library
+1. **Check processing** - Ensure tracks have been analyzed (see **Pipeline**)
+2. **Loosen the rules** - Try `mood loose` instead of `mood strict`, or use *any* instead of *all*
+3. **Check calibration** - Mood tiers are only written after calibration has completed
+4. **Check the tag names** - Open the tag menu in a rule to see which tags have data in your library
 
 ---
 
 ## API Integration
 
-For programmatic access, Nomarr provides a full REST API for all Navidrome operations. Visit `http://localhost:8356/docs` for interactive API documentation.
+For programmatic access, Nomarr provides a REST API. Visit `http://localhost:8356/docs` for interactive API documentation. The `/api/web/...` endpoints need a session token (`POST /api/web/authentication/login` with the admin password).
 
 **Key endpoints:**
 
@@ -322,17 +204,21 @@ For programmatic access, Nomarr provides a full REST API for all Navidrome opera
  | ---------- | -------- | ------------- |
  | `/api/web/navidrome/preview` | GET | Tag statistics for your library |
  | `/api/web/navidrome/tag-value` | GET | Distinct values for a specific tag |
- | `/api/web/navidrome/config` | GET | Generate TOML config text |
+ | `/api/web/navidrome/config` | GET | Generate `navidrome.toml` text |
  | `/api/web/navidrome/playlist/preview` | POST | Preview playlist query results |
- | `/api/web/navidrome/playlist/generate` | POST | Generate .nsp playlist file |
- | `/api/web/navidrome/playlist/static` | POST | Generate static M3U playlist |
- | `/api/web/navidrome/playlist/push` | POST | Resolve opaque `nom1` SongLocator tokens (request `file_ids`) to portable track descriptors (plugin pushes to Navidrome) |
- | `/api/web/navidrome/generate-personal-playlists` | POST | Generate personal playlists from plugin-supplied play history (`top_plays`: object[] whose entries carry an opaque `nom1` `file_id` locator, `playcount`, `last_played`); returns `status` (`ok` / `no_data`), `message`, and `playlists` of portable track descriptors |
+ | `/api/web/navidrome/playlist/generate` | POST | Generate `.nsp` playlist structure |
+ | `/api/web/navidrome/playlist/static` | POST | Generate static M3U playlist from `nom1` song tokens |
+ | `/api/web/navidrome/playlist/push` | POST | Resolve opaque `nom1` SongLocator tokens (request `file_ids`) to portable track descriptors (the plugin pushes to Navidrome) |
+ | `/api/web/navidrome/generate-personal-playlists` | POST | Generate personal playlists from supplied play history; returns `status` (`ok` / `no_data`), `message`, and `playlists` of portable track descriptors |
  | `/api/web/navidrome/template` | GET | List available templates |
  | `/api/web/navidrome/template` | POST | Batch generate from templates |
- | `/api/web/navidrome/sync-song` | POST | Removed (410 Gone) — sync endpoint returns 410 |
+ | `/api/web/navidrome/sync-song` | POST | Removed (410 Gone) |
  | `/api/web/navidrome/ping` | POST | Test Navidrome connectivity |
  | `/api/web/navidrome/status` | GET | Check if Navidrome is configured |
+ | `/api/v1/navidrome/similar-track` | POST | Plugin: tracks similar to a seed descriptor |
+ | `/api/v1/navidrome/mood-mix` | POST | Plugin: songs carrying a mood, seeded from a song or play history |
+ | `/api/v1/navidrome/playlist/generate` | POST | Plugin: personal playlists (see above) |
+ | `/api/v1/navidrome/enroll` | POST | Plugin: trade a one-time enrolment code for a credential |
 
 ---
 
@@ -340,23 +226,21 @@ For programmatic access, Nomarr provides a full REST API for all Navidrome opera
 
 ### First-Time Setup
 
-1. **Process your music** — Scan and process your library in Nomarr (see [Getting Started](getting_started.md))
-2. **Configure Navidrome connection** — Go to Navidrome page → API Settings → enter URL, username, password → Save
-3. **Test connectivity** — Click Ping to verify the connection works
-4. **Enable plugin flows** — use plugin-backed descriptor endpoints for recommendations/playlists
+1. **Process your music** - Add and scan your library in Nomarr (see [Getting Started](getting_started.md) and [Pipeline Automation](pipeline.md))
+2. **Connect Navidrome** - Playlists, then Navidrome, then enter address, user and password, then Save
+3. **Add the tag mapping** - Copy the `navidrome.toml` snippet into Navidrome's config, restart Navidrome and rescan
+4. **Install the plugin** (optional) - follow the plugin README for Instant Mix and personal playlists
 
 ### Creating Playlists
 
-1. **Preview tags** — Check tag statistics to see what’s available
-2. **Build rules** — Use the rule builder to define your playlist criteria
-3. **Preview results** — See which tracks match before committing
-4. **Generate or push** — Download as `.nsp` file or push directly to Navidrome
+1. **Build rules** - Smart playlists tab
+2. **Check what matches** before committing
+3. **Download the `.nsp` file** and drop it in Navidrome's playlists folder
 
 ### Ongoing Use
 
-- After processing new music, revisit the Navidrome page to regenerate playlists
-- Keep track metadata healthy in Navidrome to improve descriptor resolution quality
-- Use templates for quick batch generation of common playlist types
+- After processing new music, Nomarr triggers a Navidrome rescan once it has written every pending file
+- Smart playlists update themselves in Navidrome as tags change
 
 ---
 
@@ -364,32 +248,24 @@ For programmatic access, Nomarr provides a full REST API for all Navidrome opera
 
 **Q: Do I need to set up shared volumes between Nomarr and Navidrome?**
 
-A: No. The Navidrome plugin pushes the playlist into Navidrome over the Subsonic API. No shared filesystem is needed for playlist delivery. However, both must be able to access the same music files at some path.
+A: No. The plugin pushes playlists into Navidrome over the network. No shared filesystem is needed for playlist delivery. However, both must be able to access the same music files at some path.
 
-**Q: What’s an .nsp file?**
+**Q: What's an .nsp file?**
 
-A: It’s a Navidrome Smart Playlist file containing a query expression. You can download it and import it into Navidrome, or use the Push feature to skip the file entirely.
-
-**Q: How often should I push or regenerate playlists?**
-
-A: After processing new music or running calibration. Playlists are based on current tag data, so they reflect whatever has been analyzed.
-
-**Q: Can I edit playlists after pushing?**
-
-A: Yes, in Navidrome. However, if you push the same playlist name again from Nomarr, it will be replaced with the new version.
+A: It's a Navidrome Smart Playlist file containing a query expression. You download it from the Smart playlists tab and put it in Navidrome's playlists folder.
 
 **Q: Do playlists update when calibration changes?**
 
-A: Calibration affects tag thresholds, which affects which tracks match your rules. Regenerate playlists after recalibration to reflect the changes.
+A: Smart playlists are re-evaluated by Navidrome as tags change. After a recalibration, rewrite tags so the files carry the new mood tiers.
 
 ---
 
 ## See Also
 
-- [Getting Started](getting_started.md) — Initial setup
-- [Playlist Import](playlist_import.md) — Import Spotify/Deezer playlists
-- [Troubleshooting](troubleshooting.md) — Common issues and solutions
-- [Calibration Troubleshooting](../dev/calibration-troubleshooting.md) — Tune tag thresholds
+- [Getting Started](getting_started.md) - Initial setup
+- [Navidrome plugin](../../navidrome-plugin/README.md) - Build, install and configure the plugin
+- [Playlist Import](playlist_import.md) - Import Spotify/Deezer playlists
+- [Troubleshooting](troubleshooting.md) - Common issues and solutions
 - Interactive API docs at `http://localhost:8356/docs`
 
 **Navidrome resources:**

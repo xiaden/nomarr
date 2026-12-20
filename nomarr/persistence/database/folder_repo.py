@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, select, update
+from sqlalchemy import Table, delete, func, select, update
 
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 from nomarr.persistence.models.library_folder import LibraryFolder as LibraryFolderModel
@@ -134,6 +134,12 @@ class FolderRepository:
             rows = self._session.execute(stmt).all()
             path_by_id = self._path_by_id(library_id)
             return [_row_to_domain(row, self._resolve_parent_path(row, path_by_id)) for row in rows]
+
+    def count_folders_with_files(self, library_id: int) -> int:
+        """Folders of a library holding at least one audio file (one COUNT, no rows loaded)."""
+        with map_persistence_exceptions(self._session):
+            stmt = select(func.count()).select_from(_T).where(_T.c.library_id == library_id, _T.c.file_count > 0)
+            return int(self._session.execute(stmt).scalar_one())
 
     def get_root_folders(self, library_id: int) -> list[LibraryFolder]:
         """Return top-level folders (``parent_id IS NULL``) for a library."""

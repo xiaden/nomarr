@@ -14,9 +14,9 @@ Existing databases created from an earlier revision are unsupported and must be 
 
 ```
 Startup Flow:
-  validate_environment()
-  → wait for PostgreSQL
-  → alembic upgrade head         # run from the project root, against PG_DATABASE_URL
+  validate_environment()         # requires PG_DATABASE_URL
+  → provision / wait for PostgreSQL
+  → alembic upgrade head         # subprocess from the project root, against PG_DATABASE_URL
   → ConfigService                # seeds settings into the now-existing schema
   → Database()
   → Application.start()          # Services initialize
@@ -53,8 +53,8 @@ The runner:
 
 ### Error Handling
 
-- **Migration failure**: App startup aborts immediately. Alembic rolls back the failed migration's transaction. Previously successful migrations remain recorded.
-- **DB newer than code**: If the database revision is not in the migration chain, startup aborts with a clear error message.
+- **Migration failure**: App startup aborts immediately (`SystemExit(1)`, with Alembic's stdout/stderr logged). Alembic rolls back the failed migration's transaction. Previously successful migrations remain recorded.
+- **DB newer than code**: If the database revision is not in the migration chain, Alembic fails ("Can't locate revision identified by ...") and startup aborts.
 - **Partial completion**: Each migration runs in a transaction. If it fails, the transaction is rolled back completely.
 
 ## Writing Migrations
@@ -68,7 +68,7 @@ The runner:
    alembic revision --autogenerate -m "add_playlist_table"
    ```
 4. **Do NOT edit SQLAlchemy models and skip migrations** — Alembic remains the schema source of truth.
-5. Run `lint_project_backend` and test on a fresh database.
+5. Run `.venv/bin/ruff check alembic/` and `.venv/bin/mypy nomarr/ --config-file pyproject.toml`, and test on a fresh database (see below).
 
 ### File Location
 
@@ -221,7 +221,7 @@ These rules were learned from production migration experience:
 
 The baseline must:
 
-1. **Pass lint**: `lint_project_backend(path="alembic/versions")` reports zero errors
+1. **Pass lint**: `.venv/bin/ruff check alembic/` reports zero errors
 2. **Have correct metadata**: Valid `revision`, `down_revision=None`, and docstring
 3. **Work on fresh install**: `alembic upgrade head` must produce the complete current schema
 4. **Have a working downgrade**: `alembic downgrade base` must cleanly remove the baseline schema
@@ -230,32 +230,34 @@ The baseline must:
 
 Use the Docker test environment to validate migrations:
 
-```powershell
-# Start fresh environment
-cd docker; docker compose down -v; docker compose up -d
+```bash
+# Start a fresh environment (this deletes the compose database volume)
+cd docker && docker compose down -v && docker compose up -d
 
-# Check migration ran in startup logs
-docker compose logs nomarr | Select-String "alembic"
+# Check the migration ran in the startup logs
+docker compose logs nomarr | grep -i alembic
 
-# Verify schema
-docker exec -it nomarr-postgres psql -U nomarr -d nomarr -c "\dt"
+# Verify the schema (user and database name come from docker/nomarr-postgres.env)
+docker exec -it nomarr-postgres psql -U <user> -d <database> -c "\dt"
 ```
+
+The PostgreSQL-backed tests apply the baseline to a throwaway pgvector container; `.venv/bin/pytest tests/ -m requires_database` needs Docker.
 
 ## Expected Startup Logs
 
 ### Fresh database (first startup)
 
 ```
-INFO  Running alembic upgrade head
-INFO  Running upgrade  -> baseline_20260830, current schema baseline
-INFO  Migrations complete
+INFO  Running Alembic migrations (alembic upgrade head)
+INFO  [alembic.runtime.migration] Running upgrade  -> baseline_20260830, current schema baseline
+INFO  Alembic migrations completed successfully
 ```
 
 ### Existing database (baseline applied)
 
 ```
-INFO  Running alembic upgrade head
-INFO  Database already at head revision
+INFO  Running Alembic migrations (alembic upgrade head)
+INFO  Alembic migrations completed successfully
 ```
 
 A database stamped with one of the removed pre-baseline revisions is not supported; recreate it instead.
@@ -265,17 +267,18 @@ A database stamped with one of the removed pre-baseline revisions is not support
 Once upgrade-compatible deployments are supported, a future revision may follow the baseline:
 
 ```
-INFO  Running alembic upgrade head
-INFO  Running upgrade baseline_20260830 -> c3d4e5f6a7b8, add_playlist_table
-INFO  Migrations complete
+INFO  Running Alembic migrations (alembic upgrade head)
+INFO  [alembic.runtime.migration] Running upgrade baseline_20260830 -> c3d4e5f6a7b8, add_playlist_table
+INFO  Alembic migrations completed successfully
 ```
 
 ## Troubleshooting
 
-### "Database revision is newer than code"
+### "Can't locate revision identified by ..." (database newer than code, or an unsupported old revision)
 
-The database was migrated by a newer version of Nomarr. Update the application code
-to match or restore the database from backup.
+The database was migrated by a newer version of Nomarr, or was created from a pre-baseline
+revision. Update the application code to match, or recreate the database (pre-baseline
+databases are unsupported).
 
 ### "Migration chain broken"
 

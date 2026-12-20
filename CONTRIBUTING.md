@@ -13,7 +13,7 @@ Thank you for your interest in contributing to Nomarr! This document provides gu
 1. Check [existing issues](https://github.com/xiaden/nomarr/issues) to avoid duplicates
 2. Use the bug report template when creating a new issue
 3. Include:
-   - Nomarr version (check container logs or `config/nomarr.yaml`)
+   - Nomarr version (the image tag you run, or the commit hash if built from source)
    - Docker/system environment details
    - Steps to reproduce
    - Expected vs actual behavior
@@ -47,13 +47,14 @@ Thank you for your interest in contributing to Nomarr! This document provides gu
 - Pull requests target `develop` (hotfixes targeting `main` require explicit coordination)
 - CI must pass before merge on `develop` or `main`. Checks run in **independent workflows** that each report their own result (no monolithic chain):
   - **Backend quality** (`.github/workflows/backend-quality.yml`): `ruff check .`, `ruff format --check .`, `mypy nomarr/ --config-file pyproject.toml`, `lint-imports`, `deptry . --known-first-party nomarr`
-  - **Backend tests** (`.github/workflows/backend-tests.yml`): `pytest tests/ -v -m "not container_only and not requires_database and not code_smell"` plus the ADR-042 architecture-QC suite run explicitly (`pytest tests/test_architecture_qc.py -v`)
+  - **Backend tests** (`.github/workflows/backend-tests.yml`): `pytest tests/ -v -m "not container_only and not requires_database and not code_smell"`, plus the ADR-042 architecture-QC suite (`pytest tests/test_architecture_qc.py -v -m code_smell`)
   - **Database tests** (`.github/workflows/backend-tests.yml`, `database-tests` job): `pytest tests/ -v -m requires_database` (requires Docker; testcontainers starts `pgvector/pgvector:pg17`)
   - **Frontend checks** (`.github/workflows/frontend-checks.yml`, for `ui/`): `npm ci`, API types current against `ui/openapi.json`, `npm run typecheck`, `npm run test`, and `npm run build`
-  - **Docker publish** (`.github/workflows/docker-publish.yml`): stable/prerelease `v*` tag pushes require exact-commit CI; manual dispatch may promote only `preview` or `develop`
+  - **Docs check** (`.github/workflows/docs-check.yml`, pull requests to `main`/`develop`, non-draft): if the PR changes a `.py` file under `nomarr/{interfaces,services,workflows,components,persistence,helpers}/` or a `build_resources/models/*.json`, it must also change `readme.md` (or `API_REFERENCE.md`, which does not exist), or the check fails
+  - **Docker publish** (`.github/workflows/docker-publish.yml`): runs on `v*` tag pushes (needs exact-commit CI) and manual dispatch (promotes only the `preview` or `develop` alias). Contributors do not trigger it
   - **CodeQL** (`.github/workflows/codeql.yml`) on push to `main`, pull requests to `main`, and on a weekly schedule
 - Python code passes `ruff` linting and `mypy` type checking (zero errors)
-- UI code type-checks (`npm run typecheck --prefix ui`)
+- UI code type-checks and its tests pass (`npm run typecheck --prefix ui`, `npm run test --prefix ui`)
 - **There is no `pre-commit` hook.** Enforcement is CI-owned; run the gates locally before pushing (see [Running Tests](#running-tests)).
 - **The web UI bundle is built by CI/Docker, not committed.** The generated tree under `nomarr/public_html/` is gitignored and produced inside the Docker image by the `dockerfile`'s Node builder stage. Do not commit UI build output.
 - All relevant tests pass locally before you open or update the PR
@@ -85,7 +86,7 @@ Essentia models are licensed under CC BY-NC-SA 4.0 with ShareAlike requirements.
 Nomarr uses a **layered clean architecture** with strict dependency rules:
 
 ```
-interfaces → services → workflows → components → (persistence / helpers)
+interfaces → facades → services → workflows → components → (persistence / helpers)
 ```
 
 **Key Rules:**
@@ -95,19 +96,23 @@ interfaces → services → workflows → components → (persistence / helpers)
 3. **No global state** - config is loaded once and passed via parameters
 4. **Type annotations are mandatory** - all Python code must be fully typed
 5. **Essentia is isolated** — only `components/ml/audio/ml_audio_comp.py` (audio loading) and `components/ml/audio/ml_preprocess_comp.py` (mel spectrogram) import essentia. Essentia is not the ML backend — ONNX Runtime is.
-6. **Persistence is components-only** — only the components layer may call persistence. Services, workflows, and interfaces must never access the database directly.
-7. **Discovery-based workers** — a single worker type claims files from the `songs` collection. There is no queue-based processing.
+6. **Only persistence touches storage internals** — SQL, repositories and ORM models stay inside `nomarr/persistence/`. Higher layers use the injected `Database` intent facade, and only for thin calls (ADR-046); `lint-imports` enforces the boundary.
+7. **Discovery-based workers** — a single worker type claims files from the `songs` table. There is no queue-based processing.
+8. **Schema changes edit the single baseline** — change `alembic/versions/001_current_schema_baseline.py` and the ORM model together; do not add stacked revisions before 1.0 ([migrations](docs/dev/migrations.md)).
+9. **Python is managed by `uv` only** — `uv sync --locked`; never `pip install`. Dependency changes go through `pyproject.toml` and `uv.lock`.
+10. **Algorithms are not up for casual change** — search, calibration and nom-tagging behavior changes need maintainer sign-off first (open an issue).
 
 **Layer-specific instructions:**
 
-- `nomarr/interfaces/` - FastAPI routes, request/response models, DI wiring
+- `nomarr/interfaces/` - FastAPI routes, request/response models, CLI commands
+- `nomarr/facades/` - One domain API per area (library, tagging, calibration, ...); what interfaces call
 - `nomarr/services/` - Service layer, orchestrates workflows and components
 - `nomarr/workflows/` - Multi-step business logic, calls components
 - `nomarr/components/` - Reusable domain logic, calls persistence/helpers
 - `nomarr/persistence/` - Database access, SQL queries
-- `nomarr/helpers/` - Pure utility functions, no nomarr imports
+- `nomarr/helpers/` - DTOs, exceptions and pure utilities; imports nothing from `nomarr`
 
-See [.github/instructions/](.github/instructions/) for detailed layer conventions.
+See [docs/dev/architecture.md](docs/dev/architecture.md) for the full layering rules (`facades/` sits between interfaces and services; `lint-imports` is the authority).
 
 ## 🔧 Development Setup
 
@@ -118,8 +123,8 @@ All development targets the `develop` branch. Clone the repository and switch to
 - Python 3.12+ (uv selects it via the committed `.python-version`)
 - [uv](https://docs.astral.sh/uv/) >= 0.12.13 — Nomarr's sole Python package/environment manager. Keep it current with `uv self update`.
 - Node.js 24 (for the web UI)
-- Docker + Docker Compose
-- NVIDIA GPU with CUDA support (for ML inference)
+- Docker + Docker Compose (PostgreSQL for local runs; testcontainers for the database tests)
+- NVIDIA GPU with CUDA (only to run the full app against real audio; the dev environment, unit tests and CI use the CPU build and need none)
 
 ### Local Setup
 
@@ -135,11 +140,13 @@ All development targets the `develop` branch. Clone the repository and switch to
 
    ```bash
    # Create/update .venv and install the locked dev + CPU dependency set.
-   # Run this once from an external terminal before starting OpenCode.
    uv sync --locked
 
-   # Activate it for manual terminal work (OpenCode activates it automatically).
+   # Activate it, or call tools as .venv/bin/<tool> as the commands below do.
    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+   # The dev venv has no Essentia (audio decode/mel code needs the Docker image);
+   # tests that need it call pytest.importorskip("essentia") and skip themselves.
    ```
 
 3. **Web UI setup:**
@@ -155,9 +162,12 @@ All development targets the `develop` branch. Clone the repository and switch to
    # From repo root
    docker compose -f docker/compose.yaml up -d nomarr-postgres  # Start database only
 
-    # In one terminal - backend (activate first in a manual terminal)
+   # In one terminal - backend. It needs a database URL; the compose file publishes
+   # PostgreSQL on localhost:5432 and docker/nomarr-postgres.env holds the credentials
+   # (the default URL is in docker/nomarr.env.example, with host nomarr-postgres -> localhost).
    source .venv/bin/activate
-   uvicorn nomarr.interfaces.api.api_app:api_app --reload --port 8356
+   export PG_DATABASE_URL='postgresql+psycopg2://<user>:<password>@localhost:5432/<db>'
+   python -m nomarr.start   # what the image runs; applies Alembic migrations, starts workers and the API on port 8356
 
    # In another terminal - web UI (proxies /api to NOMARR_API, default http://127.0.0.1:8356)
    cd ui
@@ -186,7 +196,7 @@ All development targets the `develop` branch. Clone the repository and switch to
 
 ### Running Tests
 
-These commands mirror the independent CI gates. Run them locally before pushing — CI enforces the same commands, but does not run on your machine, and there is no pre-commit hook to do it for you. In a manual terminal, create `.venv` with `uv sync --locked` if it does not exist yet, then activate it first; OpenCode prepends the workspace venv automatically and refuses to run its shell when the venv is missing.
+These commands mirror the independent CI gates. Run them locally before pushing — CI enforces the same commands, but does not run on your machine, and there is no pre-commit hook to do it for you. Create `.venv` with `uv sync --locked` first if it does not exist yet.
 
 ```bash
 # Backend quality (matches backend-quality.yml)
@@ -199,8 +209,8 @@ These commands mirror the independent CI gates. Run them locally before pushing 
 # Backend tests (matches backend-tests.yml)
 .venv/bin/pytest tests/ -v -m "not container_only and not requires_database and not code_smell"
 # ADR-042 architecture/quality enforcement is excluded by the `not code_smell`
-# expression above, so run it explicitly as CI does:
-.venv/bin/pytest tests/test_architecture_qc.py -v
+# expression above (and by the default `-m` in pyproject.toml), so run it explicitly as CI does:
+.venv/bin/pytest tests/test_architecture_qc.py -v -m code_smell
 # PostgreSQL/pgvector-backed tests (matches backend-tests.yml `database-tests`
 # job). Requires Docker: the fixtures use testcontainers, which starts its own
 # pgvector/pgvector:pg17 container (or set NOMARR_TEST_DATABASE_URL).
@@ -216,11 +226,27 @@ cd ..
 # After changing an API route or type, regenerate the UI's API types:
 .venv/bin/python scripts/dump_openapi.py && npm run api:types --prefix ui
 
-# End-to-end tests (requires Docker environment; run from e2e/)
-cd e2e && npx playwright test
+# End-to-end tests need a running Nomarr image; see e2e/README.md (CI runs them manually only)
 ```
 
-**E2E, docs, and security are independent workflows.** E2E (`.github/workflows/e2e.yml`) is manual-only (`workflow_dispatch`) and by default runs against the immutable image tagged `sha-<full-commit-sha>` for the commit under test. Docs consistency (`.github/workflows/docs-check.yml`) runs on pull requests. CodeQL (`.github/workflows/codeql.yml`) is the security gate, scheduled weekly and on PRs to `main`.
+**E2E, docs, and security are independent workflows.** E2E (`.github/workflows/e2e.yml`) is manual-only (`workflow_dispatch`) and by default runs against the immutable image tagged `sha-<full-commit-sha>` for the commit under test. Docs consistency (`.github/workflows/docs-check.yml`) runs on pull requests. CodeQL (`.github/workflows/codeql.yml`) is the security gate, run weekly and on pushes and PRs to `main`.
+
+### Writing a Test
+
+- Put it under `tests/`, mirroring the `nomarr/` path (for example `nomarr/components/tagging/x_comp.py` -> `tests/unit/components/tagging/test_x_comp.py`); files are `test_*.py`. Mark tests that need PostgreSQL with `@pytest.mark.requires_database` (fixtures in `tests/characterization/conftest.py` and `tests/integration/conftest.py` start a pgvector container with testcontainers, or use `NOMARR_TEST_DATABASE_URL`). Markers are listed in `pyproject.toml` (`--strict-markers`); see [tests/TEST_STRUCTURE.md](tests/TEST_STRUCTURE.md).
+- A test exists to prove a condition someone asked for. Each new or materially changed test carries an `` line in its docstring naming the issue, request or decision it proves (see any file in `tests/unit/helpers/` for the form). Tests that only exercise internals, pin the shape of source or config files, or pad coverage are not accepted.
+- Every non-public API route must require a session or API key; `tests/unit/interfaces/test_route_authentication.py` enforces it.
+
+### Building the Docker image
+
+`dockerfile.base` builds the heavy base (CUDA, Essentia, locked Python deps) and needs the `build_resources/essentia` git submodule (`git submodule update --init`); `dockerfile` builds the app on top of it. Only rebuild the base when dependencies or the base change:
+
+```bash
+docker build -f dockerfile.base -t ghcr.io/xiaden/nomarr-base:local .
+docker build --build-arg BASE_TAG=local -t nomarr-dev:local -f dockerfile .
+```
+
+Never point a test run at a real music library: tag writes modify files.
 
 ### Validating CI Completion for an Exact Commit
 
@@ -259,6 +285,8 @@ validator uses a prefix-aware matcher that consumes and requires every leg whose
 name starts with `Analyze (` — see
 [docs/dev/validate-commit.md](docs/dev/validate-commit.md).
 
+**Known gap:** the `build-and-push` and `promote` keys do not match the job display names in `docker-publish.yml`, and that workflow runs only for release tags, so for a branch commit add `--skip build-and-push --skip promote` (details in [docs/dev/validate-commit.md](docs/dev/validate-commit.md)).
+
 **Exit codes:** `0` = every required check present, completed, and successful.
 `1` = a required check is missing, pending, or unsuccessful (failure/skipped/
 cancelled/neutral/etc.), or the API returned runs for a different `head_sha`
@@ -274,15 +302,15 @@ consider this commit done", not "go fix it for me".
 
 ### Python
 
-- **Formatter:** `ruff format` (automatically applied)
+- **Formatter:** `ruff format` (CI runs `ruff format --check .`; nothing applies it for you)
 - **Linter:** `ruff check` (must pass with zero errors)
 - **Type checker:** `mypy` (must pass with zero errors, config in `pyproject.toml`)
-- **Line length:** 100 characters
+- **Line length:** 120 characters (`pyproject.toml`)
 - **Imports:** Sorted with `ruff` (groups: stdlib, third-party, local)
 
 ### TypeScript/React
 
-- **Linter:** ESLint with React plugin
+- **Checks:** `tsc` (`npm run typecheck`) and Vitest; there is no ESLint
 - **Style:** Functional components with hooks
 - **Naming:** PascalCase for components, camelCase for functions/variables
 
@@ -302,7 +330,7 @@ Refactor service layer to use workflow orchestration
 
 ## 🚫 What We're Not Accepting (Yet)
 
-- Forward-only database migrations (migrations exist but no rollback support)
+- Stacked Alembic revisions: before 1.0 the schema is one baseline that is edited in place (see [docs/dev/migrations.md](docs/dev/migrations.md))
 - Alternative ML backends without discussion first
 - UI framework changes
 - Major architectural changes without RFC
@@ -311,7 +339,7 @@ Refactor service layer to use workflow orchestration
 
 - [Architecture Documentation](docs/dev/architecture.md)
 - [Copilot Instructions](.github/copilot-instructions.md) (developer context)
-- [Layer-Specific Instructions](.github/instructions/)
+- [Test conventions](tests/TEST_STRUCTURE.md)
 
 ## 📄 License
 

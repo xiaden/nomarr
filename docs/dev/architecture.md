@@ -8,7 +8,7 @@ ONNX Runtime; Essentia only decodes audio.
 ## Layers
 
 Dependencies point down only. import-linter enforces this
-(`pyproject.toml`, run by `tests/test_architecture_qc.py` and CI).
+(`[tool.importlinter]` in `pyproject.toml`, run by `tests/test_architecture_qc.py` and CI).
 
 ```text
 interfaces/   routes and CLI commands: parse, authenticate, call a facade, serialize
@@ -16,7 +16,7 @@ interfaces/   routes and CLI commands: parse, authenticate, call a facade, seria
 facades/      one convenience API per domain (library, tagging, calibration, navidrome, ...)
     ↓    ↘
     ↓    services/   stateful machinery: pipeline jobs, workers, file watcher, config cache, health
-    ↓    ↙
+    ↓    ↙   (a service may call workflows; it never imports a facade or interface)
 workflows/    task-oriented use cases built from components
     ↓
 components/   one responsibility each, tied to one persistence owner or one domain of work
@@ -40,28 +40,34 @@ Rules:
 ## Background jobs
 
 `services/pipeline_svc.py` (`LibraryPipelineService`) owns every library
-background job: scans, tag writes, calibration generation and calibration
-apply. It starts and stops them on `BackgroundTaskService`, keeps their
+background job: scans, tag writes (8 files at a time), calibration generation
+and calibration apply, and Curate's format jobs (format conversion and
+container-tag clean, which share one per-library task slot and hold the
+library's tag-write admission while they rewrite files). It starts and stops them on `BackgroundTaskService`, keeps their
 progress, reports their status, and advances each library's four pipeline
 axes (`scan_state`, `ml_state`, `calibration_state`, `tag_write_state`) when
 they finish. Facades call it; routes never start threads.
 
 Task ids are derived from the library's immutable `library_uuid`
-(`helpers/task_ids.py`), so renaming a library never orphans its jobs.
+(`helpers/task_ids.py`, e.g. `library-scan-<uuid>`, `library-format_convert-<uuid>`,
+`write_tags:<uuid>`), so renaming a library never orphans its jobs.
 
-ML inference is separate: `WorkerSystemService` runs discovery workers in
-child processes that claim songs needing analysis.
+ML inference is separate: `WorkerSystemService` runs `DiscoveryWorker`
+processes that claim songs needing analysis. A single in-process
+`TagExtractionWorker` thread reads file tags for newly scanned songs. See
+[Workers](workers.md).
 
 ## Persistence
 
 - Reads and writes go through `db.library`, `db.app` and `db.ml`.
-- Each repository method runs inside `map_persistence_exceptions(session)`. A
+- Repository methods run inside `map_persistence_exceptions(session)`
+  (`persistence/sql/exceptions.py`). A
   transaction that a method opens and only reads in is closed when it
   returns, so no connection sits idle in a transaction. Transactions that
   wrote are committed by their owner, as before.
 - Embeddings of every backbone share one `halfvec` column. Each backbone gets
   its own partial HNSW index on `embedding::halfvec(dim)` over cold-tier rows,
-  created when that backbone is first promoted to cold.
+  created when that backbone is first promoted to cold. See [Vector Stores](vector-stores.md).
 
 ## Schema
 
@@ -76,8 +82,7 @@ service loads, from the project root whatever the working directory.
 A test exists to prove a condition someone asked for: a user request, an
 issue, or a recorded decision. Each new or materially changed test carries an
 `` line naming that source. Tests that only exercise internals, pin the
-shape of source or config files, or pad coverage are deleted. See
-`out-workshop-ai/skyscow` `config/instructions/validation-mandate.md`.
+shape of source or config files, or pad coverage are deleted.
 
 ## Research code
 

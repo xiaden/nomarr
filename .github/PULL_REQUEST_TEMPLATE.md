@@ -72,15 +72,18 @@ Which layers are affected? (Check all that apply)
 
 - [ ] Python code passes `ruff check` with zero errors
 - [ ] Python code passes `mypy` with zero errors
-- [ ] Python code passes `import-linter` (layer boundaries)
+- [ ] Python code passes `ruff format --check .` and `lint-imports` (layer boundaries)
 - [ ] UI passes `npm run typecheck --prefix ui && npm run test --prefix ui` (if applicable)
-- [ ] All tests pass
+- [ ] All tests pass (including `pytest tests/test_architecture_qc.py -m code_smell`)
+- [ ] New or changed tests carry an `` line naming the request, issue or decision they prove
+- [ ] PR targets `develop`
+- [ ] Schema changes edit the single baseline and the ORM model together (no stacked revisions before 1.0)
 - [ ] Code follows existing patterns and conventions
 
 **Documentation:**
 
 - [ ] Docstrings added/updated for public APIs
-- [ ] README.md updated (if user-facing changes)
+- [ ] `readme.md` updated (CI's docs-check requires it when `nomarr/**/*.py` changes)
 - [ ] CONTRIBUTING.md updated (if process changes)
 - [ ] Architecture docs updated (if structural changes)
 - [ ] Inline comments added for complex logic
@@ -89,7 +92,7 @@ Which layers are affected? (Check all that apply)
 
 - [ ] This PR introduces breaking changes (explain below)
 - [ ] Migration guide provided (if breaking changes)
-- [ ] Pre-alpha policy acknowledged (breaking changes are acceptable)
+- [ ] Alpha policy acknowledged (breaking changes are acceptable before 1.0)
 
 ## ML Model Changes
 

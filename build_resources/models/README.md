@@ -40,6 +40,10 @@ These models are from the Essentia project:
 - Models: <https://essentia.upf.edu/models.html>
 - GitHub: <https://github.com/MTG/essentia>
 
+## Using these files
+
+The `.onnx` files are committed to this repository; there is no download step. The `dockerfile` copies this directory to `/app/models` in the image (`NOMARR_MODELS`).
+
 ## Citation
 
 If you use these models in your research, please cite:

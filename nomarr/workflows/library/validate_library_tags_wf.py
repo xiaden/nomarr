@@ -1,4 +1,4 @@
-"""Validate that tagged files have complete nom:* tag coverage for all model heads."""
+"""Find written songs that carry none of the tags Nomarr writes for its heads."""
 
 from __future__ import annotations
 
@@ -6,9 +6,14 @@ import logging
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.library.library_song_state_comp import get_songs_with_incomplete_tags, transition_song_state
+from nomarr.components.library.library_song_state_comp import (
+    count_songs_in_state,
+    get_songs_with_incomplete_tags,
+    transition_song_state,
+)
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.helpers.constants.file_states import STATE_NOT_WRITTEN, STATE_WRITTEN
+from nomarr.helpers.constants.head_shares import HEAD_SHARE_CLASSES, SHARE_TAG_PREFIX
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -24,12 +29,12 @@ def validate_library_tags_workflow(
     namespace: str = "nom",
     auto_repair: bool = True,
 ) -> dict[str, Any]:
-    """Validate per-file completeness of nom:* names for all discovered heads.
+    """Find written songs whose stored tags hold none of the heads' shares.
 
-    A file with a ``written`` edge is considered *complete* only if it has
-    at least one tag edge for every discovered head (model_key + label) under
-    the namespace.  Missing any head name marks the file incomplete.  Auto-repair
-    removes the ``written`` edge so the file is rediscovered for tag writing.
+    Nomarr writes one ``nom:share-<slug>`` per head (``HEAD_SHARE_CLASSES``). A
+    song may lack some (an instrumental has no vocal-pitch share), so a song is
+    *incomplete* only when it carries none of them. Auto-repair removes the
+    ``written`` edge so the file is rediscovered for tag writing.
 
     Args:
         db: Database instance
@@ -50,17 +55,14 @@ def validate_library_tags_workflow(
 
     """
     heads = discover_heads(models_dir, db)
-    expected_heads: list[dict[str, Any]] = []
-    for head in heads:
-        model_key = head.backbone
-        expected_heads.append(
-            {
-                "head_key": f"{model_key}:{head.name}",
-                "labels": head.labels,
-                # Tag name contains model_key without dashes (see calibration_repo)
-                "model_key_for_tag": model_key.replace("-", ""),
-            }
-        )
+    expected_heads: list[dict[str, Any]] = [
+        {
+            "head_key": f"{head.backbone}:{head.name}",
+            "tag_name": f"{SHARE_TAG_PREFIX}{HEAD_SHARE_CLASSES[head.name][1]}",
+        }
+        for head in heads
+        if head.name in HEAD_SHARE_CLASSES
+    ]
 
     expected_count = len(expected_heads)
     if expected_count == 0:
@@ -98,9 +100,10 @@ def validate_library_tags_workflow(
         transition_song_state(db, identities, STATE_WRITTEN, STATE_NOT_WRITTEN)
         repaired = len(incomplete)
 
+    checked = count_songs_in_state(db, STATE_WRITTEN, library)
     return {
-        "files_checked": len(results),
-        "complete_files": len(results) - len(incomplete),
+        "files_checked": checked,
+        "complete_files": checked - len(incomplete),
         "incomplete_files": len(incomplete),
         "files_repaired": repaired,
         "missing_names_summary": dict(missing_counter),

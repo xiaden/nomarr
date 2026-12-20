@@ -1,16 +1,16 @@
-# Production Deployment Guide
+# Deployment Guide
 
-**Deploy Nomarr in Production with Docker**
+**Run Nomarr on a home server with Docker**
 
 ---
 
-## ⚠️ Pre-Production Checklist
+## ⚠️ Before You Deploy
 
-- [ ] Nomarr is **alpha software** (breaking changes possible before 1.0)
+- [ ] Nomarr is **alpha software** (breaking changes possible before 1.0). Read [SECURITY.md](../../SECURITY.md) first: don't expose it directly to the internet; put it behind a reverse proxy with TLS
 - [ ] Database migrations auto-apply on startup (forward-only, no rollback)
 - [ ] Plan for regular backups
 - [ ] GPU strongly recommended for acceptable performance
-- [ ] Budget 5–10 GB storage for application + database
+- [ ] Budget storage for the database: roughly 4–5 GB per 10,000 songs (about 21 GB for 46,000 songs on one install; embeddings dominate), plus a few GB for the image
 - [ ] Ensure library storage is reasonably fast (SSD recommended)
 
 ---
@@ -23,7 +23,7 @@
 - **RAM:** 16 GB (32 GB recommended)
 - **Storage:**
   - System: 50 GB SSD
-  - Database: ~100 MB per 10,000 tracks
+  - Database: roughly 4–5 GB per 10,000 tracks (measured on one install)
 - **GPU:** NVIDIA GTX 1660 or better (RTX series recommended)
 - **Network:** 100 Mbps+ for remote library access
 
@@ -95,98 +95,80 @@ Verify GPU access:
 docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
 ```
 
-### 3. Create Deployment Directory
+### 3. Get the Compose Files
 
 ```bash
-sudo mkdir -p /opt/nomarr
-sudo chown $USER:$USER /opt/nomarr
-cd /opt/nomarr
+sudo mkdir -p /opt/nomarr && sudo chown $USER:$USER /opt/nomarr
+git clone https://github.com/xiaden/nomarr.git /opt/nomarr/src
+cd /opt/nomarr/src/docker
+cp nomarr.env.example nomarr.env
 ```
+
+The commands below assume you run Compose from `/opt/nomarr/src/docker`; adjust paths in the scripts if you copy the files elsewhere.
 
 ---
 
 ## Production Configuration
 
-### 1. Environment File
+### 1. Environment Files
 
-Nomarr uses a single environment file:
+Two files, both in `docker/`:
 
-**`nomarr.env`**:
+- **`nomarr.env`** — gives the app `PG_DATABASE_URL` (required; Nomarr will not start without it). The example points at the `nomarr-postgres` service.
+- **`nomarr-postgres.env`** — `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` for the database container. These must match the user, password and database in `PG_DATABASE_URL`. **Change the defaults for any host reachable by others**, in both files, before first start (changing them later does not change an existing database).
 
-```bash
-# Nomarr manages its own internal PostgreSQL database.
-# No external database connection configuration is required.
-```
+### 2. Optional `config/config.yaml`
 
-### 2. Production `config/nomarr.yaml`
-
-```bash
-mkdir -p config
-```
-
-Create `config/nomarr.yaml`:
+Nomarr reads `/app/config/config.yaml` (host: `./config/config.yaml`) when present; none is required. Every key can also be set as an `NOMARR_<KEY>` environment variable (for example `NOMARR_TAGGER_WORKER_COUNT=2`). `./config` must be writable by uid 1000.
 
 ```yaml
-# Production Nomarr Configuration
-
 library_root: "/media"
-models_dir: "/app/models"
 ```
-
-Most settings have sensible defaults. Libraries are configured via the Web UI.
-
-**Optional settings you may want to tune** (via `config/nomarr.yaml` or environment variables):
 
  | Setting | Default | Description |
  | --------- | --------- | ------------- |
+ | `library_root` | `/media` | Base path of the library folder picker, inside the container |
  | `tagger_worker_count` | auto (1) | Number of ML worker processes (1–8) |
- | `library_auto_tag` | `true` | Automatically process discovered files |
- | `calibrate_heads` | `false` | Enable calibration for tag thresholds |
+ | `library_auto_tag` | `true` | Queue new and changed files for analysis after a scan |
+ | `library_ignore_patterns` | empty | Comma-separated path patterns scans skip (e.g. `*/Audiobooks/*,*.tmp`) |
+ | `vector_group_size` | 15 | Songs per similarity neighbourhood (5–100) |
+ | `vector_search_thoroughness` | 10 | Percent of neighbourhoods searched (1–100) |
+ | `calibrate_heads` | `false` | Development calibration bundles; leave off |
+ | `admin_password` | unset | Initial admin password; only used on first start. Otherwise one is generated and logged once |
 
-All settings can also be changed via the Web UI's Settings page at runtime.
+Spotify (`spotify_client_id`, `spotify_client_secret`) and Navidrome (`navidrome_api_url`, `navidrome_api_user`, `navidrome_api_password`, `navidrome_path_prefix_map`) settings, and personal-mix settings (`pp_*`), are in the same file. Most settings can also be changed in **Settings** at runtime; `library_root` and `admin_password` cannot.
 
 ### 3. Production `compose.yaml`
+
+Start from `docker/compose.yaml` in the repository. It runs two services, `nomarr` and `nomarr-postgres`. For production, the changes you normally make:
 
 ```yaml
 services:
   nomarr:
-    image: ghcr.io/xiaden/nomarr:latest
-    container_name: nomarr
+    image: ghcr.io/xiaden/nomarr:latest   # or pin a version, e.g. :1.0.0
     user: "1000:1000"
-    stop_grace_period: 30s
-    networks:
-      - front_network
-    restart: unless-stopped
-    env_file:
-      - nomarr.env
-    # Uncomment for direct access (without reverse proxy):
-    # ports:
-    #   - "8356:8356"
+    # ports: remove "8356:8356" if a reverse proxy on a shared Docker network reaches nomarr:8356
+    networks: [default, front_network]
     volumes:
       - ./config:/app/config
-      - /path/to/your/music:/media:ro  # CHANGE THIS
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+      - /path/to/your/music:/media         # writable: Nomarr writes tags (see below)
+  nomarr-postgres:
+    # remove the published "5432:5432" port unless you need outside access
+    networks: [default]
 
 networks:
   front_network:
-    external: true   # Your reverse proxy network
+    external: true   # your reverse proxy network
 ```
 
-**Production features:**
+**Notes:**
 
-- Pre-built image from GitHub Container Registry
-- Models packaged in image (no separate volume needed)
-- Non-root user (1000:1000)
-- GPU reservation for CUDA acceleration
-- Reverse proxy network for external access
-- 30-second graceful shutdown period
-- Internal PostgreSQL database managed automatically
+- Models are packaged in the image; no model volume is needed
+- The container runs as non-root `1000:1000`; `./config` and the music folder must be writable by it
+- Mount the music folder `:ro` **only** if every library writes no tags and you never use Curate → Formats (which rewrites files and deletes originals)
+- The `nomarr` service waits for the database health check
+- GPU reservation (`deploy.resources.reservations.devices`) stays in the file; remove it for CPU-only
+- Database data lives in the `pg_data` volume; `docker compose down -v` deletes it
 
 ---
 
@@ -328,7 +310,7 @@ services:
               capabilities: [gpu]
 ```
 
-Increase `tagger_worker_count` in `config/nomarr.yaml` or via the Web UI to take advantage of multiple GPUs.
+Increase `tagger_worker_count` (Settings → Workers or `config/config.yaml`) to take advantage of multiple GPUs.
 
 ---
 
@@ -357,21 +339,23 @@ services:
 
 ```bash
 # From inside Docker network
-docker exec nomarr curl -s http://localhost:8356/api/web/health
+docker exec nomarr curl -sf http://localhost:8356/info
 ```
+
+(`/info` needs no login and returns `{"status":"healthy",...}`; the `/api/web/*` endpoints require a session and return 401 without one.) The container also has a built-in health check, visible in `docker compose ps`.
 
 **Simple automated monitoring** (`/opt/nomarr/monitor.sh`):
 
 ```bash
 #!/bin/bash
-HEALTH_URL="http://localhost:8356/api/web/health"
+HEALTH_URL="http://localhost:8356/info"
 LOG_FILE="/var/log/nomarr-monitor.log"
 
 response=$(docker exec nomarr curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL")
 
 if [ "$response" != "200" ]; then
     echo "$(date): Health check failed (HTTP $response)" >> "$LOG_FILE"
-    docker compose -f /opt/nomarr/compose.yaml restart nomarr
+    docker compose -f /opt/nomarr/src/docker/compose.yaml restart nomarr
 else
     echo "$(date): OK" >> "$LOG_FILE"
 fi
@@ -383,13 +367,29 @@ crontab -e
 */5 * * * * /opt/nomarr/monitor.sh
 ```
 
+### Tracing (optional)
+
+Nomarr can send request traces to an OpenTelemetry collector (Jaeger, Tempo, an OTel Collector, and so on). It is off unless you set an OTLP endpoint; with none set, nothing is loaded and nothing is sent.
+
+Add to `docker/nomarr.env`:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318   # OTLP over HTTP
+OTEL_SERVICE_NAME=nomarr                                 # how the service is named in traces
+```
+
+- One trace is sent per HTTP request, holding every SQL statement that request ran.
+- `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` works instead of the general endpoint, and the other standard `OTEL_*` exporter variables (headers, timeouts) apply.
+- `OTEL_SDK_DISABLED=true` turns tracing off even when an endpoint is set.
+- Health checks (`/info`, `/api/web/health`) and static files are not traced, and neither is database work outside a request (worker polls, background jobs).
+
 ---
 
 ## Backup Strategy
 
 ### Database Backup
 
-Nomarr uses an internal PostgreSQL database. Back up the database using `pg_dump` from within the container:
+The database runs in the `nomarr-postgres` container; run `pg_dump` there (the `nomarr` container has no `pg_dump`). Use the user and database name from `nomarr-postgres.env`:
 
 **Automated backup script** (`/opt/nomarr/backup.sh`):
 
@@ -400,10 +400,7 @@ DATE=$(date +%Y%m%d_%H%M%S)
 
 mkdir -p "$BACKUP_DIR"
 
-# Back up PostgreSQL database from within the Nomarr container
-docker exec nomarr pg_dump -U nomarr nomarr > "$BACKUP_DIR/nomarr_$DATE.sql"
-
-# Compress the backup
+docker exec nomarr-postgres pg_dump -U nomarr nomarr > "$BACKUP_DIR/nomarr_$DATE.sql"
 gzip "$BACKUP_DIR/nomarr_$DATE.sql"
 
 # Keep only last 7 days
@@ -424,8 +421,10 @@ crontab -e
 
 ```bash
 tar -czf /opt/nomarr/backups/config_$(date +%Y%m%d).tar.gz \
-  /opt/nomarr/config \
-  /opt/nomarr/compose.yaml
+  /opt/nomarr/src/docker/config \
+  /opt/nomarr/src/docker/compose.yaml \
+  /opt/nomarr/src/docker/nomarr.env \
+  /opt/nomarr/src/docker/nomarr-postgres.env
 ```
 
 ---
@@ -434,20 +433,15 @@ tar -czf /opt/nomarr/backups/config_$(date +%Y%m%d).tar.gz \
 
 ### Database
 
-PostgreSQL handles optimization automatically. For large libraries, ensure the database volume is on fast storage (SSD/NVMe).
+For large libraries, put the `pg_data` volume on fast storage (SSD/NVMe).
 
 ### Disk I/O
 
-**Mount music library read-only:**
-
-```yaml
-volumes:
-  - /mnt/music:/media:ro
-```
+Keep the music library on fast storage; slow network mounts bottleneck scanning. Use the Poll watch mode on network shares.
 
 ### Worker Tuning
 
-Start with the default worker count (1) and increase via the Web UI's Settings page:
+Start with the default worker count (1) and increase in **Settings → Workers** (Advanced section):
 
 - **Increase if:** GPU memory usage < 80%, GPU utilization < 90%
 - **Decrease if:** Out of memory errors or instability
@@ -477,7 +471,7 @@ sudo ufw enable
 
 ### Container Security
 
-The default compose.yaml already runs as non-root (`user: "1000:1000"`). For additional hardening:
+The compose file already runs as non-root (`user: "1000:1000"`). For additional hardening:
 
 ```yaml
 services:
@@ -490,7 +484,7 @@ services:
 
 ### Authentication
 
-Nomarr includes built-in admin password authentication for the Web UI. Change the default password:
+Nomarr includes built-in admin password authentication for the Web UI. The first-start password is generated and logged once (`docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"`). Change it:
 
 ```bash
 docker exec -it nomarr nom manage-password reset
@@ -503,12 +497,12 @@ docker exec -it nomarr nom manage-password reset
 ### Update Procedure
 
 ```bash
-cd /opt/nomarr
+cd /opt/nomarr/src/docker
 
 # Backup database first
-./backup.sh
+/opt/nomarr/backup.sh
 
-# Pull latest image
+# Pull latest image (if you build locally, git pull and rebuild instead)
 docker compose pull
 
 # Restart with new image
@@ -533,8 +527,8 @@ docker compose down
 docker compose up -d
 
 # If database is incompatible, restore from backup:
-gunzip -c /opt/nomarr/backups/nomarr_YYYYMMDD.sql.gz | \
-  docker exec -i nomarr psql -U nomarr nomarr
+gunzip -c /opt/nomarr/backups/nomarr_YYYYMMDD_HHMMSS.sql.gz | \
+  docker exec -i nomarr-postgres psql -U nomarr nomarr
 ```
 
 ---
@@ -550,7 +544,7 @@ nvidia-smi  # GPU memory
 
 **Common causes:** Too many workers, scanning a very large library
 
-**Solutions:** Reduce `tagger_worker_count` via Web UI Settings, restart
+**Solutions:** Reduce analysis workers in Settings → Workers, restart
 
 ### Slow Processing
 
@@ -559,14 +553,14 @@ nvidia-smi  # GPU memory
 **Solutions:**
 
 1. Verify GPU: `docker exec -it nomarr nvidia-smi`
-2. Move database to fast SSD
+2. Move the database volume to fast SSD
 3. Reduce worker count if seeing errors
 
 ### Connection Refused
 
 ```bash
 docker compose ps
-docker exec nomarr curl -s http://localhost:8356/api/web/health
+docker exec nomarr curl -sf http://localhost:8356/info
 sudo nginx -t
 ```
 

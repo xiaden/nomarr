@@ -29,7 +29,7 @@ What actually happened.
 
 **Nomarr Version:**
 
-- Check `docker compose logs nomarr | grep version` or `config/nomarr.yaml`
+- Image tag (for example `docker inspect nomarr --format '{{.Config.Image}}'`)
 - Commit hash: (if building from source)
 
 **System:**

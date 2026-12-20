@@ -70,9 +70,17 @@ def _claim_env(pg_session):
             return None
         return {"id": song_id, "library_id": lib_id, "normalized_path": songs[song_id]}
 
+    def get_song_ids_by_normalized_paths(identities: list[tuple[int, str]]) -> dict[tuple[int, str], int]:
+        by_path = {path: sid for sid, path in songs.items()}
+        return {(lid, path): by_path[path] for lid, path in identities if path in by_path}
+
     library_repo.get_library_by_uuid.return_value = library_row
     library_repo.get_library.return_value = library_row
+    library_repo.get_library_ids_by_uuids.side_effect = lambda uuids: {
+        u: lib_id for u in uuids if u == library_row["library_uuid"]
+    }
     song_repo.get_song_by_normalized_path.side_effect = get_song_by_normalized_path
+    song_repo.get_song_ids_by_normalized_paths.side_effect = get_song_ids_by_normalized_paths
     song_repo.get_song.side_effect = get_song
 
     def register(song_id: int) -> SongIdentity:
@@ -793,6 +801,21 @@ class TestAppRepository:
         deleted = repo._remove_claims(ClaimRemovalRequest(worker_ids=("w1",)))
         assert deleted == 1
         assert repo._count_claims() == 1
+
+    def test_song_ids_resolve_in_one_batch(self, pg_session) -> None:
+        # Spec: "Repair tags" marks every song of a library; resolving each song with its own
+        # query took 140 s for 46k songs, so ids resolve set-based, in input order, misses left out.
+        repo, register, _ = _claim_env(pg_session)
+        s1, s2 = register(1), register(2)
+        missing = _make_identity(3)
+        song_repo = cast("MagicMock", repo._song_repo)
+
+        resolved = repo._resolve_song_ids_map([s2, missing, s1, s2])
+
+        assert resolved == {s2: 2, s1: 1}
+        assert list(resolved) == [s2, s1]
+        song_repo.get_song_ids_by_normalized_paths.assert_called_once()
+        song_repo.get_song_by_normalized_path.assert_not_called()
 
     def test_remove_claims_by_song(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)

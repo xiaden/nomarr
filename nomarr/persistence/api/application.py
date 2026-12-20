@@ -123,12 +123,7 @@ class AppDb:
         or stale locators are omitted; callers never receive the generated
         handles and never need to coordinate a second transaction.
         """
-        unique_songs = list(dict.fromkeys(songs))
-        return [
-            song_id
-            for song_id in (self._app_repo._resolve_song_id(song) for song in unique_songs)
-            if song_id is not None
-        ]
+        return self._app_repo._resolve_song_ids(songs)
 
     def song_state_membership(self, song: SongIdentity) -> set[str]:
         """Return every processing-state membership for one SongLocator."""
@@ -140,9 +135,7 @@ class AppDb:
     def song_state_memberships(self, songs: Sequence[SongIdentity]) -> Mapping[SongIdentity, set[str]]:
         """Return memberships keyed by unique input locators, including misses."""
         unique_songs = list(dict.fromkeys(songs))
-        resolved = {
-            song: song_id for song in unique_songs if (song_id := self._app_repo._resolve_song_id(song)) is not None
-        }
+        resolved = self._app_repo._resolve_song_ids_map(unique_songs)
         memberships = self._song_state_repo.get_song_states_for_songs(list(resolved.values()))
         return {
             song: set(memberships.get(song_id, set())) if song_id is not None else set()

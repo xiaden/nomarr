@@ -75,8 +75,18 @@ with admin rights.
 
 ### Enrolment
 
-1. In Nomarr, create a code (valid 15 minutes, single use). From the web API,
-   logged in: `POST /api/web/api-key/navidrome-enrolment-code`.
+1. In Nomarr, create a code (valid 15 minutes, single use). The web UI has no
+   button for it; use the web API with a session token (log in with the admin
+   password, then ask for a code):
+
+   ```bash
+   TOKEN=$(curl -s -X POST http://nomarr:8356/api/web/authentication/login \
+     -H 'Content-Type: application/json' -d '{"password":"<admin password>"}' | jq -r .session_token)
+   curl -s -X POST http://nomarr:8356/api/web/api-key/navidrome-enrolment-code \
+     -H "Authorization: Bearer $TOKEN"
+   ```
+
+   The response holds the `code` and its `expires_at`. A session token lasts 24 hours.
 2. Put it in `enrolment_code` and save (or enable) the plugin.
 3. On start the plugin trades the code at `POST /api/v1/navidrome/enroll` for
    its own client credential and, if Nomarr has one configured
@@ -211,8 +221,9 @@ for more detail.
 ## Development
 
 The source is `src/`: `config.go` (settings), `client.go` (HTTP to Nomarr),
-`instantmix.go`, `playlists.go`, `descriptors.go` (descriptor ↔ Navidrome
-types) and `main.go` (registration and schedule). Host calls go through package
+`enrol.go` (enrolment), `instantmix.go`, `playlists.go`, `jobs.go` (the task
+queue), `moodmix.go`, `genrecleanup.go`, `descriptors.go` (descriptor ↔
+Navidrome types) and `main.go` (registration and schedule). Host calls go through package
 variables (`sendFunc`, `matchFunc`, `scrobblesFunc`, `subsonicFunc`,
 `configFunc`), so `main_test.go` runs on the host without Navidrome. The API
 contract is `nomarr/interfaces/api/v1/navidrome_v1_if.py`. Change both sides

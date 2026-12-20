@@ -23,7 +23,7 @@ Nomarr uses a **pipe/FD-based health monitoring system** for worker process life
 
  | Concern | Owner |
  | --------- | ------- |
- | Status tracking | `HealthMonitorService` (services/infrastructure) |
+ | Status tracking | `HealthMonitorService` (`nomarr/services/health_monitor_svc/`) |
  | Status types | `ComponentStatus` (helpers/dto/health_dto.py) |
  | Monitoring policy | `ComponentPolicy` (helpers/dto/health_dto.py) |
  | Lifecycle callbacks | `ComponentLifecycleHandler` protocol (helpers/dto/health_dto.py) |
@@ -33,7 +33,7 @@ Nomarr uses a **pipe/FD-based health monitoring system** for worker process life
 ### Data Flow
 
 ```
-DiscoveryWorker (subprocess)
+DiscoveryWorker / GPU monitor (subprocess or monitor thread)
   │  writes HEALTH|{json} every 3s
   │
   └→ OS pipe (write-end)
@@ -76,6 +76,7 @@ healthy → unhealthy         (missed one staleness interval)
 healthy → recovering        (frame reports status="recovering")
 healthy → dead              (pipe closed)
 unhealthy → healthy          (health frame received)
+unhealthy → recovering       (frame reports status="recovering")
 unhealthy → dead             (consecutive misses >= max_consecutive_misses)
 unhealthy → dead             (pipe closed)
 recovering → healthy         (frame reports status="healthy")
@@ -113,7 +114,7 @@ DEFAULT_WORKER_POLICY = ComponentPolicy(
     staleness_interval_s=9.0,  # Health frames every 3s; miss window = 3 intervals
     max_consecutive_misses=3,  # 3 misses = ~27s of silence before dead
     min_recovery_s=5.0,
-    max_recovery_s=60.0,
+    max_recovery_s=120.0,
 )
 ```
 
@@ -148,9 +149,9 @@ class StatusChangeContext:
 
 **Example handler** (`WorkerSystemService.on_status_change`):
 
-- `dead` → unregister component, apply backoff delay, spawn replacement worker
-- `failed` → log permanent failure, no restart
+- `dead` → release the worker's claims and VRAM promises, then restart with backoff or mark failed (`should_restart_worker`)
 - `unhealthy` → log warning, wait for automatic recovery or death
+- `healthy` (from `pending`) → schedule a reset of the restart count
 
 ---
 
@@ -160,7 +161,7 @@ Components are registered individually with `HealthMonitorService`:
 
 ```python
 health_monitor.register_component(
-    component_id="worker:discovery:0",  # Unique identifier
+    component_id="worker:tag:0",  # Unique identifier
     handler=worker_system_service,  # Implements ComponentLifecycleHandler
     pipe_conn=parent_pipe_end,  # Read-end of OS pipe
     policy=ComponentPolicy(  # Optional; defaults if None
@@ -170,7 +171,7 @@ health_monitor.register_component(
 )
 ```
 
-**Component ID format:** `worker:discovery:{index}` (e.g., `worker:discovery:0`, `worker:discovery:1`)
+**Component ID format:** `worker:tag:{index}` (e.g., `worker:tag:0`, `worker:tag:1`) for ML workers. `InfoService` also registers the GPU monitor as a component (`gpu_monitor`).
 
 **Lifecycle:**
 
@@ -188,7 +189,7 @@ health_monitor.register_component(
 Workers write health frames to their pipe as prefixed JSON strings:
 
 ```
-HEALTH|{"component_id":"worker:discovery:0","status":"healthy","current_job":"songs/12345"}
+HEALTH|{"component_id":"worker:tag:0","status":"healthy"}
 ```
 
 **Frame fields:**
@@ -196,9 +197,10 @@ HEALTH|{"component_id":"worker:discovery:0","status":"healthy","current_job":"so
  | Field | Type | Description |
  | ------- | ------ | ------------- |
  | `component_id` | `str` | Worker identifier |
- | `status` | `str` | `"healthy"` or `"recovering"` |
- | `current_job` | `str \ | null` | File document ID if processing, null if idle |
- | `recover_for_s` | `float \ | null` | Requested recovery duration (only with `status="recovering"`) |
+ | `status` | `str` | `"healthy"` or `"recovering"` (a worker that failed preflight sends `"unhealthy"`, which the monitor ignores) |
+ | `recover_for_s` | `float \| null` | Requested recovery duration (only with `status="recovering"`); clamped to the policy's `min_recovery_s`..`max_recovery_s`, and defaults to `max_recovery_s` when absent |
+
+Workers also send two non-health frames on the same pipe, handled before health parsing: `PIPELINE|calibration_trigger` (see [Workers](workers.md)) and `IDLE|{json}` (idle/active signal used for idle vector promotion).
 
 **Frame frequency:** Every 3 seconds (`HEALTH_FRAME_INTERVAL_S = 3.0` in `discovery_worker.py`)
 
@@ -212,7 +214,7 @@ HEALTH|{"component_id":"worker:discovery:0","status":"healthy","current_job":"so
 
 ## HealthMonitorService API
 
-**Location:** `nomarr/services/health_monitor_svc.py`
+**Location:** `nomarr/services/health_monitor_svc/main.py` (config in `_helpers.py`)
 
 ### Constructor
 
@@ -242,6 +244,7 @@ class HealthMonitorConfig:
  | `get_status(id)` | Get current status for one component |
  | `get_all_statuses()` | Get all component statuses |
  | `get_component_ids()` | List registered component IDs |
+ | `set_pipeline_callback(cb)` / `set_idle_callback(cb)` | Register handlers for `PIPELINE|` and `IDLE|` frames |
  | `start()` | Start monitoring background thread |
  | `stop()` | Stop monitoring background thread |
 
@@ -254,7 +257,7 @@ A single consolidated monitor thread:
 3. Checks startup timeouts, staleness intervals, and recovery deadlines
 4. Emits `on_status_change()` callbacks to registered handlers
 
-A separate history thread periodically writes status snapshots to `db.health` (best-effort, write-only).
+A separate history thread periodically writes status snapshots to the `worker_health` table via `db.app.update_health` (best-effort, write-only).
 
 **Design constraints:**
 
@@ -266,18 +269,7 @@ A separate history thread periodically writes status snapshots to `db.health` (b
 
 ## DB History Snapshots
 
-Optional append-only snapshots for audit/debugging:
-
-```json
-{
-  "id": "snap_1705779600",
-  "timestamp": 1705779600000,
-  "components": [
-    {"component_id": "worker:discovery:0", "status": "healthy", "current_job": "songs/12345"},
-    {"component_id": "worker:discovery:1", "status": "healthy", "current_job": null}
-  ]
-}
-```
+Optional best-effort snapshots for audit/debugging. Each interval the monitor upserts one row per registered component into the `worker_health` table (`worker_id`, `status`, `last_seen` in wall-clock ms) through `db.app.update_health`. The table holds the latest status per component, not an append-only history. The application also writes an `app` row.
 
 **Key invariant:** If pipe status and DB history disagree, pipe is authoritative. DB history is write-only and best-effort.
 
@@ -289,7 +281,7 @@ Optional append-only snapshots for audit/debugging:
 
 ```bash
 # Via API
-curl http://127.0.0.1:8356/api/v1/info
+curl http://127.0.0.1:8356/api/v1/info   # worker_enabled, worker_count, ...
 ```
 
 ### View Health History (PostgreSQL)
@@ -298,7 +290,7 @@ curl http://127.0.0.1:8356/api/v1/info
 docker exec -it nomarr-postgres psql \
   -U nomarr \
   -d nomarr \
-  -c "SELECT * FROM health ORDER BY timestamp DESC LIMIT 20;"
+  -c "SELECT * FROM worker_health ORDER BY last_seen DESC LIMIT 20;"
 ```
 
 ### Common Issues

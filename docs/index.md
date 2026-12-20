@@ -11,16 +11,16 @@
 
 ## What Is Nomarr?
 
-Nomarr analyzes your music files with machine learning and writes rich metadata tags directly into your audio files — MP3, M4A, FLAC, OGG, Opus, WAV, AAC, AIFF, and more.
+Nomarr analyzes your music files with machine learning and writes rich metadata tags directly into your audio files — MP3, M4A, FLAC, OGG, Opus, WAV, AAC, AIFF, WavPack, APE (not WMA).
 
 **Technology stack:**
 
 - **ML Inference** — ONNX Runtime for fast, portable model execution (GPU-accelerated when available)
 - **Audio Loading** — Custom Essentia build for audio decoding and mel spectrogram preprocessing
-- **Database** — PostgreSQL for metadata storage and querying
+- **Database** — PostgreSQL with pgvector for metadata and embedding storage
 - **Deployment** — Docker with optional GPU passthrough for production use
 
-Perfect for organizing large libraries, discovering moods and genres, and enriching metadata for music servers like Navidrome and Plex.
+Perfect for organizing large libraries, discovering moods and genres, and enriching metadata for music servers like Navidrome.
 
 ---
 
@@ -30,8 +30,11 @@ Get started with installation, configuration, and day-to-day usage:
 
 - **[Getting Started](user/getting_started.md)** — Installation, configuration, and first-time setup
 - **[Deployment Guide](user/deployment.md)** — Docker deployment, GPU setup, production configuration
+- **[The Pipeline](user/pipeline.md)** — How files move through reading, analysis, calibration and tag writing
+- **[Curate](user/curate.md)** — Fix tags, check genres against the sound, convert formats, re-acquire list
 - **[Navidrome Integration](user/navidrome.md)** — Smart playlists and web UI integration
 - **[Playlist Import](user/playlist_import.md)** — Convert Spotify/Deezer playlists to M3U
+- **[Troubleshooting](user/troubleshooting.md)** — Common problems and fixes
 
 !!! tip "API Documentation"
     Nomarr exposes interactive API docs via FastAPI's built-in Swagger UI.
@@ -45,22 +48,17 @@ Technical architecture and implementation details:
 
 - **[Architecture Overview](dev/architecture.md)** — System design, layering, and dependency rules
 - **[Domains](dev/domains.md)** — Domain boundaries and responsibilities
-- **[Services Layer](dev/services.md)** — Service responsibilities and public APIs
 - **[Workers & Lifecycle](dev/workers.md)** — Worker processes, health system, and lifecycle semantics
 - **[Health System](dev/health.md)** — Health table invariants and state machine
-- **[StateBroker](dev/statebroker.md)** — Real-time state management and DTO contracts
 - **[Naming Standards](dev/naming.md)** — Enforced naming conventions for services, methods, and DTOs
 - **[Migrations](dev/migrations.md)** — Database migration system architecture and conventions
 - **[Vector Stores](dev/vector-stores.md)** — Embedding storage and similarity search
 - **[Versioning](dev/versioning.md)** — Model and tag versioning strategy
 - **[QC System](dev/qc.md)** — Quality control tools, linting, and architecture enforcement
-- **[Governance Records](dev/governance.md)** — Source of authority for ASRs and migration from the local corpus
 
 **Reference:**
 
 - [Calibration Troubleshooting](dev/calibration-troubleshooting.md)
-- [MCP Config Defaults](dev/mcp-config-defaults.md)
-- [MCP Config Examples](dev/mcp-config-examples.md)
 - [UI design](dev/ui-design.md)
 - [Server File Picker](dev/server-file-picker.md)
 
