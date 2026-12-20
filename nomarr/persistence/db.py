@@ -200,6 +200,13 @@ class Database:
         """
         return pinned_song_ids()
 
+    def release_thread_session(self) -> None:
+        """Return the calling thread's session (and its connection) to the pool.
+
+        For pool threads that run units of work; the engine stays open.
+        """
+        self._scoped.remove()
+
     def close(self) -> None:
         """Remove the scoped session and dispose the PostgreSQL engine."""
         self._scoped.remove()

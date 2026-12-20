@@ -47,6 +47,14 @@ class SplitResult(TypedDict):
     new_tag_created: bool
 
 
+class RemoveResult(TypedDict):
+    removed_from: int
+
+
+class AddResult(TypedDict):
+    added_to: int
+
+
 class CommitResult(TypedDict):
     started: bool
     pending_files: int

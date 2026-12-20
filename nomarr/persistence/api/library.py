@@ -547,6 +547,12 @@ class LibraryDb:
     ) -> tuple[Song, ...]:
         return self._tags.find_songs_with_tag_pattern(tag_name, pattern, limit=limit)
 
+    def list_tag_values_by_song(self, names: Collection[str]) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
+        return self._tags.list_tag_values_by_song(names)
+
+    def tag_values_by_song_signature(self, names: Collection[str]) -> tuple[int, int]:
+        return self._tags.tag_values_by_song_signature(names)
+
     def find_songs_with_tag_values_ci(self, tag_name: str, values: Collection[str]) -> dict[str, tuple[Song, ...]]:
         return self._tags.find_songs_with_tag_values_ci(tag_name, values)
 

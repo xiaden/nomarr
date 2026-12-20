@@ -11,13 +11,14 @@ import contextlib
 import time
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Float, and_, case, cast, delete, exists, func, literal, select, tuple_, update
+from sqlalchemy import BigInteger, Float, and_, case, cast, delete, exists, func, literal, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError
 
 from nomarr.helpers.dataclasses.song_tag_dataclass import NOMARR_GENERATED_TAG_NAMES, MoodBatchResult
 from nomarr.helpers.dto.repo_dto import NumericSongTagMatchRow, SongRow
 from nomarr.helpers.exceptions import AmbiguousCommitError, DatabaseStateError, RetryableDatabaseError
+from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_mood_calibration_marker import SongMoodCalibrationMarker
 from nomarr.persistence.models.song_tag import SongTag
@@ -822,6 +823,53 @@ class SongTagRepository:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
+
+    def list_values_by_song(self, names: Collection[str], *, namespace: str) -> list[tuple[str, str, str, str]]:
+        """``(library uuid, normalized path, tag name, value)`` for every song's *names* tags in *namespace*."""
+        if not names:
+            return []
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(Library.__table__.c.library_uuid, _S.c.normalized_path, _T.c.name, _T.c.value)
+                .select_from(
+                    _ST.join(_T, _T.c.id == _ST.c.tag_id)
+                    .join(_S, _S.c.id == _ST.c.song_id)
+                    .join(Library.__table__, Library.__table__.c.id == _S.c.library_id)
+                )
+                .where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
+            )
+            return [(str(r[0]), str(r[1]), str(r[2]), str(r[3])) for r in self._session.execute(stmt)]
+
+    def values_by_song_signature(self, names: Collection[str], *, namespace: str) -> tuple[int, int]:
+        """``(row count, hash sum)`` over the rows ``list_values_by_song`` returns, without reading them.
+
+        Changes whenever a song gains, loses or swaps one of those values, a
+        value is renamed in place, or a song's path changes.
+        """
+        if not names:
+            return (0, 0)
+        sep = func.chr(31)
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(
+                    func.count(),
+                    func.coalesce(
+                        func.sum(
+                            cast(
+                                func.hashtext(
+                                    _S.c.normalized_path.concat(sep).concat(_T.c.name).concat(sep).concat(_T.c.value)
+                                ),
+                                BigInteger,
+                            )
+                        ),
+                        0,
+                    ),
+                )
+                .select_from(_ST.join(_T, _T.c.id == _ST.c.tag_id).join(_S, _S.c.id == _ST.c.song_id))
+                .where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
+            )
+            count, total = self._session.execute(stmt).one()
+            return (int(count), int(total))
 
     def search_songs_by_tag_values_ci(
         self,

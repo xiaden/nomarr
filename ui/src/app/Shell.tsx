@@ -27,7 +27,7 @@ export const AREAS = [
   { path: "/pipeline", label: "Pipeline", icon: Workflow, blurb: "Libraries, scans, analysis, tag writing" },
   { path: "/explore", label: "Explore", icon: Telescope, blurb: "Browse, search, find similar tracks" },
   { path: "/playlists", label: "Playlists", icon: ListMusic, blurb: "Smart and personal playlists, imports" },
-  { path: "/curate", label: "Curate", icon: Tags, blurb: "Rename, merge, split and edit tags" },
+  { path: "/curate", label: "Curate", icon: Tags, blurb: "Check genres by sound; rename, merge and edit tags" },
   { path: "/research", label: "Research", icon: FlaskConical, blurb: "How the models and calibration work" },
   { path: "/settings", label: "Settings", icon: Settings, blurb: "Configuration and maintenance" },
 ] as const;

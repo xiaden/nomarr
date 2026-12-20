@@ -15,7 +15,13 @@ from sqlalchemy import Float, Table, delete, func, insert, select, text, update
 from sqlalchemy import cast as sa_cast
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts, SongVector, VectorMatch
+from nomarr.helpers.dataclasses.vector_dataclass import (
+    ColdVectors,
+    ColdVectorSignature,
+    EmbeddingCounts,
+    SongVector,
+    VectorMatch,
+)
 from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
 from nomarr.helpers.time_helper import now_ms
 from nomarr.helpers.vector_params_helper import get_ef_search
@@ -466,6 +472,50 @@ class VectorRepo:
                     continue
                 matches.append(_row_to_vector_match(row, backbone, score, include_vector=include_vector))
             return tuple(matches)
+
+    def cold_vector_signature(self, backbone: str) -> ColdVectorSignature:
+        """Count and newest ``updated_at`` of the backbone's cold vectors (a cache key for indexes built from them)."""
+        with map_persistence_exceptions(self._session):
+            row = self._session.execute(
+                select(func.count(), func.coalesce(func.max(_T.c.updated_at), 0)).where(
+                    _T.c.tier == "cold", _T.c.backbone_id == backbone
+                )
+            ).one()
+            return ColdVectorSignature(count=int(row[0]), last_updated_ms=int(row[1]))
+
+    def list_cold_vectors(self, backbone: str) -> ColdVectors:
+        """Every cold vector of *backbone* with its song, read in binary (half precision on disk).
+
+        ``halfvec_send`` gives two int16 header fields then big-endian float16
+        values, which load about ten times faster than the text form.
+        """
+        import numpy as np
+
+        with map_persistence_exceptions(self._session):
+            signature = self.cold_vector_signature(backbone)
+            stmt = (
+                select(
+                    Library.__table__.c.library_uuid,
+                    Song.__table__.c.normalized_path,
+                    func.halfvec_send(_T.c.embedding),
+                )
+                .select_from(
+                    _T.join(Song.__table__, _T.c.song_id == Song.__table__.c.id).join(
+                        Library.__table__, Song.__table__.c.library_id == Library.__table__.c.id
+                    )
+                )
+                .where(_T.c.tier == "cold", _T.c.backbone_id == backbone)
+                .order_by(Library.__table__.c.library_uuid, Song.__table__.c.normalized_path)
+            )
+            songs: list[SongIdentity] = []
+            rows: list[np.ndarray] = []
+            libraries: dict[str, LibraryIdentity] = {}
+            for library_uuid, normalized_path, payload in self._session.execute(stmt):
+                library = libraries.setdefault(library_uuid, LibraryIdentity(library_uuid=library_uuid))
+                songs.append(SongIdentity(library=library, normalized_path=normalized_path))
+                rows.append(np.frombuffer(bytes(payload), dtype=">f2", offset=4))
+            vectors = np.stack(rows).astype(np.float32) if rows else np.zeros((0, 0), dtype=np.float32)
+            return ColdVectors(songs=tuple(songs), vectors=vectors, signature=signature)
 
     def get_embedding_counts(self, backbone: str, library: LibraryIdentity | None = None) -> EmbeddingCounts:
         """Return hot/cold embedding tallies for a backbone, optionally by library.

@@ -325,7 +325,7 @@ class TestDeleteLibrary:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_quiesces_scan_and_write_tasks_before_delete(self) -> None:
-        """Delete should cancel+join the scan and write tasks before removing the library."""
+        """Delete should cancel+join the scan, write and format-conversion tasks before removing the library."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.background_tasks = MagicMock()
         mixin.pipeline.bts = mixin.background_tasks
@@ -341,8 +341,9 @@ class TestDeleteLibrary:
         assert result is True
         scan_id = library_task_id(library, "scan")
         write_id = write_tags_task_id(library)
+        convert_id = library_task_id(library, "format_convert")
         called_task_ids = [call.args[0] for call in mixin.background_tasks.cancel_and_join.call_args_list]
-        assert called_task_ids == [scan_id, write_id]
+        assert called_task_ids == [scan_id, write_id, convert_id]
         mock_delete_library.assert_called_once_with(db=mixin.db, library=library)
 
     @pytest.mark.unit
@@ -376,6 +377,7 @@ class TestDeleteLibrary:
         assert call_order == [
             ("quiesce", library_task_id(original_library, "scan")),
             ("quiesce", write_tags_task_id(original_library)),
+            ("quiesce", library_task_id(original_library, "format_convert")),
             ("delete", "Renamed Rock Library"),
         ]
 
@@ -418,7 +420,7 @@ class TestDeleteLibrary:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_full_ordered_delete_stops_watcher_then_quiesces_then_deletes(self) -> None:
-        """Delete must run watcher-stop → quiesce (scan, write) → delete in order."""
+        """Delete must run watcher-stop → quiesce (scan, write, convert) → delete in order."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.file_watcher_service = MagicMock()
         mixin.file_watcher_service.observers = {"Rock Library": object()}
@@ -450,7 +452,8 @@ class TestDeleteLibrary:
         assert result is True
         scan_id = library_task_id(library, "scan")
         write_id = write_tags_task_id(library)
-        assert call_order == ["stop", f"quiesce:{scan_id}", f"quiesce:{write_id}", "delete"]
+        convert_id = library_task_id(library, "format_convert")
+        assert call_order == ["stop", f"quiesce:{scan_id}", f"quiesce:{write_id}", f"quiesce:{convert_id}", "delete"]
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -491,7 +494,8 @@ class TestDeleteLibrary:
         assert renamed_library.library_uuid == original_library.library_uuid
         scan_id = library_task_id(renamed_library, "scan")
         write_id = write_tags_task_id(renamed_library)
-        assert call_order == [f"quiesce:{scan_id}", f"quiesce:{write_id}", "delete"]
+        convert_id = library_task_id(renamed_library, "format_convert")
+        assert call_order == [f"quiesce:{scan_id}", f"quiesce:{write_id}", f"quiesce:{convert_id}", "delete"]
         mock_delete_library.assert_called_once_with(db=mixin.db, library=renamed_library)
 
 

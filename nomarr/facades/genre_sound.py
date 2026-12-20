@@ -1,0 +1,473 @@
+"""Genre sound check (Curate): do songs sound like the genre they are tagged with?
+
+Reads every song's genre/artist/album/title tags (one query) and answers from
+the sound neighbour index (``SoundNeighbourService``). When the index is
+missing or out of date a rebuild starts in the background; an out-of-date
+index keeps answering meanwhile, a missing one answers nothing yet.
+
+Suggestions someone dismissed (a genre that is right on a song whatever its
+sound-alikes say; a genre that doesn't fit it) are stored by key and left out
+of the lists; the "dismissed" view lists only them, so they can be brought back.
+
+What a genre is comes from Wikipedia (``genre_wiki_comp``), cached in the
+database: an article for 90 days, "no article" for 30, an unreachable
+Wikipedia for 10 minutes.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import Counter
+from typing import TYPE_CHECKING, Literal
+
+from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
+from nomarr.components.tagging.genre_sound_comp import (
+    LABEL_TAGS,
+    GenreFix,
+    LibraryReading,
+    SharedFix,
+    SongLabels,
+    TellingValue,
+    base_rates,
+    group_fixes,
+    labels_by_position,
+    read_library,
+    small_values,
+    song_labels,
+    telling_values,
+)
+from nomarr.components.tagging.genre_wiki_comp import GenreWikiUnavailableError, fetch_genre_wiki
+from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
+from nomarr.helpers.dto.genre_sound_dto import (
+    AlbumGenreFixes,
+    FamilySummary,
+    GenreAbout,
+    GenreExample,
+    GenreFixes,
+    GenreFixView,
+    GenreWikiView,
+    SmallGenreSong,
+    SmallGenreValue,
+    SmallGenreValues,
+    SongGenreFixes,
+    SoundIndexStatus,
+    TellingVote,
+    VoteCount,
+    WikiState,
+)
+from nomarr.helpers.song_locator_codec import encode_song_locator
+from nomarr.helpers.time_helper import now_ms
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from nomarr.components.ml.vectors.ml_sound_neighbour_comp import SoundNeighbourIndex
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.persistence.db import Database
+    from nomarr.services.config_svc import ConfigService
+    from nomarr.services.sound_neighbour_svc import SoundNeighbourService
+
+KeepKind = Literal["family", "genre", "value", "keep_on"]
+"""What a kept result is about.
+
+``genre``: a genre not to suggest adding to a song. ``keep_on``: a genre that is
+right on a song (not to suggest removing). ``value``: a small genre value kept
+as it is. ``family``: a song kept in a whole family (from the old per-family
+check; still honoured for every genre of that family on the song).
+"""
+
+Direction = Literal["add", "remove"]
+Filter = Literal["both", "add", "remove"]
+
+_DAY_MS = 86_400_000
+_WIKI_FRESH_MS: dict[WikiState, int] = {"found": 90 * _DAY_MS, "none": 30 * _DAY_MS, "unavailable": 10 * 60_000}
+_OFTEN_WITH = 6
+
+_SEP = "\x1f"
+
+
+def keep_key(kind: KeepKind, subject: str, song_id: str) -> str:
+    """Storage key of one kept result (*song_id* is the opaque nom1 locator token)."""
+    return f"{kind}{_SEP}{subject}{_SEP}{song_id}"
+
+
+def _votes(pairs: tuple[tuple[str, int], ...]) -> list[VoteCount]:
+    return [VoteCount(name=name, votes=votes) for name, votes in pairs]
+
+
+def _telling(values: Iterable[TellingValue]) -> list[TellingVote]:
+    return [
+        TellingVote(name=v.name, votes=v.votes, voters=v.voters, base=v.base, surprise=round(v.surprise, 2))
+        for v in values
+    ]
+
+
+class GenreSoundFacade:
+    """Checks genre tags against the votes of each song's nearest songs by sound."""
+
+    def __init__(self, db: Database, neighbours: SoundNeighbourService, config_service: ConfigService) -> None:
+        self._db = db
+        self._neighbours = neighbours
+        self._config = config_service
+        # Reading and grouping every song's tags, and scoring the whole library,
+        # take seconds; keep the last answers until the tags' fingerprint, the
+        # family settings or the index change.
+        self._lock = threading.Lock()
+        self._labels_key: tuple[tuple[int, int], str] | None = None
+        self._labels_value: tuple[dict[SongIdentity, SongLabels], dict[str, str]] | None = None
+        self._derived_key: tuple[tuple[tuple[int, int], str] | None, int] | None = None
+        self._positions: list[SongLabels | None] = []
+        self._base: dict[str, float] = {}
+        self._reading: LibraryReading | None = None
+        self._album_sizes: dict[tuple[str, str], int] = {}
+        self._keep_lock = threading.Lock()
+
+    def status(self) -> SoundIndexStatus:
+        """The index's state; never starts a build."""
+        raw = self._neighbours.status()
+        build = raw["build"]
+        return SoundIndexStatus(
+            ready=raw["ready"],
+            stale=raw["stale"],
+            songs=raw["songs"],
+            built_at_ms=raw["built_at_ms"],
+            building=build["running"],
+            done=build["done"],
+            total=build["total"],
+            error=build["error"],
+        )
+
+    def rebuild(self) -> bool:
+        """Start building the index now; False if a build is already running."""
+        return self._neighbours.start_build()
+
+    # ── cached derivations ───────────────────────────────────────
+
+    def _labels(self) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
+        with self._lock:
+            return self._labels_locked()
+
+    def _labels_locked(self) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
+        setting = str(self._config.get("pp_genre_families", DEFAULT_GENRE_FAMILIES))
+        key = (self._db.library.tag_values_by_song_signature(LABEL_TAGS), setting)
+        if key != self._labels_key or self._labels_value is None:
+            labels = song_labels(self._db.library.list_tag_values_by_song(LABEL_TAGS))
+            family_of = assign_families(
+                {song: set(lab.genres) for song, lab in labels.items() if lab.genres},
+                {song: 1.0 for song, lab in labels.items() if lab.genres},
+                parse_families(setting),
+            )
+            self._labels_key, self._labels_value = key, (labels, family_of)
+        return self._labels_value
+
+    def _derive_locked(self, index: SoundNeighbourIndex) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
+        """Refresh labels, then drop every derived answer if labels or the index changed."""
+        labels, family_of = self._labels_locked()
+        key = (self._labels_key, index.built_at_ms)
+        if key != self._derived_key:
+            self._derived_key = key
+            self._positions = labels_by_position(index, labels)
+            self._base = base_rates(self._positions)
+            self._reading = None
+            self._album_sizes = dict(Counter((lab.album, lab.album_artist) for lab in labels.values()))
+        return labels, family_of
+
+    def _index(self) -> SoundNeighbourIndex | None:
+        return self._neighbours.ensure_fresh()
+
+    # ── kept results ─────────────────────────────────────────────
+
+    def _kept(self) -> set[str]:
+        return set(self._db.app.get_sound_check_kept())
+
+    def keep(self, kind: KeepKind, subject: str, song_ids: list[str], *, kept: bool) -> int:
+        """Mark results as kept (``kept=True``) or list them again; returns how many changed.
+
+        ``kind`` "value" keeps the genre value *subject* itself; *song_ids* is ignored.
+        """
+        with self._keep_lock:
+            stored = self._db.app.get_sound_check_kept()
+            present = set(stored)
+            # A kept genre value is the whole value, not some of its songs.
+            keys = {keep_key(kind, subject, song_id) for song_id in (song_ids if kind != "value" else [""])}
+            if kept:
+                new = sorted(keys - present)
+                updated = stored + new
+                changed = len(new)
+            else:
+                updated = [key for key in stored if key not in keys]
+                changed = len(stored) - len(updated)
+            if changed:
+                self._db.app.set_sound_check_kept(updated)
+            return changed
+
+    def dismiss(self, direction: Direction, genre: str, song_ids: list[str], *, dismissed: bool) -> int:
+        """Stop suggesting a fix for *song_ids* (``dismissed=True``) or suggest it again; returns how many changed.
+
+        Suggesting a removal again also drops an old per-family keep of those songs.
+        """
+        if direction == "add":
+            return self.keep("genre", genre, song_ids, kept=dismissed)
+        changed = self.keep("keep_on", genre, song_ids, kept=dismissed)
+        if not dismissed:
+            _labels, family_of = self._labels()
+            changed += self.keep("family", family_of.get(genre, genre), song_ids, kept=False)
+        return changed
+
+    # ── readings ─────────────────────────────────────────────────
+
+    def families(self) -> list[FamilySummary]:
+        """Every genre family with its song count, most songs first."""
+        labels, family_of = self._labels()
+        counts: dict[str, int] = {}
+        for song_labels_ in labels.values():
+            for family in {family_of.get(g, g) for g in song_labels_.genres}:
+                counts[family] = counts.get(family, 0) + 1
+        return [
+            FamilySummary(family=f, songs=n) for f, n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+        ]
+
+    def _read(self, index: SoundNeighbourIndex) -> tuple[LibraryReading, dict[tuple[str, str], int]]:
+        with self._lock:
+            _labels, family_of = self._derive_locked(index)
+            if self._reading is None:
+                self._reading = read_library(index, self._positions, family_of, base=self._base)
+            return self._reading, self._album_sizes
+
+    def suggestions(
+        self,
+        *,
+        limit: int,
+        offset: int = 0,
+        direction: Filter = "both",
+        family: str | None = None,
+        dismissed: bool = False,
+    ) -> GenreFixes | None:
+        """Albums with genres to add or remove, strongest first; ``None`` while no index exists.
+
+        ``direction`` and ``family`` narrow the list; ``dismissed=True`` lists only
+        the fixes someone said not to suggest.
+        """
+        index = self._index()
+        if index is None:
+            return None
+        reading, sizes = self._read(index)
+        kept = self._kept()
+        tokens: dict[SongIdentity, str] = {}
+
+        def token(song: SongIdentity) -> str:
+            found = tokens.get(song)
+            if found is None:
+                found = tokens[song] = encode_song_locator(song)
+            return found
+
+        def is_dismissed(song: SongIdentity, fix: GenreFix) -> bool:
+            if not kept:
+                return False
+            if fix.direction == "add":
+                return keep_key("genre", fix.genre, token(song)) in kept
+            return (
+                keep_key("keep_on", fix.genre, token(song)) in kept
+                or keep_key("family", fix.family, token(song)) in kept
+            )
+
+        dismissed_count = 0
+
+        def include(song: SongIdentity, fix: GenreFix) -> bool:
+            nonlocal dismissed_count
+            if direction != "both" and fix.direction != direction:
+                return False
+            if family and fix.family != family:
+                return False
+            off = is_dismissed(song, fix)
+            dismissed_count += off
+            return off == dismissed
+
+        albums = group_fixes(reading.songs, sizes, include)
+
+        def shared_view(fix: SharedFix) -> GenreFixView:
+            return GenreFixView(
+                direction=fix.direction,
+                genre=fix.genre,
+                family=fix.family,
+                song_ids=[token(song) for song in fix.songs],
+                votes=fix.votes,
+                voters=fix.voters,
+                base=fix.base,
+                strength=round(fix.strength, 2),
+            )
+
+        def song_view(song: SongIdentity, fix: GenreFix) -> GenreFixView:
+            return GenreFixView(
+                direction=fix.direction,
+                genre=fix.genre,
+                family=fix.family,
+                song_ids=[token(song)],
+                votes=fix.votes,
+                voters=fix.voters,
+                base=fix.base,
+                strength=round(fix.surprise, 2),
+            )
+
+        return GenreFixes(
+            total_albums=len(albums),
+            dismissed=dismissed_count,
+            albums=[
+                AlbumGenreFixes(
+                    album=album.album,
+                    album_artist=album.album_artist,
+                    songs_on_album=album.songs_on_album,
+                    strength=round(album.strength, 2),
+                    shared=[shared_view(fix) for fix in album.shared],
+                    songs=[
+                        SongGenreFixes(
+                            file_id=token(entry.song),
+                            title=entry.labels.title,
+                            artist=entry.labels.artist,
+                            genres=list(entry.labels.genres),
+                            voters=entry.voters,
+                            telling=_telling(entry.telling),
+                            fixes=[song_view(entry.song, fix) for fix in entry.fixes],
+                        )
+                        for entry in album.songs
+                    ],
+                )
+                for album in albums[offset : offset + limit]
+            ],
+        )
+
+    def about(self, genre: str) -> GenreAbout:
+        """What *genre* is: Wikipedia's account (cached), its family, the genres it goes with, typical songs."""
+        labels, family_of = self._labels()
+        carriers = [lab for lab in labels.values() if genre in lab.genres]
+        together: Counter[str] = Counter(g for lab in carriers for g in lab.genres if g != genre)
+        often = (
+            telling_values([(together, len(carriers))], base_rates(list(labels.values())), limit=_OFTEN_WITH)[0]
+            if carriers
+            else ()
+        )
+        examples: list[GenreExample] = []
+        index = self._index()
+        if index is not None:
+            reading, _sizes = self._read(index)
+            for song, votes, voters in reading.examples.get(genre, ()):
+                lab = labels.get(song)
+                if lab is not None:
+                    examples.append(
+                        GenreExample(
+                            file_id=encode_song_locator(song),
+                            title=lab.title,
+                            artist=lab.artist,
+                            album=lab.album,
+                            votes=votes,
+                            voters=voters,
+                        )
+                    )
+        state, wiki = self._wiki(genre)
+        return GenreAbout(
+            genre=genre,
+            family=family_of.get(genre, genre),
+            songs=len(carriers),
+            wiki=wiki,
+            wiki_state=state,
+            often_with=_telling(often),
+            examples=examples,
+        )
+
+    def _wiki(self, genre: str) -> tuple[WikiState, GenreWikiView | None]:
+        """The cached Wikipedia answer for *genre*, looked up again once it is no longer fresh."""
+        now = now_ms().value
+        cached = self._db.app.get_genre_wiki(genre)
+        state = cached.get("state") if cached is not None else None
+        if (
+            cached is not None
+            and state in _WIKI_FRESH_MS
+            and now - int(cached.get("fetched_ms", 0)) < _WIKI_FRESH_MS[state]
+        ):
+            return state, _wiki_view(cached)
+        try:
+            found = fetch_genre_wiki(genre)
+        except GenreWikiUnavailableError:
+            if cached is not None and cached.get("state") == "found":
+                return "found", _wiki_view(cached)  # an old article beats none while Wikipedia is unreachable
+            self._db.app.set_genre_wiki(genre, {"state": "unavailable", "fetched_ms": now})
+            return "unavailable", None
+        if found is None:
+            self._db.app.set_genre_wiki(genre, {"state": "none", "fetched_ms": now})
+            return "none", None
+        answer = {
+            "state": "found",
+            "fetched_ms": now,
+            "title": found.title,
+            "description": found.description,
+            "extract": found.extract,
+            "url": found.url,
+        }
+        self._db.app.set_genre_wiki(genre, answer)
+        return "found", _wiki_view(answer)
+
+    def small_values(self, *, limit: int, offset: int = 0, kept: bool = False) -> SmallGenreValues | None:
+        """Genre values with the fewest songs first, with what their sound-alikes tell; ``None`` while no index exists.
+
+        Each value lists its songs with what each song's sound-alikes tell.
+        ``kept=True`` lists only the values someone chose to keep.
+        """
+        index = self._index()
+        if index is None:
+            return None
+        prefix = f"value{_SEP}"
+        kept_values = {key[len(prefix) :].split(_SEP, 1)[0] for key in self._kept() if key.startswith(prefix)}
+
+        def include(value: str) -> bool:
+            return (value in kept_values) == kept
+
+        with self._lock:
+            labels, family_of = self._derive_locked(index)
+            total, page = small_values(
+                index,
+                self._positions,
+                labels,
+                family_of,
+                base=self._base,
+                limit=limit,
+                offset=offset,
+                include=include if (kept or kept_values) else None,
+            )
+        return SmallGenreValues(
+            total=total,
+            kept=len(kept_values),
+            values=[
+                SmallGenreValue(
+                    value=v.value,
+                    family=v.family,
+                    songs=v.songs,
+                    voters=v.voters,
+                    values=_telling(v.values),
+                    families=_votes(v.families),
+                    members=[
+                        SmallGenreSong(
+                            file_id=encode_song_locator(m.song),
+                            title=m.labels.title,
+                            artist=m.labels.artist,
+                            album=m.labels.album,
+                            genres=list(m.labels.genres),
+                            voters=m.voters,
+                            telling=_telling(m.telling),
+                        )
+                        for m in v.members
+                    ],
+                )
+                for v in page
+            ],
+        )
+
+
+def _wiki_view(answer: dict) -> GenreWikiView | None:
+    if answer.get("state") != "found":
+        return None
+    return GenreWikiView(
+        title=str(answer.get("title", "")),
+        description=str(answer.get("description", "")),
+        extract=str(answer.get("extract", "")),
+        url=str(answer.get("url", "")),
+    )

@@ -1,0 +1,253 @@
+"""Transcode one audio file into a temp file, check it, and carry its tags and cover art across.
+
+Encoding goes straight from the source: ffmpeg decodes to float and hands that
+to the encoder, so there is never a lossless intermediate and no 16-bit
+clipping of lossy decoder overshoots. Only the first audio stream is encoded;
+standard tags come across with ``-map_metadata`` and cover art is copied with
+mutagen, because ffmpeg cannot write pictures into every container.
+
+The temp file is left for the caller to move into place. ``nom:`` tags are
+scrubbed from it: they are the database's to write, and the tag-write job does
+so once the converted file is in the library. So are the old container's own
+fields that ``-map_metadata`` copies as if they were tags (``major_brand``,
+``iTunSMPB``…): they describe the source file's container and encoding, and
+are wrong for the new one.
+"""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import logging
+import os
+import subprocess
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import mutagen
+from mutagen.flac import FLAC, Picture
+from mutagen.id3 import APIC, ID3, ID3NoHeaderError
+from mutagen.mp4 import MP4, MP4Cover
+from mutagen.oggopus import OggOpus
+
+from nomarr.components.conversion.audio_probe_comp import ProbeError, probe_audio
+from nomarr.components.conversion.container_tags_comp import is_container_tag
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
+
+    from nomarr.components.conversion.format_policy_comp import FormatPolicy, SourceAudio
+
+logger = logging.getLogger(__name__)
+
+_DURATION_TOLERANCE_S = 1.0
+_NOM_PREFIXES = ("nom:", "nom_")
+# Opus gains are relative to -23 LUFS (RFC 7845); ReplayGain 2 to -18 LUFS.
+_R128_OFFSET_DB = -5.0
+
+
+class TranscodeError(RuntimeError):
+    """The file could not be converted; the original is untouched."""
+
+
+@dataclass(frozen=True)
+class _Picture:
+    data: bytes
+    mime: str
+    type: int
+    desc: str
+
+
+def transcode(source: Path, dest: Path, audio: SourceAudio, policy: FormatPolicy, *, soxr: bool) -> SourceAudio:
+    """Encode *source* into *dest* per *policy*, verify it and copy its art; return the new file's audio.
+
+    *dest* is overwritten. On any failure it is removed and ``TranscodeError`` raised.
+    """
+    target = policy.target_format
+    try:
+        _encode(source, dest, audio, policy, soxr=soxr)
+        converted = _verify(dest, target.codec, audio.duration_seconds)
+        _retag(dest, source, target.codec)
+        with open(dest, "rb") as handle:
+            os.fsync(handle.fileno())
+    except Exception:
+        with contextlib.suppress(OSError):
+            dest.unlink()
+        raise
+    return converted
+
+
+def _encode(source: Path, dest: Path, audio: SourceAudio, policy: FormatPolicy, *, soxr: bool) -> None:
+    target = policy.target_format
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-map", "0:a:0"]
+    # Ogg keeps its comments on the stream, every other container globally.
+    cmd += ["-map_metadata", "0:s:a:0" if audio.family in ("vorbis", "opus") else "0"]
+    if policy.downmix_stereo and audio.channels and audio.channels > 2:
+        cmd += ["-ac", "2"]
+    rate = audio.sample_rate
+    if target.codec == "opus":
+        rate = 48000  # Opus always runs at 48 kHz
+    elif target.max_sample_rate and rate and rate > target.max_sample_rate:
+        rate = target.max_sample_rate
+    if rate and rate != audio.sample_rate:
+        cmd += ["-af", f"aresample={rate}" + (":resampler=soxr" if soxr else "")]
+    cmd += target.encoder_args(policy.target_kbps)
+    cmd += ["-f", target.muxer, str(dest)]
+    timeout = max(300.0, (audio.duration_seconds or 0.0) * 2)
+    try:
+        completed = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise TranscodeError("encoding timed out") from exc
+    except OSError as exc:
+        raise TranscodeError(f"could not run ffmpeg: {exc}") from exc
+    if completed.returncode != 0:
+        raise TranscodeError(f"ffmpeg failed: {completed.stderr.strip()[:300]}")
+
+
+def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudio:
+    """Check the encoded file decodes end to end, is the right codec and as long as the source."""
+    try:
+        converted = probe_audio(dest)
+    except ProbeError as exc:
+        raise TranscodeError(f"converted file is unreadable: {exc}") from exc
+    if converted.codec != codec:
+        raise TranscodeError(f"converted file is {converted.codec or 'not audio'}, expected {codec}")
+    if source_duration and converted.duration_seconds is not None:
+        tolerance = max(_DURATION_TOLERANCE_S, source_duration * 0.001)
+        if abs(converted.duration_seconds - source_duration) > tolerance:
+            raise TranscodeError(
+                f"converted file is {converted.duration_seconds:.1f}s long, the original {source_duration:.1f}s"
+            )
+    decode = ["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-xerror", "-i", str(dest), "-f", "null", "-"]
+    try:
+        completed = subprocess.run(decode, capture_output=True, text=True, timeout=600, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise TranscodeError(f"could not check the converted file: {exc}") from exc
+    if completed.returncode != 0 or completed.stderr.strip():
+        raise TranscodeError(f"converted file does not decode cleanly: {completed.stderr.strip()[:300]}")
+    return converted
+
+
+# ── tags and art ────────────────────────────────────────────────────────────
+
+
+def _retag(dest: Path, source: Path, codec: str) -> None:
+    pictures = read_pictures(source)
+    if codec == "opus":
+        opus = OggOpus(str(dest))
+        if opus.tags is None:
+            opus.add_tags()
+        tags: Any = opus.tags
+        _scrub_vorbis(tags)
+        _replaygain_to_r128(tags)
+        if pictures:
+            tags["METADATA_BLOCK_PICTURE"] = [_vorbis_picture(p) for p in pictures]
+        opus.save()
+    elif codec == "flac":
+        flac = FLAC(str(dest))
+        if flac.tags is None:
+            flac.add_tags()
+        _scrub_vorbis(flac.tags)
+        flac.clear_pictures()
+        for picture in pictures:
+            flac.add_picture(_flac_picture(picture))
+        flac.save()
+    elif codec == "mp3":
+        try:
+            id3 = ID3(str(dest))
+        except ID3NoHeaderError:
+            id3 = ID3()
+        for key in [
+            k for k, frame in id3.items() if k.startswith("TXXX:") and _is_dropped(str(frame.desc), frame.text)
+        ]:
+            del id3[key]
+        id3.delall("APIC")
+        for picture in pictures:
+            id3.add(APIC(encoding=3, mime=picture.mime, type=picture.type, desc=picture.desc, data=picture.data))
+        id3.save(str(dest), v2_version=4)
+    elif codec == "aac":
+        mp4 = MP4(str(dest))
+        if mp4.tags is None:
+            mp4.add_tags()
+        mp4_tags: Any = mp4.tags
+        for key in [k for k in list(mp4_tags.keys()) if k.startswith("----:") and _is_dropped(k.split(":", 2)[-1])]:
+            del mp4_tags[key]
+        if pictures:
+            mp4_tags["covr"] = [
+                MP4Cover(p.data, imageformat=MP4Cover.FORMAT_PNG if p.mime == "image/png" else MP4Cover.FORMAT_JPEG)
+                for p in pictures
+            ]
+        mp4.save()
+
+
+def _is_dropped(key: str, values: Iterable[object] = ()) -> bool:
+    """Whether a copied tag is a ``nom:`` tag or a field of the source's container."""
+    return key.lower().startswith(_NOM_PREFIXES) or is_container_tag(key, values)
+
+
+def _scrub_vorbis(tags: Any) -> None:
+    for key in [k for k in list(tags.keys()) if _is_dropped(k, tags[k])]:
+        del tags[key]
+
+
+def _replaygain_to_r128(tags: Any) -> None:
+    """Rewrite ReplayGain as Opus R128 gains; Opus players ignore REPLAYGAIN_* (RFC 7845 §5.2.1)."""
+    for scope in ("TRACK", "ALBUM"):
+        raw = tags.get(f"REPLAYGAIN_{scope}_GAIN")
+        gain = _parse_gain(raw[0] if raw else None)
+        if gain is not None:
+            q78 = max(-32768, min(32767, round((gain + _R128_OFFSET_DB) * 256)))
+            tags[f"R128_{scope}_GAIN"] = [str(q78)]
+    for key in [k for k in list(tags.keys()) if k.upper().startswith("REPLAYGAIN_")]:
+        del tags[key]
+
+
+def _parse_gain(value: object) -> float | None:
+    if value is None:
+        return None
+    text = str(value).strip().lower().removesuffix("db").strip()
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def read_pictures(path: Path) -> list[_Picture]:
+    """Embedded pictures of any format mutagen reads; an unreadable file has none."""
+    try:
+        audio = mutagen.File(str(path))
+    except Exception:  # mutagen raises many types; art is best effort
+        logger.warning("[conversion] Could not read cover art from %s", path)
+        return []
+    if audio is None:
+        return []
+    pictures: list[_Picture] = []
+    if isinstance(audio, FLAC):
+        pictures = [_Picture(p.data, p.mime, p.type, p.desc) for p in audio.pictures]
+    elif isinstance(audio, MP4):
+        covers: Any = audio.tags.get("covr", []) if audio.tags else []
+        for cover in covers:
+            mime = "image/png" if cover.imageformat == MP4Cover.FORMAT_PNG else "image/jpeg"
+            pictures.append(_Picture(bytes(cover), mime, 3, ""))
+    elif audio.tags is not None and hasattr(audio.tags, "getall"):
+        pictures = [_Picture(f.data, f.mime, int(f.type), str(f.desc)) for f in audio.tags.getall("APIC")]
+    elif audio.tags is not None:
+        for encoded in audio.tags.get("METADATA_BLOCK_PICTURE", []):
+            with contextlib.suppress(Exception):
+                picture = Picture(base64.b64decode(encoded))
+                pictures.append(_Picture(picture.data, picture.mime, picture.type, picture.desc))
+    return pictures
+
+
+def _flac_picture(picture: _Picture) -> Picture:
+    flac_picture = Picture()
+    flac_picture.data = picture.data
+    flac_picture.mime = picture.mime
+    flac_picture.type = picture.type
+    flac_picture.desc = picture.desc
+    return flac_picture
+
+
+def _vorbis_picture(picture: _Picture) -> str:
+    return base64.b64encode(_flac_picture(picture).write()).decode("ascii")

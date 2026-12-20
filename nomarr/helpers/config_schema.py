@@ -17,6 +17,10 @@ from typing import Literal, TypedDict, cast
 
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
 
+# Per-codec bitrate bars for flagging a lossy source as worth re-acquiring
+# (roughly where each codec matches Opus 160k); "other" covers the rest.
+DEFAULT_REACQUIRE_KBPS = "mp3:224, aac:192, vorbis:192, opus:160, other:256"
+
 # ---------------------------------------------------------------------------
 # Static config — set once via file / ENV, never changed at runtime
 # ---------------------------------------------------------------------------
@@ -82,6 +86,17 @@ class DynamicConfig:
     pp_artist_repeat_step: float = 0.18
     mood_mix_half_life_days: float = 7.0
     pp_genre_families: str = DEFAULT_GENRE_FAMILIES
+
+    # Format conversion (Curate → Formats)
+    format_target: str = "opus"
+    format_target_kbps: int = 160
+    format_convert_lossless: bool = True
+    format_convert_lossy: bool = True
+    format_skip_lossy_below_kbps: int = 0
+    format_downmix_stereo: bool = True
+    format_reacquire_kbps: str = DEFAULT_REACQUIRE_KBPS
+    format_reacquire_cutoff_khz: float = 19.0
+    format_workers: int = 2
 
 
 # ---------------------------------------------------------------------------
@@ -268,6 +283,58 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
             "Empty = one mix per genre tag."
         ),
         "ui_type": "text",
+    },
+    "format_target": {
+        "label": "Convert to",
+        "description": "Format Curate's format conversion writes: Opus, AAC (.m4a), MP3 or FLAC.",
+        "ui_type": "select",
+        "options": [
+            {"value": "opus", "label": "Opus"},
+            {"value": "aac", "label": "AAC (.m4a)"},
+            {"value": "mp3", "label": "MP3"},
+            {"value": "flac", "label": "FLAC"},
+        ],
+    },
+    "format_target_kbps": {
+        "label": "Bitrate (kbps)",
+        "description": "Target bitrate for lossy formats (VBR for Opus). Ignored for FLAC.",
+        "ui_type": "number",
+    },
+    "format_convert_lossless": {
+        "label": "Convert lossless files",
+        "description": "FLAC, ALAC, WAV and other lossless files are converted.",
+        "ui_type": "boolean",
+    },
+    "format_convert_lossy": {
+        "label": "Convert lossy files",
+        "description": "MP3, AAC, Vorbis and other lossy files are converted (never to FLAC).",
+        "ui_type": "boolean",
+    },
+    "format_skip_lossy_below_kbps": {
+        "label": "Keep lossy files under (kbps)",
+        "description": "Lossy files under this bitrate are left as they are. 0 converts them all.",
+        "ui_type": "number",
+    },
+    "format_downmix_stereo": {
+        "label": "Downmix surround to stereo",
+        "description": "Files with more than two channels come out stereo.",
+        "ui_type": "boolean",
+    },
+    "format_reacquire_kbps": {
+        "label": "Re-acquire under (kbps per codec)",
+        "description": "Lossy sources under these bitrates are flagged for re-acquiring, e.g. 'mp3:224, aac:192, other:256'.",
+        "ui_type": "text",
+    },
+    "format_reacquire_cutoff_khz": {
+        "label": "Re-acquire lowpass under (kHz)",
+        "description": "Files whose spectrum stops dead under this frequency (an upconverted or fake lossless file) "
+        "are flagged for re-acquiring. 0 turns the check off.",
+        "ui_type": "number",
+    },
+    "format_workers": {
+        "label": "Conversion workers",
+        "description": "Files encoded at once. Each takes one CPU core.",
+        "ui_type": "number",
     },
     "mood_mix_half_life_days": {
         "label": "Mood Mix Seed Half-Life (days)",

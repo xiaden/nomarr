@@ -13,7 +13,9 @@ from nomarr.interfaces.api.web import auth_if as auth
 from nomarr.interfaces.api.web import calibration_if as calibration
 from nomarr.interfaces.api.web import config_if as config
 from nomarr.interfaces.api.web import events_if as events
+from nomarr.interfaces.api.web import format_conversion_if as format_conversion
 from nomarr.interfaces.api.web import fs_if as fs
+from nomarr.interfaces.api.web import genre_sound_if as genre_sound
 from nomarr.interfaces.api.web import info_if as info
 from nomarr.interfaces.api.web import library_if as library
 from nomarr.interfaces.api.web import library_scan_if as library_scan
@@ -57,5 +59,7 @@ router.include_router(mood_mix.router)
 router.include_router(navidrome.router)
 router.include_router(playlist_import.router)
 router.include_router(tag_curation.router)
+router.include_router(genre_sound.router)
+router.include_router(format_conversion.router)
 router.include_router(tags.router)
 router.include_router(vectors.router)

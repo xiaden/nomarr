@@ -8,7 +8,7 @@ from nomarr.components.library.library_song_query_comp import locators_for_carri
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.song_query_types import TrackSong
 from nomarr.components.tagging.tag_query_comp import assignments_to_tags
-from nomarr.components.tagging.tag_write_comp import relink_tag_edges, set_song_tags
+from nomarr.components.tagging.tag_write_comp import relink_tag_edges, set_song_tags, set_song_tags_batch
 from nomarr.helpers.constants.file_states import (
     STATE_NOT_WRITTEN,
     STATE_TAGS_CURRENT,
@@ -17,7 +17,7 @@ from nomarr.helpers.constants.file_states import (
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
-from nomarr.helpers.dto.tag_curation_dto import MergeResult, RenameResult, SplitResult
+from nomarr.helpers.dto.tag_curation_dto import AddResult, MergeResult, RemoveResult, RenameResult, SplitResult
 from nomarr.helpers.song_locator_codec import decode_song_locator
 
 if TYPE_CHECKING:
@@ -35,9 +35,18 @@ class TaggingCurationMixin:
 
     def _mark_song_write_pending(self, song: SongIdentity) -> None:
         """Queue a curated song for both projection and file write-back."""
-        transition_song_state(self.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
-        if STATE_TAGS_CURRENT in self.db.app.song_state_membership(song):
-            transition_song_state(self.db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
+        self._mark_songs_write_pending([song])
+
+    def _mark_songs_write_pending(self, songs: list[SongIdentity]) -> None:
+        """Queue curated songs for projection and file write-back, in batches rather than per song."""
+        songs = list(dict.fromkeys(songs))
+        if not songs:
+            return
+        transition_song_state(self.db, songs, STATE_WRITTEN, STATE_NOT_WRITTEN)
+        memberships = self.db.app.song_state_memberships(songs)
+        current = [song for song in songs if STATE_TAGS_CURRENT in memberships.get(song, set())]
+        if current:
+            transition_song_state(self.db, current, STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
 
     def _song_identity_from_token(self, token: str) -> SongIdentity:
         """Resolve one opaque ``nom1`` SongLocator token to its semantic locator.
@@ -72,9 +81,9 @@ class TaggingCurationMixin:
         """
         songs = list(self.db.library.find_songs_with_tag(tag, limit=None))
         carriers = [TrackSong(song=song, metadata={}, isrc=None) for song in songs]
-        for locator in locators_for_carriers(self.db, carriers):
-            if locator is not None:
-                self._mark_song_write_pending(locator)
+        self._mark_songs_write_pending(
+            [locator for locator in locators_for_carriers(self.db, carriers) if locator is not None]
+        )
 
     @staticmethod
     def _reject_nom_prefix(name: str | None = None, *, identity: TagRef | None = None) -> None:
@@ -203,8 +212,7 @@ class TaggingCurationMixin:
         target_identity = self.db.library.ensure_tag(target_ref)
 
         song_identities = [self._song_identity_from_token(token) for token in song_ids]
-        for song in song_identities:
-            self._mark_song_write_pending(song)
+        self._mark_songs_write_pending(song_identities)
         relink = relink_tag_edges(
             self.db,
             source_tag,
@@ -213,6 +221,66 @@ class TaggingCurationMixin:
         )
 
         return SplitResult(moved=relink.moved, new_tag_created=new_tag_created)
+
+    def remove_tag(self, tag: TagRef, song_ids: list[str] | None = None) -> RemoveResult:
+        """Take a tag value off songs, leaving their other values of that tag.
+
+        ``song_ids`` (opaque ``nom1`` tokens) limits it to those songs; ``None``
+        takes it off every song, so the value stops existing. Songs are marked
+        for writing, like any curation edit. Rejects nom: tags (ADR-009).
+        """
+        tag = self._get_tag_or_error(tag)
+        self._reject_nom_prefix(identity=tag)
+        if song_ids is None:
+            carriers = [
+                TrackSong(song=s, metadata={}, isrc=None) for s in self.db.library.find_songs_with_tag(tag, limit=None)
+            ]
+            songs = [locator for locator in locators_for_carriers(self.db, carriers) if locator is not None]
+        else:
+            songs = [self._song_identity_from_token(token) for token in song_ids]
+        current = self.db.library.list_song_tags_for_songs(songs, name_starts_with=tag.name)
+        removed: list[SongIdentity] = []
+        entries: list[dict[str, Any]] = []
+        for song in songs:
+            assignments = [
+                a for a in current.get(song, ()) if a.name == tag.name and (a.namespace or "default") == tag.namespace
+            ]
+            if not any(str(a.value) == str(tag.value) for a in assignments):
+                continue
+            remaining = [a.value for a in assignments if str(a.value) != str(tag.value)]
+            entries.append({"song": song, "name": tag.name, "values": remaining})
+            removed.append(song)
+        set_song_tags_batch(self.db, entries)
+        # The value is gone from songs that carried it last (orphan-tag invariant).
+        self.db.library.admin_cleanup_orphaned_tags()
+        self._mark_songs_write_pending(removed)
+        return RemoveResult(removed_from=len(removed))
+
+    def add_tag(self, tag: TagRef, song_ids: list[str]) -> AddResult:
+        """Give songs a tag value, keeping their other values of that tag.
+
+        ``song_ids`` are opaque ``nom1`` tokens. Songs that already carry the
+        value are left alone. Changed songs are marked for writing, like any
+        curation edit. Rejects nom: tags (ADR-009).
+        """
+        self._reject_nom_prefix(identity=tag)
+        songs = [self._song_identity_from_token(token) for token in song_ids]
+        current = self.db.library.list_song_tags_for_songs(songs, name_starts_with=tag.name)
+        added: list[SongIdentity] = []
+        entries: list[dict[str, Any]] = []
+        for song in songs:
+            values = [
+                a.value
+                for a in current.get(song, ())
+                if a.name == tag.name and (a.namespace or "default") == tag.namespace
+            ]
+            if any(str(value) == str(tag.value) for value in values):
+                continue
+            entries.append({"song": song, "name": tag.name, "values": [*values, tag.value]})
+            added.append(song)
+        set_song_tags_batch(self.db, entries)
+        self._mark_songs_write_pending(added)
+        return AddResult(added_to=len(added))
 
     def update_song_tags(self, song_id: str, name: str, values: list[str]) -> dict:
         """Update the value of a single tag on a song.

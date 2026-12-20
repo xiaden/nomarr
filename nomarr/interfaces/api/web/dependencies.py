@@ -10,6 +10,8 @@ from fastapi import HTTPException
 if TYPE_CHECKING:
     from nomarr.facades.analytics import AnalyticsFacade
     from nomarr.facades.calibration import CalibrationFacade
+    from nomarr.facades.format_conversion import FormatConversionFacade
+    from nomarr.facades.genre_sound import GenreSoundFacade
     from nomarr.facades.library import LibraryFacade
     from nomarr.facades.metadata import MetadataFacade
     from nomarr.facades.ml import MLFacade
@@ -255,3 +257,23 @@ async def resolve_song_locator(library_service: LibraryFacade, token: str) -> So
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Song not found") from exc
+
+
+def get_genre_sound_service() -> GenreSoundFacade:
+    """Get GenreSoundFacade instance (Curate's genre sound check)."""
+    from nomarr.app import application
+
+    service = application.services.get("genre_sound")
+    if not service:
+        raise HTTPException(status_code=503, detail="Genre sound check not available")
+    return cast("GenreSoundFacade", service)
+
+
+def get_format_conversion_service() -> FormatConversionFacade:
+    """Get FormatConversionFacade instance (Curate's format conversion)."""
+    from nomarr.app import application
+
+    service = application.services.get("format_conversion")
+    if not service:
+        raise HTTPException(status_code=503, detail="Format conversion not available")
+    return cast("FormatConversionFacade", service)

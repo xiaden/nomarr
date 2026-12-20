@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import mutagen
 from mutagen import MutagenError
 from mutagen.flac import FLAC
-from mutagen.id3 import ID3, TXXX, ID3NoHeaderError
+from mutagen.id3 import ID3, TALB, TCON, TIT2, TPE1, TXXX, ID3NoHeaderError
 from mutagen.mp4 import MP4, MP4FreeForm
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
@@ -18,7 +18,7 @@ from nomarr.components.tagging.safe_write_comp import SafeWriteResult, safe_writ
 from nomarr.helpers.fs_contract import FsFact
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from nomarr.helpers.dataclasses.tags_dataclass import Tags
@@ -44,6 +44,60 @@ def _ns_key(key: str, ns_prefix: str) -> str:
     return f"{prefix}{key}"
 
 
+# Standard (non-namespaced) fields, written as the exact inverse of
+# ``tag_normalization_comp``'s read maps. Keys are the names in
+# ``standard_tags_comp.STANDARD_TAG_NAMES``; an empty value list removes the field.
+_ID3_FRAMES = {"genre": TCON, "artist": TPE1, "album": TALB, "title": TIT2}
+_MP4_ATOMS = {"genre": "\xa9gen", "artist": "\xa9ART", "album": "\xa9alb", "title": "\xa9nam"}
+_MP4_ARTISTS = "----:com.apple.iTunes:ARTISTS"
+_VORBIS_KEYS = {"genre": "GENRE", "artist": "ARTIST", "artists": "ARTISTS", "album": "ALBUM", "title": "TITLE"}
+
+
+def _apply_standard_id3(id3: ID3, standard: Mapping[str, Sequence[str]]) -> None:
+    for name, values in standard.items():
+        if name == "artists":
+            # The reader matches TXXX:ARTISTS in any case; replace every variant.
+            for key in [
+                k for k, f in id3.items() if isinstance(f, TXXX) and str(getattr(f, "desc", "")).upper() == "ARTISTS"
+            ]:
+                del id3[key]
+            if values:
+                id3.add(TXXX(encoding=3, desc="ARTISTS", text=list(values)))
+            continue
+        frame = _ID3_FRAMES[name]
+        id3.delall(frame.__name__)
+        if values:
+            id3.add(frame(encoding=3, text=list(values)))
+
+
+def _apply_standard_mp4(mp4_tags: Mapping[str, object], standard: Mapping[str, Sequence[str]]) -> None:
+    tags = cast("dict[str, object]", mp4_tags)
+    for name, values in standard.items():
+        if name == "artists":
+            key = _MP4_ARTISTS
+            new: object = [MP4FreeForm(v.encode("utf-8")) for v in values]
+        else:
+            key = _MP4_ATOMS[name]
+            new = list(values)
+            if name == "genre":
+                # A numeric ``gnre`` genre would otherwise outlive the curated one in other players.
+                tags.pop("gnre", None)
+        tags.pop(key, None)
+        if values:
+            tags[key] = new
+
+
+def _apply_standard_vorbis(vorbis_tags: Mapping[str, object], standard: Mapping[str, Sequence[str]]) -> None:
+    tags = cast("dict[str, object]", vorbis_tags)
+    for name, values in standard.items():
+        key = _VORBIS_KEYS[name]
+        # Vorbis comment keys are case-insensitive; deleting removes every variant.
+        if key in tags:
+            del tags[key]
+        if values:
+            tags[key] = list(values)
+
+
 class _MP3Writer:
     def __init__(self, overwrite: bool = True, ns_prefix: str = "nom") -> None:
         self.overwrite = overwrite
@@ -66,8 +120,10 @@ class _MP3Writer:
             with contextlib.suppress(Exception):
                 del id3[key_to_delete]
 
-    def write(self, path: str | Path, tags: Mapping[str, object]) -> None:
-        """Write tags as ID3 TXXX frames."""
+    def write(
+        self, path: str | Path, tags: Mapping[str, object], standard: Mapping[str, Sequence[str]] | None = None
+    ) -> None:
+        """Write tags as ID3 TXXX frames, plus any *standard* fields."""
         path_str = str(path)
         try:
             try:
@@ -84,6 +140,9 @@ class _MP3Writer:
                 else:
                     txt = _to_text_value(tag_value)
                     id3.add(TXXX(encoding=3, desc=ns_key, text=[txt]))
+
+            if standard:
+                _apply_standard_id3(id3, standard)
 
             id3.save(path_str, v2_version=4)
         except MutagenError as e:
@@ -115,8 +174,10 @@ class _MP4Writer:
             with contextlib.suppress(Exception):
                 del mp4.tags[key_to_delete]
 
-    def write(self, path: str | Path, tags: Mapping[str, object]) -> None:
-        """Write tags as iTunes freeform atoms."""
+    def write(
+        self, path: str | Path, tags: Mapping[str, object], standard: Mapping[str, Sequence[str]] | None = None
+    ) -> None:
+        """Write tags as iTunes freeform atoms, plus any *standard* fields."""
         path_str = str(path)
         try:
             mp4 = MP4(path_str)
@@ -137,6 +198,9 @@ class _MP4Writer:
                 else:
                     payload = _to_text_value(tag_value).encode("utf-8")
                     mp4_tags[atom_key] = [MP4FreeForm(payload)]
+
+            if standard:
+                _apply_standard_mp4(mp4_tags, standard)
 
             mp4.save()
         except MutagenError as e:
@@ -168,8 +232,15 @@ class _VorbisWriter:
             with contextlib.suppress(Exception):
                 del vorbis_file.tags[key_to_delete]
 
-    def write(self, path: str | Path, tags: Mapping[str, object], *, source_ext: str) -> None:
-        """Write tags as Vorbis comments, selecting the container from ``source_ext``."""
+    def write(
+        self,
+        path: str | Path,
+        tags: Mapping[str, object],
+        *,
+        source_ext: str,
+        standard: Mapping[str, Sequence[str]] | None = None,
+    ) -> None:
+        """Write tags as Vorbis comments (plus any *standard* fields), selecting the container from ``source_ext``."""
         path_str = str(path)
         try:
             ext = source_ext.lower()
@@ -201,6 +272,9 @@ class _VorbisWriter:
                 else:
                     vorbis_tags[vorbis_key] = [_to_text_value(tag_value)]
 
+            if standard:
+                _apply_standard_vorbis(vorbis_tags, standard)
+
             vorbis_file.save()
         except MutagenError as e:
             msg = f"Vorbis write failed: {e}"
@@ -217,24 +291,34 @@ class TagWriter:
         self._mp4 = _MP4Writer(overwrite=overwrite, ns_prefix=namespace)
         self._vorbis = _VorbisWriter(overwrite=overwrite, ns_prefix=namespace)
 
-    def _write_to_path(self, path_str: str, tags: Mapping[str, object], *, source_ext: str) -> None:
+    def _write_to_path(
+        self,
+        path_str: str,
+        tags: Mapping[str, object],
+        *,
+        source_ext: str,
+        standard: Mapping[str, Sequence[str]] | None = None,
+    ) -> None:
         """Write tags to a temp path, dispatching on ``source_ext`` (never the temp suffix)."""
         ext = source_ext.lower()
+        # Standard fields ride along only when there are some to write.
+        extra: dict[str, Mapping[str, Sequence[str]]] = {"standard": standard} if standard else {}
         if ext == "mp3":
-            self._mp3.write(path_str, tags)
+            self._mp3.write(path_str, tags, **extra)
         elif ext in ("m4a", "mp4", "m4b"):
-            self._mp4.write(path_str, tags)
+            self._mp4.write(path_str, tags, **extra)
         elif ext in ("flac", "ogg", "opus"):
-            self._vorbis.write(path_str, tags, source_ext=source_ext)
+            self._vorbis.write(path_str, tags, source_ext=source_ext, **extra)
         else:
             msg = f"Unsupported file type for writing: .{ext}"
             raise RuntimeError(msg)
 
-    def write(self, path: LibraryPath, tags: Tags | None) -> None:
+    def write(self, path: LibraryPath, tags: Tags | None, standard: Mapping[str, Sequence[str]] | None = None) -> None:
         """Write tags directly to file (no safety verification).
 
         ``tags`` may be ``None`` (the strict empty state): the namespace is
-        cleared and no tags are written.
+        cleared and no tags are written. *standard* fields (see
+        ``standard_tags_comp``) are written alongside.
         """
         if not path.is_valid():
             msg = f"Cannot write tags to invalid path ({path.status}): {path.absolute} - {path.reason}"
@@ -243,12 +327,13 @@ class TagWriter:
         tags_dict = tags.to_dict() if tags is not None else {}
 
         source_ext = str(path.absolute).lower().rsplit(".", 1)[-1]
+        extra: dict[str, Mapping[str, Sequence[str]]] = {"standard": standard} if standard else {}
         if source_ext == "mp3":
-            self._mp3.write(path.absolute, tags_dict)
+            self._mp3.write(path.absolute, tags_dict, **extra)
         elif source_ext in ("m4a", "mp4", "m4b"):
-            self._mp4.write(path.absolute, tags_dict)
+            self._mp4.write(path.absolute, tags_dict, **extra)
         elif source_ext in ("flac", "ogg", "opus"):
-            self._vorbis.write(path.absolute, tags_dict, source_ext=source_ext)
+            self._vorbis.write(path.absolute, tags_dict, source_ext=source_ext, **extra)
         else:
             msg = f"Unsupported file type for writing: .{source_ext}"
             raise RuntimeError(msg)
@@ -259,11 +344,13 @@ class TagWriter:
         tags: Tags | None,
         library_root: Path,
         expected_mtime_ms: int,
+        standard: Mapping[str, Sequence[str]] | None = None,
     ) -> SafeWriteResult:
         """Write tags using atomic copy-modify-verify-replace to prevent corruption.
 
         ``tags`` may be ``None`` (the strict empty state): the namespace is
-        cleared and no tags are written.
+        cleared and no tags are written. *standard* fields (see
+        ``standard_tags_comp``) are written in the same atomic write.
         """
         if not path.is_valid():
             if path.library_id is None:
@@ -280,6 +367,6 @@ class TagWriter:
         source_ext = str(path.absolute).lower().rsplit(".", 1)[-1]
 
         def write_fn(temp_path: Path) -> None:
-            self._write_to_path(str(temp_path), tags_dict, source_ext=source_ext)
+            self._write_to_path(str(temp_path), tags_dict, source_ext=source_ext, standard=standard)
 
         return safe_write_tags(path, library_root, write_fn, expected_mtime_ms)

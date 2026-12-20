@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from nomarr.components.library.library_records_comp import list_all_libraries
 from nomarr.components.library.library_song_query_comp import (
@@ -14,6 +14,7 @@ from nomarr.components.library.library_song_query_comp import (
 from nomarr.components.library.library_song_state_comp import count_pending_tag_writes
 from nomarr.components.library.search_files_comp import get_unique_tag_values
 from nomarr.components.library.song_query_types import TaggedSong, TagMatchedSong
+from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
 from nomarr.components.tagging.tag_query_comp import (
     count_songs_for_tag,
     count_tags_by_name,
@@ -126,12 +127,26 @@ class TaggingQueryMixin:
         """
         return count_pending_tag_writes(self.db)
 
-    def commit_pending_tags(self, library: Library | None = None) -> CommitResult:
+    def count_changed_on_disk(self) -> int:
+        """Files with pending writes that another app changed after Nomarr read them.
+
+        Nomarr writes none of them without a decision (``commit_pending_tags``
+        with ``requested_mode`` "files" or "database"). Counted as write runs
+        find them, so 0 until a write run has looked since the last restart.
+        """
+        return EXTERNAL_CHANGES.count()
+
+    def commit_pending_tags(
+        self, library: Library | None = None, requested_mode: Literal["none", "files", "database"] = "none"
+    ) -> CommitResult:
         """Commit pending tag writes by writing tags for affected libraries.
 
         Args:
             library: Optional domain ``Library`` (natural identity) to scope.
                 If None, finds libraries with pending files.
+            requested_mode: What to do with files another app changed since
+                Nomarr read them: "none" leaves them, "files" writes Nomarr's
+                tags over them, "database" takes the files' tags.
 
         Returns:
             CommitResult with started flag and pending file count.
@@ -146,7 +161,7 @@ class TaggingQueryMixin:
         libraries = [library] if library is not None else list_all_libraries(self.db)
         for lib in libraries:
             try:
-                self._pipeline.start_write(lib)
+                self._pipeline.start_write(lib, requested_mode)
             except (LibraryOperationConflict, ValueError) as e:
                 logger.info("Tag write for library %s not started: %s", lib.name, e)
 

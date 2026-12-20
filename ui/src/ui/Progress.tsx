@@ -3,7 +3,15 @@ import { Check, Circle, Loader2, Minus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { STAGES, type StageKey, type StepState } from "@/lib/stage";
 
-export function ProgressBar({ done, total }: { done: number; total: number }) {
+/** A bar of done/total. With `unknown`, the total isn't known yet and the bar pulses instead. */
+export function ProgressBar({ done, total, unknown }: { done: number; total: number; unknown?: boolean }) {
+  if (unknown) {
+    return (
+      <div className="h-2 w-full overflow-hidden rounded-full bg-raised" role="progressbar" aria-busy="true">
+        <div className="h-full w-full animate-pulse rounded-full bg-accent/40 motion-reduce:animate-none" />
+      </div>
+    );
+  }
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-raised" role="progressbar" aria-valuenow={percent}>

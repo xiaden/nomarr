@@ -549,6 +549,22 @@ class AppDb:
         """Replace the web UI's preferences document."""
         self._app_repo.set_ui_preferences(preferences)
 
+    def get_sound_check_kept(self) -> list[str]:
+        """Keys of genre sound-check results someone chose to keep (Curate)."""
+        return self._app_repo.get_sound_check_kept()
+
+    def set_sound_check_kept(self, keys: list[str]) -> None:
+        """Replace the keys of kept genre sound-check results."""
+        self._app_repo.set_sound_check_kept(keys)
+
+    def get_genre_wiki(self, genre: str) -> dict[str, Any] | None:
+        """The cached Wikipedia answer for a genre (Curate), ``None`` when never looked up."""
+        return self._app_repo.get_genre_wiki(genre)
+
+    def set_genre_wiki(self, genre: str, answer: dict[str, Any]) -> None:
+        """Cache the Wikipedia answer for a genre."""
+        self._app_repo.set_genre_wiki(genre, answer)
+
     def get_head_thresholds(self) -> dict[str, Any]:
         """Per-head tier threshold overrides, keyed by head name."""
         return self._app_repo.get_head_thresholds()

@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -41,8 +41,29 @@ class SplitTagRequest(BaseModel):
     new_value: str
 
 
+class RemoveTagRequest(BaseModel):
+    tag_id: str
+    song_ids: list[str] | None = None
+
+
+class RemoveTagResponse(BaseModel):
+    removed_from: int
+
+
+class AddTagRequest(BaseModel):
+    tag_id: str
+    song_ids: list[str]
+
+
+class AddTagResponse(BaseModel):
+    added_to: int
+
+
 class CommitRequest(BaseModel):
     library_id: str | None = None
+    # Files another app changed since Nomarr read them: leave them ("none"), write
+    # Nomarr's tags over them ("files"), or take the files' tags ("database").
+    overwrite: Literal["none", "files", "database"] = "none"
 
 
 class UpdateFileTagsRequest(BaseModel):
@@ -97,6 +118,7 @@ class CommitResponse(BaseModel):
 
 class PendingCountResponse(BaseModel):
     count: int
+    changed_on_disk: int = 0  # of those, files another app changed; written only on a decision
 
 
 class UpdateFileTagResponse(BaseModel):
@@ -204,6 +226,31 @@ async def split_tag(
         ) from e
 
 
+@router.post("/remove", dependencies=[Depends(verify_session)], response_model=RemoveTagResponse)
+async def remove_tag(
+    request: RemoveTagRequest,
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
+) -> RemoveTagResponse:
+    """Take a tag value off songs (``song_ids``), or off every song when none are given.
+
+    The song keeps its other values of that tag. ``tag_id`` is an opaque
+    complete-``TagRef`` handle; ``song_ids`` are opaque ``nom1`` tokens.
+    Malformed handles and nom: tags map to 400.
+    """
+    try:
+        tag = decode_tag_handle(request.tag_id)
+        result = await asyncio.to_thread(tagging_service.remove_tag, tag, request.song_ids)
+        return RemoveTagResponse.model_validate(result)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except Exception as e:
+        logger.exception("[Web API] Error removing tag")
+        raise HTTPException(
+            status_code=500,
+            detail=sanitize_exception_message(e, "Failed to remove tag"),
+        ) from e
+
+
 @router.get("/value", dependencies=[Depends(verify_session)], response_model=TagListResponse)
 async def list_tag_values(
     tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
@@ -301,6 +348,7 @@ async def commit_pending_tags(
         result = await asyncio.to_thread(
             tagging_service.commit_pending_tags,
             library=library,
+            requested_mode=request.overwrite,
         )
         return CommitResponse.model_validate(result)
     except Exception as e:
@@ -318,7 +366,7 @@ async def get_pending_commit_count(
     """Get count of files with pending tag writes."""
     try:
         count = await asyncio.to_thread(tagging_service.get_pending_commit_count)
-        return PendingCountResponse(count=count)
+        return PendingCountResponse(count=count, changed_on_disk=tagging_service.count_changed_on_disk())
     except Exception as e:
         logger.exception("[Web API] Error getting pending commit count")
         raise HTTPException(
@@ -354,4 +402,29 @@ async def update_file_tags(
         raise HTTPException(
             status_code=500,
             detail=sanitize_exception_message(e, "Failed to update file tags"),
+        ) from e
+
+
+@router.post("/add", dependencies=[Depends(verify_session)], response_model=AddTagResponse)
+async def add_tag(
+    request: AddTagRequest,
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
+) -> AddTagResponse:
+    """Give songs (``song_ids``) a tag value, keeping their other values of that tag.
+
+    ``tag_id`` is an opaque complete-``TagRef`` handle (the value need not
+    exist yet); ``song_ids`` are opaque ``nom1`` tokens. Malformed handles and
+    nom: tags map to 400.
+    """
+    try:
+        tag = decode_tag_handle(request.tag_id)
+        result = await asyncio.to_thread(tagging_service.add_tag, tag, request.song_ids)
+        return AddTagResponse.model_validate(result)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except Exception as e:
+        logger.exception("[Web API] Error adding tag")
+        raise HTTPException(
+            status_code=500,
+            detail=sanitize_exception_message(e, "Failed to add tag"),
         ) from e

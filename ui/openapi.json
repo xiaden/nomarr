@@ -1,6 +1,84 @@
 {
  "components": {
   "schemas": {
+   "AddTagRequest": {
+    "properties": {
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Song Ids",
+      "type": "array"
+     },
+     "tag_id": {
+      "title": "Tag Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tag_id",
+     "song_ids"
+    ],
+    "title": "AddTagRequest",
+    "type": "object"
+   },
+   "AddTagResponse": {
+    "properties": {
+     "added_to": {
+      "title": "Added To",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "added_to"
+    ],
+    "title": "AddTagResponse",
+    "type": "object"
+   },
+   "AlbumGenreFixesResponse": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "album_artist": {
+      "title": "Album Artist",
+      "type": "string"
+     },
+     "shared": {
+      "items": {
+       "$ref": "#/components/schemas/GenreFixResponse"
+      },
+      "title": "Shared",
+      "type": "array"
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/SongGenreFixesResponse"
+      },
+      "title": "Songs",
+      "type": "array"
+     },
+     "songs_on_album": {
+      "title": "Songs On Album",
+      "type": "integer"
+     },
+     "strength": {
+      "title": "Strength",
+      "type": "number"
+     }
+    },
+    "required": [
+     "album",
+     "album_artist",
+     "songs_on_album",
+     "strength",
+     "shared",
+     "songs"
+    ],
+    "title": "AlbumGenreFixesResponse",
+    "type": "object"
+   },
    "ApiKeyResponse": {
     "description": "Response containing the Nomarr API key.",
     "properties": {
@@ -424,6 +502,16 @@
        }
       ],
       "title": "Library Id"
+     },
+     "overwrite": {
+      "default": "none",
+      "enum": [
+       "none",
+       "files",
+       "database"
+      ],
+      "title": "Overwrite",
+      "type": "string"
      }
     },
     "title": "CommitRequest",
@@ -883,6 +971,526 @@
     "title": "ConfigUpdateResponse",
     "type": "object"
    },
+   "ConversionCancelResponse": {
+    "properties": {
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "cancelled"
+    ],
+    "title": "ConversionCancelResponse",
+    "type": "object"
+   },
+   "ConversionFailureResponse": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "reason"
+    ],
+    "title": "ConversionFailureResponse",
+    "type": "object"
+   },
+   "ConversionLibraryRequest": {
+    "properties": {
+     "library": {
+      "title": "Library",
+      "type": "string"
+     }
+    },
+    "required": [
+     "library"
+    ],
+    "title": "ConversionLibraryRequest",
+    "type": "object"
+   },
+   "ConversionPlanFileResponse": {
+    "properties": {
+     "bytes_after": {
+      "title": "Bytes After",
+      "type": "integer"
+     },
+     "bytes_now": {
+      "title": "Bytes Now",
+      "type": "integer"
+     },
+     "estimated_kbps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Estimated Kbps"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "reacquire": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reacquire"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "source",
+     "estimated_kbps",
+     "bytes_now",
+     "bytes_after",
+     "reacquire"
+    ],
+    "title": "ConversionPlanFileResponse",
+    "type": "object"
+   },
+   "ConversionPlanGroupResponse": {
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "bytes_after": {
+      "title": "Bytes After",
+      "type": "integer"
+     },
+     "bytes_now": {
+      "title": "Bytes Now",
+      "type": "integer"
+     },
+     "lossless": {
+      "title": "Lossless",
+      "type": "boolean"
+     },
+     "reacquire": {
+      "title": "Reacquire",
+      "type": "integer"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "lossless",
+     "action",
+     "reason",
+     "songs",
+     "bytes_now",
+     "bytes_after",
+     "reacquire"
+    ],
+    "title": "ConversionPlanGroupResponse",
+    "type": "object"
+   },
+   "ConversionPlanResponse": {
+    "properties": {
+     "bytes_after": {
+      "title": "Bytes After",
+      "type": "integer"
+     },
+     "bytes_now": {
+      "title": "Bytes Now",
+      "type": "integer"
+     },
+     "convert": {
+      "title": "Convert",
+      "type": "integer"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/ConversionPlanFileResponse"
+      },
+      "title": "Files",
+      "type": "array"
+     },
+     "files_truncated": {
+      "title": "Files Truncated",
+      "type": "boolean"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/ConversionPlanGroupResponse"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "reacquire": {
+      "title": "Reacquire",
+      "type": "integer"
+     },
+     "skip": {
+      "title": "Skip",
+      "type": "integer"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "target": {
+      "title": "Target",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target",
+     "songs",
+     "convert",
+     "skip",
+     "bytes_now",
+     "bytes_after",
+     "reacquire",
+     "groups",
+     "files",
+     "files_truncated"
+    ],
+    "title": "ConversionPlanResponse",
+    "type": "object"
+   },
+   "ConversionProgressResponse": {
+    "properties": {
+     "cleaned": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cleaned"
+     },
+     "converted": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Converted"
+     },
+     "current": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current"
+     },
+     "done": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Done"
+     },
+     "failed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failed"
+     },
+     "flagged": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Flagged"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
+     "skipped": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Skipped"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "target": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total"
+     }
+    },
+    "title": "ConversionProgressResponse",
+    "type": "object"
+   },
+   "ConversionResultResponse": {
+    "properties": {
+     "busy": {
+      "title": "Busy",
+      "type": "integer"
+     },
+     "bytes_after": {
+      "title": "Bytes After",
+      "type": "integer"
+     },
+     "bytes_before": {
+      "title": "Bytes Before",
+      "type": "integer"
+     },
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "boolean"
+     },
+     "converted": {
+      "title": "Converted",
+      "type": "integer"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "failures": {
+      "items": {
+       "$ref": "#/components/schemas/ConversionFailureResponse"
+      },
+      "title": "Failures",
+      "type": "array"
+     },
+     "flagged": {
+      "title": "Flagged",
+      "type": "integer"
+     },
+     "recorded": {
+      "title": "Recorded",
+      "type": "integer"
+     },
+     "skip_reasons": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Skip Reasons",
+      "type": "object"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "songs",
+     "converted",
+     "skipped",
+     "failed",
+     "busy",
+     "flagged",
+     "recorded",
+     "bytes_before",
+     "bytes_after",
+     "skip_reasons",
+     "failures",
+     "cancelled"
+    ],
+    "title": "ConversionResultResponse",
+    "type": "object"
+   },
+   "ConversionStartResponse": {
+    "properties": {
+     "task_id": {
+      "title": "Task Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "task_id"
+    ],
+    "title": "ConversionStartResponse",
+    "type": "object"
+   },
+   "ConversionStatusResponse": {
+    "properties": {
+     "clean_result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TagCleanResultResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
+     "progress": {
+      "$ref": "#/components/schemas/ConversionProgressResponse"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConversionResultResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "running",
+     "kind",
+     "progress",
+     "result",
+     "clean_result",
+     "error"
+    ],
+    "title": "ConversionStatusResponse",
+    "type": "object"
+   },
+   "ConversionTargetRequest": {
+    "properties": {
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder"
+     },
+     "library": {
+      "title": "Library",
+      "type": "string"
+     }
+    },
+    "required": [
+     "library"
+    ],
+    "title": "ConversionTargetRequest",
+    "type": "object"
+   },
    "ConvertPlaylistRequest": {
     "description": "Request to convert a streaming playlist URL.",
     "properties": {
@@ -1065,6 +1673,42 @@
      "message"
     ],
     "title": "DeleteLibraryResponse",
+    "type": "object"
+   },
+   "DismissRequest": {
+    "description": "Stop suggesting a fix for some songs (``dismissed``), or suggest it again.",
+    "properties": {
+     "direction": {
+      "enum": [
+       "add",
+       "remove"
+      ],
+      "title": "Direction",
+      "type": "string"
+     },
+     "dismissed": {
+      "default": true,
+      "title": "Dismissed",
+      "type": "boolean"
+     },
+     "genre": {
+      "title": "Genre",
+      "type": "string"
+     },
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Song Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "direction",
+     "genre",
+     "song_ids"
+    ],
+    "title": "DismissRequest",
     "type": "object"
    },
    "DominantVibeItemResponse": {
@@ -1628,6 +2272,24 @@
     "title": "ErroredFilesResponse",
     "type": "object"
    },
+   "FamilySummaryResponse": {
+    "properties": {
+     "family": {
+      "title": "Family",
+      "type": "string"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "family",
+     "songs"
+    ],
+    "title": "FamilySummaryResponse",
+    "type": "object"
+   },
    "FileIdsRequest": {
     "description": "Request body for fetching files by semantic SongLocator tokens.",
     "properties": {
@@ -1898,6 +2560,66 @@
     "title": "GenerateTemplateFilesResponse",
     "type": "object"
    },
+   "GenreAboutResponse": {
+    "properties": {
+     "examples": {
+      "items": {
+       "$ref": "#/components/schemas/GenreExampleResponse"
+      },
+      "title": "Examples",
+      "type": "array"
+     },
+     "family": {
+      "title": "Family",
+      "type": "string"
+     },
+     "genre": {
+      "title": "Genre",
+      "type": "string"
+     },
+     "often_with": {
+      "items": {
+       "$ref": "#/components/schemas/TellingVoteResponse"
+      },
+      "title": "Often With",
+      "type": "array"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "wiki": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenreWikiResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "wiki_state": {
+      "enum": [
+       "found",
+       "none",
+       "unavailable"
+      ],
+      "title": "Wiki State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "genre",
+     "family",
+     "songs",
+     "wiki",
+     "wiki_state",
+     "often_with",
+     "examples"
+    ],
+    "title": "GenreAboutResponse",
+    "type": "object"
+   },
    "GenreDistributionItemResponse": {
     "description": "Single genre in distribution.",
     "properties": {
@@ -1917,6 +2639,183 @@
      "count"
     ],
     "title": "GenreDistributionItemResponse",
+    "type": "object"
+   },
+   "GenreExampleResponse": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "voters": {
+      "title": "Voters",
+      "type": "integer"
+     },
+     "votes": {
+      "title": "Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "album",
+     "votes",
+     "voters"
+    ],
+    "title": "GenreExampleResponse",
+    "type": "object"
+   },
+   "GenreFixResponse": {
+    "description": "One suggested genre change for ``song_ids``, with the vote behind it and the genre's curation handle.",
+    "properties": {
+     "base": {
+      "title": "Base",
+      "type": "number"
+     },
+     "direction": {
+      "enum": [
+       "add",
+       "remove"
+      ],
+      "title": "Direction",
+      "type": "string"
+     },
+     "family": {
+      "title": "Family",
+      "type": "string"
+     },
+     "genre": {
+      "title": "Genre",
+      "type": "string"
+     },
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Song Ids",
+      "type": "array"
+     },
+     "strength": {
+      "title": "Strength",
+      "type": "number"
+     },
+     "tag_id": {
+      "title": "Tag Id",
+      "type": "string"
+     },
+     "voters": {
+      "title": "Voters",
+      "type": "integer"
+     },
+     "votes": {
+      "title": "Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "direction",
+     "tag_id",
+     "genre",
+     "family",
+     "song_ids",
+     "votes",
+     "voters",
+     "base",
+     "strength"
+    ],
+    "title": "GenreFixResponse",
+    "type": "object"
+   },
+   "GenreFixesResponse": {
+    "properties": {
+     "albums": {
+      "items": {
+       "$ref": "#/components/schemas/AlbumGenreFixesResponse"
+      },
+      "title": "Albums",
+      "type": "array"
+     },
+     "dismissed": {
+      "title": "Dismissed",
+      "type": "integer"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "total_albums": {
+      "title": "Total Albums",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ready",
+     "total_albums",
+     "dismissed",
+     "albums"
+    ],
+    "title": "GenreFixesResponse",
+    "type": "object"
+   },
+   "GenreRefResponse": {
+    "description": "A genre value a song carries, with its curation handle.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "tag_id": {
+      "title": "Tag Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tag_id",
+     "name"
+    ],
+    "title": "GenreRefResponse",
+    "type": "object"
+   },
+   "GenreWikiResponse": {
+    "properties": {
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "extract": {
+      "title": "Extract",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "description",
+     "extract",
+     "url"
+    ],
+    "title": "GenreWikiResponse",
     "type": "object"
    },
    "GetAllCalibrationHistogramsResponse": {
@@ -2226,6 +3125,52 @@
      "started"
     ],
     "title": "IndexBuildStarted",
+    "type": "object"
+   },
+   "KeepRequest": {
+    "description": "Keep a small genre value as it is (``kept``), or list it again.",
+    "properties": {
+     "kept": {
+      "default": true,
+      "title": "Kept",
+      "type": "boolean"
+     },
+     "kind": {
+      "const": "value",
+      "title": "Kind",
+      "type": "string"
+     },
+     "song_ids": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Song Ids",
+      "type": "array"
+     },
+     "subject": {
+      "title": "Subject",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "subject"
+    ],
+    "title": "KeepRequest",
+    "type": "object"
+   },
+   "KeepResponse": {
+    "properties": {
+     "changed": {
+      "title": "Changed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "changed"
+    ],
+    "title": "KeepResponse",
     "type": "object"
    },
    "LibraryCalibrationStatusResponse": {
@@ -3855,6 +4800,11 @@
    },
    "PendingCountResponse": {
     "properties": {
+     "changed_on_disk": {
+      "default": 0,
+      "title": "Changed On Disk",
+      "type": "integer"
+     },
      "count": {
       "title": "Count",
       "type": "integer"
@@ -4407,6 +5357,119 @@
     "title": "QueueInfoResponse",
     "type": "object"
    },
+   "ReacquireDismissRequest": {
+    "properties": {
+     "song_id": {
+      "title": "Song Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "song_id"
+    ],
+    "title": "ReacquireDismissRequest",
+    "type": "object"
+   },
+   "ReacquireDismissResponse": {
+    "properties": {
+     "dismissed": {
+      "title": "Dismissed",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "dismissed"
+    ],
+    "title": "ReacquireDismissResponse",
+    "type": "object"
+   },
+   "ReacquireGroupResponse": {
+    "properties": {
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/ReacquireSongResponse"
+      },
+      "title": "Songs",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "reason",
+     "songs",
+     "total"
+    ],
+    "title": "ReacquireGroupResponse",
+    "type": "object"
+   },
+   "ReacquireResponse": {
+    "properties": {
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/ReacquireGroupResponse"
+      },
+      "title": "Groups",
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups"
+    ],
+    "title": "ReacquireResponse",
+    "type": "object"
+   },
+   "ReacquireSongResponse": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "album",
+     "path",
+     "source"
+    ],
+    "title": "ReacquireSongResponse",
+    "type": "object"
+   },
    "RecentFileItem": {
     "description": "A recently processed file.",
     "properties": {
@@ -4531,6 +5594,46 @@
      "errors"
     ],
     "title": "ReconcilePathsResponse",
+    "type": "object"
+   },
+   "RemoveTagRequest": {
+    "properties": {
+     "song_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Song Ids"
+     },
+     "tag_id": {
+      "title": "Tag Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tag_id"
+    ],
+    "title": "RemoveTagRequest",
+    "type": "object"
+   },
+   "RemoveTagResponse": {
+    "properties": {
+     "removed_from": {
+      "title": "Removed From",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "removed_from"
+    ],
+    "title": "RemoveTagResponse",
     "type": "object"
    },
    "RenameTagRequest": {
@@ -5005,6 +6108,143 @@
     "title": "SimilarTracksResponse",
     "type": "object"
    },
+   "SmallGenreSongResponse": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "genres": {
+      "items": {
+       "$ref": "#/components/schemas/GenreRefResponse"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "telling": {
+      "items": {
+       "$ref": "#/components/schemas/TellingVoteResponse"
+      },
+      "title": "Telling",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "voters": {
+      "title": "Voters",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "album",
+     "genres",
+     "voters",
+     "telling"
+    ],
+    "title": "SmallGenreSongResponse",
+    "type": "object"
+   },
+   "SmallGenreValueResponse": {
+    "properties": {
+     "families": {
+      "items": {
+       "$ref": "#/components/schemas/VoteCountResponse"
+      },
+      "title": "Families",
+      "type": "array"
+     },
+     "family": {
+      "title": "Family",
+      "type": "string"
+     },
+     "members": {
+      "items": {
+       "$ref": "#/components/schemas/SmallGenreSongResponse"
+      },
+      "title": "Members",
+      "type": "array"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "tag_id": {
+      "title": "Tag Id",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "$ref": "#/components/schemas/TellingVoteResponse"
+      },
+      "title": "Values",
+      "type": "array"
+     },
+     "voters": {
+      "title": "Voters",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tag_id",
+     "value",
+     "family",
+     "songs",
+     "voters",
+     "values",
+     "families",
+     "members"
+    ],
+    "title": "SmallGenreValueResponse",
+    "type": "object"
+   },
+   "SmallGenreValuesResponse": {
+    "properties": {
+     "kept": {
+      "title": "Kept",
+      "type": "integer"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "values": {
+      "items": {
+       "$ref": "#/components/schemas/SmallGenreValueResponse"
+      },
+      "title": "Values",
+      "type": "array"
+     }
+    },
+    "required": [
+     "ready",
+     "total",
+     "kept",
+     "values"
+    ],
+    "title": "SmallGenreValuesResponse",
+    "type": "object"
+   },
    "SongDescriptor": {
     "description": "Portable descriptor plus similarity score.",
     "properties": {
@@ -5094,6 +6334,58 @@
     "title": "SongDescriptor",
     "type": "object"
    },
+   "SongGenreFixesResponse": {
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "fixes": {
+      "items": {
+       "$ref": "#/components/schemas/GenreFixResponse"
+      },
+      "title": "Fixes",
+      "type": "array"
+     },
+     "genres": {
+      "items": {
+       "$ref": "#/components/schemas/GenreRefResponse"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "telling": {
+      "items": {
+       "$ref": "#/components/schemas/TellingVoteResponse"
+      },
+      "title": "Telling",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "voters": {
+      "title": "Voters",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "genres",
+     "voters",
+     "telling",
+     "fixes"
+    ],
+    "title": "SongGenreFixesResponse",
+    "type": "object"
+   },
    "SongListResponse": {
     "description": "List of songs for an entity.",
     "properties": {
@@ -5126,6 +6418,75 @@
      "offset"
     ],
     "title": "SongListResponse",
+    "type": "object"
+   },
+   "SoundIndexStatusResponse": {
+    "properties": {
+     "building": {
+      "title": "Building",
+      "type": "boolean"
+     },
+     "built_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Built At Ms"
+     },
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ready",
+     "stale",
+     "songs",
+     "built_at_ms",
+     "building",
+     "done",
+     "total",
+     "error"
+    ],
+    "title": "SoundIndexStatusResponse",
     "type": "object"
    },
    "SplitTagRequest": {
@@ -5397,6 +6758,60 @@
      "worker_count"
     ],
     "title": "SystemInfoResponse",
+    "type": "object"
+   },
+   "TagCleanResultResponse": {
+    "properties": {
+     "busy": {
+      "title": "Busy",
+      "type": "integer"
+     },
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "boolean"
+     },
+     "cleaned": {
+      "title": "Cleaned",
+      "type": "integer"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "failures": {
+      "items": {
+       "$ref": "#/components/schemas/ConversionFailureResponse"
+      },
+      "title": "Failures",
+      "type": "array"
+     },
+     "files": {
+      "title": "Files",
+      "type": "integer"
+     },
+     "removed": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Removed",
+      "type": "object"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "files",
+     "cleaned",
+     "skipped",
+     "failed",
+     "busy",
+     "removed",
+     "failures",
+     "cancelled"
+    ],
+    "title": "TagCleanResultResponse",
     "type": "object"
    },
    "TagCleanupResponse": {
@@ -5745,6 +7160,45 @@
      "name"
     ],
     "title": "TagValuesResponse",
+    "type": "object"
+   },
+   "TellingVoteResponse": {
+    "description": "A genre among the voters, scored against how common it is, with its curation handle.",
+    "properties": {
+     "base": {
+      "title": "Base",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "surprise": {
+      "title": "Surprise",
+      "type": "number"
+     },
+     "tag_id": {
+      "title": "Tag Id",
+      "type": "string"
+     },
+     "voters": {
+      "title": "Voters",
+      "type": "integer"
+     },
+     "votes": {
+      "title": "Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tag_id",
+     "name",
+     "votes",
+     "voters",
+     "base",
+     "surprise"
+    ],
+    "title": "TellingVoteResponse",
     "type": "object"
    },
    "TemplateSummaryItemResponse": {
@@ -6662,6 +8116,24 @@
      "stats"
     ],
     "title": "VectorStatsResponse",
+    "type": "object"
+   },
+   "VoteCountResponse": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "votes": {
+      "title": "Votes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "votes"
+    ],
+    "title": "VoteCountResponse",
     "type": "object"
    },
    "VramProbeResponse": {
@@ -8392,6 +9864,782 @@
     "summary": "List Directory",
     "tags": [
      "File System"
+    ]
+   }
+  },
+  "/api/web/format-conversion/cancel": {
+   "post": {
+    "description": "Stop the library's conversion once the files being encoded right now are done.",
+    "operationId": "cancel_conversion_api_web_format_conversion_cancel_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConversionLibraryRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversionCancelResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Cancel Conversion",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/clean-tags": {
+   "post": {
+    "description": "Start removing other containers' fields (major_brand, iTunSMPB\u2026) from the library's (or folder's) file tags.",
+    "operationId": "start_tag_clean_api_web_format_conversion_clean_tags_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConversionTargetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversionStartResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Start Tag Clean",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/plan": {
+   "get": {
+    "description": "Dry run: what converting the library (or folder) under the current settings would do.",
+    "operationId": "get_plan_api_web_format_conversion_plan_get",
+    "parameters": [
+     {
+      "description": "URL-encoded library name",
+      "in": "query",
+      "name": "library",
+      "required": true,
+      "schema": {
+       "description": "URL-encoded library name",
+       "title": "Library",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Library-relative folder",
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Library-relative folder",
+       "title": "Folder"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversionPlanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Plan",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/reacquire": {
+   "get": {
+    "description": "Songs flagged for re-acquiring, grouped by reason.",
+    "operationId": "list_reacquire_api_web_format_conversion_reacquire_get",
+    "parameters": [
+     {
+      "description": "Songs listed per reason",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 500,
+       "description": "Songs listed per reason",
+       "maximum": 2000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReacquireResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Reacquire",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/reacquire/dismiss": {
+   "post": {
+    "description": "Keep a flagged song as it is: its re-acquire flag comes off.",
+    "operationId": "dismiss_reacquire_api_web_format_conversion_reacquire_dismiss_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReacquireDismissRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReacquireDismissResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Dismiss Reacquire",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/start": {
+   "post": {
+    "description": "Start converting the library (or folder). Originals are deleted once each converted file is in place.",
+    "operationId": "start_conversion_api_web_format_conversion_start_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConversionTargetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversionStartResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Start Conversion",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/status": {
+   "get": {
+    "description": "Whether a conversion is running for the library, its progress, and the last run's result.",
+    "operationId": "get_status_api_web_format_conversion_status_get",
+    "parameters": [
+     {
+      "description": "URL-encoded library name",
+      "in": "query",
+      "name": "library",
+      "required": true,
+      "schema": {
+       "description": "URL-encoded library name",
+       "title": "Library",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversionStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Status",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/genre-sound/about": {
+   "get": {
+    "description": "What a genre is: Wikipedia's account, its family, the genres it goes with, and its most typical songs.",
+    "operationId": "genre_about_api_web_genre_sound_about_get",
+    "parameters": [
+     {
+      "description": "Genre value, e.g. Rockabilly",
+      "in": "query",
+      "name": "genre",
+      "required": true,
+      "schema": {
+       "description": "Genre value, e.g. Rockabilly",
+       "minLength": 1,
+       "title": "Genre",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GenreAboutResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Genre About",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/dismiss": {
+   "post": {
+    "description": "Stop suggesting a genre fix for some songs, or suggest it again.",
+    "operationId": "dismiss_fix_api_web_genre_sound_dismiss_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DismissRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeepResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Dismiss Fix",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/family": {
+   "get": {
+    "description": "Genre families with their song counts, most songs first.",
+    "operationId": "list_families_api_web_genre_sound_family_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/FamilySummaryResponse"
+         },
+         "title": "Response List Families Api Web Genre Sound Family Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Families",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/keep": {
+   "post": {
+    "description": "Keep a small genre value out of the small-genres list, or list it again.",
+    "operationId": "keep_results_api_web_genre_sound_keep_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeepResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Keep Results",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/rebuild": {
+   "post": {
+    "description": "Start rebuilding the sound neighbour index now.",
+    "operationId": "rebuild_sound_index_api_web_genre_sound_rebuild_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "boolean"
+         },
+         "title": "Response Rebuild Sound Index Api Web Genre Sound Rebuild Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Rebuild Sound Index",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/small-values": {
+   "get": {
+    "description": "Genre values with the fewest songs first, each with its songs and what their sound-alikes carry.",
+    "operationId": "small_genre_values_api_web_genre_sound_small_values_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "List only the values kept",
+      "in": "query",
+      "name": "kept",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "List only the values kept",
+       "title": "Kept",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SmallGenreValuesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Small Genre Values",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/status": {
+   "get": {
+    "description": "Whether the sound neighbour index is ready, out of date, or building.",
+    "operationId": "sound_index_status_api_web_genre_sound_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SoundIndexStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Sound Index Status",
+    "tags": [
+     "Genre Sound Check"
+    ]
+   }
+  },
+  "/api/web/genre-sound/suggestions": {
+   "get": {
+    "description": "Albums with genres to add or remove, strongest first. ``ready`` is false while the index builds.",
+    "operationId": "genre_suggestions_api_web_genre_sound_suggestions_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only adds, only removes, or both",
+      "in": "query",
+      "name": "direction",
+      "required": false,
+      "schema": {
+       "default": "both",
+       "description": "Only adds, only removes, or both",
+       "enum": [
+        "both",
+        "add",
+        "remove"
+       ],
+       "title": "Direction",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only fixes of genres in this family",
+      "in": "query",
+      "name": "family",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only fixes of genres in this family",
+       "title": "Family"
+      }
+     },
+     {
+      "description": "List only the fixes dismissed",
+      "in": "query",
+      "name": "dismissed",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "List only the fixes dismissed",
+       "title": "Dismissed",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GenreFixesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Genre Suggestions",
+    "tags": [
+     "Genre Sound Check"
     ]
    }
   },
@@ -12346,6 +14594,53 @@
     ]
    }
   },
+  "/api/web/tag-curation/add": {
+   "post": {
+    "description": "Give songs (``song_ids``) a tag value, keeping their other values of that tag.\n\n``tag_id`` is an opaque complete-``TagRef`` handle (the value need not\nexist yet); ``song_ids`` are opaque ``nom1`` tokens. Malformed handles and\nnom: tags map to 400.",
+    "operationId": "add_tag_api_web_tag_curation_add_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AddTagRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AddTagResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Add Tag",
+    "tags": [
+     "Tag Curation"
+    ]
+   }
+  },
   "/api/web/tag-curation/commit": {
    "post": {
     "description": "Commit pending tag writes to files.",
@@ -12520,6 +14815,53 @@
      }
     ],
     "summary": "Get Pending Commit Count",
+    "tags": [
+     "Tag Curation"
+    ]
+   }
+  },
+  "/api/web/tag-curation/remove": {
+   "post": {
+    "description": "Take a tag value off songs (``song_ids``), or off every song when none are given.\n\nThe song keeps its other values of that tag. ``tag_id`` is an opaque\ncomplete-``TagRef`` handle; ``song_ids`` are opaque ``nom1`` tokens.\nMalformed handles and nom: tags map to 400.",
+    "operationId": "remove_tag_api_web_tag_curation_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RemoveTagRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RemoveTagResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Remove Tag",
     "tags": [
      "Tag Curation"
     ]

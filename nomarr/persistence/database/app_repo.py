@@ -337,6 +337,26 @@ class AppRepository:
         """Replace the stored UI preferences document."""
         self._upsert_meta("ui_preferences", {"value": preferences})
 
+    def get_sound_check_kept(self) -> list[str]:
+        """Return the stored keys of genre sound-check results someone chose to keep (empty when none)."""
+        row = self._get_meta("curate_sound_kept")
+        value = row["value"] if row is not None else None
+        return [str(key) for key in value] if isinstance(value, list) else []
+
+    def set_sound_check_kept(self, keys: list[str]) -> None:
+        """Replace the stored keys of kept genre sound-check results."""
+        self._upsert_meta("curate_sound_kept", {"value": keys})
+
+    def get_genre_wiki(self, genre: str) -> dict[str, Any] | None:
+        """Return the cached Wikipedia answer for *genre* (``None`` when never looked up)."""
+        row = self._get_meta(_genre_wiki_key(genre))
+        value = row["value"] if row is not None else None
+        return dict(value) if isinstance(value, dict) else None
+
+    def set_genre_wiki(self, genre: str, answer: dict[str, Any]) -> None:
+        """Cache the Wikipedia answer for *genre* (an article, or that none was found)."""
+        self._upsert_meta(_genre_wiki_key(genre), {"value": answer})
+
     def get_head_thresholds(self) -> dict[str, Any]:
         """Return the stored per-head tier thresholds document (empty when never saved)."""
         row = self._get_meta("head_thresholds")
@@ -1121,3 +1141,8 @@ class AppRepository:
                 stmt = delete(_S).where(_S.c.id.in_(session_ids))
                 self._session.execute(stmt)
             self._session.commit()
+
+
+def _genre_wiki_key(genre: str) -> str:
+    """Meta key of one genre's cached Wikipedia answer (case-insensitive, within the key column's 255)."""
+    return f"genre_wiki:{genre.casefold()}"[:255]

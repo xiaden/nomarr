@@ -1,0 +1,118 @@
+"""Tag-write batches: files are written in parallel, accounting is unchanged."""
+
+from __future__ import annotations
+
+import threading
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.workflows.processing import reconcile_library_tags_wf as wf
+
+
+class _Db:
+    def __init__(self) -> None:
+        self.library = SimpleNamespace(get_library=lambda library: library)
+        self.app = SimpleNamespace(get_calibration_version=lambda: "calibrated")
+        self.released = 0
+        self._lock = threading.Lock()
+
+    def release_thread_session(self) -> None:
+        with self._lock:
+            self.released += 1
+
+
+_LIBRARY = SimpleNamespace(library_uuid="lib-uuid", name="Music", file_write_mode="full")
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, files: list[str], write: Any) -> tuple[Any, _Db, list[str], set[str]]:
+    db = _Db()
+    released_claims: list[str] = []
+    monkeypatch.setattr(
+        wf, "claim_files_for_reconciliation", lambda *_a, **_k: [SimpleNamespace(identity=f) for f in files]
+    )
+    monkeypatch.setattr(wf, "count_files_needing_reconciliation", lambda *_a, **_k: 0)
+    monkeypatch.setattr(wf, "release_claim", lambda _db, file_key, _worker: released_claims.append(file_key))
+    monkeypatch.setattr(wf, "write_file_tags_workflow", lambda **kw: write(kw["file_key"]))
+    exclude: set[str] = set()
+    result = wf.reconcile_tags_batch(db, _LIBRARY, exclude_locators=exclude, retry_counts={})  # type: ignore[arg-type]
+    return result, db, released_claims, exclude
+
+
+def _ok(_file: str) -> Any:
+    return SimpleNamespace(success=True, terminal_outcome="written", outcome=None, fs_fact=None)
+
+
+# Spec: tag writes on a NAS-backed library are network round trips, so a batch writes WRITE_CONCURRENCY files
+# at once. Every write waits at a barrier that only opens when that many run at once.
+@pytest.mark.unit
+def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> None:
+    barrier = threading.Barrier(wf.WRITE_CONCURRENCY, timeout=5)
+
+    def write(file_key: str) -> Any:
+        barrier.wait()
+        return _ok(file_key)
+
+    files = [f"{i}.m4a" for i in range(wf.WRITE_CONCURRENCY)]
+    result, db, released_claims, _ = _run(monkeypatch, files, write)
+
+    assert (result.processed, result.failed) == (len(files), 0)
+    assert released_claims == []
+    assert db.released == len(files)  # every pool thread hands its session back
+
+
+# Spec: parallel writes keep the batch's accounting: a success counts as processed, a failed
+# write or an error counts as failed and releases its claim, and an externally modified file
+# releases its claim and leaves the run without counting as failed.
+@pytest.mark.unit
+def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) -> None:
+    def write(file_key: str) -> Any:
+        if file_key == "ok.m4a":
+            return _ok(file_key)
+        if file_key == "fails.m4a":
+            return SimpleNamespace(success=False, terminal_outcome=None, outcome="write_failed", fs_fact=None)
+        if file_key == "changed.m4a":
+            return SimpleNamespace(success=False, terminal_outcome=None, outcome="modified_externally", fs_fact=None)
+        raise RuntimeError("boom")
+
+    result, db, released_claims, exclude = _run(
+        monkeypatch, ["ok.m4a", "fails.m4a", "changed.m4a", "errors.m4a"], write
+    )
+
+    assert (result.processed, result.failed) == (1, 2)
+    assert sorted(released_claims) == ["changed.m4a", "errors.m4a", "fails.m4a"]
+    assert exclude == {"changed.m4a"}
+    assert db.released == 4
+
+
+# Spec: a lifecycle conflict (e.g. a scan taking the library) still stops the run: it
+# propagates out of the batch after the writes already in flight finish, and files not yet
+# started are released for a later run.
+@pytest.mark.unit
+def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    def write(file_key: str) -> Any:
+        if file_key == "0.m4a":
+            raise LibraryOperationConflict("write_tags", scan_state="scanning", tag_write_state="writing")
+        return _ok(file_key)
+
+    released_claims: list[str] = []
+    monkeypatch.setattr(wf, "release_claim", lambda _db, file_key, _worker: released_claims.append(file_key))
+    monkeypatch.setattr(
+        wf,
+        "claim_files_for_reconciliation",
+        lambda *_a, **_k: [SimpleNamespace(identity=f"{i}.m4a") for i in range(40)],
+    )
+    written: list[str] = []
+
+    def counting(file_key: str) -> Any:
+        written.append(file_key)
+        return write(file_key)
+
+    monkeypatch.setattr(wf, "write_file_tags_workflow", lambda **kw: counting(kw["file_key"]))
+
+    with pytest.raises(LibraryOperationConflict):
+        wf.reconcile_tags_batch(_Db(), _LIBRARY, exclude_locators=set(), retry_counts={})  # type: ignore[arg-type]
+    # Files never started give their claims back instead of staying claimed.
+    assert sorted(set(released_claims)) == sorted({f"{i}.m4a" for i in range(40)} - set(written))

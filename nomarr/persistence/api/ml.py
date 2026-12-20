@@ -40,7 +40,13 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
     from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
     from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
-    from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts, SongVector, VectorMatch
+    from nomarr.helpers.dataclasses.vector_dataclass import (
+        ColdVectors,
+        ColdVectorSignature,
+        EmbeddingCounts,
+        SongVector,
+        VectorMatch,
+    )
     from nomarr.helpers.dto.model_repo_dto import ModelRecord
     from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
     from nomarr.persistence.database.calibration_repo import CalibrationRepo
@@ -246,6 +252,16 @@ class MlDb:
             min_score=min_score,
             include_vector=include_vector,
         )
+
+    def cold_vector_signature(self, backbone: str) -> ColdVectorSignature:
+        """Count and newest change time of *backbone*'s cold vectors; a cache key for indexes built from them."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.cold_vector_signature(backbone)
+
+    def list_cold_vectors(self, backbone: str) -> ColdVectors:
+        """Every song's cold vector for *backbone* in one read (float32 matrix, songs in a stable order)."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.list_cold_vectors(backbone)
 
     def embedding_counts(
         self,

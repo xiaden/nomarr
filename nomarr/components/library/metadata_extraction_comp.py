@@ -16,6 +16,8 @@ import mutagen
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
 
 from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
@@ -214,7 +216,7 @@ def extract_metadata(file_path: LibraryPath, namespace: str = "nom") -> dict[str
         ValueError: If path is invalid
 
     Note:
-        Handles MP3 (ID3), M4A/MP4, FLAC, and other mutagen-supported formats.
+        Handles MP3 (ID3), M4A/MP4, FLAC and Ogg Opus/Vorbis.
         Multi-value tags in MP3/FLAC are stored as JSON array strings.
 
     """
@@ -246,6 +248,8 @@ def extract_metadata(file_path: LibraryPath, namespace: str = "nom") -> dict[str
             _extract_mp4_metadata(audio, metadata, namespace)
         elif file_ext == ".flac":
             _extract_flac_metadata(audio, metadata, namespace)
+        elif file_ext in (".ogg", ".opus"):
+            _extract_ogg_metadata(audio, metadata, namespace)
         elif file_ext in (".mp3", ".mp2", ".aac"):
             _extract_mp3_metadata(file_path, metadata, namespace)
     except OSError as e:
@@ -315,6 +319,14 @@ def _extract_flac_metadata(audio: Any, metadata: dict[str, Any], namespace: str)
     if not isinstance(audio, FLAC):
         return
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio))
+    _apply_common_tag_fields(metadata, namespace)
+
+
+def _extract_ogg_metadata(audio: Any, metadata: dict[str, Any], namespace: str) -> None:
+    """Extract metadata from Ogg Opus/Vorbis files (Vorbis comments, as FLAC)."""
+    if not isinstance(audio, OggOpus | OggVorbis) or not audio.tags:
+        return
+    metadata["all_tags"] = normalize_vorbis_tags(dict(audio.tags))
     _apply_common_tag_fields(metadata, namespace)
 
 

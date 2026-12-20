@@ -1,0 +1,608 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Eraser, Play, Square } from "lucide-react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+
+import { CLEAN_TAGS_HOW, FORMATS_HOW, FORMATS_INTRO, FORMATS_WARNING, REACQUIRE_INTRO } from "@/copy/curate";
+import { api, unwrap } from "@/lib/api";
+import type { components } from "@/lib/api-schema";
+import { useConfig, useSetConfig } from "@/lib/config";
+import { useLibraries, type Library } from "@/lib/libraries";
+import { Button } from "@/ui/Button";
+import { Card, CardTitle } from "@/ui/Card";
+import { ConfirmButton } from "@/ui/Confirm";
+import { Input, Label, Select } from "@/ui/Field";
+import { Advanced, Explain } from "@/ui/Layers";
+import { PlayButton } from "@/ui/PlayButton";
+import { ProgressBar } from "@/ui/Progress";
+
+type Plan = components["schemas"]["ConversionPlanResponse"];
+type Result = components["schemas"]["ConversionResultResponse"];
+type CleanResult = components["schemas"]["TagCleanResultResponse"];
+
+const TARGETS = [
+  { value: "opus", label: "Opus" },
+  { value: "aac", label: "AAC (.m4a)" },
+  { value: "mp3", label: "MP3" },
+  { value: "flac", label: "FLAC" },
+];
+
+function bytes(count: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = count;
+  let unit = 0;
+  while (Math.abs(value) >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(unit >= 3 ? 1 : 0)} ${units[unit]}`;
+}
+
+function plural(count: number, word: string): string {
+  return `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function errorText(error: unknown, response: Response): string {
+  const detail = (error as { detail?: unknown } | undefined)?.detail;
+  if (typeof detail === "string") return detail;
+  if ((detail as { code?: string } | undefined)?.code === "LIBRARY_OPERATION_CONFLICT")
+    return "This library is busy: a scan or tag write is running or unfinished. Try again once it's done.";
+  return `Request failed (${response.status})`;
+}
+
+// ---------------------------------------------------------------------------
+// Policy
+// ---------------------------------------------------------------------------
+
+type PolicyField =
+  | { key: string; label: string; help: string; kind: "boolean" }
+  | { key: string; label: string; help: string; kind: "number" | "text"; placeholder?: string }
+  | { key: string; label: string; help: string; kind: "select"; options: { value: string; label: string }[] };
+
+const MAIN_FIELDS: PolicyField[] = [
+  { key: "format_target", label: "Convert to", help: "The one format every converted file ends up in.", kind: "select", options: TARGETS },
+  { key: "format_target_kbps", label: "Bitrate (kbps)", help: "Variable bitrate for Opus; ignored for FLAC.", kind: "number" },
+  { key: "format_convert_lossless", label: "Convert lossless files", help: "FLAC, ALAC, WAV and the like.", kind: "boolean" },
+  {
+    key: "format_convert_lossy",
+    label: "Convert lossy files",
+    help: "MP3, AAC, Vorbis and the like. Never into FLAC: that would only make them bigger.",
+    kind: "boolean",
+  },
+];
+
+const MORE_FIELDS: PolicyField[] = [
+  {
+    key: "format_skip_lossy_below_kbps",
+    label: "Keep lossy files under (kbps)",
+    help: "Lossy files under this bitrate are left as they are. 0 converts them all.",
+    kind: "number",
+  },
+  { key: "format_downmix_stereo", label: "Downmix to stereo", help: "Files with more than two channels become stereo.", kind: "boolean" },
+  {
+    key: "format_reacquire_kbps",
+    label: "Re-acquire under (kbps)",
+    help: "Per source format; a lossy file under its number is flagged for re-acquiring. \"other\" covers the rest.",
+    kind: "text",
+    placeholder: "mp3:224, aac:192, vorbis:192, opus:160, other:256",
+  },
+  {
+    key: "format_reacquire_cutoff_khz",
+    label: "Re-acquire when sound stops under (kHz)",
+    help: "Catches files transcoded from a worse source. 0 turns the check off.",
+    kind: "number",
+  },
+  { key: "format_workers", label: "Files at a time", help: "Conversions run in parallel; each uses about one CPU core.", kind: "number" },
+];
+
+function PolicyRow({ field, value, draft, onDraft }: { field: PolicyField; value: unknown; draft?: string; onDraft: (value: string) => void }) {
+  const id = `format-${field.key}`;
+  if (field.kind === "boolean") {
+    const checked = draft !== undefined ? draft === "true" : value === true;
+    return (
+      <label htmlFor={id} className="flex cursor-pointer items-start gap-3 py-2">
+        <input id={id} type="checkbox" className="mt-1 accent-[var(--accent)]" checked={checked} onChange={(event) => onDraft(String(event.target.checked))} />
+        <span>
+          <span className="block">{field.label}</span>
+          <span className="block text-sm text-muted">{field.help}</span>
+        </span>
+      </label>
+    );
+  }
+  const shown = draft ?? (value == null ? "" : String(value));
+  return (
+    <div className="grid gap-1 py-2 sm:grid-cols-[16rem_1fr] sm:gap-4">
+      <label htmlFor={id} className="pt-2">
+        {field.label}
+      </label>
+      <div>
+        {field.kind === "select" ? (
+          <Select id={id} value={shown} onChange={(event) => onDraft(event.target.value)}>
+            {field.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <Input
+            id={id}
+            type={field.kind === "number" ? "number" : "text"}
+            placeholder={field.kind === "text" ? field.placeholder : undefined}
+            value={shown}
+            onChange={(event) => onDraft(event.target.value)}
+          />
+        )}
+        <p className="mt-1 text-sm text-muted">{field.help}</p>
+      </div>
+    </div>
+  );
+}
+
+function Policy({ disabled }: { disabled: boolean }) {
+  const config = useConfig();
+  const save = useSetConfig();
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const dirty = Object.keys(draft).length > 0;
+
+  async function saveAll() {
+    for (const [key, value] of Object.entries(draft)) await save.mutateAsync({ key, value });
+    setDraft({});
+    void queryClient.invalidateQueries({ queryKey: ["formats", "plan"] });
+  }
+
+  const rows = (fields: PolicyField[]) => (
+    <div className="divide-y divide-line">
+      {fields.map((field) => (
+        <PolicyRow
+          key={field.key}
+          field={field}
+          value={config.data?.[field.key]}
+          draft={draft[field.key]}
+          onDraft={(value) => setDraft({ ...draft, [field.key]: value })}
+        />
+      ))}
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardTitle>What to convert to</CardTitle>
+      {rows(MAIN_FIELDS)}
+      <Advanced id="curate.formats.more" title="Re-acquire bars and more">
+        {rows(MORE_FIELDS)}
+      </Advanced>
+      {dirty && (
+        <div className="mt-3 flex items-center gap-2">
+          <Button tone="primary" size="sm" disabled={save.isPending || disabled} onClick={saveAll}>
+            Save
+          </Button>
+          <Button tone="ghost" size="sm" onClick={() => setDraft({})}>
+            Discard
+          </Button>
+          {disabled && <span className="text-sm text-muted">Wait for the running conversion to finish.</span>}
+        </div>
+      )}
+      {save.isError && <p className="mt-2 text-sm text-alert">{save.error.message}</p>}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Plan
+// ---------------------------------------------------------------------------
+
+function PlanView({ plan }: { plan: Plan }) {
+  const saved = plan.bytes_now - plan.bytes_after;
+  return (
+    <>
+      <p>
+        <b>{plural(plan.convert, "file")}</b> of {plan.songs.toLocaleString()} would become {plan.target}
+        {plan.convert > 0 && (
+          <>
+            : about {bytes(plan.bytes_now)} → {bytes(plan.bytes_after)}
+            {saved > 0 ? ` (${bytes(saved)} saved)` : saved < 0 ? ` (${bytes(-saved)} more)` : ""}
+          </>
+        )}
+        .{" "}
+        {plan.reacquire > 0 && (
+          <>
+            About {plural(plan.reacquire, "file")} look{plan.reacquire === 1 ? "s" : ""} worth re-acquiring.
+          </>
+        )}
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-faint">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Now</th>
+              <th className="py-1 pr-3 font-normal">Songs</th>
+              <th className="py-1 pr-3 font-normal">What happens</th>
+              <th className="py-1 pr-3 text-right font-normal">Size now</th>
+              <th className="py-1 pr-3 text-right font-normal">After</th>
+              <th className="py-1 text-right font-normal">Re-acquire</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {plan.groups.map((group) => (
+              <tr key={`${group.source}-${group.action}-${group.reason}`} className={group.action === "skip" ? "text-muted" : undefined}>
+                <td className="py-1.5 pr-3">
+                  {group.source}
+                  {group.lossless && <span className="ml-1 text-xs text-faint">lossless</span>}
+                </td>
+                <td className="py-1.5 pr-3 tabular-nums">{group.songs.toLocaleString()}</td>
+                <td className="py-1.5 pr-3">{group.action === "convert" ? group.reason : `kept: ${group.reason}`}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">{bytes(group.bytes_now)}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">{group.action === "convert" ? bytes(group.bytes_after) : "—"}</td>
+                <td className="py-1.5 text-right tabular-nums">{group.reacquire || ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {plan.files.length > 0 && (
+        <Advanced id="curate.formats.files" title={`Files to convert${plan.files_truncated ? ` (first ${plan.files.length})` : ""}`}>
+          <ul className="max-h-80 overflow-y-auto text-sm">
+            {plan.files.map((file) => (
+              <li key={file.path} className="flex gap-3 py-0.5">
+                <span className="min-w-0 flex-1 truncate" title={file.path}>
+                  {file.path}
+                </span>
+                <span className="shrink-0 text-faint">
+                  {file.source}
+                  {file.estimated_kbps != null && ` ~${file.estimated_kbps}k`}
+                </span>
+                {file.reacquire && <span className="shrink-0 text-alert">{file.reacquire}</span>}
+              </li>
+            ))}
+          </ul>
+        </Advanced>
+      )}
+    </>
+  );
+}
+
+function CleanResultView({ result }: { result: CleanResult }) {
+  const parts = [
+    `${plural(result.cleaned, "file")} cleaned of ${result.files.toLocaleString()} checked`,
+    result.skipped > 0 && `${result.skipped.toLocaleString()} changed since the last scan (rescan, then run again)`,
+    result.failed > 0 && `${result.failed.toLocaleString()} failed`,
+    result.busy > 0 && `${result.busy.toLocaleString()} busy (the next run picks them up)`,
+  ].filter(Boolean);
+  return (
+    <div className="text-sm">
+      <p>
+        Last clean{result.cancelled ? " (stopped)" : ""}: {parts.join(", ")}.
+      </p>
+      {Object.keys(result.removed).length > 0 && (
+        <p className="mt-1 text-muted">
+          Removed:{" "}
+          {Object.entries(result.removed)
+            .map(([name, count]) => `${name} (${count.toLocaleString()})`)
+            .join(", ")}
+        </p>
+      )}
+      {result.failures.length > 0 && (
+        <Advanced id="curate.formats.clean-failures" title={`Failures (${result.failed.toLocaleString()})`}>
+          <ul className="max-h-64 overflow-y-auto">
+            {result.failures.map((failure) => (
+              <li key={failure.path} className="py-0.5">
+                <span className="break-all">{failure.path}</span> <span className="text-alert">— {failure.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </Advanced>
+      )}
+    </div>
+  );
+}
+
+function ResultView({ result, error }: { result: Result | null | undefined; error: string | null | undefined }) {
+  if (error) return <p className="text-sm text-alert">The last run stopped with an error: {error}</p>;
+  if (!result) return null;
+  const parts = [
+    `${plural(result.converted, "file")} converted`,
+    result.skipped > 0 && `${result.skipped.toLocaleString()} kept`,
+    result.failed > 0 && `${result.failed.toLocaleString()} failed`,
+    result.busy > 0 && `${result.busy.toLocaleString()} busy (the next run picks them up)`,
+    result.flagged > 0 && `${result.flagged.toLocaleString()} flagged to re-acquire`,
+  ].filter(Boolean);
+  return (
+    <div className="text-sm">
+      <p>
+        Last run{result.cancelled ? " (stopped)" : ""}: {parts.join(", ")}.
+        {result.converted > 0 && ` ${bytes(result.bytes_before)} → ${bytes(result.bytes_after)}.`}
+      </p>
+      {Object.keys(result.skip_reasons).length > 0 && (
+        <ul className="mt-1 text-muted">
+          {Object.entries(result.skip_reasons).map(([reason, count]) => (
+            <li key={reason}>
+              {count.toLocaleString()} · {reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.failures.length > 0 && (
+        <Advanced id="curate.formats.failures" title={`Failures (${result.failed.toLocaleString()})`}>
+          <ul className="max-h-64 overflow-y-auto">
+            {result.failures.map((failure) => (
+              <li key={failure.path} className="py-0.5">
+                <span className="break-all">{failure.path}</span> <span className="text-alert">— {failure.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </Advanced>
+      )}
+    </div>
+  );
+}
+
+/** Pick a library (and optionally a folder), see what would happen, then run it. */
+export function Formats() {
+  const libraries = useLibraries();
+  const [libraryId, setLibraryId] = useState("");
+  const [folder, setFolder] = useState("");
+  const deferredFolder = useDeferredValue(folder.trim());
+  const queryClient = useQueryClient();
+  const library: Library | undefined = libraries.data?.find((item) => item.library_id === libraryId) ?? libraries.data?.[0];
+  const libraryKey = library?.library_id ?? "";
+
+  const status = useQuery({
+    queryKey: ["formats", "status", libraryKey],
+    enabled: Boolean(libraryKey),
+    queryFn: async () => unwrap(await api.GET("/api/web/format-conversion/status", { params: { query: { library: libraryKey } } })),
+    refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
+  });
+  const running = status.data?.running ?? false;
+
+  const plan = useQuery({
+    queryKey: ["formats", "plan", libraryKey, deferredFolder],
+    enabled: Boolean(libraryKey) && !running,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/web/format-conversion/plan", {
+          params: { query: { library: libraryKey, folder: deferredFolder || undefined } },
+        }),
+      ),
+  });
+
+  // When a run finishes, the plan and the re-acquire list are out of date.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) {
+      void queryClient.invalidateQueries({ queryKey: ["formats", "plan"] });
+      void queryClient.invalidateQueries({ queryKey: ["formats", "reacquire"] });
+      void queryClient.invalidateQueries({ queryKey: ["curate"] });
+    }
+    wasRunning.current = running;
+  }, [running, queryClient]);
+
+  const start = useMutation({
+    mutationFn: async () => {
+      const result = await api.POST("/api/web/format-conversion/start", {
+        body: { library: libraryKey, folder: deferredFolder || undefined },
+      });
+      if (result.error !== undefined || result.data === undefined) throw new Error(errorText(result.error, result.response));
+      return result.data;
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
+  });
+  const clean = useMutation({
+    mutationFn: async () => {
+      const result = await api.POST("/api/web/format-conversion/clean-tags", {
+        body: { library: libraryKey, folder: deferredFolder || undefined },
+      });
+      if (result.error !== undefined || result.data === undefined) throw new Error(errorText(result.error, result.response));
+      return result.data;
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
+  });
+  const cancel = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/web/format-conversion/cancel", { body: { library: libraryKey } })),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
+  });
+
+  const progress = status.data?.progress;
+  const target = TARGETS.find((item) => item.value === plan.data?.target)?.label ?? plan.data?.target ?? "the target format";
+
+  if (libraries.isSuccess && libraries.data.length === 0) {
+    return (
+      <Card>
+        <p className="text-muted">Add a library first.</p>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <Card>
+        <p className="text-sm text-muted">{FORMATS_INTRO}</p>
+        <Explain id="curate.formats.how" title="What gets converted, and what gets flagged">
+          {FORMATS_HOW}
+        </Explain>
+      </Card>
+      <Policy disabled={running} />
+      <Card>
+        <CardTitle>Convert</CardTitle>
+        <div className="flex flex-wrap gap-3">
+          <Label text="Library" className="w-56">
+            <Select value={libraryKey} disabled={running} onChange={(event) => setLibraryId(event.target.value)}>
+              {libraries.data?.map((item) => (
+                <option key={item.library_id} value={item.library_id}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </Label>
+          <Label text="Only this folder (optional)" className="min-w-64 flex-1">
+            <Input
+              value={folder}
+              disabled={running}
+              placeholder="e.g. Artist/Album — blank for the whole library"
+              onChange={(event) => setFolder(event.target.value)}
+            />
+          </Label>
+        </div>
+
+        <div className="mt-4">
+          {running ? (
+            <div className="space-y-2">
+              <ProgressBar done={progress?.done ?? 0} total={progress?.total ?? 0} />
+              <p className="text-sm text-muted">
+                {progress?.total != null ? `${(progress.done ?? 0).toLocaleString()} of ${progress.total.toLocaleString()}` : "Starting…"}
+                {progress?.kind === "clean" ? " checked" : ""}
+                {progress?.converted != null && ` · ${progress.converted.toLocaleString()} converted`}
+                {progress?.cleaned != null && ` · ${progress.cleaned.toLocaleString()} cleaned`}
+                {(progress?.failed ?? 0) > 0 && ` · ${progress?.failed} failed`}
+                {(progress?.flagged ?? 0) > 0 && ` · ${progress?.flagged} flagged`}
+              </p>
+              {progress?.current && (
+                <p className="truncate text-xs text-faint" title={progress.current}>
+                  {progress.current}
+                </p>
+              )}
+              <Button size="sm" tone="ghost" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+                <Square className="size-4" /> Stop after the current files
+              </Button>
+            </div>
+          ) : plan.isPending ? (
+            <p className="text-sm text-muted">Working out the plan…</p>
+          ) : plan.isError ? (
+            <p className="text-sm text-alert">{plan.error.message}</p>
+          ) : (
+            <>
+              <PlanView plan={plan.data} />
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <ConfirmButton
+                  title={`Convert ${plural(plan.data.convert, "file")} to ${target}?`}
+                  body={FORMATS_WARNING}
+                  confirmLabel="Convert"
+                  disabled={plan.data.convert === 0 || start.isPending}
+                  onConfirm={() => start.mutate()}
+                >
+                  <Play className="size-4" /> Convert
+                </ConfirmButton>
+                <span className="text-sm text-muted">{FORMATS_WARNING}</span>
+              </div>
+            </>
+          )}
+          {start.isError && <p className="mt-2 text-sm text-alert">{start.error.message}</p>}
+          {cancel.isError && <p className="mt-2 text-sm text-alert">{cancel.error.message}</p>}
+        </div>
+
+        {!running && (status.data?.result || status.data?.error) && (
+          <div className="mt-4 border-t border-line pt-3">
+            <ResultView result={status.data.result} error={status.data.error} />
+          </div>
+        )}
+      </Card>
+      <Card>
+        <CardTitle>Clean format-specific tags</CardTitle>
+        <p className="text-sm text-muted">
+          Remove tags that belong to another file format, such as an M4A&rsquo;s <code>major_brand</code> or iTunes&rsquo;{" "}
+          <code>iTunSMPB</code> left in an Opus or FLAC file. Uses the library and folder chosen above.
+        </p>
+        <Explain id="curate.formats.clean" title="Which tags go?">
+          {CLEAN_TAGS_HOW}
+        </Explain>
+        <div className="mt-3">
+          <ConfirmButton
+            tone="quiet"
+            title="Clean format-specific tags?"
+            body={CLEAN_TAGS_HOW}
+            confirmLabel="Clean"
+            disabled={running || !libraryKey || clean.isPending}
+            onConfirm={() => clean.mutate()}
+          >
+            <Eraser className="size-4" /> Clean format-specific tags
+          </ConfirmButton>
+        </div>
+        {clean.isError && <p className="mt-2 text-sm text-alert">{clean.error.message}</p>}
+        {!running && status.data?.clean_result && (
+          <div className="mt-4 border-t border-line pt-3">
+            <CleanResultView result={status.data.clean_result} />
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Re-acquire
+// ---------------------------------------------------------------------------
+
+/** Songs flagged during conversion as worth finding a better copy of, grouped by why. */
+export function Reacquire() {
+  const queryClient = useQueryClient();
+  const list = useQuery({
+    queryKey: ["formats", "reacquire"],
+    queryFn: async () => unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: 500 } } })),
+  });
+  const dismiss = useMutation({
+    mutationFn: async (songId: string) => unwrap(await api.POST("/api/web/format-conversion/reacquire/dismiss", { body: { song_id: songId } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["formats", "reacquire"] });
+      void queryClient.invalidateQueries({ queryKey: ["curate", "pending"] });
+    },
+  });
+
+  return (
+    <>
+      <Card>
+        <p className="text-sm text-muted">{REACQUIRE_INTRO}</p>
+      </Card>
+      {list.isPending && (
+        <Card>
+          <p className="text-muted">Loading…</p>
+        </Card>
+      )}
+      {list.isError && (
+        <Card>
+          <p className="text-alert">{list.error.message}</p>
+        </Card>
+      )}
+      {list.isSuccess && list.data.groups.length === 0 && (
+        <Card>
+          <p className="text-muted">Nothing flagged.</p>
+        </Card>
+      )}
+      {dismiss.isError && (
+        <Card>
+          <p className="text-sm text-alert">{dismiss.error.message}</p>
+        </Card>
+      )}
+      {list.data?.groups.map((group) => (
+        <Card key={group.reason} className="p-0">
+          <div className="border-b border-line px-4 py-3">
+            <CardTitle aside={<span className="text-sm text-faint">{group.total.toLocaleString()}</span>}>{group.reason}</CardTitle>
+          </div>
+          <ul className="divide-y divide-line">
+            {group.songs.map((song) => (
+              <li key={song.file_id} className="flex items-center gap-2 px-4 py-2">
+                <PlayButton song={{ fileId: song.file_id, title: song.title || (song.path.split("/").pop() ?? ""), artist: song.artist }} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate">
+                    {song.title || song.path.split("/").pop()} <span className="text-muted">· {song.artist}</span>
+                  </p>
+                  <p className="truncate text-xs text-faint" title={song.path}>
+                    {song.album && `${song.album} · `}
+                    {song.source ?? ""}
+                  </p>
+                </div>
+                <Button size="sm" tone="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(song.file_id)} aria-label="Dismiss">
+                  <Check className="size-4" /> Done
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {group.total > group.songs.length && (
+            <p className="border-t border-line px-4 py-2 text-center text-xs text-faint">
+              Showing {group.songs.length} of {group.total.toLocaleString()}.
+            </p>
+          )}
+        </Card>
+      ))}
+    </>
+  );
+}
