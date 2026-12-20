@@ -226,7 +226,6 @@ class TestApplicationHealthLifecycle:
         app.library_root = None
         app.worker_enabled_default = False
         app.worker_poll_interval = 5
-        app.db_path = "/data/nomarr.db"
         app.api_host = "0.0.0.0"
         app.api_port = 8080
         app.admin_password_config = None

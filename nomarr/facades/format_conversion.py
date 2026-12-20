@@ -2,28 +2,19 @@
 
 The rules come from settings (``format_*`` keys). The dry run works from the
 database alone; the job runs in the library pipeline. Songs whose source was
-worse than the target carries are flagged with a ``nom:reacquire`` tag; this
-facade lists them by reason and lets a flag be dismissed.
+worse than the target carries are flagged for re-acquiring (a reason on the song
+row, never in the file); this facade lists them by reason and lets a flag be dismissed.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.conversion.conversion_tags_comp import clear_reacquire, conversion_value
+from nomarr.components.conversion.conversion_record_comp import clear_reacquire
 from nomarr.components.conversion.format_plan_comp import plan_conversion
 from nomarr.components.conversion.format_policy_comp import FormatPolicy, parse_reacquire_kbps
-from nomarr.components.library.library_song_state_comp import transition_song_state
-from nomarr.components.tagging.tag_query_comp import list_songs_for_tag, list_tags_by_name
 from nomarr.helpers.config_schema import DynamicConfig
-from nomarr.helpers.constants.file_states import (
-    STATE_NOT_WRITTEN,
-    STATE_TAGS_CURRENT,
-    STATE_TAGS_NOT_FRESH,
-    STATE_WRITTEN,
-)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_tag_dataclass import REACQUIRE_TAG_NAME, SOURCE_TAG_NAME, TagRef
 from nomarr.helpers.dto.format_conversion_dto import ReacquireGroup, ReacquireSong
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
@@ -99,22 +90,17 @@ class FormatConversionFacade:
 
     def reacquire(self, limit: int = 500) -> list[ReacquireGroup]:
         """Songs flagged for re-acquiring, grouped by reason, largest group first."""
-        groups: list[ReacquireGroup] = []
-        for tag in list_tags_by_name(self._db, name=REACQUIRE_TAG_NAME, limit=1000):
-            if tag.get("namespace") != "nom":
-                continue
-            identity = TagRef(name=REACQUIRE_TAG_NAME, value=str(tag["value"]), namespace="nom")
-            songs = [self._reacquire_song(locator) for locator in list_songs_for_tag(self._db, identity, limit=limit)]
-            groups.append(
-                ReacquireGroup(
-                    reason=str(tag["value"]),
-                    songs=sorted((s for s in songs if s is not None), key=lambda s: s.path),
-                    total=int(tag.get("song_count") or len(songs)),
-                )
-            )
-        return sorted(groups, key=lambda g: -g.total)
+        by_reason: dict[str, ReacquireGroup] = {}
+        for locator, reason, source, total in self._db.library.list_reacquire(limit):
+            group = by_reason.setdefault(reason, ReacquireGroup(reason=reason, songs=[], total=total))
+            song = self._reacquire_song(locator, source)
+            if song is not None:
+                group.songs.append(song)
+        for group in by_reason.values():
+            group.songs.sort(key=lambda s: s.path)
+        return sorted(by_reason.values(), key=lambda g: -g.total)
 
-    def _reacquire_song(self, locator: SongIdentity) -> ReacquireSong | None:
+    def _reacquire_song(self, locator: SongIdentity, source: str | None) -> ReacquireSong | None:
         song = self._db.library.get_song(locator)
         if song is None:
             return None
@@ -129,11 +115,11 @@ class FormatConversionFacade:
             artist=first("artist"),
             album=first("album"),
             path=song.path,
-            source=conversion_value(tags, SOURCE_TAG_NAME),
+            source=source,
         )
 
     def dismiss_reacquire(self, song_token: str) -> bool:
-        """Keep a flagged song as it is: take its flag off (database and, on the next write, the file).
+        """Keep a flagged song as it is: take its flag off.
 
         Raises:
             ValueError: The token is malformed or names an unknown library.
@@ -148,9 +134,4 @@ class FormatConversionFacade:
             library=LibraryIdentity(library_uuid=payload.library_uuid, name=library.name, root_path=library.root_path),
             normalized_path=payload.path,
         )
-        if not clear_reacquire(self._db, song):
-            return False
-        transition_song_state(self._db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
-        if STATE_TAGS_CURRENT in self._db.app.song_state_membership(song):
-            transition_song_state(self._db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
-        return True
+        return clear_reacquire(self._db, song)

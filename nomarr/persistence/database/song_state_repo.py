@@ -48,7 +48,7 @@ def next_song_in_state_statement(
     excluding_states: Sequence[str] = (),
     exclude_claimed: bool = False,
     library_id: int | None = None,
-) -> Select[tuple[int]]:
+) -> Select[int]:
     """The claim query behind :meth:`SongStateRepository.next_song_id_in_state`.
 
     The songs in *state* are gathered first (a materialized CTE) and only they
@@ -60,7 +60,7 @@ def next_song_in_state_statement(
     libraries = cast("Table", Library.__table__)
     claims = cast("Table", WorkerClaim.__table__)
 
-    def in_states(names: Sequence[str]) -> Select[tuple[int]]:
+    def in_states(names: Sequence[str]) -> Select[int]:
         return select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(names)))
 
     candidates = in_states([state]).distinct().cte("candidates").prefix_with("MATERIALIZED")

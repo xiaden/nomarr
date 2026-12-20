@@ -313,6 +313,21 @@ class TagWriter:
             msg = f"Unsupported file type for writing: .{ext}"
             raise RuntimeError(msg)
 
+    def write_unplaced(
+        self,
+        path: Path,
+        tags: Tags | None,
+        *,
+        ext: str,
+        standard: Mapping[str, Sequence[str]] | None = None,
+    ) -> None:
+        """Write tags into a file that is not in the library yet (a converter's temp file).
+
+        *ext* names the audio format, since the temp file's own suffix does not. ``tags``
+        ``None`` clears the namespace, as in :meth:`write`.
+        """
+        self._write_to_path(str(path), tags.to_dict() if tags is not None else {}, source_ext=ext, standard=standard)
+
     def write(self, path: LibraryPath, tags: Tags | None, standard: Mapping[str, Sequence[str]] | None = None) -> None:
         """Write tags directly to file (no safety verification).
 

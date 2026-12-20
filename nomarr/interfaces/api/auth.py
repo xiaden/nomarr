@@ -65,7 +65,8 @@ async def verify_session(creds: HTTPAuthorizationCredentials = Depends(auth_sche
 
     key_service = get_key_service()
     if not key_service.validate_session(token):
-        raise HTTPException(status_code=403, detail="Invalid or expired session")
+        # 401, not 403: the caller is no longer authenticated, and the UI signs out on 401.
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
 
 
 def verify_password(password: str, password_hash: str) -> bool:

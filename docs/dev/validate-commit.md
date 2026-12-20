@@ -80,7 +80,7 @@ The sole exception is the CodeQL matrix: `analyze` matches real runs prefixed
 
 ### Known mismatch: Docker publish job names
 
-The contract keys `build-and-push` and `promote` are the *job ids* in `docker-publish.yml`, but those jobs set a display `name:` (`Build immutable image`, `Promote immutable image`), and the Checks API reports the display name. Until the contract or the workflow is reconciled, the validator reports both as missing for a real release-tag run. Docker publish runs only on `v*` tag pushes and manual dispatch, so for an ordinary branch commit pass `--skip build-and-push --skip promote`. The other keys (`lint`, `deptry`, `test`, `architecture-qc`, `database-tests`, `frontend-checks`, `e2e`, `docs-check`) match the job names in the workflows.
+The contract keys `build-and-push` and `promote` are the *job ids* in `docker-publish.yml`. Those jobs set a display `name:` (`Build immutable image`, `Promote immutable image`), and the Checks API reports the display name, so their contract entries match on it (`CheckSpec.check_name`); `--require` and `--skip` still take the keys. Docker publish runs only on `v*` tag pushes and manual dispatch, so for an ordinary branch commit pass `--skip build-and-push --skip promote`. The other keys (`lint`, `deptry`, `test`, `architecture-qc`, `database-tests`, `frontend-checks`, `e2e`, `docs-check`) match the job names in the workflows.
 
 ### Conditionality is explicit
 

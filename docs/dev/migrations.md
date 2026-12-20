@@ -2,13 +2,11 @@
 
 Nomarr uses **Alembic** for PostgreSQL schema migrations. Alembic provides a battle-tested, version-controlled approach to database schema evolution.
 
-## Core Principle: One Flat Baseline Until 1.0
+## Core Principle: From 1.0, Stacked Revisions
 
-Schema changes edit `001_current_schema_baseline.py` (and the matching ORM model) directly; do not add revisions. There are no installs to migrate, so recreate any database built from an older baseline.
+Before 1.0 the schema was one flat baseline, `001_current_schema_baseline.py`, edited in place. From 1.0 on, databases are kept: every schema change is a new Alembic revision after the last one (and the matching ORM model change), so an existing database upgrades in place at startup. Never edit an applied revision. The first stacked revision is `002_song_conversion_columns.py`.
 
-Nomarr currently uses one Alembic baseline for fresh PostgreSQL installations. The project has not been stable enough to support installed-database upgrade paths, so the pre-stability revision chain was consolidated into `001_current_schema_baseline.py`.
-
-Existing databases created from an earlier revision are unsupported and must be recreated. Once the application is stable enough to preserve upgrade compatibility, future schema changes may be added as normal Alembic revisions after the baseline.
+Databases created from a revision older than the baseline are unsupported and must be recreated.
 
 ## Architecture
 
@@ -22,7 +20,9 @@ Startup Flow:
   → Application.start()          # Services initialize
 ```
 
-**Fresh install:** `alembic upgrade head` creates the complete current schema from the single baseline.
+**Fresh install:** `alembic upgrade head` creates the baseline schema and applies every revision after it.
+
+**Existing 1.0 install:** `alembic upgrade head` applies the revisions it has not run yet.
 
 **Existing pre-baseline install:** Recreate the database before running Nomarr. The consolidated history intentionally does not provide an upgrade path from old revisions.
 
@@ -34,14 +34,14 @@ Alembic tracks applied migrations in the `alembic_version` table:
 SELECT * FROM alembic_version;
 --  version_num
 -- ------------
---  baseline_20260830
+--  song_conversion_20261220
 ```
 
 Alembic's built-in version table ensures each migration runs exactly once.
 
 ### Execution Order
 
-The baseline is the only revision and has no predecessor. Future revisions will execute in chain order following the dependency graph defined by `down_revision`.
+The baseline has no predecessor; each later revision names the one before it in `down_revision`, and they run in that chain order.
 
 The runner:
 
@@ -61,12 +61,14 @@ The runner:
 
 ### Workflow
 
-1. Before stability, update the single baseline directly.
-2. Review the baseline against the SQLAlchemy models and fresh-database behavior.
-3. Once upgrade compatibility is explicitly supported, create a new revision with:
+1. Change the SQLAlchemy model.
+2. Create a new revision after the current head, and review what it generated:
    ```bash
    alembic revision --autogenerate -m "add_playlist_table"
    ```
+3. If existing rows need data moved, do it in the same revision, and prove it with a test that
+   downgrades, seeds old-shape rows and upgrades again (see
+   `tests/characterization/pg_schema/test_song_conversion_record_pg.py`).
 4. **Do NOT edit SQLAlchemy models and skip migrations** — Alembic remains the schema source of truth.
 5. Run `.venv/bin/ruff check alembic/` and `.venv/bin/mypy nomarr/ --config-file pyproject.toml`, and test on a fresh database (see below).
 

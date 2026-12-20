@@ -15,7 +15,7 @@ nearest songs by section sound (two-way best match) are ranked four ways per moo
 Reported: how many of C's top 100 are also in A's, B's and E's top 100, and the rank
 correlation of C with A and B. If C's lists are nearly A's, section mood adds little.
 
-Result, 200 seeds (2026-12-02, <data>/nomarr-research/eval/mood_transport_value.json):
+Result, 200 seeds (2026-12-02, $RESEARCH_ROOT/eval/mood_transport_value.json):
 C shares 69-81% of its top 100 with A (rho 0.93-0.96) but 90-95% with B (rho 0.99+);
 any mood term moves 28-50% of the top 100 away from sound alone. So section mood changes
 the lists well beyond whole-song mood, while coupling it to the sound pairing (C over B)

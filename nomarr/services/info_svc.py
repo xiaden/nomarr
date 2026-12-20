@@ -52,7 +52,6 @@ class InfoConfig:
     db: Database  # Database instance for reading GPU resources
     health_monitor: HealthMonitorService | None = None  # For GPU monitor liveness
     # Additional fields for public info endpoint
-    db_path: str | None = None
     api_host: str | None = None
     api_port: int | None = None
     worker_enabled_default: bool = True
@@ -283,7 +282,6 @@ class InfoService:
 
         # Config info
         config_info = ConfigInfo(
-            db_path=self.cfg.db_path,
             models_dir=self.cfg.models_dir,
             namespace=self.cfg.namespace,
             api_host=self.cfg.api_host,

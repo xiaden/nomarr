@@ -31,7 +31,7 @@ _T_OUTPUT = cast("Table", MlModelOutput.__table__)
 _T_STREAM = cast("Table", MlOutputStream.__table__)
 
 
-def _row_to_output_record(row: Row[Any]) -> ModelOutputRecord:
+def _row_to_output_record(row: Row[*tuple[Any, ...]]) -> ModelOutputRecord:
     """Convert a SQLAlchemy ``Row`` to a ``ModelOutputRecord`` TypedDict."""
     m = row._mapping
     return ModelOutputRecord(
@@ -47,7 +47,7 @@ def _row_to_output_record(row: Row[Any]) -> ModelOutputRecord:
     )
 
 
-def _row_to_stream_record(row: Row[Any]) -> OutputStreamRecord:
+def _row_to_stream_record(row: Row[*tuple[Any, ...]]) -> OutputStreamRecord:
     """Convert a SQLAlchemy ``Row`` to an ``OutputStreamRecord`` TypedDict."""
     m = row._mapping
     return OutputStreamRecord(

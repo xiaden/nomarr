@@ -18,8 +18,8 @@ the seed's artist kept) is descriptive.
 
 Run in the app image on the research stack's network (CPU only; nothing is fetched):
     docker run -d --network nomarr-research_default --entrypoint nice -w /app \\
-        -e PG_DATABASE_URL=... -v <data>/nomarr-research/cache:/app/config/cache:ro \\
-        -v <data>/nomarr-research/datasets/listenbrainz:/lb:ro -v $PWD/scripts:/s:ro -v $OUT:/out \\
+        -e PG_DATABASE_URL=... -v $RESEARCH_ROOT/cache:/app/config/cache:ro \\
+        -v $RESEARCH_ROOT/datasets/listenbrainz:/lb:ro -v $PWD/scripts:/s:ro -v $OUT:/out \\
         nomarr-dev:local -n 19 python3 /s/segmentation_research/listenbrainz_full_eval.py \\
         --store /lb/listenbrainz.sqlite --out /out/listenbrainz_full_eval.json
 """

@@ -186,6 +186,39 @@ class LibrarySongsDb:
         row = self._song_repo.get_song_by_normalized_path(library_id, identity.normalized_path)
         return song_row_to_domain(row) if row is not None else None
 
+    def get_conversion(self, identity: SongIdentity) -> tuple[str | None, str | None] | None:
+        """``(source, reacquire_reason)`` recorded for a song; ``None`` when it no longer resolves."""
+        library_id = self._try_resolve_library_identity(identity.library)
+        if library_id is None:
+            return None
+        return self._song_repo.get_conversion(library_id, identity.normalized_path)
+
+    def set_conversion(self, identity: SongIdentity, *, source: str | None, reacquire: str | None) -> bool:
+        """Record what a song's file was before conversion and why to re-acquire it (``None`` clears)."""
+        library_id = self._try_resolve_library_identity(identity.library)
+        if library_id is None:
+            return False
+        return self._song_repo.set_conversion(library_id, identity.normalized_path, source=source, reacquire=reacquire)
+
+    def clear_reacquire(self, identity: SongIdentity) -> bool:
+        """Take a song's re-acquire flag off; ``False`` when it had none or no longer resolves."""
+        library_id = self._try_resolve_library_identity(identity.library)
+        if library_id is None:
+            return False
+        return self._song_repo.clear_reacquire(library_id, identity.normalized_path)
+
+    def list_reacquire(self, limit_per_reason: int) -> list[tuple[SongIdentity, str, str | None, int]]:
+        """Flagged songs as ``(song, reason, source, songs with that reason)``, at most *limit_per_reason* each."""
+        libraries = {
+            int(row["id"]): LibraryIdentity(library_uuid=row["library_uuid"], name=row["name"], root_path=row["path"])
+            for row in self._library_repo.list_libraries()
+        }
+        return [
+            (SongIdentity(library=libraries[library_id], normalized_path=path), reason, source, total)
+            for library_id, path, reason, source, total in self._song_repo.list_reacquire(limit_per_reason)
+            if library_id in libraries
+        ]
+
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
         """Get a library song by path within its owning library."""
         library_id = self._resolve_library_id(library)

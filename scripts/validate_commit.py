@@ -57,8 +57,9 @@ defined in :data:`REQUIRED_CHECKS` below (and in the companion docs
 **Check-name contract: job names from the Checks API.** The script keys the
 contract on the GitHub check-run *job name* (``check_runs[].name`` returned by
 ``GET /repos/{owner}/{repo}/commits/{sha}/check-runs``), not the workflow file
-name. GitHub names those check runs after the workflow *job* (e.g. ``lint``,
-``test``, ``build-and-push``), not after the workflow file (e.g. ``Backend
+name. GitHub names those check runs after the workflow *job*: its display
+``name:`` when it sets one, else its id (e.g. ``lint``, ``test``,
+``Build immutable image``), never after the workflow file (e.g. ``Backend
 Quality``). Job names are the granular unit whose ``status``/``conclusion``
 reflect real completion, and each carries its own ``head_sha``, which makes the
 exact-commit guarantee verifiable per run. The job-name→workflow mapping:
@@ -68,6 +69,8 @@ exact-commit guarantee verifiable per run. The job-name→workflow mapping:
   ``database-tests``
 * ``.github/workflows/frontend-checks.yml``  → job  ``frontend-checks``
 * ``.github/workflows/docker-publish.yml``   → jobs ``build-and-push``, ``promote``
+  (reported as ``Build immutable image`` and ``Promote immutable image``;
+  ``CheckSpec.check_name``)
 * ``.github/workflows/e2e.yml``              → job  ``e2e``
 * ``.github/workflows/docs-check.yml``       → job  ``docs-check``
 * ``.github/workflows/codeql.yml``           → job  ``analyze`` (see below)
@@ -161,9 +164,13 @@ class CheckSpec:
     """Contract entry for one required check.
 
     Attributes:
-        name: public contract key and report label. Also the exact check-run
-            job name matched from the Checks API (``check_runs[].name``) when
-            ``prefix_match`` is unset.
+        name: public contract key and report label (what ``--require`` and
+            ``--skip`` take). Also the exact check-run name matched from the
+            Checks API (``check_runs[].name``) unless ``check_name`` or
+            ``prefix_match`` is set.
+        check_name: the check-run name GitHub reports, when the job sets a
+            display ``name:`` that differs from its key (``Build immutable
+            image`` for ``build-and-push``).
         workflow: workflow file the job belongs to (for grouping/reporting).
         triggers: ``--trigger`` contexts in which this check is REQUIRED.
         note: conditionality / rationale shown in the report and --help.
@@ -181,6 +188,7 @@ class CheckSpec:
     workflow: str
     triggers: frozenset[str]
     note: str = ""
+    check_name: str | None = None
     prefix_match: str | None = None
     expected_names: frozenset[str] = frozenset()
 
@@ -233,12 +241,14 @@ REQUIRED_CHECKS: dict[str, CheckSpec] = {
     # explicitly required with --require promote; never PR.
     "build-and-push": CheckSpec(
         name="build-and-push",
+        check_name="Build immutable image",
         workflow="docker-publish.yml",
         triggers=frozenset({"push", "manual"}),
         note="docker build/push; release-tag push or explicit manual dispatch; NOT-APPLICABLE on PRs",
     ),
     "promote": CheckSpec(
         name="promote",
+        check_name="Promote immutable image",
         workflow="docker-publish.yml",
         triggers=frozenset({"push"}),
         note="image promote/re-tag; release-tag push; manual only with --require promote; NOT-APPLICABLE on PRs",
@@ -398,14 +408,15 @@ def _run_status(run: dict) -> tuple[str, str | None]:
 def _run_matches_spec(run_name: str, spec: CheckSpec) -> bool:
     """Whether a check-run ``name`` is consumed by ``spec``.
 
-    Exact job-name contract by default (``run_name == spec.name``). When the
+    Exact name contract by default: ``run_name`` equals ``spec.check_name`` when
+    the job has a display name, else ``spec.name``. When the
     spec declares ``prefix_match`` (the CodeQL ``analyze`` matrix), any run whose
     name starts with that prefix is consumed — this keys on the *real* GitHub
     check-run names like ``Analyze (python)`` instead of the bare job id.
     """
     if spec.prefix_match:
         return run_name.startswith(spec.prefix_match)
-    return run_name == spec.name
+    return run_name == (spec.check_name or spec.name)
 
 
 @dataclass

@@ -35,7 +35,6 @@ class StaticConfig:
     """
 
     models_dir: str = "/app/models"
-    db_path: str = "/app/config/db/nomarr.db"
     library_root: str = "/media"
     admin_password: str | None = None
 

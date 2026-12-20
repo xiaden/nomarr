@@ -6,7 +6,7 @@
 # be changed without modifying the source code.
 #
 # These settings cover the essential user-facing configuration:
-# - Where files live (models, DB, library)
+# - Where files live (models, library)
 # - How tags are written (per-library file_write_mode on library settings)
 # - Library scanning (auto-tag, ignore patterns)
 # - Worker counts (global and per-pool for parallel processing, VRAM usage)
@@ -18,7 +18,6 @@
 # Filesystem Paths
 # ----------------------------------------------------------------------
 models_dir: /app/models # Directory containing ML models
-db_path: /app/config/db/nomarr.db # SQLite database path
 library_root: /media # Path to music library root
 
 

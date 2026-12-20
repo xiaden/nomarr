@@ -93,8 +93,8 @@ export const FORMATS_HOW: ReactNode = (
     &ldquo;keep under&rdquo; bitrate if you set one.
     <br />
     <br />
-    <b>Re-acquire</b>: before converting, Nomarr notes what each file was (<code>nom:source</code>, e.g. &ldquo;mp3
-    128k&rdquo;). A file is flagged for re-acquiring when it was under the bitrate set for its format, was sampled
+    <b>Re-acquire</b>: before converting, Nomarr notes what each file was (e.g. &ldquo;mp3 128k&rdquo;), in its own
+    database, never in the file. A file is flagged for re-acquiring when it was under the bitrate set for its format, was sampled
     under 38&nbsp;kHz, or its sound stops short of the cutoff (a &ldquo;FLAC&rdquo; made from an MP3 does). It is
     still converted; the flag just puts it on the Re-acquire list. A lossy file over its bar, such as a 320k MP3,
     is not flagged for being turned into something smaller.

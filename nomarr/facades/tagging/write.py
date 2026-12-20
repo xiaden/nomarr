@@ -55,9 +55,9 @@ class TaggingWriteMixin:
     def clean_nom_tags(self) -> NomTagCleanResult:
         """Remove ``nom:`` tags Nomarr did not generate and queue those files for rewrite.
 
-        Nomarr writes only the mood tiers and shares and the format-conversion
-        record (``nom:source``, ``nom:reacquire``). Other ``nom:`` tags were imported
-        from files: keys written by older Nomarr versions, or source metadata
+        Nomarr writes only the mood tiers and shares. Other ``nom:`` tags were imported
+        from files: keys written by older Nomarr versions (including the old
+        ``nom:source`` / ``nom:reacquire`` conversion tags), or source metadata
         such as ISRC. Affected songs are marked for a tag rewrite, which clears
         the ``nom:`` namespace in the file; auto-write libraries start it now,
         others on their next tag write.

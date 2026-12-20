@@ -127,8 +127,9 @@ class TagRepository:
             for r in rows
         ]
         stmt = select(_T.c.namespace, _T.c.name, _T.c.value, _T.c.id).where(or_(*conditions))
-        result = self._session.execute(stmt)
-        return {(row[0], row[1], row[2]): row[3] for row in result.all()}
+        with map_persistence_exceptions(self._session):
+            result = self._session.execute(stmt).all()
+        return {(row[0], row[1], row[2]): row[3] for row in result}
 
     def get_or_create_tags_batch(self, rows: list[dict[str, Any]]) -> dict[tuple[str, str, str], int]:
         """Set-based bulk get-or-create for tags keyed on ``(namespace, name, value)``.

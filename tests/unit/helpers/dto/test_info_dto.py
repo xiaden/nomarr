@@ -140,7 +140,6 @@ class TestConfigInfo:
     def test_can_create_config_info(self) -> None:
         """Should create config info."""
         config = ConfigInfo(
-            db_path="/data/nomarr.db",
             models_dir="/models",
             namespace="nom-music",
             api_host="0.0.0.0",
@@ -150,7 +149,7 @@ class TestConfigInfo:
             worker_count=4,
             poll_interval=1.0,
         )
-        assert config.db_path == "/data/nomarr.db"
+        assert config.models_dir == "/models"
         assert config.api_port == 8484
         assert config.worker_count == 4
 
@@ -158,7 +157,6 @@ class TestConfigInfo:
     def test_optional_fields_can_be_none(self) -> None:
         """Should handle None for optional fields."""
         config = ConfigInfo(
-            db_path=None,
             models_dir="/models",
             namespace="nom-music",
             api_host=None,
@@ -168,7 +166,6 @@ class TestConfigInfo:
             worker_count=0,
             poll_interval=1.0,
         )
-        assert config.db_path is None
         assert config.api_host is None
 
 
@@ -252,7 +249,6 @@ class TestPublicInfoResult:
     def test_can_create_full_public_info(self) -> None:
         """Should create complete public info result."""
         config = ConfigInfo(
-            db_path="/data/nomarr.db",
             models_dir="/models",
             namespace="nom-music",
             api_host="0.0.0.0",

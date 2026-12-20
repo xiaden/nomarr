@@ -189,7 +189,8 @@ class MlInferenceRepo:
         )
         library_id = pinned_library_id(song.library.library_uuid)
         if library_id is None:
-            library_id = self._session.execute(library_stmt).scalar_one_or_none()
+            with map_persistence_exceptions(self._session):
+                library_id = self._session.execute(library_stmt).scalar_one_or_none()
             if library_id is None:
                 raise EntityNotFoundError(f"Library {song.library.library_uuid!r} not found")
             remember_library(song.library.library_uuid, int(library_id))
@@ -197,7 +198,8 @@ class MlInferenceRepo:
             _T_SONG.c.library_id == library_id,
             _T_SONG.c.normalized_path == song.normalized_path,
         )
-        song_id = self._session.execute(song_stmt).scalar_one_or_none()
+        with map_persistence_exceptions(self._session):
+            song_id = self._session.execute(song_stmt).scalar_one_or_none()
         if song_id is None:
             raise EntityNotFoundError(
                 f"Song {song.normalized_path!r} not found in library {song.library.library_uuid!r}"

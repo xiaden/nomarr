@@ -53,6 +53,15 @@ The web UI has seven areas, listed in the sidebar:
 - **Research** — calibration, comparisons, moods, embeddings, models: how the tagging works under the hood
 - **Settings** — configuration, API key, maintenance (clean old `nom:` tags, re-measure GPU memory, restart), licences. A header switch toggles Simple and Expert mode; every area is reachable in both.
 
+| | |
+| --- | --- |
+| ![Pipeline: one library's read, analyse, calibrate and write steps](docs/screenshots/pipeline.png) | ![Explore: search results with mood tags](docs/screenshots/explore.png) |
+| **Pipeline** | **Explore** |
+| ![Curate: converting the library to one format](docs/screenshots/curate.png) | ![Playlists: building a smart playlist from rules](docs/screenshots/playlists.png) |
+| **Curate** (Formats) | **Playlists** |
+| ![Home: current activity and where to go next](docs/screenshots/home.png) | ![Research: calibration and tier thresholds per model head](docs/screenshots/research.png) |
+| **Home** | **Research** |
+
 ---
 
 ## Features
@@ -69,7 +78,7 @@ The web UI has seven areas, listed in the sidebar:
 - **Playlist import** — pull Spotify or Deezer playlists into local M3U files with fuzzy matching
 - **Tag curation** — fix genre and other tag values in bulk, and convert your library to a single format and bitrate
 - **Full web UI** — Home, Pipeline, Explore, Playlists, Curate, Research, Settings
-- **API access** — session auth for the UI, API keys for automation
+- **API access** — session auth for the UI, API keys for automation; failed logins are throttled (see `NOMARR_TRUSTED_PROXIES` in `docs/user/deployment.md`)
 
 ---
 
@@ -120,7 +129,8 @@ uv sync --locked
 ```
 
 That creates/synchronizes the workspace `.venv` with the locked `dev` + CPU ONNX
-dependency set from `pyproject.toml` and `uv.lock`. See
+dependency set from `pyproject.toml` and `uv.lock`. The base image pins uv 0.14.0;
+any uv from 0.12.13 up reads the lockfile. See
 **[CONTRIBUTING.md](CONTRIBUTING.md)** for the full contributor setup.
 
 > **Unsupported install routes.** `pip install .`, `uv pip install .`, and

@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Get Info
-         * @description Get comprehensive system info: config, models, queue status, workers.
+         * @description Get comprehensive system info: config, models, queue status, workers. Needs the API key.
          *     Unified schema matching CLI info command.
          */
         get: operations["get_info_api_v1_info_get"];
@@ -3517,11 +3517,6 @@ export interface components {
              * @description API port
              */
             api_port?: number | null;
-            /**
-             * Db Path
-             * @description Database path
-             */
-            db_path?: string | null;
             /**
              * Models Dir
              * @description Models directory path

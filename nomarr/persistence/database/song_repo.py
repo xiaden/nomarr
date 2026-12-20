@@ -113,6 +113,75 @@ class SongRepository:
             row = result.fetchone()
             return _row_to_dto(row) if row else None
 
+    def get_conversion(self, library_id: int, normalized_path: str) -> tuple[str | None, str | None] | None:
+        """``(conversion_source, reacquire_reason)`` for one song; ``None`` when the song is unknown."""
+        with map_persistence_exceptions(self._session):
+            row = self._session.execute(
+                select(_T.c.conversion_source, _T.c.reacquire_reason).where(
+                    _T.c.library_id == library_id, _T.c.normalized_path == normalized_path
+                )
+            ).first()
+            return (row[0], row[1]) if row is not None else None
+
+    def set_conversion(
+        self, library_id: int, normalized_path: str, *, source: str | None, reacquire: str | None
+    ) -> bool:
+        """Store one song's conversion record; ``False`` when the song is unknown."""
+        stmt = (
+            update(_T)
+            .where(_T.c.library_id == library_id, _T.c.normalized_path == normalized_path)
+            .values(conversion_source=source, reacquire_reason=reacquire)
+        )
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def clear_reacquire(self, library_id: int, normalized_path: str) -> bool:
+        """Take one song's re-acquire flag off; ``False`` when it had none."""
+        stmt = (
+            update(_T)
+            .where(
+                _T.c.library_id == library_id,
+                _T.c.normalized_path == normalized_path,
+                _T.c.reacquire_reason.is_not(None),
+            )
+            .values(reacquire_reason=None)
+        )
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def list_reacquire(self, limit_per_reason: int) -> list[tuple[int, str, str, str | None, int]]:
+        """Flagged songs as ``(library_id, normalized_path, reason, source, songs with that reason)``.
+
+        At most *limit_per_reason* songs per reason, by path.
+        """
+        ranked = (
+            select(
+                _T.c.library_id,
+                _T.c.normalized_path,
+                _T.c.reacquire_reason,
+                _T.c.conversion_source,
+                func.count().over(partition_by=_T.c.reacquire_reason).label("total"),
+                func.row_number().over(partition_by=_T.c.reacquire_reason, order_by=_T.c.normalized_path).label("rank"),
+            )
+            .where(_T.c.reacquire_reason.is_not(None))
+            .subquery()
+        )
+        stmt = select(
+            ranked.c.library_id,
+            ranked.c.normalized_path,
+            ranked.c.reacquire_reason,
+            ranked.c.conversion_source,
+            ranked.c.total,
+        ).where(ranked.c.rank <= limit_per_reason)
+        with map_persistence_exceptions(self._session):
+            return [(int(r[0]), str(r[1]), str(r[2]), r[3], int(r[4])) for r in self._session.execute(stmt)]
+
     def upsert_song(self, payload: dict[str, Any]) -> int:
         """Insert or update a song, keyed on ``(library_id, path)`` unique constraint."""
         with map_persistence_exceptions(self._session):
@@ -536,7 +605,9 @@ class SongRepository:
                     _T.c.library_id == library_id,
                     _T.c.normalized_path.in_(unique[start : start + _RESOLVE_CHUNK]),
                 )
-                for path, song_id in self._session.execute(stmt).all():
+                with map_persistence_exceptions(self._session):
+                    rows = self._session.execute(stmt).all()
+                for path, song_id in rows:
                     found[(library_id, path)] = song_id
         return found
 

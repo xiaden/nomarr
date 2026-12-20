@@ -217,6 +217,18 @@ class LibraryDb:
     def get_song(self, identity: SongIdentity) -> Song | None:
         return self._songs.get_song(identity)
 
+    def get_conversion(self, identity: SongIdentity) -> tuple[str | None, str | None] | None:
+        return self._songs.get_conversion(identity)
+
+    def set_conversion(self, identity: SongIdentity, *, source: str | None, reacquire: str | None) -> bool:
+        return self._songs.set_conversion(identity, source=source, reacquire=reacquire)
+
+    def clear_reacquire(self, identity: SongIdentity) -> bool:
+        return self._songs.clear_reacquire(identity)
+
+    def list_reacquire(self, limit_per_reason: int) -> list[tuple[SongIdentity, str, str | None, int]]:
+        return self._songs.list_reacquire(limit_per_reason)
+
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
         return self._songs.get_song_by_path(path, library)
 

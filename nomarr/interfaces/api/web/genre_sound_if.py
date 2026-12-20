@@ -189,7 +189,7 @@ def _telling(votes: list[TellingVote]) -> list[TellingVoteResponse]:
 
 
 def _fail(error: Exception, what: str) -> HTTPException:
-    logger.exception("[Web API] Error %s", what)
+    logger.error("[Web API] Error %s", what, exc_info=error)
     return HTTPException(status_code=500, detail=sanitize_exception_message(error, f"Failed to {what}"))
 
 

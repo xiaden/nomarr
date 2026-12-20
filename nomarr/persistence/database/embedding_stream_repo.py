@@ -45,7 +45,7 @@ def upsert_statement(song_id: int, stream: EmbeddingStream) -> Insert:
     return insert_stmt.on_conflict_do_update(constraint="uq_ml_embedding_streams_song_backbone", set_=values)
 
 
-def _row_to_stream(row: Row[Any]) -> EmbeddingStream:
+def _row_to_stream(row: Row[*tuple[Any, ...]]) -> EmbeddingStream:
     m = row._mapping
     return EmbeddingStream(
         backbone=m["backbone_id"],

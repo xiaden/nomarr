@@ -62,7 +62,7 @@ def _distance(query: Sequence[float]) -> Any:
     return distance(sa_cast(vector, HALFVEC(len(vector))))
 
 
-def _row_to_embedding_record(row: Row[Any]) -> EmbeddingRecord:
+def _row_to_embedding_record(row: Row[*tuple[Any, ...]]) -> EmbeddingRecord:
     """Convert a SQLAlchemy ``Row`` to an ``EmbeddingRecord`` TypedDict."""
     m = row._mapping
     return EmbeddingRecord(
@@ -80,7 +80,7 @@ def _row_to_embedding_record(row: Row[Any]) -> EmbeddingRecord:
     )
 
 
-def _row_to_similar_result(row: Row[Any]) -> SimilarResult:
+def _row_to_similar_result(row: Row[*tuple[Any, ...]]) -> SimilarResult:
     """Convert pgvector cosine distance to the public similarity score."""
     m = row._mapping
     # pgvector returns cosine distance; expose the API's [-1, 1] similarity.
@@ -104,7 +104,7 @@ def _cosine_distance_to_score(distance: float) -> float:
     return max(-1.0, min(1.0, 1.0 - distance))
 
 
-def _row_to_song_vector(row: Row[Any], song: SongIdentity, backbone: str) -> SongVector:
+def _row_to_song_vector(row: Row[*tuple[Any, ...]], song: SongIdentity, backbone: str) -> SongVector:
     """Convert a cold embedding ``Row`` to a domain :class:`SongVector`.
 
     ``vector`` is the actual stored embedding as an ordered tuple of floats.
@@ -126,7 +126,7 @@ def _row_to_song_vector(row: Row[Any], song: SongIdentity, backbone: str) -> Son
 
 
 def _row_to_vector_match(
-    row: Row[Any],
+    row: Row[*tuple[Any, ...]],
     backbone: str,
     score: float,
     *,

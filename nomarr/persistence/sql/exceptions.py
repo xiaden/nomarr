@@ -65,14 +65,32 @@ def map_persistence_exceptions(session: Session | scoped_session[Session] | None
     (which blocks index builds, VACUUM and DDL). A transaction that wrote is
     left open for its owner to commit, exactly as before. Write tracking comes
     from the session events installed by ``pg_engine.session_factory``.
+
+    If the block raises, a transaction it opened is rolled back whether or not
+    it wrote: nothing else owns it, and the request threads keep their session
+    between requests, so an abandoned transaction would hold its pool
+    connection until the process restarts.
     """
     actual = session() if isinstance(session, scoped_session) else session
     in_transaction = getattr(actual, "in_transaction", None)
     owns = callable(in_transaction) and in_transaction() is False
-    with _translated():
-        yield
+    try:
+        with _translated():
+            yield
+    except BaseException:
+        if owns and actual is not None and actual.in_transaction():
+            _rollback_quietly(actual)
+        raise
     if owns and actual is not None and actual.in_transaction() and not actual.info.get(WROTE_KEY, True):
         actual.rollback()
+
+
+def _rollback_quietly(session: Session) -> None:
+    """Roll back after a failure without hiding the failure behind a rollback error."""
+    try:
+        session.rollback()
+    except Exception:
+        logger.warning("Rollback after a failed database call also failed", exc_info=True)
 
 
 @contextmanager

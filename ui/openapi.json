@@ -868,18 +868,6 @@
       "description": "API port",
       "title": "Api Port"
      },
-     "db_path": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Database path",
-      "title": "Db Path"
-     },
      "models_dir": {
       "description": "Models directory path",
       "title": "Models Dir",
@@ -8537,7 +8525,7 @@
  },
  "info": {
   "title": "Nomarr",
-  "version": "1.2"
+  "version": "1.0.0.dev0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -8560,7 +8548,7 @@
   },
   "/api/v1/info": {
    "get": {
-    "description": "Get comprehensive system info: config, models, queue status, workers.\nUnified schema matching CLI info command.",
+    "description": "Get comprehensive system info: config, models, queue status, workers. Needs the API key.\nUnified schema matching CLI info command.",
     "operationId": "get_info_api_v1_info_get",
     "responses": {
      "200": {
@@ -8574,6 +8562,11 @@
       "description": "Successful Response"
      }
     },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
     "summary": "Get Info",
     "tags": [
      "Integration: Public",

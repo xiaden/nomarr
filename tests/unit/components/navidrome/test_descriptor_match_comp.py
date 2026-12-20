@@ -78,7 +78,9 @@ def _make_db(
     db.library.find_songs_with_tag_pattern.return_value = tuple(song_values)
     db.library.find_songs_with_tag.return_value = tuple(song_values)
     # The batch title lookup answers what the single ILIKE search would, so tests that override it still apply.
-    db.library.find_songs_with_tag_values_ci.side_effect = lambda _name, values: dict.fromkeys(values, db.library.find_songs_with_tag_pattern.return_value)
+    db.library.find_songs_with_tag_values_ci.side_effect = lambda _name, values: dict.fromkeys(
+        values, db.library.find_songs_with_tag_pattern.return_value
+    )
     db.library.list_songs_by_identity.side_effect = lambda locators: [
         songs[locator.normalized_path] for locator in locators if locator.normalized_path in songs
     ]

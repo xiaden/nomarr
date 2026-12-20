@@ -46,14 +46,14 @@ async def lifespan(_app_instance: FastAPI):
         logger.info("[API] Shutdown complete")
 
 
-api_app = FastAPI(title="Nomarr", version="1.2", lifespan=lifespan)
+api_app = FastAPI(title="Nomarr", version=nomarr.__version__, lifespan=lifespan)
 trace_app(api_app)
 
 
 @api_app.exception_handler(Exception)
 async def exception_handler(_request, exc: Exception):
     logger.error(f"[API] Exception: {exc}", exc_info=exc)
-    return JSONResponse(status_code=500, content={"error": str(exc)})
+    return JSONResponse(status_code=500, content={"error": "Internal server error"})
 
 
 # D-B10: fail-closed kind -> HTTP status. Unknown kinds fall through to 500.

@@ -173,7 +173,7 @@ def detect_move_for_new_file(
     db: Database,
     *,
     source_present: Callable[[Song], bool],
-    chromaprint: str | None | EllipsisType = ...,
+    chromaprint: str | EllipsisType | None = ...,
 ) -> FileMove | None:
     """Detect whether a newly discovered file is a relocation of an absent row.
 

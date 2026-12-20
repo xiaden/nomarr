@@ -24,7 +24,7 @@ from mutagen.oggopus import OggOpus
 
 from nomarr.components.conversion.audio_probe_comp import measure_cutoff_hz, probe_audio
 from nomarr.components.conversion.format_policy_comp import FormatPolicy
-from nomarr.components.conversion.transcode_comp import TranscodeError, read_pictures, transcode
+from nomarr.components.conversion.transcode_comp import TranscodeError, decode_problems, read_pictures, transcode
 from nomarr.components.library.metadata_extraction_comp import extract_metadata
 from nomarr.helpers.dto.path_dto import LibraryPath
 
@@ -189,3 +189,15 @@ def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path)
     assert metadata["genre"] == ["Rock"]
     assert metadata["duration"] == pytest.approx(20.0, abs=0.1)
     assert "source" in metadata["nom_tags"]
+
+
+def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
+    # Spec: a converted file that decodes in full is not refused over ffmpeg's duplicate-timestamp
+    # muxer note (a source with a broken tail of one-sample packets, 3OH!3 "HORNZ", 2026-12-20);
+    # any other error output still is.
+    note = (
+        "[null @ 0x60464d459f40] Application provided invalid, non monotonically increasing dts to muxer"
+        " in stream 0: 9839688 >= 9839688"
+    )
+    assert decode_problems(note + "\n") == ""
+    assert decode_problems(note + "\n[opus @ 0x1] Error decoding packet\n") == "[opus @ 0x1] Error decoding packet"

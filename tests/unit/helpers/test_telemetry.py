@@ -58,3 +58,32 @@ def test_polled_urls_are_excluded() -> None:
     assert excluded.url_disabled("http://nomarr:8356/assets/index-abc.js")
     assert not excluded.url_disabled("http://nomarr:8356/api/web/library")
     assert not excluded.url_disabled("http://nomarr:8356/api/web/info/version")
+
+
+# Spec: a play link's signature never reaches the trace backend (the link grants audio access for hours).
+@pytest.mark.unit
+def test_play_link_signature_is_redacted_from_recorded_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://alloy:4318")
+    app = FastAPI()
+
+    @app.get("/api/web/library/file/{file_id}/audio")
+    def audio(file_id: str) -> str:
+        return file_id
+
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+    FastAPIInstrumentor.instrument_app(app, tracer_provider=provider, excluded_urls=telemetry.EXCLUDED_URLS)
+    try:
+        TestClient(app).get("/api/web/library/file/abc/audio?exp=1999999999&sig=SECRETSIG123")
+    finally:
+        FastAPIInstrumentor.uninstrument_app(app)
+
+    recorded = [str(value) for span in exporter.get_finished_spans() for value in span.attributes.values()]
+    assert recorded
+    assert not any("SECRETSIG123" in value for value in recorded)

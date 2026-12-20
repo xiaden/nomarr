@@ -377,7 +377,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 **Key components:**
 
 - `format_policy_comp.py` / `format_plan_comp.py` — Target format and per-file plan
-- `transcode_comp.py` — Transcode a file (the `nom:source` / `nom:reacquire` tags are built by `conversion_tags_comp.py`)
+- `transcode_comp.py` — Transcode a file; the song's conversion record (source, re-acquire reason) is kept on the song row by `conversion_record_comp.py`
 - `container_tags_comp.py` — Remove other containers' fields from file tags
 - `audio_probe_comp.py` — Probe a file's codec and bitrate
 

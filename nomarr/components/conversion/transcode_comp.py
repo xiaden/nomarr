@@ -6,9 +6,9 @@ clipping of lossy decoder overshoots. Only the first audio stream is encoded;
 standard tags come across with ``-map_metadata`` and cover art is copied with
 mutagen, because ffmpeg cannot write pictures into every container.
 
-The temp file is left for the caller to move into place. ``nom:`` tags are
-scrubbed from it: they are the database's to write, and the tag-write job does
-so once the converted file is in the library. So are the old container's own
+The temp file is left for the caller to move into place. ``nom:`` tags copied
+from the source are scrubbed from it: the database holds the song's current
+ones, and the converter writes those into the temp file next. So are the old container's own
 fields that ``-map_metadata`` copies as if they were tags (``major_brand``,
 ``iTunSMPB``…): they describe the source file's container and encoding, and
 are wrong for the new one.
@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _DURATION_TOLERANCE_S = 1.0
+# ffmpeg's muxer note when two packets share a timestamp. It is about container timestamps, not
+# decoded audio: a source with a broken tail of one-sample packets (seen in an iTunes-style AAC)
+# carries them into the new file, which still decodes in full and at the original's length.
+_TIMESTAMP_ONLY = "non monotonically increasing dts"
 _NOM_PREFIXES = ("nom:", "nom_")
 # Opus gains are relative to -23 LUFS (RFC 7845); ReplayGain 2 to -18 LUFS.
 _R128_OFFSET_DB = -5.0
@@ -105,6 +109,11 @@ def _encode(source: Path, dest: Path, audio: SourceAudio, policy: FormatPolicy, 
         raise TranscodeError(f"ffmpeg failed: {completed.stderr.strip()[:300]}")
 
 
+def decode_problems(stderr: str) -> str:
+    """ffmpeg's error output from a full decode, without timestamp-only muxer notes."""
+    return "\n".join(line for line in stderr.strip().splitlines() if _TIMESTAMP_ONLY not in line).strip()
+
+
 def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudio:
     """Check the encoded file decodes end to end, is the right codec and as long as the source."""
     try:
@@ -124,8 +133,9 @@ def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudi
         completed = subprocess.run(decode, capture_output=True, text=True, timeout=600, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise TranscodeError(f"could not check the converted file: {exc}") from exc
-    if completed.returncode != 0 or completed.stderr.strip():
-        raise TranscodeError(f"converted file does not decode cleanly: {completed.stderr.strip()[:300]}")
+    problems = decode_problems(completed.stderr)
+    if completed.returncode != 0 or problems:
+        raise TranscodeError(f"converted file does not decode cleanly: {problems[:300]}")
     return converted
 
 

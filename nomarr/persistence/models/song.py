@@ -41,6 +41,10 @@ class Song(Base):
     last_tagged_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     scanned_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[int] = mapped_column(BigInteger)
+    # What the file was before Nomarr converted it, and why it should be re-acquired
+    # (Curate > Formats). Nomarr's own record: never written into the file.
+    conversion_source: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reacquire_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("library_id", "path", name="uq_songs_library_path"),
@@ -48,4 +52,5 @@ class Song(Base):
         Index("ix_songs_needs_tagging_valid", "needs_tagging", "is_valid"),
         Index("ix_songs_chromaprint", "chromaprint", postgresql_using="hash"),
         Index("ix_songs_library_tagged", "library_id", "tagged"),
+        Index("ix_songs_reacquire_reason", "reacquire_reason"),
     )

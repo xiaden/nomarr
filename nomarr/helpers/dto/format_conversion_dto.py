@@ -63,7 +63,7 @@ class ConversionResult:
     failed: int = 0
     busy: int = 0  # claimed by another worker; picked up by the next run
     flagged: int = 0  # newly flagged for re-acquiring
-    recorded: int = 0  # songs whose source was recorded (nom:source) for the first time
+    recorded: int = 0  # songs whose source was recorded for the first time
     bytes_before: int = 0  # of the converted files
     bytes_after: int = 0
     skip_reasons: dict[str, int] = field(default_factory=dict)

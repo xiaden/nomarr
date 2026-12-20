@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from nomarr.__version__ import __version__
 from nomarr.facades.analytics import AnalyticsFacade
 from nomarr.facades.calibration import CalibrationFacade
 from nomarr.facades.keys import KeyFacade
@@ -108,7 +109,6 @@ class Application:
         )
 
         # Static snapshots — infrastructure values that cannot change at runtime
-        self.db_path: str = str(config_service.get("db_path"))
         self.library_root: str | None = config_service.get("library_root")
         self.models_dir: str = str(config_service.get("models_dir", "/app/models"))
         self.library_auto_tag: bool = bool(config_service.get("library_auto_tag", False))
@@ -442,12 +442,11 @@ class Application:
         from nomarr.services.info_svc import InfoConfig, InfoService
 
         info_cfg = InfoConfig(
-            version="1.2",
+            version=__version__,
             namespace=self.namespace,
             models_dir=str(self.models_dir),
             db=self.db,
             health_monitor=self.health_monitor,
-            db_path=self.db_path,
             api_host=self.api_host,
             api_port=self.api_port,
             worker_enabled_default=self.worker_enabled_default,

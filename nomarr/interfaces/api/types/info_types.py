@@ -91,7 +91,6 @@ class GPUHealthResponse(BaseModel):
 class ConfigInfoResponse(BaseModel):
     """Configuration info for public API."""
 
-    db_path: str | None = Field(None, description="Database path")
     models_dir: str = Field(..., description="Models directory path")
     namespace: str = Field(..., description="Tag namespace")
     api_host: str | None = Field(None, description="API host")
@@ -137,7 +136,6 @@ class PublicInfoResponse(BaseModel):
         """Convert PublicInfoResult DTO to Pydantic response model."""
         return cls(
             config=ConfigInfoResponse(
-                db_path=dto.config.db_path,
                 models_dir=dto.config.models_dir,
                 namespace=dto.config.namespace,
                 api_host=dto.config.api_host,
