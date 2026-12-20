@@ -10,6 +10,7 @@ Provides filesystem discovery and scan planning as separate concerns:
 import logging
 import os
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,11 @@ logger = logging.getLogger(__name__)
 # medium/storage is unavailable. They propagate so discovery records the folder
 # as uninspected rather than as an authoritative empty folder.
 _MOUNT_LEVEL_KINDS = frozenset({"storage_unavailable", "unconfirmed_missing", "transient_io"})
+
+# Folders measured at once. Measuring stats every audio file; on a network
+# mount each stat is a round trip, so one at a time took 6.5 minutes for 46k
+# files on the NAS. The walk itself stays in order.
+DISCOVERY_CONCURRENCY = 8
 
 
 # Component-local DTOs (not promoted to helpers/dto)
@@ -115,18 +121,27 @@ def discover_library_folders(
             _record_uninspected(error.filename)
         logger.warning("Cannot walk folder %s: %s", error.filename, error)
 
-    for scan_path in scan_paths:
-        for dirpath, dirnames, filenames in os.walk(str(scan_path), onerror=_on_walk_error):
+    def _measure(dirpath: str) -> tuple[int, FolderMeasurement]:
+        return _get_folder_mtime(dirpath), _count_audio_files_in_folder(dirpath)
+
+    # Walk in order, measure folders in parallel, then collect in walk order so
+    # the result is the same as measuring one folder at a time.
+    with ThreadPoolExecutor(max_workers=DISCOVERY_CONCURRENCY, thread_name_prefix="discover") as pool:
+        walked = [
+            (dirpath, frozenset(dirnames) | frozenset(filenames), pool.submit(_measure, dirpath))
+            for scan_path in scan_paths
+            for dirpath, dirnames, filenames in os.walk(str(scan_path), onerror=_on_walk_error)
+        ]
+        for dirpath, entries, measured in walked:
             try:
-                folder_mtime = _get_folder_mtime(dirpath)
-                measurement = _count_audio_files_in_folder(dirpath)
+                folder_mtime, measurement = measured.result()
             except OSError as e:
                 logger.warning("Cannot access folder %s: %s", dirpath, e)
                 _record_uninspected(dirpath)
                 continue
 
             folder_rel_path = _compute_folder_path(Path(dirpath), library_root)
-            enumerated[folder_rel_path] = frozenset(dirnames) | frozenset(filenames)
+            enumerated[folder_rel_path] = entries
 
             # A folder measured zero solely from isolated per-entry failures must
             # still be emitted (file_count == 0, failed_count > 0) so it can never

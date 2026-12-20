@@ -1,7 +1,7 @@
 """Library pipeline: the single owner of library background jobs.
 
 Owns every background job that moves a library through its pipeline: scans,
-tag writes, calibration generation and calibration apply. It starts and stops
+tag writes, format conversion, calibration generation and calibration apply. It starts and stops
 them, keeps their in-memory progress, reports their status, and advances the
 four pipeline axes when they finish:
 
@@ -21,7 +21,7 @@ import logging
 import threading
 from collections import Counter
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from nomarr.components.analytics.mood_analysis_comp import get_mood_distribution_data
 from nomarr.components.library import bulk_set_not_hydrated, list_all_libraries
@@ -73,6 +73,8 @@ from nomarr.helpers.task_ids import (
 from nomarr.helpers.time_helper import now_ms
 from nomarr.workflows.calibration.apply_calibration_wf import apply_calibration_wf
 from nomarr.workflows.calibration.generate_calibration_wf import generate_histogram_calibration_wf
+from nomarr.workflows.library.clean_container_tags_wf import clean_container_tags_workflow
+from nomarr.workflows.library.convert_library_format_wf import convert_library_format_workflow
 from nomarr.workflows.library.scan_library_full_wf import scan_library_full_workflow
 from nomarr.workflows.library.scan_library_quick_wf import scan_library_quick_workflow
 from nomarr.workflows.library.scan_setup_wf import scan_setup_workflow
@@ -81,7 +83,9 @@ from nomarr.workflows.processing.reconcile_library_tags_wf import reconcile_libr
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from nomarr.components.conversion.format_policy_comp import FormatPolicy
     from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dto.format_conversion_dto import ConversionResult, TagCleanResult
     from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
     from nomarr.persistence.db import Database
     from nomarr.services.background_tasks_svc import BackgroundTaskService
@@ -90,6 +94,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 RequestedMode = Literal["none", "files", "database"]
+_CONVERT_OPERATION = "format_convert"  # the slot both Curate → Formats jobs (convert, clean tags) share
+_R = TypeVar("_R")
 
 
 @dataclass
@@ -155,6 +161,7 @@ class LibraryPipelineService:
         self._on_tags_written = on_tags_written
         self._generation = _JobProgress()
         self._apply = _JobProgress()
+        self._conversions: dict[str, _JobProgress] = {}  # by library_uuid
 
     # ------------------------------------------------------------------
     # Scans
@@ -265,6 +272,9 @@ class LibraryPipelineService:
             raise RuntimeError(msg)
         if not self.bts.cancel_and_join(write_tags_task_id(library), timeout):
             msg = f"Library {library.name!r}: tag-write task is still running"
+            raise RuntimeError(msg)
+        if not self.bts.cancel_and_join(library_task_id(library, _CONVERT_OPERATION), timeout):
+            msg = f"Library {library.name!r}: format conversion is still running"
             raise RuntimeError(msg)
 
     # ------------------------------------------------------------------
@@ -521,6 +531,142 @@ class LibraryPipelineService:
             "message_code": message_code,
             "evidence_class": evidence_class,
             "error": task_error,
+        }
+
+    # ------------------------------------------------------------------
+    # Format conversion
+    # ------------------------------------------------------------------
+
+    def start_format_conversion(
+        self, library: Library, policy: FormatPolicy, *, folder: str | None = None, workers: int = 2
+    ) -> str:
+        """Admit and start converting a library's files (or one folder's) to *policy*'s format.
+
+        The job holds the library's tag-write admission while it runs, so no
+        scan or tag write touches the files meanwhile. When it finishes, songs it
+        converted or assessed are queued for a tag write, which this starts.
+
+        Raises:
+            LibraryOperationConflict: The library is scanning, writing tags or
+                still has songs waiting for tag extraction.
+            ValueError: A conversion or tag clean is already running for this library.
+
+        """
+
+        def work(stop_event: threading.Event, progress: _JobProgress) -> ConversionResult:
+            return convert_library_format_workflow(
+                self.db,
+                library,
+                policy,
+                folder=folder,
+                stop_event=stop_event,
+                progress=progress.update,
+                workers=workers,
+                worker_id=f"format-convert:{library.library_uuid}",
+            )
+
+        return self._start_format_job(
+            library,
+            kind="convert",
+            folder=folder,
+            target=policy.target_label,
+            work=work,
+            needs_write=lambda result: bool(result.converted or result.recorded),
+        )
+
+    def start_container_tag_clean(self, library: Library, *, folder: str | None = None) -> str:
+        """Admit and start removing other containers' fields from a library's file tags.
+
+        Runs in the conversion's slot (one of the two at a time per library) and,
+        like it, holds the library's tag-write admission while it rewrites files.
+
+        Raises:
+            LibraryOperationConflict: The library is busy.
+            ValueError: A conversion or tag clean is already running for this library.
+
+        """
+
+        def work(stop_event: threading.Event, progress: _JobProgress) -> TagCleanResult:
+            return clean_container_tags_workflow(
+                self.db,
+                library,
+                folder=folder,
+                stop_event=stop_event,
+                progress=progress.update,
+                worker_id=f"format-clean:{library.library_uuid}",
+            )
+
+        return self._start_format_job(
+            library, kind="clean", folder=folder, target="", work=work, needs_write=lambda _result: False
+        )
+
+    def _start_format_job(
+        self,
+        library: Library,
+        *,
+        kind: str,
+        folder: str | None,
+        target: str,
+        work: Callable[[threading.Event, _JobProgress], _R],
+        needs_write: Callable[[_R], bool],
+    ) -> str:
+        """Run one Curate → Formats job that rewrites a library's files under its tag-write admission.
+
+        On success the tag-write axis goes back to where it was, or to
+        not-written (and a tag write starts) when ``needs_write`` says so.
+        """
+        task_id = library_task_id(library, _CONVERT_OPERATION)
+        if self._is_task_running(task_id):
+            msg = f"A format job is already running for library {library.name!r}"
+            raise ValueError(msg)
+        previous = get_pipeline_state(self.db, library)
+        previous_write_state = getattr(previous, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+        self.db.library.regions.admit_tag_write(library)
+        assert library.library_uuid is not None  # admission resolved the library
+        progress = self._conversions[library.library_uuid] = _JobProgress()
+        progress.update(kind=kind, folder=folder or "", target=target, started_at=now_ms().value)
+        stop_event = threading.Event()
+
+        def run() -> _R:
+            try:
+                result = work(stop_event, progress)
+            except Exception as exc:
+                progress.error = exc
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+                raise
+            progress.result = result
+            return result
+
+        def on_complete(result: _R) -> None:
+            if needs_write(result):
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+                self._dispatch_write(library)
+            else:
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, previous_write_state)
+
+        try:
+            return self.bts.start_task(
+                ManagedTask(task_id=task_id, fn=run, stop_event=stop_event, on_complete=on_complete, daemon=False)
+            )
+        except Exception:
+            transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, previous_write_state)
+            raise
+
+    def cancel_format_conversion(self, library: Library) -> bool:
+        """Stop a library's conversion or tag clean after the files in hand. Returns whether one was running."""
+        return bool(self.bts.cancel_task(library_task_id(library, _CONVERT_OPERATION)))
+
+    def get_format_conversion_status(self, library: Library) -> dict[str, Any]:
+        """Whether a format job is running for *library*, its progress, and the last run's result."""
+        running = self._is_task_running(library_task_id(library, _CONVERT_OPERATION))
+        job = self._conversions.get(library.library_uuid or "")
+        if job is None:
+            return {"running": running, "progress": {}, "result": None, "error": None}
+        return {
+            "running": running,
+            "progress": job.snapshot(),
+            "result": job.result,
+            "error": str(job.error) if job.error else None,
         }
 
     # ------------------------------------------------------------------
@@ -918,7 +1064,9 @@ class LibraryPipelineService:
         # Recover stale writing
         writing_libraries = get_libraries_in_axis_state(self.db, WRITE_STATE_FIELD, WRITE_IN_PROGRESS)
         for library in writing_libraries:
-            if self._is_task_running(write_tags_task_id(library)):
+            if self._is_task_running(write_tags_task_id(library)) or self._is_task_running(
+                library_task_id(library, _CONVERT_OPERATION)
+            ):
                 continue
             transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
             recovery_counts["writing"] += 1

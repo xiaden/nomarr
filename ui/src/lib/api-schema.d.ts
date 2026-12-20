@@ -700,6 +700,306 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/web/format-conversion/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Conversion
+         * @description Stop the library's conversion once the files being encoded right now are done.
+         */
+        post: operations["cancel_conversion_api_web_format_conversion_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/format-conversion/clean-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Tag Clean
+         * @description Start removing other containers' fields (major_brand, iTunSMPB…) from the library's (or folder's) file tags.
+         */
+        post: operations["start_tag_clean_api_web_format_conversion_clean_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/format-conversion/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan
+         * @description Dry run: what converting the library (or folder) under the current settings would do.
+         */
+        get: operations["get_plan_api_web_format_conversion_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/format-conversion/reacquire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reacquire
+         * @description Songs flagged for re-acquiring, grouped by reason.
+         */
+        get: operations["list_reacquire_api_web_format_conversion_reacquire_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/format-conversion/reacquire/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Reacquire
+         * @description Keep a flagged song as it is: its re-acquire flag comes off.
+         */
+        post: operations["dismiss_reacquire_api_web_format_conversion_reacquire_dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/format-conversion/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Conversion
+         * @description Start converting the library (or folder). Originals are deleted once each converted file is in place.
+         */
+        post: operations["start_conversion_api_web_format_conversion_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/format-conversion/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Status
+         * @description Whether a conversion is running for the library, its progress, and the last run's result.
+         */
+        get: operations["get_status_api_web_format_conversion_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Genre About
+         * @description What a genre is: Wikipedia's account, its family, the genres it goes with, and its most typical songs.
+         */
+        get: operations["genre_about_api_web_genre_sound_about_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Fix
+         * @description Stop suggesting a genre fix for some songs, or suggest it again.
+         */
+        post: operations["dismiss_fix_api_web_genre_sound_dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Families
+         * @description Genre families with their song counts, most songs first.
+         */
+        get: operations["list_families_api_web_genre_sound_family_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Results
+         * @description Keep a small genre value out of the small-genres list, or list it again.
+         */
+        post: operations["keep_results_api_web_genre_sound_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Sound Index
+         * @description Start rebuilding the sound neighbour index now.
+         */
+        post: operations["rebuild_sound_index_api_web_genre_sound_rebuild_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/small-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Small Genre Values
+         * @description Genre values with the fewest songs first, each with its songs and what their sound-alikes carry.
+         */
+        get: operations["small_genre_values_api_web_genre_sound_small_values_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sound Index Status
+         * @description Whether the sound neighbour index is ready, out of date, or building.
+         */
+        get: operations["sound_index_status_api_web_genre_sound_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/genre-sound/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Genre Suggestions
+         * @description Albums with genres to add or remove, strongest first. ``ready`` is false while the index builds.
+         */
+        get: operations["genre_suggestions_api_web_genre_sound_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/health": {
         parameters: {
             query?: never;
@@ -2410,6 +2710,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/web/tag-curation/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Tag
+         * @description Give songs (``song_ids``) a tag value, keeping their other values of that tag.
+         *
+         *     ``tag_id`` is an opaque complete-``TagRef`` handle (the value need not
+         *     exist yet); ``song_ids`` are opaque ``nom1`` tokens. Malformed handles and
+         *     nom: tags map to 400.
+         */
+        post: operations["add_tag_api_web_tag_curation_add_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/tag-curation/commit": {
         parameters: {
             query?: never;
@@ -2488,6 +2812,30 @@ export interface paths {
         get: operations["get_pending_commit_count_api_web_tag_curation_pending_count_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/tag-curation/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Tag
+         * @description Take a tag value off songs (``song_ids``), or off every song when none are given.
+         *
+         *     The song keeps its other values of that tag. ``tag_id`` is an opaque
+         *     complete-``TagRef`` handle; ``song_ids`` are opaque ``nom1`` tokens.
+         *     Malformed handles and nom: tags map to 400.
+         */
+        post: operations["remove_tag_api_web_tag_curation_remove_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2803,6 +3151,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddTagRequest */
+        AddTagRequest: {
+            /** Song Ids */
+            song_ids: string[];
+            /** Tag Id */
+            tag_id: string;
+        };
+        /** AddTagResponse */
+        AddTagResponse: {
+            /** Added To */
+            added_to: number;
+        };
+        /** AlbumGenreFixesResponse */
+        AlbumGenreFixesResponse: {
+            /** Album */
+            album: string;
+            /** Album Artist */
+            album_artist: string;
+            /** Shared */
+            shared: components["schemas"]["GenreFixResponse"][];
+            /** Songs */
+            songs: components["schemas"]["SongGenreFixesResponse"][];
+            /** Songs On Album */
+            songs_on_album: number;
+            /** Strength */
+            strength: number;
+        };
         /**
          * ApiKeyResponse
          * @description Response containing the Nomarr API key.
@@ -2993,6 +3368,12 @@ export interface components {
         CommitRequest: {
             /** Library Id */
             library_id?: string | null;
+            /**
+             * Overwrite
+             * @default none
+             * @enum {string}
+             */
+            overwrite?: "none" | "files" | "database";
         };
         /** CommitResponse */
         CommitResponse: {
@@ -3214,6 +3595,160 @@ export interface components {
              */
             status: string;
         };
+        /** ConversionCancelResponse */
+        ConversionCancelResponse: {
+            /** Cancelled */
+            cancelled: boolean;
+        };
+        /** ConversionFailureResponse */
+        ConversionFailureResponse: {
+            /** Path */
+            path: string;
+            /** Reason */
+            reason: string;
+        };
+        /** ConversionLibraryRequest */
+        ConversionLibraryRequest: {
+            /** Library */
+            library: string;
+        };
+        /** ConversionPlanFileResponse */
+        ConversionPlanFileResponse: {
+            /** Bytes After */
+            bytes_after: number;
+            /** Bytes Now */
+            bytes_now: number;
+            /** Estimated Kbps */
+            estimated_kbps: number | null;
+            /** Path */
+            path: string;
+            /** Reacquire */
+            reacquire: string | null;
+            /** Source */
+            source: string;
+        };
+        /** ConversionPlanGroupResponse */
+        ConversionPlanGroupResponse: {
+            /** Action */
+            action: string;
+            /** Bytes After */
+            bytes_after: number;
+            /** Bytes Now */
+            bytes_now: number;
+            /** Lossless */
+            lossless: boolean;
+            /** Reacquire */
+            reacquire: number;
+            /** Reason */
+            reason: string;
+            /** Songs */
+            songs: number;
+            /** Source */
+            source: string;
+        };
+        /** ConversionPlanResponse */
+        ConversionPlanResponse: {
+            /** Bytes After */
+            bytes_after: number;
+            /** Bytes Now */
+            bytes_now: number;
+            /** Convert */
+            convert: number;
+            /** Files */
+            files: components["schemas"]["ConversionPlanFileResponse"][];
+            /** Files Truncated */
+            files_truncated: boolean;
+            /** Groups */
+            groups: components["schemas"]["ConversionPlanGroupResponse"][];
+            /** Reacquire */
+            reacquire: number;
+            /** Skip */
+            skip: number;
+            /** Songs */
+            songs: number;
+            /** Target */
+            target: string;
+        };
+        /** ConversionProgressResponse */
+        ConversionProgressResponse: {
+            /** Cleaned */
+            cleaned?: number | null;
+            /** Converted */
+            converted?: number | null;
+            /** Current */
+            current?: string | null;
+            /** Done */
+            done?: number | null;
+            /** Failed */
+            failed?: number | null;
+            /** Flagged */
+            flagged?: number | null;
+            /** Folder */
+            folder?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Skipped */
+            skipped?: number | null;
+            /** Started At */
+            started_at?: number | null;
+            /** Target */
+            target?: string | null;
+            /** Total */
+            total?: number | null;
+        };
+        /** ConversionResultResponse */
+        ConversionResultResponse: {
+            /** Busy */
+            busy: number;
+            /** Bytes After */
+            bytes_after: number;
+            /** Bytes Before */
+            bytes_before: number;
+            /** Cancelled */
+            cancelled: boolean;
+            /** Converted */
+            converted: number;
+            /** Failed */
+            failed: number;
+            /** Failures */
+            failures: components["schemas"]["ConversionFailureResponse"][];
+            /** Flagged */
+            flagged: number;
+            /** Recorded */
+            recorded: number;
+            /** Skip Reasons */
+            skip_reasons: {
+                [key: string]: number;
+            };
+            /** Skipped */
+            skipped: number;
+            /** Songs */
+            songs: number;
+        };
+        /** ConversionStartResponse */
+        ConversionStartResponse: {
+            /** Task Id */
+            task_id: string;
+        };
+        /** ConversionStatusResponse */
+        ConversionStatusResponse: {
+            clean_result: components["schemas"]["TagCleanResultResponse"] | null;
+            /** Error */
+            error: string | null;
+            /** Kind */
+            kind: string | null;
+            progress: components["schemas"]["ConversionProgressResponse"];
+            result: components["schemas"]["ConversionResultResponse"] | null;
+            /** Running */
+            running: boolean;
+        };
+        /** ConversionTargetRequest */
+        ConversionTargetRequest: {
+            /** Folder */
+            folder?: string | null;
+            /** Library */
+            library: string;
+        };
         /**
          * ConvertPlaylistRequest
          * @description Request to convert a streaming playlist URL.
@@ -3335,6 +3870,26 @@ export interface components {
             message: string;
             /** Status */
             status: string;
+        };
+        /**
+         * DismissRequest
+         * @description Stop suggesting a fix for some songs (``dismissed``), or suggest it again.
+         */
+        DismissRequest: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "add" | "remove";
+            /**
+             * Dismissed
+             * @default true
+             */
+            dismissed?: boolean;
+            /** Genre */
+            genre: string;
+            /** Song Ids */
+            song_ids: string[];
         };
         /**
          * DominantVibeItemResponse
@@ -3583,6 +4138,13 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** FamilySummaryResponse */
+        FamilySummaryResponse: {
+            /** Family */
+            family: string;
+            /** Songs */
+            songs: number;
+        };
         /**
          * FileIdsRequest
          * @description Request body for fetching files by semantic SongLocator tokens.
@@ -3721,6 +4283,25 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** GenreAboutResponse */
+        GenreAboutResponse: {
+            /** Examples */
+            examples: components["schemas"]["GenreExampleResponse"][];
+            /** Family */
+            family: string;
+            /** Genre */
+            genre: string;
+            /** Often With */
+            often_with: components["schemas"]["TellingVoteResponse"][];
+            /** Songs */
+            songs: number;
+            wiki: components["schemas"]["GenreWikiResponse"] | null;
+            /**
+             * Wiki State
+             * @enum {string}
+             */
+            wiki_state: "found" | "none" | "unavailable";
+        };
         /**
          * GenreDistributionItemResponse
          * @description Single genre in distribution.
@@ -3736,6 +4317,80 @@ export interface components {
              * @description Genre name
              */
             genre: string;
+        };
+        /** GenreExampleResponse */
+        GenreExampleResponse: {
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** File Id */
+            file_id: string;
+            /** Title */
+            title: string;
+            /** Voters */
+            voters: number;
+            /** Votes */
+            votes: number;
+        };
+        /**
+         * GenreFixResponse
+         * @description One suggested genre change for ``song_ids``, with the vote behind it and the genre's curation handle.
+         */
+        GenreFixResponse: {
+            /** Base */
+            base: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "add" | "remove";
+            /** Family */
+            family: string;
+            /** Genre */
+            genre: string;
+            /** Song Ids */
+            song_ids: string[];
+            /** Strength */
+            strength: number;
+            /** Tag Id */
+            tag_id: string;
+            /** Voters */
+            voters: number;
+            /** Votes */
+            votes: number;
+        };
+        /** GenreFixesResponse */
+        GenreFixesResponse: {
+            /** Albums */
+            albums: components["schemas"]["AlbumGenreFixesResponse"][];
+            /** Dismissed */
+            dismissed: number;
+            /** Ready */
+            ready: boolean;
+            /** Total Albums */
+            total_albums: number;
+        };
+        /**
+         * GenreRefResponse
+         * @description A genre value a song carries, with its curation handle.
+         */
+        GenreRefResponse: {
+            /** Name */
+            name: string;
+            /** Tag Id */
+            tag_id: string;
+        };
+        /** GenreWikiResponse */
+        GenreWikiResponse: {
+            /** Description */
+            description: string;
+            /** Extract */
+            extract: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
         };
         /**
          * GetAllCalibrationHistogramsResponse
@@ -3875,6 +4530,34 @@ export interface components {
         IndexBuildStarted: {
             /** Started */
             started: boolean;
+        };
+        /**
+         * KeepRequest
+         * @description Keep a small genre value as it is (``kept``), or list it again.
+         */
+        KeepRequest: {
+            /**
+             * Kept
+             * @default true
+             */
+            kept?: boolean;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "value";
+            /**
+             * Song Ids
+             * @default []
+             */
+            song_ids?: string[];
+            /** Subject */
+            subject: string;
+        };
+        /** KeepResponse */
+        KeepResponse: {
+            /** Changed */
+            changed: number;
         };
         /**
          * LibraryCalibrationStatusResponse
@@ -4601,6 +5284,11 @@ export interface components {
         };
         /** PendingCountResponse */
         PendingCountResponse: {
+            /**
+             * Changed On Disk
+             * @default 0
+             */
+            changed_on_disk?: number;
             /** Count */
             count: number;
         };
@@ -4910,6 +5598,45 @@ export interface components {
              */
             depth: number;
         };
+        /** ReacquireDismissRequest */
+        ReacquireDismissRequest: {
+            /** Song Id */
+            song_id: string;
+        };
+        /** ReacquireDismissResponse */
+        ReacquireDismissResponse: {
+            /** Dismissed */
+            dismissed: boolean;
+        };
+        /** ReacquireGroupResponse */
+        ReacquireGroupResponse: {
+            /** Reason */
+            reason: string;
+            /** Songs */
+            songs: components["schemas"]["ReacquireSongResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** ReacquireResponse */
+        ReacquireResponse: {
+            /** Groups */
+            groups: components["schemas"]["ReacquireGroupResponse"][];
+        };
+        /** ReacquireSongResponse */
+        ReacquireSongResponse: {
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** File Id */
+            file_id: string;
+            /** Path */
+            path: string;
+            /** Source */
+            source: string | null;
+            /** Title */
+            title: string;
+        };
         /**
          * RecentFileItem
          * @description A recently processed file.
@@ -4957,6 +5684,18 @@ export interface components {
             unknown_status: number;
             /** Valid Files */
             valid_files: number;
+        };
+        /** RemoveTagRequest */
+        RemoveTagRequest: {
+            /** Song Ids */
+            song_ids?: string[] | null;
+            /** Tag Id */
+            tag_id: string;
+        };
+        /** RemoveTagResponse */
+        RemoveTagResponse: {
+            /** Removed From */
+            removed_from: number;
         };
         /** RenameTagRequest */
         RenameTagRequest: {
@@ -5164,6 +5903,53 @@ export interface components {
             /** Songs */
             songs: components["schemas"]["SongDescriptor"][];
         };
+        /** SmallGenreSongResponse */
+        SmallGenreSongResponse: {
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** File Id */
+            file_id: string;
+            /** Genres */
+            genres: components["schemas"]["GenreRefResponse"][];
+            /** Telling */
+            telling: components["schemas"]["TellingVoteResponse"][];
+            /** Title */
+            title: string;
+            /** Voters */
+            voters: number;
+        };
+        /** SmallGenreValueResponse */
+        SmallGenreValueResponse: {
+            /** Families */
+            families: components["schemas"]["VoteCountResponse"][];
+            /** Family */
+            family: string;
+            /** Members */
+            members: components["schemas"]["SmallGenreSongResponse"][];
+            /** Songs */
+            songs: number;
+            /** Tag Id */
+            tag_id: string;
+            /** Value */
+            value: string;
+            /** Values */
+            values: components["schemas"]["TellingVoteResponse"][];
+            /** Voters */
+            voters: number;
+        };
+        /** SmallGenreValuesResponse */
+        SmallGenreValuesResponse: {
+            /** Kept */
+            kept: number;
+            /** Ready */
+            ready: boolean;
+            /** Total */
+            total: number;
+            /** Values */
+            values: components["schemas"]["SmallGenreValueResponse"][];
+        };
         /**
          * SongDescriptor
          * @description Portable descriptor plus similarity score.
@@ -5199,6 +5985,23 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /** SongGenreFixesResponse */
+        SongGenreFixesResponse: {
+            /** Artist */
+            artist: string;
+            /** File Id */
+            file_id: string;
+            /** Fixes */
+            fixes: components["schemas"]["GenreFixResponse"][];
+            /** Genres */
+            genres: components["schemas"]["GenreRefResponse"][];
+            /** Telling */
+            telling: components["schemas"]["TellingVoteResponse"][];
+            /** Title */
+            title: string;
+            /** Voters */
+            voters: number;
+        };
         /**
          * SongListResponse
          * @description List of songs for an entity.
@@ -5217,6 +6020,25 @@ export interface components {
              * Total
              * @description Total count (before pagination)
              */
+            total: number;
+        };
+        /** SoundIndexStatusResponse */
+        SoundIndexStatusResponse: {
+            /** Building */
+            building: boolean;
+            /** Built At Ms */
+            built_at_ms: number | null;
+            /** Done */
+            done: number;
+            /** Error */
+            error: string | null;
+            /** Ready */
+            ready: boolean;
+            /** Songs */
+            songs: number | null;
+            /** Stale */
+            stale: boolean;
+            /** Total */
             total: number;
         };
         /** SplitTagRequest */
@@ -5381,6 +6203,27 @@ export interface components {
              * @description Whether workers are enabled
              */
             worker_enabled: boolean;
+        };
+        /** TagCleanResultResponse */
+        TagCleanResultResponse: {
+            /** Busy */
+            busy: number;
+            /** Cancelled */
+            cancelled: boolean;
+            /** Cleaned */
+            cleaned: number;
+            /** Failed */
+            failed: number;
+            /** Failures */
+            failures: components["schemas"]["ConversionFailureResponse"][];
+            /** Files */
+            files: number;
+            /** Removed */
+            removed: {
+                [key: string]: number;
+            };
+            /** Skipped */
+            skipped: number;
         };
         /**
          * TagCleanupResponse
@@ -5582,6 +6425,24 @@ export interface components {
              * @description Sorted distinct values
              */
             values?: string[];
+        };
+        /**
+         * TellingVoteResponse
+         * @description A genre among the voters, scored against how common it is, with its curation handle.
+         */
+        TellingVoteResponse: {
+            /** Base */
+            base: number;
+            /** Name */
+            name: string;
+            /** Surprise */
+            surprise: number;
+            /** Tag Id */
+            tag_id: string;
+            /** Voters */
+            voters: number;
+            /** Votes */
+            votes: number;
         };
         /**
          * TemplateSummaryItemResponse
@@ -6059,6 +6920,13 @@ export interface components {
              * @description Stats for all backbones
              */
             stats: components["schemas"]["VectorHotColdStats"][];
+        };
+        /** VoteCountResponse */
+        VoteCountResponse: {
+            /** Name */
+            name: string;
+            /** Votes */
+            votes: number;
         };
         /**
          * VramProbeResponse
@@ -7193,6 +8061,468 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_conversion_api_web_format_conversion_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversionLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionCancelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_tag_clean_api_web_format_conversion_clean_tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversionTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_web_format_conversion_plan_get: {
+        parameters: {
+            query: {
+                /** @description URL-encoded library name */
+                library: string;
+                /** @description Library-relative folder */
+                folder?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reacquire_api_web_format_conversion_reacquire_get: {
+        parameters: {
+            query?: {
+                /** @description Songs listed per reason */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReacquireResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_reacquire_api_web_format_conversion_reacquire_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReacquireDismissRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReacquireDismissResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_conversion_api_web_format_conversion_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversionTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_status_api_web_format_conversion_status_get: {
+        parameters: {
+            query: {
+                /** @description URL-encoded library name */
+                library: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    genre_about_api_web_genre_sound_about_get: {
+        parameters: {
+            query: {
+                /** @description Genre value, e.g. Rockabilly */
+                genre: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreAboutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_fix_api_web_genre_sound_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_families_api_web_genre_sound_family_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilySummaryResponse"][];
+                };
+            };
+        };
+    };
+    keep_results_api_web_genre_sound_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_sound_index_api_web_genre_sound_rebuild_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+        };
+    };
+    small_genre_values_api_web_genre_sound_small_values_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description List only the values kept */
+                kept?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmallGenreValuesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sound_index_status_api_web_genre_sound_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundIndexStatusResponse"];
+                };
+            };
+        };
+    };
+    genre_suggestions_api_web_genre_sound_suggestions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Only adds, only removes, or both */
+                direction?: "both" | "add" | "remove";
+                /** @description Only fixes of genres in this family */
+                family?: string | null;
+                /** @description List only the fixes dismissed */
+                dismissed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreFixesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9639,6 +10969,39 @@ export interface operations {
             };
         };
     };
+    add_tag_api_web_tag_curation_add_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddTagResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     commit_pending_tags_api_web_tag_curation_commit_post: {
         parameters: {
             query?: never;
@@ -9756,6 +11119,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingCountResponse"];
+                };
+            };
+        };
+    };
+    remove_tag_api_web_tag_curation_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoveTagResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

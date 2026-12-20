@@ -8,7 +8,7 @@ export interface StageView {
   /** One plain-language sentence for the happy path. */
   headline: string;
   detail?: string;
-  progress?: { done: number; total: number };
+  progress?: { done: number; total: number; unknown?: boolean };
   steps: Record<StageKey, StepState>;
   /** The obvious next thing to do, if any. */
   next?: "scan" | "write";
@@ -41,8 +41,9 @@ export function describeLibrary(library: Library, status: LibraryStatus | undefi
     const scan = status?.scan;
     return {
       headline: "Reading your files",
-      detail: scan?.files_found ? `${n(scan.files_processed)} of ${n(scan.files_found)} files checked` : undefined,
-      progress: scan?.files_found ? { done: scan.files_processed, total: scan.files_found } : undefined,
+      // Until the folder listing is done there is no total: say so and show a moving bar.
+      detail: scan?.files_found ? `${n(scan.files_processed)} of ${n(scan.files_found)} files checked` : "Finding your files…",
+      progress: scan?.files_found ? { done: scan.files_processed, total: scan.files_found } : { done: 0, total: 0, unknown: true },
       steps,
       busy: true,
     };

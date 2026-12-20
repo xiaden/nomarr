@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
 from nomarr.components.tagging.safe_write_comp import SafeWriteResult
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -27,6 +28,8 @@ from nomarr.workflows.processing.write_file_tags_wf import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from nomarr.helpers.dto.library_dto import WriteOutcome
 
 _MODULE = "nomarr.workflows.processing.write_file_tags_wf"
@@ -157,6 +160,14 @@ def _song(
 def _library() -> Library:
     """Build the domain ``Library`` owning ``/music``."""
     return Library(name="lib1", root_path="/music", library_uuid=TEST_LIBRARY_UUID)
+
+
+@pytest.fixture(autouse=True)
+def _no_remembered_verdicts() -> Iterator[None]:
+    """Fingerprint verdicts are process-wide; each test starts and ends with none."""
+    EXTERNAL_CHANGES.clear()
+    yield
+    EXTERNAL_CHANGES.clear()
 
 
 def _library_path() -> LibraryPath:
@@ -512,6 +523,71 @@ class TestWriteFileTagsWorkflow:
         assert result.terminal_outcome == "refreshed"
         workflow.db.library.refresh_hydrated_song.assert_called_once()
         workflow.writer_cls.return_value.write_safe.assert_called_once()
+
+    def test_an_unchanged_external_change_is_not_fingerprinted_again(
+        self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Spec: a file another app changed (Lidarr retagging, 2026-12-19) waits on a decision
+        # without being decoded again every write run; it is decoded again only once the file
+        # changes, and it counts as waiting until it is written.
+        workflow.db.library.get_song.return_value = _song(chromaprint="fingerprint")
+        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
+            success=False, outcome="modified_externally"
+        )
+        decodes: list[object] = []
+        monkeypatch.setattr(
+            "nomarr.components.library.metadata_extraction_comp.compute_chromaprint_for_file",
+            lambda path: decodes.append(path) or "fingerprint",
+            raising=False,
+        )
+        file = SimpleNamespace(st_mtime=2.0, st_size=100)
+        monkeypatch.setattr("os.stat", lambda _path, **_kwargs: file)
+
+        def run() -> object:
+            return write_file_tags_workflow(
+                workflow.db,
+                workflow.identity,
+                worker_id="reconcile:uuid-lib1",
+                target_mode="full",
+                has_calibration=True,
+                requested_mode="none",
+            )
+
+        first, second = run(), run()
+        assert [first.evidence_class, second.evidence_class] == ["fingerprint_same", "fingerprint_same"]
+        assert len(decodes) == 1
+        assert EXTERNAL_CHANGES.count() == 1
+
+        file.st_mtime = 3.0  # changed again
+        run()
+        assert len(decodes) == 2
+
+    def test_writing_an_external_change_stops_counting_it(
+        self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Spec: once Nomarr's tags are written over the changed file ("files"), it no longer
+        # counts as waiting on a decision.
+        workflow.db.library.get_song.return_value = _song(chromaprint="fingerprint")
+        workflow.writer_cls.return_value.write_safe.side_effect = [
+            SafeWriteResult(success=False, outcome="modified_externally"),
+            SafeWriteResult(success=True, new_mtime_ms=3000),
+        ]
+        monkeypatch.setattr(
+            "nomarr.components.library.metadata_extraction_comp.compute_chromaprint_for_file",
+            lambda _path: "fingerprint",
+            raising=False,
+        )
+        monkeypatch.setattr("os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_size=100))
+        result = write_file_tags_workflow(
+            workflow.db,
+            workflow.identity,
+            worker_id="reconcile:uuid-lib1",
+            target_mode="full",
+            has_calibration=True,
+            requested_mode="files",
+        )
+        assert result.success is True
+        assert EXTERNAL_CHANGES.count() == 0
 
     def test_different_fingerprint_requires_successful_replacement(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch

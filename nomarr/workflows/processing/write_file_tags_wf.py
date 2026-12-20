@@ -26,12 +26,16 @@ from nomarr.components.infrastructure.path_comp import build_library_path_from_d
 from nomarr.components.library.library_records_comp import find_library_containing_path
 from nomarr.components.library.reconciliation_comp import release_claim, set_file_written
 from nomarr.components.processing.file_write_comp import resolve_library_root
+from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
+from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES, standard_tag_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.fs_contract import FsFact
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity, SongReplacementInput
     from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -194,6 +198,33 @@ def _refresh_input(library_path: LibraryPath):
     )
 
 
+_READABLE_EXTENSIONS = frozenset({"mp3", "mp2", "aac", "m4a", "mp4", "m4p", "m4b", "flac", "ogg", "opus"})
+
+
+def _standard_changes(assignments: Sequence[SongTagAssignment], library_path: LibraryPath) -> dict[str, list[str]]:
+    """Standard fields to rewrite: database values that the file, read as Nomarr reads it, no longer holds.
+
+    Formats the reader does not read have no database values to compare, so
+    nothing is written to them. An unreadable file writes no standard fields
+    (its Nomarr tags still go through the usual safe write).
+    """
+    from nomarr.components.library.metadata_extraction_comp import extract_metadata
+    from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
+
+    if str(library_path.absolute).lower().rsplit(".", 1)[-1] not in _READABLE_EXTENSIONS:
+        return {}
+    db_values: dict[str, list[object]] = {}
+    for assignment in assignments:
+        if (assignment.namespace or "default") == "default" and assignment.name in STANDARD_TAG_NAMES:
+            db_values.setdefault(assignment.name, []).append(assignment.value)
+    try:
+        file_values = extract_entity_tag_mapping(extract_metadata(library_path))
+    except Exception as exc:  # any read failure (mutagen raises its own types) means "no standard writes"
+        logger.warning("[write_file_tags] Could not read %s to compare standard tags: %s", library_path.relative, exc)
+        return {}
+    return standard_tag_changes(db_values, file_values)
+
+
 def _release_failed_write(db: Database, file_key: SongIdentity, worker_id: str) -> None:
     """Release a failed write while leaving it in the reconciliation queue.
 
@@ -202,6 +233,17 @@ def _release_failed_write(db: Database, file_key: SongIdentity, worker_id: str) 
     cleanup is best effort because it runs while handling another failure.
     """
     release_claim(db, file_key, worker_id)
+
+
+def _file_state(path: LibraryPath) -> tuple[int, int] | None:
+    """The file's (modified time in ms, size) now, or ``None`` when it cannot be read."""
+    import os
+
+    try:
+        stat = os.stat(path.absolute)
+    except (OSError, TypeError, ValueError):
+        return None
+    return int(stat.st_mtime * 1000), stat.st_size
 
 
 def write_file_tags_workflow(
@@ -338,6 +380,10 @@ def write_file_tags_workflow(
             else None
         )
 
+        # Curated standard fields (genre, artist, album, title) whose values the
+        # file no longer matches; written in every mode, in the same atomic write.
+        standard = _standard_changes(assignments, library_path)
+
         # Filter tags for target mode. ``None`` means "clear/remove all tags"
         # and is passed to the writer so it still clears the namespace.
         tags_to_write = _filter_tags_for_mode(db_tags, target_mode, has_calibration)
@@ -349,7 +395,7 @@ def write_file_tags_workflow(
         tag_writer = TagWriter(overwrite=True, namespace=namespace)
 
         # Write tags using atomic safe write
-        result = tag_writer.write_safe(library_path, tags_to_write, library_root, expected_mtime_ms)
+        result = tag_writer.write_safe(library_path, tags_to_write, library_root, expected_mtime_ms, standard)
         evidence_class: RecoveryEvidence | None = None
         terminal_outcome: RecoveryTerminalOutcome | None = None
         if not result.success and result.outcome == "modified_externally":
@@ -358,26 +404,35 @@ def write_file_tags_workflow(
             from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 
             # There is exactly one bounded comparison attempt for every mtime
-            # mismatch, including when the persisted evidence is absent.
-            persisted = song.chromaprint
-            try:
-                computed = compute_chromaprint_for_file(library_path)
-                if not persisted or not computed:
+            # mismatch, including when the persisted evidence is absent. A file
+            # already checked and unchanged since reuses its verdict (no decode).
+            file_state = _file_state(library_path)
+            known = EXTERNAL_CHANGES.verdict(file_key, *file_state) if file_state is not None else None
+            if known is not None:
+                evidence_class = known
+            else:
+                persisted = song.chromaprint
+                try:
+                    computed = compute_chromaprint_for_file(library_path)
+                    if not persisted or not computed:
+                        evidence_class = cast("RecoveryEvidence", "fingerprint_indeterminate")
+                    else:
+                        evidence_class = cast(
+                            "RecoveryEvidence",
+                            "fingerprint_same" if computed == persisted else "fingerprint_different",
+                        )
+                except (ImportError, OSError, RuntimeError, ValueError, TypeError):
                     evidence_class = cast("RecoveryEvidence", "fingerprint_indeterminate")
-                else:
-                    evidence_class = cast(
-                        "RecoveryEvidence",
-                        "fingerprint_same" if computed == persisted else "fingerprint_different",
-                    )
-            except (ImportError, OSError, RuntimeError, ValueError, TypeError):
-                evidence_class = cast("RecoveryEvidence", "fingerprint_indeterminate")
+                if file_state is not None and evidence_class != "fingerprint_different":
+                    EXTERNAL_CHANGES.remember(file_key, *file_state, evidence_class)
             terminal_outcome = cast("RecoveryTerminalOutcome", "pending")
+            staged: tuple[SongIdentity, SongReplacementInput] | None = None
             if evidence_class == "fingerprint_same" and requested_mode == "none":
                 pass
             elif evidence_class == "fingerprint_same" and requested_mode == "files":
                 try:
                     fresh_mtime_ms = int(os.stat(library_path.absolute).st_mtime * 1000)
-                    result = tag_writer.write_safe(library_path, tags_to_write, library_root, fresh_mtime_ms)
+                    result = tag_writer.write_safe(library_path, tags_to_write, library_root, fresh_mtime_ms, standard)
                     terminal_outcome = cast("RecoveryTerminalOutcome", "rebaselined" if result.success else "raced")
                 except (OSError, ValueError):
                     terminal_outcome = cast("RecoveryTerminalOutcome", "raced")
@@ -406,7 +461,8 @@ def write_file_tags_workflow(
                 # initialized replacement is intentionally left for later hydration.
                 if replacement_stage is not None:
                     try:
-                        replacement_stage.append((file_key, _replacement_input(song, library_path)))
+                        staged = (file_key, _replacement_input(song, library_path))
+                        replacement_stage.append(staged)
                         terminal_outcome = cast("RecoveryTerminalOutcome", "replaced")
                     except (LookupError, OSError, RuntimeError, ValueError, TypeError):
                         terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
@@ -421,6 +477,7 @@ def write_file_tags_workflow(
                     else:
                         terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
             if terminal_outcome in {"refreshed", "replaced"}:
+                EXTERNAL_CHANGES.forget(file_key)
                 _release_failed_write(db, file_key, worker_id)
                 return WriteResult(
                     file_key=file_key,
@@ -431,9 +488,9 @@ def write_file_tags_workflow(
                     evidence_class=evidence_class,
                     terminal_outcome=terminal_outcome,
                     resumable=False,
-                    replacement_input=(file_key, replacement_stage[-1][1])
-                    if terminal_outcome == "replaced" and replacement_stage
-                    else None,
+                    # This write's own staged entry: with parallel writes the list's
+                    # last entry may belong to another file.
+                    replacement_input=staged if terminal_outcome == "replaced" and staged is not None else None,
                 )
         if not result.success:
             _release_failed_write(db, file_key, worker_id)
@@ -456,6 +513,7 @@ def write_file_tags_workflow(
 
         # Update file projection state in database
         set_file_written(db, file_key, worker_id)
+        EXTERNAL_CHANGES.forget(file_key)
 
         logger.debug(
             f"[write_file_tags] Wrote {len(tags_to_write) if tags_to_write is not None else 0} tags to {library_path.relative} "

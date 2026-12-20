@@ -190,7 +190,13 @@ class TestRenameTag:
             result = service.rename_tag(source, "music_genre")
 
         assert result == RenameResult(moved=5, merged_into_existing=False)
-        assert mock_transition.call_count == 2
+        # Both songs are marked not-written in one batched transition (none is tags-current here).
+        assert mock_transition.call_count == 1
+        assert mock_transition.call_args.args[1:] == (
+            [_song_identity(10), _song_identity(20)],
+            "written",
+            "not_written",
+        )
         get_tag.assert_any_call(source)
         service.db.library.ensure_tag.assert_called_once_with(
             TagRef(name="genre", value="music_genre", namespace="default")
@@ -502,7 +508,8 @@ class TestSplitTag:
             result = service.split_tag(source, [_token(10), _token(20)], "rock")
 
         assert result == SplitResult(moved=2, new_tag_created=True)
-        assert mock_transition.call_count == 2
+        # Both songs are marked not-written in one batched transition (none is tags-current here).
+        assert mock_transition.call_count == 1
         get_tag.assert_any_call(source)
         # The split creates an ordinary target in the literal "default" namespace.
         service.db.library.ensure_tag.assert_called_once_with(TagRef(name="genre", value="rock", namespace="default"))
@@ -612,7 +619,9 @@ class TestRenameTagWritePending:
         si_10 = _song_identity(10)
         si_20 = _song_identity(20)
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10), _song(20)))
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN, STATE_TAGS_CURRENT})
+        service.db.app.song_state_memberships = MagicMock(
+            side_effect=lambda songs: {s: {STATE_WRITTEN, STATE_TAGS_CURRENT} for s in songs}
+        )
         with (
             patch(
                 "nomarr.facades.tagging.curation.relink_tag_edges",
@@ -628,12 +637,11 @@ class TestRenameTagWritePending:
         ):
             service.rename_tag(source, "new")
 
-        # ADR-008: each curated song is queued for both projection and write-back.
+        # ADR-008: each curated song is queued for both projection and write-back,
+        # in one batched transition per state axis.
         assert [call.args[1:] for call in mock_transition.call_args_list] == [
-            ([si_10], STATE_WRITTEN, STATE_NOT_WRITTEN),
-            ([si_10], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH),
-            ([si_20], STATE_WRITTEN, STATE_NOT_WRITTEN),
-            ([si_20], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH),
+            ([si_10, si_20], STATE_WRITTEN, STATE_NOT_WRITTEN),
+            ([si_10, si_20], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH),
         ]
 
 
@@ -649,7 +657,9 @@ class TestUpdateSongTags:
         si = _song_identity(1)
         token = _token(1)
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN, STATE_TAGS_CURRENT})
+        service.db.app.song_state_memberships = MagicMock(
+            side_effect=lambda songs: {s: {STATE_WRITTEN, STATE_TAGS_CURRENT} for s in songs}
+        )
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags"),
             patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
@@ -764,7 +774,9 @@ class TestMarkSongWritePending:
     def test_marks_written_and_current_then_not_fresh(self) -> None:
         service = _make_service()
         si = _song_identity(1)
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN, STATE_TAGS_CURRENT})
+        service.db.app.song_state_memberships = MagicMock(
+            side_effect=lambda songs: {s: {STATE_WRITTEN, STATE_TAGS_CURRENT} for s in songs}
+        )
         with patch("nomarr.facades.tagging.curation.transition_song_state") as transition:
             service._mark_song_write_pending(si)
 
@@ -779,7 +791,7 @@ class TestMarkSongWritePending:
         """Without TAGS_CURRENT membership no tags-not-fresh transition may run."""
         service = _make_service()
         si = _song_identity(1)
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
+        service.db.app.song_state_memberships = MagicMock(side_effect=lambda songs: {s: {STATE_WRITTEN} for s in songs})
         with patch("nomarr.facades.tagging.curation.transition_song_state") as transition:
             service._mark_song_write_pending(si)
 
@@ -859,8 +871,8 @@ class TestMarkMatchedSongsWritePending:
             def __init__(self) -> None:
                 self.marked: list[SongIdentity] = []
 
-            def _mark_song_write_pending(self, song: SongIdentity) -> None:
-                self.marked.append(song)
+            def _mark_songs_write_pending(self, songs: list[SongIdentity]) -> None:
+                self.marked.extend(songs)
 
         service = RecordingCuration()
         service._mark_matched_songs_write_pending(TagRef(name="genre", value="rock", namespace="default"))
@@ -878,7 +890,7 @@ class TestMarkMatchedSongsWritePending:
         tag = TagRef(name="genre", value="rock", namespace="default")
         si_20 = _song_identity(20)
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10), _song(20)))
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
+        service.db.app.song_state_memberships = MagicMock(side_effect=lambda songs: {s: {STATE_WRITTEN} for s in songs})
         with (
             patch(
                 "nomarr.facades.tagging.curation.locators_for_carriers",
@@ -899,7 +911,7 @@ class TestMarkMatchedSongsWritePending:
         tag = TagRef(name="genre", value="rock", namespace="default")
         songs = (_song(10), _song(20))
         service.db.library.find_songs_with_tag = MagicMock(return_value=songs)
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
+        service.db.app.song_state_memberships = MagicMock(side_effect=lambda songs: {s: {STATE_WRITTEN} for s in songs})
         with (
             patch(
                 "nomarr.facades.tagging.curation.locators_for_carriers",
@@ -919,7 +931,7 @@ class TestMarkMatchedSongsWritePending:
         service = _make_service()
         tag = TagRef(name="genre", value="rock", namespace="default")
         service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10),))
-        service.db.app.song_state_membership = MagicMock(return_value={STATE_WRITTEN})
+        service.db.app.song_state_memberships = MagicMock(side_effect=lambda songs: {s: {STATE_WRITTEN} for s in songs})
         with (
             patch(
                 "nomarr.facades.tagging.curation.locators_for_carriers",
@@ -931,3 +943,106 @@ class TestMarkMatchedSongsWritePending:
             service._mark_matched_songs_write_pending(tag)
 
         transition.assert_not_called()
+
+
+class TestRemoveTag:
+    """Tests for ``TaggingCurationMixin.remove_tag``."""
+
+    # Spec: Curate's "remove" takes one genre value off songs and keeps their other genres.
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_remove_keeps_the_songs_other_values_and_marks_them_for_writing(self) -> None:
+        service = _make_service()
+        _stub_song_lookup(service)
+        artcore = TagRef(name="genre", value="Artcore", namespace="default")
+        _present(service, artcore)
+        song = _song_identity(10)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={
+                song: (
+                    SongTagAssignment(name="genre", value="Artcore"),
+                    SongTagAssignment(name="genre", value="Electronic"),
+                    SongTagAssignment(name="genre_extra", value="Artcore"),
+                )
+            }
+        )
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
+        ):
+            result = service.remove_tag(artcore, [_token(10)])
+
+        assert result == {"removed_from": 1}
+        mock_set.assert_called_once_with(service.db, [{"song": song, "name": "genre", "values": ["Electronic"]}])
+        service.db.library.admin_cleanup_orphaned_tags.assert_called_once()
+        mock_transition.assert_any_call(service.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
+
+    # Spec: songs that don't carry the value are left alone (not rewritten, not marked).
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_remove_skips_songs_without_the_value(self) -> None:
+        service = _make_service()
+        _stub_song_lookup(service)
+        artcore = TagRef(name="genre", value="Artcore", namespace="default")
+        _present(service, artcore)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={_song_identity(10): (SongTagAssignment(name="genre", value="Rock"),)}
+        )
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
+        ):
+            result = service.remove_tag(artcore, [_token(10)])
+
+        assert result == {"removed_from": 0}
+        mock_set.assert_called_once_with(service.db, [])
+        mock_transition.assert_not_called()
+
+    # Spec: Nomarr's own nom: tags come from the models and are never curated (ADR-009).
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_remove_rejects_nom_tags(self) -> None:
+        service = _make_service()
+        mood = TagRef(name="nom:mood-strict", value="happy", namespace="nom")
+        _present(service, mood)
+        with pytest.raises(ValueError, match="read-only"):
+            service.remove_tag(mood)
+
+
+class TestAddTag:
+    """Tests for ``TaggingCurationMixin.add_tag``."""
+
+    # Spec: Curate's "add probable genre" gives songs one more genre value and keeps the ones
+    # they have; songs already carrying it are left alone; changed songs are marked for writing.
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_add_appends_the_value_and_marks_only_changed_songs(self) -> None:
+        service = _make_service()
+        _stub_song_lookup(service)
+        trap = TagRef(name="genre", value="Trap", namespace="default")
+        has_it, lacks_it = _song_identity(10), _song_identity(20)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={
+                has_it: (SongTagAssignment(name="genre", value="Trap"),),
+                lacks_it: (SongTagAssignment(name="genre", value="Hip Hop"),),
+            }
+        )
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
+        ):
+            result = service.add_tag(trap, [_token(10), _token(20)])
+
+        assert result == {"added_to": 1}
+        mock_set.assert_called_once_with(
+            service.db, [{"song": lacks_it, "name": "genre", "values": ["Hip Hop", "Trap"]}]
+        )
+        mock_transition.assert_any_call(service.db, [lacks_it], STATE_WRITTEN, STATE_NOT_WRITTEN)
+
+    # Spec: Nomarr's own nom: tags come from the models and are never curated (ADR-009).
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_add_rejects_nom_tags(self) -> None:
+        service = _make_service()
+        with pytest.raises(ValueError):
+            service.add_tag(TagRef(name="nom:mood-strict", value="happy", namespace="nom"), [_token(10)])

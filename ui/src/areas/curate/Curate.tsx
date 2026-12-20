@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { GitMerge, PenLine, Scissors, Search } from "lucide-react";
+import { GitMerge, PenLine, Scissors, Search, Trash2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { AreaPage } from "@/areas/AreaPage";
@@ -9,10 +9,14 @@ import type { components } from "@/lib/api-schema";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Input, Select } from "@/ui/Field";
+import { ConfirmButton } from "@/ui/Confirm";
 import { Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 
 import { EditSong } from "./EditSong";
+import { Tabs } from "@/ui/Tabs";
+import { GenreFixes, SmallValues, SoundHeader } from "./GenreSound";
+import { Formats, Reacquire } from "./Formats";
 
 type TagValue = components["schemas"]["TagValueItemResponse"];
 const NAMES = ["artist", "album_artist", "album", "genre", "composer", "label", "year"];
@@ -87,6 +91,10 @@ function ValueRow({
   const [mode, setMode] = useState<"none" | "rename" | "songs">("none");
   const [value, setValue] = useState(tag.value);
   const invalidate = useInvalidate();
+  const remove = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/web/tag-curation/remove", { body: { tag_id: tag.id } })),
+    onSuccess: () => void invalidate(),
+  });
   const rename = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/tag-curation/rename", { body: { tag_id: tag.id, new_value: value.trim() } })),
     onSuccess: () => {
@@ -105,7 +113,17 @@ function ValueRow({
         <Button size="sm" tone="ghost" onClick={() => setMode(mode === "rename" ? "none" : "rename")} aria-label="Rename">
           <PenLine className="size-4" />
         </Button>
+        <ConfirmButton
+          title={`Remove “${tag.value}”?`}
+          body={`It comes off all ${tag.song_count} song${tag.song_count === 1 ? "" : "s"}; their other ${tag.name.replace("_", " ")} values stay.`}
+          confirmLabel="Remove"
+          onConfirm={() => remove.mutate()}
+          disabled={remove.isPending}
+        >
+          <Trash2 className="size-4" />
+        </ConfirmButton>
       </div>
+      {remove.isError && <p className="pl-7 text-sm text-alert">{remove.error.message}</p>}
       {mode === "rename" && (
         <div className="mt-2 flex gap-2 pl-7">
           <Input className="h-8" value={value} onChange={(event) => setValue(event.target.value)} />
@@ -124,7 +142,8 @@ function ValueRow({
   );
 }
 
-export function Curate() {
+/** Every value of one tag, with rename, merge, split and remove. */
+function AllValues() {
   const [name, setName] = useState("artist");
   const [prefix, setPrefix] = useState("");
   const deferred = useDeferredValue(prefix);
@@ -135,10 +154,6 @@ export function Curate() {
     queryKey: ["curate", "values", name, deferred],
     queryFn: async () =>
       unwrap(await api.GET("/api/web/tag-curation/value", { params: { query: { name, prefix: deferred || undefined, limit: 200 } } })),
-  });
-  const pending = useQuery({
-    queryKey: ["curate", "pending"],
-    queryFn: async () => unwrap(await api.GET("/api/web/tag-curation/pending-count")).count,
   });
   const merge = useMutation({
     mutationFn: async () =>
@@ -152,30 +167,12 @@ export function Curate() {
       void invalidate();
     },
   });
-  const commit = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/tag-curation/commit", { body: {} })),
-    onSuccess: () => void invalidate(),
-  });
-
   return (
-    <AreaPage title="Curate" blurb="Tidy the tags your music came with">
+    <>
       <Card>
-        <p className="text-sm text-muted">{CURATE_INTRO}</p>
-        <Explain id="curate.how" title="Rename, merge, split">{CURATE_HOW}</Explain>
+        <p className="text-sm text-muted">Every value of one tag, most used first.</p>
+        <Explain id="curate.how" title="Rename, merge, split, remove">{CURATE_HOW}</Explain>
       </Card>
-      {(pending.data ?? 0) > 0 && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {pending.data} file{pending.data === 1 ? "" : "s"} have edits not yet written into the file.
-          </span>
-          <Button tone="primary" disabled={commit.isPending} onClick={() => commit.mutate()}>
-            Write them now
-          </Button>
-          <div className="w-full">
-            <Explain id="curate.pending" title="Why write?">{PENDING}</Explain>
-          </div>
-        </Card>
-      )}
       <Card className="p-0">
         <div className="flex flex-wrap gap-2 border-b border-line p-4">
           <Select className="w-44" value={name} onChange={(event) => { setName(event.target.value); setSelected(new Map()); }}>
@@ -229,7 +226,93 @@ export function Curate() {
           </p>
         )}
       </Card>
-      <EditSong />
+    </>
+  );
+}
+
+export function Curate() {
+  const invalidate = useInvalidate();
+  const pending = useQuery({
+    queryKey: ["curate", "pending"],
+    queryFn: async () => unwrap(await api.GET("/api/web/tag-curation/pending-count")),
+  });
+  const commit = useMutation({
+    mutationFn: async (overwrite: "none" | "files" | "database") =>
+      unwrap(await api.POST("/api/web/tag-curation/commit", { body: { overwrite } })),
+    onSuccess: () => void invalidate(),
+  });
+  const count = pending.data?.count ?? 0;
+  const changed = pending.data?.changed_on_disk ?? 0;
+
+  return (
+    <AreaPage title="Curate" blurb="Tidy the tags your music came with">
+      <Card>
+        <p className="text-sm text-muted">{CURATE_INTRO}</p>
+      </Card>
+      {count > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <span>
+            {count.toLocaleString()} file{count === 1 ? "" : "s"} have edits not yet written into the file.
+          </span>
+          <Button tone="primary" disabled={commit.isPending} onClick={() => commit.mutate("none")}>
+            Write them now
+          </Button>
+          {changed > 0 && (
+            <div className="flex w-full flex-col gap-2 rounded-lg bg-raised/50 p-3 text-sm">
+              <span>
+                {changed.toLocaleString()} of them were changed by another app (a tag editor, Lidarr retagging) after
+                Nomarr read them, so Nomarr left them alone. Which tags should win?
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" tone="primary" disabled={commit.isPending} onClick={() => commit.mutate("files")}>
+                  Write Nomarr&rsquo;s tags over them
+                </Button>
+                <ConfirmButton
+                  title="Keep the files' tags?"
+                  body={`Nomarr takes the tags those ${changed.toLocaleString()} files have now. Edits you made to those songs here and haven't written yet are lost.`}
+                  confirmLabel="Keep the files' tags"
+                  tone="quiet"
+                  disabled={commit.isPending}
+                  onConfirm={() => commit.mutate("database")}
+                >
+                  Keep the files&rsquo; tags
+                </ConfirmButton>
+              </div>
+            </div>
+          )}
+          <div className="w-full">
+            <Explain id="curate.pending" title="Why write?">{PENDING}</Explain>
+          </div>
+        </Card>
+      )}
+      <Tabs
+        tabs={[
+          {
+            value: "genres",
+            label: "Genres",
+            content: (
+              <>
+                <SoundHeader />
+                <GenreFixes />
+              </>
+            ),
+          },
+          {
+            value: "small",
+            label: "Small genres",
+            content: (
+              <>
+                <SoundHeader />
+                <SmallValues />
+              </>
+            ),
+          },
+          { value: "values", label: "All values", content: <AllValues /> },
+          { value: "song", label: "Edit one song", content: <EditSong /> },
+          { value: "formats", label: "Formats", content: <Formats /> },
+          { value: "reacquire", label: "Re-acquire", content: <Reacquire /> },
+        ]}
+      />
     </AreaPage>
   );
 }

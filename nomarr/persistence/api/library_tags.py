@@ -24,6 +24,7 @@ from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
+from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
     MoodAssignments,
@@ -66,7 +67,6 @@ def _ordinary_namespace(namespace: str) -> str:
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
-    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.song_dataclass import Song, SongTagMatch
     from nomarr.persistence.database.library_repo import LibraryRepository
     from nomarr.persistence.database.song_repo import SongRepository
@@ -369,6 +369,25 @@ class LibraryTagsDb:
                 tag_name, pattern, namespace="default", limit=limit
             )
         )
+
+    def list_tag_values_by_song(self, names: Collection[str]) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
+        """Every song's values for the ``default``-namespace tag *names*, in one read.
+
+        Songs are keyed by library UUID + normalized path only (no library name
+        or root), the same keys ``db.ml.list_cold_vectors`` uses, so the two
+        line up. Songs carrying none of *names* are absent.
+        """
+        libraries: dict[str, LibraryIdentity] = {}
+        found: dict[SongIdentity, dict[str, list[str]]] = {}
+        for library_uuid, path, name, value in self._song_tag_repo.list_values_by_song(names, namespace="default"):
+            library = libraries.setdefault(library_uuid, LibraryIdentity(library_uuid=library_uuid))
+            song = SongIdentity(library=library, normalized_path=path)
+            found.setdefault(song, {}).setdefault(name, []).append(value)
+        return {song: {name: tuple(values) for name, values in by_name.items()} for song, by_name in found.items()}
+
+    def tag_values_by_song_signature(self, names: Collection[str]) -> tuple[int, int]:
+        """A cheap fingerprint of ``list_tag_values_by_song(names)``: equal fingerprints mean the same answer."""
+        return self._song_tag_repo.values_by_song_signature(names, namespace="default")
 
     def find_songs_with_tag_values_ci(
         self,

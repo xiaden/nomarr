@@ -1,13 +1,20 @@
 """Tag-write reconciliation: drain a library's pending file tag writes.
 
 Run by the pipeline service as the tag-write background job. Each batch claims
-pending songs, writes their tags through ``write_file_tags_workflow``, and
-applies staged replacements once ordinary candidates are exhausted.
+pending songs, writes their tags through ``write_file_tags_workflow`` on
+``WRITE_CONCURRENCY`` threads, and applies staged replacements once ordinary
+candidates are exhausted.
+
+Writes run in parallel because each one is a network round trip on a NAS-backed
+library (copy the file, save tags, swap it in): one file at a time spent most of
+its time waiting. Accounting (counts, exclusions, retries) stays on the calling
+thread.
 """
 
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from nomarr.components.library.reconciliation_comp import (
@@ -32,6 +39,9 @@ logger = logging.getLogger(__name__)
 
 _MAX_WRITE_ATTEMPTS: Final[int] = 3
 _INTER_ATTEMPT_DELAY_SECONDS: Final[float] = 1.0
+# Files written at once. Each write holds one database connection while it updates
+# state, so this stays well under the pool (5 + 10 overflow) the app shares.
+WRITE_CONCURRENCY: Final[int] = 8
 
 
 def _is_retryable(fact: FsFact | None, outcome: WriteOutcome | None) -> bool:
@@ -136,8 +146,8 @@ def reconcile_tags_batch(
     # each candidate already carries the locator to re-address, so no path/identity is
     # reconstructed at this boundary (ADR-048; locator-addressing contract). A missing library UUID
     # yields no candidates from the claim read, so the loop is a no-op for that case.
-    for candidate in claimed_files:
-        file_key = candidate.identity
+    def _write_one(file_key: SongIdentity) -> Any:
+        """Write one claimed file; releases its claim on failure. Runs on a pool thread."""
         try:
             result = write_file_tags_workflow(
                 db=db,
@@ -149,7 +159,47 @@ def reconcile_tags_batch(
                 requested_mode=requested_mode,
                 replacement_stage=replacement_stage,
             )
-            if result.success:
+            if not result.success:
+                release_claim(db, file_key, worker_id)
+            return result
+        except LibraryOperationConflict:
+            raise
+        except Exception:
+            logger.exception("[reconcile] Error processing locator: %s", file_key)
+            try:
+                release_claim(db, file_key, worker_id)
+            except Exception as release_err:
+                logger.warning("[reconcile] Failed to release claim: %s", release_err, exc_info=True)
+            return None
+        finally:
+            db.release_thread_session()
+
+    conflict: LibraryOperationConflict | None = None
+    with ThreadPoolExecutor(max_workers=WRITE_CONCURRENCY, thread_name_prefix="tag-write") as pool:
+        futures = {pool.submit(_write_one, candidate.identity): candidate.identity for candidate in claimed_files}
+        for future in as_completed(futures):
+            file_key = futures[future]
+            if future.cancelled():
+                # Never started after a conflict: hand its claim back.
+                try:
+                    release_claim(db, file_key, worker_id)
+                except Exception as release_err:
+                    logger.warning("[reconcile] Failed to release claim: %s", release_err, exc_info=True)
+                continue
+            try:
+                result = future.result()
+            except LibraryOperationConflict as exc:
+                # Stop starting new writes; the ones in flight finish, then the conflict propagates.
+                conflict = conflict or exc
+                for pending in futures:
+                    pending.cancel()
+                continue
+            if result is None:
+                # The attempt counter is incremented independently of the best-effort
+                # release, so a failed release cannot break termination.
+                failed += 1
+                _record_failure(file_key, None)
+            elif result.success:
                 if getattr(result, "terminal_outcome", None) == "replaced":
                     if exclude_locators is not None:
                         exclude_locators.add(file_key)
@@ -159,26 +209,14 @@ def reconcile_tags_batch(
                     processed += 1
             elif result.outcome == "modified_externally":
                 logger.debug("[reconcile] Skipping modified file; will retry after rescan")
-                release_claim(db, file_key, worker_id)
                 # Benign skip: release and exclude, but do not count as failed.
                 _record_failure(file_key, result)
             else:
                 failed += 1
-                release_claim(db, file_key, worker_id)
                 logger.warning("[reconcile] Failed to write tags for locator: %s", file_key)
                 _record_failure(file_key, result)
-        except LibraryOperationConflict:
-            raise
-        except Exception as e:
-            failed += 1
-            logger.exception("[reconcile] Error processing locator: %s", e)
-            try:
-                release_claim(db, file_key, worker_id)
-            except Exception as release_err:
-                logger.warning("[reconcile] Failed to release claim: %s", release_err, exc_info=True)
-            # The attempt counter is incremented independently of the best-effort
-            # release, so a failed release cannot break termination.
-            _record_failure(file_key, None)
+    if conflict is not None:
+        raise conflict
 
     # Apply staged replacements only after the ordinary candidate set is
     # exhausted. The persistence intent atomically removes/re-adds the row;

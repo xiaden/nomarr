@@ -1,0 +1,346 @@
+"""Convert a library's files to one format, and record what each was before.
+
+Per song, in this order, so a failure at any step leaves the original in place:
+
+1. Claim the song, so ML workers leave the file alone while it changes.
+2. Probe the file, decide (convert or skip), and assess the source: its format
+   and, the first time only, whether it is worth re-acquiring.
+3. Encode into a hidden temp file next to the original, check it decodes, has
+   the target codec and the original's length, and copy the cover art.
+4. Rename the temp file into place (same folder, new extension), move the
+   song's database record to the new path (tags, analysis and vectors stay on
+   it), and only then delete the original.
+5. Record ``nom:source`` / ``nom:reacquire`` and queue the song for a tag write,
+   which puts the ``nom:`` tags and curated fields into the new file.
+
+Workers run steps 2-3 in parallel; claiming, renaming, the database move and
+deleting the original happen on the job's thread, one song at a time.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import os
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+from nomarr.components.conversion.audio_probe_comp import ProbeError, ffmpeg_has_soxr, measure_cutoff_hz, probe_audio
+from nomarr.components.conversion.conversion_tags_comp import conversion_value, record_conversion
+from nomarr.components.conversion.format_plan_comp import songs_in_scope
+from nomarr.components.conversion.format_policy_comp import (
+    decide,
+    reacquire_reason,
+    source_label,
+    target_paths,
+)
+from nomarr.components.conversion.transcode_comp import TranscodeError, transcode
+from nomarr.components.infrastructure.path_comp import build_library_path_from_db
+from nomarr.components.library.library_song_mutation_comp import set_chromaprint
+from nomarr.components.library.library_song_state_comp import transition_song_state
+from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
+from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
+from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
+from nomarr.helpers.constants.file_states import (
+    STATE_NOT_WRITTEN,
+    STATE_TAGS_CURRENT,
+    STATE_TAGS_NOT_FRESH,
+    STATE_WRITTEN,
+)
+from nomarr.helpers.dataclasses.song_tag_dataclass import SOURCE_TAG_NAME
+from nomarr.helpers.dto.format_conversion_dto import ConversionFailure, ConversionResult
+
+if TYPE_CHECKING:
+    import threading
+    from collections.abc import Callable
+
+    from nomarr.components.conversion.format_policy_comp import FormatPolicy, SourceAudio
+    from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dataclasses.song_dataclass import Song
+    from nomarr.persistence.db import Database
+
+logger = logging.getLogger(__name__)
+
+_TEMP_SUFFIX = ".nomarr-convert"  # hidden, non-audio name: watchers and scans ignore it
+_MAX_LISTED_FAILURES = 200
+
+
+@dataclass(frozen=True)
+class _Item:
+    song: Song
+    identity: SongIdentity
+    assessed: bool  # nom:source already recorded: never re-assess
+
+
+@dataclass(frozen=True)
+class _Work:
+    kind: Literal["ready", "skip", "fail"]
+    reason: str = ""
+    source: str | None = None  # nom:source to record (first assessment only)
+    reacquire: str | None = None
+    temp: Path | None = None
+    dest: Path | None = None
+    new_path: str = ""
+    new_normalized: str = ""
+    converted: SourceAudio | None = None
+
+
+def convert_library_format_workflow(
+    db: Database,
+    library: Library,
+    policy: FormatPolicy,
+    *,
+    folder: str | None,
+    stop_event: threading.Event,
+    progress: Callable[..., None],
+    workers: int,
+    worker_id: str,
+) -> ConversionResult:
+    """Convert every song in *library* (or under *folder*) that *policy* says to convert."""
+    songs = songs_in_scope(db, library, folder)
+    result = ConversionResult(songs=len(songs))
+    workers = max(1, workers)
+    soxr = ffmpeg_has_soxr()
+    progress(total=len(songs), done=0, current=None)
+    logger.info("[convert] %s: %d songs to %s with %d workers", library.name, len(songs), policy.target_label, workers)
+
+    pending = iter(songs)
+    in_flight: dict[Future[_Work], _Item] = {}
+    done = 0
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="nomarr-convert") as pool:
+        while True:
+            while len(in_flight) < workers * 2 and not stop_event.is_set():
+                song = next(pending, None)
+                if song is None:
+                    break
+                item = _prepare(db, library, song, worker_id)
+                if item is None:
+                    result.busy += 1
+                    done += 1
+                    continue
+                in_flight[pool.submit(_work, item, policy, soxr)] = item
+            if not in_flight:
+                break
+            finished, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+            for future in finished:
+                item = in_flight.pop(future)
+                _finish(db, library, item, future, worker_id, result)
+                done += 1
+                progress(
+                    done=done,
+                    current=item.song.normalized_path,
+                    converted=result.converted,
+                    skipped=result.skipped,
+                    failed=result.failed,
+                    flagged=result.flagged,
+                )
+    result.cancelled = stop_event.is_set() and done < len(songs)
+    logger.info(
+        "[convert] %s: converted %d, skipped %d, failed %d, busy %d, flagged %d%s",
+        library.name,
+        result.converted,
+        result.skipped,
+        result.failed,
+        result.busy,
+        result.flagged,
+        " (cancelled)" if result.cancelled else "",
+    )
+    return result
+
+
+def _prepare(db: Database, library: Library, song: Song, worker_id: str) -> _Item | None:
+    """Claim one song for this job; ``None`` when another worker holds it."""
+    identity = song_identity_for(library, song.normalized_path)
+    if not claim_file(db, identity, worker_id):
+        return None
+    try:
+        assessed = conversion_value(db.library.list_tags_for_song(identity), SOURCE_TAG_NAME) is not None
+    except Exception:
+        release_claim(db, identity, worker_id)
+        raise
+    return _Item(song=song, identity=identity, assessed=assessed)
+
+
+def _work(item: _Item, policy: FormatPolicy, soxr: bool) -> _Work:
+    """File work for one song (worker thread): probe, assess, decide, encode into a temp file."""
+    song = item.song
+    source_path = Path(song.path)
+    changed = _changed_on_disk(source_path, song)
+    if changed == "missing":
+        return _Work("fail", reason="missing on disk")
+    if changed:
+        return _Work("skip", reason=changed)
+    try:
+        audio = probe_audio(source_path)
+    except ProbeError as exc:
+        return _Work("fail", reason=f"unreadable: {exc}")
+
+    source = reacquire = None
+    if not item.assessed:
+        cutoff = measure_cutoff_hz(source_path, audio) if policy.reacquire_cutoff_hz else None
+        source = source_label(audio, cutoff)
+        reacquire = reacquire_reason(audio, cutoff, policy)
+
+    decision = decide(audio, policy)
+    if decision.action == "skip":
+        return _Work("skip", reason=decision.reason, source=source, reacquire=reacquire)
+
+    new_path, new_normalized = target_paths(song.path, song.normalized_path, policy)
+    dest = Path(new_path)
+    if dest != source_path and (dest.exists() or dest.is_symlink()):
+        return _Work("skip", reason=f"{dest.name} already exists", source=source, reacquire=reacquire)
+    temp = source_path.with_name(f".{source_path.name}{_TEMP_SUFFIX}")
+    try:
+        converted = transcode(source_path, temp, audio, policy, soxr=soxr)
+    except TranscodeError as exc:
+        return _Work("fail", reason=str(exc))
+    except Exception as exc:  # an unexpected error loses one song, not the job
+        logger.exception("[convert] Unexpected error converting %s", song.normalized_path)
+        with contextlib.suppress(OSError):
+            temp.unlink()
+        return _Work("fail", reason=f"unexpected error: {exc}")
+    return _Work(
+        "ready",
+        source=source,
+        reacquire=reacquire,
+        temp=temp,
+        dest=dest,
+        new_path=new_path,
+        new_normalized=new_normalized,
+        converted=converted,
+    )
+
+
+def _changed_on_disk(path: Path, song: Song) -> str | None:
+    """Why the file no longer matches the database's record of it, or ``None`` when it does."""
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return "missing"
+    except OSError as exc:
+        return f"cannot read: {exc}"
+    if stat.st_size != song.file_size or int(stat.st_mtime * 1000) != song.modified_time:
+        return "changed on disk since the last scan"
+    return None
+
+
+def _finish(
+    db: Database, library: Library, item: _Item, future: Future[_Work], worker_id: str, result: ConversionResult
+) -> None:
+    """Database and rename work for one song (job thread), then release its claim."""
+    identity = item.identity
+    work: _Work | None = None
+    try:
+        work = future.result()
+        if work.kind == "fail":
+            _fail(result, item.song.normalized_path, work.reason)
+            return
+        if work.kind == "skip":
+            result.skipped += 1
+            result.skip_reasons[work.reason] = result.skip_reasons.get(work.reason, 0) + 1
+            _record(db, identity, work, result)
+            return
+        identity = _install(db, library, item, work, result)
+    except Exception as exc:
+        logger.exception("[convert] Failed to finish %s", item.song.normalized_path)
+        _fail(result, item.song.normalized_path, f"unexpected error: {exc}")
+    finally:
+        if work is not None and work.temp is not None:
+            with contextlib.suppress(OSError):
+                work.temp.unlink(missing_ok=True)
+        release_claim(db, identity, worker_id)
+
+
+def _install(db: Database, library: Library, item: _Item, work: _Work, result: ConversionResult) -> SongIdentity:
+    """Put the converted file in place and move the song's record onto it. Returns the song's locator after."""
+    assert work.temp is not None and work.dest is not None and work.converted is not None
+    song = item.song
+    source_path = Path(song.path)
+    same_path = work.dest == source_path
+    if _changed_on_disk(source_path, song):
+        _fail(result, song.normalized_path, "changed on disk during conversion; original kept")
+        return item.identity
+    os.replace(work.temp, work.dest)
+    stat = work.dest.stat()
+    try:
+        moved = relocate_song(
+            db,
+            item.identity,
+            new_path=work.new_path,
+            normalized_path=work.new_normalized,
+            file_size=stat.st_size,
+            modified_time=int(stat.st_mtime * 1000),
+            duration_seconds=work.converted.duration_seconds or song.duration_seconds,
+        )
+    except Exception:
+        logger.exception("[convert] Database move failed for %s", song.normalized_path)
+        moved = False
+    if not moved:
+        if same_path:
+            _fail(result, song.normalized_path, "converted, but the database was not updated; rescan the library")
+        else:
+            work.dest.unlink(missing_ok=True)
+            _fail(result, song.normalized_path, "database update failed; original kept")
+        return item.identity
+
+    new_identity = song_identity_for(library, work.new_normalized)
+    if not same_path:
+        try:
+            source_path.unlink()
+        except OSError as exc:
+            _fail(result, song.normalized_path, f"converted, but the original could not be deleted: {exc}")
+    _fsync_dir(work.dest.parent)
+    result.converted += 1
+    result.bytes_before += song.file_size
+    result.bytes_after += stat.st_size
+    _refresh_chromaprint(db, library, new_identity, work.new_path)
+    _record(db, new_identity, work, result, force_write=True)
+    return new_identity
+
+
+def _record(
+    db: Database, identity: SongIdentity, work: _Work, result: ConversionResult, *, force_write: bool = False
+) -> None:
+    """Store a first assessment and queue the song's tags to be written into its file."""
+    if work.source is not None:
+        record_conversion(db, identity, source=work.source, reacquire=work.reacquire)
+        result.recorded += 1
+        if work.reacquire:
+            result.flagged += 1
+    if work.source is not None or force_write:
+        _mark_write_pending(db, identity)
+
+
+def _mark_write_pending(db: Database, song: SongIdentity) -> None:
+    """Queue a song for file write-back (as Curate's edits do)."""
+    transition_song_state(db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
+    if STATE_TAGS_CURRENT in db.app.song_state_membership(song):
+        transition_song_state(db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
+
+
+def _refresh_chromaprint(db: Database, library: Library, song: SongIdentity, path: str) -> None:
+    """Fingerprint the new file so a later move of it is still recognised (best effort)."""
+    try:
+        library_path = build_library_path_from_db(stored_path=path, db=db, library_id=library.name)
+        if library_path.is_valid():
+            set_chromaprint(db, song, compute_chromaprint_for_file(library_path))
+    except Exception as exc:  # Essentia is container-only; a missing fingerprint only weakens move detection
+        logger.debug("[convert] No fingerprint for %s: %s", path, exc)
+
+
+def _fsync_dir(directory: Path) -> None:
+    with contextlib.suppress(OSError):
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _fail(result: ConversionResult, path: str, reason: str) -> None:
+    result.failed += 1
+    if len(result.failures) < _MAX_LISTED_FAILURES:
+        result.failures.append(ConversionFailure(path=path, reason=reason))

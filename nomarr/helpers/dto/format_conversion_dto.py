@@ -1,0 +1,102 @@
+"""Results of Curate's format conversion: the dry run, the job, and the re-acquire list."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class PlanSourceGroup:
+    """Songs of one source format that get the same action in the dry run."""
+
+    source: str  # codec family, e.g. "flac", "mp3"
+    lossless: bool
+    action: str  # "convert" | "skip"
+    reason: str
+    songs: int
+    bytes_now: int
+    bytes_after: int
+    reacquire: int  # predicted from file-size bitrates; the lowpass check runs only on conversion
+
+
+@dataclass(frozen=True)
+class PlanFile:
+    """One file the job would convert."""
+
+    path: str
+    source: str
+    estimated_kbps: int | None
+    bytes_now: int
+    bytes_after: int
+    reacquire: str | None
+
+
+@dataclass(frozen=True)
+class FormatPlan:
+    """Dry run: what converting a library (or one folder of it) would do, from database facts alone."""
+
+    target: str
+    songs: int
+    convert: int
+    skip: int
+    bytes_now: int  # of the files that would be converted
+    bytes_after: int
+    reacquire: int
+    groups: list[PlanSourceGroup]
+    files: list[PlanFile]  # first files to convert, path order
+    files_truncated: bool
+
+
+@dataclass
+class ConversionFailure:
+    path: str
+    reason: str
+
+
+@dataclass
+class ConversionResult:
+    """Outcome of one conversion job."""
+
+    songs: int = 0
+    converted: int = 0
+    skipped: int = 0
+    failed: int = 0
+    busy: int = 0  # claimed by another worker; picked up by the next run
+    flagged: int = 0  # newly flagged for re-acquiring
+    recorded: int = 0  # songs whose source was recorded (nom:source) for the first time
+    bytes_before: int = 0  # of the converted files
+    bytes_after: int = 0
+    skip_reasons: dict[str, int] = field(default_factory=dict)
+    failures: list[ConversionFailure] = field(default_factory=list)
+    cancelled: bool = False
+
+
+@dataclass
+class TagCleanResult:
+    """Outcome of one clean-format-tags job."""
+
+    files: int = 0
+    cleaned: int = 0  # files that had other containers' fields removed
+    skipped: int = 0  # changed on disk since the last scan, or missing
+    failed: int = 0
+    busy: int = 0  # claimed by another worker; picked up by the next run
+    removed: dict[str, int] = field(default_factory=dict)  # lower-cased tag name -> files it was removed from
+    failures: list[ConversionFailure] = field(default_factory=list)
+    cancelled: bool = False
+
+
+@dataclass(frozen=True)
+class ReacquireSong:
+    file_id: str  # nom1 SongLocator token
+    title: str
+    artist: str
+    album: str
+    path: str
+    source: str | None
+
+
+@dataclass(frozen=True)
+class ReacquireGroup:
+    reason: str
+    songs: list[ReacquireSong]
+    total: int

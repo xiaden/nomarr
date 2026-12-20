@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING
 from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 
 
@@ -142,3 +144,20 @@ class BackboneInferenceWrite:
 
 
 __all__ = ["BackboneInferenceWrite", "BackboneVectorWrite", "EmbeddingCounts", "SongVector", "VectorMatch"]
+
+
+@dataclass(frozen=True, slots=True)
+class ColdVectorSignature:
+    """What a backbone's cold vectors looked like at a read: changes whenever one is added, replaced or removed."""
+
+    count: int
+    last_updated_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class ColdVectors:
+    """Every song's cold-tier vector for one backbone: ``vectors[i]`` belongs to ``songs[i]`` (float32 [songs, dims])."""
+
+    songs: tuple[SongIdentity, ...]
+    vectors: np.ndarray
+    signature: ColdVectorSignature

@@ -389,6 +389,26 @@ class Application:
         from nomarr.facades.research_moods import MoodDuelFacade
 
         self.register_service("research_moods", MoodDuelFacade(db=self.db, sections=section_index_service))
+        from nomarr.facades.genre_sound import GenreSoundFacade
+        from nomarr.services.sound_neighbour_svc import SoundNeighbourService
+
+        sound_neighbours = SoundNeighbourService(
+            db=self.db,
+            bts=background_tasks,
+            cache_dir=section_cache,
+            backbone=lambda: str(self._config_service.get("pp_backbone_id", "effnet")),
+        )
+        self.register_service("sound_neighbours", sound_neighbours)
+        self.register_service(
+            "genre_sound",
+            GenreSoundFacade(db=self.db, neighbours=sound_neighbours, config_service=self._config_service),
+        )
+        from nomarr.facades.format_conversion import FormatConversionFacade
+
+        self.register_service(
+            "format_conversion",
+            FormatConversionFacade(db=self.db, pipeline=pipeline_svc, config_service=self._config_service),
+        )
         from nomarr.facades.mood_mix import MoodMixFacade
 
         self.register_service(
@@ -517,6 +537,8 @@ class Application:
             logger.info("[Application] Stopping worker processes...")
             self.worker_system.stop_all_workers()
             logger.info("[Application] Worker processes stopped")
+        if "sound_neighbours" in self.services:
+            self.services["sound_neighbours"].stop()
         if "info" in self.services:
             logger.info("[Application] Stopping InfoService (GPU monitor)...")
             self.services["info"].stop()

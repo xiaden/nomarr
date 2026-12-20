@@ -44,7 +44,9 @@ def mock_library_service() -> MagicMock:
 @pytest.fixture
 def mock_tagging_service() -> MagicMock:
     """Create a mock tagging service."""
-    return MagicMock()
+    service = MagicMock()
+    service.count_changed_on_disk.return_value = 0
+    return service
 
 
 @pytest.fixture
@@ -740,7 +742,7 @@ class TestCommitPendingTags:
         assert data["started"] is True
         assert data["pending_files"] == 5
         mock_library_service.get_library_by_name.assert_called_once_with("lib1")
-        mock_tagging_service.commit_pending_tags.assert_called_once_with(library=library)
+        mock_tagging_service.commit_pending_tags.assert_called_once_with(library=library, requested_mode="none")
 
     def test_commit_pending_tags_no_library(
         self,
@@ -759,7 +761,7 @@ class TestCommitPendingTags:
 
         assert response.status_code == 200
         mock_library_service.get_library_by_name.assert_not_called()
-        mock_tagging_service.commit_pending_tags.assert_called_once_with(library=None)
+        mock_tagging_service.commit_pending_tags.assert_called_once_with(library=None, requested_mode="none")
 
     def test_commit_pending_tags_exception(
         self,
@@ -775,6 +777,21 @@ class TestCommitPendingTags:
 
         assert response.status_code == 500
         assert "Failed to commit tags" in response.json()["detail"]
+
+    def test_commit_can_write_over_files_another_app_changed(
+        self,
+        client: TestClient,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        # Spec: files another app changed (Lidarr retagging) are written only on a decision; "files" writes
+        # Nomarr's tags over them.
+        mock_tagging_service.commit_pending_tags.return_value = {"started": True, "pending_files": 3}
+
+        response = client.post("/tag-curation/commit", json={"overwrite": "files"})
+
+        assert response.status_code == 200
+        mock_tagging_service.commit_pending_tags.assert_called_once_with(library=None, requested_mode="files")
+        assert client.post("/tag-curation/commit", json={"overwrite": "everything"}).status_code == 422
 
 
 @pytest.mark.unit
@@ -795,6 +812,20 @@ class TestGetPendingCommitCount:
         data = response.json()
         assert data["count"] == 10
         mock_tagging_service.get_pending_commit_count.assert_called_once()
+
+    def test_pending_count_says_how_many_another_app_changed(
+        self,
+        client: TestClient,
+        mock_tagging_service: MagicMock,
+    ) -> None:
+        # Spec: Curate shows how many pending files wait on a decision because another app
+        # changed them, instead of leaving them silently unwritten.
+        mock_tagging_service.get_pending_commit_count.return_value = 1760
+        mock_tagging_service.count_changed_on_disk.return_value = 1758
+
+        data = client.get("/tag-curation/pending-count").json()
+
+        assert (data["count"], data["changed_on_disk"]) == (1760, 1758)
 
     def test_get_pending_count_exception(
         self,
@@ -937,3 +968,56 @@ class TestUpdateFileTags:
         mock_tagging_service.update_song_tags.assert_called_once_with(
             song_id=_FILE_TOKEN, name="genre", values=["rock"]
         )
+
+
+@pytest.mark.unit
+class TestRemoveTag:
+    """Tests for POST /tag-curation/remove."""
+
+    # Spec: the remove endpoint decodes the opaque handle and passes the songs through (None = every song).
+    def test_remove_decodes_handle_and_passes_songs(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
+        mock_tagging_service.remove_tag.return_value = {"removed_from": 1}
+
+        response = client.post(
+            "/tag-curation/remove", json={"tag_id": _handle("genre", "Artcore"), "song_ids": [_FILE_TOKEN]}
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"removed_from": 1}
+        mock_tagging_service.remove_tag.assert_called_once_with(
+            TagRef(name="genre", value="Artcore", namespace="default"), [_FILE_TOKEN]
+        )
+
+    # Spec: a malformed handle or a nom: tag is the caller's error (400), like the other curation edits.
+    def test_remove_maps_value_errors_to_400(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
+        mock_tagging_service.remove_tag.side_effect = ValueError("read-only")
+
+        response = client.post("/tag-curation/remove", json={"tag_id": _handle("genre", "x")})
+
+        assert response.status_code == 400
+
+
+class TestAddTag:
+    """Tests for POST /tag-curation/add."""
+
+    # Spec: the add endpoint decodes the opaque handle and passes the songs through.
+    def test_add_decodes_handle_and_passes_songs(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
+        mock_tagging_service.add_tag.return_value = {"added_to": 1}
+
+        response = client.post(
+            "/tag-curation/add", json={"tag_id": _handle("genre", "Trap"), "song_ids": [_FILE_TOKEN]}
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"added_to": 1}
+        mock_tagging_service.add_tag.assert_called_once_with(
+            TagRef(name="genre", value="Trap", namespace="default"), [_FILE_TOKEN]
+        )
+
+    # Spec: a malformed handle or a nom: tag is the caller's error (400), like the other curation edits.
+    def test_add_maps_value_errors_to_400(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
+        mock_tagging_service.add_tag.side_effect = ValueError("read-only")
+
+        response = client.post("/tag-curation/add", json={"tag_id": _handle("genre", "x"), "song_ids": [_FILE_TOKEN]})
+
+        assert response.status_code == 400

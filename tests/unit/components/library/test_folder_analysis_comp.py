@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import errno
 import os
+import threading
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -269,3 +270,58 @@ class TestEnumeratedEntriesAndMeasurement:
         assert emitted["album"].failed_count >= 1
         assert "album" not in result.uninspected_rel_paths
         assert result.enumerated_entries["album"] == {"x.mp3"}
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestDiscoverLibraryFoldersParallel:
+    # Spec: folder measurement (one stat per audio file) runs DISCOVERY_CONCURRENCY
+    # folders at once, so a network mount is not walked one round trip at a time.
+    def test_folders_are_measured_concurrently(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        root = _make_library(tmp_path)
+        names = ["a", "b", "c"]
+        barrier = threading.Barrier(len(names), timeout=5)
+
+        def fake_walk(top: str, onerror: Any = None, **kwargs: Any) -> Any:
+            yield (str(root), names, [])
+            for name in names:
+                yield (str(root / name), [], ["x.flac"])
+
+        def fake_count(folder_path: str) -> comp.FolderMeasurement:
+            if folder_path != str(root):
+                barrier.wait()  # raises BrokenBarrierError unless all three run together
+            return comp.FolderMeasurement(file_count=0 if folder_path == str(root) else 1, failed_count=0)
+
+        monkeypatch.setattr(comp.os, "walk", fake_walk)
+        monkeypatch.setattr(comp, "_get_folder_mtime", lambda _path: 1000)
+        monkeypatch.setattr(comp, "_count_audio_files_in_folder", fake_count)
+
+        result = discover_library_folders(root, [root])
+
+        assert [f.rel_path for f in result.folders] == names
+
+    # Spec: parallel measurement returns folders in walk order, whichever finishes first.
+    def test_result_keeps_walk_order_when_later_folder_finishes_first(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = _make_library(tmp_path)
+        last_done = threading.Event()
+
+        def fake_walk(top: str, onerror: Any = None, **kwargs: Any) -> Any:
+            yield (str(root / "first"), [], ["x.flac"])
+            yield (str(root / "last"), [], ["x.flac"])
+
+        def fake_count(folder_path: str) -> comp.FolderMeasurement:
+            if folder_path.endswith("first"):
+                assert last_done.wait(timeout=5)
+            else:
+                last_done.set()
+            return comp.FolderMeasurement(file_count=1, failed_count=0)
+
+        monkeypatch.setattr(comp.os, "walk", fake_walk)
+        monkeypatch.setattr(comp, "_get_folder_mtime", lambda _path: 1000)
+        monkeypatch.setattr(comp, "_count_audio_files_in_folder", fake_count)
+
+        result = discover_library_folders(root, [root])
+
+        assert [f.rel_path for f in result.folders] == ["first", "last"]
