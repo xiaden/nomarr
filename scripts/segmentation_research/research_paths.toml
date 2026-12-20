@@ -1,0 +1,3 @@
+# Research data root for scripts/segmentation_research. Relative paths start at the repository root.
+# For your own machine, copy this to research_paths.local.toml (gitignored) and set root there.
+root = "research-data"

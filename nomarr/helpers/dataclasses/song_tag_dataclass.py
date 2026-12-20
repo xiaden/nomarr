@@ -65,21 +65,15 @@ class SongTagAssignment:
 
 MoodTier = Literal["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
 
-# Format conversion (Curate → Formats) records what each file was before Nomarr
-# assessed or converted it (``nom:source`` = "mp3 128k 44.1kHz, lowpass 16.0kHz"),
-# and why it is worth re-acquiring (``nom:reacquire`` = "mp3 under 224k").
-SOURCE_TAG_NAME = "nom:source"
-REACQUIRE_TAG_NAME = "nom:reacquire"
-CONVERSION_TAG_NAMES: frozenset[str] = frozenset({SOURCE_TAG_NAME, REACQUIRE_TAG_NAME})
-
 # The ``nom:`` tags the mood owner generates: the mood tiers and the per-head shares
 # (``nom:share-happy`` = "38"). Calibration replaces exactly these on every song, so
 # nothing else may join this set.
 NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier)) | SHARE_TAG_NAMES
 
 # Every ``nom:`` tag Nomarr writes itself. Any other ``nom:`` tag was imported from a
-# file (an older Nomarr's keys, or source metadata such as ISRC).
-NOMARR_OWNED_TAG_NAMES: frozenset[str] = NOMARR_GENERATED_TAG_NAMES | CONVERSION_TAG_NAMES
+# file (an older Nomarr's keys, ``nom:source`` / ``nom:reacquire`` from before the
+# conversion record moved onto the song row, or source metadata such as ISRC).
+NOMARR_OWNED_TAG_NAMES: frozenset[str] = NOMARR_GENERATED_TAG_NAMES
 MoodMarkerStatus = Literal["calibrated", "uncalibrated", "UNPROVEN"]
 MoodWriteStatus = Literal[
     "UPDATED",

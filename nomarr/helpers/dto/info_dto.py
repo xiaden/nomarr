@@ -53,7 +53,6 @@ class GPUHealthResult:
 class ConfigInfo:
     """Configuration information for public info endpoint."""
 
-    db_path: str | None
     models_dir: str
     namespace: str
     api_host: str | None

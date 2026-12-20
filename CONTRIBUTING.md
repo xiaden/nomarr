@@ -285,7 +285,7 @@ validator uses a prefix-aware matcher that consumes and requires every leg whose
 name starts with `Analyze (` — see
 [docs/dev/validate-commit.md](docs/dev/validate-commit.md).
 
-**Known gap:** the `build-and-push` and `promote` keys do not match the job display names in `docker-publish.yml`, and that workflow runs only for release tags, so for a branch commit add `--skip build-and-push --skip promote` (details in [docs/dev/validate-commit.md](docs/dev/validate-commit.md)).
+`docker-publish.yml` runs only for release tags, so for a branch commit add `--skip build-and-push --skip promote` (details in [docs/dev/validate-commit.md](docs/dev/validate-commit.md)).
 
 **Exit codes:** `0` = every required check present, completed, and successful.
 `1` = a required check is missing, pending, or unsuccessful (failure/skipped/

@@ -14,7 +14,7 @@ failed (up to ``MAX_ATTEMPTS`` per item), so the job can stop and resume at any 
 Rate limits are respected (the lookup's headers; at least ``MIN_INTERVAL_S`` between calls).
 
     .venv/bin/python listenbrainz_harvest.py --recordings library_recordings.tsv \\
-        --store listenbrainz.sqlite --token-file <secrets>/listenbrainz_api_key
+        --store listenbrainz.sqlite --token-file path/to/listenbrainz_api_key
     .venv/bin/python listenbrainz_harvest.py --store listenbrainz.sqlite --import-cache listenbrainz_cache.json
 """
 

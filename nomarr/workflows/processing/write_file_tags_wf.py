@@ -27,15 +27,12 @@ from nomarr.components.library.library_records_comp import find_library_containi
 from nomarr.components.library.reconciliation_comp import release_claim, set_file_written
 from nomarr.components.processing.file_write_comp import resolve_library_root
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
-from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES, standard_tag_changes
+from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, nom_tags, standard_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
-from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.fs_contract import FsFact
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity, SongReplacementInput
     from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -81,51 +78,6 @@ class WriteResult:
         if self.fs_fact is not None:
             return self.fs_fact.kind
         return None
-
-
-def _filter_tags_for_mode(
-    db_tags: Tags | None,
-    target_mode: str,
-    has_calibration: bool,
-) -> Tags | None:
-    """Filter tags based on target mode and calibration state.
-
-    Args:
-        db_tags: All tags from database (Tags DTO), or ``None`` when no nomarr
-            tags exist for the file.
-        target_mode: "none", "minimal", or "full"
-        has_calibration: Whether calibration exists
-
-    Returns:
-        Filtered ``Tags`` for file writing, or ``None`` when nothing should be
-        written. ``None`` is the strict representation of "clear/remove all
-        tags" — an empty ``Tags`` collection is invalid in the strict model,
-        so the empty result is expressed as ``None`` instead.
-
-    """
-    # "none" mode clears the namespace entirely.
-    if target_mode == "none":
-        return None
-
-    # No nomarr tags in DB -> nothing to write; clear to stay consistent.
-    if db_tags is None:
-        return None
-
-    # Filter out mood tags if uncalibrated (applies to ALL modes)
-    if not has_calibration:
-        filtered_items = tuple(tag for tag in db_tags.items if not tag.name.startswith("mood-"))
-    else:
-        filtered_items = db_tags.items  # Already a tuple
-
-    if target_mode == "minimal":
-        # Only mood-tier tags
-        filtered_items = tuple(tag for tag in filtered_items if tag.name.startswith("mood-"))
-
-    if not filtered_items:
-        return None
-
-    # "full" mode - return all tags (already mood-filtered if uncalibrated)
-    return Tags(items=filtered_items)
 
 
 def _resolve_library_path(
@@ -196,33 +148,6 @@ def _refresh_input(library_path: LibraryPath):
         metadata_cache=compute_metadata_cache_fields(metadata),
         duration_seconds=float(metadata["duration"]) if metadata.get("duration") is not None else None,
     )
-
-
-_READABLE_EXTENSIONS = frozenset({"mp3", "mp2", "aac", "m4a", "mp4", "m4p", "m4b", "flac", "ogg", "opus"})
-
-
-def _standard_changes(assignments: Sequence[SongTagAssignment], library_path: LibraryPath) -> dict[str, list[str]]:
-    """Standard fields to rewrite: database values that the file, read as Nomarr reads it, no longer holds.
-
-    Formats the reader does not read have no database values to compare, so
-    nothing is written to them. An unreadable file writes no standard fields
-    (its Nomarr tags still go through the usual safe write).
-    """
-    from nomarr.components.library.metadata_extraction_comp import extract_metadata
-    from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
-
-    if str(library_path.absolute).lower().rsplit(".", 1)[-1] not in _READABLE_EXTENSIONS:
-        return {}
-    db_values: dict[str, list[object]] = {}
-    for assignment in assignments:
-        if (assignment.namespace or "default") == "default" and assignment.name in STANDARD_TAG_NAMES:
-            db_values.setdefault(assignment.name, []).append(assignment.value)
-    try:
-        file_values = extract_entity_tag_mapping(extract_metadata(library_path))
-    except Exception as exc:  # any read failure (mutagen raises its own types) means "no standard writes"
-        logger.warning("[write_file_tags] Could not read %s to compare standard tags: %s", library_path.relative, exc)
-        return {}
-    return standard_tag_changes(db_values, file_values)
 
 
 def _release_failed_write(db: Database, file_key: SongIdentity, worker_id: str) -> None:
@@ -368,25 +293,15 @@ def write_file_tags_workflow(
         # Get tags from the locator-addressed facade and project only semantic
         # name/value pairs into the file-writer DTO.
         assignments: tuple[SongTagAssignment, ...] = db.library.list_tags_for_song(file_key)
-        nomarr_assignments = [assignment for assignment in assignments if assignment.namespace == "nom"]
-        grouped: dict[str, list[TagValue]] = {}
-        for assignment in nomarr_assignments:
-            # SongTagAssignment.value is typed ``object`` but is always a scalar
-            # TagValue at runtime; the canonical ``Tag`` validates the type.
-            grouped.setdefault(assignment.name, []).append(cast("TagValue", assignment.value))
-        db_tags = (
-            Tags(items=tuple(Tag(name=name, values=tuple(values)) for name, values in grouped.items()))
-            if grouped
-            else None
-        )
+        db_tags = nom_tags(assignments)
 
         # Curated standard fields (genre, artist, album, title) whose values the
         # file no longer matches; written in every mode, in the same atomic write.
-        standard = _standard_changes(assignments, library_path)
+        standard = standard_changes(assignments, library_path)
 
         # Filter tags for target mode. ``None`` means "clear/remove all tags"
         # and is passed to the writer so it still clears the namespace.
-        tags_to_write = _filter_tags_for_mode(db_tags, target_mode, has_calibration)
+        tags_to_write = filter_tags_for_mode(db_tags, target_mode, has_calibration)
         tags_filtered = (len(db_tags) if db_tags is not None else 0) - (
             len(tags_to_write) if tags_to_write is not None else 0
         )

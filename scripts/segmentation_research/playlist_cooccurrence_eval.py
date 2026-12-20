@@ -34,7 +34,7 @@ the sound match the duels measure. Songs are matched by normalised artist and ti
 
 Run in the app image on the research stack's network (CPU only; the dataset read once):
     docker run --rm --network nomarr-research_default --entrypoint python3 -w /app \\
-        -e PG_DATABASE_URL=... -v <data>/nomarr-research/cache:/app/config/cache:ro \\
+        -e PG_DATABASE_URL=... -v $RESEARCH_ROOT/cache:/app/config/cache:ro \\
         -v $MPD_ZIP:/mpd.zip:ro -v $PWD/scripts:/s:ro -v $OUT:/out nomarr-dev:local \\
         /s/segmentation_research/playlist_cooccurrence_eval.py /mpd.zip --out /out/mpd_eval.json
 """

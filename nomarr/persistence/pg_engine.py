@@ -3,11 +3,13 @@
 PostgreSQL sync engine factory for Nomarr.
 """
 
+import re
 from collections.abc import Generator
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
+from sqlalchemy.sql.elements import TextClause
 
 from nomarr.helpers.telemetry import trace_engine
 
@@ -85,12 +87,32 @@ def _track_writes(factory: sessionmaker[Session]) -> None:
 
     @event.listens_for(factory, "do_orm_execute")
     def _mark_statement(state: ORMExecuteState) -> None:
-        if not state.is_select:
+        if not _is_plain_read(state):
             state.session.info[WROTE_KEY] = True
 
     @event.listens_for(factory, "after_flush")
     def _mark_flush(session: Session, _context: Any) -> None:
         session.info[WROTE_KEY] = True
+
+
+# Raw SQL that only reads. SET LOCAL lasts until the transaction ends, so closing
+# the transaction after it loses nothing. Anything else (WITH, DML, DDL, plain SET)
+# counts as a write and keeps the transaction open for its owner.
+_READ_ONLY_TEXT = re.compile(r"^\s*(select\b|show\b|set\s+local\b)", re.IGNORECASE)
+
+
+def _is_plain_read(state: ORMExecuteState) -> bool:
+    """True for a statement that neither writes nor takes row locks."""
+    statement = state.statement
+    if isinstance(statement, TextClause):
+        text = statement.text
+        return (
+            bool(_READ_ONLY_TEXT.match(text)) and "for update" not in text.lower() and "for share" not in text.lower()
+        )
+    if not state.is_select:
+        return False
+    # SELECT ... FOR UPDATE/SHARE holds locks its caller relies on until it commits.
+    return getattr(statement, "_for_update_arg", None) is None
 
 
 def get_session(

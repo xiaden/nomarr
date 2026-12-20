@@ -5,7 +5,9 @@ song's record is moved onto it (so tags and analysis stay), and only then is the
 a low-bitrate MP3 is converted and flagged for re-acquiring with its source recorded; an Opus file is
 left alone; when the database move fails the converted file is removed and the original kept; a file
 changed on disk since the last scan is skipped; a song another worker holds is left for the next run;
-and every claim taken is released.
+and every claim taken is released. The converter writes the song's ``nom:`` tags into the new file
+itself and marks it written, so a converted song needs no second tag write; the source and
+re-acquire reason go on the song row, never into the file.
 
 """
 
@@ -17,12 +19,15 @@ import threading
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
+import mutagen
 import pytest
 
 from nomarr.components.conversion.format_policy_comp import FormatPolicy
+from nomarr.helpers.constants.file_states import STATE_NOT_WRITTEN, STATE_WRITTEN
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_dataclass import Song
-from nomarr.helpers.dataclasses.song_tag_dataclass import REACQUIRE_TAG_NAME, SOURCE_TAG_NAME
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+from nomarr.workflows.library import convert_library_format_wf as wf
 from nomarr.workflows.library.convert_library_format_wf import convert_library_format_workflow
 
 if TYPE_CHECKING:
@@ -74,6 +79,8 @@ def _db(songs: list[Song], *, move_ok: bool = True, busy: set[str] | None = None
     db = MagicMock()
     db.library.list_songs.return_value = songs
     db.library.list_tags_for_song.return_value = ()
+    db.library.get_conversion.return_value = None
+    db.app.get_calibration_version.return_value = "cal-1"
     db.library.move_library_song.side_effect = lambda command: command.song_identity if move_ok else None
     db.app.add_claim.side_effect = lambda claim: claim.identity.song.normalized_path not in (busy or set())
     db.app.song_state_membership.return_value = set()
@@ -94,13 +101,12 @@ def _run(db: MagicMock, root: Path, **policy: Any):
     )
 
 
-def _recorded(db: MagicMock) -> dict[str, dict[str, str]]:
-    """Conversion tags recorded per song (normalized path after the move)."""
-    found: dict[str, dict[str, str]] = {}
-    for call in db.library.replace_song_tags.call_args_list:
-        song, assignments = call.args
-        found[song.normalized_path] = {a.name: str(a.value) for a in assignments if a.namespace == "nom"}
-    return found
+def _recorded(db: MagicMock) -> dict[str, tuple[str, str | None]]:
+    """Conversion record (source, re-acquire reason) stored per song (normalized path after the move)."""
+    return {
+        call.args[0].normalized_path: (call.kwargs["source"], call.kwargs["reacquire"])
+        for call in db.library.set_conversion.call_args_list
+    }
 
 
 def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows(library_root: Path) -> None:
@@ -117,10 +123,11 @@ def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows
     assert moves["Band/a.flac"].new_path == str(library_root / "Band/a.opus")
     assert moves["Band/a.flac"].scan.normalized_path == "Band/a.opus"
     recorded = _recorded(db)
-    assert recorded["Band/a.opus"][SOURCE_TAG_NAME] in ("flac 16-bit 44.1kHz", "flac 24-bit 44.1kHz")
-    assert REACQUIRE_TAG_NAME not in recorded["Band/a.opus"]
-    assert recorded["Band/b.opus"][REACQUIRE_TAG_NAME] == "mp3 under 224k"
-    assert recorded["Band/c.opus"][SOURCE_TAG_NAME].startswith("opus")
+    assert recorded["Band/a.opus"][0] in ("flac 16-bit 44.1kHz", "flac 24-bit 44.1kHz")
+    assert recorded["Band/a.opus"][1] is None
+    assert recorded["Band/b.opus"][1] == "mp3 under 224k"
+    assert recorded["Band/c.opus"][0].startswith("opus")
+    db.library.replace_song_tags.assert_not_called()  # the record is not tags
     assert result.flagged >= 1
     assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 3
 
@@ -160,14 +167,51 @@ def test_a_song_another_worker_holds_is_left_for_the_next_run(library_root: Path
 
 
 def test_an_already_assessed_song_keeps_its_recorded_source(library_root: Path) -> None:
-    from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
-
     db = _db([_song(library_root, "Band/c.opus")])
-    db.library.list_tags_for_song.return_value = (
-        SongTagAssignment(name=SOURCE_TAG_NAME, value="mp3 128k 44.1kHz", namespace="nom"),
-    )
+    db.library.get_conversion.return_value = ("mp3 128k 44.1kHz", None)
 
     result = _run(db, library_root)
 
     assert (result.skipped, result.recorded) == (1, 0)
-    db.library.replace_song_tags.assert_not_called()
+    db.library.set_conversion.assert_not_called()
+
+
+def test_the_converted_file_carries_the_nom_tags_and_needs_no_second_write(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: the new file holds the song's nom: tags (and never the conversion record), and the song
+    # is marked written, not queued for another tag write.
+    db = _db([_song(library_root, "Band/a.flac")])
+    db.library.list_tags_for_song.return_value = (
+        SongTagAssignment(name="nom:share-happy", value="38", namespace="nom"),
+        SongTagAssignment(name="title", value="A", namespace="default"),
+    )
+    written: list[tuple[str, str]] = []
+    monkeypatch.setattr(wf, "transition_song_state", lambda _db, _songs, old, new: written.append((old, new)))
+
+    result = _run(db, library_root)
+
+    assert result.converted == 1
+    tags = mutagen.File(library_root / "Band/a.opus").tags
+    keys = {key.upper() for key, _value in tags}  # Vorbis comments: (key, value) pairs
+    assert "NOM_SHARE_HAPPY" in keys
+    assert not {k for k in keys if "SOURCE" in k or "REACQUIRE" in k}
+    assert (STATE_NOT_WRITTEN, STATE_WRITTEN) in written
+    assert (STATE_WRITTEN, STATE_NOT_WRITTEN) not in written
+
+
+def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Spec: when the song's tags change while it converts, the file holds the old ones, so the
+    # song is queued for a tag write instead of being marked written.
+    db = _db([_song(library_root, "Band/a.flac")])
+    before = (SongTagAssignment(name="nom:share-happy", value="38", namespace="nom"),)
+    after = (SongTagAssignment(name="nom:share-happy", value="40", namespace="nom"),)
+    calls = iter([before])
+    db.library.list_tags_for_song.side_effect = lambda _song: next(calls, after)
+    written: list[tuple[str, str]] = []
+    monkeypatch.setattr(wf, "transition_song_state", lambda _db, _songs, old, new: written.append((old, new)))
+
+    _run(db, library_root)
+
+    assert (STATE_WRITTEN, STATE_NOT_WRITTEN) in written
+    assert (STATE_NOT_WRITTEN, STATE_WRITTEN) not in written

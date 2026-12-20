@@ -23,6 +23,7 @@ from nomarr.helpers.exceptions import EntityNotFoundError, LibraryOperationConfl
 from nomarr.persistence.database.repo_helpers import atomic_unit_of_work
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
+from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -194,15 +195,16 @@ class SongHydrationRepository:
         if not songs:
             return []
         keys = list(dict.fromkeys((song.library.library_uuid, song.normalized_path) for song in songs))
-        rows = (
-            self._session.execute(
-                select(Song.__table__, Library.__table__.c.library_uuid)
-                .join(Library.__table__, Library.__table__.c.id == Song.__table__.c.library_id)
-                .where(tuple_(Library.__table__.c.library_uuid, Song.__table__.c.normalized_path).in_(keys))
+        with map_persistence_exceptions(self._session):
+            rows = (
+                self._session.execute(
+                    select(Song.__table__, Library.__table__.c.library_uuid)
+                    .join(Library.__table__, Library.__table__.c.id == Song.__table__.c.library_id)
+                    .where(tuple_(Library.__table__.c.library_uuid, Song.__table__.c.normalized_path).in_(keys))
+                )
+                .mappings()
+                .all()
             )
-            .mappings()
-            .all()
-        )
         by_key = {(row["library_uuid"], row["normalized_path"]): row for row in rows}
         resolved: list[Mapping[str, Any]] = []
         for song in songs:

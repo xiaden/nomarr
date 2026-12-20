@@ -78,14 +78,13 @@ RUN chmod +x /app/cleanup-cron.sh /usr/local/bin/nom && \
     echo "0 3 * * * /app/cleanup-cron.sh" > /etc/cron.d/nomarr-cleanup && \
     chmod 0644 /etc/cron.d/nomarr-cleanup && \
     crontab /etc/cron.d/nomarr-cleanup && \
-    mkdir -p /app/config/db && \
+    mkdir -p /app/config && \
     chown -R appuser:appuser /app
 
 # ----------------------------------------------------------------------
 #  Environment variables
 # ----------------------------------------------------------------------
 ENV NOMARR_MODELS=/app/models \
-    NOMARR_DB=/app/config/db/nomarr.db \
     NOMARR_CONFIG=/app/config/config.yaml \
     PYTHONPATH=/app:/usr/local/lib/python3/dist-packages \
     PORT=8356 \

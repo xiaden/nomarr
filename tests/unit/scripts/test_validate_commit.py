@@ -63,8 +63,8 @@ def _payload(runs: list[dict]) -> str:
 
 
 def _green_for(name: str) -> dict:
-    """Build a passing run for one contract key (exact job-name match)."""
-    return _check(name)
+    """Build a passing run for one contract key, under the name GitHub reports for it."""
+    return _check(REQUIRED_CHECKS[name].check_name or name)
 
 
 # Realistic CodeQL matrix legs: codeql.yml's `analyze` job declares
@@ -134,7 +134,7 @@ class TestValidateChecksSuccess:
 class TestManualPublicationContract:
     @pytest.mark.unit
     def test_manual_none_does_not_require_promotion(self) -> None:
-        runs = [r for r in _all_green() if r["name"] != "promote"]
+        runs = [r for r in _all_green() if r["name"] != "Promote immutable image"]
         report = validate_checks(SHA, runs, "manual")
         assert report.ok is True
         states = {r.name: r.state for r in report.results}
@@ -143,11 +143,35 @@ class TestManualPublicationContract:
 
     @pytest.mark.unit
     def test_manual_promotion_can_be_explicitly_required(self) -> None:
-        runs = [r for r in _all_green() if r["name"] != "promote"]
+        runs = [r for r in _all_green() if r["name"] != "Promote immutable image"]
         report = validate_checks(SHA, runs, "manual", require={"promote"})
         assert report.ok is False
         result = next(r for r in report.results if r.name == "promote")
         assert result.state == "MISSING"
+
+
+class TestDisplayNamedJobs:
+    """(release audit: the docker-publish jobs set display names, so the validator never matched them on a
+    real tag run).
+    """
+
+    @pytest.mark.unit
+    def test_docker_publish_matches_the_names_github_reports(self) -> None:
+        runs = [_check(name) for name in ("Build immutable image", "Promote immutable image")]
+        report = validate_checks(SHA, runs, "push", require={"build-and-push", "promote"})
+        states = {r.name: r.state for r in report.results}
+        assert states["build-and-push"] == "PASS"
+        assert states["promote"] == "PASS"
+
+    @pytest.mark.unit
+    def test_job_ids_alone_do_not_satisfy_display_named_jobs(self) -> None:
+        runs = [r for r in _all_green() if r["name"] not in ("Build immutable image", "Promote immutable image")]
+        runs += [_check("build-and-push"), _check("promote")]
+        report = validate_checks(SHA, runs, "push")
+        assert report.ok is False
+        states = {r.name: r.state for r in report.results}
+        assert states["build-and-push"] == "MISSING"
+        assert states["promote"] == "MISSING"
 
 
 class TestValidateChecksMissing:
@@ -413,14 +437,14 @@ class TestMain:
 
     @pytest.mark.unit
     def test_manual_without_promotion_exits_zero(self) -> None:
-        runs = [r for r in _all_green() if r["name"] != "promote"]
+        runs = [r for r in _all_green() if r["name"] != "Promote immutable image"]
         with patch("scripts.validate_commit.subprocess.run", return_value=_completed_result(_payload(runs))):
             code = main([SHA, "--trigger", "manual", "--repo", "xiaden/nomarr"])
         assert code == EXIT_OK
 
     @pytest.mark.unit
     def test_manual_explicit_promotion_requirement_exits_nonzero(self) -> None:
-        runs = [r for r in _all_green() if r["name"] != "promote"]
+        runs = [r for r in _all_green() if r["name"] != "Promote immutable image"]
         with patch("scripts.validate_commit.subprocess.run", return_value=_completed_result(_payload(runs))):
             code = main([SHA, "--trigger", "manual", "--require", "promote", "--repo", "xiaden/nomarr"])
         assert code == EXIT_VALIDATION_FAILED

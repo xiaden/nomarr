@@ -111,9 +111,9 @@
               "min_songs": {
                 "type": "integer",
                 "title": "Min Songs",
-                "description": "Minimum number of songs required to create a playlist. Default: 5.",
+                "description": "Minimum number of songs required to create a playlist. Default: 10.",
                 "minimum": 1,
-                "default": 5
+                "default": 10
               },
               "max_genre_playlists": {
                 "type": "integer",

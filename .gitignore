@@ -181,3 +181,6 @@ v2/
 
 # import-linter graph cache
 .cache/
+
+# Your own research data root (scripts/segmentation_research/research_paths.py)
+scripts/segmentation_research/research_paths.local.toml

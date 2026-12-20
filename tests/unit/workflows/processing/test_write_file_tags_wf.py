@@ -11,6 +11,7 @@ import pytest
 
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
 from nomarr.components.tagging.safe_write_comp import SafeWriteResult
+from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode as _filter_tags_for_mode
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -21,7 +22,6 @@ from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.fs_contract import FsFact
 from nomarr.workflows.processing.write_file_tags_wf import (
     WriteResult,
-    _filter_tags_for_mode,
     _release_failed_write,
     _resolve_library_path,
     write_file_tags_workflow,

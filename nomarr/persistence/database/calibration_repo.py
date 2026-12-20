@@ -68,7 +68,7 @@ def _history_identity_clauses(model_id: str, head_name: str, label: str) -> list
     ]
 
 
-def _row_to_state_record(row: Row[Any]) -> CalibrationStateRecord:
+def _row_to_state_record(row: Row[*tuple[Any, ...]]) -> CalibrationStateRecord:
     """Convert a SQLAlchemy ``Row`` to a ``CalibrationStateRecord`` TypedDict."""
     m = row._mapping
     return CalibrationStateRecord(
@@ -79,7 +79,7 @@ def _row_to_state_record(row: Row[Any]) -> CalibrationStateRecord:
     )
 
 
-def _row_to_history_record(row: Row[Any]) -> CalibrationHistoryRecord:
+def _row_to_history_record(row: Row[*tuple[Any, ...]]) -> CalibrationHistoryRecord:
     """Convert a SQLAlchemy ``Row`` to a ``CalibrationHistoryRecord`` TypedDict."""
     m = row._mapping
     return CalibrationHistoryRecord(
@@ -91,7 +91,7 @@ def _row_to_history_record(row: Row[Any]) -> CalibrationHistoryRecord:
     )
 
 
-def _row_to_state_joined(row: Row[Any]) -> CalibrationStateJoined:
+def _row_to_state_joined(row: Row[*tuple[Any, ...]]) -> CalibrationStateJoined:
     """Convert a SQLAlchemy join ``Row`` to a ``CalibrationStateJoined``."""
     m = row._mapping
     return CalibrationStateJoined(

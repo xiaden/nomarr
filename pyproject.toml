@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nomarr"
-version = "0.1.4"
+version = "1.0.0.dev0"
 description = "AI-powered music organization and tagging system"
 readme = "readme.md"
 requires-python = ">=3.12"
@@ -24,31 +24,31 @@ classifiers = [
 
 dependencies = [
     "numpy==1.26.4",           # Pinned: onnxruntime compatibility
-    "scipy>=1.13.1",
-    "mutagen>=1.47.0",
-    "pyyaml>=6.0.2",
-    "fastapi>=0.115.0",
-    "uvicorn>=0.30.6",
-    "rich>=13.7.0",
-    "requests>=2.32.0",
-    "bcrypt>=4.2.0",
-    "psycopg2-binary>=2.9.10",
-    "sqlalchemy>=2.0.37",
-    "pgvector>=0.3.6",
-    "alembic>=1.14.0",
-    "watchdog>=6.0.0",
-    "psutil>=7.0.0",
-    "setproctitle>=1.3.0",
-    "rapidfuzz>=3.0.0",
-    "spotipy>=2.24.0",
-    "packaging>=24.0",
+    "scipy>=1.17.1",
+    "mutagen>=1.48.1",
+    "pyyaml>=6.0.5",
+    "fastapi>=0.168.3",
+    "uvicorn>=0.58.0",
+    "rich>=15.0.0",
+    "requests>=2.34.2",
+    "bcrypt>=5.1.0",
+    "psycopg2-binary>=2.9.13",
+    "sqlalchemy>=2.1.10",
+    "pgvector>=0.5.1",
+    "alembic>=1.20.1",
+    "watchdog>=7.1.1",
+    "psutil>=7.2.2",
+    "setproctitle>=1.3.8",
+    "rapidfuzz>=4.0.1",
+    "spotipy>=2.26.0",
+    "packaging>=26.4",
     "pyacoustid>=1.3.0",
     # pyacoustid imports this module as ``chromaprint``; the distribution named
     # ``chromaprint`` is an unrelated terminal-colour package.
     "pychromaprint>=1.2.2",
     # Direct declarations with provenance (deptry DEP001/DEP003 findings)
-    "anyio>=4.0.0",  # DEP003: transitive via fastapi/starlette; direct import nomarr/interfaces/api/web/fs_if.py:16
-    "pydantic>=2.0.0",  # DEP003: transitive via fastapi; 17 direct imports under nomarr/interfaces/api/**
+    "anyio>=4.16.0",  # DEP003: transitive via fastapi/starlette; direct import nomarr/interfaces/api/web/fs_if.py:16
+    "pydantic>=2.14.4",  # DEP003: transitive via fastapi; 17 direct imports under nomarr/interfaces/api/**
     # Request + SQL tracing, on only when OTEL_EXPORTER_OTLP_ENDPOINT is set (nomarr/helpers/telemetry.py).
     # Upstream: github.com/open-telemetry/opentelemetry-python and opentelemetry-python-contrib.
     "opentelemetry-sdk>=1.46.2",
@@ -63,22 +63,22 @@ dependencies = [
 dev = [
     # Floor pinned to 0.25.1 — the version the [tool.deptry] config was verified against
     "deptry>=0.25.1",
-    "pytest>=8.3.0",
-    "pytest-cov>=5.0.0",
-    "ruff==0.15.9",
-    "mypy>=1.19.0",
-    "import-linter>=2.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff==0.17.8",
+    "mypy>=2.5.0",
+    "import-linter>=2.18",
     "types-PyYAML",
     "types-requests",
-    "mcp>=1.0.0",
-    "httpx>=0.27.0",
-    "orjson>=3.11",
-    "pre-commit>=4.0.0",
-    "testcontainers[postgres]>=4.9.0",
+    "mcp>=2.4.0",
+    "httpx>=0.29.0",
+    "orjson>=3.13.0",
+    "pre-commit>=4.7.0",
+    "testcontainers[postgres]>=4.15.0",
 ]
 # Mutually exclusive CPU/GPU ONNX forks in one uv.lock. CPU is the default (dev/CI); GPU is the
 # Docker production selection derived from the same lock (no install-then-replace).
-cpu = ["onnxruntime>=1.18.0"]
+cpu = ["onnxruntime>=1.32.0"]
 gpu = ["onnxruntime-gpu>=1.18.0,<1.27"]  # <1.27 = CUDA 12.x wheels; base image is CUDA 12.8.1
 
 [tool.uv]
@@ -302,7 +302,26 @@ DEP002 = [
 # nomarr/components/ml/audio/ml_preprocess_comp.py:171. deptry 0.25.1 has NO per-file ignore
 # mechanism; per_rule_ignores matches module name 'essentia', which covers exactly those two files
 # (essentia is imported nowhere else in scanned paths).
-DEP001 = ["essentia"]
+DEP001 = [
+    "essentia",
+    # onnx: only the offline diagnostics scripts import it (scripts/diagnostics/fp16_patch_deltas.py,
+    # model_audit.py), run by hand against model files; never part of the app or the image.
+    "onnx",
+    # Sibling modules of the one-off research runners: scripts/diagnostics/onnx_rewrites.py and
+    # scripts/segmentation_research/*.py import each other by bare name because the scripts run with
+    # their own directory on sys.path. They are local files, not packages to declare.
+    "onnx_rewrites",
+    "deezer_mood_fit",
+    "listenbrainz_full_eval",
+    "listenbrainz_harvest",
+    "listenbrainz_similarity_eval",
+    "mood_head_units",
+    "mood_transport_value",
+    "research_paths",
+    "mood_weight_sweep",
+    "mood_weight_sweep_deezer",
+    "playlist_cooccurrence_eval",
+]
 
 
 # === Import Linter Configuration ===

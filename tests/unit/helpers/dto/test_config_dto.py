@@ -71,7 +71,6 @@ class TestConfigResult:
         """ConfigResult should store config dict values."""
         config = {
             "models_dir": "/app/models",
-            "db_path": "/app/config/db/nomarr.db",
             "library_root": "/media",
         }
         result = ConfigResult(config=config)

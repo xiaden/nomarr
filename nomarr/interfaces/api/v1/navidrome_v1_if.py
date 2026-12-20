@@ -11,7 +11,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 
 from nomarr.facades.keys import KeyFacade  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
@@ -24,6 +24,7 @@ from nomarr.facades.navidrome import (
 )
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
+from nomarr.helpers.request_throttle import FailureThrottle, client_key, trusted_proxies
 from nomarr.helpers.time_helper import now_s
 from nomarr.interfaces.api.auth import get_key_service, verify_navidrome_access
 from nomarr.interfaces.api.web.dependencies import get_mood_mix_service, get_navidrome_service
@@ -365,9 +366,13 @@ class EnrolResponse(BaseModel):
     cf_access_client_secret: str | None = None
 
 
+_enrol_throttle = FailureThrottle(limit=5, window_s=60.0)
+
+
 @router.post("/enroll")
 async def navidrome_enroll(
     body: EnrolRequest,
+    http_request: Request,
     keys: Annotated[KeyFacade, Depends(get_key_service)],
 ) -> EnrolResponse:
     """Spend a one-time enrolment code and issue a plugin credential.
@@ -375,8 +380,17 @@ async def navidrome_enroll(
     No other auth: the code (random, single use, 15 minutes) is the authorisation,
     so this path can sit outside Cloudflare Access.
     """
+    client = client_key(
+        http_request.client.host if http_request.client else None,
+        http_request.headers.get("x-forwarded-for"),
+        trusted_proxies(),
+    )
+    wait = _enrol_throttle.retry_after(client)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many failed attempts", headers={"Retry-After": str(wait)})
     enrolment = keys.enrol_navidrome_client(body.code, body.name)
     if enrolment is None:
+        _enrol_throttle.record_failure(client)
         raise HTTPException(status_code=403, detail="Enrolment code unknown, used or expired")
     return EnrolResponse(
         client_id=enrolment.client_id,

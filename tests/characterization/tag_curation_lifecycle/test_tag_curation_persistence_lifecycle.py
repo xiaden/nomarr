@@ -390,10 +390,11 @@ def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
     _tag(curation_db, identities[1], [("genre", "rock")])
     svc = _svc(curation_db)
 
-    def _boom(song: SongIdentity) -> None:
+    def _boom(songs: list[SongIdentity]) -> None:
         raise RuntimeError("injected write-pending failure")
 
-    monkeypatch.setattr(svc, "_mark_song_write_pending", _boom)
+    # rename_tag queues the matched songs in one batch (0166ed52), before relinking.
+    monkeypatch.setattr(svc, "_mark_songs_write_pending", _boom)
 
     with pytest.raises(RuntimeError, match="injected"):
         svc.rename_tag(GENRE, "alternative")

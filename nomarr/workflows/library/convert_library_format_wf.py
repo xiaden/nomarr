@@ -6,12 +6,15 @@ Per song, in this order, so a failure at any step leaves the original in place:
 2. Probe the file, decide (convert or skip), and assess the source: its format
    and, the first time only, whether it is worth re-acquiring.
 3. Encode into a hidden temp file next to the original, check it decodes, has
-   the target codec and the original's length, and copy the cover art.
+   the target codec and the original's length, copy the cover art, and write
+   the song's ``nom:`` tags and curated fields into it, as the tag-write job
+   would, in the new format's own style.
 4. Rename the temp file into place (same folder, new extension), move the
    song's database record to the new path (tags, analysis and vectors stay on
    it), and only then delete the original.
-5. Record ``nom:source`` / ``nom:reacquire`` and queue the song for a tag write,
-   which puts the ``nom:`` tags and curated fields into the new file.
+5. Record the source and re-acquire reason on the song row, and mark the song
+   written: the new file already holds its tags, so it needs no second write
+   (unless its tags changed while it was converting).
 
 Workers run steps 2-3 in parallel; claiming, renaming, the database move and
 deleting the original happen on the job's thread, one song at a time.
@@ -28,7 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.conversion.audio_probe_comp import ProbeError, ffmpeg_has_soxr, measure_cutoff_hz, probe_audio
-from nomarr.components.conversion.conversion_tags_comp import conversion_value, record_conversion
+from nomarr.components.conversion.conversion_record_comp import conversion_source, record_conversion
 from nomarr.components.conversion.format_plan_comp import songs_in_scope
 from nomarr.components.conversion.format_policy_comp import (
     decide,
@@ -42,6 +45,8 @@ from nomarr.components.library.library_song_mutation_comp import set_chromaprint
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
+from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, nom_tags, standard_changes
+from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
 from nomarr.helpers.constants.file_states import (
     STATE_NOT_WRITTEN,
@@ -49,17 +54,19 @@ from nomarr.helpers.constants.file_states import (
     STATE_TAGS_NOT_FRESH,
     STATE_WRITTEN,
 )
-from nomarr.helpers.dataclasses.song_tag_dataclass import SOURCE_TAG_NAME
 from nomarr.helpers.dto.format_conversion_dto import ConversionFailure, ConversionResult
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from nomarr.components.conversion.format_policy_comp import FormatPolicy, SourceAudio
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.song_dataclass import Song
+    from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+    from nomarr.helpers.dataclasses.tags_dataclass import Tags
+    from nomarr.helpers.dto.path_dto import LibraryPath
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -72,14 +79,17 @@ _MAX_LISTED_FAILURES = 200
 class _Item:
     song: Song
     identity: SongIdentity
-    assessed: bool  # nom:source already recorded: never re-assess
+    assessed: bool  # source already recorded: never re-assess
+    assignments: tuple[SongTagAssignment, ...]  # the song's tags when claimed
+    tags: Tags | None  # the nom: tags to write, for the library's write mode
+    library_path: LibraryPath | None  # the original, to compare curated fields against
 
 
 @dataclass(frozen=True)
 class _Work:
     kind: Literal["ready", "skip", "fail"]
     reason: str = ""
-    source: str | None = None  # nom:source to record (first assessment only)
+    source: str | None = None  # source to record (first assessment only)
     reacquire: str | None = None
     temp: Path | None = None
     dest: Path | None = None
@@ -104,6 +114,8 @@ def convert_library_format_workflow(
     result = ConversionResult(songs=len(songs))
     workers = max(1, workers)
     soxr = ffmpeg_has_soxr()
+    write_mode = library.file_write_mode
+    has_calibration = bool(db.app.get_calibration_version())
     progress(total=len(songs), done=0, current=None)
     logger.info("[convert] %s: %d songs to %s with %d workers", library.name, len(songs), policy.target_label, workers)
 
@@ -116,7 +128,7 @@ def convert_library_format_workflow(
                 song = next(pending, None)
                 if song is None:
                     break
-                item = _prepare(db, library, song, worker_id)
+                item = _prepare(db, library, song, worker_id, write_mode, has_calibration)
                 if item is None:
                     result.busy += 1
                     done += 1
@@ -151,17 +163,31 @@ def convert_library_format_workflow(
     return result
 
 
-def _prepare(db: Database, library: Library, song: Song, worker_id: str) -> _Item | None:
+def _prepare(
+    db: Database, library: Library, song: Song, worker_id: str, write_mode: str, has_calibration: bool
+) -> _Item | None:
     """Claim one song for this job; ``None`` when another worker holds it."""
     identity = song_identity_for(library, song.normalized_path)
     if not claim_file(db, identity, worker_id):
         return None
     try:
-        assessed = conversion_value(db.library.list_tags_for_song(identity), SOURCE_TAG_NAME) is not None
+        assessed = conversion_source(db, identity) is not None
+        assignments = tuple(db.library.list_tags_for_song(identity))
+        try:
+            library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
+        except Exception:  # no curated-field comparison; the nom: tags are still written
+            library_path = None
     except Exception:
         release_claim(db, identity, worker_id)
         raise
-    return _Item(song=song, identity=identity, assessed=assessed)
+    return _Item(
+        song=song,
+        identity=identity,
+        assessed=assessed,
+        assignments=assignments,
+        tags=filter_tags_for_mode(nom_tags(assignments), write_mode, has_calibration),
+        library_path=library_path if library_path is not None and library_path.is_valid() else None,
+    )
 
 
 def _work(item: _Item, policy: FormatPolicy, soxr: bool) -> _Work:
@@ -195,6 +221,8 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool) -> _Work:
     temp = source_path.with_name(f".{source_path.name}{_TEMP_SUFFIX}")
     try:
         converted = transcode(source_path, temp, audio, policy, soxr=soxr)
+        standard = standard_changes(item.assignments, item.library_path) if item.library_path is not None else {}
+        TagWriter(overwrite=True).write_unplaced(temp, item.tags, ext=dest.suffix.lstrip("."), standard=standard)
     except TranscodeError as exc:
         return _Work("fail", reason=str(exc))
     except Exception as exc:  # an unexpected error loses one song, not the job
@@ -297,25 +325,35 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
     result.bytes_before += song.file_size
     result.bytes_after += stat.st_size
     _refresh_chromaprint(db, library, new_identity, work.new_path)
-    _record(db, new_identity, work, result, force_write=True)
+    _record(db, new_identity, work, result)
+    _mark_written(db, new_identity, item)
     return new_identity
 
 
-def _record(
-    db: Database, identity: SongIdentity, work: _Work, result: ConversionResult, *, force_write: bool = False
-) -> None:
-    """Store a first assessment and queue the song's tags to be written into its file."""
+def _record(db: Database, identity: SongIdentity, work: _Work, result: ConversionResult) -> None:
+    """Store a first assessment (source and re-acquire reason) on the song row."""
     if work.source is not None:
         record_conversion(db, identity, source=work.source, reacquire=work.reacquire)
         result.recorded += 1
         if work.reacquire:
             result.flagged += 1
-    if work.source is not None or force_write:
-        _mark_write_pending(db, identity)
 
 
-def _mark_write_pending(db: Database, song: SongIdentity) -> None:
-    """Queue a song for file write-back (as Curate's edits do)."""
+def _tag_set(assignments: Sequence[SongTagAssignment]) -> set[tuple[str | None, str, str]]:
+    return {(a.namespace, a.name, str(a.value)) for a in assignments}
+
+
+def _mark_written(db: Database, song: SongIdentity, item: _Item) -> None:
+    """The new file holds the song's tags: mark it written, as the tag-write job does after a write.
+
+    If its tags changed while it was converting (a Curate edit), the file holds the old ones:
+    queue a write instead.
+    """
+    if _tag_set(db.library.list_tags_for_song(song)) == _tag_set(item.assignments):
+        transition_song_state(db, [song], STATE_NOT_WRITTEN, STATE_WRITTEN)
+        if STATE_TAGS_NOT_FRESH in db.app.song_state_membership(song):
+            transition_song_state(db, [song], STATE_TAGS_NOT_FRESH, STATE_TAGS_CURRENT)
+        return
     transition_song_state(db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
     if STATE_TAGS_CURRENT in db.app.song_state_membership(song):
         transition_song_state(db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)

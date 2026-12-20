@@ -16,8 +16,8 @@ From 1.0.0, strict SemVer applies and schema changes need real migrations.
 
 ## Where the version lives
 
-- `nomarr/__version__.py` (`__version__`) is the version the running app reports (for example from its health endpoint).
-- `pyproject.toml` carries a `version` field as well.
+- `nomarr/__version__.py` (`__version__`) is the version the running app reports: the API title, `/api/web/info` and the migration runner's "database newer than code" check all read it. During development it carries a PEP 440 dev version (`1.0.0.dev0` for 1.0.0-dev).
+- `pyproject.toml` (and `uv.lock`) carry the same string.
 - Container image tags are **not** read from either file. They come from the git tag that triggers publication (below).
 
 The three are not kept in step automatically. Before cutting a release, check that `nomarr/__version__.py` and `pyproject.toml` match the tag you are about to push.

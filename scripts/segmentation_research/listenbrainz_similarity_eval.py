@@ -25,8 +25,8 @@ descriptive. Sessions reward what people listen to together, so like playlists t
 API responses are cached in ``--cache`` (JSON) so a rerun asks ListenBrainz nothing new.
 Run in the app image on the research stack's network:
     docker run --rm --network nomarr-research_default --entrypoint python3 -w /app \\
-        -e PG_DATABASE_URL=... -v <data>/nomarr-research/cache:/app/config/cache:ro \\
-        -v <secrets>/listenbrainz_api_key:/token:ro -v $PWD/scripts:/s:ro \\
+        -e PG_DATABASE_URL=... -v $RESEARCH_ROOT/cache:/app/config/cache:ro \\
+        -v path/to/listenbrainz_api_key:/token:ro -v $PWD/scripts:/s:ro \\
         -v $OUT:/out nomarr-dev:local /s/segmentation_research/listenbrainz_similarity_eval.py \\
         --token-file /token --cache /out/listenbrainz_cache.json --out /out/listenbrainz_eval.json
 """

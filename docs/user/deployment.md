@@ -490,6 +490,8 @@ Nomarr includes built-in admin password authentication for the Web UI. The first
 docker exec -it nomarr nom manage-password reset
 ```
 
+Failed logins (and wrong Navidrome enrolment codes) are throttled: after 5 failures in a minute a client gets HTTP 429 with a `Retry-After` header until the minute has passed. Clients are told apart by IP address. Behind a reverse proxy every request arrives from the proxy, so set `NOMARR_TRUSTED_PROXIES` to the proxy's address or network (comma-separated, e.g. `172.18.0.0/16`); Nomarr then reads the client from `X-Forwarded-For`. Left empty (the default), the header is ignored. `/api/v1/info` needs the API key; `/info` stays open and returns only the version.
+
 ---
 
 ## Updating Nomarr

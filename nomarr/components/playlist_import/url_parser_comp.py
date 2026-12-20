@@ -8,6 +8,7 @@ Supports:
 import re
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,29 @@ _SPOTIFY_URI_PATTERN = re.compile(r"spotify:playlist:([a-zA-Z0-9]+)")
 
 # Deezer patterns
 _DEEZER_WEB_PATTERN = re.compile(r"(?:https?://)?(?:www\.)?deezer\.com/(?:[a-z]{2}/)?playlist/(\d+)")
-_DEEZER_SHORT_PATTERN = re.compile(r"(?:https?://)?link\.deezer\.com/")
+_DEEZER_SHORT_HOST = "link.deezer.com"
+
+
+def _is_deezer_short_link(url: str) -> bool:
+    """True only when the URL's own host is link.deezer.com.
+
+    The host is parsed, not pattern-searched: a URL that merely contains the text
+    ``link.deezer.com/`` somewhere (path, query, userinfo) must not reach the fetcher,
+    which requests the URL it is given.
+    """
+    candidate = url if "://" in url else f"https://{url}"
+    try:
+        parsed = urlsplit(candidate)
+        hostname = parsed.hostname
+        parsed.port  # noqa: B018  # raises ValueError on a malformed port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in ("http", "https")
+        and hostname == _DEEZER_SHORT_HOST
+        and parsed.username is None
+        and parsed.path.startswith("/")
+    )
 
 
 def parse_playlist_url(url: str) -> ParsedPlaylistUrl:
@@ -94,7 +117,7 @@ def parse_playlist_url(url: str) -> ParsedPlaylistUrl:
         )
 
     # Try Deezer short link (requires later resolution)
-    if _DEEZER_SHORT_PATTERN.search(url):
+    if _is_deezer_short_link(url):
         return ParsedPlaylistUrl(
             platform="deezer",
             playlist_id="",  # Will be resolved by fetcher
@@ -116,4 +139,4 @@ def is_spotify_url(url: str) -> bool:
 
 def is_deezer_url(url: str) -> bool:
     """Check if URL is a Deezer playlist URL."""
-    return bool(_DEEZER_WEB_PATTERN.search(url) or _DEEZER_SHORT_PATTERN.search(url))
+    return bool(_DEEZER_WEB_PATTERN.search(url) or _is_deezer_short_link(url))

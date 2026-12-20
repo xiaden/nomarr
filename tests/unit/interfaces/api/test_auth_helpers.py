@@ -109,6 +109,32 @@ class TestAuthHelpers:
 
 @pytest.mark.unit
 @pytest.mark.mocked
+class TestVerifySession:
+    """Spec: an expired or unknown web session answers 401, so the UI signs out and shows the login page.
+
+    Regression: it answered 403, which the UI does not treat as signed out, so an expired
+    session left every page retrying forever (2026-12-20).
+    """
+
+    def test_expired_session_is_401(self) -> None:
+        # Spec: expired or unknown session -> 401 "Invalid or expired session".
+        import asyncio
+
+        from fastapi import HTTPException
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        keys = MagicMock()
+        keys.validate_session.return_value = False
+        creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="expired-token")
+        with patch.object(auth, "get_key_service", return_value=keys), pytest.raises(HTTPException) as refused:
+            asyncio.run(auth.verify_session(creds))
+
+        assert refused.value.status_code == 401
+        assert refused.value.detail == "Invalid or expired session"
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
 class TestVerifyNavidromeAccess:
     """Spec: the Navidrome routes accept the API key or an enrolled plugin credential, nothing else."""
 

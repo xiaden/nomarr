@@ -46,11 +46,13 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from listenbrainz_full_eval import ground_truth
 from listenbrainz_similarity_eval import DEPTH, score
 from mood_head_units import MOODS, head_weights
 from mood_weight_sweep_deezer import mood_truth
 from playlist_cooccurrence_eval import recording_key
+from research_paths import research_root
 
 ALPHA = 0.025
 TOP = 100
@@ -126,25 +128,16 @@ def top_recordings(sims: np.ndarray, rid_of: np.ndarray, artist_of: np.ndarray, 
 
 
 def main() -> int:
+    root = research_root()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--weights", type=Path, default=Path("<data>/nomarr-research/cache/mood_head_weights.npz"))
-    parser.add_argument(
-        "--deezer-store", type=Path, default=Path("<data>/nomarr-research/datasets/deezer/deezer_counts.sqlite")
-    )
-    parser.add_argument(
-        "--lb-store", type=Path, default=Path("<data>/nomarr-research/datasets/listenbrainz/listenbrainz.sqlite")
-    )
-    parser.add_argument(
-        "--earlier-rows", type=Path, default=Path("<data>/nomarr-research/eval/listenbrainz_full_eval.rows.jsonl")
-    )
-    parser.add_argument(
-        "--medoid-json", type=Path, default=Path("<data>/nomarr-research/eval/listenbrainz_medoid_eval.json")
-    )
-    parser.add_argument("--cache", type=Path, default=Path("<data>/nomarr-research/cache/mood_subspace_medoids.npz"))
-    parser.add_argument(
-        "--sound-medoids", type=Path, default=Path("<data>/nomarr-research/eval/whole-medoid-musicnn.npz")
-    )
-    parser.add_argument("--out", type=Path, default=Path("<data>/nomarr-research/eval/mood_subspace_eval.json"))
+    parser.add_argument("--weights", type=Path, default=root / "cache/mood_head_weights.npz")
+    parser.add_argument("--deezer-store", type=Path, default=root / "datasets/deezer/deezer_counts.sqlite")
+    parser.add_argument("--lb-store", type=Path, default=root / "datasets/listenbrainz/listenbrainz.sqlite")
+    parser.add_argument("--earlier-rows", type=Path, default=root / "eval/listenbrainz_full_eval.rows.jsonl")
+    parser.add_argument("--medoid-json", type=Path, default=root / "eval/listenbrainz_medoid_eval.json")
+    parser.add_argument("--cache", type=Path, default=root / "cache/mood_subspace_medoids.npz")
+    parser.add_argument("--sound-medoids", type=Path, default=root / "eval/whole-medoid-musicnn.npz")
+    parser.add_argument("--out", type=Path, default=root / "eval/mood_subspace_eval.json")
     parser.add_argument("--limit", type=int, default=0, help="smoke test: first N songs (separate cache advised)")
     args = parser.parse_args()
 

@@ -64,9 +64,8 @@ if __name__ == "__main__":
     application.start()
     config_service = application.get_service("config")
     logger.debug(
-        "Effective config: models_dir=%s db_path=%s api=%s:%d worker_poll_interval=%d tagger=%d scanner=%d recal=%d",
+        "Effective config: models_dir=%s api=%s:%d worker_poll_interval=%d tagger=%d scanner=%d recal=%d",
         application.models_dir,
-        application.db_path,
         application.api_host,
         application.api_port,
         application.worker_poll_interval,

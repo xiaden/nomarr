@@ -105,6 +105,9 @@ def fetch_deezer_playlist(
     next_url = tracks_data.get("next")
 
     while next_url:
+        if not str(next_url).startswith(f"{_DEEZER_API_BASE}/"):
+            logger.warning("[deezer] Ignoring next-page link outside the Deezer API")
+            break
         try:
             response = requests.get(next_url, timeout=_REQUEST_TIMEOUT)
             response.raise_for_status()

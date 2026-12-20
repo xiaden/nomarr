@@ -543,8 +543,9 @@ class LibraryPipelineService:
         """Admit and start converting a library's files (or one folder's) to *policy*'s format.
 
         The job holds the library's tag-write admission while it runs, so no
-        scan or tag write touches the files meanwhile. When it finishes, songs it
-        converted or assessed are queued for a tag write, which this starts.
+        scan or tag write touches the files meanwhile. Converted files already
+        hold their tags; when it finishes, a tag write starts for any converted
+        song whose tags changed mid-conversion.
 
         Raises:
             LibraryOperationConflict: The library is scanning, writing tags or
@@ -571,7 +572,7 @@ class LibraryPipelineService:
             folder=folder,
             target=policy.target_label,
             work=work,
-            needs_write=lambda result: bool(result.converted or result.recorded),
+            needs_write=lambda result: bool(result.converted),
         )
 
     def start_container_tag_clean(self, library: Library, *, folder: str | None = None) -> str:

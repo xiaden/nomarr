@@ -213,7 +213,7 @@ class TestSubscribe:
         cb = MagicMock()
 
         with pytest.raises(ValueError, match="not observable"):
-            service.subscribe("db_path", cb)
+            service.subscribe("models_dir", cb)
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -338,9 +338,9 @@ class TestSet:
         service = _make_service()
 
         with patch.object(service, "_write_to_db"):
-            service.set("db_path", "/new/path")
+            service.set("models_dir", "/new/path")
 
-        assert service._cache["db_path"] == "/new/path"
+        assert service._cache["models_dir"] == "/new/path"
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -360,9 +360,9 @@ class TestSet:
         service = _make_service()
 
         with patch.object(service, "_write_to_db") as mock_write:
-            service.set("db_path", None)
+            service.set("models_dir", None)
 
-        mock_write.assert_called_once_with("db_path", "")
+        mock_write.assert_called_once_with("models_dir", "")
 
     @pytest.mark.unit
     @pytest.mark.mocked

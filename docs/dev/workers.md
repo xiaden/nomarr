@@ -129,7 +129,7 @@ Each locator receives a bounded, run-local retry budget — at most `_MAX_WRITE_
 
 ### Other pipeline jobs
 
-`LibraryPipelineService` also runs scans, calibration generation/apply (fixed ids `calibration_generate` / `calibration_apply`), and Curate's format jobs. Scan and format tasks use `library_task_id(library, operation)` = `library-<operation>-<library_uuid>`. Format conversion and container-tag clean share one per-library slot, `library-format_convert-<uuid>`, so only one runs at a time per library; both hold the library's tag-write admission while they rewrite files, so scans and tag writes are refused meanwhile. When a conversion converted or recorded songs, the service queues them for a tag write and starts it on completion. Conversion records `nom:source` / `nom:reacquire` tags.
+`LibraryPipelineService` also runs scans, calibration generation/apply (fixed ids `calibration_generate` / `calibration_apply`), and Curate's format jobs. Scan and format tasks use `library_task_id(library, operation)` = `library-<operation>-<library_uuid>`. Format conversion and container-tag clean share one per-library slot, `library-format_convert-<uuid>`, so only one runs at a time per library; both hold the library's tag-write admission while they rewrite files, so scans and tag writes are refused meanwhile. Conversion writes each song's tags into its new file and marks it written; when it converted songs, the service starts a tag write on completion for any whose tags changed mid-conversion. The conversion record (source, re-acquire reason) is kept on the song row, not in tags.
 
 ### Cancellation Protocol
 

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 _T = cast("Table", MlModel.__table__)
 
 
-def _row_to_dto(row: Row[Any]) -> ModelRecord:
+def _row_to_dto(row: Row[*tuple[Any, ...]]) -> ModelRecord:
     """Convert a SQLAlchemy ``Row`` to a ``ModelRecord`` TypedDict."""
     m = row._mapping
     return ModelRecord(
