@@ -44,6 +44,7 @@ from nomarr.components.tagging.mood_labels_comp import normalize_tag_label
 from nomarr.helpers.constants.head_shares import HEAD_SHARE_CLASSES
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -248,14 +249,14 @@ def load_mood_index(path: Path) -> MoodIndex:
 
     Raises:
         FileNotFoundError: no index at *path*.
-        ValueError: another format version, or other dimensions.
+        OutdatedCacheError: another format version, or other dimensions (rebuild it).
 
     """
     with np.load(path, allow_pickle=True) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != MOOD_INDEX_FORMAT or tuple(meta.get("dims", ())) != MOOD_DIMS:
             msg = f"Mood index {path.name} is from another version; rebuild it"
-            raise ValueError(msg)
+            raise OutdatedCacheError(msg)
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         keys = [
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))

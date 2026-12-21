@@ -1194,7 +1194,7 @@ class TestAppRepository:
 @pytest.mark.unit
 @pytest.mark.integration
 class TestNavidromeEnrolmentStorage:
-    """Spec: a Navidrome enrolment code is spent exactly once (navidrome-plugin README, Enrolment)."""
+    """Spec: a Navidrome enrolment code is spent exactly once (nomarr-navidrome-plugin README, Enrolment)."""
 
     def test_enrolment_code_is_single_use(self, pg_session) -> None:
         repo = AppRepository(pg_session)

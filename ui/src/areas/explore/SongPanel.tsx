@@ -13,7 +13,9 @@ const TIERS = ["strict", "regular", "loose"] as const;
 
 function Chip({ children, tone = "plain" }: { children: string; tone?: "plain" | "accent" }) {
   return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs ${tone === "accent" ? "bg-accent/15 text-accent" : "bg-raised text-muted"}`}>
+    <span
+      className={`rounded-full px-2.5 py-0.5 text-xs ${tone === "accent" ? "bg-accent/15 text-accent" : "bg-raised text-muted"}`}
+    >
       {children}
     </span>
   );
@@ -94,11 +96,19 @@ function Similar({ song }: { song: Song }) {
       {similar.isError && <p className="mt-2 text-sm text-alert">{similar.error.message}</p>}
       <ul className="mt-3 flex flex-col gap-2">
         {similar.data?.map(({ song: other, score }) => {
-          const shared = [...new Set([...moodsOf(other), ...valuesOf(other, "genre")])].filter((value) => mine.has(value));
+          const shared = [...new Set([...moodsOf(other), ...valuesOf(other, "genre")])].filter((value) =>
+            mine.has(value),
+          );
           return (
             <li key={other.file_id} className="rounded-lg bg-raised/60 px-3 py-2">
               <div className="flex items-center justify-between gap-2">
-                <PlayButton song={{ fileId: other.file_id, title: other.title ?? other.path.split("/").pop() ?? "", artist: other.artist }} />
+                <PlayButton
+                  song={{
+                    fileId: other.file_id,
+                    title: other.title ?? other.path.split("/").pop() ?? "",
+                    artist: other.artist,
+                  }}
+                />
                 <span className="min-w-0 flex-1 truncate">
                   {other.title ?? other.path.split("/").pop()} <span className="text-muted">· {other.artist}</span>
                 </span>
@@ -115,7 +125,11 @@ function Similar({ song }: { song: Song }) {
           );
         })}
       </ul>
-      {asked && <Explain id="explore.similar-why" title="What makes songs similar?">{SIMILAR_WHY}</Explain>}
+      {asked && (
+        <Explain id="explore.similar-why" title="What makes songs similar?">
+          {SIMILAR_WHY}
+        </Explain>
+      )}
     </section>
   );
 }
@@ -138,7 +152,9 @@ function Shares({ song }: { song: Song }) {
           </li>
         ))}
       </ul>
-      <Explain id="explore.shares" title="How are these measured?">{SHARES_HOW}</Explain>
+      <Explain id="explore.shares" title="How are these measured?">
+        {SHARES_HOW}
+      </Explain>
     </section>
   );
 }
@@ -155,8 +171,16 @@ export function SongPanel({ song, onClose }: { song: Song | null; onClose: () =>
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
-                    <Dialog.Title className="text-lg font-semibold">{song.title ?? song.path.split("/").pop()}</Dialog.Title>
+                    <PlayButton
+                      song={{
+                        fileId: song.file_id,
+                        title: song.title ?? song.path.split("/").pop() ?? "",
+                        artist: song.artist,
+                      }}
+                    />
+                    <Dialog.Title className="text-lg font-semibold">
+                      {song.title ?? song.path.split("/").pop()}
+                    </Dialog.Title>
                   </div>
                   <Dialog.Description className="text-muted">
                     {[song.artist, song.album].filter(Boolean).join(" · ")}
@@ -182,7 +206,9 @@ export function SongPanel({ song, onClose }: { song: Song | null; onClose: () =>
                     </div>
                   ) : null;
                 })}
-                <Explain id="explore.tiers" title="What are tiers?">{MOOD_TIERS}</Explain>
+                <Explain id="explore.tiers" title="What are tiers?">
+                  {MOOD_TIERS}
+                </Explain>
                 <MoodWhy song={song} />
               </section>
               <Shares song={song} />
@@ -193,7 +219,9 @@ export function SongPanel({ song, onClose }: { song: Song | null; onClose: () =>
                   <tbody>
                     {song.tags.map((tag, index) => (
                       <tr key={`${tag.key}-${index}`}>
-                        <td className={`py-0.5 pr-3 align-top ${tag.is_nomarr ? "text-accent" : "text-muted"}`}>{tag.key}</td>
+                        <td className={`py-0.5 pr-3 align-top ${tag.is_nomarr ? "text-accent" : "text-muted"}`}>
+                          {tag.key}
+                        </td>
                         <td className="break-all">{tag.value}</td>
                       </tr>
                     ))}

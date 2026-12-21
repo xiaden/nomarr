@@ -72,6 +72,8 @@ from nomarr.helpers.dto.library_dto import (
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nomarr.facades.tagging import TaggingFacade
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -196,8 +198,14 @@ class LibraryQueryMixin:
                 paths.append(song.path)
         return paths
 
-    def _tagged_song_dto(self, carrier: TaggedSong | TagMatchedSong) -> LibrarySongWithTags:
-        locator = locators_for_carriers(self.db, [carrier])[0]
+    def _tagged_song_dtos(self, carriers: Sequence[TaggedSong | TagMatchedSong]) -> list[LibrarySongWithTags]:
+        """Project carriers to song DTOs, resolving every locator in one batch."""
+        locators = locators_for_carriers(self.db, carriers)
+        return [self._tagged_song_dto(carrier, locator) for carrier, locator in zip(carriers, locators, strict=True)]
+
+    def _tagged_song_dto(
+        self, carrier: TaggedSong | TagMatchedSong, locator: SongIdentity | None
+    ) -> LibrarySongWithTags:
         if locator is None:
             raise ValueError("Unable to resolve song locator for library projection")
         song = carrier.song
@@ -241,7 +249,7 @@ class LibraryQueryMixin:
 
         """
         files, total = search_songs(self.db, query)
-        files_with_tags = [self._tagged_song_dto(f) for f in files]
+        files_with_tags = self._tagged_song_dtos(files)
         return SearchFilesResult(songs=files_with_tags, total=total, limit=query.limit, offset=query.offset)
 
     def get_files_by_ids(self, songs: list[SongIdentity]) -> SearchFilesResult:
@@ -257,7 +265,7 @@ class LibraryQueryMixin:
 
         """
         files = self._songs_for_locators(songs)
-        files_with_tags = [self._tagged_song_dto(f) for f in files]
+        files_with_tags = self._tagged_song_dtos(files)
         return SearchFilesResult(songs=files_with_tags, total=len(files), limit=len(songs), offset=0)
 
     def search_songs_by_tag(
@@ -284,7 +292,7 @@ class LibraryQueryMixin:
         """
         files = search_songs_by_tag(self.db, tag_key, target_value, limit, offset)
         total = count_songs_by_tag(self.db, tag_key, target_value)
-        files_with_tags = [self._tagged_song_dto(f) for f in files]
+        files_with_tags = self._tagged_song_dtos(files)
         return SearchFilesResult(songs=files_with_tags, total=total, limit=limit, offset=offset)
 
     def get_unique_tag_keys(self, nomarr_only: bool = False) -> UniqueTagKeysResult:

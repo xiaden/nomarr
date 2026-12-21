@@ -634,10 +634,13 @@ class TestRecentAndTracks:
         db.library.list_songs_with_state.return_value = []
 
         get_recently_processed(db)
+        get_recently_processed(db, limit=DEFAULT_LIMIT * 5)
 
-        # Do-not-weaken pin: the bounded listing/UI surface must keep DEFAULT_LIMIT
-        # even though get_tracks_for_matching now enumerates exhaustively.
-        assert db.library.list_songs_with_state.call_args.kwargs["limit"] == DEFAULT_LIMIT
+        # Spec: the recent-activity listing asks persistence for only the songs it shows
+        # (the default 20), and never more than DEFAULT_LIMIT, even though
+        # get_tracks_for_matching enumerates exhaustively.
+        limits = [call.kwargs["limit"] for call in db.library.list_songs_with_state.call_args_list]
+        assert limits == [20, DEFAULT_LIMIT]
 
     @pytest.mark.unit
     def test_get_tracks_for_matching_returns_track_carriers(self) -> None:
@@ -800,20 +803,22 @@ class TestAggregatesAndResilience:
 
     @pytest.mark.unit
     def test_get_library_stats_scoped(self) -> None:
+        # Spec: library stats are aggregated in the database (one totals query, distinct artist/album
+        # counts within the library), never by loading every song and its tags.
         db = _db()
-        song = _song("a.flac", file_size=100, duration_seconds=10.0)
-        db.library.list_songs.return_value = [song]
-        db.library.count_songs_for_library.return_value = 1
-        db.library.list_song_tags_for_songs.return_value = {
-            _identity(MUSIC, "a.flac"): (_tag("artist", "A"), _tag("album", "B"))
-        }
+        db.library.song_totals.return_value = (1, 10.0, 100)
+        db.library.count_distinct_values_in_library.side_effect = lambda name, _library: {"artist": 1, "album": 1}[name]
         with patch("nomarr.components.library.library_song_query_comp.count_untagged_files", return_value=0):
             stats = get_library_stats(db, library=MUSIC_LIB)
         assert stats["total_files"] == 1
         assert stats["total_artists"] == 1
         assert stats["total_albums"] == 1
+        assert stats["total_duration"] == 10.0
         assert stats["total_size"] == 100
         assert stats["needs_tagging_count"] == 0
+        db.library.song_totals.assert_called_once_with(MUSIC_LIB)
+        db.library.list_songs.assert_not_called()
+        db.library.list_song_tags_for_songs.assert_not_called()
 
     @pytest.mark.unit
     def test_get_library_counts(self) -> None:

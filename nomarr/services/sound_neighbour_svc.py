@@ -10,6 +10,7 @@ one is built.
 from __future__ import annotations
 
 import logging
+import pickle
 import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -21,6 +22,7 @@ from nomarr.components.ml.vectors.ml_sound_neighbour_comp import (
     save_sound_neighbour_index,
     sound_neighbour_file,
 )
+from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 
 if TYPE_CHECKING:
@@ -68,7 +70,10 @@ class SoundNeighbourService:
                 return None
             try:
                 self._index = load_sound_neighbour_index(path)
-            except (OSError, ValueError, KeyError):
+            except OutdatedCacheError as outdated:
+                logger.info("[sound] %s", outdated)
+                return None
+            except (OSError, ValueError, KeyError, pickle.UnpicklingError):  # a damaged file reads as a bad pickle
                 logger.warning("[sound] Could not read %s; it will be rebuilt", path, exc_info=True)
                 return None
             return self._index

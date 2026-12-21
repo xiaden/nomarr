@@ -29,7 +29,12 @@ function OutputLabel({ modelId, output }: { modelId: string; output: components[
   if (mode !== "expert") return <span>{output.label ?? <i className="text-faint">unlabelled</i>}</span>;
   return (
     <span className="flex gap-2">
-      <Input className="h-8 max-w-56" value={value} onChange={(event) => setValue(event.target.value)} aria-label={`Label for output ${output.output_index}`} />
+      <Input
+        className="h-8 max-w-56"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        aria-label={`Label for output ${output.output_index}`}
+      />
       {value.trim() && value !== (output.label ?? "") && (
         <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
           Save
@@ -57,11 +62,19 @@ function ModelRow({ model }: { model: Model }) {
     queryKey: ["research", "models", model.id],
     enabled: open,
     queryFn: async () =>
-      unwrap(await api.GET("/api/web/machine-learning/model/{model_id}/output", { params: { path: { model_id: model.id } } })),
+      unwrap(
+        await api.GET("/api/web/machine-learning/model/{model_id}/output", {
+          params: { path: { model_id: model.id } },
+        }),
+      ),
   });
   return (
     <li className="py-2">
-      <button type="button" className="flex w-full items-baseline justify-between gap-3 text-left hover:text-accent" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="flex w-full items-baseline justify-between gap-3 text-left hover:text-accent"
+        onClick={() => setOpen(!open)}
+      >
         <span className="font-medium">{model.model_stem}</span>
         <span className="text-xs text-faint">
           {model.head_type} · {model.output_count} outputs · {model.fully_configured ? "configured" : "needs labels"}
@@ -77,7 +90,12 @@ function ModelRow({ model }: { model: Model }) {
           ))}
           {mode === "expert" && (
             <li className="pt-1">
-              <Button size="sm" tone="ghost" disabled={mark.isPending} onClick={() => mark.mutate(!model.fully_configured)}>
+              <Button
+                size="sm"
+                tone="ghost"
+                disabled={mark.isPending}
+                onClick={() => mark.mutate(!model.fully_configured)}
+              >
                 {model.fully_configured ? "Mark as needing labels" : "Mark as configured"}
               </Button>
             </li>
@@ -97,7 +115,9 @@ export function ModelsTab() {
   return (
     <div className="flex flex-col gap-5">
       <Card>
-        <Explain id="research.models" title="Backbones, heads and outputs">{MODELS_HOW}</Explain>
+        <Explain id="research.models" title="Backbones, heads and outputs">
+          {MODELS_HOW}
+        </Explain>
       </Card>
       {backbones.map((backbone) => (
         <Card key={backbone}>

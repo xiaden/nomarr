@@ -20,7 +20,10 @@ from nomarr.components.ml.onnx.ml_pipeline_manifest import (
     pipeline_license,
 )
 
-MODELS = Path(__file__).resolve().parents[5] / "build_resources" / "models"
+_ROOT = Path(__file__).resolve().parents[5]
+# The checkout keeps the models in build_resources/models; the image ships them
+# at /app/models, where the image's test stage runs these against what ships.
+MODELS = next(p for p in (_ROOT / "build_resources" / "models", _ROOT / "models") if p.is_dir())
 BACKBONES = ["effnet", "musicnn"]
 REWRITES_TIME_CONVS = {"effnet": False, "musicnn": True}  # effnet has none (counted 2026-11-28)
 

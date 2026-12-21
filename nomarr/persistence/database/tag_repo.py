@@ -381,6 +381,20 @@ class TagRepository:
             result = self._session.execute(stmt)
             return [row[0] for row in result.all()]
 
+    def tag_name_summaries(self, *, name_prefix: str | None = None) -> list[tuple[str, int, int]]:
+        """``(name, distinct values, song assignments)`` for every tag name, optionally by prefix."""
+        per_tag = select(_FT.c.tag_id, func.count().label("songs")).group_by(_FT.c.tag_id).subquery()
+        stmt = (
+            select(_T.c.name, func.count(func.distinct(_T.c.value)), func.coalesce(func.sum(per_tag.c.songs), 0))
+            .outerjoin(per_tag, per_tag.c.tag_id == _T.c.id)
+            .group_by(_T.c.name)
+            .order_by(_T.c.name)
+        )
+        if name_prefix is not None:
+            stmt = stmt.where(_T.c.name.startswith(name_prefix, autoescape=True))
+        with map_persistence_exceptions(self._session):
+            return [(str(r[0]), int(r[1]), int(r[2])) for r in self._session.execute(stmt)]
+
     def count_tags_filtered(
         self,
         *,
@@ -403,33 +417,39 @@ class TagRepository:
         *,
         name: str | None = None,
         search: str | None = None,
+        namespace: str | None = None,
         limit: int | None = None,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
-        """Return tags (identity only) with their song-assignment count."""
+        """Return tags (identity only) with their song-assignment count, ordered by value.
+
+        With a *limit* the page of tags is picked first and only its tags are
+        counted, so a page costs the same however many tags match.
+        """
         with map_persistence_exceptions(self._session):
-            stmt = select(
-                _T.c.id,
-                _T.c.namespace,
-                _T.c.name,
-                _T.c.value,
-                func.count(_FT.c.song_id).label("song_count"),
-            ).outerjoin(_FT, _T.c.id == _FT.c.tag_id)
+            order = (func.lower(_T.c.value), _T.c.value, _T.c.id)
+            tags = select(_T.c.id, _T.c.namespace, _T.c.name, _T.c.value)
             if name is not None:
-                stmt = stmt.where(_T.c.name == name)
+                tags = tags.where(_T.c.name == name)
+            if namespace is not None:
+                tags = tags.where(_T.c.namespace == namespace)
             if search is not None:
                 escaped_search = _escape_like_search(search)
-                stmt = stmt.where(_T.c.value.ilike(f"%{escaped_search}%", escape="\\"))
-            stmt = stmt.group_by(
-                _T.c.id,
-                _T.c.namespace,
-                _T.c.name,
-                _T.c.value,
-            ).order_by(func.lower(_T.c.value), _T.c.value, _T.c.id)
-            if offset:
-                stmt = stmt.offset(offset)
-            if limit is not None:
-                stmt = stmt.limit(limit)
+                tags = tags.where(_T.c.value.ilike(f"%{escaped_search}%", escape="\\"))
+            if limit is None:
+                stmt = (
+                    tags.add_columns(func.count(_FT.c.song_id).label("song_count"))
+                    .outerjoin(_FT, _T.c.id == _FT.c.tag_id)
+                    .group_by(_T.c.id, _T.c.namespace, _T.c.name, _T.c.value)
+                    .order_by(*order)
+                    .offset(offset or None)
+                )
+            else:
+                page = tags.order_by(*order).offset(offset or None).limit(limit).subquery()
+                song_count = select(func.count()).select_from(_FT).where(_FT.c.tag_id == page.c.id).scalar_subquery()
+                stmt = select(page.c.id, page.c.namespace, page.c.name, page.c.value, song_count).order_by(
+                    func.lower(page.c.value), page.c.value, page.c.id
+                )
             result = self._session.execute(stmt)
             return [
                 {

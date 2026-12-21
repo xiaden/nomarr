@@ -185,7 +185,7 @@ class TestGetLibraryStats:
     @pytest.mark.mocked
     def test_returns_zero_stats_when_no_files_exist(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.list_libraries.return_value = []
+        mock_db.library.song_totals.return_value = (0, 0.0, 0)
 
         result = get_library_stats(mock_db)
 
@@ -195,20 +195,14 @@ class TestGetLibraryStats:
             "total_file_size_bytes": 0,
             "avg_track_length_ms": 0,
         }
-        mock_db.library.list_libraries.assert_called_once_with()
-        mock_db.library.list_songs.assert_not_called()
+        mock_db.library.song_totals.assert_called_once_with(None)
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_aggregated_stats_for_files(self) -> None:
+        # Spec: stats come from one database aggregate (songs, seconds, bytes), not from loading every song.
         mock_db = MagicMock()
-        library = Library(name="main", root_path="/music", library_uuid=_LIBRARY_UUID)
-        mock_db.library.list_libraries.return_value = [library]
-        mock_db.library.list_songs.return_value = [
-            _song(duration_seconds=180.5, file_size=1_000),
-            _song(duration_seconds=None, file_size=2_000),
-            _song(duration_seconds=59, file_size=500),
-        ]
+        mock_db.library.song_totals.return_value = (3, 239.5, 3500)
 
         result = get_library_stats(mock_db)
 
@@ -218,21 +212,21 @@ class TestGetLibraryStats:
             "total_file_size_bytes": 3500,
             "avg_track_length_ms": pytest.approx(79833.33333333333),
         }
-        mock_db.library.list_libraries.assert_called_once_with()
-        mock_db.library.list_songs.assert_called_once_with(_LIBRARY_IDENTITY, limit=None)
+        mock_db.library.song_totals.assert_called_once_with(None)
+        mock_db.library.list_songs.assert_not_called()
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_scoped_stats_read_only_the_named_library(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.list_songs.return_value = [_song(duration_seconds=120.0, file_size=1000)]
+        mock_db.library.song_totals.return_value = (1, 120.0, 1000)
 
         result = get_library_stats(mock_db, library=_LIBRARY)
 
         assert result["file_count"] == 1
         assert result["total_duration_ms"] == 120000
         mock_db.library.list_libraries.assert_not_called()
-        mock_db.library.list_songs.assert_called_once_with(_LIBRARY_IDENTITY, limit=None)
+        mock_db.library.song_totals.assert_called_once_with(_LIBRARY)
 
 
 class TestGetTagValueCounts:
@@ -284,31 +278,17 @@ class TestGetAllTagStatsBatched:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_uses_aggregate_counts_for_relation_summaries(self) -> None:
+        # Spec: tag summaries come from one per-name aggregate (distinct values, songs), not from reading every tag.
         mock_db = MagicMock()
-        mock_db.library.count_tags.return_value = 3
-        mock_db.library.list_tags_with_song_count.return_value = [
-            _usage("genre", "Rock", 4),
-            _usage("genre", "Jazz", 2),
-            _usage("year", 1999, 1),
-        ]
+        mock_db.library.list_tag_name_summaries.return_value = {"genre": (2, 6), "year": (1, 1)}
 
         result = get_all_tag_stats_batched(mock_db)
 
         assert result == {
-            "genre": {
-                "type": "string",
-                "is_multivalue": True,
-                "summary": "unique=2",
-                "total_count": 6,
-            },
-            "year": {
-                "type": "integer",
-                "is_multivalue": False,
-                "summary": "min=1999, max=1999, unique=1",
-                "total_count": 1,
-            },
+            "genre": {"type": "string", "is_multivalue": True, "summary": "unique=2", "total_count": 6},
+            "year": {"type": "string", "is_multivalue": False, "summary": "unique=1", "total_count": 1},
         }
-        mock_db.library.list_tags_with_song_count.assert_called_once_with(limit=3, offset=0)
+        mock_db.library.list_tag_name_summaries.assert_called_once_with()
 
 
 class TestGetYearDistribution:

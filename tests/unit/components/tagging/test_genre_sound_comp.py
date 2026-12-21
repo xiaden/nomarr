@@ -7,6 +7,7 @@ import pytest
 
 from nomarr.components.ml.vectors.ml_sound_neighbour_comp import SoundNeighbourIndex
 from nomarr.components.tagging.genre_sound_comp import (
+    VOTERS,
     GenreFix,
     SongFixes,
     SongLabels,
@@ -17,6 +18,7 @@ from nomarr.components.tagging.genre_sound_comp import (
     small_values,
     song_labels,
     telling_values,
+    unanimous,
     voters,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -303,3 +305,59 @@ def test_telling_values_stay_finite_when_the_chance_underflows() -> None:
     [told] = telling_values([({"Rock": 5000}, 5000)], {"Rock": 0.001}, limit=1)
 
     assert told[0].surprise == 300.0
+
+
+# Spec: unanimous fixes list before stronger non-unanimous ones, whatever the number of songs: a remove fix
+# with 0 of N voters or an add fix with N of N sorts ahead of every other fix, for albums, shared fixes, songs
+# and the fixes inside a song; a shared fix is unanimous only when every song in it is.
+@pytest.mark.spec("20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides")
+@pytest.mark.unit
+def test_unanimous_fixes_list_before_stronger_non_unanimous_ones() -> None:
+    def fix(direction: str, genre: str, votes: int, voters: int, surprise: float) -> GenreFix:
+        return GenreFix(direction, genre, genre, votes, voters, 0.2, surprise)  # type: ignore[arg-type]
+
+    def entry(i: int, album: str, *fixes: GenreFix) -> SongFixes:
+        return SongFixes(_song(i), _labels(("Pop",), album, album=album, title=f"t{i}"), 60, (), fixes)
+
+    weak_but_unanimous = fix("remove", "Rock", 0, 60, 2.0)
+    strong_not_unanimous = fix("remove", "Jazz", 1, 60, 9.0)
+    songs = [
+        entry(0, "Strong", strong_not_unanimous),
+        entry(1, "Unan", fix("add", "Metal", 59, 60, 8.0)),
+        entry(2, "Unan", fix("add", "Punk", 59, 60, 5.0), weak_but_unanimous),
+        entry(3, "Mixed", fix("remove", "Folk", 0, 60, 7.0)),
+        entry(4, "Mixed", fix("remove", "Folk", 3, 60, 7.0)),
+    ]
+    songs[2] = SongFixes(songs[2].song, songs[2].labels, 60, (), (weak_but_unanimous, songs[2].fixes[0]))
+
+    albums = group_fixes(songs, {})
+
+    assert [a.album for a in albums] == ["Unan", "Strong", "Mixed"]
+    unan = albums[0]
+    # song 2's first fix is unanimous, song 1's (59/60) is not despite higher surprise
+    assert [e.song for e in unan.songs] == [_song(2), _song(1)]
+    assert [f.genre for f in unan.songs[0].fixes] == ["Rock", "Punk"]
+    mixed = albums[2]
+    assert [(f.genre, f.votes) for f in mixed.shared] == [("Folk", 3)]  # 0 + 3 votes: not every song unanimous
+
+
+# Spec: unanimous needs the full voter count: 0 of 3 is too few voters to be sure, so it does not jump ahead
+# of 1 of 60; a shared fix is unanimous only when each of its songs had the full count.
+@pytest.mark.unit
+def test_unanimous_needs_the_full_voter_count() -> None:
+    assert unanimous("remove", 0, VOTERS)
+    assert unanimous("add", VOTERS, VOTERS)
+    assert not unanimous("remove", 0, 3)
+    assert not unanimous("add", 3, 3)
+    assert unanimous("remove", 0, 2 * VOTERS, songs=2)
+    assert not unanimous("remove", 0, VOTERS + 3, songs=2)
+
+    def fix(genre: str, votes: int, voters: int, surprise: float) -> GenreFix:
+        return GenreFix("remove", genre, genre, votes, voters, 0.2, surprise)
+
+    few = SongFixes(_song(0), _labels(("Pop",), "A", album="Few", title="t0"), 3, (), (fix("Rock", 0, 3, 1.0),))
+    full = SongFixes(
+        _song(1), _labels(("Pop",), "B", album="Full", title="t1"), VOTERS, (), (fix("Jazz", 1, VOTERS, 9.0),)
+    )
+
+    assert [a.album for a in group_fixes([few, full], {})] == ["Full", "Few"]

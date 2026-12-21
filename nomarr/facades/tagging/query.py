@@ -37,7 +37,10 @@ from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_t
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.song_dataclass import Song
     from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
     from nomarr.persistence.db import Database
@@ -180,7 +183,14 @@ class TaggingQueryMixin:
         keys = get_unique_names(self.db, nomarr_only)
         return UniqueTagKeysResult(tag_keys=keys, count=len(keys), calibration=None, library_id=None)
 
-    def _tagged_song_dto(self, carrier: TaggedSong | TagMatchedSong) -> LibrarySongWithTags:
+    def _tagged_song_dtos(self, carriers: Sequence[TaggedSong | TagMatchedSong]) -> list[LibrarySongWithTags]:
+        """Project carriers to song DTOs, resolving every locator in one batch."""
+        locators = locators_for_carriers(self.db, carriers)
+        return [self._tagged_song_dto(carrier, locator) for carrier, locator in zip(carriers, locators, strict=True)]
+
+    def _tagged_song_dto(
+        self, carrier: TaggedSong | TagMatchedSong, locator: SongIdentity | None
+    ) -> LibrarySongWithTags:
         """Project a typed tag-search carrier to a locator-addressed song DTO.
 
         Mirrors the already-migrated ``LibraryQueryMixin._tagged_song_dto``: the
@@ -188,7 +198,6 @@ class TaggingQueryMixin:
         locator and ``file_id`` carries the opaque ``nom1`` token. Matched songs
         carry no sealed tag payload, so ``tags`` is always empty here.
         """
-        locator = locators_for_carriers(self.db, [carrier])[0]
         if locator is None:
             raise ValueError("Unable to resolve song locator for tag-search projection")
         song: Song = carrier.song
@@ -278,5 +287,5 @@ class TaggingQueryMixin:
         """
         files = search_songs_by_tag(self.db, tag_key, target_value, limit, offset)
         total = count_songs_by_tag(self.db, tag_key, target_value)
-        files_with_tags = [self._tagged_song_dto(f) for f in files]
+        files_with_tags = self._tagged_song_dtos(files)
         return SearchFilesResult(songs=files_with_tags, total=total, limit=limit, offset=offset)

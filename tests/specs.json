@@ -1,0 +1,47 @@
+{
+ "20261125-060719-external-modification-recovery-uses-fingerprint-evidence-and-explicit-da": {
+  "kind": "SPEC",
+  "title": "External-modification recovery uses fingerprint evidence and explicit database/file policies",
+  "version": "1"
+ },
+ "20261125-060722-log-mel-preprocessing-remains-equivalent-to-the-trained-essentia-backbon": {
+  "kind": "SPEC",
+  "title": "Log-mel preprocessing remains equivalent to the trained Essentia backbone pipeline",
+  "version": "1"
+ },
+ "20261221-011205-song-tags-read-back-in-the-order-they-were-written": {
+  "kind": "SPEC",
+  "title": "Song tags read back in the order they were written",
+  "version": "2"
+ },
+ "20261221-011205-the-navidrome-page-creates-plugin-enrolment-codes-and-signs-out-plugins": {
+  "kind": "SPEC",
+  "title": "The Navidrome page creates plugin enrolment codes and signs out plugins",
+  "version": "1"
+ },
+ "20261221-011205-the-production-image-carries-only-what-runs-a-test-stage-tests-that-exac": {
+  "kind": "SPEC",
+  "title": "The production image carries only what runs; a test stage tests that exact image",
+  "version": "2"
+ },
+ "20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted": {
+  "kind": "SPEC",
+  "title": "A restarted format conversion leaves out songs an earlier run converted",
+  "version": "1"
+ },
+ "20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg": {
+  "kind": "SPEC",
+  "title": "An outdated or damaged index cache is rebuilt; only a damaged one is logged as a fault",
+  "version": "1"
+ },
+ "20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides": {
+  "kind": "SPEC",
+  "title": "Genre curation lists unanimous fixes first, with 60 voters on both sides",
+  "version": "1"
+ },
+ "20261221-012943-the-test-run-fails-when-a-test-evidences-no-approved-record": {
+  "kind": "SPEC",
+  "title": "The test run fails when a test evidences no approved record",
+  "version": "1"
+ }
+}

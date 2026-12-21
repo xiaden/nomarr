@@ -46,6 +46,7 @@ if TYPE_CHECKING:
         TagRef,
         TagUsage,
     )
+    from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
     from nomarr.helpers.dto.hydration_dto import HydrateSongInput
     from nomarr.persistence.api.library_regions import LibraryRegionsDb
     from nomarr.persistence.api.library_scans import LibraryScansDb
@@ -226,7 +227,9 @@ class LibraryDb:
     def clear_reacquire(self, identity: SongIdentity) -> bool:
         return self._songs.clear_reacquire(identity)
 
-    def list_reacquire(self, limit_per_reason: int) -> list[tuple[SongIdentity, str, str | None, int]]:
+    def list_reacquire(
+        self, limit_per_reason: int
+    ) -> list[tuple[SongIdentity, str, str | None, int, str, dict[str, str]]]:
         return self._songs.list_reacquire(limit_per_reason)
 
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
@@ -249,6 +252,12 @@ class LibraryDb:
         self, library: LibraryIdentity, *, limit: int | None = None, with_chromaprint: bool = True
     ) -> list[Song]:
         return self._songs.list_songs(library, limit=limit, with_chromaprint=with_chromaprint)
+
+    def list_assessed_paths(self, library: LibraryIdentity) -> set[str]:
+        return self._songs.list_assessed_paths(library)
+
+    def list_song_sizes(self, library: LibraryIdentity) -> list[tuple[str, int, float | None]]:
+        return self._songs.list_song_sizes(library)
 
     def list_songs_with_state(
         self,
@@ -316,6 +325,12 @@ class LibraryDb:
 
     def count_songs_for_library(self, library: Library) -> int:
         return self._songs.count_songs_for_library(library)
+
+    def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[str, str], int]:
+        return self._songs.count_songs_in_states_by_library(states)
+
+    def song_totals(self, library: Library | None = None) -> tuple[int, float, int]:
+        return self._songs.song_totals(library)
 
     def count_library_folders(self, library: Library) -> int:
         return self._songs.count_library_folders(library)
@@ -474,7 +489,7 @@ class LibraryDb:
     def list_tags_for_song(self, song: SongIdentity) -> tuple[SongTagAssignment, ...]:
         return self._tags.list_tags_for_song(song)
 
-    def list_all_tag_names(self, limit: int) -> list[str]:
+    def list_all_tag_names(self, limit: int | None) -> list[str]:
         return self._tags.list_all_tag_names(limit)
 
     def list_tags(
@@ -503,10 +518,16 @@ class LibraryDb:
         *,
         name: str | None = None,
         search: str | None = None,
+        namespace: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> tuple[TagUsage, ...]:
-        return self._tags.list_tags_with_song_count(name=name, search=search, limit=limit, offset=offset)
+        return self._tags.list_tags_with_song_count(
+            name=name, search=search, namespace=namespace, limit=limit, offset=offset
+        )
+
+    def list_tag_name_summaries(self, *, name_prefix: str | None = None) -> dict[str, tuple[int, int]]:
+        return self._tags.list_tag_name_summaries(name_prefix=name_prefix)
 
     def list_genre_tags_for_songs(self, songs: Sequence[SongIdentity]) -> tuple[SongTagAssignment, ...]:
         return self._tags.list_genre_tags_for_songs(songs)
@@ -564,8 +585,28 @@ class LibraryDb:
     ) -> tuple[Song, ...]:
         return self._tags.find_songs_with_tag_pattern(tag_name, pattern, limit=limit)
 
-    def list_tag_values_by_song(self, names: Collection[str]) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
-        return self._tags.list_tag_values_by_song(names)
+    def list_tag_values_by_song(
+        self, names: Collection[str], *, namespace: str = "default"
+    ) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
+        return self._tags.list_tag_values_by_song(names, namespace=namespace)
+
+    def tag_incidence(self, names: Collection[str], *, library: LibraryIdentity | None = None) -> TagIncidence:
+        return self._tags.tag_incidence(names, library=library)
+
+    def top_tags_by_song_count(
+        self,
+        *,
+        limit: int,
+        namespace: str | None = None,
+        name: str | None = None,
+        exclude_namespace: str | None = None,
+    ) -> tuple[TagUsage, ...]:
+        return self._tags.top_tags_by_song_count(
+            limit=limit, namespace=namespace, name=name, exclude_namespace=exclude_namespace
+        )
+
+    def count_distinct_values_in_library(self, name: str, library: LibraryIdentity) -> int:
+        return self._tags.count_distinct_values_in_library(name, library)
 
     def tag_values_by_song_signature(self, names: Collection[str]) -> tuple[int, int]:
         return self._tags.tag_values_by_song_signature(names)

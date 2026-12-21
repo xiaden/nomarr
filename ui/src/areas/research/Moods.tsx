@@ -38,8 +38,8 @@ function question(kind: string, mood: string): string {
 function CountsLine({ c }: { c: Counts }) {
   return (
     <span className="tabular-nums">
-      sections {c.sections} · whole-song {c.whole_song} · both fit {c.both_fit}{" "}
-      · neither fits {c.neither_fits} · skipped {c.skipped}
+      sections {c.sections} · whole-song {c.whole_song} · both fit {c.both_fit} · neither fits {c.neither_fits} ·
+      skipped {c.skipped}
     </span>
   );
 }
@@ -100,10 +100,8 @@ function DuelCard() {
       void queryClient.invalidateQueries({ queryKey: KEY });
     },
   });
-  if (duel.error)
-    return <p className="text-sm text-muted">{duel.error.message}</p>;
-  if (!duel.data)
-    return <p className="text-sm text-muted">Finding a disagreement…</p>;
+  if (duel.error) return <p className="text-sm text-muted">{duel.error.message}</p>;
+  if (!duel.data) return <p className="text-sm text-muted">Finding a disagreement…</p>;
   const { kind, mood, seed, a, b } = duel.data;
   const option = (value: Answer, label: string) => (
     <Button
@@ -120,9 +118,7 @@ function DuelCard() {
       <p className="text-base font-medium">{question(kind, mood)}</p>
       {seed && (
         <div className="rounded-lg bg-raised/50 p-3">
-          <p className="mb-1 text-xs uppercase tracking-wide text-faint">
-            Seed
-          </p>
+          <p className="mb-1 text-xs uppercase tracking-wide text-faint">Seed</p>
           <ul>
             <SongRow song={seed} />
           </ul>
@@ -150,18 +146,10 @@ function DuelCard() {
         {option("neither", "Neither fits")}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button
-          tone="primary"
-          disabled={answer === null || vote.isPending}
-          onClick={() => vote.mutate(false)}
-        >
+        <Button tone="primary" disabled={answer === null || vote.isPending} onClick={() => vote.mutate(false)}>
           Next duel
         </Button>
-        <Button
-          tone="ghost"
-          disabled={vote.isPending}
-          onClick={() => vote.mutate(true)}
-        >
+        <Button tone="ghost" disabled={vote.isPending} onClick={() => vote.mutate(true)}>
           Skip this duel
         </Button>
       </div>
@@ -173,8 +161,7 @@ function DuelCard() {
 function IndexCard({ index }: { index: State["index"] }) {
   const queryClient = useQueryClient();
   const build = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/web/research/moods/index")),
+    mutationFn: async () => unwrap(await api.POST("/api/web/research/moods/index")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
   const progress = index.build;
@@ -188,25 +175,15 @@ function IndexCard({ index }: { index: State["index"] }) {
       </p>
       {progress.running ? (
         <div className="mt-3 text-sm text-muted">
-          Building {progress.backbone}… {progress.done.toLocaleString()} /{" "}
-          {progress.total.toLocaleString()} songs
+          Building {progress.backbone}… {progress.done.toLocaleString()} / {progress.total.toLocaleString()} songs
           <ProgressBar done={progress.done} total={progress.total} />
         </div>
       ) : (
-        <Button
-          className="mt-3"
-          size="sm"
-          disabled={build.isPending}
-          onClick={() => build.mutate()}
-        >
+        <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
           {index.ready ? "Rebuild" : "Build"} the mood index
         </Button>
       )}
-      {progress.error && (
-        <p className="mt-2 text-sm text-alert">
-          Last build failed: {progress.error}
-        </p>
-      )}
+      {progress.error && <p className="mt-2 text-sm text-alert">Last build failed: {progress.error}</p>}
     </Card>
   );
 }
@@ -245,9 +222,7 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
       >
         Start a new experiment
       </ConfirmButton>
-      {start.error && (
-        <p className="w-full text-sm text-alert">{start.error.message}</p>
-      )}
+      {start.error && <p className="w-full text-sm text-alert">{start.error.message}</p>}
     </div>
   );
 }
@@ -257,12 +232,10 @@ export function MoodsTab() {
   const state = useQuery({
     queryKey: KEY,
     queryFn: async () => unwrap(await api.GET("/api/web/research/moods")),
-    refetchInterval: (query) =>
-      query.state.data?.index.build.running ? 2000 : false,
+    refetchInterval: (query) => (query.state.data?.index.build.running ? 2000 : false),
   });
   const reveal = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/web/research/moods/reveal")),
+    mutationFn: async () => unwrap(await api.POST("/api/web/research/moods/reveal")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
   if (!state.data) return null;
@@ -283,19 +256,14 @@ export function MoodsTab() {
           {MOODS_HOW}
         </Explain>
         <div className="my-3">
-          <ProgressBar
-            done={experiment.votes}
-            total={experiment.target_votes}
-          />
+          <ProgressBar done={experiment.votes} total={experiment.target_votes} />
         </div>
         {experiment.finished && result ? (
           <ResultBlock result={result} />
         ) : index.ready ? (
           <DuelCard />
         ) : (
-          <p className="text-sm text-muted">
-            Build the mood index below to start.
-          </p>
+          <p className="text-sm text-muted">Build the mood index below to start.</p>
         )}
         {!experiment.finished && experiment.votes > 0 && (
           <div className="mt-4">

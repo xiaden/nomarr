@@ -23,7 +23,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from nomarr.components.analytics.mood_analysis_comp import get_mood_distribution_data
+from nomarr.components.analytics.mood_analysis_comp import get_mood_value_counts
 from nomarr.components.library import bulk_set_not_hydrated, list_all_libraries
 from nomarr.components.library.library_records_comp import get_library_record
 from nomarr.components.library.library_scan_state_comp import (
@@ -803,9 +803,10 @@ class LibraryPipelineService:
 
     def _mood_counts(self) -> Counter[tuple[str, str]]:
         """How many songs carry each (tier, mood) right now."""
-        return Counter(
-            (name.removeprefix("nom:mood-"), str(value)) for name, value in get_mood_distribution_data(self.db)
-        )
+        counts: Counter[tuple[str, str]] = Counter()
+        for (name, value), songs in get_mood_value_counts(self.db).items():
+            counts[(name.removeprefix("nom:mood-"), value)] += songs
+        return counts
 
     def _run_calibration_apply(self) -> ApplyCalibrationResult:
         try:

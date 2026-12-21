@@ -19,7 +19,7 @@ from mutagen.mp4 import MP4
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
-from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono
+from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError, load_audio_mono
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
 from nomarr.components.tagging.tag_normalization_comp import (
     normalize_id3_tags,
@@ -380,5 +380,10 @@ def compute_chromaprint_for_file(path: LibraryPath) -> str:
         ValueError: If path is invalid
 
     """
-    result = load_audio_mono(path, target_sr=16000)
+    try:
+        result = load_audio_mono(path, target_sr=16000)
+    except AudioLoadCrashError as exc:
+        # The loader's own error is not a RuntimeError; callers (tag writes after an
+        # outside change, move detection) treat RuntimeError as "no fingerprint".
+        raise RuntimeError(str(exc)) from exc
     return compute_chromaprint(result.waveform, result.sample_rate)

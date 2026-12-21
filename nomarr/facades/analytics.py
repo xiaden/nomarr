@@ -17,26 +17,21 @@ from typing import TYPE_CHECKING, cast
 from nomarr.components.analytics.analytics_comp import (
     compute_mood_distribution,
     compute_tag_co_occurrence,
-    compute_tag_correlation_matrix,
     compute_tag_frequencies,
 )
 from nomarr.components.analytics.collection_overview_comp import CollectionOverviewResult, compute_collection_overview
 from nomarr.components.analytics.mood_analysis_comp import (
     MoodAnalysisResult,
     compute_mood_analysis,
-    get_mood_and_tier_tags_for_correlation,
-    get_mood_distribution_data,
+    get_mood_correlations,
+    get_mood_value_counts,
 )
-from nomarr.components.library.library_song_query_comp import (
-    get_artist_album_frequencies,
-    list_songs,
-)
+from nomarr.components.library.library_song_query_comp import get_artist_album_frequencies
 from nomarr.components.tagging.tag_query_comp import get_file_ids_for_mood_tags, get_file_ids_for_tags
 from nomarr.components.tagging.tag_stats_comp import get_tag_frequencies
 from nomarr.helpers.dto import TagSpec
 from nomarr.helpers.dto.analytics_dto import (
     ComputeTagCoOccurrenceParams,
-    ComputeTagCorrelationMatrixParams,
     ComputeTagFrequenciesParams,
     MoodDistributionItem,
     MoodDistributionResult,
@@ -93,8 +88,7 @@ class AnalyticsFacade:
         tag_data = get_tag_frequencies(self._db, limit=limit, namespace_prefix=namespace_prefix)
         # Get artist/album frequencies from songs
         file_data = get_artist_album_frequencies(self._db, limit=limit)
-        # Get total file count
-        _, total_count = list_songs(self._db, limit=1)
+        total_count, _, _ = self._db.library.song_totals()
 
         data = {
             "total_files": total_count,
@@ -151,21 +145,7 @@ class AnalyticsFacade:
             TagCorrelationData with mood-to-mood and mood-to-tier correlations
 
         """
-        tag_data = get_mood_and_tier_tags_for_correlation(self._db)
-        data = {
-            "mood_tag_rows": tag_data["mood_tag_rows"],
-            "tier_tag_keys": tag_data["tier_tag_keys"],
-            "tier_tag_rows": tag_data["tier_tag_rows"],
-            "namespace": self.cfg.namespace,
-        }
-        params = ComputeTagCorrelationMatrixParams(
-            namespace=self.cfg.namespace,
-            top_n=top_n,
-            mood_tag_rows=data["mood_tag_rows"],
-            tier_tag_keys=data["tier_tag_keys"],
-            tier_tag_rows=data["tier_tag_rows"],
-        )
-        return cast("TagCorrelationData", compute_tag_correlation_matrix(params=params))
+        return get_mood_correlations(self._db, self.cfg.namespace, top_n)
 
     def get_mood_distribution(self, library: Library | None = None) -> list[MoodDistributionItem]:
         """Get mood distribution across all tiers.
@@ -177,8 +157,7 @@ class AnalyticsFacade:
             List of MoodDistributionItem DTOs
 
         """
-        mood_rows = get_mood_distribution_data(self._db, library)
-        result = compute_mood_distribution(mood_rows=mood_rows)
+        result = compute_mood_distribution(get_mood_value_counts(self._db, library))
 
         # Transform to list format with percentages
         top_moods = result.top_moods

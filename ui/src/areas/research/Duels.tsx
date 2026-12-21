@@ -26,8 +26,8 @@ const MODES: Record<string, string> = {
 function CountsLine({ c }: { c: DuelCounts }) {
   return (
     <span className="tabular-nums">
-      sections {c.sections} · whole-song {c.whole_song} · both fit{" "}
-      {c.both_fit ?? 0} · neither fits {c.neither_fits ?? 0}
+      sections {c.sections} · whole-song {c.whole_song} · both fit {c.both_fit ?? 0} · neither fits{" "}
+      {c.neither_fits ?? 0}
       {(c.same ?? 0) > 0 && ` · same ${c.same}`} · skipped {c.skipped}
     </span>
   );
@@ -94,10 +94,8 @@ function DuelCard() {
       void queryClient.invalidateQueries({ queryKey: KEY });
     },
   });
-  if (duel.error)
-    return <p className="text-sm text-muted">{duel.error.message}</p>;
-  if (!duel.data)
-    return <p className="text-sm text-muted">Finding a disagreement…</p>;
+  if (duel.error) return <p className="text-sm text-muted">{duel.error.message}</p>;
+  if (!duel.data) return <p className="text-sm text-muted">Finding a disagreement…</p>;
   const { seed, a, b } = duel.data;
   const ready = answers.closer !== null && answers.next !== null;
   return (
@@ -113,10 +111,7 @@ function DuelCard() {
           ["A", a],
           ["B", b],
         ].map(([label, song]) => (
-          <div
-            key={label as string}
-            className="rounded-lg border border-line p-3"
-          >
+          <div key={label as string} className="rounded-lg border border-line p-3">
             <p className="mb-1 text-sm font-medium">{label as string}</p>
             <ul>
               <SongRow song={song as typeof a} />
@@ -135,18 +130,10 @@ function DuelCard() {
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button
-          tone="primary"
-          disabled={!ready || vote.isPending}
-          onClick={() => vote.mutate(false)}
-        >
+        <Button tone="primary" disabled={!ready || vote.isPending} onClick={() => vote.mutate(false)}>
           Next duel
         </Button>
-        <Button
-          tone="ghost"
-          disabled={vote.isPending}
-          onClick={() => vote.mutate(true)}
-        >
+        <Button tone="ghost" disabled={vote.isPending} onClick={() => vote.mutate(true)}>
           Skip this duel
         </Button>
       </div>
@@ -213,9 +200,7 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
       >
         Start a new experiment
       </ConfirmButton>
-      {start.error && (
-        <p className="w-full text-sm text-alert">{start.error.message}</p>
-      )}
+      {start.error && <p className="w-full text-sm text-alert">{start.error.message}</p>}
     </div>
   );
 }
@@ -227,8 +212,7 @@ export function DuelsTab() {
     queryFn: async () => unwrap(await api.GET("/api/web/research/duels")),
   });
   const reveal = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/web/research/duels/reveal")),
+    mutationFn: async () => unwrap(await api.POST("/api/web/research/duels/reveal")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
   if (!state.data) return null;
@@ -249,16 +233,9 @@ export function DuelsTab() {
           {DUELS_HOW}
         </Explain>
         <div className="my-3">
-          <ProgressBar
-            done={experiment.votes}
-            total={experiment.target_votes}
-          />
+          <ProgressBar done={experiment.votes} total={experiment.target_votes} />
         </div>
-        {experiment.finished && result ? (
-          <ResultBlock result={result} />
-        ) : (
-          <DuelCard />
-        )}
+        {experiment.finished && result ? <ResultBlock result={result} /> : <DuelCard />}
         {!experiment.finished && experiment.votes > 0 && (
           <div className="mt-4">
             <ConfirmButton

@@ -155,15 +155,20 @@ class SongRepository:
             self._session.commit()
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
-    def list_reacquire(self, limit_per_reason: int) -> list[tuple[int, str, str, str | None, int]]:
-        """Flagged songs as ``(library_id, normalized_path, reason, source, songs with that reason)``.
+    def list_reacquire(self, limit_per_reason: int) -> list[tuple[int, str, str, str | None, int, str, dict[str, str]]]:
+        """Flagged songs with what the re-acquire list shows, in one statement.
 
-        At most *limit_per_reason* songs per reason, by path.
+        Rows are ``(library_id, normalized_path, reason, source, songs with that
+        reason, path, {"title"|"artist"|"album": value})``: at most
+        *limit_per_reason* songs per reason, by path. A song with several values
+        for one of those tags gets the smallest.
         """
         ranked = (
             select(
+                _T.c.id,
                 _T.c.library_id,
                 _T.c.normalized_path,
+                _T.c.path,
                 _T.c.reacquire_reason,
                 _T.c.conversion_source,
                 func.count().over(partition_by=_T.c.reacquire_reason).label("total"),
@@ -172,15 +177,39 @@ class SongRepository:
             .where(_T.c.reacquire_reason.is_not(None))
             .subquery()
         )
+
+        def first_value(name: str) -> Any:
+            return (
+                select(func.min(_TAGS.c.value))
+                .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
+                .where(_SONG_TAGS.c.song_id == ranked.c.id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
+                .scalar_subquery()
+            )
+
         stmt = select(
             ranked.c.library_id,
             ranked.c.normalized_path,
             ranked.c.reacquire_reason,
             ranked.c.conversion_source,
             ranked.c.total,
+            ranked.c.path,
+            first_value("title"),
+            first_value("artist"),
+            first_value("album"),
         ).where(ranked.c.rank <= limit_per_reason)
         with map_persistence_exceptions(self._session):
-            return [(int(r[0]), str(r[1]), str(r[2]), r[3], int(r[4])) for r in self._session.execute(stmt)]
+            return [
+                (
+                    int(r[0]),
+                    str(r[1]),
+                    str(r[2]),
+                    r[3],
+                    int(r[4]),
+                    str(r[5]),
+                    {"title": r[6] or "", "artist": r[7] or "", "album": r[8] or ""},
+                )
+                for r in self._session.execute(stmt)
+            ]
 
     def upsert_song(self, payload: dict[str, Any]) -> int:
         """Insert or update a song, keyed on ``(library_id, path)`` unique constraint."""
@@ -571,6 +600,22 @@ class SongRepository:
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
+    def list_assessed_paths(self, library_id: int) -> set[str]:
+        """Normalized paths of a library's songs with a conversion record (``conversion_source`` set)."""
+        with map_persistence_exceptions(self._session):
+            stmt = select(_T.c.normalized_path).where(
+                _T.c.library_id == library_id, _T.c.conversion_source.is_not(None)
+            )
+            return {row[0] for row in self._session.execute(stmt)}
+
+    def list_song_sizes(self, library_id: int) -> list[tuple[str, int, float | None]]:
+        """``(normalized_path, file_size, duration_seconds)`` for every song in a library."""
+        with map_persistence_exceptions(self._session):
+            stmt = select(_T.c.normalized_path, _T.c.file_size, _T.c.duration_seconds).where(
+                _T.c.library_id == library_id
+            )
+            return [(r[0], r[1], r[2]) for r in self._session.execute(stmt)]
+
     def list_existing_song_paths(self, library_id: int, paths: list[str]) -> list[str]:
         """Return paths from *paths* that already exist in a library."""
         with map_persistence_exceptions(self._session):
@@ -779,6 +824,19 @@ class SongRepository:
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
+    def song_totals(self, library_id: int | None = None) -> tuple[int, float, int]:
+        """``(songs, total duration seconds, total bytes)``, for one library or all of them."""
+        stmt = select(
+            func.count(),
+            func.coalesce(func.sum(_T.c.duration_seconds), 0),
+            func.coalesce(func.sum(_T.c.file_size), 0),
+        ).select_from(_T)
+        if library_id is not None:
+            stmt = stmt.where(_T.c.library_id == library_id)
+        with map_persistence_exceptions(self._session):
+            count, duration, size = self._session.execute(stmt).one()
+        return int(count), float(duration), int(size)
+
     def count_recently_tagged(self, cutoff_ms: int) -> int:
         """Count songs with ``last_tagged_at >= cutoff_ms``."""
         with map_persistence_exceptions(self._session):
@@ -864,14 +922,18 @@ class SongRepository:
         where = [flag(name) for name in conditions]
         joined = _T.outerjoin(keys, k.song_id == _T.c.id)
         with map_persistence_exceptions(self._session):
-            count = select(func.count()).select_from(joined if where else _T).where(*where)
-            total = int(self._session.execute(count).scalar() or 0)
+            # The total rides on the page rows (window count before LIMIT), so the grouped
+            # pass runs once; only a page past the end needs its own count.
             stmt = (
-                select(_T.c.id)
+                select(_T.c.id, func.count().over().label("total"))
                 .select_from(joined)
                 .where(*where)
                 .order_by(k.artist.asc().nulls_last(), k.album.asc().nulls_last(), k.title.asc().nulls_last(), _T.c.id)
                 .limit(limit)
                 .offset(offset)
             )
-            return [row[0] for row in self._session.execute(stmt).all()], total
+            rows = self._session.execute(stmt).all()
+            if rows:
+                return [row[0] for row in rows], int(rows[0][1])
+            count = select(func.count()).select_from(joined if where else _T).where(*where)
+            return [], int(self._session.execute(count).scalar() or 0)

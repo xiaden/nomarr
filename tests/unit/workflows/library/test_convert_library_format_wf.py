@@ -13,6 +13,7 @@ re-acquire reason go on the song row, never into the file.
 
 from __future__ import annotations
 
+import logging
 import shutil
 import subprocess
 import threading
@@ -80,6 +81,7 @@ def _db(songs: list[Song], *, move_ok: bool = True, busy: set[str] | None = None
     db.library.list_songs.return_value = songs
     db.library.list_tags_for_song.return_value = ()
     db.library.get_conversion.return_value = None
+    db.library.list_assessed_paths.return_value = set()
     db.app.get_calibration_version.return_value = "cal-1"
     db.library.move_library_song.side_effect = lambda command: command.song_identity if move_ok else None
     db.app.add_claim.side_effect = lambda claim: claim.identity.song.normalized_path not in (busy or set())
@@ -132,10 +134,16 @@ def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows
     assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 3
 
 
-def test_when_the_database_move_fails_the_original_stays(library_root: Path) -> None:
+def test_when_the_database_move_fails_the_original_stays(library_root: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """A failure is logged with its path and reason, not only kept for the end-of-run result.
+
+    """
     db = _db([_song(library_root, "Band/a.flac")], move_ok=False)
 
-    result = _run(db, library_root)
+    with caplog.at_level(logging.WARNING, logger="nomarr.workflows.library.convert_library_format_wf"):
+        result = _run(db, library_root)
+
+    assert "Failed Band/a.flac: database update failed; original kept" in caplog.text
 
     assert (result.converted, result.failed) == (0, 1)
     assert result.failures[0].reason == "database update failed; original kept"
@@ -215,3 +223,38 @@ def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeyp
 
     assert (STATE_WRITTEN, STATE_NOT_WRITTEN) in written
     assert (STATE_NOT_WRITTEN, STATE_WRITTEN) not in written
+
+
+@pytest.mark.spec("20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted")
+def test_a_restart_leaves_out_songs_an_earlier_run_converted(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: a restarted run starts where the last one stopped. A song already in the target format with a
+    # conversion record is counted as "already Opus" without being claimed or opened, and the progress total
+    # counts only the songs still to look at.
+    songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/c.opus")]
+    db = _db(songs)
+    db.library.list_assessed_paths.return_value = {"Band/c.opus"}
+    probed: list[str] = []
+    real_probe = wf.probe_audio
+    monkeypatch.setattr(wf, "probe_audio", lambda path: probed.append(path.name) or real_probe(path))
+    totals: list[int] = []
+    library = Library(name="Music", root_path=str(library_root), library_uuid="lib-1")
+
+    result = convert_library_format_workflow(
+        db,
+        library,
+        FormatPolicy(),
+        folder=None,
+        stop_event=threading.Event(),
+        progress=lambda **kw: totals.append(kw["total"]) if "total" in kw else None,
+        workers=2,
+        worker_id="format-convert:lib-1",
+    )
+
+    assert (result.songs, result.converted, result.skipped) == (2, 1, 1)
+    assert result.skip_reasons == {"already Opus": 1}
+    assert totals == [1]
+    assert "c.opus" not in probed
+    claimed = [c.args[0].identity.song.normalized_path for c in db.app.add_claim.call_args_list]
+    assert claimed == ["Band/a.flac"]

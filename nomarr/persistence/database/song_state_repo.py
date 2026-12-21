@@ -196,6 +196,50 @@ class SongStateRepository:
                 stmt = stmt.where(songs.c.library_id == library_id)
             return int(self._session.execute(stmt).scalar_one())
 
+    def list_song_ids_in_state_by_activity(self, state: str, *, limit: int, library_id: int | None = None) -> list[int]:
+        """The *limit* songs in *state* with the newest scan or tag activity.
+
+        Order matches ``LibrarySongsAPI.list_songs_with_state(order_by_activity=True)``:
+        activity descending, then library name and normalized path compared
+        byte-wise with NULL as "". Songs whose library row is gone are skipped.
+        """
+        songs = cast("Table", Song.__table__)
+        libraries = cast("Table", Library.__table__)
+        in_state = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name == state)
+        activity = func.greatest(func.coalesce(songs.c.scanned_at, 0), func.coalesce(songs.c.last_tagged_at, 0))
+        stmt = (
+            select(songs.c.id)
+            .join(libraries, libraries.c.id == songs.c.library_id)
+            .where(songs.c.id.in_(in_state))
+            .order_by(
+                activity.desc(),
+                func.coalesce(libraries.c.name, "").collate("C"),
+                songs.c.normalized_path.collate("C"),
+            )
+            .limit(limit)
+        )
+        if library_id is not None:
+            stmt = stmt.where(songs.c.library_id == library_id)
+        with map_persistence_exceptions(self._session):
+            return [row[0] for row in self._session.execute(stmt).all()]
+
+    def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[int, str], int]:
+        """``{(library id, state): songs}`` for songs in each of *states*; songs whose library is gone are skipped."""
+        songs = cast("Table", Song.__table__)
+        libraries = cast("Table", Library.__table__)
+        stmt = (
+            select(songs.c.library_id, _S.c.name, func.count(func.distinct(_A.c.song_id)))
+            .select_from(
+                _A.join(_S, _S.c.id == _A.c.state_id)
+                .join(songs, songs.c.id == _A.c.song_id)
+                .join(libraries, libraries.c.id == songs.c.library_id)
+            )
+            .where(_S.c.name.in_(list(states)))
+            .group_by(songs.c.library_id, _S.c.name)
+        )
+        with map_persistence_exceptions(self._session):
+            return {(int(r[0]), str(r[1])): int(r[2]) for r in self._session.execute(stmt).all()}
+
     def list_library_song_ids_in_states(
         self, library_id: int, states: Sequence[str], *, limit: int | None = None
     ) -> list[int]:

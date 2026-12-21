@@ -64,6 +64,7 @@ def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.checkout_only
 def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
     """The types in ui/ describe the real API. Regenerate with scripts/dump_openapi.py and `npm run api:types
     --prefix ui`.

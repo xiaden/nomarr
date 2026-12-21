@@ -30,14 +30,22 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
   const songs = useQuery({
     queryKey: ["curate", "songs", tag.id],
     queryFn: async () =>
-      unwrap(await api.GET("/api/web/tag-curation/{tag_id}/song", { params: { path: { tag_id: tag.id }, query: { limit: 500 } } })),
+      unwrap(
+        await api.GET("/api/web/tag-curation/{tag_id}/song", {
+          params: { path: { tag_id: tag.id }, query: { limit: 500 } },
+        }),
+      ),
   });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [value, setValue] = useState("");
   const invalidate = useInvalidate();
   const split = useMutation({
     mutationFn: async () =>
-      unwrap(await api.POST("/api/web/tag-curation/split", { body: { source_tag_id: tag.id, song_ids: [...picked], new_value: value.trim() } })),
+      unwrap(
+        await api.POST("/api/web/tag-curation/split", {
+          body: { source_tag_id: tag.id, song_ids: [...picked], new_value: value.trim() },
+        }),
+      ),
     onSuccess: () => {
       void invalidate();
       onDone();
@@ -48,7 +56,13 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
       <ul className="max-h-64 overflow-y-auto text-sm">
         {songs.data?.songs.map((song) => (
           <li key={song.file_id} className="flex items-center gap-1">
-            <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
+            <PlayButton
+              song={{
+                fileId: song.file_id,
+                title: song.title ?? song.path.split("/").pop() ?? "",
+                artist: song.artist,
+              }}
+            />
             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5">
               <input
                 type="checkbox"
@@ -69,8 +83,17 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
         ))}
       </ul>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Input className="h-8 max-w-xs" placeholder="New value for the ticked songs" value={value} onChange={(event) => setValue(event.target.value)} />
-        <Button size="sm" disabled={picked.size === 0 || !value.trim() || split.isPending} onClick={() => split.mutate()}>
+        <Input
+          className="h-8 max-w-xs"
+          placeholder="New value for the ticked songs"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <Button
+          size="sm"
+          disabled={picked.size === 0 || !value.trim() || split.isPending}
+          onClick={() => split.mutate()}
+        >
           <Scissors className="size-4" /> Split {picked.size || ""}
         </Button>
       </div>
@@ -96,7 +119,8 @@ function ValueRow({
     onSuccess: () => void invalidate(),
   });
   const rename = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/tag-curation/rename", { body: { tag_id: tag.id, new_value: value.trim() } })),
+    mutationFn: async () =>
+      unwrap(await api.POST("/api/web/tag-curation/rename", { body: { tag_id: tag.id, new_value: value.trim() } })),
     onSuccess: () => {
       setMode("none");
       void invalidate();
@@ -105,12 +129,26 @@ function ValueRow({
   return (
     <li className="px-4 py-2">
       <div className="flex items-center gap-3">
-        <input type="checkbox" className="accent-[var(--accent)]" checked={selected} onChange={(event) => onSelect(event.target.checked)} />
-        <button type="button" className="min-w-0 flex-1 truncate text-left hover:text-accent" onClick={() => setMode(mode === "songs" ? "none" : "songs")}>
+        <input
+          type="checkbox"
+          className="accent-[var(--accent)]"
+          checked={selected}
+          onChange={(event) => onSelect(event.target.checked)}
+        />
+        <button
+          type="button"
+          className="min-w-0 flex-1 truncate text-left hover:text-accent"
+          onClick={() => setMode(mode === "songs" ? "none" : "songs")}
+        >
           {tag.value}
         </button>
         <span className="text-sm tabular-nums text-faint">{tag.song_count}</span>
-        <Button size="sm" tone="ghost" onClick={() => setMode(mode === "rename" ? "none" : "rename")} aria-label="Rename">
+        <Button
+          size="sm"
+          tone="ghost"
+          onClick={() => setMode(mode === "rename" ? "none" : "rename")}
+          aria-label="Rename"
+        >
           <PenLine className="size-4" />
         </Button>
         <ConfirmButton
@@ -127,7 +165,12 @@ function ValueRow({
       {mode === "rename" && (
         <div className="mt-2 flex gap-2 pl-7">
           <Input className="h-8" value={value} onChange={(event) => setValue(event.target.value)} />
-          <Button size="sm" tone="primary" disabled={!value.trim() || value === tag.value || rename.isPending} onClick={() => rename.mutate()}>
+          <Button
+            size="sm"
+            tone="primary"
+            disabled={!value.trim() || value === tag.value || rename.isPending}
+            onClick={() => rename.mutate()}
+          >
             Rename
           </Button>
         </div>
@@ -153,7 +196,11 @@ function AllValues() {
   const values = useQuery({
     queryKey: ["curate", "values", name, deferred],
     queryFn: async () =>
-      unwrap(await api.GET("/api/web/tag-curation/value", { params: { query: { name, prefix: deferred || undefined, limit: 200 } } })),
+      unwrap(
+        await api.GET("/api/web/tag-curation/value", {
+          params: { query: { name, prefix: deferred || undefined, limit: 200 } },
+        }),
+      ),
   });
   const merge = useMutation({
     mutationFn: async () =>
@@ -171,11 +218,20 @@ function AllValues() {
     <>
       <Card>
         <p className="text-sm text-muted">Every value of one tag, most used first.</p>
-        <Explain id="curate.how" title="Rename, merge, split, remove">{CURATE_HOW}</Explain>
+        <Explain id="curate.how" title="Rename, merge, split, remove">
+          {CURATE_HOW}
+        </Explain>
       </Card>
       <Card className="p-0">
         <div className="flex flex-wrap gap-2 border-b border-line p-4">
-          <Select className="w-44" value={name} onChange={(event) => { setName(event.target.value); setSelected(new Map()); }}>
+          <Select
+            className="w-44"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setSelected(new Map());
+            }}
+          >
             {NAMES.map((tagName) => (
               <option key={tagName} value={tagName}>
                 {tagName.replace("_", " ")}
@@ -184,7 +240,12 @@ function AllValues() {
           </Select>
           <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
             <Search className="size-4 text-faint" />
-            <input value={prefix} onChange={(event) => setPrefix(event.target.value)} placeholder="Search values…" className="h-10 w-full bg-transparent outline-none" />
+            <input
+              value={prefix}
+              onChange={(event) => setPrefix(event.target.value)}
+              placeholder="Search values…"
+              className="h-10 w-full bg-transparent outline-none"
+            />
           </label>
         </div>
         {selected.size > 1 && (
@@ -218,7 +279,9 @@ function AllValues() {
               }}
             />
           ))}
-          {values.isSuccess && values.data.tags.length === 0 && <li className="px-4 py-6 text-center text-muted">No values.</li>}
+          {values.isSuccess && values.data.tags.length === 0 && (
+            <li className="px-4 py-6 text-center text-muted">No values.</li>
+          )}
         </ul>
         {values.data && values.data.total > values.data.tags.length && (
           <p className="border-t border-line px-4 py-2 text-center text-xs text-faint">
@@ -281,7 +344,9 @@ export function Curate() {
             </div>
           )}
           <div className="w-full">
-            <Explain id="curate.pending" title="Why write?">{PENDING}</Explain>
+            <Explain id="curate.pending" title="Why write?">
+              {PENDING}
+            </Explain>
           </div>
         </Card>
       )}

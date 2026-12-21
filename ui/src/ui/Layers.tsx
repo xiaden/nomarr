@@ -9,7 +9,15 @@ import { usePreferences } from "@/lib/preferences";
  * "How this works" layer. Always available; closed until opened, and stays
  * open (server-side, per account) once you open it.
  */
-export function Explain({ id, title = "How this works", children }: { id: string; title?: string; children: ReactNode }) {
+export function Explain({
+  id,
+  title = "How this works",
+  children,
+}: {
+  id: string;
+  title?: string;
+  children: ReactNode;
+}) {
   const prefs = usePreferences();
   const open = prefs.isLayerOpen(`explain:${id}`);
   return (
@@ -57,7 +65,17 @@ export function Advanced({ id, title = "Advanced", children }: { id: string; tit
 }
 
 /** One-time introduction shown the first time `when` becomes true. */
-export function Intro({ id, when, title, children }: { id: string; when: boolean; title: string; children: ReactNode }) {
+export function Intro({
+  id,
+  when,
+  title,
+  children,
+}: {
+  id: string;
+  when: boolean;
+  title: string;
+  children: ReactNode;
+}) {
   const prefs = usePreferences();
   if (!when || prefs.hasSeen(id)) return null;
   return (

@@ -33,6 +33,7 @@ from nomarr.components.ml.segmentation.ml_mood_index_comp import _HEAD_OF, PLAYL
 from nomarr.components.ml.segmentation.ml_section_index_comp import processed_songs
 from nomarr.components.ml.segmentation.ml_segmentation_comp import silence_mask
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.npz_mmap_helper import npz_member
 from nomarr.helpers.time_helper import now_ms
 
@@ -199,14 +200,14 @@ def load_mood_subspace_index(path: Path) -> MoodSubspaceIndex:
 
     Raises:
         FileNotFoundError: no index at *path*.
-        ValueError: another format version or other moods.
+        OutdatedCacheError: another format version or other moods (rebuild it).
 
     """
     with np.load(path, allow_pickle=True) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != SUBSPACE_FORMAT or tuple(meta.get("moods", ())) != MOODS:
             msg = f"Mood subspace index {path.name} is from another version; rebuild it"
-            raise ValueError(msg)
+            raise OutdatedCacheError(msg)
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         keys = [
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))

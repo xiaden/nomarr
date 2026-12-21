@@ -57,11 +57,13 @@ Converts a library, or one folder of it, to a single format and bitrate. The def
 
 > **Warning: originals are deleted.** Each converted file replaces its original (same folder, same name, new extension) once the conversion checks out. There is no undo; back up first if you want the originals. Players that know songs by file path, such as Navidrome, will see new songs: their stars, ratings and play counts do not carry over for converted files. Nomarr's own Navidrome playlists are unaffected.
 
+> **Library managers keep the old paths.** Lidarr, beets and similar apps that track your files by path still list the deleted originals. While a run goes on, each Lidarr rescan logs "file not found" for every converted song, and Lidarr may decide those songs are missing. Before converting files another app manages, pause its rescans and automatic searches, or run the conversion when it is idle; afterwards tell it to rescan (in Lidarr: **Rescan Folders**, or `POST /api/v1/command` with `{"name": "RescanFolders"}`). Also check that its quality settings accept Opus, so it doesn't try to "upgrade" the converted songs.
+
 Tags and cover art are carried over, and Nomarr moves the song's analysis, tags and edits to the new file, so nothing is analysed again.
 
 1. Under **What to convert to**, choose **Convert to**, **Bitrate (kbps)** and whether to convert lossless files (FLAC, ALAC, WAV) and lossy files (MP3, AAC, Vorbis...). Lossy files are only ever converted into a lossy format, never FLAC. **Save** the settings. Under **Re-acquire bars and more** you can also set a "keep lossy files under" bitrate (default 0: every lossy file is converted), downmix to stereo (on by default) and how many files convert at once (default 2; each uses about one CPU core).
 2. Under **Convert**, choose the library and optionally a folder inside it (blank means the whole library). Nomarr shows a plan: songs by current format, what happens to them, size now and after, and how many would be flagged. The plan comes from what Nomarr already knows, so it is approximate.
-3. Click **Convert** and confirm. A progress line shows the current file; **Stop after the current files** ends the run early. Failures are listed when it ends.
+3. Click **Convert** and confirm. A progress line shows the current file; **Stop after the current files** ends the run early. Failures are listed when it ends (in Expert mode, under **Failures**); each one is also logged as it happens, as a `[convert] Failed <file>: <reason>` warning in Nomarr's log.
 
 New tags for converted songs are written on the next tag write, which starts by itself when the run ends.
 

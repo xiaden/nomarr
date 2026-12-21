@@ -31,7 +31,7 @@ RUN npm run build
 # ----------------------------------------------------------------------
 #  Runtime stage (pre-built base image)
 # ----------------------------------------------------------------------
-FROM ghcr.io/xiaden/nomarr-base:${BASE_TAG}
+FROM ghcr.io/xiaden/nomarr-base:${BASE_TAG} AS prod
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -61,7 +61,6 @@ COPY build_resources/models/ /app/models/
 COPY build_resources/config/ /app/config/
 COPY build_resources/scripts/ /app/scripts/
 COPY docs/ /app/docs/
-COPY tests/ /app/tests/
 # Copy individual files in one layer
 COPY readme.md pyproject.toml alembic.ini LICENSE NOTICE /app/
 COPY alembic/ /app/alembic/
@@ -106,3 +105,26 @@ USER 1000:1000
 # ----------------------------------------------------------------------
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python3", "-m", "nomarr.start"]
+
+# ----------------------------------------------------------------------
+#  test: the exact production image plus tests/ and the dev dependencies.
+#  Build it with `--target test`; a plain build still produces prod (the
+#  last stage below). The dev set comes from the same uv.lock, so it only
+#  adds packages and never changes a version prod uses.
+#    docker build --target test -t nomarr:test .
+#    docker run --rm --network none nomarr:test
+# ----------------------------------------------------------------------
+FROM prod AS test
+USER root
+COPY uv.lock .python-version /app/
+RUN cd /app && uv export --frozen --no-default-groups --only-group dev --no-emit-project \
+        -o /tmp/nomarr-dev-requirements.txt && \
+    uv pip install --system --break-system-packages -r /tmp/nomarr-dev-requirements.txt && \
+    rm /tmp/nomarr-dev-requirements.txt
+COPY tests/ /app/tests/
+USER 1000:1000
+CMD ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", \
+     "-m", "not requires_database and not code_smell and not checkout_only"]
+
+# The default build target: production, unchanged.
+FROM prod

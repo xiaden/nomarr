@@ -79,3 +79,19 @@ class TestClearModelVramMeasurements:
         clear_model_vram_measurements(db)
 
         db.app.clear_model_vram_limits.assert_called_once_with()
+
+
+@pytest.mark.spec("20261221-011205-the-production-image-carries-only-what-runs-a-test-stage-tests-that-exac")
+@pytest.mark.unit
+class TestWarmupModelShipsWithPackage:
+    def test_warmup_model_lives_in_the_package_not_tests(self) -> None:
+        # Spec: the production image does not carry tests/, so the CUDA warm-up
+        # model must ship inside the nomarr package or every probe skips warm-up.
+        from pathlib import Path
+
+        import nomarr
+        from nomarr.components.ml.resources import ml_vram_probe_comp
+
+        path = ml_vram_probe_comp._WARMUP_FIXTURE_PATH
+        assert path.is_file()
+        assert path.resolve().is_relative_to(Path(nomarr.__file__).resolve().parent)

@@ -14,9 +14,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 
 
 @dataclass
@@ -76,9 +77,9 @@ class ComputeTagCorrelationMatrixParams:
 
     namespace: str
     top_n: int
-    mood_tag_rows: Sequence[tuple[SongIdentity, str]]  # (SongLocator, tag_value) - tag_value is JSON array string
+    incidence: TagIncidence  # which songs carry each mood and tier tag value
+    mood_tag_names: Collection[str]
     tier_tag_keys: Sequence[str]
-    tier_tag_rows: dict[str, Sequence[tuple[SongIdentity, str]]]
 
 
 @dataclass

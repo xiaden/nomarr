@@ -22,6 +22,8 @@ import logging
 from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Any, TypedDict
 
+import numpy as np
+
 from nomarr.helpers.dto.analytics_dto import (
     ArtistTagProfile,
     ComputeArtistTagProfileParams,
@@ -55,9 +57,11 @@ def _tier_name(tag_name: str) -> str:
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Mapping
 
-    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from numpy.typing import NDArray
+
+    from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 
 
 def compute_tag_frequencies(params: ComputeTagFrequenciesParams) -> ComputeTagFrequenciesResult:
@@ -86,71 +90,94 @@ def compute_tag_frequencies(params: ComputeTagFrequenciesParams) -> ComputeTagFr
     )
 
 
+def value_grid(
+    incidence: TagIncidence, grid: NDArray[np.bool_], names: Collection[str], *, split: bool
+) -> tuple[list[str], NDArray[np.bool_]]:
+    """Songs x distinct values over the tags named *names*, values in Python string order.
+
+    With *split*, a legacy JSON-array value counts as each of its items.
+    """
+    links: list[tuple[int, str]] = []
+    for column, tag in enumerate(incidence.tags):
+        if tag.name in names:
+            items = _tag_values(tag.value) if split else [str(tag.value)]
+            links.extend((column, item) for item in items)
+    values = sorted({item for _, item in links})
+    position = {value: k for k, value in enumerate(values)}
+    pick = np.zeros((len(incidence.tags), len(values)), dtype=np.int32)
+    for column, item in links:
+        pick[column, position[item]] = 1
+    return values, (grid.astype(np.int32) @ pick) > 0
+
+
 def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) -> TagCorrelationData:
-    """Compute VALUE-based correlation matrix from raw tag data.
+    """Compute VALUE-based correlation matrix from which songs carry which tags.
 
     Args:
-        params: Parameters containing namespace, top_n, and tag data
+        params: The incidence of mood and tier tags, which names are moods, the tier tag names, and top_n
 
     Returns:
         TagCorrelationData with mood-to-mood and mood-to-tier correlations
 
     """
     logger.info("[analytics] Computing VALUE-based correlation matrix (top %d moods)", params.top_n)
+    incidence = params.incidence
+    rows_per_tag = np.bincount(incidence.tag_index, minlength=len(incidence.tags))
     mood_counter: Counter = Counter()
-    for _locator, tag_value in params.mood_tag_rows:
-        for mood in _tag_values(tag_value):
-            mood_counter[mood] += 1
+    for column, tag in enumerate(incidence.tags):
+        if tag.name in params.mood_tag_names and rows_per_tag[column]:
+            for mood in _tag_values(tag.value):
+                mood_counter[mood] += int(rows_per_tag[column])
     top_moods = [mood for mood, _ in mood_counter.most_common(params.top_n)]
     if not top_moods:
         return TagCorrelationData(mood_correlations={}, mood_tier_correlations={})
-    mood_file_sets: dict[str, set[SongIdentity]] = {mood: set() for mood in top_moods}
-    for locator, tag_value in params.mood_tag_rows:
-        for mood in _tag_values(tag_value):
-            if mood in mood_file_sets:
-                mood_file_sets[mood].add(locator)
+    grid = incidence.matrix()
+    values, moods = value_grid(incidence, grid, params.mood_tag_names, split=True)
+    index = {value: k for k, value in enumerate(values)}
+    mood_songs = moods.astype(np.int32)
+    together = mood_songs.T @ mood_songs  # songs carrying both moods
+    with_tag = mood_songs.T @ grid.astype(np.int32)  # songs carrying the mood and each tag
     mood_correlations: dict[str, dict[str, float]] = {}
     for mood_a in top_moods:
-        files_a = mood_file_sets[mood_a]
-        if not files_a:
+        a = index[mood_a]
+        size_a = int(together[a, a])
+        if not size_a:
             continue
         correlations: dict[str, float] = {}
         for mood_b in top_moods:
             if mood_a == mood_b:
                 continue
-            files_b = mood_file_sets[mood_b]
-            intersection = len(files_a & files_b)
-            if files_a:
-                correlations[mood_b] = round(intersection / len(files_a), 3)
+            correlations[mood_b] = round(int(together[a, index[mood_b]]) / size_a, 3)
         top_correlations = sorted(correlations.items(), key=lambda x: x[1], reverse=True)[:10]
         mood_correlations[mood_a] = dict(top_correlations)
     mood_tier_correlations: dict[str, dict[str, float]] = {}
     for mood in top_moods:
-        mood_files = mood_file_sets[mood]
-        if not mood_files:
+        a = index[mood]
+        size = int(together[a, a])
+        if not size:
             continue
         tier_correlations: dict[str, float] = {}
         for tier_tag_key in params.tier_tag_keys:
             tier_name = tier_tag_key.replace(f"{params.namespace}:", "").replace("_tier", "").split("_")[-1]
             tier_value_counts: Counter[str] = Counter()
-            for locator, tier_value in params.tier_tag_rows.get(tier_tag_key, []):
-                if locator in mood_files:
-                    tier_value_counts[str(tier_value)] += 1
+            for column, tag in enumerate(incidence.tags):
+                if tag.name == tier_tag_key and with_tag[a, column]:
+                    tier_value_counts[str(tag.value)] += int(with_tag[a, column])
             for tier_value, count in tier_value_counts.items():
                 correlation_key = f"{tier_value}_{tier_name}"
-                tier_correlations[correlation_key] = round(count / len(mood_files), 3)
+                tier_correlations[correlation_key] = round(count / size, 3)
         top_tiers = sorted(tier_correlations.items(), key=lambda x: x[1], reverse=True)[:10]
         mood_tier_correlations[mood] = dict(top_tiers)
     return TagCorrelationData(mood_correlations=mood_correlations, mood_tier_correlations=mood_tier_correlations)
 
 
-def compute_mood_distribution(mood_rows: Sequence[tuple[str, str]]) -> MoodDistributionData:
-    """Compute mood distribution from raw mood tag data.
+def compute_mood_distribution(mood_counts: Mapping[tuple[str, str], int]) -> MoodDistributionData:
+    """Compute mood distribution from how many songs carry each mood tag value.
 
-    Tag rows carry one value each (legacy JSON-array strings are also accepted).
+    Tag values are single moods (legacy JSON-array strings are also accepted).
 
     Args:
-        mood_rows: List of (mood_type, tag_value) tuples where tag_value is JSON array string
+        mood_counts: ``{(mood_type, tag_value): songs}``, e.g. ``("nom:mood-strict", "Happy")``
 
     Returns:
         MoodDistributionData with mood tier distributions and top moods
@@ -165,12 +192,12 @@ def compute_mood_distribution(mood_rows: Sequence[tuple[str, str]]) -> MoodDistr
         "mood-regular": mood_regular_counts,
         "mood-loose": mood_loose_counts,
     }
-    for mood_type, tag_value in mood_rows:
+    for (mood_type, tag_value), count in mood_counts.items():
         counter = counter_map.get(_tier_name(mood_type))
         if counter is None:
             continue
         for mood in _tag_values(tag_value):
-            counter[mood] += 1
+            counter[mood] += count
     all_moods: Counter = Counter()
     all_moods.update(mood_strict_counts)
     all_moods.update(mood_regular_counts)

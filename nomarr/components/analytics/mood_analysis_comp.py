@@ -1,22 +1,45 @@
-"""Mood analysis analytics - coverage, balance, top pairs, dominant vibes."""
+"""Mood analysis analytics - coverage, balance, top pairs, dominant vibes, distribution, correlations.
+
+Each call reads its tags once as a ``TagIncidence`` (which songs carry which tag
+values) and counts with set arithmetic on that grid. The library carries about
+half a million mood assignments; reading them as rows, or once per tag value,
+took minutes.
+"""
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING, Any, TypedDict
 
-from nomarr.components.analytics.analytics_comp import DominantVibeResult, compute_dominant_vibes
+import numpy as np
+
+from nomarr.components.analytics.analytics_comp import (
+    DominantVibeResult,
+    compute_dominant_vibes,
+    compute_tag_correlation_matrix,
+    value_grid,
+)
 from nomarr.components.library.library_song_query_comp import get_library_stats
-from nomarr.components.library.song_query_types import TrackSong
+from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
+from nomarr.helpers.dto.analytics_dto import ComputeTagCorrelationMatrixParams
 
 if TYPE_CHECKING:
+    from numpy.typing import NDArray
+
     from nomarr.helpers.dataclasses.library_dataclass import Library
-    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-    from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
+    from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
+    from nomarr.helpers.dto.analytics_dto import TagCorrelationData
     from nomarr.persistence.db import Database
 
 
-_PAGE_SIZE = 1000
 _MOOD_TAG_NAMES = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
+_TIERS = ("strict", "regular", "loose")
+#: Mood names whose values count for each tier's pairs: a looser tier includes the stricter ones.
+_TIER_HIERARCHY: dict[str, tuple[str, ...]] = {
+    "strict": _MOOD_TAG_NAMES[:1],
+    "regular": _MOOD_TAG_NAMES[:2],
+    "loose": _MOOD_TAG_NAMES,
+}
 
 
 class MoodAnalysisResult(TypedDict):
@@ -33,72 +56,77 @@ class MoodAnalysisResult(TypedDict):
 # ---------------------------------------------------------------------------
 
 
-def _get_tag_docs_for_name(db: Database, name: str) -> list[TagRef]:
-    """Return all tag identities for one tag name."""
-    tags: list[TagRef] = []
-    offset = 0
-    while True:
-        tag_page = db.library.list_tags(name=name, limit=_PAGE_SIZE, offset=offset)
-        if not tag_page:
-            break
-        tags.extend(tag_page)
-        if len(tag_page) < _PAGE_SIZE:
-            break
-        offset += len(tag_page)
-
-    return tags
+def _scope(library: Library | None) -> LibraryIdentity | None:
+    """The library to count within; a library without a UUID scopes nothing."""
+    if library is None or not library.library_uuid:
+        return None
+    return LibraryIdentity(library_uuid=library.library_uuid)
 
 
-def _get_tag_edge_rows(
-    db: Database,
-    name: str,
-    library: Library | None = None,
-) -> list[tuple[SongIdentity, str]]:
-    """Return ``(SongLocator, tag_value)`` rows for one tag name.
+def _mood_incidence(db: Database, library: Library | None) -> TagIncidence:
+    return db.library.tag_incidence(_MOOD_TAG_NAMES, library=_scope(library))
 
-    The projection key is the UUID-bearing ``SongIdentity`` locator (never a
-    generated integer ``songs.id``/``file_id``). When ``library`` is supplied,
-    rows are scoped to that library by ``library_uuid``.
-    """
-    scope_uuid = library.library_uuid if library is not None else None
 
-    tag_docs = _get_tag_docs_for_name(db, name)
+def _tag_counts(incidence: TagIncidence) -> NDArray[np.int64]:
+    """Songs carrying each tag column."""
+    return np.bincount(incidence.tag_index, minlength=len(incidence.tags))
 
-    rows: list[tuple[SongIdentity, str]] = []
-    for identity in tag_docs:
-        tag_value = str(identity.value)
-        songs = db.library.find_songs_with_tag(identity, limit=None)
-        carriers = [TrackSong(song=song, metadata={}, isrc=None) for song in songs]
-        # Keep the projection local to avoid the library package's import cycle.
-        from nomarr.components.library.library_song_query_comp import locators_for_carriers
 
-        for locator in locators_for_carriers(db, carriers):
-            if locator is None:
+def _coverage(incidence: TagIncidence, grid: NDArray[np.bool_], total_files: int) -> dict[str, Any]:
+    if total_files == 0:
+        return {
+            "total_files": 0,
+            "tiers": {t: {"tagged": 0, "percentage": 0.0} for t in _TIERS},
+        }
+    result: dict[str, Any] = {"total_files": total_files, "tiers": {}}
+    for tier in _TIERS:
+        name = f"nom:mood-{tier}"
+        columns = [j for j, tag in enumerate(incidence.tags) if tag.name == name]
+        tagged = int(grid[:, columns].any(axis=1).sum()) if columns else 0
+        result["tiers"][tier] = {"tagged": tagged, "percentage": round(tagged / total_files * 100, 1)}
+    return result
+
+
+def _balance(incidence: TagIncidence) -> dict[str, Any]:
+    counts = _tag_counts(incidence)
+    result: dict[str, Any] = {}
+    for tier in _TIERS:
+        name = f"nom:mood-{tier}"
+        counter: Counter[str] = Counter()
+        for column, tag in enumerate(incidence.tags):
+            if tag.name != name or not counts[column]:
                 continue
-            if scope_uuid is not None and locator.library.library_uuid != scope_uuid:
-                continue
-            rows.append((locator, tag_value))
+            tag_value = str(tag.value)
+            # Split compound moods like "(happy,sad)"
+            if tag_value.startswith("(") and tag_value.endswith(")"):
+                for mood in tag_value[1:-1].split(","):
+                    mood = mood.strip()
+                    if mood:
+                        counter[mood] += int(counts[column])
+            else:
+                counter[tag_value] += int(counts[column])
+        result[tier] = [
+            {"mood": mood, "count": count} for mood, count in sorted(counter.items(), key=lambda x: (-x[1], x[0]))
+        ]
+    return result
 
-    return rows
 
-
-def _get_tier_tag_keys(db: Database) -> list[str]:
-    """Return the names of all tier tags (nom:energy_tier, etc.)."""
-    # Tier tags follow the nom:<attribute>_tier pattern
-    tag_names: set[str] = set()
-    offset = 0
-    while True:
-        tag_page = db.library.list_tags(limit=_PAGE_SIZE, offset=offset)
-        if not tag_page:
-            break
-        for identity in tag_page:
-            if identity.name.endswith("_tier"):
-                tag_names.add(identity.name)
-        if len(tag_page) < _PAGE_SIZE:
-            break
-        offset += len(tag_page)
-
-    return sorted(tag_names)
+def _top_pairs(incidence: TagIncidence, grid: NDArray[np.bool_], mood_tier: str, limit: int) -> list[dict[str, Any]]:
+    """The most common co-occurring mood pairs for one tier, ordered by count then by the moods."""
+    names = _TIER_HIERARCHY.get(mood_tier, _MOOD_TAG_NAMES[:1])
+    values, songs = value_grid(incidence, grid, names, split=False)
+    keep = [k for k, value in enumerate(values) if value]
+    values = [values[k] for k in keep]
+    carried = songs[:, keep].astype(np.int32)
+    together = carried.T @ carried
+    pairs = [
+        (values[i], values[j], int(together[i, j]))
+        for i in range(len(values))
+        for j in range(i + 1, len(values))
+        if together[i, j]
+    ]
+    pairs.sort(key=lambda pair: (-pair[2], pair[0], pair[1]))
+    return [{"mood1": m1, "mood2": m2, "count": count} for m1, m2, count in pairs[:limit]]
 
 
 # ---------------------------------------------------------------------------
@@ -106,93 +134,56 @@ def _get_tier_tag_keys(db: Database) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def get_mood_and_tier_tags_for_correlation(db: Database) -> dict[str, Any]:
-    """Get raw mood and tier tag rows for correlation analysis.
+def get_mood_correlations(db: Database, namespace: str, top_n: int) -> TagCorrelationData:
+    """Mood-to-mood and mood-to-tier correlations over the whole collection.
 
-    Args:
-        db: Database instance used to query mood and tier tag edges.
-
-    Returns:
-        A dictionary with three keys: ``mood_tag_rows`` containing
-        ``(SongIdentity, tag_value)`` tuples for all mood-tag names across the
-        strict, regular, and loose mood tiers; ``tier_tag_keys`` containing the
-        tier tag names discovered in ``tags``; and ``tier_tag_rows`` containing
-        a mapping from each tier tag name to its own list of
-        ``(SongIdentity, tag_value)`` tuples. Each ``SongIdentity`` is a
-        UUID-bearing ``SongLocator`` tuple (library UUID and normalized path);
-        generated ``songs.id``/``file_id`` values are not returned.
-
+    Tier tags are every tag name ending in ``_tier``, in name order.
     """
-    mood_tag_rows: list[tuple[SongIdentity, str]] = []
-    for name in _MOOD_TAG_NAMES:
-        mood_tag_rows.extend(_get_tag_edge_rows(db, name))
+    tier_tag_keys = sorted(name for name in db.library.list_all_tag_names(limit=None) if name.endswith("_tier"))
+    incidence = db.library.tag_incidence((*_MOOD_TAG_NAMES, *tier_tag_keys))
+    return compute_tag_correlation_matrix(
+        ComputeTagCorrelationMatrixParams(
+            namespace=namespace,
+            top_n=top_n,
+            incidence=incidence,
+            mood_tag_names=_MOOD_TAG_NAMES,
+            tier_tag_keys=tier_tag_keys,
+        )
+    )
 
-    tier_tag_keys = _get_tier_tag_keys(db)
-    tier_tag_rows: dict[str, list[tuple[SongIdentity, str]]] = {}
-    for tier_name in tier_tag_keys:
-        tier_tag_rows[tier_name] = _get_tag_edge_rows(db, tier_name)
 
-    return {"mood_tag_rows": mood_tag_rows, "tier_tag_keys": tier_tag_keys, "tier_tag_rows": tier_tag_rows}
-
-
-def get_mood_distribution_data(db: Database, library: Library | None = None) -> list[tuple[str, str]]:
-    """Get raw mood rows for distribution analytics.
+def get_mood_value_counts(db: Database, library: Library | None = None) -> dict[tuple[str, str], int]:
+    """How many songs carry each mood tag value: ``{(tag name, value): songs}``.
 
     Args:
         db: Database instance used to query mood tags.
         library: Optional domain ``Library`` (natural identity) to filter by.
 
-    Returns:
-        List of ``(tag_name, tag_value)`` tuples for all mood tiers.
-
     """
-    rows: list[tuple[str, str]] = []
-    for name in _MOOD_TAG_NAMES:
-        tier_rows = _get_tag_edge_rows(db, name, library)
-        for _locator, tag_value in tier_rows:
-            rows.append((name, tag_value))
-    return rows
+    incidence = _mood_incidence(db, library)
+    counts = _tag_counts(incidence)
+    result: dict[tuple[str, str], int] = {}
+    for column, tag in enumerate(incidence.tags):
+        if counts[column]:
+            key = (tag.name, str(tag.value))
+            result[key] = result.get(key, 0) + int(counts[column])
+    return result
 
 
 def get_mood_coverage(db: Database, library: Library | None = None) -> dict[str, Any]:
     """Compute mood tag coverage as percentage per tier.
-
-    Args:
-        db: Database instance.
-        library: Optional domain ``Library`` (natural identity) to filter by.
 
     Returns:
         A dict with ``total_files`` and ``tiers`` containing ``tagged``
         and ``percentage`` for each of strict, regular, and loose.
 
     """
-    stats = get_library_stats(db, library)
-    total_files = stats.get("total_files", 0)
-    if total_files == 0:
-        return {
-            "total_files": 0,
-            "tiers": {t: {"tagged": 0, "percentage": 0.0} for t in ("strict", "regular", "loose")},
-        }
-
-    result: dict[str, Any] = {"total_files": total_files, "tiers": {}}
-    for tier in ("strict", "regular", "loose"):
-        name = f"nom:mood-{tier}"
-        rows = _get_tag_edge_rows(db, name, library=library)
-        unique_files: set[SongIdentity] = set()
-        for locator, _tag_value in rows:
-            unique_files.add(locator)
-        tagged = len(unique_files)
-        percentage = round(tagged / total_files * 100, 1)
-        result["tiers"][tier] = {"tagged": tagged, "percentage": percentage}
-    return result
+    incidence = _mood_incidence(db, library)
+    return _coverage(incidence, incidence.matrix(), get_library_stats(db, library).get("total_files", 0))
 
 
 def get_mood_balance(db: Database, library: Library | None = None) -> dict[str, Any]:
     """Get the value distribution (balance) for each mood tier.
-
-    Args:
-        db: Database instance.
-        library: Optional domain ``Library`` (natural identity) to filter by.
 
     Returns:
         A dict with keys ``strict``, ``regular``, ``loose``, each
@@ -201,79 +192,7 @@ def get_mood_balance(db: Database, library: Library | None = None) -> dict[str, 
         split into separate entries.
 
     """
-    from collections import Counter
-
-    result: dict[str, Any] = {}
-    for tier in ("strict", "regular", "loose"):
-        name = f"nom:mood-{tier}"
-        rows = _get_tag_edge_rows(db, name, library=library)
-        counter: Counter[str] = Counter()
-        for _locator, tag_value in rows:
-            # Split compound moods like "(happy,sad)"
-            if tag_value.startswith("(") and tag_value.endswith(")"):
-                inner = tag_value[1:-1]
-                for mood in inner.split(","):
-                    mood = mood.strip()
-                    if mood:
-                        counter[mood] += 1
-            else:
-                counter[tag_value] += 1
-        sorted_moods = [
-            {"mood": mood, "count": count} for mood, count in sorted(counter.items(), key=lambda x: (-x[1], x[0]))
-        ]
-        result[tier] = sorted_moods
-    return result
-
-
-def _get_top_mood_pairs(
-    db: Database,
-    library: Library | None,
-    mood_tier: str,
-    limit: int = 10,
-) -> list[dict[str, Any]]:
-    """Return the most common co-occurring mood pairs for one tier.
-
-    Reimplementation of the former db.tags.get_top_mood_pairs using the
-    PostgreSQL-backed library facade via _get_tag_edge_rows.
-    """
-    from collections import Counter
-
-    tier_hierarchy: dict[str, list[str]] = {
-        "strict": ["nom:mood-strict"],
-        "regular": ["nom:mood-strict", "nom:mood-regular"],
-        "loose": ["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"],
-    }
-    names = tier_hierarchy.get(mood_tier, ["nom:mood-strict"])
-
-    # Fetch (SongLocator, tag_value) pairs for all requested mood names
-    tag_value_rows: list[tuple[SongIdentity, str]] = []
-    for name in names:
-        tag_value_rows.extend(_get_tag_edge_rows(db, name, library))
-
-    # Build mood-per-song map keyed by the UUID-bearing locator
-    moods_by_song: dict[SongIdentity, set[str]] = {}
-    for locator, mood_value in tag_value_rows:
-        if not mood_value:
-            continue
-        moods_by_song.setdefault(locator, set()).add(mood_value)
-
-    # Compute pair co-occurrences
-    pair_counts: Counter[tuple[str, str]] = Counter()
-    for moods in moods_by_song.values():
-        ordered = sorted(moods)
-        if len(ordered) < 2:
-            continue
-        for i, m1 in enumerate(ordered[:-1]):
-            for m2 in ordered[i + 1 :]:
-                pair_counts[(m1, m2)] += 1
-
-    return [
-        {"mood1": m1, "mood2": m2, "count": count}
-        for (m1, m2), count in sorted(
-            pair_counts.items(),
-            key=lambda item: (-item[1], item[0][0], item[0][1]),
-        )[:limit]
-    ]
+    return _balance(_mood_incidence(db, library))
 
 
 def compute_mood_analysis(
@@ -287,11 +206,11 @@ def compute_mood_analysis(
         library: Optional domain ``Library`` (natural identity) to filter by.
 
     """
-    coverage = get_mood_coverage(db, library)
-    balance = get_mood_balance(db, library)
-    top_pairs_by_tier = {
-        tier: _get_top_mood_pairs(db, library, mood_tier=tier, limit=50) for tier in ("strict", "regular", "loose")
-    }
+    incidence = _mood_incidence(db, library)
+    grid = incidence.matrix()
+    coverage = _coverage(incidence, grid, get_library_stats(db, library).get("total_files", 0))
+    balance = _balance(incidence)
+    top_pairs_by_tier = {tier: _top_pairs(incidence, grid, tier, limit=50) for tier in _TIERS}
     dominant_vibes = compute_dominant_vibes(balance)
 
     return {

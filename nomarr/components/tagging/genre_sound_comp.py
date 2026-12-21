@@ -15,7 +15,7 @@ anything.
 Two readings come out of the votes, both ranked, never cut off:
 
 - **Genre fixes** (``read_library``): for every song, the genres to remove,
-  families its voters carry less often than a random song's would ("0 of 30
+  families its voters carry less often than a random song's would ("0 of 60
   sound-alikes are Rock"), and the genres to add, genres its voters tell that
   it lacks. Both are scored as ``-log10`` of the chance of so few (remove) or
   so many (add) by chance, so one list orders them together. ``group_fixes``
@@ -45,7 +45,11 @@ if TYPE_CHECKING:
     from nomarr.components.ml.vectors.ml_sound_neighbour_comp import SoundNeighbourIndex
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
-VOTERS = 30
+# Voters per song: a guess, not a measured number. The index keeps more neighbours (NEIGHBOURS) so that
+# skipping same-artist and untagged ones still leaves the full count for nearly every song. Measured on 42,881
+# genre-tagged songs: 60 neighbours gave 1.6% of songs all 60 voters (median 49); 200 neighbours give 99.3%
+# (median 60, none under 5).
+VOTERS = 60
 SUGGESTIONS_PER_SONG = 3
 SONGS_PER_SMALL_VALUE = 50
 EXAMPLES_PER_GENRE = 5
@@ -143,6 +147,7 @@ class AlbumFixes:
     album_artist: str
     songs_on_album: int  # songs on the album in the library, whether or not listed
     strength: float  # the strongest shared fix or single song fix
+    unanimous: bool  # some fix here has every voter agreeing; such albums list first
     shared: tuple[SharedFix, ...]  # strongest first
     songs: tuple[SongFixes, ...]  # every listed song, strongest first; ``fixes`` hold only unshared ones
 
@@ -168,6 +173,16 @@ class SmallValue:
     values: tuple[TellingValue, ...]  # other genre values the voters tell, most telling first
     families: tuple[tuple[str, int], ...]
     members: tuple[SmallValueSong, ...]  # the first SONGS_PER_SMALL_VALUE songs, by artist, album, title
+
+
+def unanimous(direction: Direction, votes: int, voters: int, songs: int = 1) -> bool:
+    """Whether a full set of voters all agree: none carry the family (remove) or all carry the genre (add).
+
+    Only a full ``VOTERS`` per song counts: 0 of 3 is too few voters to be sure.
+    Works on a shared fix's counts summed over *songs* too: the sums agree only
+    when every song's did.
+    """
+    return voters == VOTERS * songs and (votes == 0 if direction == "remove" else votes == voters)
 
 
 def song_labels(values_by_song: Mapping[SongIdentity, Mapping[str, tuple[str, ...]]]) -> dict[SongIdentity, SongLabels]:
@@ -434,7 +449,7 @@ def read_library(
         ]
         labels = labels_at[position]
         if fixes and labels is not None:
-            fixes.sort(key=lambda f: (-f.surprise, f.direction, f.genre))
+            fixes.sort(key=lambda f: (not unanimous(f.direction, f.votes, f.voters), -f.surprise, f.direction, f.genre))
             songs.append(SongFixes(index.songs[position], labels, tallies[row][1], told[row], tuple(fixes)))
     return LibraryReading(
         songs=tuple(songs),
@@ -484,7 +499,12 @@ def group_fixes(
                 for fixes in per_fix.values()
                 if len(fixes) > 1
             ),
-            key=lambda f: (-f.strength, f.direction, f.genre),
+            key=lambda f: (
+                not unanimous(f.direction, f.votes, f.voters, len(f.songs)),
+                -f.strength,
+                f.direction,
+                f.genre,
+            ),
         )
         taken = {(f.direction, f.genre) for f in shared}
         listed = [
@@ -494,16 +514,24 @@ def group_fixes(
             for e in entries
         ]
         strongest = [f.strength for f in shared] + [f.surprise for e in listed for f in e.fixes]
-        listed.sort(key=lambda e: (-(e.fixes[0].surprise if e.fixes else 0.0), e.labels.title))
+
+        def song_rank(e: SongFixes) -> tuple[bool, float, str]:
+            first = e.fixes[0] if e.fixes else None  # fixes are unanimous-first, then strongest
+            ok = first is not None and unanimous(first.direction, first.votes, first.voters)
+            return (not ok, -(first.surprise if first else 0.0), e.labels.title)
+
+        listed.sort(key=song_rank)
         albums.append(
             AlbumFixes(
                 album=key[0],
                 album_artist=key[1],
                 songs_on_album=songs_on_album.get(key, len(entries)),
                 strength=max(strongest),
+                unanimous=any(unanimous(f.direction, f.votes, f.voters, len(f.songs)) for f in shared)
+                or any(unanimous(f.direction, f.votes, f.voters) for e in listed for f in e.fixes),
                 shared=tuple(shared),
                 songs=tuple(listed),
             )
         )
-    albums.sort(key=lambda a: (-a.strength, a.album_artist, a.album))
+    albums.sort(key=lambda a: (not a.unanimous, -a.strength, a.album_artist, a.album))
     return albums

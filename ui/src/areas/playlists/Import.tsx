@@ -74,7 +74,9 @@ export function ImportPlaylist() {
             {result.exact_matches} exact · {result.fuzzy_matches} fuzzy · {result.ambiguous_count} ambiguous ·{" "}
             {result.not_found_count} not found
           </p>
-          <Explain id="playlists.import-matches" title="What do these mean?">{IMPORT_MATCHES}</Explain>
+          <Explain id="playlists.import-matches" title="What do these mean?">
+            {IMPORT_MATCHES}
+          </Explain>
           <Button
             className="mt-4"
             tone="primary"

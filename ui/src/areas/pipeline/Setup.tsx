@@ -44,7 +44,10 @@ export function Setup({ onDone }: { onDone?: () => void }) {
     <div className="flex flex-col gap-4">
       <ol className="flex gap-2 text-xs text-faint">
         {["Your music", "Your files", "Keep watching"].map((label, index) => (
-          <li key={label} className={cn("rounded-full px-2.5 py-1", index === step ? "bg-accent text-accent-ink" : "bg-raised")}>
+          <li
+            key={label}
+            className={cn("rounded-full px-2.5 py-1", index === step ? "bg-accent text-accent-ink" : "bg-raised")}
+          >
             {index + 1}. {label}
           </li>
         ))}
@@ -77,7 +80,12 @@ export function Setup({ onDone }: { onDone?: () => void }) {
                 writeMode === mode.value ? "border-accent bg-accent/10" : "border-line hover:bg-raised",
               )}
             >
-              <input type="radio" className="mt-1 accent-[var(--accent)]" checked={writeMode === mode.value} onChange={() => setWriteMode(mode.value)} />
+              <input
+                type="radio"
+                className="mt-1 accent-[var(--accent)]"
+                checked={writeMode === mode.value}
+                onChange={() => setWriteMode(mode.value)}
+              />
               <span>
                 <span className="block font-medium">{mode.label}</span>
                 <span className="text-sm text-muted">{mode.hint}</span>

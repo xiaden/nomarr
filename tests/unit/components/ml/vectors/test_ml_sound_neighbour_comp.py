@@ -81,3 +81,25 @@ def test_index_round_trips_through_its_file(tmp_path: Path) -> None:
 def test_build_stops_when_asked() -> None:
     with pytest.raises(InterruptedError):
         nearest_songs(np.ones((4, 2), dtype=np.float32), k=2, should_stop=lambda: True)
+
+
+# Spec: an index of another format (60 neighbours) is refused, so the service rebuilds it instead of serving
+# too few neighbours.
+@pytest.mark.unit
+def test_an_older_format_file_is_refused(tmp_path: Path) -> None:
+    import json
+
+    songs = _songs(3)
+    signature = ColdVectorSignature(count=3, last_updated_ms=1)
+    index = build_sound_neighbour_index(songs, np.eye(3, dtype=np.float32), "effnet", signature)
+    path = tmp_path / "sound-neighbours-effnet.npz"
+    save_sound_neighbour_index(path, index)
+    with np.load(path, allow_pickle=True) as data:
+        arrays = {name: data[name] for name in data.files}
+    meta = json.loads(str(arrays["meta"]))
+    meta["format"] = 1
+    arrays["meta"] = np.array(json.dumps(meta))
+    np.savez(path, **arrays)
+
+    with pytest.raises(ValueError, match="another version"):
+        load_sound_neighbour_index(path)

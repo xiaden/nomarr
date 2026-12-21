@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 
 from nomarr.components.analytics.analytics_comp import (
@@ -14,6 +15,8 @@ from nomarr.components.analytics.analytics_comp import (
     compute_tag_correlation_matrix,
     compute_tag_frequencies,
 )
+from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
+from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 from nomarr.helpers.dto.analytics_dto import (
     ComputeArtistTagProfileParams,
     ComputeTagCoOccurrenceParams,
@@ -80,57 +83,83 @@ class TestComputeTagFrequencies:
         assert result.total_files == 0
 
 
+def _incidence(carried: list[tuple[int, TagRef]]) -> TagIncidence:
+    """A ``TagIncidence`` from ``(song number, tag)`` pairs; columns in order of first appearance."""
+    tags: list[TagRef] = []
+    songs: list[int] = []
+    columns: list[int] = []
+    for song, tag in carried:
+        if tag not in tags:
+            tags.append(tag)
+        songs.append(song)
+        columns.append(tags.index(tag))
+    unique = sorted(set(songs))
+    return TagIncidence(
+        tags=tuple(tags),
+        song_index=np.asarray([unique.index(song) for song in songs], dtype=np.int32),
+        tag_index=np.asarray(columns, dtype=np.int32),
+        song_count=len(unique),
+    )
+
+
+def _mood(value: str, tier: str = "strict") -> TagRef:
+    return TagRef(name=f"nom:mood-{tier}", value=value, namespace="nom")
+
+
+_MOOD_NAMES = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
+
+
 @pytest.mark.unit
 class TestComputeMoodDistribution:
     """Tests for ``compute_mood_distribution``."""
 
     def test_returns_empty_tiers_for_empty_input(self) -> None:
-        result = compute_mood_distribution([])
+        result = compute_mood_distribution({})
         assert result.mood_strict == {}
         assert result.mood_regular == {}
         assert result.mood_loose == {}
         assert result.top_moods == []
 
     def test_counts_strict_mood_values(self) -> None:
-        rows = [
-            ("mood-strict", json.dumps(["happy", "energetic"])),
-            ("mood-strict", json.dumps(["happy"])),
-        ]
-        result = compute_mood_distribution(rows)
+        counts = {
+            ("mood-strict", json.dumps(["happy", "energetic"])): 1,
+            ("mood-strict", json.dumps(["happy"])): 1,
+        }
+        result = compute_mood_distribution(counts)
         assert result.mood_strict["happy"] == 2
         assert result.mood_strict["energetic"] == 1
 
     def test_distributes_across_all_three_tiers(self) -> None:
-        rows = [
-            ("mood-strict", json.dumps(["happy"])),
-            ("mood-regular", json.dumps(["calm"])),
-            ("mood-loose", json.dumps(["dreamy"])),
-        ]
-        result = compute_mood_distribution(rows)
+        counts = {
+            ("mood-strict", json.dumps(["happy"])): 1,
+            ("mood-regular", json.dumps(["calm"])): 1,
+            ("mood-loose", json.dumps(["dreamy"])): 1,
+        }
+        result = compute_mood_distribution(counts)
         assert "happy" in result.mood_strict
         assert "calm" in result.mood_regular
         assert "dreamy" in result.mood_loose
 
     def test_top_moods_aggregates_across_tiers(self) -> None:
-        rows = [
-            ("mood-strict", json.dumps(["happy", "happy"])),
-            ("mood-regular", json.dumps(["happy"])),
-        ]
-        result = compute_mood_distribution(rows)
+        counts = {
+            ("mood-strict", json.dumps(["happy", "happy"])): 1,
+            ("mood-regular", json.dumps(["happy"])): 1,
+        }
+        result = compute_mood_distribution(counts)
         top_moods_dict = dict(result.top_moods)
         assert top_moods_dict["happy"] == 3
 
     def test_ignores_unknown_mood_types(self) -> None:
-        rows = [("mood-unknown", json.dumps(["mystery"]))]
-        result = compute_mood_distribution(rows)
+        counts = {("mood-unknown", json.dumps(["mystery"])): 1}
+        result = compute_mood_distribution(counts)
         assert result.mood_strict == {}
         assert result.mood_regular == {}
         assert result.mood_loose == {}
 
     def test_counts_one_scalar_value_per_stored_row(self) -> None:
         """See the record this names."""
-        rows = [("nom:mood-strict", "Happy"), ("nom:mood-strict", "Happy"), ("nom:mood-loose", "Dark")]
-        result = compute_mood_distribution(rows)
+        counts = {("nom:mood-strict", "Happy"): 2, ("nom:mood-loose", "Dark"): 1}
+        result = compute_mood_distribution(counts)
         assert result.mood_strict == {"Happy": 2}
         assert result.mood_loose == {"Dark": 1}
 
@@ -143,41 +172,43 @@ class TestComputeTagCorrelationMatrix:
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom:",
             top_n=10,
-            mood_tag_rows=[],
+            incidence=_incidence([]),
+            mood_tag_names=_MOOD_NAMES,
             tier_tag_keys=[],
-            tier_tag_rows={},
         )
         result = compute_tag_correlation_matrix(params)
         assert result.mood_correlations == {}
         assert result.mood_tier_correlations == {}
 
     def test_two_moods_compute_mutual_correlation(self) -> None:
-        # file_id=1 has "happy", file_id=2 has both "happy" and "calm"
+        # song 1 has "happy", song 2 has both "happy" and "calm"
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom:",
             top_n=10,
-            mood_tag_rows=[
-                (1, json.dumps(["happy"])),
-                (2, json.dumps(["happy", "calm"])),
-                (3, json.dumps(["calm"])),
-            ],
+            incidence=_incidence(
+                [
+                    (1, _mood(json.dumps(["happy"]))),
+                    (2, _mood(json.dumps(["happy", "calm"]))),
+                    (3, _mood(json.dumps(["calm"]))),
+                ]
+            ),
+            mood_tag_names=_MOOD_NAMES,
             tier_tag_keys=[],
-            tier_tag_rows={},
         )
         result = compute_tag_correlation_matrix(params)
-        # happy appears in files 1,2 (2 files); calm appears in files 2,3 (2 files)
+        # happy appears in songs 1,2 (2 songs); calm appears in songs 2,3 (2 songs)
         # happy->calm: intersection(1,2)&(2,3)={2} = 1 / 2 = 0.5
         assert "happy" in result.mood_correlations
         assert result.mood_correlations["happy"]["calm"] == 0.5
 
     def test_respects_top_n_limit(self) -> None:
-        rows = [(i, json.dumps([f"mood_{i}"])) for i in range(20)]
+        incidence = _incidence([(i, _mood(json.dumps([f"mood_{i}"]))) for i in range(20)])
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom:",
             top_n=5,
-            mood_tag_rows=rows,
+            incidence=incidence,
+            mood_tag_names=_MOOD_NAMES,
             tier_tag_keys=[],
-            tier_tag_rows={},
         )
         result = compute_tag_correlation_matrix(params)
         assert len(result.mood_correlations) <= 5
@@ -186,13 +217,60 @@ class TestComputeTagCorrelationMatrix:
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom:",
             top_n=10,
-            mood_tag_rows=[(1, "bad json"), (2, json.dumps(["happy"]))],
+            incidence=_incidence([(1, _mood("bad json")), (2, _mood(json.dumps(["happy"])))]),
+            mood_tag_names=_MOOD_NAMES,
             tier_tag_keys=[],
-            tier_tag_rows={},
         )
         result = compute_tag_correlation_matrix(params)
         # Should not raise; just skip malformed rows
         assert isinstance(result.mood_correlations, dict)
+
+    def test_mood_tier_correlation_is_share_of_mood_songs_carrying_each_tier_value(self) -> None:
+        """Spec: mood-to-tier correlation = songs with the mood and tier value / songs with the mood, rounded to 3 places."""
+        energy = "nom:energy_tier"
+        tier = lambda value: TagRef(name=energy, value=value, namespace="nom")  # noqa: E731
+        params = ComputeTagCorrelationMatrixParams(
+            namespace="nom",
+            top_n=10,
+            incidence=_incidence(
+                [
+                    (1, _mood("happy")),
+                    (2, _mood("happy")),
+                    (3, _mood("happy")),
+                    (4, _mood("calm")),
+                    (1, tier("high")),
+                    (2, tier("high")),
+                    (3, tier("low")),
+                    (4, tier("high")),
+                ]
+            ),
+            mood_tag_names=_MOOD_NAMES,
+            tier_tag_keys=[energy],
+        )
+        result = compute_tag_correlation_matrix(params)
+        assert result.mood_tier_correlations["happy"] == {"high_energy": 0.667, "low_energy": 0.333}
+        assert result.mood_tier_correlations["calm"] == {"high_energy": 1.0}
+        assert result.mood_correlations["happy"] == {"calm": 0.0}
+
+    def test_a_song_with_a_mood_in_two_tiers_counts_once(self) -> None:
+        """Spec: correlations count songs, not assignments (same mood in strict and loose is one song)."""
+        params = ComputeTagCorrelationMatrixParams(
+            namespace="nom",
+            top_n=10,
+            incidence=_incidence(
+                [
+                    (1, _mood("happy", "strict")),
+                    (1, _mood("happy", "loose")),
+                    (1, _mood("calm", "loose")),
+                    (2, _mood("happy", "strict")),
+                ]
+            ),
+            mood_tag_names=_MOOD_NAMES,
+            tier_tag_keys=[],
+        )
+        result = compute_tag_correlation_matrix(params)
+        assert result.mood_correlations["happy"] == {"calm": 0.5}
+        assert result.mood_correlations["calm"] == {"happy": 1.0}
 
 
 @pytest.mark.unit

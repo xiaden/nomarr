@@ -19,11 +19,12 @@ from __future__ import annotations
 import logging
 import threading
 from collections import Counter
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
 from nomarr.components.tagging.genre_sound_comp import (
     LABEL_TAGS,
+    AlbumFixes,
     GenreFix,
     LibraryReading,
     SharedFix,
@@ -86,6 +87,7 @@ Filter = Literal["both", "add", "remove"]
 _DAY_MS = 86_400_000
 _WIKI_FRESH_MS: dict[WikiState, int] = {"found": 90 * _DAY_MS, "none": 30 * _DAY_MS, "unavailable": 10 * 60_000}
 _OFTEN_WITH = 6
+_GROUPINGS_KEPT = 8  # filter and dismissed views kept per reading
 
 _SEP = "\x1f"
 
@@ -124,6 +126,13 @@ class GenreSoundFacade:
         self._base: dict[str, float] = {}
         self._reading: LibraryReading | None = None
         self._album_sizes: dict[tuple[str, str], int] = {}
+        # Paging, filters and dismissals re-ask the same reading: keep its locator tokens
+        # and the last grouping (1.9 s a page on the production library, 2026-12-20).
+        # Tokens are keyed by object id: the reading holds every locator it hands out, and
+        # hashing the nested identity dataclasses cost more than the lookups saved.
+        self._tokens: tuple[LibraryReading | None, dict[int, str]] = (None, {})
+        self._grouped: tuple[LibraryReading | None, dict[tuple[Any, ...], tuple[list[AlbumFixes], int]]] = (None, {})
+        self._grouped_lock = threading.Lock()
         self._keep_lock = threading.Lock()
 
     def status(self) -> SoundIndexStatus:
@@ -282,12 +291,14 @@ class GenreSoundFacade:
             return None
         reading, sizes = self._read(index)
         kept = self._kept()
-        tokens: dict[SongIdentity, str] = {}
+        if self._tokens[0] is not reading:
+            self._tokens = (reading, {})
+        tokens = self._tokens[1]
 
         def token(song: SongIdentity) -> str:
-            found = tokens.get(song)
+            found = tokens.get(id(song))
             if found is None:
-                found = tokens[song] = encode_song_locator(song)
+                found = tokens[id(song)] = encode_song_locator(song)
             return found
 
         def is_dismissed(song: SongIdentity, fix: GenreFix) -> bool:
@@ -312,7 +323,19 @@ class GenreSoundFacade:
             dismissed_count += off
             return off == dismissed
 
-        albums = group_fixes(reading.songs, sizes, include)
+        if self._grouped[0] is not reading:
+            self._grouped = (reading, {})
+        groupings = self._grouped[1]
+        grouping = (frozenset(kept), direction, family, dismissed)
+        cached = groupings.get(grouping)
+        if cached is not None:
+            albums, dismissed_count = cached
+        else:
+            albums = group_fixes(reading.songs, sizes, include)
+            with self._grouped_lock:
+                while len(groupings) >= _GROUPINGS_KEPT:
+                    del groupings[next(iter(groupings))]  # oldest first
+                groupings[grouping] = (albums, dismissed_count)
 
         def shared_view(fix: SharedFix) -> GenreFixView:
             return GenreFixView(

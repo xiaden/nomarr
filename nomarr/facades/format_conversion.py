@@ -91,32 +91,21 @@ class FormatConversionFacade:
     def reacquire(self, limit: int = 500) -> list[ReacquireGroup]:
         """Songs flagged for re-acquiring, grouped by reason, largest group first."""
         by_reason: dict[str, ReacquireGroup] = {}
-        for locator, reason, source, total in self._db.library.list_reacquire(limit):
+        for locator, reason, source, total, path, shown in self._db.library.list_reacquire(limit):
             group = by_reason.setdefault(reason, ReacquireGroup(reason=reason, songs=[], total=total))
-            song = self._reacquire_song(locator, source)
-            if song is not None:
-                group.songs.append(song)
+            group.songs.append(
+                ReacquireSong(
+                    file_id=encode_song_locator(locator),
+                    title=shown["title"],
+                    artist=shown["artist"],
+                    album=shown["album"],
+                    path=path,
+                    source=source,
+                )
+            )
         for group in by_reason.values():
             group.songs.sort(key=lambda s: s.path)
         return sorted(by_reason.values(), key=lambda g: -g.total)
-
-    def _reacquire_song(self, locator: SongIdentity, source: str | None) -> ReacquireSong | None:
-        song = self._db.library.get_song(locator)
-        if song is None:
-            return None
-        tags = self._db.library.list_tags_for_song(locator)
-
-        def first(name: str) -> str:
-            return next((str(a.value) for a in tags if a.namespace == "default" and a.name == name), "")
-
-        return ReacquireSong(
-            file_id=encode_song_locator(locator),
-            title=first("title"),
-            artist=first("artist"),
-            album=first("album"),
-            path=song.path,
-            source=source,
-        )
 
     def dismiss_reacquire(self, song_token: str) -> bool:
         """Keep a flagged song as it is: take its flag off.

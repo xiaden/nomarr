@@ -50,7 +50,11 @@ export function MoodMix() {
               return (
                 <li key={song.file_id} className="flex items-center gap-1">
                   <PlayButton
-                    song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }}
+                    song={{
+                      fileId: song.file_id,
+                      title: song.title ?? song.path.split("/").pop() ?? "",
+                      artist: song.artist,
+                    }}
                   />
                   <button
                     type="button"
@@ -88,7 +92,9 @@ export function MoodMix() {
             The mood mix index isn't built yet. Build the mood index in Research &rarr; Moods, then come back.
           </p>
         )}
-        <Explain id="playlists.mood-mix" title="How does it work?">{MOOD_MIX_HOW}</Explain>
+        <Explain id="playlists.mood-mix" title="How does it work?">
+          {MOOD_MIX_HOW}
+        </Explain>
         {mix.isError && <p className="mt-2 text-sm text-alert">{mix.error.message}</p>}
       </Card>
 
@@ -107,7 +113,9 @@ export function MoodMix() {
                     <td className="w-8 py-1.5 text-faint">{index + 1}</td>
                     <td className="py-1.5">
                       <span className="flex items-center gap-1">
-                        {song.file_id && <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />}
+                        {song.file_id && (
+                          <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
+                        )}
                         {song.title}
                       </span>
                     </td>

@@ -9,7 +9,7 @@
 Nomarr connects to [Navidrome](https://www.navidrome.org/) in two ways:
 
 - **From the web UI** (this page): build smart playlists from Nomarr's tags and download them as `.nsp` files, get the `navidrome.toml` snippet that makes Navidrome show Nomarr's tags, and let Nomarr trigger a Navidrome rescan after it writes tags.
-- **Through the Navidrome plugin** (see [navidrome-plugin/README.md](../../navidrome-plugin/README.md)): Instant Mix from audio similarity, scheduled personal playlists built from your listening, and one mood mix per mood. The plugin is the part that talks to Navidrome's playlists; Nomarr only returns portable track descriptors (title, artist, album, duration), so Nomarr and Navidrome only need to hold the same songs.
+- **Through the Navidrome plugin** (see [nomarr-navidrome-plugin](https://github.com/xiaden/nomarr-navidrome-plugin)): Instant Mix from audio similarity, scheduled personal playlists built from your listening, and one mood mix per mood. The plugin is the part that talks to Navidrome's playlists; Nomarr only returns portable track descriptors (title, artist, album, duration), so Nomarr and Navidrome only need to hold the same songs.
 
 All of the web UI parts live in the **Playlists** area, in four tabs: **Smart playlists**, **Mood mix**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
 
@@ -97,7 +97,7 @@ These exist as API endpoints only; the web UI has no panel for them. See [API In
 
 ## Plugin and personal playlists
 
-For Instant Mix, personal playlists and mood-mix playlists inside Navidrome, install the Navidrome plugin. Its [README](../../navidrome-plugin/README.md) covers building it for your hostnames, installing it, enrolling it with Nomarr, and its settings.
+For Instant Mix, personal playlists and mood-mix playlists inside Navidrome, install the Navidrome plugin. Its [README](https://github.com/xiaden/nomarr-navidrome-plugin) covers building it for your hostnames, installing it, enrolling it with Nomarr, and its settings.
 
 Personal playlists are built from a *taste profile*: genre-scoped clusters derived from your most-played tracks, for each Navidrome user the plugin is configured for.
 
@@ -263,7 +263,7 @@ A: Smart playlists are re-evaluated by Navidrome as tags change. After a recalib
 ## See Also
 
 - [Getting Started](getting_started.md) - Initial setup
-- [Navidrome plugin](../../navidrome-plugin/README.md) - Build, install and configure the plugin
+- [Navidrome plugin](https://github.com/xiaden/nomarr-navidrome-plugin) - Build, install and configure the plugin
 - [Playlist Import](playlist_import.md) - Import Spotify/Deezer playlists
 - [Troubleshooting](troubleshooting.md) - Common issues and solutions
 - Interactive API docs at `http://localhost:8356/docs`

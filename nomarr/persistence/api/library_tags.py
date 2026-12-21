@@ -23,6 +23,8 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
@@ -38,6 +40,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
     TagRef,
     TagUsage,
 )
+from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 from nomarr.persistence.mappers.song_tag_mapper import (
     song_from_row,
     song_tag_assignment_from_batch_row,
@@ -202,7 +205,7 @@ class LibraryTagsDb:
         rows = self._song_tag_repo.get_tags_for_song(song_id)
         return tuple(song_tag_assignment_from_row(r, song=song) for r in rows)
 
-    def list_all_tag_names(self, limit: int) -> list[str]:
+    def list_all_tag_names(self, limit: int | None) -> list[str]:
         """Return distinct tag names, up to the given limit."""
         return self._tag_repo.list_all_tag_names(limit=limit)
 
@@ -236,12 +239,21 @@ class LibraryTagsDb:
         *,
         name: str | None = None,
         search: str | None = None,
+        namespace: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> tuple[TagUsage, ...]:
         """List tags with pre-computed song counts as typed ``TagUsage`` values."""
-        rows = self._tag_repo.list_tags_with_song_count(name=name, search=search, limit=limit, offset=offset)
+        rows = self._tag_repo.list_tags_with_song_count(
+            name=name, search=search, namespace=namespace, limit=limit, offset=offset
+        )
         return tuple(tag_usage_from_row(r) for r in rows)
+
+    def list_tag_name_summaries(self, *, name_prefix: str | None = None) -> dict[str, tuple[int, int]]:
+        """``{name: (distinct values, song assignments)}`` for every tag name, optionally by prefix."""
+        return {
+            name: (values, songs) for name, values, songs in self._tag_repo.tag_name_summaries(name_prefix=name_prefix)
+        }
 
     def list_genre_tags_for_songs(
         self,
@@ -370,8 +382,10 @@ class LibraryTagsDb:
             )
         )
 
-    def list_tag_values_by_song(self, names: Collection[str]) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
-        """Every song's values for the ``default``-namespace tag *names*, in one read.
+    def list_tag_values_by_song(
+        self, names: Collection[str], *, namespace: str = "default"
+    ) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
+        """Every song's values for the tag *names* in *namespace* (``default`` unless given), in one read.
 
         Songs are keyed by library UUID + normalized path only (no library name
         or root), the same keys ``db.ml.list_cold_vectors`` uses, so the two
@@ -379,11 +393,50 @@ class LibraryTagsDb:
         """
         libraries: dict[str, LibraryIdentity] = {}
         found: dict[SongIdentity, dict[str, list[str]]] = {}
-        for library_uuid, path, name, value in self._song_tag_repo.list_values_by_song(names, namespace="default"):
+        for library_uuid, path, name, value in self._song_tag_repo.list_values_by_song(names, namespace=namespace):
             library = libraries.setdefault(library_uuid, LibraryIdentity(library_uuid=library_uuid))
             song = SongIdentity(library=library, normalized_path=path)
             found.setdefault(song, {}).setdefault(name, []).append(value)
         return {song: {name: tuple(values) for name, values in by_name.items()} for song, by_name in found.items()}
+
+    def tag_incidence(self, names: Collection[str], *, library: LibraryIdentity | None = None) -> TagIncidence:
+        """Which songs carry tags named *names* (any namespace), optionally within one library."""
+        rows, song_ids, tag_ids = self._song_tag_repo.tag_incidence(
+            names, library_uuid=None if library is None else library.library_uuid
+        )
+        tags = tuple(TagRef(name=name, value=value, namespace=namespace) for _, namespace, name, value in rows)
+        if not song_ids:
+            empty = np.zeros(0, dtype=np.int32)
+            return TagIncidence(tags=tags, song_index=empty, tag_index=empty, song_count=0)
+        unique_songs, song_index = np.unique(np.asarray(song_ids, dtype=np.int64), return_inverse=True)
+        column_ids = np.asarray([row[0] for row in rows], dtype=np.int64)
+        by_id = np.argsort(column_ids)
+        tag_index = by_id[np.searchsorted(column_ids, np.asarray(tag_ids, dtype=np.int64), sorter=by_id)]
+        return TagIncidence(
+            tags=tags,
+            song_index=song_index.astype(np.int32),
+            tag_index=tag_index.astype(np.int32),
+            song_count=len(unique_songs),
+        )
+
+    def top_tags_by_song_count(
+        self,
+        *,
+        limit: int,
+        namespace: str | None = None,
+        name: str | None = None,
+        exclude_namespace: str | None = None,
+    ) -> tuple[TagUsage, ...]:
+        """The *limit* most-assigned matching tags plus any tied with the last; unordered."""
+        rows = self._song_tag_repo.top_tags_by_song_count(
+            limit=limit, namespace=namespace, name=name, exclude_namespace=exclude_namespace
+        )
+        return tuple(tag_usage_from_row(r) for r in rows)
+
+    def count_distinct_values_in_library(self, name: str, library: LibraryIdentity) -> int:
+        """Distinct values of tag *name* among one library's songs (0 for an unknown library)."""
+        row = self._library_repo.get_library_by_uuid(library.library_uuid)
+        return 0 if row is None else self._song_tag_repo.count_distinct_values_in_library(name, int(row["id"]))
 
     def tag_values_by_song_signature(self, names: Collection[str]) -> tuple[int, int]:
         """A cheap fingerprint of ``list_tag_values_by_song(names)``: equal fingerprints mean the same answer."""

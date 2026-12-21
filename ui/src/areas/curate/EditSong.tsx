@@ -17,7 +17,8 @@ function TagEditor({ fileId }: { fileId: string }) {
   const queryClient = useQueryClient();
   const tags = useQuery({
     queryKey: ["curate", "file", fileId],
-    queryFn: async () => unwrap(await api.GET("/api/web/library/file/{file_id}/tag", { params: { path: { file_id: fileId } } })),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/library/file/{file_id}/tag", { params: { path: { file_id: fileId } } })),
   });
   const current = useMemo(() => {
     const byKey = new Map<string, string[]>();
@@ -26,14 +27,24 @@ function TagEditor({ fileId }: { fileId: string }) {
       byKey.set(tag.key, [...(byKey.get(tag.key) ?? []), tag.value]);
     }
     for (const key of COMMON) if (!byKey.has(key)) byKey.set(key, []);
-    return [...byKey.entries()].sort(([a], [b]) => (COMMON.indexOf(a) + 1 || 99) - (COMMON.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    return [...byKey.entries()].sort(
+      ([a], [b]) => (COMMON.indexOf(a) + 1 || 99) - (COMMON.indexOf(b) + 1 || 99) || a.localeCompare(b),
+    );
   }, [tags.data]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: async () => {
       for (const [name, text] of Object.entries(draft)) {
-        const values = text.split(";").map((value) => value.trim()).filter(Boolean);
-        unwrap(await api.PATCH("/api/web/tag-curation/file/{file_id}/tag", { params: { path: { file_id: fileId } }, body: { name, values } }));
+        const values = text
+          .split(";")
+          .map((value) => value.trim())
+          .filter(Boolean);
+        unwrap(
+          await api.PATCH("/api/web/tag-curation/file/{file_id}/tag", {
+            params: { path: { file_id: fileId } },
+            body: { name, values },
+          }),
+        );
       }
     },
     onSuccess: () => {
@@ -52,7 +63,11 @@ function TagEditor({ fileId }: { fileId: string }) {
         {current.map(([key, values]) => (
           <label key={key} className="grid items-center gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
             <span className="text-sm text-muted">{key.replace("_", " ")}</span>
-            <Input className="h-9" value={draft[key] ?? values.join("; ")} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+            <Input
+              className="h-9"
+              value={draft[key] ?? values.join("; ")}
+              onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+            />
           </label>
         ))}
       </div>
@@ -81,15 +96,32 @@ export function EditSong() {
       <CardTitle>Edit one song</CardTitle>
       <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
         <Search className="size-4 text-faint" />
-        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Find a song…" className="h-10 w-full bg-transparent outline-none" />
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Find a song…"
+          className="h-10 w-full bg-transparent outline-none"
+        />
       </label>
-      <Explain id="curate.edit-song" title="How editing works">{EDIT_SONG}</Explain>
+      <Explain id="curate.edit-song" title="How editing works">
+        {EDIT_SONG}
+      </Explain>
       {deferred && !fileId && (
         <ul className="mt-2 max-h-56 overflow-y-auto text-sm">
           {songs.data?.files.map((song) => (
             <li key={song.file_id} className="flex items-center gap-1">
-              <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
-              <button type="button" onClick={() => setFileId(song.file_id)} className="w-full truncate rounded px-2 py-1 text-left hover:bg-raised">
+              <PlayButton
+                song={{
+                  fileId: song.file_id,
+                  title: song.title ?? song.path.split("/").pop() ?? "",
+                  artist: song.artist,
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setFileId(song.file_id)}
+                className="w-full truncate rounded px-2 py-1 text-left hover:bg-raised"
+              >
                 {song.title ?? song.path.split("/").pop()} <span className="text-faint">· {song.artist}</span>
               </button>
             </li>

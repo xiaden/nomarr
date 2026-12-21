@@ -11,22 +11,12 @@ import { Advanced, Explain } from "@/ui/Layers";
 
 type Row = components["schemas"]["SectionThresholdItem"];
 
-function BackboneRow({
-  row,
-  minimum,
-  maximum,
-}: {
-  row: Row;
-  minimum: number;
-  maximum: number;
-}) {
+function BackboneRow({ row, minimum, maximum }: { row: Row; minimum: number; maximum: number }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
   const value = Number(draft ?? row.threshold);
   const issue =
-    draft !== null && !(value >= minimum && value <= maximum)
-      ? `Use a value from ${minimum} to ${maximum}.`
-      : null;
+    draft !== null && !(value >= minimum && value <= maximum) ? `Use a value from ${minimum} to ${maximum}.` : null;
   const done = () => {
     setDraft(null);
     void queryClient.invalidateQueries({ queryKey: ["research", "sections"] });
@@ -34,25 +24,19 @@ function BackboneRow({
   const save = useMutation({
     mutationFn: async () =>
       unwrap(
-        await api.PUT(
-          "/api/web/machine-learning/section-thresholds/{backbone}",
-          {
-            params: { path: { backbone: row.backbone } },
-            body: { threshold: value },
-          },
-        ),
+        await api.PUT("/api/web/machine-learning/section-thresholds/{backbone}", {
+          params: { path: { backbone: row.backbone } },
+          body: { threshold: value },
+        }),
       ),
     onSuccess: done,
   });
   const reset = useMutation({
     mutationFn: async () =>
       unwrap(
-        await api.DELETE(
-          "/api/web/machine-learning/section-thresholds/{backbone}",
-          {
-            params: { path: { backbone: row.backbone } },
-          },
-        ),
+        await api.DELETE("/api/web/machine-learning/section-thresholds/{backbone}", {
+          params: { path: { backbone: row.backbone } },
+        }),
       ),
     onSuccess: done,
   });
@@ -72,19 +56,11 @@ function BackboneRow({
           onChange={(event) => setDraft(event.target.value)}
         />
         <span className="text-xs text-faint">
-          {row.is_default ? (
-            "measured default"
-          ) : (
-            <span className="text-accent">custom · default {row.default}</span>
-          )}
+          {row.is_default ? "measured default" : <span className="text-accent">custom · default {row.default}</span>}
         </span>
         {draft !== null && (
           <>
-            <Button
-              size="sm"
-              disabled={!!issue || save.isPending}
-              onClick={() => save.mutate()}
-            >
+            <Button size="sm" disabled={!!issue || save.isPending} onClick={() => save.mutate()}>
               Save
             </Button>
             <Button size="sm" tone="ghost" onClick={() => setDraft(null)}>
@@ -93,12 +69,7 @@ function BackboneRow({
           </>
         )}
         {!row.is_default && draft === null && (
-          <Button
-            size="sm"
-            tone="ghost"
-            disabled={reset.isPending}
-            onClick={() => reset.mutate()}
-          >
+          <Button size="sm" tone="ghost" disabled={reset.isPending} onClick={() => reset.mutate()}>
             <RotateCcw className="size-4" /> Reset to {row.default}
           </Button>
         )}
@@ -112,18 +83,14 @@ function BackboneRow({
 export function SectionThresholds() {
   const list = useQuery({
     queryKey: ["research", "sections"],
-    queryFn: async () =>
-      unwrap(await api.GET("/api/web/machine-learning/section-thresholds")),
+    queryFn: async () => unwrap(await api.GET("/api/web/machine-learning/section-thresholds")),
   });
   return (
     <>
       <Explain id="research.sections" title="How songs are cut into sections">
         {SECTIONS_HOW}
       </Explain>
-      <Advanced
-        id="research.sections.edit"
-        title="Section threshold per backbone"
-      >
+      <Advanced id="research.sections.edit" title="Section threshold per backbone">
         {list.data && (
           <ul className="divide-y divide-line">
             {list.data.backbones.map((row) => (

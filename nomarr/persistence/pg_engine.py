@@ -39,8 +39,11 @@ def create_pg_engine(
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_pre_ping=True,
+        # JIT compiling a plan costs 0.1-0.3 s up front, more than the short reads
+        # behind the web pages take to run: the re-acquire list ran 389 ms with it
+        # and 62 ms without.
         connect_args={
-            "options": "-c statement_timeout=30000",
+            "options": "-c statement_timeout=30000 -c jit=off",
         },
     )
     trace_engine(engine)

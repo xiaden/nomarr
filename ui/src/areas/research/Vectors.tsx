@@ -14,13 +14,10 @@ export function VectorsTab() {
     queryKey: ["research", "vectors"],
     queryFn: async () => unwrap(await api.GET("/api/web/vector/stats")).stats,
   });
-  const done = () =>
-    void queryClient.invalidateQueries({ queryKey: ["research", "vectors"] });
+  const done = () => void queryClient.invalidateQueries({ queryKey: ["research", "vectors"] });
   const promote = useMutation({
     mutationFn: async (backbone_id: string) =>
-      unwrap(
-        await api.POST("/api/web/vector/promote", { body: { backbone_id } }),
-      ),
+      unwrap(await api.POST("/api/web/vector/promote", { body: { backbone_id } })),
     onSuccess: done,
   });
   const rebuild = useMutation({
@@ -65,17 +62,12 @@ export function VectorsTab() {
           </tbody>
         </table>
         {stats.data?.length === 0 && (
-          <p className="mt-2 text-sm text-muted">
-            No embeddings yet — they appear as songs are analysed.
-          </p>
+          <p className="mt-2 text-sm text-muted">No embeddings yet — they appear as songs are analysed.</p>
         )}
         <Advanced id="research.vectors.tools" title="Maintenance">
           <div className="flex flex-col gap-3">
             {stats.data?.map((row) => (
-              <div
-                key={row.backbone_id}
-                className="flex flex-wrap items-center gap-2 text-sm"
-              >
+              <div key={row.backbone_id} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="w-24 font-medium">{row.backbone_id}</span>
                 <ConfirmButton
                   tone="quiet"

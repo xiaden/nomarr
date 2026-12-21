@@ -7,13 +7,29 @@ import { Card, CardTitle } from "@/ui/Card";
 import { Input } from "@/ui/Field";
 import { Advanced } from "@/ui/Layers";
 
-function FieldRow({ field, value, draft, onDraft }: { field: SettingField; value: unknown; draft?: string; onDraft: (value: string) => void }) {
+function FieldRow({
+  field,
+  value,
+  draft,
+  onDraft,
+}: {
+  field: SettingField;
+  value: unknown;
+  draft?: string;
+  onDraft: (value: string) => void;
+}) {
   const id = `setting-${field.key}`;
   if (field.kind === "boolean") {
     const checked = draft !== undefined ? draft === "true" : value === true;
     return (
       <label htmlFor={id} className="flex cursor-pointer items-start gap-3 py-2">
-        <input id={id} type="checkbox" className="mt-1 accent-[var(--accent)]" checked={checked} onChange={(event) => onDraft(String(event.target.checked))} />
+        <input
+          id={id}
+          type="checkbox"
+          className="mt-1 accent-[var(--accent)]"
+          checked={checked}
+          onChange={(event) => onDraft(String(event.target.checked))}
+        />
         <span>
           <span className="block">{field.label}</span>
           <span className="block text-sm text-muted">{field.help}</span>

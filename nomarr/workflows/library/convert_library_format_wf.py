@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.conversion.audio_probe_comp import ProbeError, ffmpeg_has_soxr, measure_cutoff_hz, probe_audio
 from nomarr.components.conversion.conversion_record_comp import conversion_source, record_conversion
-from nomarr.components.conversion.format_plan_comp import songs_in_scope
+from nomarr.components.conversion.format_plan_comp import songs_in_scope, split_done
 from nomarr.components.conversion.format_policy_comp import (
     decide,
     reacquire_reason,
@@ -110,14 +110,28 @@ def convert_library_format_workflow(
     worker_id: str,
 ) -> ConversionResult:
     """Convert every song in *library* (or under *folder*) that *policy* says to convert."""
-    songs = songs_in_scope(db, library, folder)
-    result = ConversionResult(songs=len(songs))
+    in_scope = songs_in_scope(db, library, folder)
+    # Songs an earlier run already converted are left out before any claim or probe, so
+    # a restarted run starts where the last one stopped instead of walking the library.
+    songs, done_before = split_done(db, library, in_scope, policy)
+    result = ConversionResult(songs=len(in_scope))
+    if done_before:
+        reason = f"already {policy.target_format.label}"
+        result.skipped += done_before
+        result.skip_reasons[reason] = done_before
     workers = max(1, workers)
     soxr = ffmpeg_has_soxr()
     write_mode = library.file_write_mode
     has_calibration = bool(db.app.get_calibration_version())
     progress(total=len(songs), done=0, current=None)
-    logger.info("[convert] %s: %d songs to %s with %d workers", library.name, len(songs), policy.target_label, workers)
+    logger.info(
+        "[convert] %s: %d songs to %s with %d workers (%d already done, left out)",
+        library.name,
+        len(songs),
+        policy.target_label,
+        workers,
+        done_before,
+    )
 
     pending = iter(songs)
     in_flight: dict[Future[_Work], _Item] = {}
@@ -379,6 +393,7 @@ def _fsync_dir(directory: Path) -> None:
 
 
 def _fail(result: ConversionResult, path: str, reason: str) -> None:
+    logger.warning("[convert] Failed %s: %s", path, reason)
     result.failed += 1
     if len(result.failures) < _MAX_LISTED_FAILURES:
         result.failures.append(ConversionFailure(path=path, reason=reason))

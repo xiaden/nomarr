@@ -12,10 +12,13 @@ import { PlayButton } from "@/ui/PlayButton";
 function FileTags({ fileId }: { fileId: string }) {
   const tags = useQuery({
     queryKey: ["research", "file-tags", fileId],
-    queryFn: async () => unwrap(await api.GET("/api/web/library/file/{file_id}/tag", { params: { path: { file_id: fileId } } })),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/library/file/{file_id}/tag", { params: { path: { file_id: fileId } } })),
   });
   if (!tags.data) return null;
-  const sorted = [...tags.data.tags].sort((a, b) => Number(a.is_nomarr) - Number(b.is_nomarr) || a.key.localeCompare(b.key));
+  const sorted = [...tags.data.tags].sort(
+    (a, b) => Number(a.is_nomarr) - Number(b.is_nomarr) || a.key.localeCompare(b.key),
+  );
   return (
     <Card>
       <CardTitle aside={<PlayButton song={{ fileId, title: tags.data.path.split("/").pop() ?? "" }} />}>
@@ -26,7 +29,9 @@ function FileTags({ fileId }: { fileId: string }) {
         <tbody className="divide-y divide-line">
           {sorted.map((tag, index) => (
             <tr key={`${tag.key}-${index}`}>
-              <td className={`py-1.5 pr-4 align-top font-mono text-xs ${tag.is_nomarr ? "text-accent" : "text-muted"}`}>{tag.key}</td>
+              <td className={`py-1.5 pr-4 align-top font-mono text-xs ${tag.is_nomarr ? "text-accent" : "text-muted"}`}>
+                {tag.key}
+              </td>
               <td className="break-all">{tag.value}</td>
             </tr>
           ))}
@@ -46,14 +51,27 @@ export function InspectTab() {
       <Card>
         <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
           <Search className="size-4 text-faint" />
-          <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Find a song…" className="h-10 w-full bg-transparent outline-none" />
+          <input
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Find a song…"
+            className="h-10 w-full bg-transparent outline-none"
+          />
         </label>
-        <Explain id="research.inspect" title="What you're seeing">{INSPECT_HOW}</Explain>
+        <Explain id="research.inspect" title="What you're seeing">
+          {INSPECT_HOW}
+        </Explain>
         {deferred && (
           <ul className="mt-3 max-h-64 overflow-y-auto text-sm">
             {songs.data?.files.map((song) => (
               <li key={song.file_id} className="flex items-center gap-1">
-                <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
+                <PlayButton
+                  song={{
+                    fileId: song.file_id,
+                    title: song.title ?? song.path.split("/").pop() ?? "",
+                    artist: song.artist,
+                  }}
+                />
                 <button
                   type="button"
                   onClick={() => setFileId(song.file_id)}

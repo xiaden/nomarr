@@ -40,24 +40,40 @@ function YourMusic() {
             className="h-11 w-full bg-transparent outline-none"
           />
         </label>
-        <Explain id="explore.search" title="Search tips">{SEARCH_HELP}</Explain>
+        <Explain id="explore.search" title="Search tips">
+          {SEARCH_HELP}
+        </Explain>
       </div>
       {search.isError && <p className="text-alert">{search.error.message}</p>}
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {search.data?.files.map((song) => (
           <li key={song.file_id} className="flex items-center pl-2">
-            <PlayButton song={{ fileId: song.file_id, title: song.title ?? song.path.split("/").pop() ?? "", artist: song.artist }} />
-            <button type="button" onClick={() => setOpen(song)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-2 pr-4 text-left hover:bg-raised">
+            <PlayButton
+              song={{
+                fileId: song.file_id,
+                title: song.title ?? song.path.split("/").pop() ?? "",
+                artist: song.artist,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setOpen(song)}
+              className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-2 pr-4 text-left hover:bg-raised"
+            >
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{song.title ?? song.path.split("/").pop()}</span>
-                <span className="block truncate text-sm text-muted">{[song.artist, song.album].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-sm text-muted">
+                  {[song.artist, song.album].filter(Boolean).join(" · ")}
+                </span>
               </span>
               <span className="hidden flex-wrap justify-end gap-1 sm:flex">
-                {moodsOf(song, "strict").slice(0, 3).map((mood) => (
-                  <span key={mood} className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
-                    {mood}
-                  </span>
-                ))}
+                {moodsOf(song, "strict")
+                  .slice(0, 3)
+                  .map((mood) => (
+                    <span key={mood} className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
+                      {mood}
+                    </span>
+                  ))}
               </span>
             </button>
           </li>
@@ -91,7 +107,9 @@ function Collection() {
   });
   const stats = overview.data?.stats;
   const hours = stats ? Math.round(stats.total_duration_ms / 3_600_000) : 0;
-  const years = (overview.data?.year_distribution ?? []).filter((item) => Number(item.year) > 1000).sort((a, b) => Number(a.year) - Number(b.year));
+  const years = (overview.data?.year_distribution ?? [])
+    .filter((item) => Number(item.year) > 1000)
+    .sort((a, b) => Number(a.year) - Number(b.year));
 
   return (
     <>
@@ -111,12 +129,20 @@ function Collection() {
       )}
       <Card>
         <CardTitle>Moods across your library</CardTitle>
-        <BarList items={(moods.data?.mood_distribution ?? []).slice(0, 15).map((item) => ({ label: item.mood, value: item.count }))} />
+        <BarList
+          items={(moods.data?.mood_distribution ?? [])
+            .slice(0, 15)
+            .map((item) => ({ label: item.mood, value: item.count }))}
+        />
         <Explain id="explore.insights">{INSIGHTS}</Explain>
       </Card>
       <Card>
         <CardTitle>Genres</CardTitle>
-        <BarList items={(overview.data?.genre_distribution ?? []).slice(0, 15).map((item) => ({ label: item.genre, value: item.count }))} />
+        <BarList
+          items={(overview.data?.genre_distribution ?? [])
+            .slice(0, 15)
+            .map((item) => ({ label: item.genre, value: item.count }))}
+        />
       </Card>
       {years.length > 1 && (
         <Card>
@@ -126,7 +152,10 @@ function Collection() {
               <BarChart data={years}>
                 <XAxis dataKey="year" stroke={token("faint")} fontSize={11} tickLine={false} />
                 <YAxis stroke={token("faint")} fontSize={11} tickLine={false} allowDecimals={false} width={30} />
-                <Tooltip cursor={{ fill: "var(--raised)" }} contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)" }} />
+                <Tooltip
+                  cursor={{ fill: "var(--raised)" }}
+                  contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)" }}
+                />
                 <Bar dataKey="count" fill={token("accent")} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>

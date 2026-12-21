@@ -234,7 +234,7 @@ cd ..
 ### Writing a Test
 
 - Put it under `tests/`, mirroring the `nomarr/` path (for example `nomarr/components/tagging/x_comp.py` -> `tests/unit/components/tagging/test_x_comp.py`); files are `test_*.py`. Mark tests that need PostgreSQL with `@pytest.mark.requires_database` (fixtures in `tests/characterization/conftest.py` and `tests/integration/conftest.py` start a pgvector container with testcontainers, or use `NOMARR_TEST_DATABASE_URL`). Markers are listed in `pyproject.toml` (`--strict-markers`); see [tests/TEST_STRUCTURE.md](tests/TEST_STRUCTURE.md).
-- A test exists to prove a condition someone asked for. Each new or materially changed test carries an `` line in its docstring naming the issue, request or decision it proves (see any file in `tests/unit/helpers/` for the form). Tests that only exercise internals, pin the shape of source or config files, or pad coverage are not accepted.
+- Every test evidences a recorded spec or requirement and names it with `@pytest.mark.spec("<stable id>")`; the test run fails otherwise. A test that only proves how the code happens to work is not accepted. See `tests/TEST_STRUCTURE.md`.
 - Every non-public API route must require a session or API key; `tests/unit/interfaces/test_route_authentication.py` enforces it.
 
 ### Building the Docker image
