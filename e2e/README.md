@@ -31,8 +31,9 @@ npx playwright test --project=chromium
 | --- | --- | --- |
 | `E2E_BASE_URL` | `http://localhost:8356` | Where Nomarr is served |
 | `E2E_WEB_PASSWORD` | required | Admin password for login |
-| `NOMARR_CONTAINER_NAME` | `nomarr` | Container `setup.spec.ts` copies the fixture library into with `docker exec` (skipped without Docker access) |
+| `NOMARR_CONTAINER_NAME` | `nomarr` | Container `setup.spec.ts` streams the fixture library into with `docker exec` (skipped without Docker access) |
 | `E2E_LIBRARY_ROOT` | `/media` | The container's library root (`NOMARR_LIBRARY_ROOT`) |
 
-The fixture library is `tests/fixtures/library/good`, which ships in the
-image at `/app/tests/fixtures/library/good`.
+The fixture library is `tests/fixtures/library/good` in this checkout. The
+production image carries no `tests/`, so `setup.spec.ts` streams the folder
+into the container itself (tar over `docker exec`, as the container's user).

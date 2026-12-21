@@ -4,7 +4,33 @@ How tests are organized in Nomarr, which pytest markers exist, and what a new te
 
 ## Policy
 
-A test exists to prove a condition someone asked for: a user request, an issue, or a recorded decision. Each new or materially changed test carries an `` line (usually in the module or test docstring) naming that source. Tests that only exercise internals, pin the shape of source or config files, or pad coverage are not accepted. See `docs/dev/architecture.md` and `tests/test_architecture_qc.py` for examples of the form.
+Every test exists to evidence a governance record in Large Luigi (a SPEC, ASR or CSR), or it does not exist. The rules are record `20261221-011205-every-nomarr-test-proves-a-recorded-spec-or-requirement`:
+
+- No spec, but there should be one: settle the spec with the maintainer first, then the test evidences it.
+- No spec, and it only proves how the code happens to work: delete the test.
+- A test proves both sides of its spec: what must be accepted, and every way input must be refused (look-alikes, wrong types, boundaries, hostile input).
+- A regression strengthens the existing test of its spec; it does not add a new one.
+- Refactor-safety tests are removed after the refactor; TDD tests stay only if they prove a spec.
+- When a record changes, the tests that evidence it change with it.
+
+### Naming the record
+
+Mark the test, its class or its module with the record's stable id:
+
+```python
+@pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
+def test_single_and_batch_reads_keep_write_order(...): ...
+```
+
+UI tests name it in a comment at the test: `// Spec: <stable id>`.
+
+The run checks this before any test starts (`tests/spec_check.py`): a test that names no record, or a record that is not in `tests/specs.json`, fails the run. `tests/specs.json` is a snapshot of the records the tests name, so the check works offline (in the image too); refresh it after naming a new record:
+
+```bash
+LUIGI_SERVICE_URL=http://<luigi>:3000 LUIGI_AGENT_ACCESS_TOKEN_FILE=<key file> python3 scripts/tools/export_specs.py
+```
+
+Tests that named no record when the check arrived are listed in `tests/spec_baseline.txt`. It only shrinks: when a listed test gets its spec (or is deleted), run `pytest --collect-only -q --spec-baseline=prune` to drop its line. Nothing is ever added to it.
 
 ## Directory structure
 
@@ -43,6 +69,7 @@ The default selection (`addopts`) is `-m "not container_only and not requires_da
 | `requires_models`, `requires_audio`, `requires_essentia`, `requires_tensorflow` | Needs model files, real audio, Essentia, TensorFlow | yes (tests skip themselves when the dependency is missing, for example `pytest.importorskip("essentia")`; the dev venv has no Essentia) |
 | `requires_database` | Needs PostgreSQL + pgvector | **no**; own CI job |
 | `container_only` | Needs the Docker image (GPU, packaged models) | **no** |
+| `checkout_only` | Reads files only the source checkout has (`scripts/`, `build_resources/`, `ui/`) | yes; the image test stage deselects it |
 | `code_smell` | Architecture/style gates in `tests/test_architecture_qc.py` | **no**; own CI job |
 | `characterization` | Facade and service behavior snapshots | yes unless also `requires_database` |
 | `mocked` | Informational: uses mocked dependencies | yes |
@@ -68,6 +95,10 @@ These match the CI jobs in `.github/workflows/backend-tests.yml`:
 
 # PostgreSQL-backed tests (job `database-tests`; needs Docker)
 .venv/bin/pytest tests/ -v -m requires_database
+
+# The shipped image (not a CI job yet): prod plus tests/ and the dev group, dockerfile stage `test`.
+# The only run with Essentia; checkout_only tests are deselected there.
+docker build --target test -t nomarr:test . && docker run --rm --network none nomarr:test
 
 # One file or one test while developing
 .venv/bin/pytest tests/unit/helpers/test_thread_name_helper.py -k name

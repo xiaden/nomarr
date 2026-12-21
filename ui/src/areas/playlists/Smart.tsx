@@ -31,7 +31,10 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (rule: Ru
   const listId = `values-${rule.id}`;
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_9rem_1fr_auto]">
-      <Select value={rule.tag} onChange={(event) => onChange({ ...rule, tag: event.target.value, value: "", op: ops[0] })}>
+      <Select
+        value={rule.tag}
+        onChange={(event) => onChange({ ...rule, tag: event.target.value, value: "", op: ops[0] })}
+      >
         {tags.data?.map((tag) => (
           <option key={tag.key} value={tag.key}>
             {tag.label}
@@ -45,9 +48,16 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (rule: Ru
           </option>
         ))}
       </Select>
-      <Input list={listId} value={rule.value} placeholder="value" onChange={(event) => onChange({ ...rule, value: event.target.value })} />
+      <Input
+        list={listId}
+        value={rule.value}
+        placeholder="value"
+        onChange={(event) => onChange({ ...rule, value: event.target.value })}
+      />
       <datalist id={listId}>
-        {values.data?.slice(0, 200).map((value) => <option key={value} value={value} />)}
+        {values.data?.slice(0, 200).map((value) => (
+          <option key={value} value={value} />
+        ))}
       </datalist>
       <Button tone="ghost" onClick={onRemove} aria-label="Remove rule">
         <Trash2 className="size-4" />
@@ -84,7 +94,11 @@ export function SmartPlaylists() {
         <p className="mb-4 text-sm text-muted">{SMART_INTRO}</p>
         <div className="mb-3 flex items-center gap-2 text-sm">
           Keep songs matching
-          <Select className="h-8 w-24" value={match} onChange={(event) => setMatch(event.target.value as "all" | "any")}>
+          <Select
+            className="h-8 w-24"
+            value={match}
+            onChange={(event) => setMatch(event.target.value as "all" | "any")}
+          >
             <option value="all">all</option>
             <option value="any">any</option>
           </Select>
@@ -103,7 +117,9 @@ export function SmartPlaylists() {
         <Button className="mt-3" size="sm" onClick={() => setRules([...rules, newRule()])}>
           <Plus className="size-4" /> Add rule
         </Button>
-        <Explain id="playlists.smart-how" title="How rules work">{SMART_HOW}</Explain>
+        <Explain id="playlists.smart-how" title="How rules work">
+          {SMART_HOW}
+        </Explain>
         <Advanced id="playlists.raw-query" title="Query">
           <textarea
             value={query}
@@ -123,7 +139,13 @@ export function SmartPlaylists() {
       </Card>
 
       <Card>
-        <CardTitle aside={preview.data && <span className="text-sm text-muted">{preview.data.total_count.toLocaleString()} songs</span>}>
+        <CardTitle
+          aside={
+            preview.data && (
+              <span className="text-sm text-muted">{preview.data.total_count.toLocaleString()} songs</span>
+            )
+          }
+        >
           What matches
         </CardTitle>
         {!query && <p className="text-sm text-faint">Add a rule with a value to see matching songs.</p>}
@@ -131,7 +153,9 @@ export function SmartPlaylists() {
         <ul className="flex flex-col gap-1 text-sm">
           {(preview.data?.sample_tracks as Record<string, string>[] | undefined)?.map((track, index) => (
             <li key={track.file_id ?? index} className="flex items-center gap-1">
-              {track.file_id && <PlayButton song={{ fileId: track.file_id, title: track.title || track.path, artist: track.artist }} />}
+              {track.file_id && (
+                <PlayButton song={{ fileId: track.file_id, title: track.title || track.path, artist: track.artist }} />
+              )}
               <span className="truncate">
                 {track.title || track.path} <span className="text-muted">· {track.artist}</span>
               </span>
@@ -162,7 +186,9 @@ export function SmartPlaylists() {
           <Download className="size-4" /> Download playlist file
         </Button>
         {generate.isError && <p className="mt-2 text-sm text-alert">{generate.error.message}</p>}
-        <Explain id="playlists.nsp" title="Where does this file go?">{NSP}</Explain>
+        <Explain id="playlists.nsp" title="Where does this file go?">
+          {NSP}
+        </Explain>
       </Card>
     </>
   );

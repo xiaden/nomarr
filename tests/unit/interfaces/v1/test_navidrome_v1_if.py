@@ -361,7 +361,7 @@ class TestGeneratePlaylistsEndpoint:
         assert response.json()["playlists"][0]["track_count"] == 1
         assert len(response.json()["playlists"][0]["songs"]) == 1
 
-    # Spec: the Navidrome plugin (navidrome-plugin/src/playlists.go) knows played
+    # Spec: the Navidrome plugin (nomarr-navidrome-plugin repo, playlists.go) knows played
     # tracks only from Navidrome's scrobble history, so it sends them as
     # descriptors; the endpoint resolves each to a locator token before the
     # workflow runs, and drops plays that match no single song.

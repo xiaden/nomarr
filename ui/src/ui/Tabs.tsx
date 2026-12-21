@@ -2,7 +2,13 @@ import { Tabs as RadixTabs } from "radix-ui";
 import type { ReactNode } from "react";
 
 /** Simple underline tabs. */
-export function Tabs({ tabs, defaultValue }: { tabs: { value: string; label: string; content: ReactNode }[]; defaultValue?: string }) {
+export function Tabs({
+  tabs,
+  defaultValue,
+}: {
+  tabs: { value: string; label: string; content: ReactNode }[];
+  defaultValue?: string;
+}) {
   return (
     <RadixTabs.Root defaultValue={defaultValue ?? tabs[0]?.value} className="flex min-w-0 flex-col gap-5">
       <RadixTabs.List className="flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">

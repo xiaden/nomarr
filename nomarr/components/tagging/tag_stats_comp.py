@@ -137,70 +137,40 @@ def get_tag_value_counts(db: Database, name: str) -> dict[Any, int]:
 
 
 def get_all_tag_stats_batched(db: Database) -> dict[str, dict[str, Any]]:
-    """Return summary stats for all tag names in one query."""
-    result: dict[str, dict[str, Any]] = {}
-    total_tags = int(db.library.count_tags())
-    if total_tags <= 0:
-        return result
+    """Return summary stats for all tag names in one query.
 
-    all_usages = list(db.library.list_tags_with_song_count(limit=total_tags, offset=0))
-    tags_by_name: defaultdict[str, list[Any]] = defaultdict(list)
-    for usage in all_usages:
-        tags_by_name[usage.identity.name].append(usage)
-
-    for name, usages in tags_by_name.items():
-        values: dict[Any, int] = {usage.identity.value: usage.song_count for usage in usages}
-        total_count = sum(values.values())
-        if values:
-            numeric_values = [value for value in values if isinstance(value, int | float)]
-            if numeric_values and len(numeric_values) > len(values) / 2:
-                first_numeric = numeric_values[0]
-                tag_type = "float" if isinstance(first_numeric, float) else "integer"
-            else:
-                tag_type = "string"
-        else:
-            tag_type = "unknown"
-        if tag_type in {"float", "integer"}:
-            numeric_vals = [value for value in values if isinstance(value, int | float)]
-            summary = (
-                f"min={min(numeric_vals)}, max={max(numeric_vals)}, unique={len(numeric_vals)}"
-                if numeric_vals
-                else "no values"
-            )
-        else:
-            summary = f"unique={len(values)}"
-        result[name] = {
-            "type": tag_type,
-            "is_multivalue": len(values) > 1,
-            "summary": summary,
-            "total_count": total_count,
+    Tag values are stored and returned as text, so every name is a ``string``
+    tag summarised by its count of distinct values.
+    """
+    return {
+        name: {
+            "type": "string",
+            "is_multivalue": values > 1,
+            "summary": f"unique={values}",
+            "total_count": songs,
         }
-    return result
+        for name, (values, songs) in db.library.list_tag_name_summaries().items()
+    }
 
 
 def get_tag_frequencies(db: Database, limit: int, namespace_prefix: str) -> dict[str, Any]:
-    """Return frequency inputs for analytics service."""
-    total_tags = int(db.library.count_tags())
+    """Return frequency inputs for analytics service.
+
+    ``nom`` tags are read as the *limit* most-assigned (plus ties at the cut), so
+    the sort below picks exactly what it would pick from all of them; their keys
+    are unique per tag. Genre values can repeat across namespaces and are few, so
+    all genre tags are read and summed.
+    """
     nom_counts: defaultdict[str, int] = defaultdict(int)
     genre_counts: defaultdict[str, int] = defaultdict(int)
-
-    if total_tags > 0:
-        all_usages = [
-            usage
-            for usage in db.library.list_tags_with_song_count(limit=total_tags, offset=0)
-            if usage.identity.namespace == "nom" or usage.identity.name == "genre"
-        ]
-
-        for usage in all_usages:
-            song_count = usage.song_count
-            if song_count <= 0:
-                continue
-            identity = usage.identity
-            if identity.namespace == "nom":
-                key_part = identity.name.removeprefix(namespace_prefix)
-                nom_counts[f"{key_part}:{identity.value}"] += song_count
-            elif identity.name == "genre" and isinstance(identity.value, str):
-                genre_counts[identity.value] += song_count
+    for usage in db.library.top_tags_by_song_count(limit=limit, namespace="nom"):
+        key_part = usage.identity.name.removeprefix(namespace_prefix)
+        nom_counts[f"{key_part}:{usage.identity.value}"] += usage.song_count
+    total_genres = db.library.count_tags_filtered(name="genre")
+    for usage in db.library.list_tags_with_song_count(name="genre", limit=total_genres, offset=0):
+        identity = usage.identity
+        if usage.song_count > 0 and identity.namespace != "nom" and isinstance(identity.value, str):
+            genre_counts[identity.value] += usage.song_count
 
     nom_tag_rows = sorted(nom_counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
     genre_rows = sorted(genre_counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
@@ -209,18 +179,14 @@ def get_tag_frequencies(db: Database, limit: int, namespace_prefix: str) -> dict
 
 def get_library_stats(db: Database, library: Library | None = None) -> dict[str, Any]:
     """Return aggregate collection stats for the whole library or one library."""
-    files = _songs(db, library)
-    if not files:
+    file_count, total_duration_s, total_size = db.library.song_totals(library)
+    if not file_count:
         return {
             "file_count": 0,
             "total_duration_ms": 0,
             "total_file_size_bytes": 0,
             "avg_track_length_ms": 0,
         }
-
-    file_count = len(files)
-    total_duration_s = sum(_coerce_sum_value(song.duration_seconds) for song in files)
-    total_size = sum(int(_coerce_sum_value(song.file_size)) for song in files)
     return {
         "file_count": file_count,
         "total_duration_ms": floor(total_duration_s * 1000),

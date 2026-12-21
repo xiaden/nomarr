@@ -288,7 +288,7 @@ Polling mode checks for changes every 5 minutes, which is slower than event mode
 **Solution:**
 
 1. Ensure both Nomarr and Navidrome point to the **same music files** (paths may differ between containers, but the actual files must be the same)
-2. Verify the Navidrome plugin is configured (Nomarr URL and an enrolment code; see the [plugin README](../../navidrome-plugin/README.md)) and is granted library access and the users it writes for
+2. Verify the Navidrome plugin is configured (Nomarr URL and an enrolment code; see the [plugin README](https://github.com/xiaden/nomarr-navidrome-plugin)) and is granted library access and the users it writes for
 3. Review the Navidrome plugin logs: every plugin line starts with `nomarr:`, and the plugin README's troubleshooting table lists each message and its cause
 
 !!! note

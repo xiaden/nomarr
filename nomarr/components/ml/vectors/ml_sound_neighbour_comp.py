@@ -19,14 +19,17 @@ import numpy as np
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import ColdVectorSignature
+from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-NEIGHBOURS = 60
-FORMAT = 1
+# Enough that VOTERS (60) remain after genre_sound skips same-artist and untagged neighbours (the maintainer
+# 2026-12-21: 200 for now, then measure). Format 2: an older 60-neighbour file is rebuilt.
+NEIGHBOURS = 200
+FORMAT = 2
 _BLOCK = 1024
 
 
@@ -118,14 +121,14 @@ def load_sound_neighbour_index(path: Path) -> SoundNeighbourIndex:
 
     Raises:
         FileNotFoundError: no index at *path*.
-        ValueError: written by another format version.
+        OutdatedCacheError: written by another format version (rebuild it).
 
     """
     with np.load(path, allow_pickle=True) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != FORMAT:
             msg = f"Sound neighbour index {path.name} is from another version; rebuild it"
-            raise ValueError(msg)
+            raise OutdatedCacheError(msg)
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         songs = tuple(
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))

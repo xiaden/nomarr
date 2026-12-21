@@ -123,6 +123,7 @@ def _count(result: TagCleanResult, song: Song, future: Future[_Outcome]) -> None
     elif outcome.kind == "busy":
         result.busy += 1
     elif outcome.kind == "failed":
+        logger.warning("[clean-tags] Failed %s: %s", song.normalized_path, outcome.reason)
         result.failed += 1
         if len(result.failures) < _MAX_LISTED_FAILURES:
             result.failures.append(ConversionFailure(path=song.normalized_path, reason=outcome.reason))

@@ -28,7 +28,9 @@ export function ApiKey() {
     <Card>
       <CardTitle>API key</CardTitle>
       <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-lg bg-bg px-3 py-2 text-sm">{shown ? (key.data ?? "…") : "••••••••••••••••••••••••"}</code>
+        <code className="min-w-0 flex-1 truncate rounded-lg bg-bg px-3 py-2 text-sm">
+          {shown ? (key.data ?? "…") : "••••••••••••••••••••••••"}
+        </code>
         <Button size="sm" tone="ghost" onClick={() => setShown(!shown)} aria-label={shown ? "Hide key" : "Show key"}>
           {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </Button>
@@ -42,7 +44,9 @@ export function ApiKey() {
           <KeyRound className="size-4" /> New key
         </ConfirmButton>
       </div>
-      <Explain id="settings.api-key" title="What is it for?">{API_KEY_HOW}</Explain>
+      <Explain id="settings.api-key" title="What is it for?">
+        {API_KEY_HOW}
+      </Explain>
     </Card>
   );
 }
@@ -87,20 +91,26 @@ export function Maintenance() {
               Clean up
             </ConfirmButton>
           </div>
-          <Explain id="settings.clean-nom" title="Which tags go?">{CLEAN_NOM_HOW}</Explain>
+          <Explain id="settings.clean-nom" title="Which tags go?">
+            {CLEAN_NOM_HOW}
+          </Explain>
           {clean.isError && <p className="text-sm text-alert">{clean.error.message}</p>}
         </section>
         <section className="py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-medium">Re-measure GPU memory</h3>
-              <p className="text-sm text-muted">{probe.data ? "Scheduled — it runs when analysis next starts." : "Measured automatically on first run."}</p>
+              <p className="text-sm text-muted">
+                {probe.data ? "Scheduled — it runs when analysis next starts." : "Measured automatically on first run."}
+              </p>
             </div>
             <Button size="sm" tone="quiet" disabled={probe.isPending || !!probe.data} onClick={() => probe.mutate()}>
               Re-measure
             </Button>
           </div>
-          <Explain id="settings.vram" title="Why measure?">{VRAM_HOW}</Explain>
+          <Explain id="settings.vram" title="Why measure?">
+            {VRAM_HOW}
+          </Explain>
         </section>
         <section className="py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -108,7 +118,13 @@ export function Maintenance() {
               <h3 className="font-medium">Restart Nomarr</h3>
               <p className="text-sm text-muted">{restart.data ? restart.data.message : "Rarely needed."}</p>
             </div>
-            <ConfirmButton title="Restart Nomarr?" body={RESTART_HOW} confirmLabel="Restart" disabled={restart.isPending} onConfirm={() => restart.mutate()}>
+            <ConfirmButton
+              title="Restart Nomarr?"
+              body={RESTART_HOW}
+              confirmLabel="Restart"
+              disabled={restart.isPending}
+              onConfirm={() => restart.mutate()}
+            >
               Restart
             </ConfirmButton>
           </div>

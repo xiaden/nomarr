@@ -3,8 +3,11 @@
 Tests analytics-related DTOs for proper structure and behavior.
 """
 
+import numpy as np
 import pytest
 
+from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
+from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 from nomarr.helpers.dto.analytics_dto import (
     ArtistTagProfile,
     ComputeArtistTagProfileParams,
@@ -165,15 +168,23 @@ class TestComputeTagCorrelationMatrixParams:
     @pytest.mark.unit
     def test_can_create_params(self) -> None:
         """Should create correlation params."""
+        incidence = TagIncidence(
+            tags=(TagRef(name="nom:mood-strict", value="happy", namespace="nom"),),
+            song_index=np.zeros(1, dtype=np.int32),
+            tag_index=np.zeros(1, dtype=np.int32),
+            song_count=1,
+        )
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom-music",
             top_n=10,
-            mood_tag_rows=[(1, '["happy", "energetic"]')],
+            incidence=incidence,
+            mood_tag_names=("nom:mood-strict",),
             tier_tag_keys=["mood-strict", "mood-regular"],
-            tier_tag_rows={"mood-strict": [(1, '["happy"]')]},
         )
         assert params.namespace == "nom-music"
         assert params.top_n == 10
+        assert params.incidence is incidence
+        assert params.mood_tag_names == ("nom:mood-strict",)
 
 
 class TestComputeTagFrequenciesParams:

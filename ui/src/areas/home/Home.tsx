@@ -18,7 +18,12 @@ export function Home() {
   const snapshot = useStatus();
   const calibrated = snapshot?.libraries.some((entry) => entry.pipeline?.calibration_state === "calibrated") ?? false;
 
-  if (libraries.isLoading) return <AreaPage title="Home" blurb="Loading…">{null}</AreaPage>;
+  if (libraries.isLoading)
+    return (
+      <AreaPage title="Home" blurb="Loading…">
+        {null}
+      </AreaPage>
+    );
 
   if (libraries.data?.length === 0) {
     return (
@@ -43,7 +48,9 @@ export function Home() {
       </Intro>
       {libraries.data?.map((library) => (
         <Card key={library.library_uuid}>
-          <CardTitle aside={<span className="text-sm text-faint">{(library.file_count ?? 0).toLocaleString()} songs</span>}>
+          <CardTitle
+            aside={<span className="text-sm text-faint">{(library.file_count ?? 0).toLocaleString()} songs</span>}
+          >
             {library.name}
           </CardTitle>
           <LibraryNow library={library} />

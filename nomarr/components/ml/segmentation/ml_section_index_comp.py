@@ -21,6 +21,7 @@ from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embed
 from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections, song_sections
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.npz_mmap_helper import npz_member
 from nomarr.helpers.time_helper import now_ms
 
@@ -126,14 +127,14 @@ def load_section_index(path: Path) -> tuple[SectionIndexInfo, list[SongIdentity]
 
     Raises:
         FileNotFoundError: no index at *path*.
-        ValueError: the file is from another format version.
+        OutdatedCacheError: the file is from another format version (rebuild it).
 
     """
     with np.load(path, allow_pickle=True) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != INDEX_FORMAT:
             msg = f"Section index {path.name} has format {meta.get('format')}, expected {INDEX_FORMAT}"
-            raise ValueError(msg)
+            raise OutdatedCacheError(msg)
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         keys = [
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))

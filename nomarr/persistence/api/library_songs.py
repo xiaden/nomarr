@@ -207,15 +207,22 @@ class LibrarySongsDb:
             return False
         return self._song_repo.clear_reacquire(library_id, identity.normalized_path)
 
-    def list_reacquire(self, limit_per_reason: int) -> list[tuple[SongIdentity, str, str | None, int]]:
-        """Flagged songs as ``(song, reason, source, songs with that reason)``, at most *limit_per_reason* each."""
+    def list_reacquire(
+        self, limit_per_reason: int
+    ) -> list[tuple[SongIdentity, str, str | None, int, str, dict[str, str]]]:
+        """Flagged songs as ``(song, reason, source, songs with that reason, path, display tags)``.
+
+        At most *limit_per_reason* per reason; display tags are title, artist and album.
+        """
         libraries = {
             int(row["id"]): LibraryIdentity(library_uuid=row["library_uuid"], name=row["name"], root_path=row["path"])
             for row in self._library_repo.list_libraries()
         }
         return [
-            (SongIdentity(library=libraries[library_id], normalized_path=path), reason, source, total)
-            for library_id, path, reason, source, total in self._song_repo.list_reacquire(limit_per_reason)
+            (SongIdentity(library=libraries[library_id], normalized_path=npath), reason, source, total, path, shown)
+            for library_id, npath, reason, source, total, path, shown in self._song_repo.list_reacquire(
+                limit_per_reason
+            )
             if library_id in libraries
         ]
 
@@ -313,10 +320,31 @@ class LibrarySongsDb:
         rows = self._song_repo.list_songs(library_id, limit=limit, with_chromaprint=with_chromaprint)
         return [song_row_to_domain(row) for row in rows]
 
+    def list_assessed_paths(self, library: LibraryIdentity) -> set[str]:
+        """Normalized paths of a library's songs that already have a conversion record."""
+        return self._song_repo.list_assessed_paths(self._resolve_library_identity(library))
+
+    def list_song_sizes(self, library: LibraryIdentity) -> list[tuple[str, int, float | None]]:
+        """``(normalized_path, file_size, duration_seconds)`` for every song in a library, unordered."""
+        return self._song_repo.list_song_sizes(self._resolve_library_identity(library))
+
     def count_songs(self, library: Library) -> int:
         """Count songs in a library."""
         library_id = self._resolve_library_id(library)
         return self._song_repo.count_songs(library_id)
+
+    def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[str, str], int]:
+        """``{(library uuid, state): songs}`` for songs in each of *states*, across all libraries."""
+        uuids = {int(row["id"]): str(row["library_uuid"]) for row in self._library_repo.list_libraries()}
+        return {
+            (uuids[library_id], state): count
+            for (library_id, state), count in self._song_state_repo.count_songs_in_states_by_library(states).items()
+            if library_id in uuids
+        }
+
+    def song_totals(self, library: Library | None = None) -> tuple[int, float, int]:
+        """``(songs, total duration seconds, total bytes)`` for one library, or all with ``None``."""
+        return self._song_repo.song_totals(None if library is None else self._resolve_library_id(library))
 
     def count_songs_for_library(self, library: Library) -> int:
         """Return the number of songs belonging to a library."""
@@ -440,10 +468,17 @@ class LibrarySongsDb:
         """
         if not isinstance(state, str) or not state.strip():
             return []
+        library_id: int | None = None
         if library is not None:
             library_id = self._try_resolve_library_identity(library)
             if library_id is None:
                 return []
+        if order_by_activity and limit is not None:
+            # Only the newest *limit* songs: order and cut in the database.
+            song_ids = self._song_state_repo.list_song_ids_in_state_by_activity(
+                state, limit=limit, library_id=library_id
+            )
+        elif library_id is not None:
             song_ids = self._song_state_repo.list_library_song_ids_in_states(library_id, [state])
         else:
             song_ids = self._song_state_repo.list_songs_in_state(state)

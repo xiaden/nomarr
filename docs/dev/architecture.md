@@ -79,10 +79,10 @@ service loads, from the project root whatever the working directory.
 
 ## Tests
 
-A test exists to prove a condition someone asked for: a user request, an
-issue, or a recorded decision. Each new or materially changed test carries an
-`` line naming that source. Tests that only exercise internals, pin the
-shape of source or config files, or pad coverage are deleted.
+Every test exists to evidence a governance record in Large Luigi (a SPEC, ASR
+or CSR) and names it with a `spec` marker; a test that only proves how the code
+happens to work is deleted. The test run fails on a test that names no approved
+record. Rules and how-to: `tests/TEST_STRUCTURE.md`.
 
 ## Research code
 

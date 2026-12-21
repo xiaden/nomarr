@@ -15,16 +15,16 @@ export const SMART_HOW: ReactNode = (
   <>
     Each rule tests one tag. Text tags match with <i>contains</i> or <i>is</i>; numbers (year, BPM) compare with{" "}
     <i>above</i> and <i>below</i>. Mood rules use Nomarr's tiers: <code>mood strict</code> holds only each song's
-    strongest moods, <code>mood loose</code> the widest set — pick the tier that suits how picky the playlist should
-    be. &ldquo;All&rdquo; keeps songs that pass every rule; &ldquo;any&rdquo; keeps songs that pass at least one.
+    strongest moods, <code>mood loose</code> the widest set — pick the tier that suits how picky the playlist should be.
+    &ldquo;All&rdquo; keeps songs that pass every rule; &ldquo;any&rdquo; keeps songs that pass at least one.
   </>
 );
 
 export const NSP: ReactNode = (
   <>
-    Navidrome reads smart playlists from <code>.nsp</code> files (JSON rules) in its playlists folder. Download the
-    file and drop it there; Navidrome picks it up on its next scan. Nomarr's tags need to be readable by Navidrome —
-    the Navidrome tab has the configuration for that.
+    Navidrome reads smart playlists from <code>.nsp</code> files (JSON rules) in its playlists folder. Download the file
+    and drop it there; Navidrome picks it up on its next scan. Nomarr's tags need to be readable by Navidrome — the
+    Navidrome tab has the configuration for that.
   </>
 );
 
@@ -66,6 +66,15 @@ export const NAVIDROME_TOML: ReactNode = (
   </>
 );
 
+export const PLUGIN_ENROL: ReactNode = (
+  <>
+    The plugin signs itself in with a one-time code, so no password or API key goes into Navidrome. Make a code, paste
+    it into the plugin's Enrolment Code setting and save; the plugin trades it for its own credential on its next start.
+    A code works once and expires after 15 minutes. Revoking a plugin here signs it out; it needs a new code to come
+    back.
+  </>
+);
+
 export const PERSONAL: ReactNode = (
   <>
     Personal mixes are built from what you actually play, so they come from the Navidrome plugin, which knows your
@@ -84,8 +93,8 @@ export const MOOD_MIX_INTRO: ReactNode = (
 export const MOOD_MIX_HOW: ReactNode = (
   <>
     Each mood has its own detector that scores a song by weighing about a hundred small signals. A mood mix compares
-    which signals drove the score, not the score itself, using the most typical moment of each song. Only songs
-    that carry the mood in their <code>mood regular</code> tags (or stronger) are offered, and the seed needn't carry
-    it. Songs analysed after the last index build join the mixes at the next build (Research &rarr; Moods).
+    which signals drove the score, not the score itself, using the most typical moment of each song. Only songs that
+    carry the mood in their <code>mood regular</code> tags (or stronger) are offered, and the seed needn't carry it.
+    Songs analysed after the last index build join the mixes at the next build (Research &rarr; Moods).
   </>
 );

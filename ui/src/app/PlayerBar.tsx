@@ -14,7 +14,11 @@ export function PlayerBar() {
   if (!player.song) return null;
   const { song } = player;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur md:left-56" role="region" aria-label="Now playing">
+    <div
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur md:left-56"
+      role="region"
+      aria-label="Now playing"
+    >
       <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2 md:px-8">
         <button
           type="button"
@@ -48,7 +52,12 @@ export function PlayerBar() {
             </div>
           )}
         </div>
-        <button type="button" aria-label="Close player" onClick={player.stop} className="rounded-lg p-2 text-muted hover:bg-raised">
+        <button
+          type="button"
+          aria-label="Close player"
+          onClick={player.stop}
+          className="rounded-lg p-2 text-muted hover:bg-raised"
+        >
           <X className="size-4" />
         </button>
       </div>

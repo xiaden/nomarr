@@ -125,7 +125,9 @@ export function Shell() {
             <ThemeToggle />
           </div>
         </header>
-        <main className={cn("mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8", player.song && "pb-24 md:pb-24")}>
+        <main
+          className={cn("mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8", player.song && "pb-24 md:pb-24")}
+        >
           <Suspense fallback={<div className="p-8 text-sm text-faint">Loading…</div>}>
             <Outlet />
           </Suspense>

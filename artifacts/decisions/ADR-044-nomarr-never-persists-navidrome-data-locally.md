@@ -11,7 +11,7 @@ Navidrome integration in Nomarr evolved through two conflicting directions. The 
 
 ## Decision
 
-Nomarr never persists Navidrome data in its own database. All Navidrome play/track data flows through the plugin/request boundary only: the Navidrome plugin (navidrome-plugin/) owns song↔Navidrome-ID resolution and playcounts; the backend receives play history as request payloads (e.g. `top_plays` in personal-playlists requests) and uses it transiently for taste-profile computation. Concretely: no navidrome tables exist in the schema (alembic 002_drop_navidrome_tables removes them), no NavidromeRepo/AppDb Navidrome methods/ORM models/repo DTOs exist, the legacy sync-song endpoint returns 410 Gone, and taste_profile_comp never falls back to DB-stored plays. The backend works with descriptor IDs, not stored Navidrome IDs.
+Nomarr never persists Navidrome data in its own database. All Navidrome play/track data flows through the plugin/request boundary only: the Navidrome plugin (the nomarr-navidrome-plugin repository) owns song↔Navidrome-ID resolution and playcounts; the backend receives play history as request payloads (e.g. `top_plays` in personal-playlists requests) and uses it transiently for taste-profile computation. Concretely: no navidrome tables exist in the schema (alembic 002_drop_navidrome_tables removes them), no NavidromeRepo/AppDb Navidrome methods/ORM models/repo DTOs exist, the legacy sync-song endpoint returns 410 Gone, and taste_profile_comp never falls back to DB-stored plays. The backend works with descriptor IDs, not stored Navidrome IDs.
 
 ## Consequences
 

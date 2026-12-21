@@ -21,7 +21,15 @@ pytest.importorskip("essentia")
 from nomarr.components.ml.audio.ml_mel_frontend_comp import BLOCK_FRAMES, MelFrontend
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel, get_params, mel_frontend_name
 
-FRONTEND = Path(__file__).resolve().parents[5] / "build_resources" / "models" / "frontend"
+pytestmark = pytest.mark.spec(
+    "20261125-060722-log-mel-preprocessing-remains-equivalent-to-the-trained-essentia-backbon"
+)
+
+_ROOT = Path(__file__).resolve().parents[5]
+# The checkout keeps the models in build_resources/models; the image ships them
+# at /app/models, where the image's test stage runs these against what ships.
+_MODELS = next(p for p in (_ROOT / "build_resources" / "models", _ROOT / "models") if p.is_dir())
+FRONTEND = _MODELS / "frontend"
 
 
 def _audio(seconds: float) -> np.ndarray:

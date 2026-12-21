@@ -10,7 +10,6 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.navidrome.tag_query_comp import get_nomarr_tag_names
-from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
 from nomarr.helpers.tag_key_mapping import (
     is_versioned_ml_key,
     make_navidrome_field_name,
@@ -66,11 +65,13 @@ def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> 
         "",
     ]
 
+    # Distinct values and song assignments per tag name, in one query.
+    summaries = db.library.list_tag_name_summaries(name_prefix="nom:")
+
     # Group by short name to detect collisions (multiple versions of same label)
     short_name_to_names: dict[str, list[str]] = {}
     for name in filtered_names:
-        value_counts = get_tag_value_counts(db, name)
-        is_numeric = _compute_tag_stats(value_counts)["type"] in ("number", "integer")
+        is_numeric = _compute_tag_stats(*summaries.get(name, (0, 0)))["type"] in ("number", "integer")
         short_name = make_short_tag_name(name, is_numeric=is_numeric)
         if short_name not in short_name_to_names:
             short_name_to_names[short_name] = []
@@ -88,9 +89,8 @@ def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> 
         is_multivalue = False
 
         for name in names:
-            value_counts = get_tag_value_counts(db, name)
-            total_count += sum(value_counts.values())
-            stats = _compute_tag_stats(value_counts)
+            stats = _compute_tag_stats(*summaries.get(name, (0, 0)))
+            total_count += stats["total_count"]
             if stats["type"] != "string":
                 tag_type = stats["type"]
             if stats["is_multivalue"]:
@@ -128,22 +128,12 @@ def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> 
     return "\n".join(config_lines)
 
 
-def _compute_tag_stats(value_counts: dict[Any, int]) -> dict[str, Any]:
-    """Compute tag statistics from value counts."""
-    if not value_counts:
-        return {"type": "string", "is_multivalue": False, "total_count": 0}
-    first_value = next(iter(value_counts.keys()))
-    if isinstance(first_value, float):
-        tag_type = "number"
-    elif isinstance(first_value, int):
-        tag_type = "integer"
-    else:
-        tag_type = "string"
-    return {
-        "type": tag_type,
-        "is_multivalue": len(value_counts) > 1,
-        "total_count": sum(value_counts.values()),
-    }
+def _compute_tag_stats(distinct_values: int, songs: int) -> dict[str, Any]:
+    """Compute tag statistics from a name's distinct values and song assignments.
+
+    Tag values are stored and returned as text, so every tag is a ``string`` tag.
+    """
+    return {"type": "string", "is_multivalue": distinct_values > 1, "total_count": songs}
 
 
 def _generate_alias_list(tag_key: str, namespace: str) -> list[str]:

@@ -1,4 +1,5 @@
 import { execSync } from 'child_process';
+import path from 'path';
 
 import { type Page } from '@playwright/test';
 
@@ -10,15 +11,17 @@ import { expect, login, test } from './fixtures/auth';
  * Nomarr may write tags, and analysis starts on its own. Then the library's
  * watch mode is changed from the Pipeline area.
  *
- * The fixture library ships in the image at /app/tests/fixtures/library/good;
- * it is copied under the library root (E2E_LIBRARY_ROOT, default /media) so
- * the folder picker can reach it. Needs the Docker CLI for that copy.
+ * The fixture library is tests/fixtures/library/good in this checkout (the
+ * production image carries no tests/). It is streamed into the container under
+ * the library root (E2E_LIBRARY_ROOT, default /media) so the folder picker can
+ * reach it, owned by the container's own user. Needs the Docker CLI for that.
  */
 
 const LIBRARY_NAME = 'Playwright fixture';
 const FOLDER = 'e2e-fixture-good';
 const LIBRARY_ROOT = process.env.E2E_LIBRARY_ROOT ?? '/media';
 const CONTAINER = process.env.NOMARR_CONTAINER_NAME ?? 'nomarr';
+const FIXTURE = path.resolve(__dirname, '..', 'tests', 'fixtures', 'library', 'good');
 
 interface Library {
   library_id: string;
@@ -28,6 +31,14 @@ interface Library {
 
 function dockerExec(command: string): void {
   execSync(`docker exec ${CONTAINER} sh -c '${command}'`, { stdio: 'pipe', timeout: 30000 });
+}
+
+function copyFixtureIn(): void {
+  const target = `${LIBRARY_ROOT}/${FOLDER}`;
+  execSync(
+    `tar -C '${FIXTURE}' -cf - . | docker exec -i ${CONTAINER} sh -c 'rm -rf ${target} && mkdir -p ${target} && tar -xf - -C ${target}'`,
+    { stdio: 'pipe', timeout: 30000 },
+  );
 }
 
 function dockerAvailable(): boolean {
@@ -56,7 +67,7 @@ test.describe.serial('First-run setup', () => {
   test.skip(!dockerAvailable(), `Docker CLI cannot reach container ${CONTAINER}`);
 
   test.beforeAll(() => {
-    dockerExec(`rm -rf ${LIBRARY_ROOT}/${FOLDER} && cp -r /app/tests/fixtures/library/good ${LIBRARY_ROOT}/${FOLDER}`);
+    copyFixtureIn();
   });
 
   test.afterAll(async ({ browser }) => {

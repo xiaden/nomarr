@@ -342,24 +342,28 @@ class TestMultiStateComposition:
 
     @pytest.mark.unit
     def test_get_calibration_status_by_library_counts_intersections_per_library(self) -> None:
+        # Spec: per-library calibrated / not-calibrated counts come from one grouped count
+        # keyed by library uuid; a library with no songs in a state reports 0.
         mock_db = _make_mock_db()
-        lib_a = _library(name="A")
-        lib_b = _library(name="B")
-        calibrated = [_candidate("a1.mp3", library=lib_a), _candidate("b1.mp3", library=lib_b)]
-        not_calibrated = [_candidate("a2.mp3", library=lib_a), _candidate("b2.mp3", library=lib_b)]
-        mock_db.library.list_songs_with_state.side_effect = [calibrated, not_calibrated]
+        lib_a = _library(name="A", library_uuid="00000000-0000-4000-8000-00000000000a")
+        lib_b = _library(name="B", library_uuid="00000000-0000-4000-8000-00000000000b")
+        mock_db.library.count_songs_in_states_by_library.return_value = {
+            (lib_a.library_uuid, STATE_CALIBRATED): 3,
+            (lib_a.library_uuid, STATE_NOT_CALIBRATED): 1,
+            (lib_b.library_uuid, STATE_NOT_CALIBRATED): 2,
+        }
         mock_db.library.list_libraries.return_value = [lib_a, lib_b]
-        mock_db.library.list_songs.side_effect = [
-            [_song("a1.mp3"), _song("a2.mp3")],
-            [_song("b1.mp3"), _song("b2.mp3")],
-        ]
 
         result = get_calibration_status_by_library(mock_db)
 
         assert result == [
-            {"library_id": "A", "calibrated_count": 1, "not_calibrated_count": 1},
-            {"library_id": "B", "calibrated_count": 1, "not_calibrated_count": 1},
+            {"library_id": "A", "calibrated_count": 3, "not_calibrated_count": 1},
+            {"library_id": "B", "calibrated_count": 0, "not_calibrated_count": 2},
         ]
+        mock_db.library.count_songs_in_states_by_library.assert_called_once_with(
+            [STATE_CALIBRATED, STATE_NOT_CALIBRATED]
+        )
+        mock_db.library.list_songs_with_state.assert_not_called()
         mock_db.library.list_libraries.assert_called_once_with()
 
     @pytest.mark.unit

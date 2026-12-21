@@ -18,7 +18,11 @@ export interface StageView {
 const n = (value: number) => value.toLocaleString();
 
 /** Turn a library's live pipeline state into what the UI says about it. */
-export function describeLibrary(library: Library, status: LibraryStatus | undefined, snapshot?: StatusSnapshot): StageView {
+export function describeLibrary(
+  library: Library,
+  status: LibraryStatus | undefined,
+  snapshot?: StatusSnapshot,
+): StageView {
   const p = status?.pipeline;
   const writesOff = library.file_write_mode === "none";
   const steps: Record<StageKey, StepState> = {
@@ -42,15 +46,19 @@ export function describeLibrary(library: Library, status: LibraryStatus | undefi
     return {
       headline: "Reading your files",
       // Until the folder listing is done there is no total: say so and show a moving bar.
-      detail: scan?.files_found ? `${n(scan.files_processed)} of ${n(scan.files_found)} files checked` : "Finding your files…",
-      progress: scan?.files_found ? { done: scan.files_processed, total: scan.files_found } : { done: 0, total: 0, unknown: true },
+      detail: scan?.files_found
+        ? `${n(scan.files_processed)} of ${n(scan.files_found)} files checked`
+        : "Finding your files…",
+      progress: scan?.files_found
+        ? { done: scan.files_processed, total: scan.files_found }
+        : { done: 0, total: 0, unknown: true },
       steps,
       busy: true,
     };
   }
   if (steps.analyse === "active") {
     const left = p.untagged_count ?? 0;
-    const total = Math.max((library.file_count ?? 0), left);
+    const total = Math.max(library.file_count ?? 0, left);
     return {
       headline: "Listening to your music",
       detail: `${n(left)} song${left === 1 ? "" : "s"} left to analyse`,
@@ -63,7 +71,10 @@ export function describeLibrary(library: Library, status: LibraryStatus | undefi
     const apply = snapshot?.calibration.apply_progress;
     return {
       headline: "Calibrating moods",
-      detail: snapshot?.calibration.applying && apply?.total ? `${n(apply.done)} of ${n(apply.total)} songs updated` : undefined,
+      detail:
+        snapshot?.calibration.applying && apply?.total
+          ? `${n(apply.done)} of ${n(apply.total)} songs updated`
+          : undefined,
       progress: snapshot?.calibration.applying && apply?.total ? { done: apply.done, total: apply.total } : undefined,
       steps: { ...steps, calibrate: "active" },
       busy: true,
@@ -74,7 +85,10 @@ export function describeLibrary(library: Library, status: LibraryStatus | undefi
     return {
       headline: "Writing tags into your files",
       detail: `${n(left)} file${left === 1 ? "" : "s"} left`,
-      progress: (library.file_count ?? 0) ? { done: Math.max((library.file_count ?? 0) - left, 0), total: (library.file_count ?? 0) } : undefined,
+      progress:
+        (library.file_count ?? 0)
+          ? { done: Math.max((library.file_count ?? 0) - left, 0), total: library.file_count ?? 0 }
+          : undefined,
       steps,
       busy: true,
     };
@@ -82,7 +96,12 @@ export function describeLibrary(library: Library, status: LibraryStatus | undefi
   if (steps.scan === "waiting") {
     return { headline: "Not scanned yet", steps, next: "scan", busy: false };
   }
-  if (steps.analyse === "done" && steps.calibrate === "done" && steps.write === "waiting" && (p.pending_write_count ?? 0) > 0) {
+  if (
+    steps.analyse === "done" &&
+    steps.calibrate === "done" &&
+    steps.write === "waiting" &&
+    (p.pending_write_count ?? 0) > 0
+  ) {
     return {
       headline: "Analysed — tags ready to write",
       detail: `${n(p.pending_write_count ?? 0)} files have tags waiting to be written`,
@@ -94,7 +113,7 @@ export function describeLibrary(library: Library, status: LibraryStatus | undefi
   if (steps.analyse === "done" && steps.calibrate === "done") {
     return {
       headline: writesOff ? "Up to date (tags kept in Nomarr only)" : "Up to date",
-      detail: `${n((library.file_count ?? 0))} songs analysed${writesOff ? "" : " and tagged"}`,
+      detail: `${n(library.file_count ?? 0)} songs analysed${writesOff ? "" : " and tagged"}`,
       steps,
       busy: false,
     };

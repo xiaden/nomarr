@@ -38,10 +38,16 @@ good_library_paths) were removed earlier as they were unused by any test.
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+from spec_check import (  # noqa: F401  (pytest registers hooks by name from this module)
+    pytest_addoption,
+    pytest_collection_modifyitems,
+    pytest_configure,
+)
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -52,6 +58,17 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
     MakeCandidate = Callable[..., SongStateCandidate]
+
+# The image's test stage (dockerfile, `--target test`) has the shipped code and
+# tests/ but no source checkout. These modules read checkout-only files (research
+# and dev scripts) while they are imported, so a marker cannot deselect them;
+# they are not collected there. Single tests that need the checkout carry
+# @pytest.mark.checkout_only instead.
+if not (Path(__file__).resolve().parents[1] / "build_resources").is_dir():
+    collect_ignore_glob = [
+        "unit/scripts/*",
+        "unit/components/ml/segmentation/test_segmentation_comp.py",
+    ]
 
 
 def _make_library(name: str = "Music", root_path: str = "/music") -> LibraryIdentity:

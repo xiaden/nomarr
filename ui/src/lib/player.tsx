@@ -28,7 +28,9 @@ interface PlayerApi extends PlayerState {
 const PlayerContext = createContext<PlayerApi | null>(null);
 
 async function playLink(fileId: string): Promise<string> {
-  const link = unwrap(await api.GET("/api/web/library/file/{file_id}/play-link", { params: { path: { file_id: fileId } } }));
+  const link = unwrap(
+    await api.GET("/api/web/library/file/{file_id}/play-link", { params: { path: { file_id: fileId } } }),
+  );
   return link.url;
 }
 
@@ -36,7 +38,14 @@ async function playLink(fileId: string): Promise<string> {
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const retried = useRef(false);
-  const [state, setState] = useState<PlayerState>({ song: null, playing: false, loading: false, position: 0, duration: 0, error: null });
+  const [state, setState] = useState<PlayerState>({
+    song: null,
+    playing: false,
+    loading: false,
+    position: 0,
+    duration: 0,
+    error: null,
+  });
 
   const start = useCallback(async (song: PlayableSong, at = 0) => {
     const element = audio.current;
@@ -47,10 +56,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       element.currentTime = at;
       await element.play();
       if ("mediaSession" in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: song.title, artist: song.artist ?? undefined, album: "Nomarr" });
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: song.title,
+          artist: song.artist ?? undefined,
+          album: "Nomarr",
+        });
       }
     } catch (error) {
-      setState((current) => ({ ...current, loading: false, error: error instanceof Error ? error.message : "Could not play this song" }));
+      setState((current) => ({
+        ...current,
+        loading: false,
+        error: error instanceof Error ? error.message : "Could not play this song",
+      }));
     }
   }, []);
 
@@ -119,7 +136,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             void start(song, audio.current?.currentTime ?? 0);
             return;
           }
-          setState((s) => ({ ...s, playing: false, loading: false, error: "Your browser can't play this file, or it is unavailable." }));
+          setState((s) => ({
+            ...s,
+            playing: false,
+            loading: false,
+            error: "Your browser can't play this file, or it is unavailable.",
+          }));
         }}
       />
     </PlayerContext.Provider>

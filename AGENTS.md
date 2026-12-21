@@ -53,9 +53,10 @@ npm ci --prefix ui && npm run typecheck --prefix ui && npm run test --prefix ui 
 .venv/bin/python scripts/dump_openapi.py && npm run api:types --prefix ui
 ```
 
-Tests prove conditions someone asked for. New or changed tests carry an
-`` line naming the issue, request or decision; delete tests that only
-exercise internals or pin file shapes (see `docs/dev/architecture.md`).
+Every test evidences a Large Luigi record and names it with
+`@pytest.mark.spec("<stable id>")`; the run fails otherwise. No spec but there
+should be one: settle it with the maintainer first. Only proves how the code works:
+delete it. Rules and how-to: `tests/TEST_STRUCTURE.md`.
 
 ## Running it for real
 

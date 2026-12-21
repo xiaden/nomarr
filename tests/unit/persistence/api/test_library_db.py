@@ -1243,7 +1243,9 @@ def test_list_tags_with_song_count_returns_tag_usage() -> None:
     assert isinstance(usage, TagUsage)
     assert usage.identity == _tag()
     assert usage.song_count == 3
-    tag_repo.list_tags_with_song_count.assert_called_once_with(name=None, search=None, limit=100, offset=0)
+    tag_repo.list_tags_with_song_count.assert_called_once_with(
+        name=None, search=None, namespace=None, limit=100, offset=0
+    )
 
 
 @pytest.mark.unit
@@ -2104,17 +2106,20 @@ def test_list_songs_with_state_missing_owner_is_stale_locator_miss() -> None:
 
 @pytest.mark.unit
 def test_list_songs_with_state_order_by_activity_and_limit() -> None:
+    # Spec: with activity order and a limit, the database orders and cuts (only the shown
+    # songs are read), and the result keeps that order.
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
-    song_state_repo.list_songs_in_state = MagicMock(return_value=[10, 11])
-    # id 11 has the newest scan/tag activity.
-    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(), _row(11, "b.mp3", scanned_at=5000)])
-    song_state_repo.get_song_states_for_songs = MagicMock(return_value={10: {"processed"}, 11: {"processed"}})
+    song_state_repo.list_songs_in_state = MagicMock(side_effect=AssertionError("whole state must not be listed"))
+    song_state_repo.list_song_ids_in_state_by_activity = MagicMock(return_value=[11])
+    song_repo.get_songs_by_ids = MagicMock(return_value=[_row(11, "b.mp3", scanned_at=5000)])
+    song_state_repo.get_song_states_for_songs = MagicMock(return_value={11: {"processed"}})
     library_repo.get_libraries_by_ids = MagicMock(return_value=[dict(_LIBRARY_ROW)])
 
     result = db.list_songs_with_state("processed", order_by_activity=True, limit=1)
 
     assert [c.identity.normalized_path for c in result] == ["b.mp3"]
-    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
+    song_state_repo.list_song_ids_in_state_by_activity.assert_called_once_with("processed", limit=1, library_id=None)
+    song_repo.get_songs_by_ids.assert_called_once_with([11])
 
 
 # ── list_songs_with_state_among (bounded locator-scoped state read) ──────

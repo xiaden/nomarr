@@ -47,7 +47,14 @@ function HistogramCard({ item }: { item: Histogram }) {
                   labelFormatter={(x) => `raw ≈ ${Number(x).toFixed(2)}`}
                   contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)" }}
                 />
-                <Area dataKey="count" type="step" stroke={token("accent")} fill={token("accent")} fillOpacity={0.35} isAnimationActive={false} />
+                <Area
+                  dataKey="count"
+                  type="step"
+                  stroke={token("accent")}
+                  fill={token("accent")}
+                  fillOpacity={0.35}
+                  isAnimationActive={false}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -83,8 +90,14 @@ export function CalibrationTab() {
     refetchInterval: (query) => (query.state.data?.is_running ? 1500 : false),
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["research"] });
-  const generate = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/calibration/histogram/start")), onSuccess: refresh });
-  const applyNow = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/calibration/apply/start")), onSuccess: refresh });
+  const generate = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/web/calibration/histogram/start")),
+    onSuccess: refresh,
+  });
+  const applyNow = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/web/calibration/apply/start")),
+    onSuccess: refresh,
+  });
   const [head, setHead] = useState<string | null>(null);
 
   const byHead = useMemo(() => {
@@ -105,20 +118,28 @@ export function CalibrationTab() {
             : "Calibration hasn't been generated yet."}{" "}
           {status.data?.libraries?.map((library) => (
             <span key={library.library_id}>
-              {library.library_name}: {library.current_count} of {library.total_files} songs use the current calibration.{" "}
+              {library.library_name}: {library.current_count} of {library.total_files} songs use the current
+              calibration.{" "}
             </span>
           ))}
         </p>
         {histograms.data && empty > 0 && (
           <p className="mt-2 text-sm text-accent">
-            {empty === histograms.data.length ? "No label" : `${empty} of ${histograms.data.length} labels`} had any song scores to
-            measure, so {empty === histograms.data.length ? "calibration currently changes nothing" : "those labels are left unscaled"}.
+            {empty === histograms.data.length ? "No label" : `${empty} of ${histograms.data.length} labels`} had any
+            song scores to measure, so{" "}
+            {empty === histograms.data.length
+              ? "calibration currently changes nothing"
+              : "those labels are left unscaled"}
+            .
           </p>
         )}
-        <Explain id="research.calibration" title="What calibration does">{CALIBRATION_HOW}</Explain>
+        <Explain id="research.calibration" title="What calibration does">
+          {CALIBRATION_HOW}
+        </Explain>
         {generation.data?.is_running && (
           <div className="mt-3 text-sm">
-            Measuring {generation.data.current_head ?? "…"} ({generation.data.completed_heads}/{generation.data.total_heads})
+            Measuring {generation.data.current_head ?? "…"} ({generation.data.completed_heads}/
+            {generation.data.total_heads})
             <ProgressBar done={generation.data.completed_heads} total={generation.data.total_heads} />
           </div>
         )}
@@ -134,14 +155,20 @@ export function CalibrationTab() {
             changing models or to see the effect straight away.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" disabled={generation.data?.is_running || generate.isPending} onClick={() => generate.mutate()}>
+            <Button
+              size="sm"
+              disabled={generation.data?.is_running || generate.isPending}
+              onClick={() => generate.mutate()}
+            >
               Measure again
             </Button>
             <Button size="sm" disabled={apply.data?.is_running || applyNow.isPending} onClick={() => applyNow.mutate()}>
               Apply to songs
             </Button>
           </div>
-          {(generate.error ?? applyNow.error) && <p className="mt-2 text-sm text-alert">{(generate.error ?? applyNow.error)?.message}</p>}
+          {(generate.error ?? applyNow.error) && (
+            <p className="mt-2 text-sm text-alert">{(generate.error ?? applyNow.error)?.message}</p>
+          )}
         </Advanced>
       </Card>
 
@@ -177,16 +204,24 @@ export function CalibrationTab() {
         ) : (
           <p className="text-sm text-muted">Nothing recorded yet — it appears after calibration is next applied.</p>
         )}
-        <Explain id="research.mood-changes" title="How to read this">{MOOD_CHANGES_HOW}</Explain>
+        <Explain id="research.mood-changes" title="How to read this">
+          {MOOD_CHANGES_HOW}
+        </Explain>
       </Card>
 
       <Card>
         <CardTitle>Score spread per head</CardTitle>
-        <Explain id="research.histograms" title="Reading the charts">{HISTOGRAM_HOW}</Explain>
+        <Explain id="research.histograms" title="Reading the charts">
+          {HISTOGRAM_HOW}
+        </Explain>
         <div className="mt-3 flex flex-col divide-y divide-line">
           {byHead.map(([name, items]) => (
             <div key={name} className="py-2">
-              <button type="button" className="w-full text-left font-medium hover:text-accent" onClick={() => setHead(head === name ? null : name)}>
+              <button
+                type="button"
+                className="w-full text-left font-medium hover:text-accent"
+                onClick={() => setHead(head === name ? null : name)}
+              >
                 {name} <span className="text-sm font-normal text-faint">· {items.length} labels</span>
               </button>
               {head === name && (

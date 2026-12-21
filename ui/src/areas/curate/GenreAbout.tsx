@@ -61,7 +61,12 @@ function AboutBody({ genre }: { genre: string }) {
           {data.wiki.description && <p className="italic text-muted">{data.wiki.description}</p>}
           <p className="line-clamp-[8] leading-relaxed">{data.wiki.extract}</p>
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
-            <a className="inline-flex items-center gap-1 text-accent hover:underline" href={data.wiki.url} target="_blank" rel="noreferrer">
+            <a
+              className="inline-flex items-center gap-1 text-accent hover:underline"
+              href={data.wiki.url}
+              target="_blank"
+              rel="noreferrer"
+            >
               {data.wiki.title} on Wikipedia <ExternalLink className="size-3" />
             </a>
             <span>Text from Wikipedia, CC BY-SA 4.0</span>
@@ -69,7 +74,9 @@ function AboutBody({ genre }: { genre: string }) {
         </div>
       )}
       {data?.wiki_state === "none" && <p className="text-muted">Wikipedia has no article for this genre.</p>}
-      {data?.wiki_state === "unavailable" && <p className="text-muted">Wikipedia couldn&rsquo;t be reached; try again in a few minutes.</p>}
+      {data?.wiki_state === "unavailable" && (
+        <p className="text-muted">Wikipedia couldn&rsquo;t be reached; try again in a few minutes.</p>
+      )}
       {data && data.examples.length > 0 && (
         <div className="flex flex-col gap-1">
           <p className="text-xs font-medium uppercase tracking-wide text-faint">Most typical in your library</p>
@@ -77,7 +84,10 @@ function AboutBody({ genre }: { genre: string }) {
             {data.examples.map((song) => (
               <li key={song.file_id} className="flex items-center gap-2">
                 <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
-                <span className="min-w-0 flex-1 truncate" title={`${song.votes} of ${song.voters} sound-alikes are ${genre} too`}>
+                <span
+                  className="min-w-0 flex-1 truncate"
+                  title={`${song.votes} of ${song.voters} sound-alikes are ${genre} too`}
+                >
                   {song.title} <span className="text-faint">· {song.artist}</span>
                 </span>
               </li>

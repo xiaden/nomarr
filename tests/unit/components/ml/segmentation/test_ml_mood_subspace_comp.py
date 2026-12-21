@@ -29,7 +29,10 @@ from nomarr.components.ml.segmentation.ml_mood_subspace_comp import (
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
 ROOT = Path(__file__).resolve().parents[5]
-HEADS = ROOT / "build_resources/models/musicnn/heads/softmax"
+# The checkout keeps the models in build_resources/models; the image ships them
+# at /app/models, where the image's test stage runs these against what ships.
+MODELS = next(p for p in (ROOT / "build_resources" / "models", ROOT / "models") if p.is_dir())
+HEADS = MODELS / "musicnn/heads/softmax"
 HEAD_FILES = {
     "happy": "mood_happy-msd-musicnn-1.onnx",
     "sad": "mood_sad-msd-musicnn-1.onnx",
@@ -59,6 +62,7 @@ def test_extracted_weights_reproduce_the_onnx_heads(mood: str) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.checkout_only
 def test_the_extraction_script_writes_the_shipped_weights(tmp_path: Path) -> None:
     spec = importlib.util.spec_from_file_location(
         "extract_mood_head_weights", ROOT / "scripts/tools/extract_mood_head_weights.py"

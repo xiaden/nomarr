@@ -21,9 +21,7 @@ const KEY = ["research", "compare"];
 export function SongRow({ song }: { song: Song }) {
   return (
     <li className="flex items-center gap-2 py-1">
-      <PlayButton
-        song={{ fileId: song.file_id, title: song.title, artist: song.artist }}
-      />
+      <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
       <span className="min-w-0 truncate text-sm">
         {song.title}
         {song.artist && <span className="text-muted"> — {song.artist}</span>}
@@ -35,8 +33,7 @@ export function SongRow({ song }: { song: Song }) {
 function IndexCard({ state }: { state: State }) {
   const queryClient = useQueryClient();
   const build = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/web/research/compare/index")),
+    mutationFn: async () => unwrap(await api.POST("/api/web/research/compare/index")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
   const { backbones, build: progress } = state.index;
@@ -45,10 +42,7 @@ function IndexCard({ state }: { state: State }) {
       <CardTitle>Section index</CardTitle>
       <ul className="divide-y divide-line text-sm">
         {backbones.map((b) => (
-          <li
-            key={b.backbone}
-            className="flex flex-wrap justify-between gap-2 py-1.5"
-          >
+          <li key={b.backbone} className="flex flex-wrap justify-between gap-2 py-1.5">
             <span className="font-medium">{b.backbone}</span>
             <span className={b.ready ? "text-calm" : "text-accent"}>
               {b.ready
@@ -60,25 +54,15 @@ function IndexCard({ state }: { state: State }) {
       </ul>
       {progress.running ? (
         <div className="mt-3 text-sm text-muted">
-          Building {progress.backbone}… {progress.done.toLocaleString()} /{" "}
-          {progress.total.toLocaleString()} songs
+          Building {progress.backbone}… {progress.done.toLocaleString()} / {progress.total.toLocaleString()} songs
           <ProgressBar done={progress.done} total={progress.total} />
         </div>
       ) : (
-        <Button
-          className="mt-3"
-          size="sm"
-          disabled={build.isPending}
-          onClick={() => build.mutate()}
-        >
+        <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
           {backbones.some((b) => b.ready) ? "Rebuild" : "Build"} the index
         </Button>
       )}
-      {progress.error && (
-        <p className="mt-2 text-sm text-alert">
-          Last build failed: {progress.error}
-        </p>
-      )}
+      {progress.error && <p className="mt-2 text-sm text-alert">Last build failed: {progress.error}</p>}
     </Card>
   );
 }
@@ -87,8 +71,7 @@ function TrialCard() {
   const queryClient = useQueryClient();
   const trial = useQuery({
     queryKey: [...KEY, "trial"],
-    queryFn: async () =>
-      unwrap(await api.GET("/api/web/research/compare/trial")),
+    queryFn: async () => unwrap(await api.GET("/api/web/research/compare/trial")),
     retry: false,
   });
   const vote = useMutation({
@@ -101,10 +84,8 @@ function TrialCard() {
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
-  if (trial.error)
-    return <p className="text-sm text-muted">{trial.error.message}</p>;
-  if (!trial.data)
-    return <p className="text-sm text-muted">Building a pair…</p>;
+  if (trial.error) return <p className="text-sm text-muted">{trial.error.message}</p>;
+  if (!trial.data) return <p className="text-sm text-muted">Building a pair…</p>;
   const { seed, a, b } = trial.data;
   return (
     <div className="flex flex-col gap-4">
@@ -122,13 +103,8 @@ function TrialCard() {
         </div>
         <ol className="divide-y divide-line">
           {a.map((songA, i) => (
-            <li
-              key={i}
-              className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-x-3"
-            >
-              <span className="text-right text-xs tabular-nums text-faint">
-                {i + 1}
-              </span>
+            <li key={i} className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-x-3">
+              <span className="text-right text-xs tabular-nums text-faint">{i + 1}</span>
               <ul className="min-w-0">
                 <SongRow song={songA} />
               </ul>
@@ -138,28 +114,16 @@ function TrialCard() {
         </ol>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button
-          tone="primary"
-          disabled={vote.isPending}
-          onClick={() => vote.mutate("a")}
-        >
+        <Button tone="primary" disabled={vote.isPending} onClick={() => vote.mutate("a")}>
           A fits better
         </Button>
-        <Button
-          tone="primary"
-          disabled={vote.isPending}
-          onClick={() => vote.mutate("b")}
-        >
+        <Button tone="primary" disabled={vote.isPending} onClick={() => vote.mutate("b")}>
           B fits better
         </Button>
         <Button disabled={vote.isPending} onClick={() => vote.mutate("same")}>
           About the same
         </Button>
-        <Button
-          tone="ghost"
-          disabled={vote.isPending}
-          onClick={() => vote.mutate("skip")}
-        >
+        <Button tone="ghost" disabled={vote.isPending} onClick={() => vote.mutate("skip")}>
           Skip this pair
         </Button>
       </div>
@@ -168,15 +132,10 @@ function TrialCard() {
   );
 }
 
-export function verdict(c: {
-  sections: number;
-  whole_song: number;
-  p_value?: number | null;
-}): string {
+export function verdict(c: { sections: number; whole_song: number; p_value?: number | null }): string {
   const decided = c.sections + c.whole_song;
   if (decided === 0) return "No decided votes yet.";
-  const leader =
-    c.sections >= c.whole_song ? "Sections" : "The whole-song embedding";
+  const leader = c.sections >= c.whole_song ? "Sections" : "The whole-song embedding";
   const odds =
     c.p_value === null || c.p_value === undefined
       ? ""
@@ -187,8 +146,7 @@ export function verdict(c: {
 export function CountsLine({ c }: { c: Counts }) {
   return (
     <span className="tabular-nums">
-      sections {c.sections} · whole-song {c.whole_song} · same {c.same} ·
-      skipped {c.skipped}
+      sections {c.sections} · whole-song {c.whole_song} · same {c.same} · skipped {c.skipped}
     </span>
   );
 }
@@ -200,18 +158,10 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
     length: current.length,
   });
   const start = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.POST("/api/web/research/compare/experiment", { body: form }),
-      ),
+    mutationFn: async () => unwrap(await api.POST("/api/web/research/compare/experiment", { body: form })),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
-  const field = (
-    key: keyof typeof form,
-    text: string,
-    min: number,
-    max: number,
-  ) => (
+  const field = (key: keyof typeof form, text: string, min: number, max: number) => (
     <Label text={text}>
       <Input
         type="number"
@@ -219,9 +169,7 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
         max={max}
         className="h-8 w-24 tabular-nums"
         value={form[key]}
-        onChange={(event) =>
-          setForm({ ...form, [key]: Number(event.target.value) })
-        }
+        onChange={(event) => setForm({ ...form, [key]: Number(event.target.value) })}
       />
     </Label>
   );
@@ -239,9 +187,7 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
       >
         Start a new experiment
       </ConfirmButton>
-      {start.error && (
-        <p className="w-full text-sm text-alert">{start.error.message}</p>
-      )}
+      {start.error && <p className="w-full text-sm text-alert">{start.error.message}</p>}
     </div>
   );
 }
@@ -251,12 +197,10 @@ export function CompareTab() {
   const state = useQuery({
     queryKey: KEY,
     queryFn: async () => unwrap(await api.GET("/api/web/research/compare")),
-    refetchInterval: (query) =>
-      query.state.data?.index.build.running ? 2000 : false,
+    refetchInterval: (query) => (query.state.data?.index.build.running ? 2000 : false),
   });
   const reveal = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/web/research/compare/reveal")),
+    mutationFn: async () => unwrap(await api.POST("/api/web/research/compare/reveal")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
   if (!state.data) return null;
@@ -278,10 +222,7 @@ export function CompareTab() {
           {COMPARE_HOW}
         </Explain>
         <div className="my-3">
-          <ProgressBar
-            done={experiment.votes}
-            total={experiment.target_votes}
-          />
+          <ProgressBar done={experiment.votes} total={experiment.target_votes} />
         </div>
         {experiment.finished && result ? (
           <div className="flex flex-col gap-2 text-sm">
@@ -296,9 +237,7 @@ export function CompareTab() {
         ) : anyReady ? (
           <TrialCard />
         ) : (
-          <p className="text-sm text-muted">
-            Build the section index below to start comparing.
-          </p>
+          <p className="text-sm text-muted">Build the section index below to start comparing.</p>
         )}
         {!experiment.finished && experiment.votes > 0 && (
           <div className="mt-4">
@@ -327,8 +266,8 @@ export function CompareTab() {
               <li key={h.id} className="py-2">
                 <p>{verdict(h.result.overall)}</p>
                 <p className="text-xs text-faint">
-                  {new Date(h.ended_at_ms).toLocaleDateString()} · {h.length}{" "}
-                  songs{h.artist_cap != null && `, at most ${h.artist_cap} per artist`}
+                  {new Date(h.ended_at_ms).toLocaleDateString()} · {h.length} songs
+                  {h.artist_cap != null && `, at most ${h.artist_cap} per artist`}
                   {h.revealed_early && " · revealed early"}
                 </p>
               </li>

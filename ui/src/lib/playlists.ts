@@ -8,7 +8,20 @@ export interface TagStat {
   numeric: boolean;
 }
 
-const STANDARD = new Set(["artist", "artists", "album", "album_artist", "genre", "year", "date", "bpm", "composer", "label", "publisher", "title"]);
+const STANDARD = new Set([
+  "artist",
+  "artists",
+  "album",
+  "album_artist",
+  "genre",
+  "year",
+  "date",
+  "bpm",
+  "composer",
+  "label",
+  "publisher",
+  "title",
+]);
 const NUMERIC = new Set(["year", "bpm", "date"]);
 
 /** Tags a smart-playlist rule can use: standard tags and Nomarr's nom: tags. */
@@ -37,7 +50,8 @@ export function useTagValues(key: string | undefined) {
   return useQuery({
     queryKey: ["playlists", "values", key],
     enabled: Boolean(key),
-    queryFn: async () => unwrap(await api.GET("/api/web/navidrome/tag-value", { params: { query: { name: key! } } })).values as string[],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/navidrome/tag-value", { params: { query: { name: key! } } })).values as string[],
     staleTime: 60_000,
   });
 }
@@ -51,7 +65,14 @@ export interface Rule {
 
 export const STRING_OPS = ["contains", "notcontains", "=", "!="] as const;
 export const NUMBER_OPS = ["=", "!=", ">", "<"] as const;
-export const OP_LABELS: Record<string, string> = { contains: "contains", notcontains: "doesn't contain", "=": "is", "!=": "isn't", ">": "above", "<": "below" };
+export const OP_LABELS: Record<string, string> = {
+  contains: "contains",
+  notcontains: "doesn't contain",
+  "=": "is",
+  "!=": "isn't",
+  ">": "above",
+  "<": "below",
+};
 
 function quote(value: string): string {
   return /^[\w.-]+$/.test(value) ? value : `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -76,8 +97,13 @@ export function usePreview(query: string) {
 
 export function useGenerate() {
   return useMutation({
-    mutationFn: async (body: { query: string; playlist_name: string; comment?: string; limit?: number; sort?: string }) =>
-      unwrap(await api.POST("/api/web/navidrome/playlist/generate", { body })).playlist_structure,
+    mutationFn: async (body: {
+      query: string;
+      playlist_name: string;
+      comment?: string;
+      limit?: number;
+      sort?: string;
+    }) => unwrap(await api.POST("/api/web/navidrome/playlist/generate", { body })).playlist_structure,
   });
 }
 

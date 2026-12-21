@@ -604,7 +604,7 @@ def get_recently_processed(
         STATE_PROCESSED,
         library=library_identity,
         order_by_activity=True,
-        limit=DEFAULT_LIMIT,
+        limit=min(limit, DEFAULT_LIMIT),
     )
     if not candidates:
         return []
@@ -838,33 +838,26 @@ def get_songs_for_folders(
 
 
 def get_library_stats(db: Database, library: Library | None = None) -> dict[str, Any]:
-    """Get aggregate library-song statistics (not a song document)."""
+    """Get aggregate library-song statistics (not a song document).
+
+    Artists and albums count distinct values among the library's songs; across
+    all libraries they count every artist and album tag.
+    """
+    total_files, total_duration, total_size = db.library.song_totals(library)
     if library is not None:
         library_identity = _library_identity(library)
-        songs = db.library.list_songs(library_identity, limit=None)
-        total_files = db.library.count_songs_for_library(library)
-        identities = [_song_identity(song, library_identity) for song in songs]
-        assignments = _tag_assignments(db, identities) if identities else {}
-        artist_values: set[object] = set()
-        album_values: set[object] = set()
-        for song_assignments in assignments.values():
-            artist_values.update(a.value for a in song_assignments if a.name == "artist")
-            album_values.update(a.value for a in song_assignments if a.name == "album")
-        total_artists = len(artist_values)
-        total_albums = len(album_values)
+        total_artists = db.library.count_distinct_values_in_library("artist", library_identity)
+        total_albums = db.library.count_distinct_values_in_library("album", library_identity)
     else:
-        pairs = _all_songs_with_libraries(db)
-        songs = [song for song, _ in pairs]
-        total_files = len(songs)
-        total_artists = len(_tags_by_name(db, "artist"))
-        total_albums = len(_tags_by_name(db, "album"))
+        total_artists = db.library.count_tags_filtered(name="artist")
+        total_albums = db.library.count_tags_filtered(name="album")
 
     result: dict[str, Any] = {
         "total_files": total_files,
         "total_artists": total_artists,
         "total_albums": total_albums,
-        "total_duration": sum(_numeric_value(song.duration_seconds) for song in songs),
-        "total_size": int(sum(_numeric_value(song.file_size) for song in songs)),
+        "total_duration": total_duration,
+        "total_size": total_size,
     }
     result["needs_tagging_count"] = count_untagged_files(db, library)
     return result

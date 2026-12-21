@@ -18,8 +18,16 @@ import { Setup } from "./Setup";
 
 const AUTHORITY: { value: WriteAuthority; label: string; hint: string }[] = [
   { value: "none", label: "Normal", hint: "Write pending tags; skip files changed outside Nomarr." },
-  { value: "files", label: "Trust files", hint: "Re-baseline files that changed elsewhere but hold the same audio, then write." },
-  { value: "database", label: "Trust Nomarr", hint: "Refresh Nomarr's record from same-audio files that changed elsewhere." },
+  {
+    value: "files",
+    label: "Trust files",
+    hint: "Re-baseline files that changed elsewhere but hold the same audio, then write.",
+  },
+  {
+    value: "database",
+    label: "Trust Nomarr",
+    hint: "Refresh Nomarr's record from same-audio files that changed elsewhere.",
+  },
 ];
 
 function Choice<T extends string>({
@@ -60,13 +68,16 @@ function LibraryCard({ library }: { library: Library }) {
   const [stage, setStage] = useState<StageKey | undefined>();
   const [authority, setAuthority] = useState<WriteAuthority>("none");
   const [name, setName] = useState(library.name);
-  const update = (changes: Parameters<typeof actions.update.mutate>[0]["changes"]) => actions.update.mutate({ library, changes });
+  const update = (changes: Parameters<typeof actions.update.mutate>[0]["changes"]) =>
+    actions.update.mutate({ library, changes });
   const scanning = status?.pipeline?.scan_state === "scanning";
   const failure = actions.update.error ?? actions.remove.error ?? actions.repairTags.error ?? actions.cancelScan.error;
 
   return (
     <Card>
-      <CardTitle aside={<span className="truncate text-sm text-faint">{library.root_path}</span>}>{library.name}</CardTitle>
+      <CardTitle aside={<span className="truncate text-sm text-faint">{library.root_path}</span>}>
+        {library.name}
+      </CardTitle>
       <StageSteps steps={view.steps} selected={stage} onSelect={(key) => setStage(stage === key ? undefined : key)} />
       {stage && (
         <div className="mt-3 rounded-lg border-l-2 border-accent/60 bg-raised/60 px-4 py-3 text-sm leading-relaxed text-muted">
@@ -138,7 +149,11 @@ function LibraryCard({ library }: { library: Library }) {
                 onChange={setAuthority}
                 labels={Object.fromEntries(AUTHORITY.map((a) => [a.value, a.label]))}
               />
-              <Button size="sm" onClick={() => actions.writeTags.mutate({ library, authority })} disabled={library.file_write_mode === "none"}>
+              <Button
+                size="sm"
+                onClick={() => actions.writeTags.mutate({ library, authority })}
+                disabled={library.file_write_mode === "none"}
+              >
                 Write tags
               </Button>
             </div>
@@ -147,7 +162,11 @@ function LibraryCard({ library }: { library: Library }) {
 
           <div>
             <p className="mb-1 text-muted">Watch for changes</p>
-            <Choice value={library.watch_mode as "off" | "poll" | "event"} options={["off", "poll", "event"] as const} onChange={(mode) => update({ watch_mode: mode })} />
+            <Choice
+              value={library.watch_mode as "off" | "poll" | "event"}
+              options={["off", "poll", "event"] as const}
+              onChange={(mode) => update({ watch_mode: mode })}
+            />
             <p className="mt-1 text-faint">{WATCH_EXPLAINER}</p>
           </div>
 
@@ -160,7 +179,11 @@ function LibraryCard({ library }: { library: Library }) {
                 className="ml-2 h-8 rounded-lg border border-line bg-bg px-2 text-text outline-none focus:border-accent"
               />
             </label>
-            <Button size="sm" disabled={!name.trim() || name === library.name} onClick={() => update({ name: name.trim() })}>
+            <Button
+              size="sm"
+              disabled={!name.trim() || name === library.name}
+              onClick={() => update({ name: name.trim() })}
+            >
               Rename
             </Button>
             <span className="flex-1" />
@@ -202,7 +225,9 @@ export function Pipeline() {
         </Dialog.Root>
       </div>
       {libraries.isError && <p className="text-alert">{libraries.error.message}</p>}
-      {libraries.data?.map((library) => <LibraryCard key={library.library_uuid} library={library} />)}
+      {libraries.data?.map((library) => (
+        <LibraryCard key={library.library_uuid} library={library} />
+      ))}
     </AreaPage>
   );
 }

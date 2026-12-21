@@ -25,7 +25,11 @@ export function FolderPicker({ value, onChange }: { value: string; onChange: (pa
       <ul className="max-h-56 overflow-y-auto py-1 text-sm">
         {value && (
           <li>
-            <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-muted hover:bg-raised" onClick={() => onChange(parent)}>
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-muted hover:bg-raised"
+              onClick={() => onChange(parent)}
+            >
               <CornerLeftUp className="size-4" /> Up
             </button>
           </li>

@@ -170,6 +170,7 @@ class SongTagRepository:
                 )
                 .join(_ST, _T.c.id == _ST.c.tag_id)
                 .where(_ST.c.song_id == song_id)
+                .order_by(_ST.c.id)  # the order the tags were written (a file's genres stay in file order)
             )
             result = self._session.execute(stmt)
             return [_tag_row_to_dto(r) for r in result.all()]
@@ -591,6 +592,7 @@ class SongTagRepository:
                 )
                 .join(_T, _T.c.id == _ST.c.tag_id)
                 .where(_ST.c.song_id.in_(song_ids))
+                .order_by(_ST.c.song_id, _ST.c.id)  # each song's tags in the order they were written
             )
             if name_starts_with is not None:
                 stmt = stmt.where(_T.c.name.like(name_starts_with + "%"))
@@ -627,6 +629,7 @@ class SongTagRepository:
                 )
                 .join(_ST, _T.c.id == _ST.c.tag_id)
                 .where(_ST.c.song_id == song_id)
+                .order_by(_ST.c.id)  # the order the tags were written (a file's genres stay in file order)
             )
             if nomarr_only:
                 stmt = stmt.where(_T.c.namespace == "nom")
@@ -839,6 +842,89 @@ class SongTagRepository:
                 .where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
             )
             return [(str(r[0]), str(r[1]), str(r[2]), str(r[3])) for r in self._session.execute(stmt)]
+
+    def tag_incidence(
+        self, names: Collection[str], *, library_uuid: str | None = None
+    ) -> tuple[list[tuple[int, str, str, str]], list[int], list[int]]:
+        """Tags named *names* (any namespace) and every song assignment of them.
+
+        Returns ``(tags, song_ids, tag_ids)``: tags as ``(id, namespace, name, value)``
+        ordered by name, value, id, plus two parallel id lists with one entry per
+        assignment, read as two arrays rather than a row each. With *library_uuid*,
+        only songs in that library count.
+        """
+        if not names:
+            return [], [], []
+        lib = Library.__table__
+        with map_persistence_exceptions(self._session):
+            tags = [
+                (int(r[0]), str(r[1]), str(r[2]), str(r[3]))
+                for r in self._session.execute(
+                    select(_T.c.id, _T.c.namespace, _T.c.name, _T.c.value)
+                    .where(_T.c.name.in_(list(names)))
+                    .order_by(_T.c.name, _T.c.value, _T.c.id)
+                )
+            ]
+            if not tags:
+                return [], [], []
+            stmt = select(func.array_agg(_ST.c.song_id), func.array_agg(_ST.c.tag_id)).where(
+                _ST.c.tag_id.in_([t[0] for t in tags])
+            )
+            if library_uuid is not None:
+                in_library = (
+                    select(_S.c.id).join(lib, lib.c.id == _S.c.library_id).where(lib.c.library_uuid == library_uuid)
+                )
+                stmt = stmt.where(_ST.c.song_id.in_(in_library))
+            song_ids, tag_ids = self._session.execute(stmt).one()
+        return tags, list(song_ids or ()), list(tag_ids or ())
+
+    def count_distinct_values_in_library(self, name: str, library_id: int) -> int:
+        """Distinct values of tag *name* (any namespace) among the songs of *library_id*."""
+        stmt = (
+            select(func.count(func.distinct(_T.c.value)))
+            .select_from(_ST.join(_T, _T.c.id == _ST.c.tag_id).join(_S, _S.c.id == _ST.c.song_id))
+            .where(_T.c.name == name, _S.c.library_id == library_id)
+        )
+        with map_persistence_exceptions(self._session):
+            return int(self._session.execute(stmt).scalar() or 0)
+
+    def top_tags_by_song_count(
+        self,
+        *,
+        limit: int,
+        namespace: str | None = None,
+        name: str | None = None,
+        exclude_namespace: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """The *limit* most-assigned tags matching the filters, plus any tied with the last one.
+
+        Rows carry ``namespace``, ``name``, ``value`` and ``song_count`` (at least 1),
+        in no particular order: ties make a database order differ from the
+        caller's, so callers sort and cut.
+        """
+        tag_ids = select(_T.c.id)
+        if namespace is not None:
+            tag_ids = tag_ids.where(_T.c.namespace == namespace)
+        if name is not None:
+            tag_ids = tag_ids.where(_T.c.name == name)
+        if exclude_namespace is not None:
+            tag_ids = tag_ids.where(_T.c.namespace != exclude_namespace)
+        counts = (
+            select(_ST.c.tag_id, func.count().label("song_count"))
+            .where(_ST.c.tag_id.in_(tag_ids))
+            .group_by(_ST.c.tag_id)
+            .order_by(func.count().desc())
+            .fetch(limit, with_ties=True)
+            .subquery()
+        )
+        stmt = select(_T.c.namespace, _T.c.name, _T.c.value, counts.c.song_count).join(
+            counts, counts.c.tag_id == _T.c.id
+        )
+        with map_persistence_exceptions(self._session):
+            return [
+                {"namespace": r[0], "name": r[1], "value": r[2], "song_count": int(r[3])}
+                for r in self._session.execute(stmt)
+            ]
 
     def values_by_song_signature(self, names: Collection[str], *, namespace: str) -> tuple[int, int]:
         """``(row count, hash sum)`` over the rows ``list_values_by_song`` returns, without reading them.

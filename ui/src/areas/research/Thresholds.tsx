@@ -47,12 +47,19 @@ function HeadEditor({ head, defaults }: { head: Head; defaults: Values }) {
   };
   const save = useMutation({
     mutationFn: async () =>
-      unwrap(await api.PUT("/api/web/calibration/thresholds/{head_name}", { params: { path: { head_name: head.head } }, body: values })),
+      unwrap(
+        await api.PUT("/api/web/calibration/thresholds/{head_name}", {
+          params: { path: { head_name: head.head } },
+          body: values,
+        }),
+      ),
     onSuccess: done,
   });
   const reset = useMutation({
     mutationFn: async () =>
-      unwrap(await api.DELETE("/api/web/calibration/thresholds/{head_name}", { params: { path: { head_name: head.head } } })),
+      unwrap(
+        await api.DELETE("/api/web/calibration/thresholds/{head_name}", { params: { path: { head_name: head.head } } }),
+      ),
     onSuccess: done,
   });
   const field = ({ key, label }: { key: Key; label: string }) => (
@@ -121,7 +128,9 @@ export function HeadThresholds() {
   if (!list.data) return null;
   return (
     <div>
-      <Explain id="research.thresholds" title="How tiers are decided">{THRESHOLDS_HOW}</Explain>
+      <Explain id="research.thresholds" title="How tiers are decided">
+        {THRESHOLDS_HOW}
+      </Explain>
       <ul className="mt-2 divide-y divide-line">
         {list.data.heads.map((head) => (
           <li key={head.head} className="py-2">
@@ -132,11 +141,13 @@ export function HeadThresholds() {
             >
               <span className="font-medium">{head.head}</span>
               <span className="text-xs tabular-nums text-faint">
-                {head.is_default ? "defaults" : <span className="text-accent">custom</span>} · {head.thresholds.loose} / {head.thresholds.regular} /{" "}
-                {head.thresholds.strict}
+                {head.is_default ? "defaults" : <span className="text-accent">custom</span>} · {head.thresholds.loose} /{" "}
+                {head.thresholds.regular} / {head.thresholds.strict}
               </span>
             </button>
-            {open === head.head && <HeadEditor key={JSON.stringify(head.thresholds)} head={head} defaults={list.data.defaults} />}
+            {open === head.head && (
+              <HeadEditor key={JSON.stringify(head.thresholds)} head={head} defaults={list.data.defaults} />
+            )}
           </li>
         ))}
       </ul>

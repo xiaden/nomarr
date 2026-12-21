@@ -11,6 +11,7 @@ the one asked for, so a rebuild is needed before that backbone can be used.
 from __future__ import annotations
 
 import logging
+import pickle
 import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -40,6 +41,7 @@ from nomarr.components.ml.segmentation.ml_section_index_comp import (
     save_section_index,
 )
 from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
+from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 
 if TYPE_CHECKING:
@@ -126,7 +128,10 @@ class SectionIndexService:
                 return None
             try:
                 info, keys, index = load_section_index(path)
-            except (OSError, ValueError, KeyError):
+            except OutdatedCacheError as outdated:
+                logger.info("[sections] %s", outdated)
+                return None
+            except (OSError, ValueError, KeyError, pickle.UnpicklingError):  # a damaged file reads as a bad pickle
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             loaded = LoadedIndex(info, keys, index, {key: i for i, key in enumerate(keys)})
@@ -146,7 +151,10 @@ class SectionIndexService:
                 return None
             try:
                 self._mood = load_mood_index(path)
-            except (OSError, ValueError, KeyError):
+            except OutdatedCacheError as outdated:
+                logger.info("[sections] %s", outdated)
+                return None
+            except (OSError, ValueError, KeyError, pickle.UnpicklingError):  # a damaged file reads as a bad pickle
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             return self._mood
@@ -161,7 +169,10 @@ class SectionIndexService:
                 return None
             try:
                 self._subspace = load_mood_subspace_index(path)
-            except (OSError, ValueError, KeyError):
+            except OutdatedCacheError as outdated:
+                logger.info("[sections] %s", outdated)
+                return None
+            except (OSError, ValueError, KeyError, pickle.UnpicklingError):  # a damaged file reads as a bad pickle
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             return self._subspace

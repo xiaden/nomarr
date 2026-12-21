@@ -59,6 +59,13 @@ class LibraryOperationConflict(ValueError):  # noqa: N818
         )
 
 
+class OutdatedCacheError(ValueError):
+    """A cached index file was written by another format version: rebuild it, nothing is wrong.
+
+    Loaders raise it; services log one line (no traceback) and rebuild.
+    """
+
+
 class MisconfiguredError(ValueError):
     """Raised at request time when a required configuration value is absent or invalid.
 

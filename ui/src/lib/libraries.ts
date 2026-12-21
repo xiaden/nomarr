@@ -34,7 +34,8 @@ export function useLibraryActions() {
       onSuccess: refresh,
     }),
     remove: useMutation({
-      mutationFn: async (library: Library) => unwrap(await api.DELETE("/api/web/library/{library_name}", path(library))),
+      mutationFn: async (library: Library) =>
+        unwrap(await api.DELETE("/api/web/library/{library_name}", path(library))),
       onSuccess: refresh,
     }),
     scan: useMutation({
@@ -53,7 +54,10 @@ export function useLibraryActions() {
     writeTags: useMutation({
       mutationFn: async ({ library, authority = "none" }: { library: Library; authority?: WriteAuthority }) =>
         unwrap(
-          await api.POST("/api/web/library/{library_name}/write-tag", { ...path(library), body: { overwrite: authority } }),
+          await api.POST("/api/web/library/{library_name}/write-tag", {
+            ...path(library),
+            body: { overwrite: authority },
+          }),
         ),
     }),
     repairTags: useMutation({

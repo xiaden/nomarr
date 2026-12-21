@@ -15,9 +15,9 @@ export const CURATE_HOW: ReactNode = (
   <>
     <b>Rename</b> changes one value everywhere it's used; if the new value already exists, the two become one.{" "}
     <b>Merge</b> folds several values into the one you pick, moving every song onto it. <b>Split</b> moves just the
-    songs you tick onto a new value and leaves the rest. <b>Remove</b> takes a value off every song that has it;
-    their other values stay. Nomarr's own <code>nom:</code> tags aren't editable here —
-    they come from the models, and your edits would be overwritten by the next analysis.
+    songs you tick onto a new value and leaves the rest. <b>Remove</b> takes a value off every song that has it; their
+    other values stay. Nomarr's own <code>nom:</code> tags aren't editable here — they come from the models, and your
+    edits would be overwritten by the next analysis.
   </>
 );
 
@@ -37,31 +37,30 @@ export const EDIT_SONG: ReactNode = (
 
 export const SOUND_INTRO: ReactNode = (
   <>
-    A genre name only means something if you know the scene. These checks hold your genre tags up against how the
-    songs actually sound: genres a song carries that its sound-alikes don&rsquo;t, genres its sound-alikes agree on
-    that it lacks, and tiny genres that could fold into one you already use.
+    A genre name only means something if you know the scene. These checks hold your genre tags up against how the songs
+    actually sound: genres a song carries that its sound-alikes don&rsquo;t, genres its sound-alikes agree on that it
+    lacks, and tiny genres that could fold into one you already use.
   </>
 );
 
 export const SOUND_HOW: ReactNode = (
   <>
     Every song has a list of its nearest songs by sound, from the same embeddings the playlists use. The first 30 of
-    those that carry a genre <b>vote</b> with their genres. Songs by the same artist don&rsquo;t vote: an
-    album&rsquo;s tracks sound alike and share their tags, so they would vouch for each other&rsquo;s mistakes.
+    those that carry a genre <b>vote</b> with their genres. Songs by the same artist don&rsquo;t vote: an album&rsquo;s
+    tracks sound alike and share their tags, so they would vouch for each other&rsquo;s mistakes.
     <br />
     <br />
     Counting votes alone would always say Rock or Pop, because half the library carries them. So a genre only{" "}
     <b>tells</b> something when it turns up among the 30 more often than its share of your library predicts, and the
-    rarer it is, the more a few votes mean: three votes for a genre on 0.2% of your songs say far more than eighteen
-    for one on half of them. &ldquo;3/30&rdquo; next to a genre is its votes; hover it for its share of the library.
+    rarer it is, the more a few votes mean: three votes for a genre on 0.2% of your songs say far more than eighteen for
+    one on half of them. &ldquo;3/30&rdquo; next to a genre is its votes; hover it for its share of the library.
     <br />
-    <br />
-    A genre is suggested for <b>removal</b> when a song&rsquo;s sound-alikes carry its family (Rock, Electronic, Hip
-    Hop…) less often than random songs would, so Hard Rock against Indie Rock is never a disagreement; every genre of
-    that family on the song is offered, so Rockabilly counts as Rock. A genre is suggested for <b>adding</b> when the
-    sound-alikes carry it far more often than its share of your library predicts. Both are scored as how unlikely
-    that is by chance, so one list holds both, clearest first, and nothing is cut off: stop reading where the
-    suggestions stop being right. A suggestion two or more songs of an album share is offered once for all of them.
+    <br />A genre is suggested for <b>removal</b> when a song&rsquo;s sound-alikes carry its family (Rock, Electronic,
+    Hip Hop…) less often than random songs would, so Hard Rock against Indie Rock is never a disagreement; every genre
+    of that family on the song is offered, so Rockabilly counts as Rock. A genre is suggested for <b>adding</b> when the
+    sound-alikes carry it far more often than its share of your library predicts. Both are scored as how unlikely that
+    is by chance, so one list holds both, clearest first, and nothing is cut off: stop reading where the suggestions
+    stop being right. A suggestion two or more songs of an album share is offered once for all of them.
   </>
 );
 
@@ -75,28 +74,28 @@ export const GENRES_INTRO: ReactNode = (
 
 export const FORMATS_INTRO: ReactNode = (
   <>
-    Convert a library, or one folder of it, to a single format and bitrate. Each converted file replaces its
-    original: same folder, same name, new extension, with its tags and cover art carried over. Nomarr moves the
-    song&rsquo;s analysis, tags and edits to the new file, so nothing has to be analysed again.
+    Convert a library, or one folder of it, to a single format and bitrate. Each converted file replaces its original:
+    same folder, same name, new extension, with its tags and cover art carried over. Nomarr moves the song&rsquo;s
+    analysis, tags and edits to the new file, so nothing has to be analysed again.
   </>
 );
 
 export const FORMATS_HOW: ReactNode = (
   <>
-    <b>The plan</b> is worked out from what Nomarr already knows about each file (format and size), so it is quick
-    but approximate; the conversion itself reads each file properly before deciding.
+    <b>The plan</b> is worked out from what Nomarr already knows about each file (format and size), so it is quick but
+    approximate; the conversion itself reads each file properly before deciding.
     <br />
     <br />
     <b>Lossless files</b> (FLAC, ALAC, WAV) are converted when &ldquo;Convert lossless files&rdquo; is on.{" "}
-    <b>Lossy files</b> (MP3, AAC, Vorbis…) are converted only into a lossy format, since a lossy file turned into
-    FLAC just gets bigger. Files already in the target format are left alone, as are lossy files under the
-    &ldquo;keep under&rdquo; bitrate if you set one.
+    <b>Lossy files</b> (MP3, AAC, Vorbis…) are converted only into a lossy format, since a lossy file turned into FLAC
+    just gets bigger. Files already in the target format are left alone, as are lossy files under the &ldquo;keep
+    under&rdquo; bitrate if you set one.
     <br />
     <br />
     <b>Re-acquire</b>: before converting, Nomarr notes what each file was (e.g. &ldquo;mp3 128k&rdquo;), in its own
-    database, never in the file. A file is flagged for re-acquiring when it was under the bitrate set for its format, was sampled
-    under 38&nbsp;kHz, or its sound stops short of the cutoff (a &ldquo;FLAC&rdquo; made from an MP3 does). It is
-    still converted; the flag just puts it on the Re-acquire list. A lossy file over its bar, such as a 320k MP3,
+    database, never in the file. A file is flagged for re-acquiring when it was under the bitrate set for its format,
+    was sampled under 38&nbsp;kHz, or its sound stops short of the cutoff (a &ldquo;FLAC&rdquo; made from an MP3 does).
+    It is still converted; the flag just puts it on the Re-acquire list. A lossy file over its bar, such as a 320k MP3,
     is not flagged for being turned into something smaller.
     <br />
     <br />
@@ -106,27 +105,27 @@ export const FORMATS_HOW: ReactNode = (
 
 export const FORMATS_WARNING: ReactNode = (
   <>
-    Originals are deleted once their conversion checks out. Players that know songs by file path, such as
-    Navidrome, will see new songs: their stars, ratings and play counts don&rsquo;t carry over. Nomarr&rsquo;s own
-    Navidrome playlists are unaffected.
+    Originals are deleted once their conversion checks out. Players that know songs by file path, such as Navidrome,
+    will see new songs: their stars, ratings and play counts don&rsquo;t carry over. Nomarr&rsquo;s own Navidrome
+    playlists are unaffected.
   </>
 );
 
 export const REACQUIRE_INTRO: ReactNode = (
   <>
-    Songs whose source fell short of the quality you set when they were converted. Find better copies and replace
-    them; dismiss a song once you have, or if you&rsquo;re happy with it as it is.
+    Songs whose source fell short of the quality you set when they were converted. Find better copies and replace them;
+    dismiss a song once you have, or if you&rsquo;re happy with it as it is.
   </>
 );
 
 export const CLEAN_TAGS_HOW: ReactNode = (
   <>
-    When a file is converted, its old container&rsquo;s own fields can come along as if they were tags: an
-    M4A&rsquo;s <code>major_brand</code>, <code>minor_version</code>, <code>compatible_brands</code>,{" "}
-    <code>handler_name</code> and the like, and iTunes&rsquo; <code>iTunSMPB</code> (gapless timing) and{" "}
-    <code>iTunNORM</code> (Sound Check), which describe the old encoding, not this one. This removes them from Opus,
-    Ogg, FLAC and MP3 files, plus a <code>language</code> of &ldquo;und&rdquo;, which says nothing. M4A files keep
-    their own fields, MP3s keep the gapless data iTunes writes itself, and every other tag stays. Only files that
-    carry such tags are rewritten; files changed since the last scan are left until it has seen them.
+    When a file is converted, its old container&rsquo;s own fields can come along as if they were tags: an M4A&rsquo;s{" "}
+    <code>major_brand</code>, <code>minor_version</code>, <code>compatible_brands</code>, <code>handler_name</code> and
+    the like, and iTunes&rsquo; <code>iTunSMPB</code> (gapless timing) and <code>iTunNORM</code> (Sound Check), which
+    describe the old encoding, not this one. This removes them from Opus, Ogg, FLAC and MP3 files, plus a{" "}
+    <code>language</code> of &ldquo;und&rdquo;, which says nothing. M4A files keep their own fields, MP3s keep the
+    gapless data iTunes writes itself, and every other tag stays. Only files that carry such tags are rewritten; files
+    changed since the last scan are left until it has seen them.
   </>
 );

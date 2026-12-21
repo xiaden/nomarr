@@ -121,6 +121,7 @@ markers = [
     "requires_essentia: Tests that need Essentia library",
     "requires_tensorflow: Tests that need TensorFlow",
     "container_only: Tests designed to run in Docker container (includes GPU tests, skip in CI)",
+    "checkout_only: Reads files only the source checkout has (scripts/, build_resources/, ui/); the image test stage deselects it",
     "code_smell: Architecture/style tests that dont indicate broken functionality (skip in CI)",
     "mocked: Test uses mocked dependencies (informational)",
     "hnsw_build: Heavy HNSW index build tests — skip locally with `-m 'not hnsw_build'`",

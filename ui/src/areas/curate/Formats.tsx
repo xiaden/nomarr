@@ -59,9 +59,25 @@ type PolicyField =
   | { key: string; label: string; help: string; kind: "select"; options: { value: string; label: string }[] };
 
 const MAIN_FIELDS: PolicyField[] = [
-  { key: "format_target", label: "Convert to", help: "The one format every converted file ends up in.", kind: "select", options: TARGETS },
-  { key: "format_target_kbps", label: "Bitrate (kbps)", help: "Variable bitrate for Opus; ignored for FLAC.", kind: "number" },
-  { key: "format_convert_lossless", label: "Convert lossless files", help: "FLAC, ALAC, WAV and the like.", kind: "boolean" },
+  {
+    key: "format_target",
+    label: "Convert to",
+    help: "The one format every converted file ends up in.",
+    kind: "select",
+    options: TARGETS,
+  },
+  {
+    key: "format_target_kbps",
+    label: "Bitrate (kbps)",
+    help: "Variable bitrate for Opus; ignored for FLAC.",
+    kind: "number",
+  },
+  {
+    key: "format_convert_lossless",
+    label: "Convert lossless files",
+    help: "FLAC, ALAC, WAV and the like.",
+    kind: "boolean",
+  },
   {
     key: "format_convert_lossy",
     label: "Convert lossy files",
@@ -77,11 +93,16 @@ const MORE_FIELDS: PolicyField[] = [
     help: "Lossy files under this bitrate are left as they are. 0 converts them all.",
     kind: "number",
   },
-  { key: "format_downmix_stereo", label: "Downmix to stereo", help: "Files with more than two channels become stereo.", kind: "boolean" },
+  {
+    key: "format_downmix_stereo",
+    label: "Downmix to stereo",
+    help: "Files with more than two channels become stereo.",
+    kind: "boolean",
+  },
   {
     key: "format_reacquire_kbps",
     label: "Re-acquire under (kbps)",
-    help: "Per source format; a lossy file under its number is flagged for re-acquiring. \"other\" covers the rest.",
+    help: 'Per source format; a lossy file under its number is flagged for re-acquiring. "other" covers the rest.',
     kind: "text",
     placeholder: "mp3:224, aac:192, vorbis:192, opus:160, other:256",
   },
@@ -91,16 +112,37 @@ const MORE_FIELDS: PolicyField[] = [
     help: "Catches files transcoded from a worse source. 0 turns the check off.",
     kind: "number",
   },
-  { key: "format_workers", label: "Files at a time", help: "Conversions run in parallel; each uses about one CPU core.", kind: "number" },
+  {
+    key: "format_workers",
+    label: "Files at a time",
+    help: "Conversions run in parallel; each uses about one CPU core.",
+    kind: "number",
+  },
 ];
 
-function PolicyRow({ field, value, draft, onDraft }: { field: PolicyField; value: unknown; draft?: string; onDraft: (value: string) => void }) {
+function PolicyRow({
+  field,
+  value,
+  draft,
+  onDraft,
+}: {
+  field: PolicyField;
+  value: unknown;
+  draft?: string;
+  onDraft: (value: string) => void;
+}) {
   const id = `format-${field.key}`;
   if (field.kind === "boolean") {
     const checked = draft !== undefined ? draft === "true" : value === true;
     return (
       <label htmlFor={id} className="flex cursor-pointer items-start gap-3 py-2">
-        <input id={id} type="checkbox" className="mt-1 accent-[var(--accent)]" checked={checked} onChange={(event) => onDraft(String(event.target.checked))} />
+        <input
+          id={id}
+          type="checkbox"
+          className="mt-1 accent-[var(--accent)]"
+          checked={checked}
+          onChange={(event) => onDraft(String(event.target.checked))}
+        />
         <span>
           <span className="block">{field.label}</span>
           <span className="block text-sm text-muted">{field.help}</span>
@@ -225,7 +267,10 @@ function PlanView({ plan }: { plan: Plan }) {
           </thead>
           <tbody className="divide-y divide-line">
             {plan.groups.map((group) => (
-              <tr key={`${group.source}-${group.action}-${group.reason}`} className={group.action === "skip" ? "text-muted" : undefined}>
+              <tr
+                key={`${group.source}-${group.action}-${group.reason}`}
+                className={group.action === "skip" ? "text-muted" : undefined}
+              >
                 <td className="py-1.5 pr-3">
                   {group.source}
                   {group.lossless && <span className="ml-1 text-xs text-faint">lossless</span>}
@@ -233,7 +278,9 @@ function PlanView({ plan }: { plan: Plan }) {
                 <td className="py-1.5 pr-3 tabular-nums">{group.songs.toLocaleString()}</td>
                 <td className="py-1.5 pr-3">{group.action === "convert" ? group.reason : `kept: ${group.reason}`}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">{bytes(group.bytes_now)}</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{group.action === "convert" ? bytes(group.bytes_after) : "—"}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">
+                  {group.action === "convert" ? bytes(group.bytes_after) : "—"}
+                </td>
                 <td className="py-1.5 text-right tabular-nums">{group.reacquire || ""}</td>
               </tr>
             ))}
@@ -241,7 +288,10 @@ function PlanView({ plan }: { plan: Plan }) {
         </table>
       </div>
       {plan.files.length > 0 && (
-        <Advanced id="curate.formats.files" title={`Files to convert${plan.files_truncated ? ` (first ${plan.files.length})` : ""}`}>
+        <Advanced
+          id="curate.formats.files"
+          title={`Files to convert${plan.files_truncated ? ` (first ${plan.files.length})` : ""}`}
+        >
           <ul className="max-h-80 overflow-y-auto text-sm">
             {plan.files.map((file) => (
               <li key={file.path} className="flex gap-3 py-0.5">
@@ -344,13 +394,15 @@ export function Formats() {
   const [folder, setFolder] = useState("");
   const deferredFolder = useDeferredValue(folder.trim());
   const queryClient = useQueryClient();
-  const library: Library | undefined = libraries.data?.find((item) => item.library_id === libraryId) ?? libraries.data?.[0];
+  const library: Library | undefined =
+    libraries.data?.find((item) => item.library_id === libraryId) ?? libraries.data?.[0];
   const libraryKey = library?.library_id ?? "";
 
   const status = useQuery({
     queryKey: ["formats", "status", libraryKey],
     enabled: Boolean(libraryKey),
-    queryFn: async () => unwrap(await api.GET("/api/web/format-conversion/status", { params: { query: { library: libraryKey } } })),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/format-conversion/status", { params: { query: { library: libraryKey } } })),
     refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
   });
   const running = status.data?.running ?? false;
@@ -382,7 +434,8 @@ export function Formats() {
       const result = await api.POST("/api/web/format-conversion/start", {
         body: { library: libraryKey, folder: deferredFolder || undefined },
       });
-      if (result.error !== undefined || result.data === undefined) throw new Error(errorText(result.error, result.response));
+      if (result.error !== undefined || result.data === undefined)
+        throw new Error(errorText(result.error, result.response));
       return result.data;
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
@@ -392,18 +445,21 @@ export function Formats() {
       const result = await api.POST("/api/web/format-conversion/clean-tags", {
         body: { library: libraryKey, folder: deferredFolder || undefined },
       });
-      if (result.error !== undefined || result.data === undefined) throw new Error(errorText(result.error, result.response));
+      if (result.error !== undefined || result.data === undefined)
+        throw new Error(errorText(result.error, result.response));
       return result.data;
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
   });
   const cancel = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/format-conversion/cancel", { body: { library: libraryKey } })),
+    mutationFn: async () =>
+      unwrap(await api.POST("/api/web/format-conversion/cancel", { body: { library: libraryKey } })),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
   });
 
   const progress = status.data?.progress;
-  const target = TARGETS.find((item) => item.value === plan.data?.target)?.label ?? plan.data?.target ?? "the target format";
+  const target =
+    TARGETS.find((item) => item.value === plan.data?.target)?.label ?? plan.data?.target ?? "the target format";
 
   if (libraries.isSuccess && libraries.data.length === 0) {
     return (
@@ -449,7 +505,9 @@ export function Formats() {
             <div className="space-y-2">
               <ProgressBar done={progress?.done ?? 0} total={progress?.total ?? 0} />
               <p className="text-sm text-muted">
-                {progress?.total != null ? `${(progress.done ?? 0).toLocaleString()} of ${progress.total.toLocaleString()}` : "Starting…"}
+                {progress?.total != null
+                  ? `${(progress.done ?? 0).toLocaleString()} of ${progress.total.toLocaleString()}`
+                  : "Starting…"}
                 {progress?.kind === "clean" ? " checked" : ""}
                 {progress?.converted != null && ` · ${progress.converted.toLocaleString()} converted`}
                 {progress?.cleaned != null && ` · ${progress.cleaned.toLocaleString()} cleaned`}
@@ -499,8 +557,8 @@ export function Formats() {
       <Card>
         <CardTitle>Clean format-specific tags</CardTitle>
         <p className="text-sm text-muted">
-          Remove tags that belong to another file format, such as an M4A&rsquo;s <code>major_brand</code> or iTunes&rsquo;{" "}
-          <code>iTunSMPB</code> left in an Opus or FLAC file. Uses the library and folder chosen above.
+          Remove tags that belong to another file format, such as an M4A&rsquo;s <code>major_brand</code> or
+          iTunes&rsquo; <code>iTunSMPB</code> left in an Opus or FLAC file. Uses the library and folder chosen above.
         </p>
         <Explain id="curate.formats.clean" title="Which tags go?">
           {CLEAN_TAGS_HOW}
@@ -537,10 +595,12 @@ export function Reacquire() {
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: ["formats", "reacquire"],
-    queryFn: async () => unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: 500 } } })),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: 500 } } })),
   });
   const dismiss = useMutation({
-    mutationFn: async (songId: string) => unwrap(await api.POST("/api/web/format-conversion/reacquire/dismiss", { body: { song_id: songId } })),
+    mutationFn: async (songId: string) =>
+      unwrap(await api.POST("/api/web/format-conversion/reacquire/dismiss", { body: { song_id: songId } })),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["formats", "reacquire"] });
       void queryClient.invalidateQueries({ queryKey: ["curate", "pending"] });
@@ -575,12 +635,20 @@ export function Reacquire() {
       {list.data?.groups.map((group) => (
         <Card key={group.reason} className="p-0">
           <div className="border-b border-line px-4 py-3">
-            <CardTitle aside={<span className="text-sm text-faint">{group.total.toLocaleString()}</span>}>{group.reason}</CardTitle>
+            <CardTitle aside={<span className="text-sm text-faint">{group.total.toLocaleString()}</span>}>
+              {group.reason}
+            </CardTitle>
           </div>
           <ul className="divide-y divide-line">
             {group.songs.map((song) => (
               <li key={song.file_id} className="flex items-center gap-2 px-4 py-2">
-                <PlayButton song={{ fileId: song.file_id, title: song.title || (song.path.split("/").pop() ?? ""), artist: song.artist }} />
+                <PlayButton
+                  song={{
+                    fileId: song.file_id,
+                    title: song.title || (song.path.split("/").pop() ?? ""),
+                    artist: song.artist,
+                  }}
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate">
                     {song.title || song.path.split("/").pop()} <span className="text-muted">· {song.artist}</span>
@@ -590,7 +658,13 @@ export function Reacquire() {
                     {song.source ?? ""}
                   </p>
                 </div>
-                <Button size="sm" tone="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(song.file_id)} aria-label="Dismiss">
+                <Button
+                  size="sm"
+                  tone="ghost"
+                  disabled={dismiss.isPending}
+                  onClick={() => dismiss.mutate(song.file_id)}
+                  aria-label="Dismiss"
+                >
                   <Check className="size-4" /> Done
                 </Button>
               </li>

@@ -59,7 +59,9 @@ export function StageSteps({
               >
                 <Icon className={cn("size-3.5", state === "active" && "animate-spin")} />
               </span>
-              <span className={cn(state === "waiting" || state === "skipped" ? "text-faint" : "text-text")}>{label}</span>
+              <span className={cn(state === "waiting" || state === "skipped" ? "text-faint" : "text-text")}>
+                {label}
+              </span>
             </button>
           </li>
         );

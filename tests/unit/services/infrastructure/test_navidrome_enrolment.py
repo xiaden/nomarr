@@ -1,6 +1,6 @@
 """Navidrome plugin enrolment (KeyFacade).
 
-Spec (navidrome-plugin README, "Enrolment"): Navidrome shows plugin settings to
+Spec (nomarr-navidrome-plugin README, "Enrolment"): Navidrome shows plugin settings to
 every admin, so the plugin's settings hold only a one-time code. Nomarr trades
 the code, once and within 15 minutes, for a credential of that client alone,
 stores only hashes, and can revoke the client.

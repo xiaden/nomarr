@@ -230,20 +230,15 @@ def get_stale_song_ids(db: Database, library: Library | None = None) -> list[Son
 
 def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
     """Return per-library calibrated and not-calibrated counts."""
-    calibrated = {candidate.identity for candidate in _state_candidates(db, STATE_CALIBRATED)}
-    not_calibrated = {candidate.identity for candidate in _state_candidates(db, STATE_NOT_CALIBRATED)}
-    results: list[dict[str, Any]] = []
-    for library in db.library.list_libraries():
-        library_identity = _library_identity(library)
-        library_songs = set(_library_song_identities(db, library)) if library_identity else set()
-        results.append(
-            {
-                "library_id": library.name,
-                "calibrated_count": len(calibrated & library_songs),
-                "not_calibrated_count": len(not_calibrated & library_songs),
-            }
-        )
-    return results
+    counts = db.library.count_songs_in_states_by_library([STATE_CALIBRATED, STATE_NOT_CALIBRATED])
+    return [
+        {
+            "library_id": library.name,
+            "calibrated_count": counts.get((str(library.library_uuid), STATE_CALIBRATED), 0),
+            "not_calibrated_count": counts.get((str(library.library_uuid), STATE_NOT_CALIBRATED), 0),
+        }
+        for library in db.library.list_libraries()
+    ]
 
 
 def library_has_tagged_files(db: Database, library: Library) -> bool:

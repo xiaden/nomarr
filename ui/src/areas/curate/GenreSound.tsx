@@ -111,7 +111,9 @@ function IndexState() {
   if (data.building) {
     return (
       <div className="flex flex-col gap-2 text-sm text-muted">
-        {data.ready ? "Updating the sound index for new or re-analysed songs…" : "Comparing every song with every other one (about a minute)…"}
+        {data.ready
+          ? "Updating the sound index for new or re-analysed songs…"
+          : "Comparing every song with every other one (about a minute)…"}
         <ProgressBar done={data.done} total={data.total} />
       </div>
     );
@@ -124,7 +126,9 @@ function IndexState() {
       </Button>
     );
   }
-  return data.stale ? <p className="text-xs text-faint">Some songs changed since the index was built; it updates when you next look.</p> : null;
+  return data.stale ? (
+    <p className="text-xs text-faint">Some songs changed since the index was built; it updates when you next look.</p>
+  ) : null;
 }
 
 /** The sound check's explanation and index state, shown above each of its tabs. */
@@ -132,7 +136,9 @@ export function SoundHeader({ children }: { children?: ReactNode }) {
   return (
     <Card>
       <p className="text-sm text-muted">{children ?? SOUND_INTRO}</p>
-      <Explain id="curate.sound" title="How the vote works">{SOUND_HOW}</Explain>
+      <Explain id="curate.sound" title="How the vote works">
+        {SOUND_HOW}
+      </Explain>
       <div className="mt-3 empty:hidden">
         <IndexState />
       </div>
@@ -140,7 +146,17 @@ export function SoundHeader({ children }: { children?: ReactNode }) {
   );
 }
 
-function KeptToggle({ kept, count, onChange, label }: { kept: boolean; count: number; onChange: (kept: boolean) => void; label: string }) {
+function KeptToggle({
+  kept,
+  count,
+  onChange,
+  label,
+}: {
+  kept: boolean;
+  count: number;
+  onChange: (kept: boolean) => void;
+  label: string;
+}) {
   if (!kept && count === 0) return null;
   return (
     <Button size="sm" tone="ghost" onClick={() => onChange(!kept)}>
@@ -173,7 +189,11 @@ function evidence(fix: Fix) {
 /** Edits from this list refresh the rest of Curate, never this list: nothing moves until you refresh it. */
 function useOthersRefresh() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: ["curate"], predicate: (query) => query.queryKey[1] !== "suggestions" });
+  return () =>
+    void queryClient.invalidateQueries({
+      queryKey: ["curate"],
+      predicate: (query) => query.queryKey[1] !== "suggestions",
+    });
 }
 
 /** One suggested genre: click it to apply, (i) to read what it is, × to stop suggesting it here; every step can be undone. */
@@ -191,7 +211,11 @@ function FixPill({ fix, where, dismissedView }: { fix: Fix; where?: string; dism
   });
   const dismiss = useMutation({
     mutationFn: async (dismissed: boolean) =>
-      unwrap(await api.POST("/api/web/genre-sound/dismiss", { body: { direction: fix.direction, genre: fix.genre, song_ids: fix.song_ids, dismissed } })),
+      unwrap(
+        await api.POST("/api/web/genre-sound/dismiss", {
+          body: { direction: fix.direction, genre: fix.genre, song_ids: fix.song_ids, dismissed },
+        }),
+      ),
     onSuccess: refresh,
   });
   const busy = edit.isPending || dismiss.isPending;
@@ -276,7 +300,8 @@ function FixSongRow({ song, dismissedView }: { song: FixSong; dismissedView: boo
       <div className="flex items-center gap-2">
         <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
         <span className="min-w-0 flex-1 truncate">
-          {song.title} <span className="text-faint">· {song.genres.map((genre) => genre.name).join(", ") || "no genre"}</span>
+          {song.title}{" "}
+          <span className="text-faint">· {song.genres.map((genre) => genre.name).join(", ") || "no genre"}</span>
         </span>
       </div>
       <div className="ml-8 flex flex-col gap-1.5">
@@ -299,14 +324,17 @@ function FixSongRow({ song, dismissedView }: { song: FixSong; dismissedView: boo
 function FixAlbumRow({ album, dismissedView }: { album: FixAlbum; dismissedView: boolean }) {
   const [open, setOpen] = useState(album.songs.length <= 3 || album.shared.length === 0);
   const where = (fix: Fix) =>
-    fix.song_ids.length >= album.songs_on_album ? "whole album" : `${fix.song_ids.length} of ${album.songs_on_album} songs`;
+    fix.song_ids.length >= album.songs_on_album
+      ? "whole album"
+      : `${fix.song_ids.length} of ${album.songs_on_album} songs`;
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
       <button type="button" className="flex items-start gap-3 text-left" onClick={() => setOpen(!open)}>
         <span className="min-w-0 flex-1">
           <span className="block truncate">{album.album || "No album"}</span>
           <span className="block truncate text-sm text-muted">
-            {album.album_artist} · {album.songs.length} of {album.songs_on_album} song{album.songs_on_album === 1 ? "" : "s"} listed
+            {album.album_artist} · {album.songs.length} of {album.songs_on_album} song
+            {album.songs_on_album === 1 ? "" : "s"} listed
           </span>
         </span>
         <ChevronDown className={`mt-1 size-4 shrink-0 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
@@ -314,7 +342,12 @@ function FixAlbumRow({ album, dismissedView }: { album: FixAlbum; dismissedView:
       {album.shared.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {album.shared.map((fix) => (
-            <FixPill key={`${fix.direction}\u0000${fix.genre}`} fix={fix} where={where(fix)} dismissedView={dismissedView} />
+            <FixPill
+              key={`${fix.direction}\u0000${fix.genre}`}
+              fix={fix}
+              where={where(fix)}
+              dismissedView={dismissedView}
+            />
           ))}
         </div>
       )}
@@ -377,7 +410,9 @@ export function GenreFixes() {
   return (
     <Card className="p-0">
       <div className="flex flex-col gap-3 border-b border-line px-4 py-3 text-sm">
-        <p className="text-muted">{dismissed ? "Suggestions you said not to make. Bring one back with “Suggest again”." : GENRES_INTRO}</p>
+        <p className="text-muted">
+          {dismissed ? "Suggestions you said not to make. Bring one back with “Suggest again”." : GENRES_INTRO}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-raised p-0.5" role="group" aria-label="Show">
             {DIRECTIONS.map((option) => (
@@ -386,13 +421,21 @@ export function GenreFixes() {
                 type="button"
                 aria-pressed={direction === option.value}
                 onClick={() => setDirection(option.value)}
-                className={cn("h-7 rounded-md px-3", direction === option.value ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text")}
+                className={cn(
+                  "h-7 rounded-md px-3",
+                  direction === option.value ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text",
+                )}
               >
                 {option.label}
               </button>
             ))}
           </div>
-          <Select className="h-8 w-52" value={family} onChange={(event) => setFamily(event.target.value)} aria-label="Family">
+          <Select
+            className="h-8 w-52"
+            value={family}
+            onChange={(event) => setFamily(event.target.value)}
+            aria-label="Family"
+          >
             <option value="">All families</option>
             {families.data?.map((option) => (
               <option key={option.family} value={option.family}>
@@ -407,7 +450,13 @@ export function GenreFixes() {
               {dismissed ? "Back to the list" : `Dismissed (${first.dismissed.toLocaleString()})`}
             </Button>
           )}
-          <Button size="sm" tone="quiet" disabled={list.isFetching} onClick={() => void list.refetch()} title="Recompute the list with your changes">
+          <Button
+            size="sm"
+            tone="quiet"
+            disabled={list.isFetching}
+            onClick={() => void list.refetch()}
+            title="Recompute the list with your changes"
+          >
             <RefreshCw className={cn("size-4", list.isRefetching && "animate-spin")} /> Refresh
           </Button>
         </div>
@@ -417,13 +466,26 @@ export function GenreFixes() {
         <>
           <ul className="divide-y divide-line">
             {albums.map((album) => (
-              <FixAlbumRow key={`${dismissed}\u0000${album.album_artist}\u0000${album.album}`} album={album} dismissedView={dismissed} />
+              <FixAlbumRow
+                key={`${dismissed}\u0000${album.album_artist}\u0000${album.album}`}
+                album={album}
+                dismissedView={dismissed}
+              />
             ))}
           </ul>
-          {albums.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">{dismissed ? "Nothing dismissed." : "Nothing to suggest."}</p>}
+          {albums.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-muted">
+              {dismissed ? "Nothing dismissed." : "Nothing to suggest."}
+            </p>
+          )}
           {list.hasNextPage && (
             <div className="border-t border-line p-2 text-center">
-              <Button size="sm" tone="ghost" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+              <Button
+                size="sm"
+                tone="ghost"
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
+              >
                 {list.isFetchingNextPage ? "Loading…" : `Show more (${first.total_albums.toLocaleString()} albums)`}
               </Button>
             </div>
@@ -436,14 +498,28 @@ export function GenreFixes() {
 
 // ── Small genres ──────────────────────────────────────────────
 
-function SmallSongRow({ song, value, targets, onGone }: { song: SmallSong; value: SmallValue; targets: string[]; onGone: () => void }) {
+function SmallSongRow({
+  song,
+  value,
+  targets,
+  onGone,
+}: {
+  song: SmallSong;
+  value: SmallValue;
+  targets: string[];
+  onGone: () => void;
+}) {
   const refresh = useCurateRefresh();
   // The song's own sound-alikes first, then the genre's.
   const options = [...new Set([...song.telling.map((vote) => vote.name), ...targets])];
   const [target, setTarget] = useState(options[0] ?? "");
   const move = useMutation({
     mutationFn: async () =>
-      unwrap(await api.POST("/api/web/tag-curation/split", { body: { source_tag_id: value.tag_id, song_ids: [song.file_id], new_value: target } })),
+      unwrap(
+        await api.POST("/api/web/tag-curation/split", {
+          body: { source_tag_id: value.tag_id, song_ids: [song.file_id], new_value: target },
+        }),
+      ),
     onSuccess: () => {
       onGone();
       refresh();
@@ -457,8 +533,14 @@ function SmallSongRow({ song, value, targets, onGone }: { song: SmallSong; value
       <div className="flex items-center gap-2">
         <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
         <span className="min-w-0 flex-1 truncate">
-          {song.title} <span className="text-faint">· {song.artist}{song.album ? ` · ${song.album}` : ""}</span>
-          {others.length > 0 && <span className="text-faint"> · also {others.map((genre) => genre.name).join(", ")}</span>}
+          {song.title}{" "}
+          <span className="text-faint">
+            · {song.artist}
+            {song.album ? ` · ${song.album}` : ""}
+          </span>
+          {others.length > 0 && (
+            <span className="text-faint"> · also {others.map((genre) => genre.name).join(", ")}</span>
+          )}
         </span>
       </div>
       <div className="ml-8 flex flex-col gap-1.5">
@@ -473,7 +555,12 @@ function SmallSongRow({ song, value, targets, onGone }: { song: SmallSong; value
         <div className="flex flex-wrap items-center gap-2">
           {options.length > 0 && (
             <>
-              <Select className="h-8 w-48" value={target} onChange={(event) => setTarget(event.target.value)} aria-label={`Move ${song.title} to`}>
+              <Select
+                className="h-8 w-48"
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+                aria-label={`Move ${song.title} to`}
+              >
                 {options.map((option) => (
                   <option key={option} value={option}>
                     {option}
@@ -507,7 +594,11 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
   const [target, setTarget] = useState(value.values[0]?.tag_id ?? "");
   const merge = useMutation({
     mutationFn: async () =>
-      unwrap(await api.POST("/api/web/tag-curation/merge", { body: { source_tag_ids: [value.tag_id], canonical_tag_id: target } })),
+      unwrap(
+        await api.POST("/api/web/tag-curation/merge", {
+          body: { source_tag_ids: [value.tag_id], canonical_tag_id: target },
+        }),
+      ),
     onSuccess: () => {
       onGone();
       refresh();
@@ -521,12 +612,18 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
   if (left <= 0) return null;
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
-      <button type="button" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-left" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-left"
+        onClick={() => setOpen(!open)}
+      >
         <span className="font-medium">{value.value}</span>
         <span className="text-sm text-faint">
           {left} song{left === 1 ? "" : "s"} · {value.family}
         </span>
-        <ChevronDown className={`size-4 shrink-0 self-center text-faint transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown
+          className={`size-4 shrink-0 self-center text-faint transition-transform ${open ? "rotate-180" : ""}`}
+        />
       </button>
       {value.voters > 0 ? (
         <div>
@@ -539,7 +636,12 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
       <div className="flex flex-wrap items-center gap-2">
         {!kept && value.values.length > 0 && (
           <>
-            <Select className="h-8 w-56" value={target} onChange={(event) => setTarget(event.target.value)} aria-label="Merge into">
+            <Select
+              className="h-8 w-56"
+              value={target}
+              onChange={(event) => setTarget(event.target.value)}
+              aria-label="Merge into"
+            >
               {value.values.map((option) => (
                 <option key={option.tag_id} value={option.tag_id}>
                   {option.name}
@@ -552,7 +654,12 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
           </>
         )}
         {!kept && (
-          <Button size="sm" tone="danger" disabled={busy} onClick={() => remove.mutate({ tagId: value.tag_id }, { onSuccess: onGone })}>
+          <Button
+            size="sm"
+            tone="danger"
+            disabled={busy}
+            onClick={() => remove.mutate({ tagId: value.tag_id }, { onSuccess: onGone })}
+          >
             <Trash2 className="size-4" /> {remove.isPending ? "Removing…" : "Remove from every song"}
           </Button>
         )}
@@ -560,7 +667,9 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
           size="sm"
           tone="ghost"
           disabled={busy}
-          onClick={() => keep.mutate({ kind: "value", subject: value.value, song_ids: [], kept: !kept }, { onSuccess: onGone })}
+          onClick={() =>
+            keep.mutate({ kind: "value", subject: value.value, song_ids: [], kept: !kept }, { onSuccess: onGone })
+          }
         >
           {kept ? <Undo2 className="size-4" /> : <Check className="size-4" />} {kept ? "List it again" : "Keep it"}
         </Button>
@@ -594,7 +703,8 @@ export function SmallValues() {
   const hidden = useHidden();
   const values = useQuery({
     queryKey: ["curate", "sound", "small", kept, shown],
-    queryFn: async () => unwrap(await api.GET("/api/web/genre-sound/small-values", { params: { query: { limit: shown, kept } } })),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/genre-sound/small-values", { params: { query: { limit: shown, kept } } })),
     // Keep the list on screen while "Show more" or a background refresh loads, but never show the other view's list.
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === kept ? previous : undefined),
     // The first request starts the index build; ask again until it answers.
@@ -629,11 +739,23 @@ export function SmallValues() {
             {data.values
               .filter((value) => !hidden.has(`${kept}\u0000${value.tag_id}`))
               .map((value) => (
-                <SmallValueRow key={`${kept}\u0000${value.tag_id}`} value={value} kept={kept} onGone={() => hidden.hide([`${kept}\u0000${value.tag_id}`])} />
+                <SmallValueRow
+                  key={`${kept}\u0000${value.tag_id}`}
+                  value={value}
+                  kept={kept}
+                  onGone={() => hidden.hide([`${kept}\u0000${value.tag_id}`])}
+                />
               ))}
           </ul>
-          {data.values.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">{kept ? "Nothing kept." : "No genres left."}</p>}
-          <ShowMore total={data.total} shown={data.values.length} onMore={() => setShown(shown + PAGE)} what="genres in all" />
+          {data.values.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-muted">{kept ? "Nothing kept." : "No genres left."}</p>
+          )}
+          <ShowMore
+            total={data.total}
+            shown={data.values.length}
+            onMore={() => setShown(shown + PAGE)}
+            what="genres in all"
+          />
         </>
       )}
     </Card>

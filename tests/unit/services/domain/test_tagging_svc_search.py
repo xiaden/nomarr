@@ -175,7 +175,7 @@ class TestTaggedSongDtoNoGeneratedId:
             ),
             pytest.raises(ValueError, match="Unable to resolve song locator"),
         ):
-            service._tagged_song_dto(carrier)
+            service._tagged_song_dtos([carrier])
 
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -192,8 +192,28 @@ class TestTaggedSongDtoNoGeneratedId:
             tags=(sealed,),
         )
 
-        dto = service._tagged_song_dto(carrier)
+        (dto,) = service._tagged_song_dtos([carrier])
 
         assert dto.file_id == encode_song_locator(_locator("tagged.flac"))
         assert dto.file_id.startswith("nom1")
         assert dto.tags == [sealed]
+
+
+class TestTaggedSongDtosBatch:
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_page_resolves_every_locator_in_one_call(self) -> None:
+        """Spec: a result page resolves its songs' locators in one batch, not one lookup per song."""
+        service = _make_service(db=MagicMock())
+        carriers = [
+            TagMatchedSong(
+                song=_song(f"{name}.flac"), metadata={}, matched_tag=TagRef(name="genre", value="rock"), distance=0.0
+            )
+            for name in ("a", "b", "c")
+        ]
+        locators = [_locator(f"{name}.flac") for name in ("a", "b", "c")]
+        with patch("nomarr.facades.tagging.query.locators_for_carriers", return_value=locators) as resolve:
+            dtos = service._tagged_song_dtos(carriers)
+
+        resolve.assert_called_once_with(service.db, carriers)
+        assert [dto.file_id for dto in dtos] == [encode_song_locator(locator) for locator in locators]
