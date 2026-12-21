@@ -644,15 +644,6 @@ class LibraryDb:
     # Maintenance forwarding (tags)
     # ------------------------------------------------------------------
 
-    def count_orphaned_tags(self) -> int:
-        """Count orphaned tags (no song assignment) without deleting any.
-
-        Non-destructive count-only read intent backing ``dry_run=True`` previews;
-        returns a plain scalar count (``0`` when none), never storage ids, rows, or
-        edge dictionaries. No tag is deleted and no transaction context is exposed.
-        """
-        return self._tags.count_orphaned_tags()
-
     def count_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
         return self._tags.count_unowned_namespace_tags(namespace, keep_names)
 

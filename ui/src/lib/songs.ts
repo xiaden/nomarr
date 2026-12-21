@@ -85,25 +85,6 @@ export function moodsOf(song: Song, tier?: "strict" | "regular" | "loose"): stri
   return [...new Set(song.tags.filter((tag) => keys.includes(tag.key)).map((tag) => tag.value))];
 }
 
-const SHARE_NAMES: Record<string, string> = {
-  "high-pitch-vocal": "High-pitch voice",
-  vocals: "Vocals",
-  bright: "Bright timbre",
-};
-
-/** "x% happy": one share per head (nom:share-<class>), largest first. */
-export function sharesOf(song: Song): { slug: string; name: string; percent: number }[] {
-  return song.tags
-    .filter((tag) => tag.key.startsWith("nom:share-"))
-    .map((tag) => {
-      const slug = tag.key.slice("nom:share-".length);
-      const name = SHARE_NAMES[slug] ?? slug.charAt(0).toUpperCase() + slug.slice(1).replaceAll("-", " ");
-      return { slug, name, percent: Number(tag.value) };
-    })
-    .filter((share) => Number.isFinite(share.percent))
-    .sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
-}
-
 export function valuesOf(song: Song, key: string): string[] {
   return [...new Set(song.tags.filter((tag) => tag.key === key).map((tag) => tag.value))];
 }

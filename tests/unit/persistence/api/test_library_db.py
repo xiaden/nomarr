@@ -1278,7 +1278,7 @@ def test_record_scan_progress_translates_progress_fields() -> None:
     )
 
 
-@pytest.mark.spec("20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-")
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_record_scan_progress_raises_when_scan_is_no_longer_current() -> None:
     """A stale progress write must raise instead of silently no-op."""
@@ -1890,27 +1890,57 @@ def test_add_songs_to_library_batch_rolls_back_on_state_init_failure() -> None:
     db.songs._session.commit.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
-@pytest.mark.unit
-def test_add_songs_to_library_batch_rejects_mixed_libraries() -> None:
-    """A batch spanning more than one LibraryIdentity is rejected before any write."""
-    db, _library_repo, song_repo, *_ = _make_library_db()
-    other = LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="Other")
+_OTHER_LIBRARY = LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="Other")
+
+
+def _two_library_batch() -> tuple[LibraryDb, MagicMock, MagicMock, list[SongUpsertInput]]:
+    """A batch of songs from two libraries, interleaved: TestLib (id 1) and Other (id 2)."""
+    db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
+    ids = {_TEST_LIBRARY.library_uuid: 1, _OTHER_LIBRARY.library_uuid: 2}
+    library_repo.get_library_by_uuid.side_effect = lambda uuid: {"id": ids[uuid], "library_uuid": uuid}
+    song_repo.list_existing_song_paths = MagicMock(return_value=[])
+    song_repo.upsert_songs_for_library = MagicMock(side_effect=lambda _id, payloads, **_: list(range(len(payloads))))
+    song_repo.get_song_ids_by_paths = MagicMock(
+        side_effect=lambda library_id, paths: {path: library_id * 100 + n for n, path in enumerate(paths)}
+    )
     commands = [
         SongUpsertInput(
-            library=_TEST_LIBRARY,
-            path="/music/a.mp3",
-            scan=SongScanUpdate(normalized_path="a.mp3", file_size=1, modified_time=2),
-        ),
-        SongUpsertInput(
-            library=other,
-            path="/music/b.mp3",
-            scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=2),
-        ),
+            library=library, path=path, scan=SongScanUpdate(normalized_path=path[1:], file_size=1, modified_time=2)
+        )
+        for library, path in [(_TEST_LIBRARY, "/a.mp3"), (_OTHER_LIBRARY, "/b.mp3"), (_TEST_LIBRARY, "/c.mp3")]
     ]
+    return db, song_repo, song_state_repo, commands
 
-    with pytest.raises(ValueError, match="song batch must target one library"):
+
+@pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
+@pytest.mark.unit
+def test_a_batch_spanning_libraries_writes_each_library_in_one_transaction() -> None:
+    db, song_repo, song_state_repo, commands = _two_library_batch()
+
+    result = db.add_songs_to_library_batch(commands)
+
+    written = [
+        (call.args[0], [p["path"] for p in call.args[1]]) for call in song_repo.upsert_songs_for_library.call_args_list
+    ]
+    assert written == [(1, ["/a.mp3", "/c.mp3"]), (2, ["/b.mp3"])]
+    initialized = [call.args[0] for call in song_state_repo.initialize_song_states.call_args_list]
+    assert initialized == [[100, 101], [200]]
+    assert [(song.library, song.normalized_path) for song in result] == [
+        (_TEST_LIBRARY, "a.mp3"),
+        (_OTHER_LIBRARY, "b.mp3"),
+        (_TEST_LIBRARY, "c.mp3"),
+    ]
+    db.songs._session.commit.assert_called_once_with()
+
+
+@pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
+@pytest.mark.unit
+def test_a_failure_in_one_library_adds_nothing_from_any_library() -> None:
+    db, _song_repo, song_state_repo, commands = _two_library_batch()
+    song_state_repo.initialize_song_states = MagicMock(side_effect=[None, RuntimeError("state init failed")])
+
+    with pytest.raises(RuntimeError, match="state init failed"):
         db.add_songs_to_library_batch(commands)
 
-    song_repo.upsert_songs_for_library.assert_not_called()
-    song_repo.list_existing_song_paths.assert_not_called()
+    db.songs._session.rollback.assert_called_once_with()
+    db.songs._session.commit.assert_not_called()

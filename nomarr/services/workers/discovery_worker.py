@@ -204,7 +204,7 @@ def _execute_deferred_writes(
                         for part in writes.backbone_vectors
                     ],
                 )
-                # Its moods and shares were decided from the outputs just replaced:
+                # Its moods were decided from the outputs just replaced:
                 # calibration apply must decide them again from the new ones.
                 transition_song_state(db, [writes.song], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)

@@ -13,20 +13,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from nomarr.components.library.library_song_state_comp import (
-    get_songs_with_incomplete_tags,
-    transition_song_state,
-)
+from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.helpers.constants.file_states import (
     STATE_CALIBRATED,
     STATE_NOT_PROCESSED,
-    STATE_WRITTEN,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
 
 LIBRARY_UUID = "6313b0d3-d270-57a8-9e0d-21e8255107e3"
@@ -107,45 +102,6 @@ def _make_mock_db() -> MagicMock:
     mock_db.app.list_claims.return_value = []
     mock_db.app.count_songs_with_state.return_value = 0
     return mock_db
-
-
-class TestIncompleteTags:
-    """Tests for ``get_songs_with_incomplete_tags()``."""
-
-    @staticmethod
-    def _assignment(name: str) -> SongTagAssignment:
-        return SongTagAssignment(name=name, value="x", namespace="nom")
-
-    # Spec: a song is incomplete only when it carries none of the heads' share tags. Matching an older naming
-    # scheme flagged all 45,827 written songs on the user's library (2026-12-20) and auto-repair re-queued
-    # every one for writing; an instrumental lacking only the vocal-pitch share (1,715 songs) is complete.
-    @pytest.mark.spec("20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar")
-    @pytest.mark.unit
-    def test_only_songs_with_none_of_the_expected_tags_are_incomplete(self) -> None:
-        mock_db = _make_mock_db()
-        expected_heads = [
-            {"head_key": "effnet:mood_happy", "tag_name": "nom:share-happy"},
-            {"head_key": "musicnn:gender", "tag_name": "nom:share-high-pitch-vocal"},
-        ]
-        instrumental = _candidate("instrumental.mp3", states=(STATE_WRITTEN,))
-        bare = _candidate("bare.mp3", states=(STATE_WRITTEN,))
-        mock_db.library.list_songs_with_state.return_value = [instrumental, bare]
-        mock_db.library.list_song_tags_for_songs.return_value = {
-            instrumental.identity: (self._assignment("nom:share-happy"), self._assignment("nom:mood-loose")),
-            bare.identity: (self._assignment("nom:mood-loose"),),
-        }
-
-        result = get_songs_with_incomplete_tags(mock_db, expected_heads, namespace_prefix="nom:")
-
-        assert [r.identity for r in result] == [bare.identity]
-        assert result[0].song == bare.song
-        assert (result[0].matched_count, result[0].missing_count) == (0, 2)
-        assert result[0].missing_heads == ("effnet:mood_happy", "musicnn:gender")
-        mock_db.library.list_songs_with_state.assert_called_once_with(STATE_WRITTEN, library=None)
-        mock_db.library.list_song_tags_for_songs.assert_called_once_with(
-            [instrumental.identity, bare.identity],
-            name_starts_with="nom:",
-        )
 
 
 class TestTransitionFileState:

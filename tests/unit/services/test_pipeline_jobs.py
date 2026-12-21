@@ -198,27 +198,6 @@ def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
 
 @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 @pytest.mark.unit
-def test_clear_library_data_stops_tag_writes_before_clearing() -> None:
-    """See the record this names."""
-    from nomarr.facades.library import LibraryFacade
-
-    db = MagicMock()
-    db.library.list_libraries.return_value = [LIBRARY]
-    pipeline = MagicMock()
-    pipeline.is_calibration_apply_running.return_value = False
-    pipeline.is_calibration_generation_running.return_value = False
-    pipeline.quiesce_library.side_effect = RuntimeError("tag-write task is still running")
-    facade = LibraryFacade(cfg=MagicMock(), db=db, pipeline=pipeline)
-
-    with patch("nomarr.facades.library.admin.clear_library_data") as clear, pytest.raises(RuntimeError):
-        facade.clear_library_data()
-
-    pipeline.quiesce_library.assert_called_once()
-    clear.assert_not_called()
-
-
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
-@pytest.mark.unit
 def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
     """See the record this names."""
     from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig

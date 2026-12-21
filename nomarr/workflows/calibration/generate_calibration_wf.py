@@ -55,6 +55,7 @@ from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.components.tagging.mood_labels_comp import normalize_tag_label
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable
 
     from nomarr.persistence.db import Database
@@ -310,6 +311,7 @@ def generate_histogram_calibration_wf(
     db: Database,
     models_dir: str,
     progress_callback: Callable[..., None] | None = None,
+    stop_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Generate histogram-based calibrations for all model labels (single pass).
 
@@ -326,6 +328,8 @@ def generate_histogram_calibration_wf(
         db: Database instance
         models_dir: Path to models directory
         progress_callback: Optional callback for progress updates (per-head granularity)
+        stop_event: When set, no further head is started; heads already saved
+            stay and the result says ``cancelled``.
 
     Returns:
         {
@@ -356,7 +360,13 @@ def generate_histogram_calibration_wf(
     failed_count = 0
     total_heads = len(heads)
 
+    cancelled = False
     for head_idx, head_info in enumerate(heads):
+        if stop_event is not None and stop_event.is_set():
+            # Heads already saved stay; the version below still reflects them.
+            cancelled = True
+            logger.info("[histogram_calibration_wf] Stopped after %d of %d heads", head_idx, total_heads)
+            break
         # Resolve model_id from head's model_path
         model_doc = db.ml.get_model_by_path(head_info.model_path)
         if model_doc is None:
@@ -455,4 +465,5 @@ def generate_histogram_calibration_wf(
         "heads_failed": failed_count,
         "results": results,
         "global_version": global_version_hash,
+        "cancelled": cancelled,
     }

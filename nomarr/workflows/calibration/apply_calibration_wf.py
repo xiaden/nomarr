@@ -15,7 +15,6 @@ from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     update_file_calibration_hashes_batch,
 )
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
-from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
@@ -23,6 +22,8 @@ from nomarr.helpers.time_helper import internal_ms
 from nomarr.workflows.calibration.write_calibrated_tags_wf import BatchContext, write_calibrated_tags_wf
 
 if TYPE_CHECKING:
+    import threading
+
     from nomarr.persistence.db import Database
 
 
@@ -52,6 +53,7 @@ def apply_calibration_wf(
     on_progress: ApplyProgressCallback | None = None,
     max_write_workers: int = 4,
     prefetch_chunk_size: int = 1000,
+    stop_event: threading.Event | None = None,
 ) -> ApplyCalibrationResult:
     """Apply calibration to all tagged library files.
 
@@ -83,6 +85,8 @@ def apply_calibration_wf(
         prefetch_chunk_size: Maximum files processed per chunk before deferred
             writes flush (default 1000). Lower values reduce peak RAM and batch
             write size at the cost of more flush cycles.
+        stop_event: When set, files not yet started are skipped, the current
+            chunk's finished work is flushed, and the result says ``cancelled``.
 
     Returns:
         ApplyCalibrationResult with processed/failed/total counts. Its message
@@ -107,7 +111,6 @@ def apply_calibration_wf(
     calibrations = load_calibration_lookup(db)
     calibration_version = get_calibration_version(db)
     head_thresholds = load_head_thresholds(db)
-    section_thresholds = load_section_thresholds(db)
 
     _t_setup = (internal_ms().value - _t0.value) / 1000
     n_chunks = math.ceil(total / prefetch_chunk_size)
@@ -116,8 +119,10 @@ def apply_calibration_wf(
         f"{total} files in {n_chunks} chunk(s) of {prefetch_chunk_size}"
     )
 
-    def _process_file(file_path: str, ctx: BatchContext) -> bool:
-        """Process a single file (runs in thread pool)."""
+    def _process_file(file_path: str, ctx: BatchContext) -> bool | None:
+        """Process a single file (runs in thread pool); ``None`` when skipped because of a stop."""
+        if stop_event is not None and stop_event.is_set():
+            return None
         try:
             params = WriteCalibratedTagsParams(
                 file_path=file_path,
@@ -142,6 +147,8 @@ def apply_calibration_wf(
     # max_workers limits concurrent file processing, matching the previous semaphore behavior.
     with ThreadPoolExecutor(max_workers=max_write_workers) as executor:
         for chunk_start in range(0, total, prefetch_chunk_size):
+            if stop_event is not None and stop_event.is_set():
+                break
             chunk_paths = paths[chunk_start : chunk_start + prefetch_chunk_size]
             chunk_num = chunk_start // prefetch_chunk_size + 1
             chunk_size = len(chunk_paths)
@@ -156,12 +163,11 @@ def apply_calibration_wf(
                 calibrations=calibrations,
                 calibration_version=calibration_version,
                 head_thresholds=head_thresholds,
-                section_thresholds=section_thresholds,
             )
 
             _t_io_start = internal_ms()
             futures = [executor.submit(_process_file, fp, batch_ctx) for fp in chunk_paths]
-            results: list[bool | BaseException] = []
+            results: list[bool | BaseException | None] = []
             for f in futures:
                 try:
                     results.append(f.result())
@@ -169,6 +175,8 @@ def apply_calibration_wf(
                     results.append(e)
 
             for file_path, result in zip(chunk_paths, results, strict=False):
+                if result is None:
+                    continue  # skipped: the job is stopping
                 if isinstance(result, BaseException):
                     logger.warning(f"Failed to write calibrated tags for {file_path}: {result}")
                     fail_count += 1
@@ -189,7 +197,7 @@ def apply_calibration_wf(
 
             # Persist DB updates before marking files stale for file write-back.
             # The tag owner publishes mood assignments and the calibration marker
-            # in one all-or-none transaction; the separate locator-addressed
+            # in one transaction (songs gone from the library are skipped and reported); the separate locator-addressed
             # hash/state update runs only after that publication succeeds. Any
             # failure leaves the file eligible for a later retry and avoids
             # projecting a partial DB update.
@@ -207,6 +215,21 @@ def apply_calibration_wf(
                 except Exception:
                     mood_status = None
                     logger.warning("[apply_calibration] Batch mood flush raised unexpectedly", exc_info=True)
+                else:
+                    if mood_result.missing_songs and mood_status in ("UPDATED", "UNCHANGED"):
+                        # The rest of the chunk is published; songs no longer in the library are reported.
+                        missing_songs = set(mood_result.missing_songs)
+                        logger.error(
+                            "[apply_calibration] %d song(s) no longer in the library were not calibrated: %s",
+                            len(missing_songs),
+                            ", ".join(sorted(song.normalized_path for song in missing_songs)[:20]),
+                        )
+                        success_count -= len(missing_songs)
+                        fail_count += len(missing_songs)
+                        mood_commands = [command for command in mood_commands if command.song not in missing_songs]
+                        batch_ctx.pending_calibration_hashes[:] = [
+                            entry for entry in batch_ctx.pending_calibration_hashes if entry[0] not in missing_songs
+                        ]
 
                 if mood_status not in ("UPDATED", "UNCHANGED"):
                     writes_succeeded = False
@@ -248,9 +271,14 @@ def apply_calibration_wf(
     )
     logger.info(f"Applied calibration to DB: {success_count}/{total} files ({fail_count} failed)")
 
+    cancelled = stop_event is not None and stop_event.is_set()
     return ApplyCalibrationResult(
         processed=success_count,
         failed=fail_count,
         total=total,
-        message=f"Wrote calibrated tags to {success_count}/{total} files ({fail_count} failed; eligible for retry)",
+        message=(
+            f"Wrote calibrated tags to {success_count}/{total} files ({fail_count} failed; eligible for retry)"
+            + ("; stopped before the rest" if cancelled else "")
+        ),
+        cancelled=cancelled,
     )

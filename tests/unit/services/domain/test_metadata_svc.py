@@ -8,7 +8,7 @@ import pytest
 
 from nomarr.facades.metadata import COLLECTION_REL_MAP, EntityCollection, MetadataFacade
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagCleanupResult, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
 
@@ -205,53 +205,6 @@ class TestListSongsForEntity:
             call(TagRef(name="genre", value="Electronic"), limit=25, offset=50),
             call(TagRef(name="genre", value="Electronic"), limit=None),
         ]
-
-
-class TestCleanupOrphanedEntities:
-    """Tests for cleanup_orphaned_entities dry_run branching."""
-
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_dry_run_counts_but_does_not_delete(self) -> None:
-        mock_db = MagicMock()
-        service = _make_service(db=mock_db)
-        with (
-            patch(
-                "nomarr.facades.metadata.count_orphaned_tags",
-                return_value=5,
-            ) as mock_count,
-            patch(
-                "nomarr.facades.metadata.cleanup_orphaned_tags",
-            ) as mock_cleanup,
-        ):
-            result = service.cleanup_orphaned_entities(dry_run=True)
-
-        assert result == {"orphaned_count": 5, "deleted_count": 0}
-        mock_count.assert_called_once_with(mock_db)
-        mock_cleanup.assert_not_called()
-
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_live_run_deletes_and_reports_real_counts(self) -> None:
-        mock_db = MagicMock()
-        service = _make_service(db=mock_db)
-        with (
-            patch(
-                "nomarr.facades.metadata.count_orphaned_tags",
-                return_value=9,
-            ) as mock_count,
-            patch(
-                "nomarr.facades.metadata.cleanup_orphaned_tags",
-                return_value=TagCleanupResult(deleted=4, orphaned=7),
-            ) as mock_cleanup,
-        ):
-            result = service.cleanup_orphaned_entities(dry_run=False)
-
-        assert result == {"orphaned_count": 7, "deleted_count": 4}
-        mock_cleanup.assert_called_once_with(mock_db)
-        mock_count.assert_not_called()
 
 
 class TestMetadataTraversal:

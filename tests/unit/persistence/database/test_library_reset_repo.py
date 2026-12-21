@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 from sqlalchemy import func, insert, select, text
 
+from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
 from nomarr.persistence.database.library_reset_repo import LibraryResetRepo
 from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
@@ -27,6 +28,7 @@ from nomarr.persistence.models.health import Health
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.library_folder import LibraryFolder
 from nomarr.persistence.models.library_scan import LibraryScan
+from nomarr.persistence.models.meta import Meta
 from nomarr.persistence.models.ml_embedding_stream import MlEmbeddingStream
 from nomarr.persistence.models.ml_model import MlModel
 from nomarr.persistence.models.ml_model_output import MlModelOutput
@@ -65,6 +67,8 @@ _CLEARED_TABLES = {
     "tags": Tag.__table__,
     "library_scans": LibraryScan.__table__,
     "ml_embedding_streams": MlEmbeddingStream.__table__,
+    "calibration_states": CalibrationState.__table__,
+    "calibration_history": CalibrationHistory.__table__,
 }
 
 # Tables the reset must leave untouched (boundary preservation).
@@ -72,8 +76,6 @@ _PRESERVED_TABLES = {
     "libraries": Library.__table__,
     "ml_models": MlModel.__table__,
     "ml_model_outputs": MlModelOutput.__table__,
-    "calibration_states": CalibrationState.__table__,
-    "calibration_history": CalibrationHistory.__table__,
     "worker_health": Health.__table__,
     "worker_claims": WorkerClaim.__table__,
     "song_states": SongState.__table__,
@@ -280,6 +282,8 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
             model_id="model-suite-hash", event="recalibrated", data={"k": 1}, created_at=1000
         )
     )
+    for key in (*CALIBRATION_META_KEYS, "config"):
+        session.execute(insert(Meta).values(key=key, value={"value": "1"}))
     session.execute(insert(WorkerClaim).values(worker_id="w1", key="claim_1", value={"song": song_a}, claimed_at=1000))
     session.execute(insert(Health).values(worker_id="w1", status="healthy", last_seen=1000))
 
@@ -326,6 +330,8 @@ class TestLibraryResetRepoReset:
             assert _count(pg_session, _PRESERVED_TABLES[name]) == count_before, (
                 f"preserved table '{name}' lost rows during reset"
             )
+        # The calibration bookkeeping goes with the calibration; other settings stay.
+        assert set(pg_session.execute(select(Meta.key)).scalars()) == {"config"}
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_empty_library_pipeline_state_and_scans_removed(self, pg_session, embeddings_table) -> None:

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from nomarr.services.file_watcher_svc import FileWatcherService
     from nomarr.services.pipeline_svc import LibraryPipelineService
 
-from .admin import LibraryAdminMixin
+from .admin import LibraryAdminMixin, LibraryDataServices
 from .config import LibraryFacadeConfig
 from .query import LibraryQueryMixin
 from .scan import LibraryScanMixin
@@ -80,6 +80,7 @@ class LibraryFacade(LibraryAdminMixin, LibraryScanMixin, LibraryQueryMixin, Libr
         self.db = db
         self.pipeline = pipeline
         self.file_watcher_service = file_watcher_service
+        self.data_services = LibraryDataServices()
 
 
-__all__ = ["LibraryFacade", "LibraryFacadeConfig"]
+__all__ = ["LibraryDataServices", "LibraryFacade", "LibraryFacadeConfig"]

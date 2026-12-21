@@ -255,6 +255,14 @@ export const VRAM_HOW: ReactNode = (
   </>
 );
 
+export const CLEAR_LIBRARY_HOW: ReactNode = (
+  <>
+    Removes every song, tag, vector, scan and the calibration from Nomarr, for a full re-import. Your libraries and
+    settings stay, and so do research votes and Curate's kept results. Nothing is deleted from your music files. Running
+    work stops first; the next scan starts again from scratch. This can't be undone.
+  </>
+);
+
 export const RESTART_HOW: ReactNode = (
   <>Restarts the Nomarr server. Running jobs stop and resume afterwards; the page reconnects by itself.</>
 );

@@ -15,29 +15,26 @@ Measured on 4,000 songs (scripts/segmentation_research/measure_heads.py, 2026-11
 A section's score is the trimmed mean of its audible patches' calibrated scores. The share
 is the part of the song's audible duration (or, for gender, of its sung duration) whose
 score reaches the head's "regular" cut-off. Silent patches never count.
+
+Research only: the shares are not written as tags. They repeat the mood tiers wherever a tier speaks, and the
+cut-off they read against is unvalidated. The mood index and the research scripts still read them.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from nomarr.components.ml.calibration.ml_calibration_comp import apply_minmax_calibration_array
 from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embeddings, stream_loudness_db
 from nomarr.components.ml.segmentation.ml_segmentation_comp import segment_scores, segment_stream, silence_mask
-from nomarr.components.tagging.mood_labels_comp import normalize_tag_label
-from nomarr.helpers.constants.head_shares import HEAD_SHARE_CLASSES
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Mapping
 
     from nomarr.components.ml.segmentation.ml_segmentation_comp import Section
-    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-    from nomarr.helpers.dto.ml_dto import LoadedOutputStream
     from nomarr.persistence.db import Database
 
 Mode = Literal["embedding", "own", "vocal"]
@@ -150,54 +147,3 @@ def load_patch_sections(db: Database, song: SongIdentity, thresholds: Mapping[st
                 segment_stream(stream_embeddings(stream), threshold),
             )
     return result
-
-
-def song_head_shares(
-    streams: Iterable[LoadedOutputStream],
-    *,
-    backbone_of: Mapping[str, str],
-    sections: Mapping[str, PatchSections],
-    calibrations: Mapping[tuple[str, str], dict[str, Any]],
-    head_thresholds: Mapping[str, HeadThresholds],
-) -> dict[str, int]:
-    """One whole-percent share per head (``HEAD_SHARE_CLASSES``), keyed by its slug.
-
-    Each head's chosen class is calibrated exactly as the mood tiers calibrate it,
-    cut by the head's measured mode and read against the head's "regular" cut-off.
-    A head is left out when its stream, backbone sections or (for gender) sung
-    patches are missing or do not line up.
-    """
-    by_output = {(stream.head_name, stream.output_index): stream for stream in streams}
-
-    def calibrated(stream: LoadedOutputStream) -> np.ndarray:
-        key = (stream.head_name, normalize_tag_label(stream.label))
-        return apply_minmax_calibration_array(np.asarray(stream.values), calibrations.get(key))
-
-    voice = by_output.get((VOICE_HEAD, VOICE_INDEX))
-    vocal = calibrated(voice) >= VOCAL_CUTOFF if voice is not None else None
-
-    shares: dict[str, int] = {}
-    for head, (index, slug) in HEAD_SHARE_CLASSES.items():
-        stream = by_output.get((head, index))
-        patches = sections.get(backbone_of.get(head, ""))
-        if stream is None or patches is None:
-            continue
-        scores = calibrated(stream)
-        if scores.shape != patches.usable.shape:
-            continue
-        mode, own = head_mode(head)
-        if mode == "vocal" and (vocal is None or vocal.shape != scores.shape):
-            continue
-        cutoff = head_thresholds.get(head, DEFAULT_HEAD_THRESHOLDS).regular
-        result = label_share(
-            scores,
-            patches.usable,
-            cutoff,
-            mode=mode,
-            embedding_sections=patches.sections,
-            own_threshold=own,
-            vocal=vocal,
-        )
-        if result is not None:
-            shares[slug] = round(100 * result.share)
-    return shares

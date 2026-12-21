@@ -59,8 +59,7 @@ from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STAT
 from nomarr.helpers.exceptions import LibraryOperationConflict, TaskCancelledError
 from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import internal_s, now_ms
-from nomarr.workflows.library.validate_library_tags_wf import validate_library_tags_workflow
-from nomarr.workflows.metadata.cleanup_orphaned_entities_wf import cleanup_orphaned_entities_workflow
+from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_tags_workflow
 
 if TYPE_CHECKING:
     import threading
@@ -84,9 +83,6 @@ def scan_library_full_workflow(
     db: Database,
     library: Library,
     tagger_version: str,  # noqa: ARG001 - retained public signature; version gate retired
-    models_dir: str | None = None,
-    namespace: str = "nom",
-    skip_validation_autorepair: bool = False,
     stop_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Run a full library scan (ignores folder cache).
@@ -126,11 +122,6 @@ def scan_library_full_workflow(
         library: Domain ``Library`` (natural identity) to scan
         tagger_version: Retained for public signature compatibility; the version
             gate is retired and the value is unused.
-        models_dir: Path to ML models (enables tag validation when provided)
-        namespace: Tag namespace (default ``"nom"``)
-        skip_validation_autorepair: If True, tag validation will not auto-repair
-            incomplete files by transitioning them to not_processed. Used during
-            repair operations to avoid triggering ML reruns.
         stop_event: Cooperative cancellation signal. When set, the scan aborts
             at the next folder checkpoint and raises ``ScanCancelledError``.
 
@@ -251,7 +242,7 @@ def scan_library_full_workflow(
 
                         # Modified files (same absolute path) upsert in place.
                         if modified_entries:
-                            song_identities = upsert_scanned_files(db, library, modified_entries, batch.edge_bootstraps)
+                            song_identities = upsert_scanned_files(db, library, modified_entries)
                             transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
                             transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)
                             # Reset hydrated → not_hydrated so the tag extraction
@@ -315,7 +306,7 @@ def scan_library_full_workflow(
                         genuine_new = unmatched
 
                         if genuine_new:
-                            song_identities = upsert_scanned_files(db, library, genuine_new, batch.edge_bootstraps)
+                            song_identities = upsert_scanned_files(db, library, genuine_new)
                             # Keep the move-detection fingerprints, so the ML worker need not redo them.
                             store_new_file_fingerprints(db, song_identities, genuine_new, fingerprints)
                             transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
@@ -405,45 +396,9 @@ def scan_library_full_workflow(
 
         # Step 8 — Entity graph cleanup
         try:
-            cleanup_orphaned_entities_workflow(db, dry_run=False)
+            cleanup_orphaned_tags_workflow(db)
         except Exception as e:
             logger.warning("Entity cleanup failed: %s", e, exc_info=True)
-
-        # Step 8b — Tag graph validation (optional, requires models_dir)
-        if models_dir:
-            try:
-                validation = validate_library_tags_workflow(
-                    db,
-                    models_dir,
-                    library=library,
-                    namespace=namespace,
-                    auto_repair=not skip_validation_autorepair,
-                )
-                stats["validation_checked"] = validation["files_checked"]
-                stats["validation_incomplete"] = validation["incomplete_files"]
-                stats["validation_repaired"] = validation["files_repaired"]
-                if validation["incomplete_files"]:
-                    warnings.append(
-                        f"Tag validation: {validation['incomplete_files']}/{validation['files_checked']} "
-                        f"files incomplete ({validation['files_repaired']} auto-repaired)"
-                    )
-                    logger.warning(
-                        "Tag validation found %d incomplete files (repaired %d), missing names: %s",
-                        validation["incomplete_files"],
-                        validation["files_repaired"],
-                        validation.get("missing_names_summary", {}),
-                    )
-                else:
-                    logger.info(
-                        "Tag validation: all %d files complete (%d heads)",
-                        validation["files_checked"],
-                        validation["expected_heads"],
-                    )
-            except LibraryOperationConflict:
-                raise
-            except Exception as e:
-                logger.warning("Tag validation failed: %s", e, exc_info=True)
-                warnings.append(f"Tag validation error: {e}")
 
         # Step 9 — Finalize
         scan_duration = internal_s().value - start_time.value

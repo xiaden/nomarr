@@ -63,8 +63,6 @@ from nomarr.components.ml.inference.ml_output_stream_store_comp import (
     load_output_streams_for_song,
 )
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
-from nomarr.components.ml.segmentation.ml_head_share_comp import load_patch_sections, song_head_shares
-from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.components.tagging.tagging_aggregation_comp import aggregate_mood_tags
 from nomarr.components.tagging.tagging_reconstruction_comp import (
     reconstruct_head_outputs_from_streams,
@@ -112,8 +110,6 @@ class BatchContext:
         pending_mood_commands: Accumulated typed mood commands for the owner's
             deferred all-or-none batch write.
         pending_calibration_hashes: Accumulated (song, calibration_version) updates.
-        section_thresholds: Per-backbone section thresholds for the head shares
-            (``None``: read them per file).
 
     """
 
@@ -122,7 +118,6 @@ class BatchContext:
     calibration_version: str | None
     output_stream_lookup: dict[str, tuple[str, str]] | None = None
     head_thresholds: dict[str, HeadThresholds] = field(default_factory=dict)
-    section_thresholds: dict[str, float] | None = None
     pending_mood_commands: list[MoodReplacementCommand] = field(default_factory=list)
     pending_calibration_hashes: list[tuple[SongIdentity, str]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
@@ -158,8 +153,8 @@ def write_calibrated_tags_wf(
     The single-file branch is self-contained: on a successful mood publication
     (``UPDATED``/``UNCHANGED``) it records the hash and marks the located song
     ``STATE_TAGS_NOT_FRESH`` for downstream reconciliation. A non-success
-    owner status returns ``False`` without a hash or state change;
-    ``AMBIGUOUS_COMMIT`` is never retried by this caller.
+    owner status returns ``False`` without a hash or state change; the owner
+    has already retried it to its bound, so this caller does not retry.
 
     Batch mode defers both the mood commands and the hash updates to
     ``apply_calibration_wf``, which owns the flush and the corresponding
@@ -247,20 +242,7 @@ def write_calibrated_tags_wf(
             file_path,
         )
 
-    # "x% happy": one share per head from its per-patch stream, cut into sections.
-    section_thresholds = (
-        batch_ctx.section_thresholds
-        if batch_ctx is not None and batch_ctx.section_thresholds is not None
-        else load_section_thresholds(db)
-    )
-    shares = song_head_shares(
-        output_streams,
-        backbone_of={head.name: head.backbone for head in heads_list},
-        sections=load_patch_sections(db, song, section_thresholds),
-        calibrations=calibrations,
-        head_thresholds=head_thresholds,
-    )
-    assignments = mood_tags_to_assignments(mood_tags, shares)
+    assignments = mood_tags_to_assignments(mood_tags)
     global_version = batch_ctx.calibration_version if batch_ctx is not None else get_calibration_version(db)
     marker = (
         CalibrationMoodMarker.calibrated(global_version)
@@ -281,8 +263,8 @@ def write_calibrated_tags_wf(
         # Single-file mode publishes immediately through the exact tag owner and
         # consumes the typed result exactly like the batch path: only a successful
         # publication may advance to the separate locator hash/state step and
-        # the STATE_TAGS_NOT_FRESH reconciliation marking. AMBIGUOUS_COMMIT is
-        # never retried by the caller (owner contract: no blind retry).
+        # the STATE_TAGS_NOT_FRESH reconciliation marking. The owner retries
+        # failures itself, so the caller does not.
         mood_result = db.library.tags.replace_mood_tags(song, assignments, marker)
         if mood_result.status not in ("UPDATED", "UNCHANGED"):
             logger.warning(

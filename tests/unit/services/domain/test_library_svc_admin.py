@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.facades.library.admin import LibraryAdminMixin
+from nomarr.facades.library.admin import LibraryAdminMixin, LibraryDataServices
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import DuplicateEntityError
@@ -28,6 +28,7 @@ class _ConcreteAdminMixin(LibraryAdminMixin):
         self.pipeline = LibraryPipelineService(
             db=db, bts=self.background_tasks, cfg=MagicMock(), config_service=MagicMock()
         )
+        self.data_services = LibraryDataServices()
 
 
 TEST_LIBRARY_UUID = "00000000-0000-0000-0000-000000000001"
@@ -119,7 +120,7 @@ class TestDeleteLibrary:
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_stops_watcher_before_deleting_observed_library(self) -> None:
-        """Observed libraries should stop watching before persistence delete runs."""
+        """File watching stops before the persistence delete runs, and starts again after it."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
         mixin.file_watcher_service = MagicMock()
         mixin.file_watcher_service.observers = {"Rock Library": object()}
@@ -130,10 +131,10 @@ class TestDeleteLibrary:
             call_order.append("delete")
             return True
 
-        def _stop_watching_library(library_name: str) -> None:
+        def _stop_watching() -> None:
             call_order.append("stop")
 
-        mixin.file_watcher_service.stop_watching_library.side_effect = _stop_watching_library
+        mixin.file_watcher_service.stop_all.side_effect = _stop_watching
 
         with patch(
             "nomarr.facades.library.admin.delete_library",
@@ -143,7 +144,7 @@ class TestDeleteLibrary:
 
         assert result is True
         assert call_order == ["stop", "delete"]
-        mixin.file_watcher_service.stop_watching_library.assert_called_once_with("Rock Library")
+        mixin.file_watcher_service.stop_all.assert_called_once_with()
         mock_delete_library.assert_called_once_with(db=mixin.db, library=library)
 
     @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
@@ -258,7 +259,7 @@ class TestDeleteLibrary:
         library = _make_library()
         call_order: list[str] = []
 
-        def _stop_watching_library(library_name: str) -> None:
+        def _stop_watching() -> None:
             call_order.append("stop")
 
         def _cancel_and_join(task_id: str, timeout: float | None = None) -> bool:
@@ -269,7 +270,7 @@ class TestDeleteLibrary:
             call_order.append("delete")
             return True
 
-        mixin.file_watcher_service.stop_watching_library.side_effect = _stop_watching_library
+        mixin.file_watcher_service.stop_all.side_effect = _stop_watching
         mixin.background_tasks.cancel_and_join.side_effect = _cancel_and_join
 
         with patch(

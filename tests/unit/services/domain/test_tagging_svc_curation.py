@@ -329,7 +329,7 @@ class TestMergeTags:
         mock_transition.assert_called_once()
         service.db.library.get_tag.assert_has_calls([call(canonical), call(source)])
 
-    @pytest.mark.spec("20261221-073410-a-merge-whose-source-list-holds-only-the-canonical-tag-does-nothing")
+    @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_merge_tags_skips_self_reference(self) -> None:

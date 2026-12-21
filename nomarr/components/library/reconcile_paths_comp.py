@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.library_dto import ReconcileResult
     from nomarr.helpers.dto.path_dto import LibraryPath
     from nomarr.persistence.db import Database
-ReconcilePolicy = Literal["mark_invalid", "delete_invalid", "dry_run"]
+ReconcilePolicy = Literal["mark_invalid", "delete_invalid"]
 
 
 def reconcile_library_paths(
@@ -38,7 +38,6 @@ def reconcile_library_paths(
         db: Database instance
         library: Domain ``Library`` (natural identity) to scope reconciliation to
         policy: What to do with invalid paths:
-            - "dry_run": Only report, don't modify database
             - "mark_invalid": Keep files but log warnings
             - "delete_invalid": Remove only genuine config/semantic invalidity
               (``status == "invalid_config"`` with no filesystem fact); filesystem
@@ -100,19 +99,12 @@ def reconcile_library_paths(
                 f"(valid={result['valid_files']}, "
                 f"invalid={result['invalid_config'] + result['not_found']})"
             )
-    total_invalid = result["invalid_config"] + result["not_found"]
     logger.info(
         f"[reconcile_library_paths] Reconciliation complete: "
         f"total={result['total_files']}, valid={result['valid_files']}, "
         f"invalid_config={result['invalid_config']}, not_found={result['not_found']}, "
         f"deleted={result['deleted_files']}, errors={result['errors']}"
     )
-    if policy == "dry_run":
-        logger.info(
-            f"[reconcile_library_paths] DRY RUN: Would have affected "
-            f"{total_invalid} files (policy='delete_invalid' removes only genuine "
-            f"config/semantic-invalid rows; filesystem-absence rows are preserved)"
-        )
     return result
 
 
@@ -142,9 +134,7 @@ def _handle_invalid_path(
     """
     reason = library_path.reason or "unknown"
     status = library_path.status
-    if policy == "dry_run":
-        logger.info(f"[reconcile_library_paths] DRY RUN: Would handle {status} path: {file_path} ({reason})")
-    elif policy == "mark_invalid":
+    if policy == "mark_invalid":
         logger.warning(f"[reconcile_library_paths] Invalid path ({status}): {file_path} - {reason}")
     elif policy == "delete_invalid" and _is_config_semantic_invalid(library_path):
         try:

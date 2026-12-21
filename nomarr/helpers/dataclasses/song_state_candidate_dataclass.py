@@ -19,27 +19,6 @@ from nomarr.helpers.dataclasses.song_dataclass import Song
 
 
 @dataclass(frozen=True, slots=True)
-class IncompleteTagCandidate:
-    """Semantic written-song result missing expected ML tag heads."""
-
-    identity: SongIdentity
-    song: Song
-    matched_count: int
-    missing_count: int
-    missing_heads: tuple[str, ...]
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.identity, SongIdentity) or not isinstance(self.song, Song):
-            raise TypeError("IncompleteTagCandidate requires semantic song values")
-        if self.song.normalized_path != self.identity.normalized_path:
-            raise ValueError("IncompleteTagCandidate locator and song paths must agree")
-        if self.matched_count < 0 or self.missing_count < 1:
-            raise ValueError("IncompleteTagCandidate counts are invalid")
-        if not self.missing_heads or any(not head.strip() for head in self.missing_heads):
-            raise ValueError("IncompleteTagCandidate.missing_heads must be non-empty")
-
-
-@dataclass(frozen=True, slots=True)
 class SongStateCandidate:
     """One song (with its locator) in a requested processing state.
 

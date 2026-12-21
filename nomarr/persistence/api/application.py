@@ -574,6 +574,10 @@ class AppDb:
         """Replace the playlist-comparison experiment document."""
         self._app_repo.set_compare_state(state)
 
+    def clear_compare_state(self) -> None:
+        """Delete the playlist-comparison experiment document, history included."""
+        self._app_repo.clear_compare_state()
+
     def get_duel_state(self) -> dict[str, Any]:
         """The head-to-head duel experiment: settings, duels and votes."""
         return self._app_repo.get_duel_state()
@@ -581,6 +585,10 @@ class AppDb:
     def set_duel_state(self, state: dict[str, Any]) -> None:
         """Replace the head-to-head duel experiment document."""
         self._app_repo.set_duel_state(state)
+
+    def clear_duel_state(self) -> None:
+        """Delete the head-to-head duel experiment document, history included."""
+        self._app_repo.clear_duel_state()
 
     def get_mood_duel_state(self) -> dict[str, Any]:
         """The mood duel experiment: settings, duels and votes."""
@@ -590,13 +598,9 @@ class AppDb:
         """Replace the mood duel experiment document."""
         self._app_repo.set_mood_duel_state(state)
 
-    def get_section_thresholds(self) -> dict[str, Any]:
-        """Per-backbone section threshold overrides, keyed by backbone."""
-        return self._app_repo.get_section_thresholds()
-
-    def set_section_thresholds(self, thresholds: dict[str, Any]) -> None:
-        """Replace the per-backbone section threshold overrides."""
-        self._app_repo.set_section_thresholds(thresholds)
+    def clear_mood_duel_state(self) -> None:
+        """Delete the mood duel experiment document, history included."""
+        self._app_repo.clear_mood_duel_state()
 
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its configuration identity."""

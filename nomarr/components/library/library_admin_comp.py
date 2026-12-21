@@ -17,9 +17,7 @@ from nomarr.components.library.library_root_comp import (
     get_base_library_root,
     normalize_library_root,
 )
-from nomarr.components.library.library_scan_state_comp import get_libraries_in_axis_state
 from nomarr.components.library.library_song_query_comp import clear_library_data as clear_library_song_data
-from nomarr.helpers.constants.pipeline_states import SCAN_IN_PROGRESS, SCAN_STATE_FIELD
 from nomarr.helpers.exceptions import DatabaseStateError, DuplicateEntityError
 
 logger = logging.getLogger(__name__)
@@ -98,18 +96,8 @@ def delete_library(db: Database, library: Library) -> bool:
     return True
 
 
-def clear_library_data(db: Database, library_root: str | None) -> None:
-    """Clear all library data.
-
-    Raises ValueError if library_root is not configured,
-    RuntimeError if scan jobs are running.
-    """
-    if not library_root:
-        msg = "Library root not configured"
-        raise ValueError(msg)
-    if _is_scan_running(db):
-        msg = "Cannot clear library while scan jobs are running. Cancel scans first."
-        raise RuntimeError(msg)
+def clear_library_data(db: Database) -> None:
+    """Clear all library data; the caller has already stopped every job that touches it."""
     clear_library_song_data(db)
     logger.info("[LibraryAdmin] Library data cleared")
 
@@ -129,9 +117,3 @@ def _resolve_library_name(db: Database, name: str | None, abs_path: str) -> str:
         msg = f"Library name already exists: {name}"
         raise ValueError(msg)
     return name
-
-
-def _is_scan_running(db: Database) -> bool:
-    """Return True if any library pipeline is currently scanning."""
-    scanning_libraries = get_libraries_in_axis_state(db, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)
-    return len(scanning_libraries) > 0

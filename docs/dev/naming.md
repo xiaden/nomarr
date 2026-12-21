@@ -122,7 +122,18 @@ easy to find by search.
 
 ---
 
-## 6. Variable-name checker
+## 6. Names within a scope
+
+A name must be unambiguous among the things in its scope. In a function that
+only handles tags, `missing` is clear. In one that handles tags and songs, it is
+not: say which, `missing_tags` or `missing_songs`. The same goes for `result`,
+`data` and similar words: fine when there is only one of them in sight, wrong
+when a reader has to guess which one is meant. Fields on shared DTOs are read
+far from where they are set, so they always say what they hold.
+
+---
+
+## 7. Variable-name checker
 
 `python scripts/human-scripts/check_naming.py` flags variable-name anti-patterns
 (for example `error_msg` instead of `error_message`, `num_workers` instead of
@@ -130,10 +141,12 @@ easy to find by search.
 
 ---
 
-## 7. Review checklist
+## 8. Review checklist
 
 - [ ] Facade and service class names end in `Facade` / `Service`
 - [ ] Methods are `<verb>_<noun>` with a verb from the table
 - [ ] No transport prefixes or context suffixes
 - [ ] Module suffixes match the layer (`_svc`, `_wf`, `_comp`, `_if`, `_repo`)
 - [ ] Cross-layer DTOs live in `helpers/dto/`
+- [ ] Every name is unambiguous among the things in its scope (section 6)
+- [ ] Tunables and policy numbers come from `helpers/constants/` ([architecture](architecture.md#layers))

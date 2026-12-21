@@ -12,6 +12,13 @@ export const RESEARCH_INTRO: ReactNode = (
   </>
 );
 
+export const CLEAR_RESEARCH_BODY: ReactNode = (
+  <>
+    Deletes every Compare, Duels and Moods experiment: the votes, the results and the history. Your library, its tags
+    and Curate's kept results are not touched. This can't be undone.
+  </>
+);
+
 export const CALIBRATION_HOW: ReactNode = (
   <>
     Each classification head outputs a raw score per label. Raw scores are not confidences, and every head spreads them

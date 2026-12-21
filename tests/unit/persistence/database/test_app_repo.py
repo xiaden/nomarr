@@ -667,3 +667,25 @@ class TestNavidromeEnrolmentStorage:
         assert repo.delete_navidrome_client("c1") is True
         assert repo.get_navidrome_client("c1") is None
         assert repo.delete_navidrome_client("c1") is False
+
+
+@pytest.mark.spec("20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and")
+@pytest.mark.unit
+def test_clearing_research_removes_each_experiment_and_keeps_curate_and_calibration(pg_session) -> None:
+    """See the record this names."""
+    repo = AppRepository(pg_session)
+    experiment = {"experiment": {"id": "e1"}, "history": [{"id": "e0"}]}
+    repo.set_compare_state(experiment)
+    repo.set_duel_state(experiment)
+    repo.set_mood_duel_state(experiment)
+    repo.set_sound_check_kept(["kept-1"])
+    repo.set_calibration_version("abc123")
+
+    for _ in range(2):  # repeating it is harmless
+        repo.clear_compare_state()
+        repo.clear_duel_state()
+        repo.clear_mood_duel_state()
+
+    assert (repo.get_compare_state(), repo.get_duel_state(), repo.get_mood_duel_state()) == ({}, {}, {})
+    assert repo.get_sound_check_kept() == ["kept-1"]
+    assert repo.get_calibration_version() == "abc123"

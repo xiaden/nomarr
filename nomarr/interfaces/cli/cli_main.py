@@ -15,8 +15,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nom",
         description="Nomarr - Audio auto-tagging using Essentia ML models",
         epilog="Examples:\n"
-        "  nom cleanup                                # Remove orphaned entities\n"
-        "  nom cleanup --dry-run                      # Preview orphaned entities\n"
+        "  nom cleanup                                # Delete tags no song uses\n"
         "  nom manage-password reset                  # Change admin password",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -27,8 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Available commands (use 'nom <command> --help' for command-specific help)",
     )
 
-    subparser = sub.add_parser("cleanup", help="Remove orphaned entities (artists, albums, etc.) with no songs")
-    subparser.add_argument("--dry-run", action="store_true", help="show what would be deleted without deleting")
+    subparser = sub.add_parser("cleanup", help="Delete tag definitions no song uses")
     subparser.set_defaults(func=cmd_cleanup)
 
     subparser = sub.add_parser("manage-password", help="Manage admin password for web UI")

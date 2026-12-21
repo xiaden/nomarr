@@ -40,7 +40,7 @@ from nomarr.components.ml.segmentation.ml_section_index_comp import (
     load_section_index,
     save_section_index,
 )
-from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
+from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
 from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 
@@ -55,6 +55,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 BUILD_TASK_ID = "research:section-index-build"
+# Every file this service writes into the shared cache directory (see index_file, mood_index_file, mood_subspace_file).
+_CACHE_FILE_PATTERNS = ("sections-*.npz", "moods-*.npz", "mood-subspace-*.npz")
 
 
 @dataclass
@@ -106,7 +108,7 @@ class SectionIndexService:
                 self.get_mood_subspace()
             except Exception:  # a background convenience: never take the app down
                 logger.warning("[sections] Preloading the mood subspace index failed", exc_info=True)
-            for backbone in load_section_thresholds(self._db):
+            for backbone in SECTION_THRESHOLDS:
                 try:
                     self.get(backbone)
                 except Exception:  # a background convenience: never take the app down
@@ -116,7 +118,7 @@ class SectionIndexService:
 
     def get(self, backbone: str) -> LoadedIndex | None:
         """The backbone's index at its current threshold, loading the cached file if needed."""
-        threshold = load_section_thresholds(self._db).get(backbone)
+        threshold = SECTION_THRESHOLDS.get(backbone)
         if threshold is None:
             return None
         with self._load_lock:
@@ -140,7 +142,7 @@ class SectionIndexService:
 
     def get_mood(self) -> MoodIndex | None:
         """The mood index at musicnn's current section threshold, loading the cached file if needed."""
-        threshold = load_section_thresholds(self._db).get(MOOD_BACKBONE)
+        threshold = SECTION_THRESHOLDS.get(MOOD_BACKBONE)
         if threshold is None:
             return None
         with self._load_lock:
@@ -183,7 +185,7 @@ class SectionIndexService:
 
     def mood_status(self) -> dict[str, Any]:
         """Whether the mood index is ready at musicnn's current threshold, and its size."""
-        threshold = load_section_thresholds(self._db).get(MOOD_BACKBONE)
+        threshold = SECTION_THRESHOLDS.get(MOOD_BACKBONE)
         mood = self._mood if self._mood is not None and self._mood.threshold == threshold else None
         ready = mood is not None or (threshold is not None and mood_index_file(self._cache_dir, threshold).exists())
         return {
@@ -195,7 +197,7 @@ class SectionIndexService:
 
     def status(self) -> dict[str, Any]:
         """Per backbone: threshold in use and whether its index is ready; plus the build's progress."""
-        thresholds = load_section_thresholds(self._db)
+        thresholds = SECTION_THRESHOLDS
         backbones = []
         for backbone, threshold in sorted(thresholds.items()):
             loaded = self._loaded.get(backbone)
@@ -237,7 +239,12 @@ class SectionIndexService:
         self._stop.clear()
         try:
             self._bts.start_task(
-                ManagedTask(task_id=BUILD_TASK_ID, fn=lambda: self._run_build(moods_only=moods_only), daemon=True)
+                ManagedTask(
+                    task_id=BUILD_TASK_ID,
+                    fn=lambda: self._run_build(moods_only=moods_only),
+                    stop_event=self._stop,
+                    daemon=True,
+                )
             )
         except ValueError:
             with self._build.lock:
@@ -293,10 +300,25 @@ class SectionIndexService:
         """Ask a running build to stop (it checks between songs)."""
         self._stop.set()
 
+    def stop_and_wait(self, timeout: float) -> bool:
+        """Stop a running build and wait for it; False if it is still running after *timeout* seconds."""
+        return self._bts.cancel_and_join(BUILD_TASK_ID, timeout)
+
+    def discard(self) -> None:
+        """Forget every built index, in memory and on disk, because the songs it describes are gone."""
+        with self._load_lock:
+            self._loaded.clear()
+            self._mood = None
+            self._subspace = None
+            for pattern in _CACHE_FILE_PATTERNS:
+                for path in self._cache_dir.glob(pattern):
+                    path.unlink(missing_ok=True)
+        logger.info("[sections] Section and mood indexes discarded")
+
     def _run_build(self, *, moods_only: bool = False) -> None:
         # Never raise: the task runner treats a task exception as fatal for the app.
         try:
-            for backbone, threshold in sorted(load_section_thresholds(self._db).items()):
+            for backbone, threshold in sorted(SECTION_THRESHOLDS.items()):
                 if moods_only:
                     if backbone == MOOD_BACKBONE:
                         self._build_mood(threshold)

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from numbers import Real
 from typing import TYPE_CHECKING, Literal, get_args
 
-from nomarr.helpers.constants.head_shares import SHARE_SLUGS, SHARE_TAG_NAMES, SHARE_TAG_PREFIX
+from nomarr.helpers.constants.head_shares import RETIRED_SHARE_TAG_NAMES
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -65,15 +65,15 @@ class SongTagAssignment:
 
 MoodTier = Literal["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
 
-# The ``nom:`` tags the mood owner generates: the mood tiers and the per-head shares
-# (``nom:share-happy`` = "38"). Calibration replaces exactly these on every song, so
-# nothing else may join this set.
-NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier)) | SHARE_TAG_NAMES
+# The ``nom:`` tags the mood owner replaces on every song: the three mood tiers it
+# writes, and the retired share tags (``nom:share-happy``), which it only removes.
+# Nothing else may join this set.
+NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier)) | RETIRED_SHARE_TAG_NAMES
 
-# Every ``nom:`` tag Nomarr writes itself. Any other ``nom:`` tag was imported from a
-# file (an older Nomarr's keys, ``nom:source`` / ``nom:reacquire`` from before the
-# conversion record moved onto the song row, or source metadata such as ISRC).
-NOMARR_OWNED_TAG_NAMES: frozenset[str] = NOMARR_GENERATED_TAG_NAMES
+# Every ``nom:`` tag Nomarr writes itself. Any other ``nom:`` tag (a retired share, an
+# older Nomarr's keys, ``nom:source`` / ``nom:reacquire`` from before the conversion
+# record moved onto the song row, or source metadata such as ISRC) is not Nomarr's.
+NOMARR_OWNED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier))
 MoodMarkerStatus = Literal["calibrated", "uncalibrated", "UNPROVEN"]
 MoodWriteStatus = Literal[
     "UPDATED",
@@ -81,7 +81,6 @@ MoodWriteStatus = Literal[
     "MISSING_LOCATOR",
     "INVALID_VALUE",
     "INFRA_FAILURE",
-    "AMBIGUOUS_COMMIT",
 ]
 
 
@@ -97,23 +96,8 @@ class MoodAssignments:
     strict: tuple[str, ...] = ()
     regular: tuple[str, ...] = ()
     loose: tuple[str, ...] = ()
-    # (slug, whole percent) per head: how much of the song reads as that head's class.
-    shares: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
-        if isinstance(self.shares, (str, bytes)):
-            raise TypeError("MoodAssignments.shares must be a sequence of (slug, percent)")
-        shares: dict[str, int] = {}
-        for item in self.shares:
-            slug, percent = item
-            if slug not in SHARE_SLUGS:
-                raise ValueError(f"unknown share {slug!r}")
-            if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
-                raise ValueError("a share is a whole percent from 0 to 100")
-            if slug in shares:
-                raise ValueError(f"share {slug!r} given twice")
-            shares[slug] = percent
-        object.__setattr__(self, "shares", tuple(sorted(shares.items())))
         for field_name in ("strict", "regular", "loose"):
             values = getattr(self, field_name)
             if isinstance(values, (str, bytes)):
@@ -135,12 +119,6 @@ class MoodAssignments:
             ("nom:mood-regular", self.regular),
             ("nom:mood-loose", self.loose),
         )
-
-    @property
-    def tags(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
-        """Every owned tag this replacement publishes: the three tiers, then one tag per share."""
-        shares = tuple((f"{SHARE_TAG_PREFIX}{slug}", (str(percent),)) for slug, percent in self.shares)
-        return (*self.tiers, *shares)
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,18 +178,22 @@ class MoodWriteResult:
             "MISSING_LOCATOR",
             "INVALID_VALUE",
             "INFRA_FAILURE",
-            "AMBIGUOUS_COMMIT",
         }:
             raise ValueError("unsupported mood-write status")
 
 
 @dataclass(frozen=True, slots=True)
 class MoodBatchResult:
-    """Coarse redacted outcome of a bounded mood batch."""
+    """Coarse redacted outcome of a bounded mood batch.
+
+    ``missing_songs`` lists the songs whose locator no longer resolves: the rest of the batch is
+    still published, and the caller reports these.
+    """
 
     status: MoodWriteStatus
     command_count: int = 0
     changed_count: int = 0
+    missing_songs: tuple[SongIdentity, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_count(self.command_count, "command_count")
@@ -222,7 +204,6 @@ class MoodBatchResult:
             "MISSING_LOCATOR",
             "INVALID_VALUE",
             "INFRA_FAILURE",
-            "AMBIGUOUS_COMMIT",
         }:
             raise ValueError("unsupported mood-batch status")
 

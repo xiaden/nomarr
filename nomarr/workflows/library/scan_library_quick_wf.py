@@ -58,7 +58,7 @@ from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STAT
 from nomarr.helpers.exceptions import LibraryOperationConflict, TaskCancelledError
 from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import internal_s, now_ms
-from nomarr.workflows.metadata.cleanup_orphaned_entities_wf import cleanup_orphaned_entities_workflow
+from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_tags_workflow
 
 if TYPE_CHECKING:
     import threading
@@ -259,7 +259,7 @@ def scan_library_quick_workflow(
 
                         # Modified files (same absolute path) upsert in place.
                         if modified_entries:
-                            song_identities = upsert_scanned_files(db, library, modified_entries, batch.edge_bootstraps)
+                            song_identities = upsert_scanned_files(db, library, modified_entries)
                             transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
                             transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)
                             # Reset hydrated → not_hydrated so the tag extraction
@@ -323,7 +323,7 @@ def scan_library_quick_workflow(
                         genuine_new = unmatched
 
                         if genuine_new:
-                            song_identities = upsert_scanned_files(db, library, genuine_new, batch.edge_bootstraps)
+                            song_identities = upsert_scanned_files(db, library, genuine_new)
                             # Keep the move-detection fingerprints, so the ML worker need not redo them.
                             store_new_file_fingerprints(db, song_identities, genuine_new, fingerprints)
                             transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
@@ -406,7 +406,7 @@ def scan_library_quick_workflow(
         has_changes = stats["files_added"] + stats["files_updated"] + stats["files_removed"] + stats["files_moved"] > 0
         if has_changes:
             try:
-                cleanup_orphaned_entities_workflow(db, dry_run=False)
+                cleanup_orphaned_tags_workflow(db)
             except Exception as e:
                 logger.warning("Entity cleanup failed: %s", e, exc_info=True)
 

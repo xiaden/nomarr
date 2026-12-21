@@ -82,6 +82,7 @@ _CLEARED_TABLE_NAMES = (
     "tags",
     "library_scans",
     "ml_embedding_streams",
+    "calibration_states",
 )
 
 # Preserved-boundary tables whose seeded rows must survive reopen.
@@ -89,7 +90,6 @@ _PRESERVED_TABLES = {
     "libraries": Library.__table__,
     "ml_models": MlModel.__table__,
     "ml_model_outputs": MlModelOutput.__table__,
-    "calibration_states": CalibrationState.__table__,
     "worker_health": Health.__table__,
     "worker_claims": WorkerClaim.__table__,
     "song_states": SongState.__table__,

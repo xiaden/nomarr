@@ -24,11 +24,10 @@ induces one of three pgcode-less faults on demand:
     ``COMMIT`` is forwarded. The driver observes a pgcode-less connection-closed
     ``DBAPIError``, but the failure is strictly before the commit phase.
 
-``DROP_ACK`` and ``SEVER`` are the driver-observable preconditions the mood
-repository maps to ``AMBIGUOUS_COMMIT`` (see ``song_tag_repo._commit_mood_batch``).
-``SEVER_PRE_COMMIT`` is the contrasting pre-commit fault: because no ``COMMIT`` was
-ever forwarded the owner classifies it as ``INFRA_FAILURE``, never
-``AMBIGUOUS_COMMIT``. This harness asserts the driver/harness-level signature only;
+``DROP_ACK`` and ``SEVER`` leave the commit outcome unknown to the client;
+``SEVER_PRE_COMMIT`` is the contrasting pre-commit fault where no ``COMMIT`` was
+ever forwarded. The mood owner retries all three on a fresh session (see
+``SongTagRepository.replace_mood_tags_batch``). This harness asserts the driver/harness-level signature only;
 the mood-path ``MoodBatchResult`` proof belongs to the mood fault suite.
 
 Design constraints honored here:

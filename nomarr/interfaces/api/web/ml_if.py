@@ -18,8 +18,6 @@ from nomarr.interfaces.api.types.ml_types import (
     MarkConfiguredRequest,
     MlModelOutputResponse,
     MlModelResponse,
-    SectionThresholdRequest,
-    SectionThresholdsResponse,
     UpdateOutputLabelRequest,
 )
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_ml_service, get_tagging_service
@@ -44,43 +42,6 @@ class RecentFilesResponse(BaseModel):
     """Response for recently processed files."""
 
     files: list[RecentFileItem]
-
-
-@router.get("/section-thresholds", dependencies=[Depends(verify_session)])
-async def ml_list_section_thresholds(
-    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
-) -> SectionThresholdsResponse:
-    """How finely each backbone's embeddings are cut into sections (measured defaults, editable)."""
-    return SectionThresholdsResponse.model_validate(await asyncio.to_thread(ml_service.list_section_thresholds))
-
-
-async def _set_section_threshold(ml_service: MLFacade, backbone: str, value: float | None) -> SectionThresholdsResponse:
-    try:
-        await asyncio.to_thread(ml_service.set_section_threshold, backbone, value)
-    except LookupError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from None
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from None
-    return await ml_list_section_thresholds(ml_service)
-
-
-@router.put("/section-thresholds/{backbone}", dependencies=[Depends(verify_session)])
-async def ml_set_section_threshold(
-    backbone: str,
-    body: SectionThresholdRequest,
-    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
-) -> SectionThresholdsResponse:
-    """Give one backbone its own section threshold."""
-    return await _set_section_threshold(ml_service, backbone, body.threshold)
-
-
-@router.delete("/section-thresholds/{backbone}", dependencies=[Depends(verify_session)])
-async def ml_reset_section_threshold(
-    backbone: str,
-    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
-) -> SectionThresholdsResponse:
-    """Return one backbone to its measured default section threshold."""
-    return await _set_section_threshold(ml_service, backbone, None)
 
 
 @router.get("/model", dependencies=[Depends(verify_session)])

@@ -327,6 +327,7 @@ class Application:
 
             tag_worker = TagExtractionWorker(db=self.db)
             self.register_service("tag_worker", tag_worker)
+            library_service.data_services.tag_worker = tag_worker
             tag_worker.start()
             logger.debug("[Application] Tag extraction worker started")
 
@@ -432,6 +433,12 @@ class Application:
             default_enabled=self.worker_enabled_default,
         )
         self.register_service("worker_system", self.worker_system)
+        library_facade = self.services.get("library")
+        if library_facade is not None:
+            # A library clear or removal stops these first and clears what they built from the old songs.
+            library_facade.data_services.ml_workers = self.worker_system
+            library_facade.data_services.section_index = section_index_service
+            library_facade.data_services.sound_neighbours = sound_neighbours
         if self.worker_system.is_worker_system_enabled():
             self.worker_system.start_all_workers()
         else:

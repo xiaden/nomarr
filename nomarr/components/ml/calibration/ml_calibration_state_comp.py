@@ -17,7 +17,6 @@ from nomarr.components.library.library_song_state_comp import (
     transition_song_state,
 )
 from nomarr.components.ml.calibration.ml_calibration_comp import compute_global_calibration_hash
-from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
 from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
@@ -255,22 +254,21 @@ def set_calibration_version(db: Database, version_hash: str) -> None:
     db.app.set_calibration_version(version_hash)
 
 
-# Bump when the head-share computation (ml_head_share_comp) changes what it stores.
-SHARES_FORMAT = 2  # 2: the tonal share was dropped with the tonal_atonal head
+# Bump when what calibration apply writes changes, so every song is written again.
+# 2: the tonal share was dropped. 3: the nom:share-* tags are no longer written.
+MOOD_TAGS_FORMAT = 3
 
 
 def current_calibration_version(db: Database) -> str:
     """The version a song's calibrated tags must carry to be current.
 
-    Covers every calibration state (``compute_global_calibration_hash``) and the inputs
-    of the head shares that calibration apply also writes: the per-backbone section
-    thresholds and ``SHARES_FORMAT``. Changing any of them makes every song's tags stale.
+    Covers every calibration state (``compute_global_calibration_hash``) and
+    ``MOOD_TAGS_FORMAT``. Changing either makes every song's tags stale.
     """
     import hashlib
 
     base = compute_global_calibration_hash(load_all_calibration_states(db))
-    sections = ",".join(f"{backbone}={value:.4f}" for backbone, value in sorted(load_section_thresholds(db).items()))
-    return hashlib.md5(f"{base}|shares={SHARES_FORMAT}|sections={sections}".encode()).hexdigest()
+    return hashlib.md5(f"{base}|moods={MOOD_TAGS_FORMAT}".encode()).hexdigest()
 
 
 def refresh_calibration_version(db: Database) -> int | None:

@@ -18,11 +18,11 @@ from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.library.library_song_query_comp import locators_for_carriers
 from nomarr.components.library.song_query_types import HydratedSong
-from nomarr.components.tagging.tag_cleanup_comp import cleanup_orphaned_tags, count_orphaned_tags
 from nomarr.components.tagging.tag_query_comp import count_tags_by_name, list_tags_by_name
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.dto.metadata_dto import EntityDict, EntityListResult, SongListForEntityResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
+from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_tags_workflow
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -262,23 +262,6 @@ class MetadataFacade:
             "years": count_tags_by_name(self.db, "year"),
         }
 
-    def cleanup_orphaned_entities(self, dry_run: bool = False) -> dict[str, int | dict[str, int]]:
-        """Clean up orphaned tags (tags with no edges).
-
-        Args:
-            dry_run: If True, count orphaned tags but don't delete them (preview)
-
-        Returns:
-            Dict with orphaned_count and deleted_count (deleted_count=0 if dry_run)
-
-        """
-        if dry_run:
-            return {
-                "orphaned_count": count_orphaned_tags(self.db),
-                "deleted_count": 0,
-            }
-        result = cleanup_orphaned_tags(self.db)
-        return {
-            "orphaned_count": result.orphaned,
-            "deleted_count": result.deleted,
-        }
+    def cleanup_orphaned_entities(self) -> dict[str, int]:
+        """Delete tag definitions no song uses; returns orphaned_count and deleted_count."""
+        return cleanup_orphaned_tags_workflow(self.db)

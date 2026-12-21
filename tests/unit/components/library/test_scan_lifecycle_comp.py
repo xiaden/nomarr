@@ -8,7 +8,6 @@ import pytest
 
 from nomarr.components.library.library_scan_file_ops_comp import (
     _upsert_batch,
-    bootstrap_file_state_edges,
     cleanup_stale_folders,
     remove_deleted_files,
 )
@@ -20,7 +19,6 @@ from nomarr.components.library.scan_lifecycle_comp import (
     on_scan_complete_pipeline_hook,
     resolve_library_for_scan,
 )
-from nomarr.helpers.constants.file_states import STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.helpers.constants.pipeline_states import (
     CAL_NOT_CALIBRATED,
     ML_IN_PROGRESS,
@@ -85,25 +83,6 @@ def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
         library=LibraryIdentity(library_uuid="2621ebfb-71ff-5168-a812-5342ca310e8c", name="Main", root_path="/tmp"),
         normalized_path=normalized_path,
     )
-
-
-class TestBootstrapFileStateEdges:
-    """Tests for bootstrap_file_state_edges."""
-
-    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.unit
-    def test_ml_tagged_type_creates_edge_via_transition(self) -> None:
-        """A ``ml_tagged`` bootstrap transitions the song out of not-processed."""
-        mock_db = MagicMock()
-        bootstraps = [{"normalized_path": "/music/song.mp3", "type": "ml_tagged"}]
-        identity = _identity("/music/song.mp3")
-        song_by_path = {"/music/song.mp3": identity}
-
-        result = bootstrap_file_state_edges(mock_db, bootstraps, song_by_path)
-
-        assert result == 1
-        mock_db.app.transition_song_states.assert_called_once_with([identity], STATE_NOT_PROCESSED, STATE_PROCESSED)
 
 
 class TestGetLibraryScanHistories:

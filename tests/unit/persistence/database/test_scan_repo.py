@@ -88,7 +88,7 @@ class TestScanRepository:
         assert result["files_processed"] == 50
         assert result["scan_type"] == "full"  # unchanged
 
-    @pytest.mark.spec("20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-")
+    @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
     def test_update_current_scan_does_not_mutate_an_older_scan(self, pg_session) -> None:
         """A stale operation must not update after a newer row is inserted."""
         lib_id = _create_library(pg_session)

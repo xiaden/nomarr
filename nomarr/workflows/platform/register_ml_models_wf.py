@@ -6,7 +6,7 @@ upserts model and output vertices, and seeds missing labels for known shipped
 models without clobbering existing user edits. A stored label that still equals
 a superseded shipped default (``SUPERSEDED_LABELS``: it named the wrong class) is
 renamed to the current default, with its calibration. At the end the calibration
-version is refreshed: when labels, calibration or the head-share inputs changed,
+version is refreshed: when labels, calibration or what apply writes changed,
 calibrated songs go back to not_calibrated and the next apply rebuilds their tags.
 
 JSON sidecar files are **not** read.  Release dates are stored as empty
@@ -166,7 +166,7 @@ def register_ml_models_workflow(
     requeued = refresh_calibration_version(db)
     if requeued is not None:
         logger.warning(
-            "Calibration version changed%s; %d song(s) queued to rebuild their mood tags and shares",
+            "Calibration version changed%s; %d song(s) queued to rebuild their mood tags",
             " (label corrections)" if relabeled else "",
             requeued,
         )

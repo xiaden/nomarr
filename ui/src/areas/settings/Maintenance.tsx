@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { useState } from "react";
 
-import { API_KEY_HOW, CLEAN_NOM_HOW, RESTART_HOW, VRAM_HOW } from "@/copy/settings";
+import { API_KEY_HOW, CLEAN_NOM_HOW, CLEAR_LIBRARY_HOW, RESTART_HOW, VRAM_HOW } from "@/copy/settings";
 import { api, unwrap } from "@/lib/api";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -63,6 +63,10 @@ export function Maintenance() {
   });
   const probe = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/machine-learning/vram-probe")) });
   const restart = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/admin/restart")) });
+  const clearLibrary = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/web/library/clear-data")),
+    onSuccess: () => void queryClient.invalidateQueries(),
+  });
   const leftovers = preview.data?.assignments ?? 0;
 
   return (
@@ -111,6 +115,28 @@ export function Maintenance() {
           <Explain id="settings.vram" title="Why measure?">
             {VRAM_HOW}
           </Explain>
+        </section>
+        <section className="py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-medium">Clear library data</h3>
+              <p className="text-sm text-muted">
+                {clearLibrary.isSuccess
+                  ? "Cleared. Scan your libraries to import them again."
+                  : "For a full re-import."}
+              </p>
+            </div>
+            <ConfirmButton
+              title="Clear all library data?"
+              body={CLEAR_LIBRARY_HOW}
+              confirmLabel="Clear library data"
+              disabled={clearLibrary.isPending}
+              onConfirm={() => clearLibrary.mutate()}
+            >
+              {clearLibrary.isPending ? "Clearing…" : "Clear"}
+            </ConfirmButton>
+          </div>
+          {clearLibrary.isError && <p className="text-sm text-alert">{clearLibrary.error.message}</p>}
         </section>
         <section className="py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -22,15 +22,15 @@ PostgreSQL evidence:
 - a real ``23505`` unique-constraint race on the mood-edge insert path: the mood path
   returns typed ``INFRA_FAILURE`` with no partial mutation, and the raw driver ``23505``
   is observed by a separate real probe insert (not by the owner's mapped exception);
-- real commit-phase SQLSTATE classification (``40001`` bounded retry, ``40003``
-  ambiguous / never retried) surfaced by the real PostgreSQL driver;
+- real commit-phase failures (``40001``, ``40003``) surfaced by the real
+  PostgreSQL driver and retried to the bound;
 - deterministic same-locator **single-winner** serialization (writer A pauses
   inside its owner transaction via a test-only advisory gate; writer B blocks on
   the ``FOR NO KEY UPDATE`` songs row and wins only after A commits), plus
   deterministic batch lock-order/all-or-none and same-locator rollback;
 - delete/recreate readdressing with no resurrection.
 
-Deliberately NOT in this module: the monkeypatched ``_commit_mood_batch``
+Deliberately NOT in this module: the monkeypatched commit-failure
 control-flow cases. Those are pure/unit control-flow evidence (``LOCAL_PASS``)
 and live in ``tests/unit/persistence/api/test_mood_owner.py``; they are never
 PostgreSQL, driver, SQLSTATE, connection-loss, poisoned-session, rollback, or
@@ -55,10 +55,10 @@ import pytest
 from sqlalchemy import Table, select, text
 from sqlalchemy.exc import IntegrityError
 
+from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    NOMARR_GENERATED_TAG_NAMES,
     CalibrationMoodMarker,
     MoodAssignments,
     MoodReplacementCommand,
@@ -630,37 +630,50 @@ class TestMoodReplacementOutcomes:
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-optional-whole-percent-shares-published-as-on")
-    def test_shares_publish_change_and_clear_with_the_tiers(
+    @pytest.mark.spec("20261221-101950-a-song-s-derived-mood-tags-are-published-as-one-whole-set")
+    def test_a_replacement_removing_thousands_of_tags_succeeds(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
-        """are owned with the tiers: one value per share tag, replaced (never accumulated) on every
-        publication, cleared with the tiers, and never touched by the unowned-``nom:`` cleanup.
+        """Measured 2026-12-22: deleting obsolete tags by (song_id, tag_id) pairs hit Postgres
+        "stack depth limit exceeded" above ~7,500 pairs, so a 1,000-song calibration chunk that
+        drops the ~11 retired share tags per song failed every attempt. 9,000 obsolete
+        tags in one replacement must still publish."""
+        song_id = mood_world["song_ids"][0]
+        identity = mood_world["identities"][0]
+        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        many = MoodAssignments(loose=tuple(f"m{i}" for i in range(9000)))
+        assert db.library.tags.replace_mood_tags(identity, many, marker).status == "UPDATED"
+
+        result = db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("happy",)), marker)
+
+        assert result.status == "UPDATED"
+        assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
+
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
+    def test_the_next_publication_removes_retired_share_tags(
+        self, db: Database, inference_session: Session, mood_world: dict
+    ) -> None:
+        """the nom:share-* tags are dropped from 1.0. Songs that carry them lose them at their next mood
+        publication; other tags stay.
         """
         song_id = mood_world["song_ids"][0]
         identity = mood_world["identities"][0]
-        _seed_non_mood_tag(db, identity, "rock")
-        marker = CalibrationMoodMarker.calibrated(VERSION_A)
-
-        first = MoodAssignments(strict=("happy",), shares=(("happy", 38), ("sad", 0)))
-        assert db.library.tags.replace_mood_tags(identity, first, marker).status == "UPDATED"
-        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "38"), ("nom:share-sad", "0")}
-
-        second = MoodAssignments(strict=("happy",), shares=(("happy", 41),))
-        assert db.library.tags.replace_mood_tags(identity, second, marker).status == "UPDATED"
-        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "41")}
-        assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
-        assert db.library.tags.replace_mood_tags(identity, second, marker).status == "UNCHANGED"
-
-        unowned_before = db.library.count_unowned_namespace_tags("nom", NOMARR_GENERATED_TAG_NAMES)
-        assert unowned_before[0] >= 1  # the seeded nom:genre, never a share
-        db.library.remove_unowned_namespace_tags("nom", NOMARR_GENERATED_TAG_NAMES)
-        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "41")}
-
-        assert db.library.tags.replace_mood_tags(identity, None, CalibrationMoodMarker.uncalibrated()).status == (
-            "UPDATED"
+        db.library.replace_song_tags(
+            identity,
+            [
+                SongTagAssignment(name="nom:genre", value="rock", namespace="nom", confidence=0.9, source="ml"),
+                SongTagAssignment(name="nom:share-happy", value="38", namespace="nom", confidence=1.0, source="ml"),
+            ],
         )
+        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "38")}
+
+        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        result = db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("happy",)), marker)
+
+        assert result.status == "UPDATED"
         assert _share_tags(inference_session, song_id) == set()
+        assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
+        assert ("nom:genre", "rock") in _non_mood_tags(inference_session, song_id)
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_stale_locator_is_typed_missing_without_id_disclosure(
@@ -758,8 +771,7 @@ class TestMoodReplacementOutcomes:
 class TestMoodBatchAllOrNone:
     """Genuine PostgreSQL all-or-none evidence only.
 
-    The monkeypatched ``_commit_mood_batch`` rollback/retry/ambiguous cases were
-    removed from this live module: they were Python control-flow fault
+    The monkeypatched commit-failure retry cases are Python control-flow fault
     injection and are owned as pure/unit ``LOCAL_PASS`` evidence by
     ``tests/unit/persistence/api/test_mood_owner.py::TestMoodCommitPhase``. Real
     driver-level commit-phase SQLSTATE evidence lives in
@@ -767,7 +779,7 @@ class TestMoodBatchAllOrNone:
     """
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
-    def test_multi_song_missing_locator_leaves_every_song_unchanged(
+    def test_a_batch_publishes_the_songs_it_finds_and_reports_the_missing_ones(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
         valid_id, other_id = mood_world["song_ids"]
@@ -780,10 +792,11 @@ class TestMoodBatchAllOrNone:
 
         result = db.library.tags.replace_mood_tags_batch(commands)
 
-        assert result.status == "MISSING_LOCATOR"
-        assert _all_tag_pairs(inference_session, valid_id) == set()
+        assert result.status == "UPDATED"
+        assert result.missing_songs == (stale,)
+        assert _all_tag_pairs(inference_session, valid_id) == {("nom", "nom:mood-strict", "good")}
         assert _all_tag_pairs(inference_session, other_id) == set()
-        assert _marker(inference_session, valid_id) is None
+        assert _marker(inference_session, valid_id) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -1090,16 +1103,14 @@ class TestMoodDriverDuplicateConstraint:
     A second connection holds an uncommitted duplicate ``song_tags`` edge on the
     ``uq_song_tags_song_tag`` unique constraint. The owner's edge SELECT cannot see
     the uncommitted row, so it attempts the insert and blocks; when the blocker
-    commits, the real PostgreSQL driver raises ``23505``. The mood path returns the
-    typed ``INFRA_FAILURE`` outcome (with the owner's other edge/tag work rolled back
-    — no partial mutation). The raw driver ``23505`` is then observed by a separate
-    real probe insert that re-runs the conflicting insert and reads
-    ``IntegrityError.orig.pgcode``; the test does not claim the owner's mapped
-    exception itself exposes a raw ``pgcode``.
+    commits, the real PostgreSQL driver raises ``23505``. The owner rolls the
+    attempt back and retries on a fresh session, which sees the committed edge and
+    completes the write. A separate real probe insert confirms the conflict was a
+    genuine ``23505``.
     """
 
     @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
-    def test_duplicate_mood_edge_emits_real_23505_and_rolls_back(
+    def test_a_duplicate_edge_conflict_is_retried_and_the_write_completes(
         self,
         pg_engine,
         inference_session: Session,
@@ -1169,14 +1180,14 @@ class TestMoodDriverDuplicateConstraint:
         assert not thread.is_alive(), "writer thread did not finish"
         assert not errors, errors
 
-        assert result_holder["status"] == "INFRA_FAILURE"
-        assert result_holder["status"] != "MISSING_LOCATOR"
-        # The writer's real driver exception is a 23505 unique_violation. The owner
-        # classifies the real driver ``pgcode`` internally (see
-        # SongTagRepository._commit_mood_batch) and returns typed ``INFRA_FAILURE``;
-        # the owner's mapped exception does not surface the raw pgcode. This test
-        # confirms the underlying race produces a genuine 23505 by re-running the
-        # conflicting insert as a separate real probe insert.
+        # The first attempt hits a real 23505 on the blocker's edge; the retry on a
+        # fresh session reads the committed edge, keeps it and completes the write.
+        assert result_holder["status"] == "UPDATED"
+        assert _mood_tags(inference_session, song_id) == {
+            ("nom:mood-strict", race_value),
+            ("nom:mood-strict", partial_value),
+        }
+        # The conflict the first attempt met is a genuine 23505 unique_violation.
         with pytest.raises(IntegrityError) as excinfo, pg_engine.begin() as probe:
             probe.execute(
                 text(
@@ -1186,18 +1197,6 @@ class TestMoodDriverDuplicateConstraint:
                 {"song_id": song_id, "tag_id": tag_id, "created_at": now_ms().value},
             )
         assert getattr(excinfo.value.orig, "pgcode", None) == "23505"
-        # Only the blocker's committed edge exists; the owner's second edge and the
-        # tag it created for it were rolled back with the 23505 (no partial mutation).
-        assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", race_value)}
-        with pg_engine.connect() as conn:
-            leaked_tags = conn.execute(
-                text(
-                    "SELECT count(*) FROM tags "
-                    "WHERE namespace = 'nom' AND name = 'nom:mood-strict' AND value = :partial"
-                ),
-                {"partial": partial_value},
-            ).scalar_one()
-        assert int(leaked_tags) == 0
 
 
 @pytest.mark.characterization
@@ -1207,8 +1206,8 @@ class TestMoodDriverCommitPhaseFaults:
 
     Each test installs a test-only ``DEFERRABLE INITIALLY DEFERRED`` constraint
     trigger on ``song_tags`` that raises a real PostgreSQL error at COMMIT with a
-    specific SQLSTATE. The owner's actual ``_commit_mood_batch`` receives the real
-    driver exception (``orig.pgcode``) and classifies it. A non-transactional
+    specific SQLSTATE. The owner retries every failed commit on a fresh session
+    up to ``MOOD_WRITE_ATTEMPTS`` times, whatever the SQLSTATE. A non-transactional
     sequence counts attempts because every attempt rolls back.
     """
 
@@ -1217,37 +1216,22 @@ class TestMoodDriverCommitPhaseFaults:
             return int(conn.execute(text(f"SELECT last_value FROM {counter}")).scalar_one())
 
     @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
-    def test_retryable_commit_sqlstate_is_bounded_fresh_session_retry(
-        self, db: Database, pg_engine, inference_session: Session, mood_world: dict
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
+    @pytest.mark.parametrize("sqlstate", ["40001", "40003"])
+    def test_a_commit_that_keeps_failing_is_retried_to_the_bound_and_writes_nothing(
+        self, db: Database, pg_engine, inference_session: Session, mood_world: dict, sqlstate: str
     ) -> None:
         song_id = mood_world["song_ids"][0]
         identity = mood_world["identities"][0]
 
-        with _deferred_commit_fault(pg_engine, "40001") as counter:
+        with _deferred_commit_fault(pg_engine, sqlstate) as counter:
             result = db.library.tags.replace_mood_tags(
                 identity, MoodAssignments(strict=("retry",)), CalibrationMoodMarker.calibrated(VERSION_A)
             )
             attempts = self._attempts(pg_engine, counter)
 
-        assert attempts == 3, "retryable commit failures are bounded to 3 attempts"
+        assert attempts == MOOD_WRITE_ATTEMPTS
         assert result.status == "INFRA_FAILURE"
-        assert _all_tag_pairs(inference_session, song_id) == set()
-        assert _marker(inference_session, song_id) is None
-
-    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
-    def test_ambiguous_commit_sqlstate_is_not_retried(
-        self, db: Database, pg_engine, inference_session: Session, mood_world: dict
-    ) -> None:
-        song_id = mood_world["song_ids"][0]
-        identity = mood_world["identities"][0]
-
-        with _deferred_commit_fault(pg_engine, "40003") as counter:
-            result = db.library.tags.replace_mood_tags(
-                identity, MoodAssignments(strict=("ambiguous",)), CalibrationMoodMarker.calibrated(VERSION_A)
-            )
-            attempts = self._attempts(pg_engine, counter)
-
-        assert attempts == 1, "an ambiguous commit is never retried"
-        assert result.status == "AMBIGUOUS_COMMIT"
         assert _all_tag_pairs(inference_session, song_id) == set()
         assert _marker(inference_session, song_id) is None

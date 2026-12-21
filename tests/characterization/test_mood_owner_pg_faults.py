@@ -8,24 +8,21 @@ pgvector database. Each test proves the driver-observable commit-phase outcome
 path:
 
 * ``DROP_ACK``: the backend commits but the acknowledgement is discarded. The
-  owner maps the pgcode-less ``DBAPIError`` to exactly one
-  ``AMBIGUOUS_COMMIT`` with no blind retry.
-* ``SEVER``: both sockets are severed mid-commit. The owner maps the pgcode-less
-  connection loss to exactly one ``AMBIGUOUS_COMMIT`` with no replay.
+  owner retries on a fresh connection, finds the write already stored, and
+  reports ``UNCHANGED``: the landed write is not repeated.
+* ``SEVER``: both sockets are severed mid-commit. The owner retries until the
+  requested state is stored.
 * ``SEVER_PRE_COMMIT``: the connection is severed *before* any ``COMMIT`` is
-  forwarded. That pre-commit pgcode-less infrastructure failure is
-  ``INFRA_FAILURE`` and never ``AMBIGUOUS_COMMIT`` (classification contrast).
+  forwarded. The retry publishes the moods.
 
 Both the batch path (``DROP_ACK``) and the single path (``SEVER`` /
 ``SEVER_PRE_COMMIT``) funnel through the same Tier-2 owner unit of work,
-``SongTagRepository._replace_mood_batch_once`` -> ``_commit_mood_batch``
+``SongTagRepository.replace_mood_tags_batch`` (bounded retry around ``_replace_mood_batch_once``)
 (``nomarr/persistence/database/song_tag_repo.py``): only the batch's public
 entry differs, so the divergence proof does not need a separate node per route.
 
-Readback after an ambiguous commit is a FRESH, direct session and establishes
-only current database convergence/no-torn-state. It never proves operation
-provenance, exactly-once publication, calibration completion, claim release, or
-filesystem success. Public results are redacted: no locator, path, UUID,
+Readback is a FRESH, direct session and establishes current database state
+only. Public results are redacted: no locator, path, UUID,
 generated id, marker token, SQL, SQLSTATE, row, session, constraint, or
 credential appears.
 
@@ -216,20 +213,20 @@ def mood_fault_world(db: Database, pg_engine: Engine) -> Iterator[dict]:
 
 
 # ---------------------------------------------------------------------------
-# DROP_ACK: dropped commit acknowledgement -> one AMBIGUOUS_COMMIT, no retry
+# DROP_ACK: dropped commit acknowledgement -> retried; the retry finds the write landed
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
 @pytest.mark.requires_database
-def test_drop_ack_batch_is_single_ambiguous_commit_with_convergence_readback(
+def test_drop_ack_batch_is_retried_and_the_landed_write_is_not_repeated(
     db: Database, mood_fault_world: dict, pg_engine: Engine, test_db_url: str
 ) -> None:
-    """The backend commits; the discarded ack yields exactly one AMBIGUOUS_COMMIT.
+    """The backend commits but the acknowledgement is lost, so the outcome is unknown.
 
-    R-A/R-B/R-C/R-D/R-E/R-F: one batch call, one forwarded ``COMMIT``, one
-    accepted connection, typed ``AMBIGUOUS_COMMIT``, no replay, no leaked
-    session, fresh-session convergence readback, fully redacted result.
+    The owner retries on a fresh connection; the retry reads the state the first
+    commit stored and has nothing left to write (UNCHANGED). No leaked session,
+    the stored state is the requested one exactly once, and the result is redacted.
     """
     song_ids = mood_fault_world["song_ids"]
     identities = mood_fault_world["identities"]
@@ -254,11 +251,10 @@ def test_drop_ack_batch_is_single_ambiguous_commit_with_convergence_readback(
             # regardless of cleanup, so checkedout()==0 reads the same on a real
             # leak. The genuine discriminator is the fault-disarmed follow-up
             # owner call below.
-            assert result.status == "AMBIGUOUS_COMMIT"
-            # Fault-phase counters read BEFORE the disarmed follow-up below opens
-            # its deliberately-fresh proxy connection: one attempt, one connection.
-            assert proxy.commit_count == 1
-            assert proxy.connections_accepted == 1
+            assert result.status == "UNCHANGED"
+            # Two attempts: the faulted one and the retry that found the write landed.
+            assert proxy.commit_count == 2
+            assert proxy.connections_accepted == 2
             _assert_driver_pool_released(local_db)
             # The genuine no-leak proof: a fault-disarmed owner call on the SAME
             # single-connection Database still completes; a leaked/poisoned
@@ -268,11 +264,10 @@ def test_drop_ack_batch_is_single_ambiguous_commit_with_convergence_readback(
         finally:
             local_db.close()
         assert isinstance(result, MoodBatchResult)
-        assert result.status == "AMBIGUOUS_COMMIT"
+        assert result.status == "UNCHANGED"
         assert result.command_count == 2
-        # One attempt, one commit forwarded, one connection during the fault.
-        assert proxy.commit_count == 1
-        assert proxy.connections_accepted == 2  # 1 faulted + 1 disarmed follow-up
+        assert proxy.commit_count == 2
+        assert proxy.connections_accepted == 2  # faulted + retry (the follow-up reuses the retry's connection)
         # Harness handler teardown only: the proxy severs its own sockets in fault
         # mode, so this is NOT a driver-leak proof. The genuine driver-side no-leak
         # proof is the fault-disarmed follow-up owner call above (pre-close); the
@@ -304,21 +299,20 @@ def test_drop_ack_batch_is_single_ambiguous_commit_with_convergence_readback(
 
 
 # ---------------------------------------------------------------------------
-# SEVER: commit-phase connection loss -> one AMBIGUOUS_COMMIT, no replay
+# SEVER: commit-phase connection loss -> retried until the requested state is stored
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
 @pytest.mark.requires_database
-def test_sever_commit_phase_is_single_ambiguous_commit_with_no_leak(
+def test_sever_commit_phase_is_retried_to_the_requested_state_with_no_leak(
     mood_fault_world: dict, pg_engine: Engine, test_db_url: str
 ) -> None:
-    """A severed commit connection yields exactly one AMBIGUOUS_COMMIT.
+    """A severed commit connection leaves the outcome unknown; the owner retries.
 
-    ``backend_committed`` is not awaited in SEVER mode. The
-    readback must never show a torn/partial state: tags and marker are asserted
-    as a single joint outcome, reporting only current convergence, not
-    provenance. The genuine no-leak proof is the pre-close fault-disarmed owner
+    Whether or not the severed commit landed, the retry ends with the requested
+    tags and marker stored together (UPDATED if it had to write them, UNCHANGED if
+    the first commit had). ``backend_committed`` is not awaited in SEVER mode. The genuine no-leak proof is the pre-close fault-disarmed owner
     call on the same single-connection ``Database`` (``_assert_fault_disarmed``);
     the ``pool.checkedout()==0`` check is non-discriminating hygiene.
     """
@@ -341,11 +335,9 @@ def test_sever_commit_phase_is_single_ambiguous_commit_with_no_leak(
             # regardless of cleanup, so checkedout()==0 reads the same on a real
             # leak. The genuine discriminator is the fault-disarmed follow-up
             # owner call below.
-            assert result.status == "AMBIGUOUS_COMMIT"
-            # Fault-phase counters BEFORE the disarmed follow-up opens a fresh
-            # proxy connection: one attempt, one connection.
-            assert proxy.commit_count == 1
-            assert proxy.connections_accepted == 1
+            assert result.status in ("UPDATED", "UNCHANGED")
+            assert proxy.commit_count == 2
+            assert proxy.connections_accepted == 2
             _assert_driver_pool_released(local_db)
             # The genuine no-leak proof: a fault-disarmed owner call on the SAME
             # single-connection Database still completes; a leaked/poisoned
@@ -354,11 +346,9 @@ def test_sever_commit_phase_is_single_ambiguous_commit_with_no_leak(
             _assert_fault_disarmed(local_db)
         finally:
             local_db.close()
-        assert result.status == "AMBIGUOUS_COMMIT"
         assert isinstance(result, MoodWriteResult)
-        # One attempt, one commit forwarded, one connection during the fault.
-        assert proxy.commit_count == 1
-        assert proxy.connections_accepted == 2  # 1 faulted + 1 disarmed follow-up
+        assert proxy.commit_count == 2
+        assert proxy.connections_accepted == 2  # faulted + retry (the follow-up reuses the retry's connection)
         assert proxy.fault_applied.wait(10.0)
         # Harness handler teardown only: the proxy severs its own sockets in SEVER
         # mode, so this is NOT a driver-leak proof. The genuine driver-side
@@ -373,32 +363,24 @@ def test_sever_commit_phase_is_single_ambiguous_commit_with_no_leak(
         assert proxy.errors == ()
     assert proxy.active_connection_count() == 0
 
-    # Convergence-only readback: the mood set and marker are asserted JOINTLY,
-    # so a torn/partial combination (one converged, one absent) fails. Explicit
-    # equality avoids hashing the (unhashable) set returned by _mood_tags.
-    observed_tags = _mood_tags(pg_engine, song_id)
-    observed_marker = _marker(pg_engine, song_id)
-    fully_present = observed_tags == {("nom:mood-strict", value)} and observed_marker == marker
-    fully_absent = observed_tags == set() and observed_marker is None
-    assert fully_present or fully_absent, f"torn/partial state: tags={observed_tags!r}, marker={observed_marker!r}"
+    # The retry converged: the requested mood set and marker are both stored.
+    assert _mood_tags(pg_engine, song_id) == {("nom:mood-strict", value)}
+    assert _marker(pg_engine, song_id) == marker
     _assert_redacted(result, value, marker, identity.normalized_path, identity.library.library_uuid)
 
 
 # ---------------------------------------------------------------------------
-# Pre-commit pgcode-less infrastructure failure -> INFRA_FAILURE (contrast)
+# Pre-commit connection loss -> retried on a fresh connection
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
+@pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
 @pytest.mark.requires_database
-def test_pre_commit_sever_is_infra_failure_not_ambiguous(
-    mood_fault_world: dict, pg_engine: Engine, test_db_url: str
-) -> None:
-    """A pgcode-less failure BEFORE the COMMIT is forwarded is INFRA_FAILURE.
+def test_pre_commit_sever_is_retried_and_published(mood_fault_world: dict, pg_engine: Engine, test_db_url: str) -> None:
+    """A connection lost before COMMIT is retried on a fresh connection, which publishes the moods.
 
-    R-G: severing the connection on the first frontend frame means no ``COMMIT``
-    is ever forwarded, so the owner must classify the pgcode-less failure as
-    ``INFRA_FAILURE`` — never ``AMBIGUOUS_COMMIT`` — and leave no mutation.
+    The faulted attempt forwards no ``COMMIT``; the retry does, and the requested
+    tags and marker end up stored.
     """
     song_id = mood_fault_world["song_ids"][0]
     identity = mood_fault_world["identities"][0]
@@ -421,10 +403,9 @@ def test_pre_commit_sever_is_infra_failure_not_ambiguous(
         finally:
             local_db.close()
         assert proxy.fault_applied.wait(10.0)
-        # The COMMIT was never forwarded: this is strictly a pre-commit failure.
-        assert proxy.commit_count == 0
-        assert not proxy.commit_forwarded.is_set()
-        assert proxy.connections_accepted == 2  # 1 faulted + 1 disarmed follow-up
+        # Only the retry forwarded a COMMIT.
+        assert proxy.commit_count == 1
+        assert proxy.connections_accepted == 2  # faulted + retry (the follow-up reuses the retry's connection)
         # Harness handler teardown only (the proxy severed both sockets), so this
         # is not a driver-leak proof; the fault-disarmed follow-up owner call
         # above is.
@@ -435,9 +416,7 @@ def test_pre_commit_sever_is_infra_failure_not_ambiguous(
         assert proxy.errors == ()
     assert proxy.active_connection_count() == 0
 
-    assert result.status == "INFRA_FAILURE"
-    assert result.status != "AMBIGUOUS_COMMIT"
-    # No mutation: the failure happened before any owner SQL committed.
-    assert _mood_tags(pg_engine, song_id) == set()
-    assert _marker(pg_engine, song_id) is None
+    assert result.status == "UPDATED"
+    assert _mood_tags(pg_engine, song_id) == {("nom:mood-strict", value)}
+    assert _marker(pg_engine, song_id) == marker
     _assert_redacted(result, value, marker, identity.normalized_path, identity.library.library_uuid)

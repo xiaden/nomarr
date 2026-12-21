@@ -36,6 +36,10 @@ Rules:
   backend can change without touching them.
 - `app.py` (and `cli_bootstrap.py` for the CLI) is the composition root: it
   constructs everything and wires it together.
+- Tunables and policy numbers (retry bounds, batch sizes, timeouts, research
+  thresholds) are named constants in `nomarr/helpers/constants/`, grouped by
+  concern (`retry_policy.py`, `pipeline_states.py`, ...), and imported where
+  they are used. They are never literals in the file that uses them.
 
 ## Background jobs
 

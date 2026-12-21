@@ -8,16 +8,16 @@ group.
 from __future__ import annotations
 
 import contextlib
+import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, Float, and_, case, cast, delete, exists, func, literal, select, tuple_, update
+from sqlalchemy import BigInteger, Float, and_, case, cast, delete, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import DBAPIError
 
+from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.song_tag_dataclass import NOMARR_GENERATED_TAG_NAMES, MoodBatchResult
 from nomarr.helpers.dto.repo_dto import NumericSongTagMatchRow, SongRow
-from nomarr.helpers.exceptions import AmbiguousCommitError, DatabaseStateError, RetryableDatabaseError
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_mood_calibration_marker import SongMoodCalibrationMarker
@@ -40,6 +40,9 @@ if TYPE_CHECKING:
     from nomarr.persistence.database.tag_repo import TagRepository
 
 
+logger = logging.getLogger(__name__)
+
+
 def _escape_like_search(value: str) -> str:
     """Escape LIKE metacharacters in a literal search value."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -51,9 +54,7 @@ _S: Table = Song.__table__  # type: ignore[assignment]  # Model.__table__ is typ
 _MM: Table = SongMoodCalibrationMarker.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
 
 #: Complete mood tier tag names owned by the repository (namespace ``nom``).
-_MOOD_TAG_NAMES = tuple(sorted(NOMARR_GENERATED_TAG_NAMES))  # tiers and shares: what the mood owner replaces
-#: Bounded fresh-session attempts for immutable transient mood failures.
-_MAX_MOOD_TRANSACTION_ATTEMPTS = 3
+_MOOD_TAG_NAMES = tuple(sorted(NOMARR_GENERATED_TAG_NAMES))  # tiers and retired shares: what the mood owner replaces
 
 
 def _tag_row_to_dto(row: Row) -> dict[str, Any]:
@@ -293,7 +294,7 @@ class SongTagRepository:
         self,
         commands: Sequence[MoodReplacementCommand],
     ) -> MoodBatchResult:
-        """Apply a bounded, locator-addressed, all-or-none mood publication.
+        """Apply a bounded, locator-addressed mood publication in one transaction.
 
         The Tier-3 facade has already validated *commands* and rejects any
         repeated ``SongIdentity`` before SQL (no de-duplication);
@@ -301,23 +302,23 @@ class SongTagRepository:
         ``SongIdentity`` resolution, complete tag-identity creation, mood-edge
         and marker SQL, one commit, rollback on failure, poisoned-session
         disposal, and a bounded fresh-session replay of the immutable command
-        set for the retryable SQLSTATEs. Transient serialization/deadlock
-        failures retry the whole immutable command set; every other failure is
-        a redacted infrastructure outcome and never a locator miss.
+        set. Any failure retries the whole command set (each attempt writes only
+        the difference from the stored state); a batch that still fails after
+        ``MOOD_WRITE_ATTEMPTS`` is a redacted infrastructure outcome and never a
+        locator miss. Songs whose locator no longer resolves are skipped and
+        listed in the result's ``missing_songs``; the rest are published.
         """
-        for attempt in range(_MAX_MOOD_TRANSACTION_ATTEMPTS):
+        # The replacement is idempotent: every attempt re-reads the stored state and
+        # writes only the difference, so an attempt after a commit that did land (or
+        # whose outcome was unknown) finds nothing left to change. Any failure is
+        # therefore retried on a fresh session; only a batch that still cannot be
+        # completed after the bounded attempts is an infrastructure failure.
+        for _attempt in range(MOOD_WRITE_ATTEMPTS):
             try:
                 return self._replace_mood_batch_once(commands)
-            except RetryableDatabaseError:
-                self._discard_session()
-                if attempt == _MAX_MOOD_TRANSACTION_ATTEMPTS - 1:
-                    return MoodBatchResult("INFRA_FAILURE", len(commands))
-            except AmbiguousCommitError:
-                self._discard_session()
-                return MoodBatchResult("AMBIGUOUS_COMMIT", len(commands))
             except Exception:
+                logger.warning("[mood] Mood publication attempt failed; retrying on a fresh session", exc_info=True)
                 self._discard_session()
-                return MoodBatchResult("INFRA_FAILURE", len(commands))
         return MoodBatchResult("INFRA_FAILURE", len(commands))
 
     def _replace_mood_batch_once(
@@ -330,7 +331,7 @@ class SongTagRepository:
         (``TagRepository.get_or_create_tags_batch`` and set-based reads, which
         never commit) so tag creation, mood edges, and the marker publish in a
         single owner transaction. All locator resolution and SQL run before the
-        distinct commit phase in :meth:`_commit_mood_batch`.
+        single commit.
 
         Same-locator single-winner invariant: immediately after private
         ``SongIdentity`` resolution this method locks every resolved private
@@ -353,11 +354,13 @@ class SongTagRepository:
         with map_persistence_exceptions(self._session):
             identities = tuple(command.song for command in commands)
             song_ids = self._resolve_mood_song_ids_map(identities)
-            if len(song_ids) != len(identities):
-                # A stale/delete-recreate locator is a typed miss: no mutation,
-                # no generated id, and never an alias/tombstone/history lookup.
+            # A locator that no longer resolves is skipped and reported; the rest of the
+            # batch is still published. Never an alias/tombstone/history lookup.
+            missing_songs = tuple(song for song in identities if song not in song_ids)
+            if len(missing_songs) == len(identities):
                 self._session.rollback()
-                return MoodBatchResult("MISSING_LOCATOR", len(commands))
+                return MoodBatchResult("MISSING_LOCATOR", len(commands), missing_songs=missing_songs)
+            commands = [command for command in commands if command.song in song_ids]
 
             scope_song_ids = list(song_ids.values())
             self._lock_mood_song_rows(scope_song_ids)
@@ -367,7 +370,7 @@ class SongTagRepository:
                 song_id = song_ids[command.song]
                 desired: set[tuple[str, str, str]] = set()
                 if command.assignments is not None:
-                    for tier, values in command.assignments.tags:
+                    for tier, values in command.assignments.tiers:
                         for value in values:
                             desired.add(("nom", tier, value))
                             tag_rows.append({"namespace": "nom", "name": tier, "value": value})
@@ -379,7 +382,7 @@ class SongTagRepository:
                     _ST.c.song_id,
                     _T.c.name,
                     _T.c.value,
-                    _ST.c.tag_id,
+                    _ST.c.id,
                 )
                 .join(_T, _T.c.id == _ST.c.tag_id)
                 .where(
@@ -392,18 +395,21 @@ class SongTagRepository:
             for row in existing:
                 existing_by_song[int(row[0])][("nom", row[1], row[2])] = int(row[3])
 
-            obsolete_pairs: list[tuple[int, int]] = []
+            # Obsolete assignments go by their own row id: a (song_id, tag_id) tuple IN
+            # list hits Postgres "stack depth limit exceeded" above ~7,500 pairs, which a
+            # 1,000-song chunk dropping ~11 tags per song passes (measured 2026-12-22).
+            obsolete_ids: list[int] = []
             insert_rows: list[dict[str, Any]] = []
             changed_by_song: dict[int, bool] = dict.fromkeys(scope_song_ids, False)
             for command in commands:
                 song_id = song_ids[command.song]
                 current = existing_by_song[song_id]
                 desired = desired_by_song[song_id]
-                obsolete = set(current) - desired
-                missing = desired - set(current)
-                if obsolete or missing:
+                obsolete_tags = set(current) - desired
+                missing_tags = desired - set(current)
+                if obsolete_tags or missing_tags:
                     changed_by_song[song_id] = True
-                obsolete_pairs.extend((song_id, current[key]) for key in obsolete)
+                obsolete_ids.extend(current[key] for key in obsolete_tags)
                 insert_rows.extend(
                     {
                         "song_id": song_id,
@@ -412,7 +418,7 @@ class SongTagRepository:
                         "source": "nomarr",
                         "created_at": now_ms,
                     }
-                    for key in missing
+                    for key in missing_tags
                 )
 
             existing_markers = {
@@ -433,8 +439,8 @@ class SongTagRepository:
                     else:
                         marker_upsert_rows.append({"song_id": song_id, "calibration_version": wanted})
 
-            if obsolete_pairs:
-                self._session.execute(delete(_ST).where(tuple_(_ST.c.song_id, _ST.c.tag_id).in_(obsolete_pairs)))
+            if obsolete_ids:
+                self._session.execute(delete(_ST).where(_ST.c.id.in_(obsolete_ids)))
             if insert_rows:
                 self._session.execute(pg_insert(_ST).values(insert_rows))
             if marker_delete_ids:
@@ -449,13 +455,13 @@ class SongTagRepository:
                 )
 
             changed_count = sum(1 for changed in changed_by_song.values() if changed)
-        # Commit is a distinct transaction phase: a commit-time failure with an
-        # unknown outcome must never be reported as plain infrastructure or
-        # blindly retried.
-        self._commit_mood_batch()
+        # A commit that fails, even with an unknown outcome, is retried by the caller:
+        # the next attempt re-reads what (if anything) landed and writes the rest.
+        self._session.commit()
+        command_count = len(commands) + len(missing_songs)
         if changed_count:
-            return MoodBatchResult("UPDATED", len(commands), changed_count)
-        return MoodBatchResult("UNCHANGED", len(commands))
+            return MoodBatchResult("UPDATED", command_count, changed_count, missing_songs=missing_songs)
+        return MoodBatchResult("UNCHANGED", command_count, missing_songs=missing_songs)
 
     def _lock_mood_song_rows(self, song_ids: Sequence[int]) -> None:
         """Serialize same-locator mood replacements with private row locks.
@@ -502,33 +508,6 @@ class SongTagRepository:
             for s in resolved
             if (library_uuid_map[s.library.library_uuid], s.normalized_path) in song_id_map
         }
-
-    def _commit_mood_batch(self) -> None:
-        """Commit the owner transaction and classify commit-phase failures.
-
-        A ``40003`` (statement/transaction completion unknown) or a pgcode-less
-        ``OperationalError`` / ``InterfaceError`` / generic ``DBAPIError`` raised
-        during or after ``commit()`` means the commit outcome is unknown: the
-        session is discarded by the caller and the result is
-        ``AMBIGUOUS_COMMIT`` -- never a success claim and never a blind retry.
-        The retryable serialization/deadlock SQLSTATEs remain bounded
-        fresh-session retries; every other commit failure is a redacted
-        ``INFRA_FAILURE``.
-
-        This transaction-phase distinction is deliberately owned here. The
-        global ``map_persistence_exceptions`` mapper is intentionally unchanged,
-        so a pgcode-less failure outside the commit path stays ``INFRA_FAILURE``
-        rather than being misclassified as an ambiguous commit.
-        """
-        try:
-            self._session.commit()
-        except Exception as exc:
-            pgcode = getattr(getattr(exc, "orig", None), "pgcode", None)
-            if pgcode in {"40001", "40P01", "55P03"}:
-                raise RetryableDatabaseError("Database retryable commit failure") from None
-            if pgcode == "40003" or (pgcode is None and isinstance(exc, DBAPIError)):
-                raise AmbiguousCommitError("Database commit outcome is unknown") from None
-            raise DatabaseStateError("Database commit failed") from None
 
     def _discard_session(self) -> None:
         """Roll back and dispose the current session so a retry starts fresh."""

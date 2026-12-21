@@ -20,7 +20,6 @@ from nomarr.components.library.library_scan_state_comp import (
     get_scan_state,
 )
 from nomarr.helpers.dto.library_dto import LibraryScanStatusResult, StartScanResult
-from nomarr.workflows.library.validate_library_tags_wf import validate_library_tags_workflow
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -48,10 +47,10 @@ class LibraryScanMixin:
         resolve_library_for_scan(self.db, library)
         return self.pipeline.start_scan(library)
 
-    def start_full_scan(self, library: Library, skip_validation_autorepair: bool = False) -> StartScanResult:
+    def start_full_scan(self, library: Library) -> StartScanResult:
         """Start a full scan job (see ``start_quick_scan`` for errors)."""
         resolve_library_for_scan(self.db, library)
-        return self.pipeline.start_scan(library, full=True, skip_validation_autorepair=skip_validation_autorepair)
+        return self.pipeline.start_scan(library, full=True)
 
     def cancel_scan(self, library: Library) -> bool:
         """Signal a library's running scan to stop. Returns whether one was running."""
@@ -121,31 +120,3 @@ class LibraryScanMixin:
 
         """
         return get_library_scan_histories(self.db, limit=limit)
-
-    def validate_library_tags(
-        self,
-        library: Library,
-        auto_repair: bool = True,
-    ) -> dict[str, Any]:
-        """Validate tag completeness for files in a library.
-
-        Checks that every file marked as tagged has edges for all discovered
-        ML heads.  Incomplete files are optionally repaired by marking them
-        back to the ``not_written`` state so discovery workers reprocess them.
-
-        Args:
-            library: Domain ``Library`` (natural identity) to validate.
-            auto_repair: If True, mark incomplete files for re-tagging
-
-        Returns:
-            Validation summary dict (files_checked, incomplete_files, etc.)
-
-        """
-        resolve_library_for_scan(self.db, library)
-        return validate_library_tags_workflow(
-            db=self.db,
-            models_dir=self.cfg.models_dir,
-            library=library,
-            namespace=self.cfg.namespace,
-            auto_repair=auto_repair,
-        )

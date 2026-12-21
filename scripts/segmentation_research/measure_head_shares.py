@@ -25,9 +25,9 @@ import numpy as np
 from nomarr.components.ml.calibration.ml_calibration_state_comp import load_all_calibration_states, load_head_thresholds
 from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embeddings, stream_loudness_db
 from nomarr.components.ml.segmentation.ml_head_share_comp import head_mode, label_share, trimmed_mean
-from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
 from nomarr.components.ml.segmentation.ml_segmentation_comp import segment_stream, silence_mask
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
+from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
 from nomarr.persistence.db import Database
@@ -49,7 +49,7 @@ def main() -> int:
             output_head[output.output_id] = (model.model_stem, model.backbone, output.label or str(output.output_index))
     calibration = {(s.head_name, s.label): (s.p5, s.p95) for s in load_all_calibration_states(db)}
     head_thresholds = load_head_thresholds(db)
-    section_thresholds = load_section_thresholds(db)
+    section_thresholds = dict(SECTION_THRESHOLDS)
 
     songs = []
     for library in db.library.list_libraries():
