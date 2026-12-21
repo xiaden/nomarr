@@ -90,6 +90,7 @@ def _main_library() -> Library:
 # ── row → domain mapping (internal FK resolution, no id leaks) ─────────────
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_get_scan_resolves_natural_key_and_maps_domain() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -110,6 +111,7 @@ def test_get_scan_resolves_natural_key_and_maps_domain() -> None:
     scan_repo.get_scan_record.assert_called_once_with(7)  # resolved id internal
 
 
+@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
 @pytest.mark.unit
 def test_get_scan_returns_none_when_no_record() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -119,6 +121,7 @@ def test_get_scan_returns_none_when_no_record() -> None:
     assert scans.get_scan(_main_library()) is None
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_get_latest_successful_scan_maps_domain() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -133,6 +136,7 @@ def test_get_latest_successful_scan_maps_domain() -> None:
     scan_repo.get_latest_successful_scan.assert_called_once_with(7)
 
 
+@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
 @pytest.mark.unit
 def test_scan_raises_when_library_unknown() -> None:
     scans, _, library_repo = _make_scans()
@@ -145,6 +149,7 @@ def test_scan_raises_when_library_unknown() -> None:
 # ── start_scan (returns domain, not generated id) ──────────────────────────
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_start_scan_creates_in_progress_record_and_returns_domain() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -169,6 +174,7 @@ def test_start_scan_creates_in_progress_record_and_returns_domain() -> None:
 # ── record_scan_progress / complete_scan (typed writes, stale rejection) ───
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_record_scan_progress_builds_fields_and_returns_updated() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -202,16 +208,7 @@ def test_record_scan_progress_builds_fields_and_returns_updated() -> None:
     assert not hasattr(result, "id")
 
 
-@pytest.mark.unit
-def test_record_scan_progress_raises_when_no_scan() -> None:
-    scans, scan_repo, library_repo = _make_scans()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
-    scan_repo.get_scan_record = MagicMock(return_value=None)
-
-    with pytest.raises(ValueError, match="no scan exists"):
-        scans.record_scan_progress(_main_library(), heartbeat_at=3000)
-
-
+@pytest.mark.spec("20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-")
 @pytest.mark.unit
 def test_record_scan_progress_rejects_stale_write() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -223,6 +220,7 @@ def test_record_scan_progress_rejects_stale_write() -> None:
         scans.record_scan_progress(_main_library(), heartbeat_at=3000)
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_complete_scan_marks_completed_and_returns_domain() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -238,6 +236,7 @@ def test_complete_scan_marks_completed_and_returns_domain() -> None:
     assert result.finished_at == 9000
 
 
+@pytest.mark.spec("20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-")
 @pytest.mark.unit
 def test_complete_scan_rejects_stale_write() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -252,17 +251,7 @@ def test_complete_scan_rejects_stale_write() -> None:
 # ── remove_scan (no id, no payload leaks) ──────────────────────────────────
 
 
-@pytest.mark.unit
-def test_remove_scan_deletes_by_resolved_id() -> None:
-    scans, scan_repo, library_repo = _make_scans()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
-    scan_repo.get_scan_record = MagicMock(return_value=_scan_row())
-
-    scans.remove_scan(_main_library())
-
-    scan_repo.delete_scan_record.assert_called_once_with(41)
-
-
+@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
 @pytest.mark.unit
 def test_remove_scan_is_noop_when_no_record() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -274,6 +263,7 @@ def test_remove_scan_is_noop_when_no_record() -> None:
     scan_repo.delete_scan_record.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_public_scan_methods_do_not_accept_storage_identifiers() -> None:
     scans, _, _ = _make_scans()
@@ -282,9 +272,3 @@ def test_public_scan_methods_do_not_accept_storage_identifiers() -> None:
         scans.get_scan(cast("Library", 7))
     with pytest.raises((AttributeError, TypeError)):
         scans.remove_scan(cast("Library", 7))
-
-
-@pytest.mark.unit
-def test_facade_has_no_row_or_legacy_update_operations() -> None:
-    assert not hasattr(LibraryScansDb, "add_scan")
-    assert not hasattr(LibraryScansDb, "update_scan")

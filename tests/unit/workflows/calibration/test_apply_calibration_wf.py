@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import inspect
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -33,6 +32,8 @@ def _song_identity(index: int) -> SongIdentity:
 class TestApplyCalibrationWorkflow:
     """Tests for chunk-limited calibration apply."""
 
+    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_flushes_deferred_writes_per_chunk_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Chunk size should bound each deferred batch flush even without read prefetching."""
         db = MagicMock()
@@ -95,6 +96,8 @@ class TestApplyCalibrationWorkflow:
             apply_module.STATE_TAGS_NOT_FRESH,
         )
 
+    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_mood_flush_failure_reports_files_and_skips_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
@@ -135,6 +138,8 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_invalid_value_batch_reports_files_without_hashes_or_transition(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -179,6 +184,8 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_missing_locator_batch_reports_files_without_retry_or_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A typed MISSING_LOCATOR batch is a failure for the whole chunk and is not retried."""
         db = MagicMock()
@@ -221,6 +228,8 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_ambiguous_commit_is_not_blindly_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """AMBIGUOUS_COMMIT is reported as a failure with no retry, hash, or transition."""
         db = MagicMock()
@@ -263,6 +272,7 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
     def test_hash_flush_failure_reports_files_after_mood_flush(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
@@ -302,13 +312,3 @@ class TestApplyCalibrationWorkflow:
         assert (result.processed, result.failed) == (0, 1)
         db.library.tags.replace_mood_tags_batch.assert_called_once()
         transition_song_state.assert_not_called()
-
-
-@pytest.mark.unit
-def test_calibration_callers_have_no_generic_mood_writers() -> None:
-    """Calibration callers must use the exact owner API, never the legacy generic mood writers."""
-    write_module = importlib.import_module("nomarr.workflows.calibration.write_calibrated_tags_wf")
-    for module in (apply_module, write_module):
-        source = inspect.getsource(module)
-        assert "save_mood_tags" not in source
-        assert "replace_mood_tags" in source

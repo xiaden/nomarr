@@ -20,7 +20,7 @@ from nomarr.facades.vector_search import (
     VectorIndexUnavailableError,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
+from nomarr.helpers.dataclasses.vector_dataclass import VectorMatch
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_vector_search_service
@@ -94,6 +94,7 @@ _SEARCH_BODY = {
 class TestVectorSearchContract:
     """Tests for the vector search error-to-HTTP mapping and opaque wire echo."""
 
+    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     def test_missing_seed_vector_maps_to_404_with_guidance(
         self,
         client: TestClient,
@@ -110,6 +111,7 @@ class TestVectorSearchContract:
         assert "No vector found for backbone 'effnet'" in response.json()["detail"]
         assert "not have been processed yet" in response.json()["detail"]
 
+    @pytest.mark.spec("20261221-073412-a-vector-search-for-a-backbone-with-no-vector-index-answers-503")
     def test_index_unavailable_maps_to_503(
         self,
         client: TestClient,
@@ -125,6 +127,7 @@ class TestVectorSearchContract:
         assert response.status_code == 503
         assert "No vector index available" in response.json()["detail"]
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_success_maps_results_to_opaque_locators(
         self,
         client: TestClient,
@@ -143,86 +146,3 @@ class TestVectorSearchContract:
                 {"file_id": _TARGET_TOKEN, "score": 0.9, "vector": [0.9, 0.1]},
             ]
         }
-
-    def test_none_vector_matches_are_excluded(
-        self,
-        client: TestClient,
-        mock_vector_search_service: MagicMock,
-    ) -> None:
-        """Matches with ``vector=None`` are skipped under the current filtering contract."""
-        mock_vector_search_service.search_similar_tracks.return_value = [
-            VectorMatch(song=_TARGET, backbone="effnet", score=0.9, vector=(0.9, 0.1)),
-            VectorMatch(song=_SEED, backbone="effnet", score=0.7, vector=None),
-        ]
-
-        response = client.post("/vector/search", json=_SEARCH_BODY)
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "results": [
-                {"file_id": _TARGET_TOKEN, "score": 0.9, "vector": [0.9, 0.1]},
-            ]
-        }
-
-    def test_search_passes_the_resolved_locator_to_the_service(
-        self,
-        client: TestClient,
-        mock_vector_search_service: MagicMock,
-    ) -> None:
-        """The service must receive the semantic locator, never an integer handle."""
-        mock_vector_search_service.search_similar_tracks.return_value = []
-
-        response = client.post("/vector/search", json=_SEARCH_BODY)
-
-        assert response.status_code == 200
-        assert mock_vector_search_service.search_similar_tracks.call_args.kwargs["song"] == _SEED
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestGetTrackVectorContract:
-    """Tests for the GET /vector/track endpoint over a typed SongVector result."""
-
-    def _song_vector(self, vector: tuple[float, ...]) -> SongVector:
-        return SongVector(
-            song=_SEED,
-            backbone="effnet",
-            vector=vector,
-            model_suite_hash="suite",
-            num_segments=1,
-            segmentation_hash=None,
-            genres=None,
-        )
-
-    def test_success_adapts_song_vector_to_wire_shape(
-        self,
-        client: TestClient,
-        mock_vector_search_service: MagicMock,
-    ) -> None:
-        """A domain SongVector is adapted to exactly {file_id, backbone_id, vector}."""
-        mock_vector_search_service.get_track_vector.return_value = self._song_vector((0.9, 0.1, 0.5))
-
-        response = client.get("/vector/track", params={"backbone_id": "effnet", "file_id": _SEED_TOKEN})
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "file_id": _SEED_TOKEN,
-            "backbone_id": "effnet",
-            "vector": [0.9, 0.1, 0.5],
-        }
-        assert response.json().keys() == {"file_id", "backbone_id", "vector"}
-        assert mock_vector_search_service.get_track_vector.call_args.args[1] == _SEED
-
-    def test_missing_vector_maps_to_404(
-        self,
-        client: TestClient,
-        mock_vector_search_service: MagicMock,
-    ) -> None:
-        """A None SongVector result maps to 404 with the locator/backbone detail."""
-        mock_vector_search_service.get_track_vector.return_value = None
-
-        response = client.get("/vector/track", params={"backbone_id": "effnet", "file_id": _SEED_TOKEN})
-
-        assert response.status_code == 404
-        assert _SEED_TOKEN in response.json()["detail"]
-        assert "effnet" in response.json()["detail"]

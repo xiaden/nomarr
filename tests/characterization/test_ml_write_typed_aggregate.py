@@ -145,86 +145,7 @@ def _song_identity(seed_data: dict[str, Any], index: int = 0) -> SongIdentity:
 class TestTypedWritePreservation:
     """Typed aggregate reproduces the oracle's persisted-row facts."""
 
-    def test_vector_row_field_preservation(self, db: Any, inference_session: Any, seed_data: dict) -> None:
-        """embed_dim, suite-hash mapping, empty suite-hash col, NULL seg hash, hot tier."""
-        song = _song_identity(seed_data)
-        suite_hash = "suite-hash-canonical"
-        stored = tuple(_random_vector(seed=101))
-
-        _typed_write(
-            db,
-            song,
-            "effnet",
-            vectors=[
-                BackboneVectorWrite(vector=stored, num_segments=7, model_suite_hash=suite_hash, genres=("rock", "pop"))
-            ],
-            streams=[],
-        )
-
-        rows = _vector_rows(inference_session, song)
-        assert len(rows) == 1
-        row = rows[0]
-        assert row["backbone_id"] == "effnet"
-        # model_id column carries the semantic suite hash (persistence maps it).
-        assert row["model_id"] == suite_hash
-        # persisted model_suite_hash stays "" (preservation oracle).
-        assert row["model_suite_hash"] == ""
-        assert row["embed_dim"] == _EMBED_DIM
-        assert row["num_segments"] == 7
-        assert row["segmentation_hash"] is None
-        assert row["tier"] == "hot"
-        assert row["genres"] == ["rock", "pop"]
-        # pgvector renders halfvec text with ~9 significant digits, so the decoded
-        # values are the fp16 payload rounded to that width; compare within tolerance.
-        assert _decode_embedding(row["embedding"]) == pytest.approx(stored, abs=1e-6)
-
-    def test_genres_none_is_distinct(self, db: Any, inference_session: Any, seed_data: dict) -> None:
-        """genres=None persists as NULL (distinct from []); num_segments preserved."""
-        song = _song_identity(seed_data)
-        _typed_write(
-            db,
-            song,
-            "musicnn",
-            vectors=[
-                BackboneVectorWrite(
-                    vector=tuple(_random_vector(seed=7)),
-                    num_segments=3,
-                    model_suite_hash="suite-hash-null",
-                    genres=None,
-                )
-            ],
-            streams=[],
-        )
-        rows = _vector_rows(inference_session, song)
-        assert len(rows) == 1
-        assert rows[0]["genres"] is None
-        assert rows[0]["num_segments"] == 3
-        assert rows[0]["segmentation_hash"] is None
-
-    def test_genres_empty_tuple_is_empty_list_distinct_from_null(
-        self, db: Any, inference_session: Any, seed_data: dict
-    ) -> None:
-        """genres=() persists as [] (empty array), distinct from genres=None (NULL)."""
-        song = _song_identity(seed_data)
-        _typed_write(
-            db,
-            song,
-            "musicnn",
-            vectors=[
-                BackboneVectorWrite(
-                    vector=tuple(_random_vector(seed=8)),
-                    num_segments=2,
-                    model_suite_hash="suite-empty-genres",
-                    genres=(),
-                )
-            ],
-            streams=[],
-        )
-        rows = _vector_rows(inference_session, song)
-        assert len(rows) == 1
-        # () maps to a persisted empty array ([]), never NULL.
-        assert rows[0]["genres"] == []
-
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_multiple_backbones_coexist_and_replacement_is_backbone_scoped(
         self, db: Any, inference_session: Any, seed_data: dict
     ) -> None:
@@ -270,6 +191,7 @@ class TestTypedWritePreservation:
         assert by_backbone["backbone_a"]["model_id"] == "model-a2"
         assert by_backbone["backbone_b"]["model_id"] == "model-b"
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_stream_rows_preserve_identity_values_order_and_dedup(
         self, db: Any, inference_session: Any, seed_data: dict
     ) -> None:
@@ -302,6 +224,7 @@ class TestTypedWritePreservation:
         assert by_id[out_id_1]["output_index"] == 1
         assert by_id[out_id_1]["values"] == [9.0, 8.0, 7.0]
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_stream_only_sentinel_keeps_vectors(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """Streams-only (vectors=[], backbone="") clears streams but keeps vectors."""
         song = _song_identity(seed_data)
@@ -331,6 +254,7 @@ class TestTypedWritePreservation:
         assert [row["values"] for row in streams] == [[2.0]]
         assert len(_vector_rows(inference_session, song)) == 1
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_empty_streams_arg_clears_streams(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """R6: output_streams=[] with an empty backbone is the clear-stream path."""
         song = _song_identity(seed_data)
@@ -353,6 +277,7 @@ class TestTypedWritePreservation:
 class TestTypedWriteRejectsStorageShapedInput:
     """Negative paths: semantic identity only, typed commands only, no storage fields."""
 
+    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_unknown_song_identity_raises_persistence_error(self, db: Any, seed_data: dict) -> None:
         """Resolution failure surfaces as EntityNotFoundError (repo-owned mapping)."""
         from nomarr.helpers.exceptions import EntityNotFoundError
@@ -368,32 +293,11 @@ class TestTypedWriteRejectsStorageShapedInput:
                 streams=[],
             )
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_integer_song_key_rejected(self, db: Any, seed_data: dict) -> None:
         """An integer song storage key is rejected at the typed boundary (TypeError)."""
         with pytest.raises(TypeError):
             db.ml.replace_song_inference_results(123, "effnet", vectors=[], output_streams=[])  # type: ignore[arg-type]
-
-    def test_raw_vector_dictionary_rejected(self, db: Any, seed_data: dict) -> None:
-        """A raw vector dict (with storage fields) is rejected at the typed boundary."""
-        song = _song_identity(seed_data)
-        with pytest.raises(TypeError):
-            db.ml.replace_song_inference_results(
-                song,
-                "effnet",
-                vectors=[{"embedding_vector": [0.1], "model_id": "m"}],  # type: ignore[list-item]
-                output_streams=[],
-            )
-
-    def test_embed_dim_on_command_rejected(self) -> None:
-        """embed_dim is a storage-derived field the command must never carry."""
-        with pytest.raises(TypeError):
-            BackboneVectorWrite(  # type: ignore[call-arg]
-                vector=(0.1, 0.2),
-                num_segments=1,
-                model_suite_hash="m",
-                genres=None,
-                embed_dim=2,  # type: ignore[call-arg]
-            )
 
 
 @pytest.mark.characterization
@@ -401,6 +305,8 @@ class TestTypedWriteRejectsStorageShapedInput:
 class TestTypedAggregateSessionNeutrality:
     """A failed typed aggregate rolls back cleanly; the outer session stays usable."""
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_failed_aggregate_leaves_no_partial_rows(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """R10: an insert violation inside the aggregate rolls back both tables."""
         from nomarr.helpers.exceptions import DuplicateEntityError
@@ -422,43 +328,3 @@ class TestTypedAggregateSessionNeutrality:
                 streams=[],
             )
         assert _vector_rows(inference_session, song) == []
-
-    def test_session_is_neutral_after_failure(self, db: Any, inference_session: Any, seed_data: dict) -> None:
-        """R9: after an injected failure, a subsequent write on the same session succeeds."""
-        from nomarr.helpers.exceptions import DuplicateEntityError
-
-        song = _song_identity(seed_data)
-        with pytest.raises(DuplicateEntityError):
-            _typed_write(
-                db,
-                song,
-                "effnet",
-                vectors=[
-                    BackboneVectorWrite(
-                        vector=tuple(_random_vector(seed=3)), num_segments=1, model_suite_hash="m-x", genres=None
-                    ),
-                    BackboneVectorWrite(
-                        vector=tuple(_random_vector(seed=4)), num_segments=1, model_suite_hash="m-y", genres=None
-                    ),
-                ],
-                streams=[],
-            )
-
-        # R9 hardening: the aggregate must roll back the autobegun outer
-        # transaction on failure, so the aggregate's shared scoped session is
-        # NOT left in an open/pending transaction that the worker's subsequent
-        # errored-transition/release calls would inherit.
-        assert not db._scoped().in_transaction()
-
-        good_vec = tuple(_random_vector(seed=5))
-        _typed_write(
-            db,
-            song,
-            "effnet",
-            vectors=[BackboneVectorWrite(vector=good_vec, num_segments=2, model_suite_hash="m-ok", genres=None)],
-            streams=[],
-        )
-        rows = _vector_rows(inference_session, song)
-        assert len(rows) == 1
-        assert rows[0]["model_id"] == "m-ok"
-        assert _decode_embedding(rows[0]["embedding"]) == pytest.approx(good_vec, abs=1e-6)

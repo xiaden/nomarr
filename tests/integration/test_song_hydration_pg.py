@@ -190,6 +190,7 @@ def _pending_song(session) -> int:
 class TestHydrateSongPgAtomicity:
     """Multi-statement atomicity of ``hydrate_song`` (rollback on PG semantics)."""
 
+    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     def test_failure_at_state_transition_rolls_back_all_preceding_writes(self, pg_session, monkeypatch) -> None:
         """Injecting a failure at the FINAL write step leaves tags/duration/state untouched.
 
@@ -222,6 +223,7 @@ class TestHydrateSongPgAtomicity:
         ).scalar_one()
         assert duration is None
 
+    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     def test_successful_hydrate_song_commits_tags_duration_state(self, pg_session) -> None:
         """A clean run persists tags, duration, and the hydrated transition."""
         song_id = _pending_song(pg_session)
@@ -243,6 +245,8 @@ class TestHydrateSongPgAtomicity:
         ).scalar_one()
         assert duration == 222.0
 
+    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_hydrated_edges_carry_namespace_and_edge_metadata(self, pg_session) -> None:
         """Entity tags are ``default``, Nomarr tags ``nom``; confidence/source stay on edges."""
         song_id = _pending_song(pg_session)
@@ -260,6 +264,8 @@ class TestHydrateSongPgAtomicity:
         tag_columns = {col.name for col in Tag.__table__.c}
         assert not ({"confidence", "source", "tier", "created_at", "parent_tag_id"} & tag_columns)
 
+    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_same_name_value_across_namespaces_are_distinct_rows(self, pg_session) -> None:
         """Dedup uses the complete (namespace, name, value) key.
 
@@ -293,6 +299,7 @@ class TestHydrateSongPgAtomicity:
 class TestHydrateSongsBatchPgChunks:
     """Chunk commit boundaries of ``hydrate_songs_batch`` (PG semantics)."""
 
+    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     def test_failing_chunk_rolls_back_while_others_commit(self, pg_session) -> None:
         """Each chunk commits atomically; a failing chunk leaks nothing."""
         state_repo = SongStateRepository(pg_session)
@@ -323,6 +330,7 @@ class TestHydrateSongsBatchPgChunks:
         assert _song_tags(pg_session, s2) == {("nom:c1", "b"), ("genre", "rock"), ("year", "1999")}
         assert _song_tags(pg_session, s3) == {("nom:c1", "c"), ("genre", "rock"), ("year", "1999")}
 
+    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     def test_multi_input_chunk_commits_as_one_unit(self, pg_session, monkeypatch) -> None:
         """A failure mid-chunk rolls back ALL inputs in that same chunk."""
         state_repo = SongStateRepository(pg_session)

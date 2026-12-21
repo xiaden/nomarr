@@ -34,6 +34,7 @@ def _input() -> HydrateSongInput:
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestHydrationAdmissionConcurrency:
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
     def test_tag_write_admission_blocks_while_hydration_holds_parent_lock(
         self, db: Database, pg_engine, test_db_url: str
     ) -> None:

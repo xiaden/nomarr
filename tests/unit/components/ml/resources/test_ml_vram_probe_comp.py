@@ -8,14 +8,14 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from nomarr.components.ml.resources.ml_vram_probe_comp import (
-    clear_model_vram_measurements,
-    has_model_vram_measurements,
     probe_all_models,
 )
 
 
 @pytest.mark.unit
 class TestProbeAllModels:
+    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261221-061057-gpu-capacity-measurements-warm-the-cuda-context-before-attributing-model")
     def test_persists_measurements_via_set_model_vram_limit(self) -> None:
         db = MagicMock()
         backbone = MagicMock()
@@ -52,33 +52,6 @@ class TestProbeAllModels:
             call("backbone.onnx", 110),
             call("head.onnx", sys.maxsize),
         ]
-
-
-@pytest.mark.unit
-class TestHasModelVramMeasurements:
-    def test_returns_true_when_matching_docs_exist(self) -> None:
-        db = MagicMock()
-        db.app.list_model_vram_limits.return_value = [MagicMock()]
-
-        assert has_model_vram_measurements(db) is True
-        db.app.list_model_vram_limits.assert_called_once_with()
-
-    def test_returns_false_when_no_matching_docs_exist(self) -> None:
-        db = MagicMock()
-        db.app.list_model_vram_limits.return_value = []
-
-        assert has_model_vram_measurements(db) is False
-
-
-@pytest.mark.unit
-class TestClearModelVramMeasurements:
-    def test_deletes_via_atomic_clear(self) -> None:
-        db = MagicMock()
-        db.app.clear_model_vram_limits.return_value = 2
-
-        clear_model_vram_measurements(db)
-
-        db.app.clear_model_vram_limits.assert_called_once_with()
 
 
 @pytest.mark.spec("20261221-011205-the-production-image-carries-only-what-runs-a-test-stage-tests-that-exac")

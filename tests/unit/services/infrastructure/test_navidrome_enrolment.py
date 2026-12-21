@@ -54,6 +54,7 @@ def _facade(cf_file: Path | None = None) -> tuple[KeyFacade, _FakeApp]:
     return KeyFacade(db, cf_access_file=cf_file), app
 
 
+@pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
@@ -71,6 +72,7 @@ def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
     assert enrolment.credential.split(".")[2] not in stored
 
 
+@pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_expired_code_is_refused() -> None:
@@ -81,6 +83,7 @@ def test_expired_code_is_refused() -> None:
         assert keys.enrol_navidrome_client(code, "pod") is None
 
 
+@pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_wrong_and_revoked_credentials_are_refused() -> None:
@@ -96,6 +99,7 @@ def test_wrong_and_revoked_credentials_are_refused() -> None:
     assert not keys.verify_navidrome_client(enrolment.credential)
 
 
+@pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_enrolment_hands_over_the_cloudflare_access_token_when_configured(tmp_path: Path) -> None:

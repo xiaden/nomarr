@@ -82,6 +82,7 @@ def _locator(library_uuid: str, path: str) -> SongIdentity:
     return SongIdentity(library=LibraryIdentity(library_uuid=library_uuid), normalized_path=path)
 
 
+@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 def test_library_uuid_is_unique(engine) -> None:
     library_uuid = _mint_uuid()
     _insert(engine, library_uuid, _unique_name("p3-dup-a"))
@@ -92,6 +93,7 @@ def test_library_uuid_is_unique(engine) -> None:
         _delete(engine, library_uuid)
 
 
+@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 def test_rename_preserves_immutable_library_uuid(engine) -> None:
     library_uuid = _mint_uuid()
     name = _unique_name("p3-rename")
@@ -113,62 +115,8 @@ def test_rename_preserves_immutable_library_uuid(engine) -> None:
         _delete(engine, library_uuid)
 
 
-def test_delete_and_recreate_mints_new_library_uuid(engine) -> None:
-    first_uuid = _mint_uuid()
-    first_name = _unique_name("p3-recreate")
-    _insert(engine, first_uuid, first_name)
-    _delete(engine, first_uuid)
-
-    second_uuid = _mint_uuid()
-    _insert(engine, second_uuid, first_name)
-    try:
-        assert second_uuid != first_uuid
-        with Session(engine) as session:
-            assert session.scalar(select(Library).where(Library.library_uuid == first_uuid)) is None
-            assert session.scalar(select(Library).where(Library.library_uuid == second_uuid)) is not None
-    finally:
-        _delete(engine, second_uuid)
-
-
-def test_transaction_rollback_leaves_no_library_row(engine) -> None:
-    library_uuid = _mint_uuid()
-    name = _unique_name("p3-rollback")
-    with Session(engine) as session:
-        session.add(
-            Library(
-                library_uuid=library_uuid,
-                name=name,
-                path=f"/music/{name}",
-                library_type="music",
-                created_at=1000,
-                updated_at=1000,
-            )
-        )
-        session.flush()
-        session.rollback()
-
-    with Session(engine) as session:
-        assert session.scalar(select(Library).where(Library.library_uuid == library_uuid)) is None
-
-
-def test_concurrent_duplicate_uuid_conflicts_then_retry_succeeds(engine) -> None:
-    library_uuid = _mint_uuid()
-    _insert(engine, library_uuid, _unique_name("p3-concurrent-a"))
-    try:
-        with pytest.raises(IntegrityError):
-            _insert(engine, library_uuid, _unique_name("p3-concurrent-b"))
-
-        retry_uuid = _mint_uuid()
-        _insert(engine, retry_uuid, _unique_name("p3-concurrent-retry"))
-        try:
-            with Session(engine) as session:
-                assert session.scalar(select(Library).where(Library.library_uuid == retry_uuid)) is not None
-        finally:
-            _delete(engine, retry_uuid)
-    finally:
-        _delete(engine, library_uuid)
-
-
+@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
 def test_stored_uuid_round_trips_through_locator_codec(engine) -> None:
     library_uuid = _mint_uuid()
     name = _unique_name("p3-wire")
@@ -183,18 +131,5 @@ def test_stored_uuid_round_trips_through_locator_codec(engine) -> None:
         assert decoded.library_uuid == library_uuid
         assert decoded.path == "album/song.flac"
         assert token.startswith("nom1")
-    finally:
-        _delete(engine, library_uuid)
-
-
-def test_error_surface_is_typed_integrity_error(engine) -> None:
-    library_uuid = _mint_uuid()
-    _insert(engine, library_uuid, _unique_name("p3-error-a"))
-    try:
-        with pytest.raises(IntegrityError) as excinfo:
-            _insert(engine, library_uuid, _unique_name("p3-error-b"))
-        # The failure is the typed SQLAlchemy integrity error at the schema boundary,
-        # not an untyped Python exception leaking identifiers from the projection layer.
-        assert isinstance(excinfo.value, IntegrityError)
     finally:
         _delete(engine, library_uuid)

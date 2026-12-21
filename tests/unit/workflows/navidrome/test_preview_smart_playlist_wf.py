@@ -49,6 +49,7 @@ def _identity(normalized_path: str) -> SongIdentity:
     return SongIdentity(library=_LIBRARY, normalized_path=normalized_path)
 
 
+@pytest.mark.spec("20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_preview_returns_typed_sample_fields_for_resolved_locators() -> None:
@@ -93,6 +94,7 @@ def test_preview_returns_typed_sample_fields_for_resolved_locators() -> None:
     assert all(isinstance(value, str) for track in result.sample_tracks for value in track.values())
 
 
+@pytest.mark.spec("20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_preview_skips_unresolved_locators_but_keeps_count() -> None:
@@ -119,6 +121,7 @@ def test_preview_skips_unresolved_locators_but_keeps_count() -> None:
     assert result.sample_tracks == []
 
 
+@pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
 @pytest.mark.unit
 def test_preview_empty_query_raises() -> None:
     with pytest.raises(PlaylistQueryError, match="Query cannot be empty"):

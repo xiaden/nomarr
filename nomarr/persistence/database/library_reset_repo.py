@@ -3,10 +3,11 @@
 Per ASR-0013/ASR-0014, ADR-046/047 and the library-reset persistence
 repository reset choreography, a successful admin clear removes the
 documented reset set (``embeddings``, ``ml_output_streams``,
-``pipeline_states``, ``song_tags``, ``song_state_assignments``, ``songs``,
-``library_folders``, ``tags``, ``library_scans``) while preserving configured
-``libraries``, model/model-output rows, calibration, embedding streams, health,
-and worker claims.
+``ml_embedding_streams``, ``song_mood_calibration_markers``, ``pipeline_states``,
+``song_tags``, ``song_state_assignments``, ``songs``, ``library_folders``,
+``tags``, ``library_scans``) while preserving configured ``libraries``,
+model/model-output rows, calibration, health, and worker claims. Every table that
+references ``songs`` goes with it; PostgreSQL would cascade them anyway.
 
 The repository owns the whole aggregate: physical table enumeration, delete
 ordering, set-based statements, foreign-key handling, batching, and the single
@@ -30,9 +31,11 @@ from sqlalchemy import Table, delete
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library_folder import LibraryFolder
 from nomarr.persistence.models.library_scan import LibraryScan
+from nomarr.persistence.models.ml_embedding_stream import MlEmbeddingStream
 from nomarr.persistence.models.ml_output_stream import MlOutputStream
 from nomarr.persistence.models.pipeline_state import PipelineState
 from nomarr.persistence.models.song import Song
+from nomarr.persistence.models.song_mood_calibration_marker import SongMoodCalibrationMarker
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
@@ -45,6 +48,8 @@ if TYPE_CHECKING:
 # in any caller) is what lets persistence own storage mechanics end-to-end.
 _T_EMBEDDINGS = cast("Table", Embedding.__table__)
 _T_OUTPUT_STREAMS = cast("Table", MlOutputStream.__table__)
+_T_EMBEDDING_STREAMS = cast("Table", MlEmbeddingStream.__table__)
+_T_MOOD_MARKERS = cast("Table", SongMoodCalibrationMarker.__table__)
 _T_SONG_STATE_ASSIGNMENTS = cast("Table", SongStateAssignment.__table__)
 _T_SONG_TAGS = cast("Table", SongTag.__table__)
 _T_SONGS = cast("Table", Song.__table__)
@@ -82,6 +87,8 @@ class LibraryResetRepo:
                 # first so bulk parent deletes cannot strand referencing rows.
                 self._delete_embeddings()
                 self._delete_output_streams()
+                self._session.execute(delete(_T_EMBEDDING_STREAMS))
+                self._session.execute(delete(_T_MOOD_MARKERS))
                 self._delete_song_state_assignments()
                 self._delete_song_tags()
                 self._delete_songs()

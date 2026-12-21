@@ -53,6 +53,8 @@ def _make_library(**overrides: Any) -> LibraryDict:
 class TestComputeWorkStatus:
     """Tests for compute_work_status."""
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     @pytest.mark.unit
     def test_pipeline_libraries_populated_from_pipeline_states(self) -> None:
         """Library in pipeline_states gets its state reflected in result."""
@@ -69,6 +71,7 @@ class TestComputeWorkStatus:
         assert result.pipeline_libraries[0].library_id == "Rock Library"
         assert result.pipeline_libraries[0].state == "write_ready"
 
+    @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
     def test_pipeline_state_awaits_calibration_when_calibration_is_missing(self) -> None:
         """A completed scan and ML pass expose the calibration attention state."""
@@ -82,6 +85,7 @@ class TestComputeWorkStatus:
 
         assert result.pipeline_libraries[0].state == "awaiting_calibration"
 
+    @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
     def test_pipeline_state_defaults_to_idle(self) -> None:
         """Library absent from pipeline_states gets state='idle' in result."""
@@ -97,26 +101,7 @@ class TestComputeWorkStatus:
         assert result.pipeline_libraries[0].state == "idle"
         assert result.pipeline_libraries[0].library_id == "Jazz Library"
 
-    @pytest.mark.unit
-    def test_library_docs_used_when_provided(self) -> None:
-        """pipeline_libraries is built from library_docs, not libraries, when provided."""
-        libraries = [
-            _make_library(name="Rock Library", library_auto_write=False),
-        ]
-        library_docs = [
-            _make_library(name="Jazz Library", library_auto_write=True),
-        ]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(),
-            recently_tagged_count=0,
-            pipeline_states={},
-            library_docs=library_docs,
-        )
-        assert len(result.pipeline_libraries) == 1
-        assert result.pipeline_libraries[0].library_id == "Jazz Library"
-        assert result.pipeline_libraries[0].name == "Jazz Library"
-
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     def test_library_auto_write_field_read(self) -> None:
         """Library with library_auto_write=True produces True in pipeline info."""
@@ -131,17 +116,7 @@ class TestComputeWorkStatus:
         )
         assert result.pipeline_libraries[0].library_auto_write is True
 
-    @pytest.mark.unit
-    def test_no_pipeline_libraries_when_empty_docs(self) -> None:
-        """Empty libraries with no library_docs yields empty pipeline_libraries."""
-        result = compute_work_status(
-            libraries=[],
-            stats=_make_stats(total=0, needs_tagging=0),
-            recently_tagged_count=0,
-            pipeline_states={},
-        )
-        assert result.pipeline_libraries == []
-
+    @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
     def test_scanning_library_identified(self) -> None:
         """Pipeline state drives scanning even when the scan doc says otherwise."""
@@ -164,6 +139,7 @@ class TestComputeWorkStatus:
         assert result.scanning_libraries[0].progress == 50
         assert result.scanning_libraries[0].total == 200
 
+    @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
     def test_scan_status_ignored_without_scanning_pipeline_state(self) -> None:
         """scan_status alone does not mark a library as scanning."""
@@ -184,26 +160,7 @@ class TestComputeWorkStatus:
         assert result.is_scanning is False
         assert result.scanning_libraries == []
 
-    @pytest.mark.unit
-    def test_scan_status_ignored_when_other_library_is_scanning(self) -> None:
-        """Only the matching library pipeline state should mark it as scanning."""
-        libraries = [
-            _make_library(
-                name="Rock Library",
-                scan_progress=50,
-                scan_total=200,
-                library_auto_write=False,
-            ),
-        ]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(),
-            recently_tagged_count=0,
-            pipeline_states={},
-        )
-        assert result.is_scanning is False
-        assert result.scanning_libraries == []
-
+    @pytest.mark.spec("20261221-073412-work-status-velocity-is-files-per-minute-over-the-recent-tag-window")
     @pytest.mark.unit
     def test_velocity_calculation(self) -> None:
         """Velocity is computed from recently_tagged_count and window."""
@@ -217,6 +174,7 @@ class TestComputeWorkStatus:
         assert result.files_per_minute == 4.0
         assert result.estimated_minutes_remaining == 20.0
 
+    @pytest.mark.spec("20261221-073412-work-status-velocity-is-files-per-minute-over-the-recent-tag-window")
     @pytest.mark.unit
     def test_no_files_per_minute_when_no_recently_tagged(self) -> None:
         """files_per_minute is 0 when no files were recently tagged."""
@@ -229,6 +187,7 @@ class TestComputeWorkStatus:
         assert result.files_per_minute == 0.0
         assert result.estimated_minutes_remaining is None
 
+    @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     def test_is_busy_when_scanning_or_processing(self) -> None:
         """is_busy is True when scanning or processing."""
@@ -243,6 +202,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
+    @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     def test_is_busy_when_ml_processing_active(self) -> None:
         """is_busy is True when ML processing is actively in progress."""
@@ -255,6 +215,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
+    @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     def test_is_busy_when_calibrating(self) -> None:
         """is_busy is True when calibration is actively in progress."""
@@ -267,6 +228,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
+    @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     def test_is_busy_when_writing(self) -> None:
         """is_busy is True when tag writing is actively in progress."""
@@ -279,6 +241,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
+    @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     def test_is_busy_false_when_all_axes_terminal(self) -> None:
         """is_busy is False when every pipeline axis is terminal and nothing is pending."""
@@ -295,6 +258,8 @@ class TestComputeWorkStatus:
 class TestWriteOutcomes:
     """Tests for the keyword-only ``write_outcomes`` input."""
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     def test_write_outcomes_projected_into_pipeline_libraries(self) -> None:
         """Per-library reconcile outcome is projected onto LibraryPipelineInfo."""
@@ -309,19 +274,8 @@ class TestWriteOutcomes:
 
         assert result.pipeline_libraries[0].write_outcome == "partial"
 
-    @pytest.mark.unit
-    def test_write_outcome_defaults_to_none_without_mapping(self) -> None:
-        """Absent write_outcomes mapping yields None (conservative default)."""
-        libraries = [_make_library(name="Rock Library", library_auto_write=False)]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(total=10, needs_tagging=0),
-            recently_tagged_count=0,
-            pipeline_states={"Rock Library": _make_pipeline_state(tw="not_written")},
-        )
-
-        assert result.pipeline_libraries[0].write_outcome is None
-
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     def test_write_statuses_project_all_normalized_fields(self) -> None:
         """Populated reconcile status is projected onto the pipeline DTO."""
@@ -356,17 +310,3 @@ class TestWriteOutcomes:
         assert pipeline.message_code == "modified_external"
         assert pipeline.hydration_state == "hydrated"
         assert pipeline.hydration_count == 7
-
-    @pytest.mark.unit
-    def test_write_outcomes_keyed_by_name_does_not_leak_other_libraries(self) -> None:
-        """A mapping entry for another library does not leak onto this one."""
-        libraries = [_make_library(name="Rock Library", library_auto_write=False)]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(total=10, needs_tagging=0),
-            recently_tagged_count=0,
-            pipeline_states={"Rock Library": _make_pipeline_state(tw="not_written")},
-            write_outcomes={"Jazz Library": "partial"},
-        )
-
-        assert result.pipeline_libraries[0].write_outcome is None

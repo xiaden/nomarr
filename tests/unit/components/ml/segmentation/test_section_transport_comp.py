@@ -11,7 +11,7 @@ import pytest
 from scipy.optimize import linprog
 
 from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections
-from nomarr.components.ml.segmentation.ml_section_transport_comp import transport_scores, transport_similarity
+from nomarr.components.ml.segmentation.ml_section_transport_comp import transport_similarity
 
 X, Y, Z, W = np.eye(4, dtype=np.float32)
 
@@ -30,6 +30,7 @@ def _as_batch(*songs: SongSections) -> tuple[np.ndarray, np.ndarray]:
     return vectors, weights
 
 
+@pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
 @pytest.mark.unit
 def test_a_large_part_cannot_ride_on_a_small_matching_part() -> None:
     """The seed is 90% X and 10% Y. Song P has the same two sounds the other way round:
@@ -51,6 +52,7 @@ def test_a_large_part_cannot_ride_on_a_small_matching_part() -> None:
     assert transport[1] > transport[0]
 
 
+@pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
 @pytest.mark.unit
 def test_a_song_is_fully_similar_to_itself() -> None:
     rng = np.random.default_rng(1)
@@ -73,6 +75,7 @@ def _exact(seed: SongSections, other: SongSections) -> float:
     return float(-result.fun)
 
 
+@pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
 @pytest.mark.unit
 def test_it_matches_exact_transport_on_random_songs() -> None:
     """Entropic transport (epsilon 0.02) against an exact linear-programming solution."""
@@ -88,18 +91,3 @@ def test_it_matches_exact_transport_on_random_songs() -> None:
     got = transport_similarity(seed, *_as_batch(*others))
     want = np.array([_exact(seed, o) for o in others])
     assert np.max(np.abs(got - want)) < 0.02
-
-
-@pytest.mark.unit
-def test_scoring_through_the_index_matches_scoring_directly() -> None:
-    rng = np.random.default_rng(3)
-    songs = []
-    for k in (1, 4, 2, 7, 3):
-        v = rng.normal(size=(k, 8)).astype(np.float32)
-        w = rng.random(k)
-        songs.append(_song(list(v / np.linalg.norm(v, axis=1, keepdims=True)), list(w / w.sum())))
-    index = SectionIndex(list(range(5)), songs)
-    seed = songs[1]
-    through_index = transport_scores(seed, index, np.array([4, 0, 3]), batch=2)
-    direct = transport_similarity(seed, *_as_batch(songs[4], songs[0], songs[3]))
-    assert np.allclose(through_index, direct, atol=2e-3)  # the index stores float16

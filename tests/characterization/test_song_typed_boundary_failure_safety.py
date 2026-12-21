@@ -113,6 +113,8 @@ class TestAddSongToLibraryAtomicRollbackBoundary:
     the idempotent intent completes the bootstrap.
     """
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     def test_state_init_failure_rolls_back_row_and_retry_recovers(
         self,
         db: Database,
@@ -180,6 +182,8 @@ class TestRetryIdempotentAndNoResurrection:
     the removed row (ADR-048 clause 6).
     """
 
+    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
+    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     def test_reissuing_upsert_is_idempotent_no_duplicate_row_or_state(
         self,
         db: Database,
@@ -220,6 +224,7 @@ class TestRetryIdempotentAndNoResurrection:
         finally:
             db.library.remove_library(lib)
 
+    @pytest.mark.spec("20261221-073410-adding-a-locator-after-its-removal-creates-a-new-song-carrying-nothing-o")
     def test_removed_song_stays_removed_and_readd_is_new_row(
         self,
         db: Database,

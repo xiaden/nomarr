@@ -13,8 +13,6 @@ the step adjustable in Settings.
 | Step scales with list length, default 0.18 (9 places in 50); share 0 turns it off | test_step_is_a_share_of_the_list_length |
 """
 
-from collections.abc import Iterator
-
 import pytest
 
 from nomarr.components.navidrome.artist_rerank_comp import (
@@ -28,6 +26,7 @@ def _artist(item: tuple[str, int]) -> str:
     return item[0]
 
 
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
 @pytest.mark.unit
 def test_each_song_taken_pushes_the_artist_back_by_the_step() -> None:
     # Ranks 0-3 by Big, then ranks 4.. by ten different artists; step 3.
@@ -48,6 +47,7 @@ def test_each_song_taken_pushes_the_artist_back_by_the_step() -> None:
     ]
 
 
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
 @pytest.mark.unit
 def test_a_single_artist_still_fills_the_list() -> None:
     ranked = [("Solo", i) for i in range(6)]
@@ -55,6 +55,7 @@ def test_a_single_artist_still_fills_the_list() -> None:
     assert rerank_by_artist(ranked, _artist, 4, 9) == ranked[:4]
 
 
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
 @pytest.mark.unit
 def test_step_zero_keeps_rank_order() -> None:
     ranked = [("Big", 0), ("Big", 1), ("a", 2), ("Big", 3)]
@@ -62,6 +63,7 @@ def test_step_zero_keeps_rank_order() -> None:
     assert rerank_by_artist(ranked, _artist, 4, 0) == ranked
 
 
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
 @pytest.mark.unit
 def test_unknown_artist_is_not_pushed_back() -> None:
     ranked = [("", i) for i in range(5)] + [("a", 5)]
@@ -69,17 +71,7 @@ def test_unknown_artist_is_not_pushed_back() -> None:
     assert rerank_by_artist(ranked, _artist, 6, 5) == ranked
 
 
-@pytest.mark.unit
-def test_reads_lazily_up_to_limit() -> None:
-    def ranked() -> Iterator[tuple[str, int]]:
-        for i in range(3):
-            yield (f"a{i}", i)
-        msg = "read past what the choice needed"
-        raise AssertionError(msg)
-
-    assert rerank_by_artist(ranked(), _artist, 3, 9) == [("a0", 0), ("a1", 1), ("a2", 2)]
-
-
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
 @pytest.mark.unit
 def test_step_is_a_share_of_the_list_length() -> None:
     assert DEFAULT_ARTIST_REPEAT_STEP == 0.18

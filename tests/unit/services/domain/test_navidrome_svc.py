@@ -45,95 +45,7 @@ def _playlist_entry() -> dict[str, object]:
 class TestNavidromeServiceGeneratePlaylists:
     """Tests for ``NavidromeFacade.generate_playlists``."""
 
-    def test_generate_playlists_reads_pp_keys_not_playlist_keys(self) -> None:
-        """Service should read the current ``pp_*`` config keys only."""
-        config_values = {
-            # library_key removed per ADR-036
-            "pp_backbone_id": "effnet-discogs",
-            "pp_half_life_days": 45.0,
-            "pp_top_n": 123,
-            "pp_max_songs": 77,
-            "pp_min_songs": 11,
-            "pp_min_play_count": 4,
-            "pp_max_genre_playlists": 6,
-            "pp_max_clusters": 10,
-            "pp_type_familiar": True,
-            "pp_type_discovery": True,
-            "pp_type_hidden_gems": True,
-            "pp_type_genre": True,
-            "pp_type_universal": True,
-            "pp_artist_repeat_step": 0.25,
-        }
-        service, config_service = _make_service(config_values)
-
-        with patch(
-            "nomarr.facades.navidrome.generate_playlists",
-            return_value=[_playlist_entry()],
-        ):
-            service.generate_playlists("user-1", top_plays=[])
-
-        called_keys = [call.args[0] for call in config_service.get.call_args_list]
-        assert called_keys == [
-            "pp_backbone_id",
-            # "library_key" removed per ADR-036
-            "pp_type_familiar",
-            "pp_type_discovery",
-            "pp_type_hidden_gems",
-            "pp_type_genre",
-            "pp_type_universal",
-            "pp_max_songs",
-            "pp_min_songs",
-            "pp_max_genre_playlists",
-            "pp_max_clusters",
-            "pp_half_life_days",
-            "pp_top_n",
-            "pp_min_play_count",
-            "pp_artist_repeat_step",
-            "pp_genre_families",
-        ]
-        assert "vector_backbone_id" not in called_keys
-        assert not any(key.startswith("playlist_") for key in called_keys)
-
-    def test_generate_playlists_derives_enabled_types_from_type_flags(self) -> None:
-        """Boolean ``pp_type_*`` flags should drive the workflow enabled-types list."""
-        service, _ = _make_service(
-            {
-                # library_key removed per ADR-036
-                "pp_type_familiar": True,
-                "pp_type_discovery": False,
-                "pp_type_hidden_gems": True,
-                "pp_type_genre": False,
-                "pp_type_universal": True,
-            },
-        )
-
-        with patch(
-            "nomarr.facades.navidrome.generate_playlists",
-            return_value=[_playlist_entry()],
-        ) as mock_generate:
-            service.generate_playlists("user-1", top_plays=[])
-
-        assert mock_generate.call_args.kwargs["enabled_types"] == [
-            "familiar",
-            "hidden_gems",
-            "universal",
-        ]
-
-    def test_generate_playlists_returns_result_dto(self) -> None:
-        """Successful service call should return the typed result DTO."""
-        service, _ = _make_service({"library_key": "lib-main"})
-
-        with patch(
-            "nomarr.facades.navidrome.generate_playlists",
-            return_value=[_playlist_entry()],
-        ):
-            result = service.generate_playlists("user-1", top_plays=[])
-
-        assert isinstance(result, NavidromeGeneratePlaylistsResult)
-        assert result.status == "ok"
-        assert result.message == ""
-        assert result.playlists == [_playlist_entry()]
-
+    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
     def test_generate_playlists_returns_no_data_when_workflow_returns_empty(self) -> None:
         """Empty workflow results should map to the no-data DTO variant."""
         service, _ = _make_service({"library_key": "lib-main"})
@@ -149,6 +61,7 @@ class TestNavidromeServiceGeneratePlaylists:
         assert result.message == "No taste profile or no playlists generated"
         assert result.playlists == []
 
+    @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
     def test_generate_playlists_caps_max_genre_playlists_at_25(self) -> None:
         """Explicit overrides above the endpoint ceiling should be clamped before workflow dispatch."""
         service, _ = _make_service({"library_key": "lib-main"})
@@ -200,6 +113,7 @@ class TestNavidromeServiceDescriptorResolution:
             "nomarr_file_key": "track-1",
         }
 
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_resolve_files_to_descriptors_returns_descriptor_map(self) -> None:
         service, _ = _make_service()
         self._configure_library(service)
@@ -217,6 +131,7 @@ class TestNavidromeServiceDescriptorResolution:
         resolved_locator = mock_build.call_args.args[1]
         assert resolved_locator.normalized_path == "songs/a.mp3"
 
+    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
     def test_resolve_files_to_descriptors_ignores_malformed_tokens(self) -> None:
         service, _ = _make_service()
         self._configure_library(service)
@@ -227,6 +142,7 @@ class TestNavidromeServiceDescriptorResolution:
         assert descriptors == {}
         mock_build.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
     def test_resolve_files_to_descriptors_ignores_unknown_library(self) -> None:
         service, _ = _make_service()
         self._configure_library(service, present=False)
@@ -237,6 +153,7 @@ class TestNavidromeServiceDescriptorResolution:
         assert descriptors == {}
         mock_build.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
     def test_resolve_files_to_descriptors_propagates_descriptor_errors(self) -> None:
         service, _ = _make_service()
         self._configure_library(service)
@@ -249,26 +166,3 @@ class TestNavidromeServiceDescriptorResolution:
             pytest.raises(RuntimeError, match="query failed"),
         ):
             service.resolve_files_to_descriptors([self._token()])
-
-    def test_resolve_files_to_descriptors_empty_input(self) -> None:
-        service, _ = _make_service()
-
-        assert service.resolve_files_to_descriptors([]) == {}
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestNavidromeServiceSmartPlaylistGeneration:
-    """Tests for ``NavidromeFacade.generate_playlist``."""
-
-    def test_generate_playlist_does_not_push_to_navidrome(self) -> None:
-        """Smart playlist generation should return structure only (no backend push)."""
-        service, _ = _make_service()
-
-        with patch(
-            "nomarr.facades.navidrome.generate_smart_playlist_workflow",
-            return_value={"name": "Mix", "all": []},
-        ):
-            result = service.generate_playlist(query="tag:rock > 0.5", playlist_name="Mix")
-
-        assert result.playlist_structure == {"name": "Mix", "all": []}

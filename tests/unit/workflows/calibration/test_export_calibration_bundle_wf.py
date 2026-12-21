@@ -39,6 +39,7 @@ def _state(**overrides: object) -> CalibrationState:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestExportCalibrationBundle:
+    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
     def test_exports_using_calibration_state_attributes(self, tmp_path: Path) -> None:
         state = _state()
         out = tmp_path / "calibration.json"
@@ -75,6 +76,7 @@ class TestExportCalibrationBundle:
         assert bundle["metadata"]["global_version"] == "gv-1"
         assert bundle["metadata"]["calibration_count"] == 1
 
+    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
     def test_exports_skips_state_without_p5_or_p95(self, tmp_path: Path) -> None:
         state = _state(p5=None, p95=None)
         out = tmp_path / "calibration.json"
@@ -103,6 +105,7 @@ class TestExportCalibrationBundle:
         bundle = json.loads(out.read_text())
         assert bundle["labels"] == {}
 
+    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
     def test_raises_when_no_calibrations(self, tmp_path: Path) -> None:
         with (
             patch(

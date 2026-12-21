@@ -15,6 +15,7 @@ def _tag(song, **values: str) -> list[SongTagAssignment]:
     ]
 
 
+@pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
 def test_search_pages_matches_in_artist_album_title_order(db, seed_data) -> None:
     """Search results stay correct when a page is read without loading every song."""
     song1, song2, song3 = seed_data["song_identities"]
@@ -37,6 +38,7 @@ def test_search_pages_matches_in_artist_album_title_order(db, seed_data) -> None
     assert [c.identity for c in title_only] == [song3, song2]
 
 
+@pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
 def test_search_filters_combine_and_untagged_songs_sort_last(db, seed_data) -> None:
     """Browsing sorts in one pass instead of with subqueries per song; filters still combine and a song with
     no tags still lists, last.

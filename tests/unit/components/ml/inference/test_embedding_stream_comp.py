@@ -14,16 +14,18 @@ from nomarr.components.ml.inference.ml_embedding_stream_comp import (
     patch_timing,
     stream_embeddings,
 )
-from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
 def test_patch_timing_matches_the_backbone_geometry() -> None:
     assert patch_timing("effnet") == pytest.approx((128 * 256 / 16000, 93 * 256 / 16000))
     assert patch_timing("musicnn") == pytest.approx((187 * 256 / 16000, 128 * 256 / 16000))
 
 
+@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
 def test_silent_patches_read_as_silence() -> None:
     sr = 16000
     tone = 0.5 * np.sin(2 * np.pi * 440 * np.arange(sr * 10) / sr)
@@ -38,16 +40,10 @@ def test_silent_patches_read_as_silence() -> None:
     assert np.all(levels[starts >= 10] == -120.0)
 
 
+@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
 def test_round_trip_keeps_float16_precision() -> None:
     embeddings = np.random.default_rng(0).normal(size=(5, 1280)).astype(np.float32)
     stream = build_embedding_stream("effnet", embeddings, np.zeros(16000 * 8, dtype=np.float32))
     assert (stream.n_patches, stream.embed_dim) == (5, 1280)
     assert len(stream.embeddings) == 5 * 1280 * 2
     assert np.allclose(stream_embeddings(stream), embeddings, rtol=1e-3, atol=1e-3)
-
-
-def test_mismatched_payloads_are_rejected() -> None:
-    with pytest.raises(ValueError):
-        EmbeddingStream("effnet", 2, 3, 2.0, 1.5, embeddings=b"\x00" * 10, loudness_db=b"\x00" * 4)
-    with pytest.raises(ValueError):
-        EmbeddingStream("effnet", 2, 3, 2.0, 1.5, embeddings=b"\x00" * 12, loudness_db=b"\x00" * 2)

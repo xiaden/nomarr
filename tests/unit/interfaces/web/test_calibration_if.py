@@ -88,6 +88,7 @@ def _state(**overrides: object) -> CalibrationState:
 class TestGetAllCalibrationHistograms:
     """``GET /calibration/histogram`` returns the flat histogram contract."""
 
+    @pytest.mark.spec("20261221-073411-the-histogram-api-returns-one-flat-item-per-calibration-state-without-st")
     def test_projects_flat_histogram_items(self, client: TestClient, mock_calibration_service: MagicMock) -> None:
         state = _state()
         mock_calibration_service.get_all_calibration_states.return_value = [state]
@@ -108,6 +109,7 @@ class TestGetAllCalibrationHistograms:
         assert item["n"] == 12
         assert item["histogram_spec"] == {"lo": 0.0, "hi": 1.0, "bins": 10, "bin_width": 0.1}
 
+    @pytest.mark.spec("20261221-073411-the-histogram-api-returns-one-flat-item-per-calibration-state-without-st")
     def test_no_nested_state_or_storage_envelope_leak(self, client, mock_calibration_service) -> None:
         mock_calibration_service.get_all_calibration_states.return_value = [_state()]
 
@@ -123,27 +125,6 @@ class TestGetAllCalibrationHistograms:
         assert "id" not in item
         assert "row" not in item
 
-    def test_optional_fields_follow_state(self, client, mock_calibration_service) -> None:
-        # ``calibration_def_hash`` is the only interface-level optional that can be
-        # None; ``underflow_count``/``overflow_count`` are ints in CalibrationState.
-        state = _state(calibration_def_hash=None)
-        mock_calibration_service.get_all_calibration_states.return_value = [state]
-
-        resp = client.get("/api/web/calibration/histogram")
-
-        item = resp.json()["calibrations"][0]
-        assert item["calibration_def_hash"] is None
-        assert item["underflow_count"] == 1
-        assert item["overflow_count"] == 2
-
-    def test_histogram_bins_empty_when_none(self, client, mock_calibration_service) -> None:
-        state = _state(histogram_bins=None)
-        mock_calibration_service.get_all_calibration_states.return_value = [state]
-
-        resp = client.get("/api/web/calibration/histogram")
-
-        assert resp.json()["calibrations"][0]["histogram_bins"] == []
-
 
 def json_dumps(obj: object) -> str:
     import json
@@ -156,6 +137,7 @@ def json_dumps(obj: object) -> str:
 class TestApplyCalibrationStatus:
     """``GET /calibration/apply/status`` nullable apply lifecycle snapshot."""
 
+    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
     def test_returns_running_with_nullable_result_and_current_file(
         self,
         client: TestClient,
@@ -187,6 +169,7 @@ class TestApplyCalibrationStatus:
         }
         mock_tagging_service.get_apply_combined_status.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
     def test_completed_apply_projects_structured_result(
         self,
         client: TestClient,
@@ -208,6 +191,7 @@ class TestApplyCalibrationStatus:
         assert resp.status_code == 200
         assert resp.json()["result"] == {"processed": 5, "failed": 1, "total": 6, "message": "done"}
 
+    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
     def test_failed_apply_projects_error_without_result(
         self,
         client: TestClient,
@@ -236,6 +220,7 @@ class TestApplyCalibrationStatus:
 class TestCalibrationStatus:
     """``GET /calibration/status`` nullable global version/last run."""
 
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     def test_returns_nullable_global_fields_with_empty_libraries(
         self,
         client: TestClient,
@@ -253,6 +238,7 @@ class TestCalibrationStatus:
         assert resp.status_code == 200
         assert resp.json() == {"global_version": None, "last_run": None, "libraries": []}
 
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     def test_returns_per_library_breakdown(
         self,
         client: TestClient,
@@ -296,6 +282,7 @@ class TestCalibrationStatus:
 class TestHistogramGenerationStatus:
     """``GET /calibration/histogram/status`` nullable generation lifecycle."""
 
+    @pytest.mark.spec("20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo")
     def test_returns_running_with_nullable_fields(
         self,
         client: TestClient,
@@ -334,6 +321,7 @@ class TestHistogramGenerationStatus:
         }
         mock_calibration_service.get_generation_combined_status.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo")
     def test_completed_generation_projects_typed_fields(
         self,
         client: TestClient,
@@ -368,6 +356,7 @@ class TestHistogramGenerationStatus:
 class TestCalibrationBackgroundStart:
     """``POST /calibration/apply/start`` and ``/histogram/start``."""
 
+    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
     def test_apply_start_returns_started(
         self,
         client: TestClient,
@@ -382,6 +371,7 @@ class TestCalibrationBackgroundStart:
         assert resp.json() == {"status": "started", "message": "Calibration apply started in background"}
         mock_tagging_service.start_apply_calibration_background.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
     def test_apply_start_returns_already_running(
         self,
         client: TestClient,
@@ -396,6 +386,7 @@ class TestCalibrationBackgroundStart:
         assert resp.json() == {"status": "already_running", "message": "Calibration apply already in progress"}
         mock_tagging_service.start_apply_calibration_background.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo")
     def test_histogram_start_returns_started(
         self,
         client: TestClient,

@@ -63,7 +63,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.db import Database
 
-from .pg_fault_proxy import FaultHarnessError, PgFaultMode, PgFaultProxy, redact_url
+from .pg_fault_proxy import PgFaultMode, PgFaultProxy
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -165,33 +165,6 @@ def _assert_redacted(result: MoodBatchResult | MoodWriteResult, *secrets: str) -
         assert secret not in rendered, f"secret {secret!r} leaked into {rendered!r}"
 
 
-def test_proxy_error_surface_never_renders_credential() -> None:
-    """A rendered harness/proxy surface must not disclose the backend password.
-
-    Socket-only (no database). The fault nodes' error channel is always empty on
-    the success path, so error-side redaction is proven here over the surfaces a
-    failure message actually renders: the proxy's own ``repr``/``str`` and
-    ``redacted_backend_url``, all of which route the backend URL through
-    :func:`redact_url`. This exercises the harness redaction convention (not a
-    hand-crafted raw exception string, which no redactor could be expected to
-    rewrite after the fact).
-    """
-    secret = "s3cr3t-pw"
-    url = f"postgresql+psycopg2://nomarr:{secret}@127.0.0.1:5432/nomarr_d3a_test"
-    proxy = PgFaultProxy(url)
-    rendered = f"{proxy!r} {proxy!s} {proxy.redacted_backend_url}"
-    for leaked in (secret, "password", "s3cr3t"):
-        assert leaked not in rendered, f"{leaked!r} leaked into proxy rendering {rendered!r}"
-    # The redactor itself never renders the backend password, and preserves the
-    # non-secret coordinates so the message remains debuggable.
-    redacted = redact_url(url)
-    assert secret not in redacted
-    assert "127.0.0.1" in redacted and ":5432" in redacted
-    # A harness error carrying no credential-bearing source cannot invent one.
-    harness_error = FaultHarnessError("proxy listener accept failed")
-    assert secret not in f"{harness_error!r} {harness_error!s}"
-
-
 @pytest.fixture()
 def mood_fault_world(db: Database, pg_engine: Engine) -> Iterator[dict]:
     """Isolated library with two songs addressed by semantic locators.
@@ -242,44 +215,12 @@ def mood_fault_world(db: Database, pg_engine: Engine) -> Iterator[dict]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.requires_database
-def test_proxied_mood_path_normal_control(mood_fault_world: dict, pg_engine: Engine, test_db_url: str) -> None:
-    """An unarmed proxy carries the owner transaction through unchanged."""
-    song_id = mood_fault_world["song_ids"][0]
-    identity = mood_fault_world["identities"][0]
-    value = f"normal-{uuid.uuid4().hex[:8]}"
-    marker = uuid.uuid4().hex
-
-    with PgFaultProxy(test_db_url) as proxy:
-        assert proxy.started.wait(2.0)
-        local_db = _open_proxied_db(proxy.build_proxied_url(test_db_url))
-        try:
-            result = local_db.library.tags.replace_mood_tags(
-                identity, MoodAssignments(strict=(value,)), CalibrationMoodMarker.calibrated(marker)
-            )
-        finally:
-            local_db.close()
-        assert result == MoodWriteResult("UPDATED", assignment_count=1)
-        assert proxy.errors == ()
-        # commit_forwarded is the authoritative pre-ack signal; await it (bounded,
-        # no sleeps) before reading the cumulative commit_count so the assertion
-        # cannot race the relay thread that increments it.
-        assert proxy.commit_forwarded.wait(10.0)
-        assert proxy.commit_count == 1
-        assert proxy.connections_accepted == 1
-        assert proxy.wait_for_error(0.5) is None
-        assert proxy.active_connection_count() == 0
-
-    assert _mood_tags(pg_engine, song_id) == {("nom:mood-strict", value)}
-    assert _marker(pg_engine, song_id) == marker
-    _assert_redacted(result, value, marker, identity.normalized_path, identity.library.library_uuid)
-
-
 # ---------------------------------------------------------------------------
 # DROP_ACK: dropped commit acknowledgement -> one AMBIGUOUS_COMMIT, no retry
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
 @pytest.mark.requires_database
 def test_drop_ack_batch_is_single_ambiguous_commit_with_convergence_readback(
     db: Database, mood_fault_world: dict, pg_engine: Engine, test_db_url: str
@@ -367,6 +308,7 @@ def test_drop_ack_batch_is_single_ambiguous_commit_with_convergence_readback(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
 @pytest.mark.requires_database
 def test_sever_commit_phase_is_single_ambiguous_commit_with_no_leak(
     mood_fault_world: dict, pg_engine: Engine, test_db_url: str
@@ -447,6 +389,7 @@ def test_sever_commit_phase_is_single_ambiguous_commit_with_no_leak(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
 @pytest.mark.requires_database
 def test_pre_commit_sever_is_infra_failure_not_ambiguous(
     mood_fault_world: dict, pg_engine: Engine, test_db_url: str

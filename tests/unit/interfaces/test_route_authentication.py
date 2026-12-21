@@ -16,6 +16,17 @@ PUBLIC_ROUTES = {
 }
 
 
+def _api_routes(routes: list[object]) -> list[object]:
+    """Every endpoint route, through included routers (FastAPI wraps them; ``app.routes`` alone misses them)."""
+    found: list[object] = []
+    for route in routes:
+        if hasattr(route, "effective_candidates"):
+            found += _api_routes(route.effective_candidates())
+        elif isinstance(route, APIRoute) or hasattr(route, "dependant"):
+            found.append(route)
+    return found
+
+
 def _dependency_names(dependant: object) -> set[str]:
     names: set[str] = set()
     for dep in getattr(dependant, "dependencies", []):
@@ -24,6 +35,7 @@ def _dependency_names(dependant: object) -> set[str]:
     return names
 
 
+@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
 @pytest.mark.unit
 def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatch) -> None:
     """See the record this names."""
@@ -32,15 +44,15 @@ def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatc
 
     unauthenticated = {
         (method, route.path)
-        for route in api_app.routes
-        if isinstance(route, APIRoute)
-        and not any(name.startswith("verify") for name in _dependency_names(route.dependant))
+        for route in _api_routes(api_app.routes)
+        if not any(name.startswith("verify") for name in _dependency_names(route.dependant))
         for method in route.methods
     }
 
     assert unauthenticated <= PUBLIC_ROUTES, sorted(unauthenticated - PUBLIC_ROUTES)
 
 
+@pytest.mark.spec("20261221-073412-the-navidrome-playlist-endpoint-requires-positive-sizes-and-a-named-trac")
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["max_songs", "min_songs"])
 def test_playlist_sizes_must_be_positive(field: str) -> None:
@@ -53,6 +65,7 @@ def test_playlist_sizes_must_be_positive(field: str) -> None:
         GeneratePlaylistsRequest(user_id="u", top_plays=[], **{field: 0})
 
 
+@pytest.mark.spec("20261221-073412-ui-openapi-json-is-the-committed-api-contract-and-matches-the-running-ap")
 @pytest.mark.unit
 def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
     """ui/ generates its API types from this schema (ADR-006)."""
@@ -63,6 +76,7 @@ def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "/api/web/events" in api_app.openapi()["paths"]
 
 
+@pytest.mark.spec("20261221-073412-ui-openapi-json-is-the-committed-api-contract-and-matches-the-running-ap")
 @pytest.mark.unit
 @pytest.mark.checkout_only
 def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -83,6 +97,7 @@ def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 # Spec: /api/v1/info (paths, host, port, worker counts) needs the API key; it is not a public route.
+@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
 @pytest.mark.unit
 def test_v1_info_requires_the_api_key() -> None:
     from fastapi.testclient import TestClient
@@ -94,6 +109,7 @@ def test_v1_info_requires_the_api_key() -> None:
 
 # Spec: the sixth failed login within a minute gets 429 with Retry-After; a correct password still works
 # before that.
+@pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
 @pytest.mark.unit
 def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
@@ -118,6 +134,7 @@ def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch)
 
 
 # Spec: wrong enrolment codes are throttled the same way (5 per minute per client).
+@pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
 @pytest.mark.unit
 def test_enrol_is_throttled_after_five_wrong_codes(monkeypatch: pytest.MonkeyPatch) -> None:
     from unittest.mock import MagicMock
@@ -143,3 +160,60 @@ def test_enrol_is_throttled_after_five_wrong_codes(monkeypatch: pytest.MonkeyPat
 
     assert statuses == [403] * 5 + [429]
     assert keys.enrol_navidrome_client.call_count == 5
+
+
+def _protected_requests() -> list[tuple[str, str]]:
+    import os
+
+    # Importing the app needs a database URL; set one only for the import, never for the rest of the run.
+    had = "PG_DATABASE_URL" in os.environ
+    os.environ.setdefault("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
+    try:
+        from nomarr.interfaces.api.api_app import api_app
+    finally:
+        if not had:
+            del os.environ["PG_DATABASE_URL"]
+
+    return sorted(
+        (method, route.path)
+        for route in _api_routes(api_app.routes)
+        for method in route.methods
+        if (method, route.path) not in PUBLIC_ROUTES and method != "HEAD"
+    )
+
+
+# Spec: every route outside the public list refuses a request with no credential, or a wrong one,
+# with 401 before any service runs. Listed from the app's own routes, so a route added later is covered.
+@pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
+@pytest.mark.unit
+@pytest.mark.parametrize(("method", "path"), _protected_requests())
+@pytest.mark.parametrize("credential", ["none", "wrong"])
+def test_every_protected_route_refuses_a_missing_or_wrong_credential(
+    method: str, path: str, credential: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import re
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    import nomarr.app
+    from nomarr.interfaces.api.api_app import api_app
+
+    # The real credential checks, against a key store that knows no key, client or session.
+    keys = SimpleNamespace(
+        get_api_key=lambda: "the-real-key", verify_navidrome_client=lambda _t: False, validate_session=lambda _t: False
+    )
+    monkeypatch.setattr(nomarr.app, "application", SimpleNamespace(services={"keys": keys}))
+
+    url = re.sub(r"\{[^}]+\}", "x", path)
+    headers = {} if credential == "none" else {"Authorization": "Bearer not-a-real-key"}
+    response = TestClient(api_app, raise_server_exceptions=False).request(method, url, headers=headers)
+
+    # A wrong API key is refused with 403 (authenticated as nobody); everything else with 401.
+    assert response.status_code in ({401} if credential == "none" or "/api/web/" in path else {401, 403}), (
+        method,
+        path,
+        response.status_code,
+        response.text[:200],
+    )

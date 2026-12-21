@@ -23,22 +23,26 @@ def _db(stored: dict | None = None) -> MagicMock:
     return db
 
 
+@pytest.mark.spec("20261221-073411-section-thresholds-default-per-backbone-and-a-stored-override-replaces-o")
 @pytest.mark.unit
 def test_the_defaults_are_the_measured_peaks() -> None:
     assert DEFAULT_SECTION_THRESHOLDS == {"effnet": 0.60, "musicnn": 0.55}
     assert load_section_thresholds(_db()) == {"effnet": 0.60, "musicnn": 0.55}
 
 
+@pytest.mark.spec("20261221-073411-section-thresholds-default-per-backbone-and-a-stored-override-replaces-o")
 @pytest.mark.unit
 def test_an_override_replaces_only_its_backbone() -> None:
     assert load_section_thresholds(_db({"musicnn": 0.45})) == {"effnet": 0.60, "musicnn": 0.45}
 
 
+@pytest.mark.spec("20261221-073411-section-thresholds-default-per-backbone-and-a-stored-override-replaces-o")
 @pytest.mark.unit
 def test_a_stored_value_out_of_range_or_for_an_unknown_backbone_is_ignored() -> None:
     assert load_section_thresholds(_db({"effnet": 9.0, "vggish": 0.5})) == DEFAULT_SECTION_THRESHOLDS
 
 
+@pytest.mark.spec("20261221-073411-saving-a-section-threshold-stores-one-backbone-and-refuses-out-of-range-")
 @pytest.mark.unit
 def test_saving_stores_one_backbone_and_none_returns_it_to_the_default() -> None:
     db = _db({"effnet": 0.7})
@@ -50,6 +54,7 @@ def test_saving_stores_one_backbone_and_none_returns_it_to_the_default() -> None
     db.app.set_section_thresholds.assert_called_with({"musicnn": 0.5})
 
 
+@pytest.mark.spec("20261221-073411-saving-a-section-threshold-stores-one-backbone-and-refuses-out-of-range-")
 @pytest.mark.unit
 @pytest.mark.parametrize("value", [0.2, 1.6, True])
 def test_values_outside_the_range_are_refused(value: float) -> None:
@@ -59,12 +64,14 @@ def test_values_outside_the_range_are_refused(value: float) -> None:
     db.app.set_section_thresholds.assert_not_called()
 
 
+@pytest.mark.spec("20261221-073411-saving-a-section-threshold-stores-one-backbone-and-refuses-out-of-range-")
 @pytest.mark.unit
 def test_an_unknown_backbone_is_refused() -> None:
     with pytest.raises(LookupError):
         save_section_threshold(_db(), "vggish", 0.5)
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_a_saved_section_index_loads_back_identically(tmp_path) -> None:
     """The cached index (one file per backbone and threshold) restores keys, sections and scores."""

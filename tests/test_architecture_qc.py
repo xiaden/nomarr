@@ -22,6 +22,7 @@ ESSENTIA_MODULES = {
 }
 
 
+@pytest.mark.spec("20261221-061056-nomarr-preserves-enforced-dependency-layer-boundaries")
 @pytest.mark.code_smell
 def test_import_linter_contracts() -> None:
     """The layer direction is described in docs/dev/architecture.md."""
@@ -33,6 +34,7 @@ def test_import_linter_contracts() -> None:
     assert proc.returncode == 0, "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-20:])
 
 
+@pytest.mark.spec("20261221-061056-nomarr-preserves-enforced-dependency-layer-boundaries")
 @pytest.mark.code_smell
 def test_essentia_is_only_imported_where_audio_is_decoded() -> None:
     """ADR-035: Essentia is the audio DSP backend only; the dev venv has no Essentia."""

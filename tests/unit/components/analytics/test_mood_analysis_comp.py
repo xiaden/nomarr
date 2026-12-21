@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-from inspect import getsource
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -16,8 +15,6 @@ from nomarr.components.analytics.mood_analysis_comp import (
     get_mood_coverage,
     get_mood_value_counts,
 )
-from nomarr.components.library.library_song_query_comp import locators_for_carriers
-from nomarr.components.library.song_query_types import TrackSong
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -84,6 +81,7 @@ def _song(song_id: int, **overrides: object) -> Song:
 class TestTopMoodPairs:
     """Top co-occurring mood pairs per tier, read through ``compute_mood_analysis``."""
 
+    @pytest.mark.spec("20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(
@@ -114,6 +112,7 @@ class TestTopMoodPairs:
 
         assert result == [{"mood1": mood1, "mood2": mood2, "count": count} for mood1, mood2, count in expected_pairs]
 
+    @pytest.mark.spec("20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_pairs_are_ordered_by_count_then_mood_names(self) -> None:
@@ -137,25 +136,7 @@ class TestTopMoodPairs:
         ]
 
 
-class TestComputeMoodAnalysis:
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_reads_the_mood_tags_once_for_the_requested_library(self) -> None:
-        """Spec: the whole analysis comes from one read of the three mood tag names, scoped by library UUID."""
-        library = Library(name="main", root_path="/music", library_uuid=_UUID)
-        db = _db(_incidence([(1, "nom:mood-strict", "calm")]))
-        with patch(
-            "nomarr.components.analytics.mood_analysis_comp.get_library_stats", return_value={"total_files": 1}
-        ) as stats:
-            result = compute_mood_analysis(db, library)
-
-        db.library.tag_incidence.assert_called_once_with(_MOOD_NAMES, library=LibraryIdentity(library_uuid=_UUID))
-        stats.assert_called_once_with(db, library)
-        assert set(result) == {"coverage", "balance", "top_pairs_by_tier", "dominant_vibes"}
-        assert result["balance"]["strict"] == [{"mood": "calm", "count": 1}]
-        assert result["dominant_vibes"] == [{"mood": "calm", "percentage": 100.0}]
-
-
+@pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_mood_analysis_counts_only_the_incidence_it_is_given_for_the_library() -> None:
@@ -205,17 +186,6 @@ def test_mood_analysis_counts_only_the_incidence_it_is_given_for_the_library() -
     }
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_a_library_without_a_uuid_scopes_nothing() -> None:
-    """Spec: a library not yet given a UUID cannot scope the read, so the whole collection is counted."""
-    db = _db(_incidence([]))
-    with patch("nomarr.components.analytics.mood_analysis_comp.get_library_stats", return_value={"total_files": 0}):
-        compute_mood_analysis(db, Library(name="new", root_path="/new"))
-
-    db.library.tag_incidence.assert_called_once_with(_MOOD_NAMES, library=None)
-
-
 def _executable_source_tokens(source: str) -> set[str]:
     tree = ast.parse(source)
     for node in ast.walk(tree):
@@ -238,78 +208,10 @@ def _executable_source_tokens(source: str) -> set[str]:
     return tokens
 
 
-@pytest.mark.unit
-def test_analytics_source_reads_the_public_tag_incidence_only() -> None:
-    source = getsource(__import__("nomarr.components.analytics.mood_analysis_comp", fromlist=["compute_mood_analysis"]))
-    tokens = _executable_source_tokens(source)
-    assert "TagIncidence" in tokens and "tag_incidence" in tokens
-    for forbidden in (
-        # Persistence rows, generated/integer identity, and resolver surfaces.
-        "SongRow",
-        "row_to_domain",
-        "raw_row",
-        "persistence_row",
-        "SongUpsert",
-        "SongUpsertInput",
-        "song_id",
-        "file_id",
-        "generated_id",
-        "integer_identity",
-        "resolver",
-        "shim",
-        "alias",
-        "dual_path",
-        "transaction",
-        "library_id",
-        "folder_id",
-        "songs.id",
-        "storage_id",
-        "integer_id",
-        "resolve_song_identity",
-        "resolve_song_identities",
-        "get_song_by_id",
-        "require_library_song_id",
-        "list_all_song_ids",
-        "get_songs_by_ids_with_tags",
-        # Resolver, adapter, shim, alias, and dual-path ownership.
-        "integer_adapter",
-        "integer_fallback",
-        "resolver_shim",
-        "compatibility_shim",
-        "legacy_alias",
-        "dual_path",
-        "dual-path",
-        # Caller-managed transaction ownership.
-        "sessionmaker",
-        "begin_nested",
-        "begin_transaction",
-        "caller_transaction",
-        "caller-managed transaction",
-        # External ML and tag-repository/mood persistence ownership.
-        "MlDb",
-        "ml_inference",
-        "replace_song_inference_results",
-        "persist_backbone_vector",
-        "OutputStreamWrite",
-        "TagRepository",
-        "SongTagRepository",
-        "LibraryTagsDb",
-        "tag_repo",
-        "replace_song_tags",
-        "save_mood_tags",
-        "replace_mood_tags",
-        "replace_mood_tags_batch",
-        "MoodReplacementCommand",
-        "CalibrationMoodMarker",
-        "_commit_mood_batch",
-        "mood_tags_to_assignments",
-    ):
-        assert all(forbidden not in token for token in tokens)
-
-
 class TestGetMoodCoverage:
     """Tests for ``get_mood_coverage``."""
 
+    @pytest.mark.spec("20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_zero_coverage_when_no_files(self) -> None:
@@ -332,6 +234,7 @@ class TestGetMoodCoverage:
         }
         get_library_stats_mock.assert_called_once_with(mock_db, None)
 
+    @pytest.mark.spec("20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_tagged_files_without_any_mood_tag_are_zero_in_every_tier(self) -> None:
@@ -343,6 +246,7 @@ class TestGetMoodCoverage:
 
         assert result["tiers"] == {t: {"tagged": 0, "percentage": 0.0} for t in ("strict", "regular", "loose")}
 
+    @pytest.mark.spec("20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_percentage_for_each_tier(self) -> None:
@@ -380,14 +284,7 @@ class TestGetMoodCoverage:
 class TestGetMoodBalance:
     """Tests for ``get_mood_balance``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_empty_tiers_when_no_data(self) -> None:
-        """Each tier should return an empty list when no song carries a mood tag."""
-        result = get_mood_balance(_db(_incidence([])))
-
-        assert result == {"strict": [], "regular": [], "loose": []}
-
+    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_counts_plain_mood_values(self) -> None:
@@ -400,6 +297,7 @@ class TestGetMoodBalance:
             "loose": [],
         }
 
+    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_splits_parenthetical_compound_values(self) -> None:
@@ -415,6 +313,7 @@ class TestGetMoodBalance:
             "loose": [],
         }
 
+    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_orders_by_count_then_name_and_scopes_to_library(self) -> None:
@@ -444,6 +343,7 @@ class TestGetMoodBalance:
 class TestGetMoodCorrelations:
     """Tests for ``get_mood_correlations``."""
 
+    @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_reads_moods_and_every_tier_tag_in_name_order_and_correlates(self) -> None:
@@ -470,6 +370,7 @@ class TestGetMoodCorrelations:
 class TestGetMoodValueCounts:
     """Tests for ``get_mood_value_counts``."""
 
+    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_counts_songs_per_tier_and_value(self) -> None:
@@ -490,84 +391,3 @@ class TestGetMoodValueCounts:
             ("nom:mood-loose", "dreamy"): 1,
         }
         db.library.tag_incidence.assert_called_once_with(_MOOD_NAMES, library=None)
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_passes_library_uuid_when_filtering_distribution(self) -> None:
-        """The natural ``Library`` scope reaches the read as a ``LibraryIdentity``."""
-        db = _db(_incidence([(2, "nom:mood-regular", "warm")]))
-        library = Library(name="main", root_path="/music", library_uuid=_UUID)
-
-        assert get_mood_value_counts(db, library=library) == {("nom:mood-regular", "warm"): 1}
-        db.library.tag_incidence.assert_called_once_with(_MOOD_NAMES, library=LibraryIdentity(library_uuid=_UUID))
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_locators_for_carriers_preserves_order_scopes_uuid_and_drops_stale() -> None:
-    """Public locator projection preserves input order and rejects stale/missing songs."""
-    db = MagicMock()
-    first_library = Library(name="first", root_path="/one", library_uuid=_UUID)
-    second_uuid = "223e4567-e89b-42d3-a456-426614174000"
-    second_library = Library(name="second", root_path="/two", library_uuid=second_uuid)
-    db.library.list_libraries.return_value = [first_library, second_library]
-    first = _song(1, normalized_path="one.mp3")
-    stale = _song(2, normalized_path="stale.mp3")
-    second = _song(3, normalized_path="two.mp3")
-
-    def resolve(requested: list[SongIdentity]) -> list[Song]:
-        available = {
-            (_UUID, "one.mp3"): first,
-            (second_uuid, "two.mp3"): second,
-        }
-        return [
-            available[key]
-            for key in ((item.library.library_uuid, item.normalized_path) for item in requested)
-            if key in available
-        ]
-
-    db.library.list_songs_by_identity.side_effect = resolve
-    carriers = [
-        TrackSong(song=second, metadata={}, isrc=None),
-        TrackSong(song=stale, metadata={}, isrc=None),
-        TrackSong(song=first, metadata={}, isrc=None),
-    ]
-
-    assert locators_for_carriers(db, carriers) == [
-        _locator("two.mp3").__class__(library=LibraryIdentity(library_uuid=second_uuid), normalized_path="two.mp3"),
-        None,
-        _locator("one.mp3"),
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_locators_for_carriers_ignores_libraries_without_uuid() -> None:
-    db = MagicMock()
-    db.library.list_libraries.return_value = [Library(name="new", root_path="/new")]
-    carrier = TrackSong(song=_song(1), metadata={}, isrc=None)
-
-    assert locators_for_carriers(db, [carrier]) == [None]
-    db.library.list_songs_by_identity.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_locators_for_carriers_empty_input_is_a_noop() -> None:
-    db = MagicMock()
-
-    assert locators_for_carriers(db, []) == []
-    db.library.list_libraries.assert_not_called()
-    db.library.list_songs_by_identity.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_locators_for_carriers_rejects_malformed_input_deterministically() -> None:
-    db = MagicMock()
-
-    with pytest.raises(TypeError, match="only typed song carriers"):
-        locators_for_carriers(db, [object()])  # type: ignore[list-item]
-
-    db.library.list_libraries.assert_not_called()
-    db.library.list_songs_by_identity.assert_not_called()

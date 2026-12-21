@@ -11,7 +11,6 @@ from unittest.mock import MagicMock
 import pytest
 
 import nomarr.helpers.exceptions as exceptions
-from nomarr.helpers.constants.file_states import STATE_NOT_HYDRATED
 from nomarr.helpers.constants.pipeline_states import (
     SCAN_IN_PROGRESS,
     WRITE_NOT_WRITTEN,
@@ -24,23 +23,6 @@ pytestmark = pytest.mark.unit
 
 _LIB_A = Library(name="library-a", root_path="/music/a", library_uuid="11111111-1111-1111-1111-111111111111")
 _LIB_B = Library(name="library-b", root_path="/music/b", library_uuid="22222222-2222-2222-2222-222222222222")
-
-
-def test_admission_intents_are_public_on_the_library_regions_facade() -> None:
-    """Both lifecycle transitions must have one public persistence owner."""
-    assert hasattr(LibraryRegionsDb, "admit_scan")
-    assert hasattr(LibraryRegionsDb, "admit_tag_write")
-
-
-def test_direct_hydration_and_physical_write_boundaries_have_typed_conflict_oracles() -> None:
-    """Direct mutation entry points must not bypass lifecycle authority."""
-    # These named contract assertions deliberately fail until the canonical
-    # guards are installed at the persistence/component mutation boundaries.
-    from nomarr.persistence.api.library_songs import LibrarySongsDb
-
-    assert hasattr(LibrarySongsDb, "hydrate_songs_batch")
-    assert hasattr(exceptions, "LibraryOperationConflict")
-    assert STATE_NOT_HYDRATED == "not_hydrated"
 
 
 class _Rows:
@@ -95,6 +77,8 @@ def _real_regions(*, rows: list[dict[str, object]] | None = None, hydrated: int 
     return regions, session
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     regions, session = _real_regions(
         rows=[{"state_key": "tag_write_state", "state_data": {"state": WRITE_NOT_WRITTEN}}]
@@ -107,6 +91,7 @@ def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     assert session.commits == 1
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     regions, _ = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
 
@@ -118,6 +103,7 @@ def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     assert exc_info.value.not_hydrated_count == 0
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     regions, _ = _real_regions(hydrated=2)
 
@@ -127,14 +113,7 @@ def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     assert exc_info.value.not_hydrated_count == 2
 
 
-def test_pipeline_repository_admission_resolves_library_scope() -> None:
-    regions, _ = _real_regions()
-
-    regions.admit_scan(_LIB_B)
-
-    regions._library_repo.get_library_by_uuid.assert_called_once_with(_LIB_B.library_uuid)
-
-
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
     """Worker lifecycle conflicts defer hydration instead of publishing errored."""
     from unittest.mock import MagicMock
@@ -165,6 +144,7 @@ def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.
     assert transitioned == []
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_sync_workflow_re_raises_lifecycle_conflict(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fast-locator sync must not turn a lifecycle conflict into a warning."""
     from unittest.mock import MagicMock

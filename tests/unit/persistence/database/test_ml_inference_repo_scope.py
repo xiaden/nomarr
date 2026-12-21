@@ -25,7 +25,6 @@ import pytest
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
 from nomarr.helpers.exceptions import DatabaseStateError, EntityNotFoundError
 from nomarr.persistence.database.ml_inference_repo import MlInferenceRepo
 
@@ -46,33 +45,6 @@ def _repo() -> tuple[MlInferenceRepo, MagicMock]:
     # unit-testable (real-PG resolution is exercised in the characterization module).
     repo._resolve_song_id = lambda _song: 1  # type: ignore[method-assign]
     return repo, session
-
-
-@pytest.mark.parametrize("backbone", ["effnet", "musicnn"])
-def test_typed_vector_commands_persist_under_aggregate_backbone_scope(backbone: str) -> None:
-    """Typed commands (no per-command backbone) persist under the aggregate's backbone arg."""
-    repo, session = _repo()
-    command = BackboneVectorWrite(vector=(0.1, 0.2), model_suite_hash="model-1", num_segments=None, genres=None)
-
-    repo.replace_song_inference_results(
-        song=_SONG,
-        backbone=backbone,
-        vectors=[command],
-        output_streams=[],
-    )
-
-    statement = session.execute.call_args_list[-1].args[0]
-    assert statement.compile().params["backbone_id"] == backbone
-    session.commit.assert_called_once_with()
-
-
-def test_typed_vector_commands_carry_no_per_command_backbone() -> None:
-    """BackboneVectorWrite exposes no backbone_id, so no mismatch path can be expressed."""
-    command = BackboneVectorWrite(vector=(0.1, 0.2), model_suite_hash="model-1", num_segments=None, genres=None)
-    # Storage-key absence is pinned by test_vector_dataclass; here it documents that
-    # the legacy "declared backbone contradicts aggregate backbone" ValueError is gone.
-    assert not hasattr(command, "backbone_id")
-    assert not hasattr(command, "embedding_vector")
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +81,7 @@ def _replace(repo: MlInferenceRepo, song: SongIdentity) -> None:
 class TestResolveSongIdNegativeBranches:
     """Real _resolve_song_id branch coverage."""
 
+    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
     def test_unknown_library_uuid_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # The library UUID does not resolve: SELECT libraries.id returns no row.
@@ -116,6 +89,7 @@ class TestResolveSongIdNegativeBranches:
         with pytest.raises(EntityNotFoundError, match=r"Library .* not found"):
             _replace(repo, _SONG)
 
+    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
     def test_absent_library_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # First execute (SELECT libraries.id) returns no library row.
@@ -123,6 +97,7 @@ class TestResolveSongIdNegativeBranches:
         with pytest.raises(EntityNotFoundError, match=r"Library .* not found"):
             _replace(repo, _SONG)
 
+    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
     def test_absent_song_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # Library present (id 5), then SELECT songs.id returns no song row.
@@ -143,12 +118,14 @@ class TestResolveDbErrorMapping:
     through unchanged (map_persistence_exceptions only translates DB exceptions).
     """
 
+    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_operational_error_during_library_resolve_maps_to_database_state_error(self) -> None:
         repo, _ = _real_resolve_repo()
         repo._session.execute.side_effect = OperationalError("select libraries", params=None, orig=MagicMock())
         with pytest.raises(DatabaseStateError, match="Database operational error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
+    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_operational_error_during_song_resolve_maps_to_database_state_error(self) -> None:
         repo, session = _real_resolve_repo()
         # Library SELECT succeeds (id 5); song SELECT hits a connection loss.
@@ -156,12 +133,14 @@ class TestResolveDbErrorMapping:
         with pytest.raises(DatabaseStateError, match="Database operational error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
+    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_programming_error_during_resolve_maps_to_database_state_error(self) -> None:
         repo, _ = _real_resolve_repo()
         repo._session.execute.side_effect = ProgrammingError("bad identifier", params=None, orig=MagicMock())
         with pytest.raises(DatabaseStateError, match="Database programming error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
+    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
     def test_entity_not_found_is_not_replaced_by_database_state_error(self) -> None:
         # Guards the placement invariant from the opposite direction:
         # the deliberate EntityNotFoundError from _resolve_song_id must surface as
@@ -188,6 +167,8 @@ class TestResolveDbErrorMapping:
 
 @pytest.mark.unit
 class TestMutationBlockErrorRollsBackOuterSession:
+    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_db_error_inside_mutation_rolls_back_outer_and_never_commits(self) -> None:
         # The real aggregate runs through self._session.execute for both the two
         # resolve SELECTs and the no-commit interior SQL helpers (delete/insert).

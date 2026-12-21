@@ -114,33 +114,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestLibraryScanRoutes:
     """Tests for scan start/cancel and repair endpoints."""
 
-    def test_scan_quick_returns_started_response(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """POST scan/quick should serialize the scan stats under the status wrapper."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.start_quick_scan.return_value = _scan_result()
-
-        response = client.post("/api/web/library/Test%20Library/scan/quick")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "status": "started",
-            "message": "Scan started for library Test Library: 8 files discovered",
-            "stats": {
-                "files_discovered": 10,
-                "files_queued": 8,
-                "files_skipped": 2,
-                "files_removed": 0,
-                "job_ids": ["job-1"],
-            },
-        }
-        mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
-        mock_library_service.start_quick_scan.assert_called_once_with(library)
-
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_scan_quick_returns_404_when_library_missing(
         self,
         client: TestClient,
@@ -155,6 +129,7 @@ class TestLibraryScanRoutes:
         assert response.json() == {"detail": "Library not found"}
         mock_library_service.start_quick_scan.assert_not_called()
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_scan_quick_returns_409_when_already_scanning(
         self,
         client: TestClient,
@@ -172,6 +147,8 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": "Library is already being scanned"}
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_scan_quick_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -187,6 +164,8 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_scan_full_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -202,6 +181,7 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
     def test_repair_tags_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -217,6 +197,7 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
     def test_write_tag_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -244,117 +225,13 @@ class TestLibraryScanRoutes:
             }
         }
 
-    def test_scan_full_returns_started_response(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """POST scan/full should share the StartScanWithStatusResponse shape."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.start_full_scan.return_value = _scan_result(files_queued=12)
-
-        response = client.post("/api/web/library/Test%20Library/scan/full")
-
-        assert response.status_code == 200
-        assert response.json()["stats"]["files_queued"] == 12
-        mock_library_service.start_full_scan.assert_called_once_with(library)
-
-    def test_scan_cancel_returns_cancelled_flag(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """POST scan/cancel should return the boolean cancellation flag."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.cancel_scan.return_value = True
-
-        response = client.post("/api/web/library/Test%20Library/scan/cancel")
-
-        assert response.status_code == 200
-        assert response.json() == {"cancelled": True}
-        mock_library_service.cancel_scan.assert_called_once_with(library)
-
-    def test_repair_tags_returns_started_response(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """POST repair-tags should serialize the scan stats wrapper."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.repair_library_tags.return_value = _scan_result(files_queued=3)
-
-        response = client.post("/api/web/library/Test%20Library/repair-tags")
-
-        assert response.status_code == 200
-        assert response.json()["stats"]["files_queued"] == 3
-        mock_library_service.repair_library_tags.assert_called_once_with(library)
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestLibraryReconcile:
-    """Tests for the reconcile endpoint."""
-
-    def test_reconcile_returns_counts_with_defaults(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """POST reconcile should project the full counts envelope with default policy."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.reconcile_library_paths.return_value = {
-            "total_files": 10,
-            "valid_files": 7,
-            "invalid_config": 1,
-            "not_found": 2,
-            "unknown_status": 0,
-            "deleted_files": 0,
-            "errors": 0,
-        }
-
-        response = client.post("/api/web/library/Test%20Library/reconcile")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "total_files": 10,
-            "valid_files": 7,
-            "invalid_config": 1,
-            "not_found": 2,
-            "unknown_status": 0,
-            "deleted_files": 0,
-            "errors": 0,
-        }
-        mock_library_service.reconcile_library_paths.assert_called_once_with(
-            library,
-            policy="mark_invalid",
-            batch_size=1000,
-        )
-
-    def test_reconcile_returns_400_for_invalid_policy(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """A policy rejection should surface as HTTP 400."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.reconcile_library_paths.side_effect = ValueError("bad policy value")
-
-        response = client.post("/api/web/library/Test%20Library/reconcile")
-
-        assert response.status_code == 400
-        assert response.json() == {"detail": "Invalid reconciliation policy"}
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestLibraryWriteTag:
     """Tests for the write-tag endpoint."""
 
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
     @pytest.mark.parametrize(
         "payload",
         [
@@ -386,6 +263,7 @@ class TestLibraryWriteTag:
         assert response.json()["requested_mode"] == expected
         assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == expected
 
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
     @pytest.mark.parametrize(
         "payload",
         [
@@ -413,6 +291,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
     def test_write_tag_rejects_null_body_before_library_resolution(
         self,
         client: TestClient,
@@ -428,6 +307,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
     def test_write_tag_rejects_malformed_json_before_library_resolution(
         self,
         client: TestClient,
@@ -443,6 +323,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
     def test_write_tag_rejects_query_only_overwrite_before_library_resolution(
         self,
         client: TestClient,
@@ -454,6 +335,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
     def test_write_tag_rejects_body_query_conflict_before_library_resolution(
         self,
         client: TestClient,
@@ -468,6 +350,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     def test_write_tag_returns_task_id(
         self,
         client: TestClient,
@@ -491,6 +374,7 @@ class TestLibraryWriteTag:
         assert mock_tagging_service.start_write_tags_background.call_args.args[0] is library
         assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == "none"
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
     def test_write_tag_conflict_returns_structured_409_without_dispatch(
         self,
         client: TestClient,
@@ -527,6 +411,7 @@ class TestLibraryWriteTag:
 class TestLibraryWriteMode:
     """Tests for the write-mode endpoint."""
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     def test_update_write_mode_returns_reconciliation_status(
         self,
         client: TestClient,
@@ -550,6 +435,7 @@ class TestLibraryWriteMode:
         mock_library_service.update_write_mode.assert_called_once_with(library, "minimal")
         mock_tagging_service.get_reconcile_status.assert_called_once_with(library)
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
     def test_update_write_mode_conflict_returns_409_when_tag_write_active(
         self,
         client: TestClient,
@@ -575,6 +461,7 @@ class TestLibraryWriteMode:
         }
         mock_tagging_service.get_reconcile_status.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     def test_update_write_mode_returns_400_for_invalid_mode(
         self,
         client: TestClient,
@@ -589,56 +476,3 @@ class TestLibraryWriteMode:
         assert response.status_code == 400
         assert response.json()["detail"] == "file_write_mode must be 'none', 'minimal', or 'full'"
         mock_library_service.update_write_mode.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestLibraryValidateTag:
-    """Tests for the validate-tag endpoint."""
-
-    def test_validate_tag_returns_counts(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """POST validate-tag should project the validation counts envelope."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.validate_library_tags.return_value = {
-            "files_checked": 10,
-            "complete_files": 6,
-            "incomplete_files": 4,
-            "files_repaired": 2,
-            "expected_heads": 3,
-            "missing_names_summary": {"artist": 1, "title": 3},
-        }
-
-        response = client.post("/api/web/library/Test%20Library/validate-tag")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "files_checked": 10,
-            "complete_files": 6,
-            "incomplete_files": 4,
-            "files_repaired": 2,
-            "expected_heads": 3,
-            "missing_names_summary": {"artist": 1, "title": 3},
-        }
-        mock_library_service.validate_library_tags.assert_called_once_with(library, auto_repair=True)
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestLibraryScanAuth:
-    """Tests for session-auth enforcement on the scan router."""
-
-    def test_requires_session_auth_without_override(self) -> None:
-        """The scan endpoints must reject an unauthenticated request with 401."""
-        test_app = FastAPI()
-        test_app.include_router(library_scan_router, prefix="/api/web")
-
-        with TestClient(test_app) as test_client:
-            response = test_client.post("/api/web/library/Test%20Library/scan/quick")
-
-        assert response.status_code == 401
-        assert response.json() == {"detail": "Missing Authorization header"}

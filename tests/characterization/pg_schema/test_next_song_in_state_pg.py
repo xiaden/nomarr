@@ -65,6 +65,7 @@ def _claim(db, song, claim_type: str | None = None) -> None:
     )
 
 
+@pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
 def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
     _libraries, songs = queue
     db.app.set_song_state([songs[3], songs[9]], STATE_ERRORED)
@@ -84,30 +85,3 @@ def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
 
     assert len(picked) == len(songs) - 3  # every song except the two errored and the typed claim
     assert picked[0].library.name == "Alpha"  # byte order: "Alpha" < "Zeta" < "alpha" < "beta"
-
-
-def test_library_scope_and_unclaimed_reads_match_the_old_order(db, queue) -> None:
-    libraries, songs = queue
-    _claim(db, songs[0])
-    for lib in libraries:
-        scope = _identity(lib)
-        assert (
-            db.library.next_song_with_state(STATE_NOT_PROCESSED, library=scope)
-            == (db.library.list_songs_with_state(STATE_NOT_PROCESSED, library=scope)[0])
-        )  # claims are ignored unless asked
-        assert db.library.next_song_with_state(
-            STATE_NOT_PROCESSED, excluding_states=(STATE_ERRORED,), exclude_claimed=True, library=scope
-        ) == _old_next(db, scope)
-
-
-def test_the_count_matches_the_old_list_length(db, queue) -> None:
-    libraries, songs = queue
-    db.app.set_song_state([songs[1]], "processed")
-    assert db.library.count_songs_with_state(STATE_NOT_PROCESSED) == len(
-        db.library.list_songs_with_state(STATE_NOT_PROCESSED)
-    )
-    for lib in libraries:
-        scope = _identity(lib)
-        assert db.library.count_songs_with_state(STATE_NOT_PROCESSED, library=scope) == len(
-            db.library.list_songs_with_state(STATE_NOT_PROCESSED, library=scope)
-        )

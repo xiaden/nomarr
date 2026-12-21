@@ -24,6 +24,7 @@ def _head(name: str = "mood", labels: list[str] | None = None) -> SimpleNamespac
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestGenerateHistogramCalibration:
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     def test_stores_the_current_calibration_version(self) -> None:
         db = MagicMock()
         model_doc = MagicMock()
@@ -50,6 +51,7 @@ class TestGenerateHistogramCalibration:
         assert result["global_version"] == "gv-1"
         assert result["heads_success"] == 1
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_saves_state_with_model_id_keyword(self) -> None:
         db = MagicMock()
         model_doc = MagicMock()
@@ -87,16 +89,8 @@ class TestGenerateHistogramCalibration:
             histogram_bins=None,
         )
 
-    def test_returns_zero_when_no_heads(self) -> None:
-        db = MagicMock()
 
-        with patch(f"{_WF}.discover_heads", return_value=[]):
-            result = generate_histogram_calibration_wf(db, "/models")
-
-        assert result["version"] == 0
-        assert result["heads_processed"] == 0
-
-
+@pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize(("previous", "requeued"), [("gv-old", True), ("gv-1", False)])

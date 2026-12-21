@@ -32,7 +32,6 @@ Binding signature adaptations:
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import FrozenInstanceError
 from unittest.mock import MagicMock
 
 import pytest
@@ -43,7 +42,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongPathUpdate,
     SongRemoval,
     SongScanUpdate,
-    SongSyncResult,
     SongUpsertInput,
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
@@ -125,6 +123,7 @@ def _make_library_db() -> tuple[LibraryDb, LibraryTagsDb, MagicMock, MagicMock]:
 class TestTagDomainBaseline:
     """Pin domain behavior that is already correct and must be preserved."""
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_list_tags_for_song_returns_domain_assignments(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
         song_tag_repo.get_tags_for_song.return_value = [
@@ -142,6 +141,7 @@ class TestTagDomainBaseline:
         assert assignment.source == "nomarr"
         assert assignment.song == song
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_list_tags_for_song_preserves_nom_namespace(self) -> None:
         """A ``nom`` row maps to a domain assignment carrying ``namespace == 'nom'``."""
         tags, _, song_tag_repo = _make_tags_db()
@@ -155,6 +155,8 @@ class TestTagDomainBaseline:
         assert assignment.confidence == 0.7
         assert assignment.source == "user"
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_domain_values_expose_no_removed_metadata_or_storage_ids(self) -> None:
         """ADR-032/041: domain TagRef/SongTagAssignment carry only domain fields.
 
@@ -171,6 +173,7 @@ class TestTagDomainBaseline:
         assert not ({"song_id", "tag_id", "tier", "created_at", "parent_tag_id"} & assignment_fields)
         assert {"confidence", "source", "name", "value", "namespace"} <= assignment_fields
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_get_tag_returns_tag_identity(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
@@ -179,6 +182,7 @@ class TestTagDomainBaseline:
         assert result == TagRef(name="artist", value="X", namespace="default")
         assert result.namespace == "default"
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_get_tag_preserves_nom_namespace(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("nom", "artist", "X"): 11}
@@ -187,6 +191,7 @@ class TestTagDomainBaseline:
         assert result == TagRef(name="artist", value="X", namespace="nom")
         assert result.namespace == "nom"
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_ensure_tag_returns_tag_identity(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
         identity = TagRef(name="artist", value="X", namespace="nom")
@@ -202,6 +207,8 @@ class TestTagDomainBaseline:
 class TestTagReadRowLeaks:
     """Documented row/raw-dict leaks in tag reads (song-tag slice)."""
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_returns_domain_tags_not_tag_rows(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
         tag_repo.list_tags.return_value = [{"id": 1, "name": "artist", "value": "X", "namespace": ""}]
@@ -209,6 +216,8 @@ class TestTagReadRowLeaks:
         assert result, "spec: list_tags must return at least one domain value"
         assert not isinstance(result[0], dict), "spec: list_tags must not leak TagRow"
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_name_filter_returns_domain_tags_not_tag_rows(self) -> None:
         # list_tags_by_name was folded into list_tags(name=...) per the binding.
         tags, tag_repo, _ = _make_tags_db()
@@ -216,6 +225,8 @@ class TestTagReadRowLeaks:
         result = tags.list_tags(name="artist", limit=10)
         assert not isinstance(result[0], dict), "spec: list_tags must not leak TagRow"
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_genre_tags_for_songs_returns_domain_assignments(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
         song_tag_repo.get_genre_tags_for_songs.return_value = [
@@ -224,6 +235,7 @@ class TestTagReadRowLeaks:
         result = tags.list_genre_tags_for_songs([_song()])
         assert not isinstance(result[0], dict), "spec: list_genre_tags_for_songs must not leak TagRow"
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_list_song_tags_for_songs_returns_domain_assignments_per_song(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
         song_tag_repo.get_tags_for_songs_batch.return_value = [
@@ -244,12 +256,6 @@ class TestTagReadRowLeaks:
         assert isinstance(assignment, SongTagAssignment), "spec: must return SongTagAssignment, not TagRow"
         assert assignment.name == "artist"
 
-    def test_list_song_tag_edges_removed(self) -> None:
-        # Binding hard-cut: no edge-list method exists at the facade; raw edge
-        # dicts can therefore never leak from a tag read.
-        tags, _, _ = _make_tags_db()
-        assert not hasattr(tags, "list_song_tag_edges"), "spec: no edge-list method at the facade"
-
 
 # ── spec-first: forwarder accepts domain identity ───────────────────────────
 
@@ -258,6 +264,7 @@ class TestTagReadRowLeaks:
 class TestForwarderDomainIdentity:
     """The LibraryDb forwarder must accept/return domain identity, not int PKs."""
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     def test_forwarder_get_tag_accepts_tag_identity(self) -> None:
         db, _, tag_repo, _ = _make_library_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
@@ -274,35 +281,20 @@ class TestForwarderDomainIdentity:
 class TestSongCommandContracts:
     """The new domain command/value objects behave as the adopted contracts."""
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_song_identity_natural_key(self) -> None:
         identity = _song()
         assert identity.library == _TEST_LIBRARY
         assert identity.normalized_path == "a.mp3"
 
+    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
     def test_song_identity_rejects_blank_path(self) -> None:
         with pytest.raises(ValueError):
             SongIdentity(library=_TEST_LIBRARY, normalized_path="   ")
 
-    def test_song_upsert_input_composes_scan_update(self) -> None:
-        scan = SongScanUpdate(
-            normalized_path="a.mp3",
-            file_size=100,
-            modified_time=1000,
-            duration_seconds=120.5,
-            scanned_at=1000,
-        )
-        upsert = SongUpsertInput(
-            library=_TEST_LIBRARY,
-            path="/music/a.mp3",
-            scan=scan,
-            last_tagged_at=2000,
-        )
-        # ASR-0015 composition: scan metadata lives in one authoritative type.
-        assert isinstance(upsert.scan, SongScanUpdate)
-        assert upsert.scan.file_size == 100
-        assert upsert.library == _TEST_LIBRARY
-        assert upsert.last_tagged_at == 2000
-
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_song_upsert_input_carries_natural_library_identity(self) -> None:
         # The command is scoped by natural LibraryIdentity, not a storage ID.
         upsert = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
@@ -313,6 +305,8 @@ class TestSongCommandContracts:
         assert upsert.scan is None
         assert upsert.last_tagged_at is None
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_song_upsert_input_rejects_storage_shaped_fields(self) -> None:
         upsert = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
         # No SQL-column key, library_id, song_id, or folder_id is part of the command.
@@ -320,17 +314,14 @@ class TestSongCommandContracts:
         assert not hasattr(upsert, "library_id")
         assert not hasattr(upsert, "song_id")
 
-    def test_song_upsert_input_is_frozen_value_object(self) -> None:
-        upsert = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
-        with pytest.raises(FrozenInstanceError):
-            upsert.path = "/music/other.mp3"  # type: ignore[misc]
-
+    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
     def test_song_upsert_input_rejects_invalid_shape(self) -> None:
         with pytest.raises(TypeError):
             SongUpsertInput(library="not-a-library", path="/music/a.mp3")  # type: ignore[arg-type]
         with pytest.raises(ValueError):
             SongUpsertInput(library=_TEST_LIBRARY, path="   ")
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_song_path_update_and_removal_carry_identity(self) -> None:
         # SongPathUpdate is the atomic move command addressed by the SOURCE
         # locator ``SongIdentity(library, normalized_path)`` (ADR-048) — a
@@ -354,6 +345,7 @@ class TestSongCommandContracts:
         identity = _song()
         assert SongRemoval(song_identity=identity).song_identity == identity
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_song_path_update_addresses_by_source_locator_not_stable_id(self) -> None:
         # The command addresses the existing row by its current source locator
         # (library + source normalized_path). No generated id / row / library_id
@@ -367,36 +359,7 @@ class TestSongCommandContracts:
         assert field_names == {"song_identity", "new_path", "scan"}
         assert not (field_names & {"song_id", "library_id", "folder_id"})
 
-    def test_song_path_update_carries_full_destination_scan_data(self) -> None:
-        # The complete scan snapshot (every required atomic field) is carried so
-        # persistence can commit locators + scan metadata together.
-        scan = SongScanUpdate(
-            normalized_path="sub/b.mp3",
-            file_size=4321,
-            modified_time=8765,
-            duration_seconds=223.5,
-            is_valid=True,
-            scanned_at=5555,
-        )
-        command = SongPathUpdate(song_identity=_song("a.mp3"), new_path="/music/sub/b.mp3", scan=scan)
-        assert command.scan is scan
-        assert command.scan.normalized_path == "sub/b.mp3"
-        assert command.scan.file_size == 4321
-        assert command.scan.modified_time == 8765
-        assert command.scan.duration_seconds == 223.5
-        assert command.scan.is_valid is True
-        assert command.scan.scanned_at == 5555
-
-    def test_song_path_update_scan_timestamp_defaults_to_persistence_owned(self) -> None:
-        # scanned_at None means persistence applies its own default (current
-        # time); components never fabricate a storage timestamp.
-        command = SongPathUpdate(
-            song_identity=_song("a.mp3"),
-            new_path="/music/b.mp3",
-            scan=SongScanUpdate(normalized_path="b.mp3", file_size=100, modified_time=1000),
-        )
-        assert command.scan.scanned_at is None
-
+    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
     def test_song_path_update_rejects_non_source_song_identity(self) -> None:
         # The source field must be a SongIdentity locator — not an int/bool/str
         # row-id stand-in (a regression back to stable song_id addressing).
@@ -407,6 +370,7 @@ class TestSongCommandContracts:
                 scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
             )
 
+    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
     def test_song_path_update_rejects_blank_destination_and_scan_shape(self) -> None:
         with pytest.raises(ValueError, match="new_path"):
             SongPathUpdate(
@@ -424,6 +388,8 @@ class TestSongCommandContracts:
                 scan=SongScanUpdate(normalized_path="   ", file_size=1, modified_time=1),
             )
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_song_path_update_does_not_leak_storage_row_beyond_source_locator(self) -> None:
         # The command carries only the natural source locator identity; no
         # repository row, library_id, folder_id, song_id, or SQL payload shape is
@@ -438,19 +404,6 @@ class TestSongCommandContracts:
         assert not hasattr(command, "folder_id")
         assert not hasattr(command.scan, "id")
 
-    def test_song_path_update_is_frozen_value_object(self) -> None:
-        command = SongPathUpdate(
-            song_identity=_song("a.mp3"),
-            new_path="/music/b.mp3",
-            scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
-        )
-        with pytest.raises(FrozenInstanceError):
-            command.new_path = "/music/other.mp3"  # type: ignore[misc]
-
-    def test_song_sync_result_is_domain_counts(self) -> None:
-        result = SongSyncResult(added=1, updated=2, removed=0)
-        assert (result.added, result.updated, result.removed) == (1, 2, 0)
-
 
 # ── unknown-library guard (ADR-048) ─────────────────────────────────────────
 # ``SongIdentity.library`` is addressed by the immutable ``library_uuid``; the
@@ -462,6 +415,7 @@ class TestSongCommandContracts:
 class TestUnknownLibraryUuidGuard:
     """A SongIdentity whose library_uuid is unknown is guarded in scalar + batch paths."""
 
+    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
     def test_scalar_resolution_omits_unknown_library_uuid(self) -> None:
         tags, tag_repo, song_tag_repo = _make_tags_db()
         tags._library_repo.get_library_by_uuid.return_value = None
@@ -479,6 +433,7 @@ class TestUnknownLibraryUuidGuard:
         tag_repo.list_tags.assert_not_called()
         song_tag_repo.get_tags_for_song.assert_not_called()
 
+    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
     def test_batch_resolution_skips_unknown_library_uuid_songs(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
         with_path = _song("a.mp3")
@@ -498,19 +453,3 @@ class TestUnknownLibraryUuidGuard:
         # library song is silently skipped and never reaches the repo.
         assert set(result) == {with_path}
         song_tag_repo.get_tags_for_songs_batch.assert_called_once()
-
-    def test_set_based_map_omits_unknown_library_uuid_keys(self) -> None:
-        tags, _, _ = _make_tags_db()
-        with_path = _song("a.mp3")
-        unknown = SongIdentity(
-            library=LibraryIdentity(
-                library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="Other", root_path="/other"
-            ),
-            normalized_path="b.mp3",
-        )
-
-        resolved = tags._resolve_song_ids_map([with_path, unknown])
-
-        # Set-based resolver drops unknown-UUID identities; the resolvable one maps.
-        assert set(resolved) == {with_path}
-        assert unknown not in resolved

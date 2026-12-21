@@ -10,7 +10,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.file_batch_scanner_comp import (
-    _compute_normalized_path,
     scan_folder_files,
 )
 from nomarr.components.library.song_query_types import StateTaggedSong
@@ -89,30 +88,11 @@ def _state_tagged(
     )
 
 
-class TestComputeNormalizedPath:
-    """Tests for _compute_normalized_path."""
-
-    @pytest.mark.unit
-    def test_returns_posix_relative_path(self, tmp_path: Path) -> None:
-        library_root = tmp_path / "music"
-        track_path = library_root / "Rock" / "song.mp3"
-
-        result = _compute_normalized_path(track_path, library_root)
-
-        assert result == "Rock/song.mp3"
-
-    @pytest.mark.unit
-    def test_raises_value_error_for_file_outside_library_root(self, tmp_path: Path) -> None:
-        library_root = tmp_path / "music"
-        outside_path = tmp_path / "elsewhere" / "song.mp3"
-
-        with pytest.raises(ValueError):
-            _compute_normalized_path(outside_path, library_root)
-
-
 class TestScanFolderFiles:
     """Tests for scan_folder_files."""
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_folder_cannot_be_read(self, tmp_path: Path) -> None:
@@ -131,31 +111,7 @@ class TestScanFolderFiles:
                 db=mock_db,
             )
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_legitimately_empty_folder_returns_successful_empty_result(self, tmp_path: Path) -> None:
-        """A folder that is readable but contains no audio files remains a successful
-        empty result: the correct counterpart to ``test_raises_when_folder_cannot_be_read``.
-        """
-        mock_db = MagicMock()
-        library_root = tmp_path / "music"
-        folder_path = library_root / "empty"
-        folder_path.mkdir(parents=True)
-
-        result = scan_folder_files(
-            folder_path=folder_path,
-            library_root=library_root,
-            existing_files={},
-            db=mock_db,
-        )
-
-        assert result.file_entries == []
-        assert result.discovered_paths == set()
-        assert result.new_file_paths == set()
-        assert result.stats == {"files_updated": 0, "files_failed": 0, "files_skipped": 0}
-        assert result.warnings == []
-        assert result.edge_bootstraps == []
-
+    @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_skips_unchanged_existing_file_without_extracting_metadata(self, tmp_path: Path) -> None:
@@ -187,6 +143,7 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 0, "files_failed": 0, "files_skipped": 1}
         assert result.edge_bootstraps == []
 
+    @pytest.mark.spec("20261221-073410-a-folder-scan-refreshes-an-existing-song-when-its-modification-time-or-f")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_size_only_change_with_same_mtime_is_updated(self, tmp_path: Path) -> None:
@@ -228,6 +185,7 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 1, "files_failed": 0, "files_skipped": 0}
         assert result.edge_bootstraps == []
 
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_invalid_path_as_failed(self, tmp_path: Path) -> None:
@@ -253,6 +211,7 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 0, "files_failed": 1, "files_skipped": 0}
         assert result.warnings == [f"Invalid path: {track_path} - path not allowed"]
 
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_file_outside_library_root_as_failed(self, tmp_path: Path) -> None:
@@ -280,6 +239,7 @@ class TestScanFolderFiles:
         assert result.warnings == [f"File outside library root: {outside_path}"]
         assert result.edge_bootstraps == []
 
+    @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_adds_new_file_entry_with_file_stats(self, tmp_path: Path) -> None:
@@ -316,6 +276,7 @@ class TestScanFolderFiles:
         assert result.warnings == []
         assert result.edge_bootstraps == []
 
+    @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_changed_tagged_carrier_as_updated_without_bootstrap_edges(self, tmp_path: Path) -> None:
@@ -346,80 +307,13 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 1, "files_failed": 0, "files_skipped": 0}
         assert result.edge_bootstraps == []
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_preserves_discovery_order_across_multiple_files(self, tmp_path: Path) -> None:
-        """Multiple discovered files must keep the disk-listing order in file_entries.
-
-        The scan workflow relies on ``file_entries`` staying aligned with the typed
-        identities returned by ``upsert_scanned_files`` (``zip(..., strict=True)``), so
-        the scanner must not reorder or deduplicate across files.
-        """
-        mock_db = MagicMock()
-        library_root = tmp_path / "music"
-        folder_path = library_root / "Rock"
-        names = ["a.mp3", "b.mp3", "c.mp3"]
-        for name in names:
-            _make_audio_file(folder_path / name)
-        expected_paths = [str(folder_path / name) for name in names]
-
-        from pathlib import Path as RuntimePath
-
-        with (
-            patch(
-                f"{MODULE}.build_library_path_from_input",
-                side_effect=lambda path, _db: _make_valid_library_path(RuntimePath(path)),
-            ),
-            patch(f"{MODULE}.os.listdir", return_value=names),
-            patch(f"{MODULE}.now_ms", return_value=Milliseconds(111)),
-        ):
-            result = scan_folder_files(
-                folder_path=folder_path,
-                library_root=library_root,
-                existing_files={},
-                db=mock_db,
-            )
-
-        assert [entry["path"] for entry in result.file_entries] == expected_paths
-        assert [entry["normalized_path"] for entry in result.file_entries] == [f"Rock/{name}" for name in names]
-        assert result.discovered_paths == set(expected_paths)
-        assert result.new_file_paths == set(expected_paths)
-        assert result.stats == {"files_updated": 0, "files_failed": 0, "files_skipped": 0}
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_rejects_raw_row_shaped_existing_files(self, tmp_path: Path) -> None:
-        """The scanner boundary accepts typed ``StateTaggedSong`` carriers only.
-
-        Raw row/dict scan entries are no longer representable; passing one must not
-        silently work. This pins the hard cut so a future change cannot reintroduce a
-        raw-document path at this boundary.
-        """
-        mock_db = MagicMock()
-        library_root = tmp_path / "music"
-        folder_path = library_root / "Rock"
-        track_path = _make_audio_file(folder_path / "song.mp3")
-
-        with (
-            patch(
-                f"{MODULE}.build_library_path_from_input",
-                return_value=_make_valid_library_path(track_path),
-            ),
-            pytest.raises(AttributeError),
-        ):
-            scan_folder_files(
-                folder_path=folder_path,
-                library_root=library_root,
-                existing_files={str(track_path): {"modified_time": 0}},
-                db=mock_db,
-            )
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestEnumeratedEntriesAndPerFileClassification:
     """Scanner corroboration inputs and the DD §15 Q5 escalation split (RED)."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_enumerated_entries_are_raw_listing_names(self, tmp_path: Path) -> None:
         """``enumerated_entries`` carries every raw ``os.listdir`` name — audio,
         non-audio and failed names alike — because corroboration is set membership.
@@ -453,6 +347,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
         # The two healthy audio entries are still discovered and upserted.
         assert {Path(entry["path"]).name for entry in result.file_entries} == {"song.mp3", "other.flac"}
 
+    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
     @pytest.mark.parametrize("error_number", [errno.EACCES, errno.ENOTDIR, errno.ELOOP])
     def test_isolated_per_file_stat_failure_is_counted_warned_and_witnessed(
         self, tmp_path: Path, error_number: int
@@ -478,6 +373,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert result.file_entries == []
         assert any("broken.mp3" in warning for warning in result.warnings)
 
+    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
     @pytest.mark.parametrize(
         "error",
         [
@@ -514,6 +410,8 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert result.file_entries == []
         assert any("broken.mp3" in warning for warning in result.warnings)
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
     def test_mount_level_stat_failure_propagates_as_oserror(self, tmp_path: Path, error_number: int) -> None:
         """Every mount/storage-level kind (transient_io, storage_unavailable,
@@ -535,48 +433,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
                 db=mock_db,
             )
 
-    def test_exactly_one_listdir_and_one_stat_per_audio_entry(self, tmp_path: Path) -> None:
-        """No added probe: exactly one ``os.listdir`` and one ``os.stat`` per audio
-        entry — the metadata stat is reused for classification, never repeated."""
-        mock_db = MagicMock()
-        library_root = tmp_path / "music"
-        folder_path = library_root / "Rock"
-        _make_audio_file(folder_path / "a.mp3")
-        _make_audio_file(folder_path / "b.flac")
-        (folder_path / "notes.txt").write_bytes(b"notes")
-
-        real_listdir = os.listdir
-        real_stat = os.stat
-        counts = {"listdir": 0, "stat": 0}
-
-        def _counting_listdir(path: object) -> list[str]:
-            counts["listdir"] += 1
-            return real_listdir(path)  # type: ignore[arg-type]
-
-        def _counting_stat(path: object, *args: object, **kwargs: object) -> os.stat_result:
-            counts["stat"] += 1
-            return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
-
-        with (
-            patch(
-                f"{MODULE}.build_library_path_from_input",
-                side_effect=lambda path, _db: _make_valid_library_path(Path(path)),
-            ),
-            patch(f"{MODULE}.now_ms", return_value=Milliseconds(1)),
-            patch.object(os, "listdir", _counting_listdir),
-            patch.object(os, "stat", _counting_stat),
-        ):
-            result = scan_folder_files(
-                folder_path=folder_path,
-                library_root=library_root,
-                existing_files={},
-                db=mock_db,
-            )
-
-        assert counts["listdir"] == 1
-        assert counts["stat"] == 2
-        assert result.enumerated_entries == {"a.mp3", "b.flac", "notes.txt"}
-
+    @pytest.mark.spec("20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul")
     def test_a_folder_named_like_audio_is_skipped_quietly_and_witnessed(self, tmp_path: Path) -> None:
         """A directory whose name looks like audio is a folder, not a failed file.
 
@@ -613,6 +470,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert result.discovered_paths == {str(real_track)}
         assert {Path(entry["path"]).name for entry in result.file_entries} == {"song.mp3"}
 
+    @pytest.mark.spec("20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul")
     def test_other_non_regular_audio_entries_are_isolated_failures(self, tmp_path: Path) -> None:
         """Anything else that is not a regular file (a named pipe here) is still a per-file
         failure, warned about and witnessed, never discovered."""

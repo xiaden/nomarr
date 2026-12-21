@@ -23,6 +23,7 @@ def _make_ml_db() -> MlDb:
     )
 
 
+@pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
 @pytest.mark.unit
 def test_facade_aggregate_intent_without_transaction_api() -> None:
     """MlDb exposes the single aggregate intent and no facade transaction API."""

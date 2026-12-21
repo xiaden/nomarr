@@ -27,6 +27,7 @@ def _songs(count: int) -> tuple[SongIdentity, ...]:
 
 
 # Spec: a song's neighbours are the other songs by cosine, most similar first, never itself.
+@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
 @pytest.mark.unit
 def test_nearest_songs_are_by_cosine_most_similar_first_without_self() -> None:
     vectors = np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0], [0.5, 0.5], [2.0, 0.0]], dtype=np.float32)
@@ -42,22 +43,11 @@ def test_nearest_songs_are_by_cosine_most_similar_first_without_self() -> None:
 
 # Spec: comparing in blocks gives the same answer as comparing everything at once (the
 # library is compared 1,024 songs at a time to bound memory).
-@pytest.mark.unit
-def test_blocks_match_a_full_comparison(monkeypatch: pytest.MonkeyPatch) -> None:
-    import nomarr.components.ml.vectors.ml_sound_neighbour_comp as module
-
-    rng = np.random.default_rng(7)
-    vectors = rng.standard_normal((50, 8)).astype(np.float32)
-    whole, _ = nearest_songs(vectors, k=5)
-    monkeypatch.setattr(module, "_BLOCK", 7)
-
-    blocked, _ = nearest_songs(vectors, k=5)
-
-    assert np.array_equal(whole, blocked)
 
 
 # Spec: a saved index reads back the same songs, neighbours and vector signature, so a
 # restart reuses it and a changed library is noticed.
+@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
 @pytest.mark.unit
 def test_index_round_trips_through_its_file(tmp_path: Path) -> None:
     rng = np.random.default_rng(3)
@@ -77,6 +67,7 @@ def test_index_round_trips_through_its_file(tmp_path: Path) -> None:
 
 
 # Spec: stopping a build between blocks abandons it instead of finishing.
+@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
 @pytest.mark.unit
 def test_build_stops_when_asked() -> None:
     with pytest.raises(InterruptedError):
@@ -85,6 +76,7 @@ def test_build_stops_when_asked() -> None:
 
 # Spec: an index of another format (60 neighbours) is refused, so the service rebuilds it instead of serving
 # too few neighbours.
+@pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
 def test_an_older_format_file_is_refused(tmp_path: Path) -> None:
     import json

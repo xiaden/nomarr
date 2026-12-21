@@ -22,7 +22,7 @@ from nomarr.components.ml.audio.ml_mel_frontend_comp import BLOCK_FRAMES, MelFro
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel, get_params, mel_frontend_name
 
 pytestmark = pytest.mark.spec(
-    "20261125-060722-log-mel-preprocessing-remains-equivalent-to-the-trained-essentia-backbon"
+    "20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front"
 )
 
 _ROOT = Path(__file__).resolve().parents[5]

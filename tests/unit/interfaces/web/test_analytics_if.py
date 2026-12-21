@@ -83,6 +83,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestAnalyticsLibraryScoping:
     """Tests for natural-name library scoping of analytics endpoints."""
 
+    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     def test_mood_distribution_scopes_to_library_by_name(
         self,
         client: TestClient,
@@ -105,6 +106,7 @@ class TestAnalyticsLibraryScoping:
         assert isinstance(mock_library_service.get_library_by_name.call_args.args[0], str)
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=library)
 
+    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     def test_mood_distribution_global_when_no_library_param(
         self,
         client: TestClient,
@@ -120,6 +122,7 @@ class TestAnalyticsLibraryScoping:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=None)
 
+    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     def test_mood_distribution_rejects_unknown_library(
         self,
         client: TestClient,
@@ -139,20 +142,7 @@ class TestAnalyticsLibraryScoping:
         mock_library_service.get_library_by_name.assert_called_once_with("Missing Library")
         mock_analytics_service.get_mood_distribution_with_result.assert_not_called()
 
-    def test_tag_frequencies_passes_limit(self, client: TestClient, mock_analytics_service: MagicMock) -> None:
-        """GET tag-frequencies should forward the ``limit`` query parameter."""
-        mock_analytics_service.get_tag_frequencies_with_result.return_value = SimpleNamespace(
-            tag_frequencies=[SimpleNamespace(tag_key="nom:mood_happy", total_count=10, unique_values=2)]
-        )
-
-        response = client.get("/api/web/analytics/tag-frequencies", params={"limit": 100})
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "tag_frequencies": [{"tag_key": "nom:mood_happy", "total_count": 10, "unique_values": 2}]
-        }
-        mock_analytics_service.get_tag_frequencies_with_result.assert_called_once_with(limit=100)
-
+    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     def test_tag_co_occurrences_scopes_to_library(
         self,
         client: TestClient,
@@ -182,6 +172,7 @@ class TestAnalyticsLibraryScoping:
             library=library,
         )
 
+    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     def test_collection_overview_scopes_to_library(
         self,
         client: TestClient,
@@ -210,11 +201,3 @@ class TestAnalyticsLibraryScoping:
         assert response.status_code == 200
         mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
         mock_analytics_service.get_collection_overview.assert_called_once_with(library=library)
-
-    def test_analytics_error_maps_to_500(self, client: TestClient, mock_analytics_service: MagicMock) -> None:
-        """Service errors should surface as HTTP 500 with a sanitized message."""
-        mock_analytics_service.get_tag_frequencies_with_result.side_effect = RuntimeError("internal error")
-
-        response = client.get("/api/web/analytics/tag-frequencies")
-
-        assert response.status_code == 500

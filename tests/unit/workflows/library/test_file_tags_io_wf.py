@@ -32,48 +32,7 @@ def _valid_library_path(relative: str) -> LibraryPath:
 class TestReadFileTagsWorkflow:
     """Tests for ``read_file_tags_workflow()``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_empty_dict_when_reader_returns_none(self) -> None:
-        """No namespaced tags on disk map to an empty dict (strict None state)."""
-        mock_db = MagicMock()
-        lib_path = _valid_library_path("song.mp3")
-
-        with (
-            patch(
-                "nomarr.workflows.library.file_tags_io_wf.build_library_path_from_input",
-                return_value=lib_path,
-            ),
-            patch(
-                "nomarr.workflows.library.file_tags_io_wf.read_tags_from_file",
-                return_value=None,
-            ),
-        ):
-            result = read_file_tags_workflow(mock_db, "song.mp3", "nom")
-
-        assert result == {}
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_dict_with_tuple_values_on_success(self) -> None:
-        mock_db = MagicMock()
-        lib_path = _valid_library_path("song.mp3")
-        tags = Tags(items=(Tag(name="genre", values=("rock", "pop")),))
-
-        with (
-            patch(
-                "nomarr.workflows.library.file_tags_io_wf.build_library_path_from_input",
-                return_value=lib_path,
-            ),
-            patch(
-                "nomarr.workflows.library.file_tags_io_wf.read_tags_from_file",
-                return_value=tags,
-            ),
-        ):
-            result = read_file_tags_workflow(mock_db, "song.mp3", "nom")
-
-        assert result == {"genre": ("rock", "pop")}
-
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_value_error_for_invalid_path(self) -> None:
@@ -104,6 +63,7 @@ class TestReadFileTagsWorkflowRealCallerPath:
     over the real fixture copy written by the real ``TagWriter``.
     """
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])

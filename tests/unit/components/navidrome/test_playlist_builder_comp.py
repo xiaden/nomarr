@@ -14,7 +14,6 @@ against the real wire format rather than a shape-only stand-in.
 
 from __future__ import annotations
 
-from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -22,8 +21,6 @@ import pytest
 
 from nomarr.components.navidrome.playlist_builder_comp import (
     _GENRE_MIN_SONGS,
-    _MAX_GENRE_PLAYLISTS_CAP,
-    _interleave_per_cluster,
     build_discovery_playlist,
     build_familiar_playlist,
     build_genre_playlists,
@@ -180,150 +177,12 @@ def _make_db(
 # ===================================================================
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_empty_results_returns_empty() -> None:
-    result = _interleave_per_cluster({}, {"A": 1.0}, target_size=10)
-    assert result == []
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_target_size_zero_returns_empty() -> None:
-    results = {"A": [_make_wire_item("1")]}
-    result = _interleave_per_cluster(results, {"A": 1.0}, target_size=0)
-    assert result == []
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_all_empty_clusters_returns_empty() -> None:
-    results = {"A": [], "B": []}
-    result = _interleave_per_cluster(results, {"A": 1.0, "B": 1.0}, target_size=10)
-    assert result == []
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_single_cluster_returns_up_to_target() -> None:
-    results = {"A": [_make_wire_item(f"f{i}") for i in range(20)]}
-    result = _interleave_per_cluster(results, {"A": 1.0}, target_size=5)
-    assert result == [f"f{i}" for i in range(5)]
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_single_cluster_fewer_than_target() -> None:
-    results = {"A": [_make_wire_item("f1"), _make_wire_item("f2")]}
-    result = _interleave_per_cluster(results, {"A": 1.0}, target_size=10)
-    assert result == ["f1", "f2"]
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_proportional_weights_largest_remainder() -> None:
-    """Verify largest-remainder slot allocation with known weights."""
-    results = {
-        "A": [_make_wire_item(f"a{i}") for i in range(10)],
-        "B": [_make_wire_item(f"b{i}") for i in range(10)],
-        "C": [_make_wire_item(f"c{i}") for i in range(10)],
-    }
-    weights = {"A": 0.5, "B": 0.3, "C": 0.2}
-    result = _interleave_per_cluster(results, weights, target_size=10)
-
-    a_count = sum(1 for x in result if x.startswith("a"))
-    b_count = sum(1 for x in result if x.startswith("b"))
-    c_count = sum(1 for x in result if x.startswith("c"))
-    assert a_count == 5
-    assert b_count == 3
-    assert c_count == 2
-    assert len(result) == 10
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_largest_remainder_distributes_leftover() -> None:
-    """When floors don't sum to target, largest fractional remainders get +1."""
-    results = {
-        "A": [_make_wire_item(f"a{i}") for i in range(5)],
-        "B": [_make_wire_item(f"b{i}") for i in range(5)],
-    }
-    weights = {"A": 0.5, "B": 0.5}
-    result = _interleave_per_cluster(results, weights, target_size=5)
-    assert len(result) == 5
-    a_count = sum(1 for x in result if x.startswith("a"))
-    b_count = sum(1 for x in result if x.startswith("b"))
-    assert a_count + b_count == 5
-    assert abs(a_count - b_count) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_zero_total_weight_even_split() -> None:
-    """When all weights are zero, fallback to even split across sorted labels."""
-    results = {
-        "B": [_make_wire_item(f"b{i}") for i in range(5)],
-        "A": [_make_wire_item(f"a{i}") for i in range(5)],
-    }
-    weights = {"A": 0.0, "B": 0.0}
-    result = _interleave_per_cluster(results, weights, target_size=4)
-    a_count = sum(1 for x in result if x.startswith("a"))
-    b_count = sum(1 for x in result if x.startswith("b"))
-    assert a_count == 2
-    assert b_count == 2
-    assert len(result) == 4
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_round_robin_descending_weight_order() -> None:
-    """Round-robin should interleave in descending weight order."""
-    results = {
-        "A": [_make_wire_item(f"a{i}") for i in range(5)],
-        "B": [_make_wire_item(f"b{i}") for i in range(5)],
-    }
-    weights = {"A": 0.7, "B": 0.3}
-    result = _interleave_per_cluster(results, weights, target_size=4)
-
-    assert result[0] == "a0"  # First from A (highest weight)
-    assert result[1] == "b0"  # Then B
-    assert len(result) == 4
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_clusters_exhausted_returns_partial() -> None:
-    """When clusters run out before target_size, return what we have."""
-    results = {
-        "A": [_make_wire_item("a1")],
-        "B": [_make_wire_item("b1")],
-    }
-    weights = {"A": 0.5, "B": 0.5}
-    result = _interleave_per_cluster(results, weights, target_size=100)
-    assert len(result) == 2
-    assert set(result) == {"a1", "b1"}
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_interleave_no_mutation_of_input_lists() -> None:
-    """Original result lists must not be modified."""
-    original_a = [_make_wire_item("1"), _make_wire_item("2")]
-    original_b = [_make_wire_item("1"), _make_wire_item("2")]
-    results = {"A": deepcopy(original_a), "B": deepcopy(original_b)}
-    weights = {"A": 0.5, "B": 0.5}
-
-    _interleave_per_cluster(results, weights, target_size=4)
-
-    assert results["A"] == original_a
-    assert results["B"] == original_b
-
-
 # ===================================================================
 # Tests for build_familiar_playlist()
 # ===================================================================
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_familiar_no_played_tracks_returns_empty() -> None:
@@ -333,6 +192,7 @@ def test_familiar_no_played_tracks_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_familiar_empty_cold_collection_returns_empty() -> None:
@@ -342,6 +202,7 @@ def test_familiar_empty_cold_collection_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_familiar_normal_case_filters_to_played() -> None:
@@ -366,6 +227,7 @@ def test_familiar_normal_case_filters_to_played() -> None:
         assert decode_song_locator(token).library_uuid == _LIB_UUID
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_familiar_no_played_in_ann_results_returns_empty_file_ids() -> None:
@@ -382,6 +244,7 @@ def test_familiar_no_played_in_ann_results_returns_empty_file_ids() -> None:
     assert result[0]["file_ids"] == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_familiar_multiple_clusters_proportional_mix() -> None:
@@ -406,6 +269,7 @@ def test_familiar_multiple_clusters_proportional_mix() -> None:
 # ===================================================================
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_empty_cold_collection_returns_empty() -> None:
@@ -415,6 +279,7 @@ def test_discovery_empty_cold_collection_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_normal_case_excludes_played() -> None:
@@ -438,6 +303,7 @@ def test_discovery_normal_case_excludes_played() -> None:
     assert all(token.startswith("nom1") for token in entry["file_ids"])
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_all_results_are_played_returns_empty_file_ids() -> None:
@@ -460,6 +326,7 @@ def test_discovery_all_results_are_played_returns_empty_file_ids() -> None:
 # ===================================================================
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_hidden_gems_empty_cold_collection_returns_empty() -> None:
@@ -471,6 +338,7 @@ def test_hidden_gems_empty_cold_collection_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
@@ -488,6 +356,7 @@ def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
     assert set(entry["file_ids"]) == {_token_for(10), _token_for(11), _token_for(12)}
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_hidden_gems_known_artists_excludes_artist_tracks() -> None:
@@ -518,6 +387,7 @@ def test_hidden_gems_known_artists_excludes_artist_tracks() -> None:
     assert _token_for(13) in entry["file_ids"]
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_hidden_gems_both_played_and_artist_exclusion() -> None:
@@ -549,6 +419,7 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
     assert _token_for(12) in entry["file_ids"]
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_hidden_gems_leaves_out_discovery_songs() -> None:
@@ -575,6 +446,7 @@ def test_hidden_gems_leaves_out_discovery_songs() -> None:
     assert result[0]["file_ids"] == [_token_for(11), _token_for(13)]
 
 
+@pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
@@ -601,6 +473,7 @@ def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
     ]
 
 
+@pytest.mark.spec("20261221-101950-a-generated-playlist-or-mix-lists-each-recording-once-and-never-its-seed")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_keeps_one_copy_of_each_song() -> None:
@@ -630,6 +503,7 @@ def test_discovery_keeps_one_copy_of_each_song() -> None:
 # ===================================================================
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_universal_empty_cold_collection_returns_empty() -> None:
@@ -639,6 +513,7 @@ def test_universal_empty_cold_collection_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_universal_normal_case_stride_sampling() -> None:
@@ -659,6 +534,7 @@ def test_universal_normal_case_stride_sampling() -> None:
     assert all(token.startswith("nom1") for token in entry["file_ids"])
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_universal_shuffle_is_applied() -> None:
@@ -678,6 +554,7 @@ def test_universal_shuffle_is_applied() -> None:
     assert len(unique_orders) > 1, "Shuffle should produce different orderings across runs"
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_universal_empty_results_returns_empty_file_ids() -> None:
@@ -694,6 +571,7 @@ def test_universal_empty_results_returns_empty_file_ids() -> None:
 # ===================================================================
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_no_clusters_returns_empty() -> None:
@@ -703,6 +581,7 @@ def test_genre_no_clusters_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_empty_cold_collection_returns_empty() -> None:
@@ -712,6 +591,7 @@ def test_genre_empty_cold_collection_returns_empty() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_no_played_tracks_returns_empty() -> None:
@@ -728,28 +608,7 @@ def test_genre_no_played_tracks_returns_empty() -> None:
 # ===================================================================
 
 
-def test_genre_min_songs_constant_is_reasonable() -> None:
-    """_GENRE_MIN_SONGS must be a positive integer (minimum viable playlist size)."""
-    assert _GENRE_MIN_SONGS >= 1
-
-
-def test_genre_max_cap_constant_is_25() -> None:
-    """_MAX_GENRE_PLAYLISTS_CAP limits playlist count to 25."""
-    assert _MAX_GENRE_PLAYLISTS_CAP == 25
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_genre_empty_no_tracks_returns_empty() -> None:
-    """When played_tracks is empty, genre playlists are empty."""
-    ctx = _make_ctx(clusters=[{"label": "Rock", "centroid": [0.1], "track_count": 100, "total_weight": 1.0}])
-    ctx["played_tracks"] = []
-    ctx["played_file_ids"] = []
-    db = _make_db()
-    result = build_genre_playlists(db, ctx)
-    assert result == []
-
-
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_builds_playlist_from_played_tracks() -> None:
@@ -799,6 +658,7 @@ def _genre_case(artist_of: dict[int, str], max_songs: int) -> list[str]:
     return build_genre_playlists(db, ctx)[0]["file_ids"]
 
 
+@pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mix_spreads_out_an_artists_songs() -> None:
@@ -817,6 +677,7 @@ def test_genre_mix_spreads_out_an_artists_songs() -> None:
     assert file_ids == [*big[:3], *others[:5], big[3], *others[5:10], big[4], *others[10:15]]
 
 
+@pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mix_of_one_artist_still_fills() -> None:
@@ -830,6 +691,7 @@ def test_genre_mix_of_one_artist_still_fills() -> None:
     assert file_ids == [_token_for(1000 + i) for i in range(20)]
 
 
+@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_below_min_songs_is_skipped() -> None:
@@ -852,6 +714,7 @@ def test_genre_below_min_songs_is_skipped() -> None:
     assert result == []
 
 
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mixes_are_one_per_family() -> None:

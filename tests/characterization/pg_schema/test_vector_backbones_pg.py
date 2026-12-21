@@ -8,6 +8,7 @@ from sqlalchemy import event, text
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
+@pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
 @pytest.mark.parametrize(
     ("backbone", "vectors"),
     [
@@ -33,6 +34,7 @@ def test_each_backbone_stores_its_own_size_and_searches_by_cosine(db, seed_data,
         db._scoped.commit()
 
 
+@pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
 def test_a_drain_moves_its_rows_in_chunks_each_its_own_statement(db, seed_data) -> None:
     """One UPDATE over 25,809 hot effnet rows hits the 30 s statement timeout.
 

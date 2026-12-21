@@ -43,6 +43,8 @@ def _service(db) -> LibraryFacade:
 class TestSongSemanticQueryBoundary:
     """Semantic read boundary against real persistence (no mocks)."""
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_get_song_tags_returns_opaque_locator_for_identity(self, db, seed_data):
         """The typed result carries the opaque locator of the same identity."""
         song = seed_data["song_identities"][0]
@@ -59,6 +61,8 @@ class TestSongSemanticQueryBoundary:
             "nom:genre": "rock",
         }
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_get_song_tags_cross_library_identity(self, db, seed_data):
         """A song in a different library resolves against the real read path.
 
@@ -78,6 +82,8 @@ class TestSongSemanticQueryBoundary:
         # No seeded tags on this song: the typed contract still holds.
         assert result.tags == []
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_get_files_by_ids_round_trips_semantic_locators(self, db, seed_data):
         """Query carriers project back to the opaque locators of the inputs."""
         songs = list(seed_data["song_identities"][:2])

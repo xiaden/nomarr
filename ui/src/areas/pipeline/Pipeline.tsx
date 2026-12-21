@@ -1,10 +1,16 @@
-import { CircleStop, Plus, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { Check, CircleStop, Plus, RefreshCw, Trash2, Wrench } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AreaPage } from "@/areas/AreaPage";
 import { FULL_WRITE_PENDING, STAGE_EXPLAINERS, WATCH_EXPLAINER } from "@/copy/pipeline";
-import { type Library, useLibraries, useLibraryActions, type WriteAuthority } from "@/lib/libraries";
+import {
+  type Library,
+  type LibraryChanges,
+  useLibraries,
+  useLibraryActions,
+  type WriteAuthority,
+} from "@/lib/libraries";
 import { describeLibrary, STAGES, type StageKey } from "@/lib/stage";
 import { useStatus } from "@/lib/status";
 import { Button } from "@/ui/Button";
@@ -60,6 +66,19 @@ function Choice<T extends string>({
   );
 }
 
+type SavedField = keyof LibraryChanges;
+
+/** Shows that a setting is being saved, then briefly that it was saved. */
+function SaveMark({ field, saving, saved }: { field: SavedField; saving?: SavedField; saved?: SavedField }) {
+  if (saving === field) return <span className="text-xs text-faint">Saving…</span>;
+  if (saved !== field) return null;
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-calm">
+      <Check className="size-3.5" /> Saved
+    </span>
+  );
+}
+
 function LibraryCard({ library }: { library: Library }) {
   const snapshot = useStatus();
   const status = snapshot?.libraries.find((entry) => entry.library_uuid === library.library_uuid);
@@ -68,8 +87,21 @@ function LibraryCard({ library }: { library: Library }) {
   const [stage, setStage] = useState<StageKey | undefined>();
   const [authority, setAuthority] = useState<WriteAuthority>("none");
   const [name, setName] = useState(library.name);
-  const update = (changes: Parameters<typeof actions.update.mutate>[0]["changes"]) =>
-    actions.update.mutate({ library, changes });
+  const [saved, setSaved] = useState<SavedField>();
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(undefined), 2500);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+  const saving = actions.update.isPending
+    ? (Object.keys(actions.update.variables?.changes ?? {})[0] as SavedField | undefined)
+    : undefined;
+  const update = (changes: LibraryChanges) => {
+    const field = Object.keys(changes)[0] as SavedField;
+    setSaved(undefined);
+    actions.update.mutate({ library, changes }, { onSuccess: () => setSaved(field) });
+  };
+  const mark = (field: SavedField) => <SaveMark field={field} saving={saving} saved={saved} />;
   const scanning = status?.pipeline?.scan_state === "scanning";
   const failure = actions.update.error ?? actions.remove.error ?? actions.repairTags.error ?? actions.cancelScan.error;
 
@@ -137,6 +169,10 @@ function LibraryCard({ library }: { library: Library }) {
               />
               automatically after analysis
             </label>
+            <span className="ml-3">
+              {mark("file_write_mode")}
+              {mark("library_auto_write")}
+            </span>
             <p className="mt-1 text-faint">{FULL_WRITE_PENDING}</p>
           </div>
 
@@ -167,6 +203,7 @@ function LibraryCard({ library }: { library: Library }) {
               options={["off", "poll", "event"] as const}
               onChange={(mode) => update({ watch_mode: mode })}
             />
+            <span className="ml-3">{mark("watch_mode")}</span>
             <p className="mt-1 text-faint">{WATCH_EXPLAINER}</p>
           </div>
 
@@ -186,6 +223,7 @@ function LibraryCard({ library }: { library: Library }) {
             >
               Rename
             </Button>
+            {mark("name")}
             <span className="flex-1" />
             <ConfirmButton
               title={`Remove ${library.name}?`}

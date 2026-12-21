@@ -14,6 +14,7 @@ from nomarr.helpers import telemetry
 
 # Spec: a trace starts at an HTTP request and holds the SQL it ran; SQL outside any request
 # (worker polls, every few seconds) is dropped so it cannot flood the trace store.
+@pytest.mark.spec("20261221-073412-a-trace-starts-at-an-http-request-and-sql-outside-any-request-is-dropped")
 @pytest.mark.unit
 def test_sql_is_kept_inside_requests_and_dropped_outside() -> None:
     exporter = InMemorySpanExporter()
@@ -33,6 +34,7 @@ def test_sql_is_kept_inside_requests_and_dropped_outside() -> None:
 
 
 # Spec: tracing is off unless an OTLP endpoint is configured; off, nothing is patched.
+@pytest.mark.spec("20261221-073412-tracing-starts-only-when-an-otlp-endpoint-is-configured-and-otel-is-not-")
 @pytest.mark.unit
 def test_tracing_is_off_without_an_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
@@ -47,6 +49,7 @@ def test_tracing_is_off_without_an_endpoint(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 # Spec: health polls and static files are not traced; API calls are.
+@pytest.mark.spec("20261221-073412-health-polls-and-static-assets-are-not-traced-while-api-calls-are")
 @pytest.mark.unit
 def test_polled_urls_are_excluded() -> None:
     from opentelemetry.util.http import parse_excluded_urls
@@ -61,6 +64,7 @@ def test_polled_urls_are_excluded() -> None:
 
 
 # Spec: a play link's signature never reaches the trace backend (the link grants audio access for hours).
+@pytest.mark.spec("20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials")
 @pytest.mark.unit
 def test_play_link_signature_is_redacted_from_recorded_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi import FastAPI

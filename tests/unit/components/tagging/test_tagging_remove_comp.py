@@ -43,6 +43,8 @@ def _vorbis_keys(path: Path, constructor: type) -> list[str]:
 class TestRemoveVorbisTags:
     """Site 2: Vorbis removal must delete seeded namespaced tags and report the true count."""
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize(
@@ -70,6 +72,8 @@ class TestRemoveVorbisTags:
 class TestRemoveId3Tags:
     """The MP3 helper is already correct pre-fix (sweep evidence for P3-S4)."""
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.integration
     def test_removes_namespaced_txxx_and_keeps_non_namespaced(self, tmp_path: Path) -> None:
         target = tmp_path / "song.mp3"
@@ -92,6 +96,8 @@ class TestRemoveId3Tags:
 class TestRemoveMp4Tags:
     """The MP4 helper is already correct pre-fix (sweep evidence for P3-S4)."""
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_removes_namespaced_freeform_atoms_and_keeps_others(self, tmp_path: Path) -> None:
@@ -114,6 +120,7 @@ class TestRemoveMp4Tags:
 class TestRemoveAccurateZero:
     """An unseeded file reports 0 and is not rewritten."""
 
+    @pytest.mark.spec("20261221-073412-removing-nomarr-tags-returns-the-number-removed-and-does-not-rewrite-a-f")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_unseeded_fixture_returns_zero_without_saving(self, tmp_path: Path) -> None:
@@ -130,6 +137,7 @@ class TestRemoveAccurateZero:
 class TestRemoveTagsFromFileGuards:
     """``remove_tags_from_file`` path/extension guards."""
 
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     def test_invalid_path_raises_value_error(self, tmp_path: Path) -> None:
         target = tmp_path / "song.flac"
         target.write_bytes(b"x")
@@ -144,6 +152,7 @@ class TestRemoveTagsFromFileGuards:
         with pytest.raises(ValueError, match="invalid path"):
             remove_tags_from_file(invalid, "nom")
 
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     def test_unsupported_extension_raises_runtime_error(self, tmp_path: Path) -> None:
         target = tmp_path / "song.wav"
         target.write_bytes(b"headerless audio bytes")

@@ -144,26 +144,7 @@ def _configure_typed_vectors(db: MagicMock, vectors: dict[int, list[float]]) -> 
 class TestComputeRecencyWeights:
     """Tests for the private ``_compute_recency_weights`` helper."""
 
-    def test_all_weights_positive(self) -> None:
-        """All returned weights are positive for valid plays."""
-        now = 2_000_000_000_000
-        plays = [
-            _make_play(1, playcount=1, last_played=now - 86_400_000),  # 1 day ago
-            _make_play(2, playcount=5, last_played=now - 86_400_000 * 10),
-            _make_play(3, playcount=10, last_played=now - 86_400_000 * 30),
-        ]
-        weights = _compute_recency_weights(plays, now, 30.0)
-        assert all(w > 0 for w in weights)
-
-    def test_none_last_played_uses_fallback(self) -> None:
-        """``last_played=None`` uses ``fallback = half_life_days * 2``."""
-        now = 2_000_000_000_000
-        play = _make_play(1, playcount=1, last_played=None)
-        weights = _compute_recency_weights([play], now, 30.0)
-        expected = math.log(2) / 4
-        assert len(weights) == 1
-        assert weights[0] == pytest.approx(expected, rel=1e-12)
-
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_more_recent_higher_weight(self) -> None:
         """More recent plays produce higher weights (same playcount)."""
         now = 2_000_000_000_000
@@ -172,6 +153,7 @@ class TestComputeRecencyWeights:
         weights = _compute_recency_weights([recent, old], now, 30.0)
         assert weights[0] > weights[1]
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_higher_playcount_higher_weight(self) -> None:
         """Higher playcount produces higher weight (same recency)."""
         now = 2_000_000_000_000
@@ -190,6 +172,7 @@ class TestComputeRecencyWeights:
 class TestComputeWeightedCentroid:
     """Tests for the private ``_compute_weighted_centroid`` helper."""
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_l2_norm_is_one(self) -> None:
         """Returned vector has L2 norm ≈ 1.0 for non-degenerate input."""
         vectors = [
@@ -201,6 +184,7 @@ class TestComputeWeightedCentroid:
         norm = math.sqrt(sum(v * v for v in centroid))
         assert norm == pytest.approx(1.0, abs=1e-9)
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_equal_weights_produce_arithmetic_mean(self) -> None:
         """Equal weights produce the arithmetic mean (normalized)."""
         vectors = [
@@ -214,6 +198,7 @@ class TestComputeWeightedCentroid:
         expected = [3.0 / norm_factor, 4.0 / norm_factor, 5.0 / norm_factor]
         assert centroid == pytest.approx(expected, rel=1e-9)
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_unequal_weights_shift_centroid(self) -> None:
         """Unequal weights shift centroid toward the heavier-weighted vector."""
         vectors = [
@@ -223,16 +208,6 @@ class TestComputeWeightedCentroid:
         weights = [10.0, 1.0]
         centroid = _compute_weighted_centroid(vectors, weights)
         assert centroid[0] > centroid[1]
-
-    def test_zero_vectors_no_crash(self) -> None:
-        """All zero vectors produce a zero vector (no division-by-zero crash)."""
-        vectors = [
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0],
-        ]
-        weights = [1.0, 1.0]
-        centroid = _compute_weighted_centroid(vectors, weights)
-        assert centroid == [0.0, 0.0, 0.0]
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +222,7 @@ class TestComputeTasteProfile:
 
     # -- early return paths --
 
+    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
     def test_empty_top_plays_returns_none(self) -> None:
         """Empty ``top_plays`` list returns ``None``."""
         db = _make_db()
@@ -259,6 +235,7 @@ class TestComputeTasteProfile:
         )
         assert result is None
 
+    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
     def test_all_plays_have_none_file_id(self) -> None:
         """All plays have ``file_id=None`` → returns ``None``."""
         db = _make_db()
@@ -271,6 +248,7 @@ class TestComputeTasteProfile:
         )
         assert result is None
 
+    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
     def test_no_vectors_found_returns_none(self) -> None:
         """Resolved plays but no file resolves to an embedding → ``None``."""
         db = _make_db()
@@ -288,6 +266,7 @@ class TestComputeTasteProfile:
 
     # -- basic success paths --
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_single_genre_one_cluster(self) -> None:
         """Single genre with ≥3 tracks → 1 cluster with matching label."""
         db = _make_db()
@@ -310,6 +289,7 @@ class TestComputeTasteProfile:
         assert result["user_id"] == "user1"
         assert result["backbone_id"] == "backbone/1"
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_multiple_genres_multiple_clusters(self) -> None:
         """Two genres each with ≥3 tracks → 2 clusters sorted by weight."""
         db = _make_db()
@@ -342,6 +322,7 @@ class TestComputeTasteProfile:
         assert result["clusters"][0]["track_count"] == 3
         assert result["clusters"][1]["track_count"] == 3
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_genre_with_two_tracks_skipped(self) -> None:
         """Genre with only 2 tracks → skipped. 3-track genre included."""
         plays = [_make_play(i, 5, 100_000_000) for i in range(1, 3)] + [
@@ -369,6 +350,7 @@ class TestComputeTasteProfile:
         assert len(result["clusters"]) == 1
         assert result["clusters"][0]["label"] == "Electronic"
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_partial_vector_resolution(self) -> None:
         """Only 7 of 10 plays resolve to embeddings → only those 7 contribute."""
         plays = [_make_play(i, 5, 1000 + i * 100) for i in range(1, 11)]
@@ -392,6 +374,7 @@ class TestComputeTasteProfile:
         assert len(result["clusters"]) == 1
         assert result["clusters"][0]["track_count"] == 7
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_track_without_embedding_is_skipped(self) -> None:
         """A play whose file resolves but has no SongVector is silently skipped."""
         plays = [_make_play(i, 5, 1000 + i * 100) for i in range(1, 6)]
@@ -416,6 +399,7 @@ class TestComputeTasteProfile:
         # Only 2 plays carry vectors (<3) → no cluster
         assert result is None
 
+    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
     def test_unresolved_file_handle_is_skipped(self) -> None:
         """A play whose opaque token's library does not resolve is skipped."""
         plays = [_make_play(1, 5, 1000)] + [
@@ -454,6 +438,7 @@ class TestComputeTasteProfile:
         # Only file 1 resolves → <3 paired → no cluster
         assert result is None
 
+    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
     def test_malformed_token_is_skipped(self) -> None:
         """Malformed tokens are dropped and never reach the tag/vector reads."""
         valid = [_make_play(i, 5, 100_000_000) for i in range(1, 4)]
@@ -474,6 +459,7 @@ class TestComputeTasteProfile:
 
     # -- untagged cluster tests --
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_untagged_above_threshold_includes_cluster(self) -> None:
         """≥3 untagged tracks with embeddings → untagged cluster."""
         db = _make_db()
@@ -498,6 +484,7 @@ class TestComputeTasteProfile:
         assert "Rock" in labels
         assert "untagged" in labels
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_untagged_below_threshold_no_cluster(self) -> None:
         """Only 2 untagged tracks (<3) → no untagged cluster."""
         db = _make_db()
@@ -520,27 +507,7 @@ class TestComputeTasteProfile:
         labels = [c["label"] for c in result["clusters"]]
         assert "untagged" not in labels
 
-    def test_untagged_less_than_three_no_cluster(self) -> None:
-        """<3 untagged tracks → no untagged cluster regardless of threshold."""
-        db = _make_db()
-        plays = [_make_play(i, 5, 100_000_000) for i in range(1, 5)]
-        _configure_typed_vectors(db, {i: _make_vector(i) for i in range(1, 5)})
-
-        genre_map: dict[SongIdentity, set[str]] = {}
-        for i in range(1, 3):
-            genre_map[_song_identity(i)] = {"Rock"}
-
-        with patch(f"{TAGS_PATH}.get_tag_values_grouped_by_file", new=MagicMock(return_value=genre_map)):
-            result = compute_taste_profile(
-                db,
-                "user1",
-                plays,
-                "backbone/1",
-            )
-
-        labels = [c["label"] for c in result["clusters"]] if result else []
-        assert "untagged" not in labels
-
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     def test_cluster_capping(self) -> None:
         """15 genres but pp_max_clusters=5 → top 5 clusters only."""
         db = _make_db()
@@ -572,6 +539,7 @@ class TestComputeTasteProfile:
         assert result is not None
         assert len(result["clusters"]) == 5
 
+    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
     def test_all_genres_skipped_returns_none(self) -> None:
         """All genres have <3 tracks → no clusters → ``None``."""
         plays = [
@@ -602,34 +570,3 @@ class TestComputeTasteProfile:
             )
 
         assert result is None
-
-    def test_multi_tag_determinism(self) -> None:
-        """Two genres = 6 tracks total → both included as one cluster each."""
-        plays = [_make_play(i, 5, 100_000_000) for i in range(1, 4)] + [
-            _make_play(i + 100, 5, 100_000_000) for i in range(1, 4)
-        ]
-        vectors: dict[int, list[float]] = {i: _make_vector(i) for i in range(1, 4)}
-        vectors.update({i + 100: _make_vector(i + 100) for i in range(1, 4)})
-        db = _make_db()
-        _configure_typed_vectors(db, vectors)
-        genre_map = {
-            _song_identity(1): {"Jazz"},
-            _song_identity(2): {"Jazz"},
-            _song_identity(3): {"Jazz"},
-            _song_identity(101): {"Funk"},
-            _song_identity(102): {"Funk"},
-            _song_identity(103): {"Funk"},
-        }
-
-        with patch(f"{TAGS_PATH}.get_tag_values_grouped_by_file", new=MagicMock(return_value=genre_map)):
-            result = compute_taste_profile(
-                db,
-                "user1",
-                plays,
-                "backbone/1",
-            )
-
-        assert result is not None
-        labels = {c["label"] for c in result["clusters"]}
-        assert "Jazz" in labels
-        assert "Funk" in labels

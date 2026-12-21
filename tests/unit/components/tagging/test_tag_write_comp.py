@@ -16,8 +16,6 @@ from unittest.mock import MagicMock, call
 import pytest
 
 from nomarr.components.tagging.tag_write_comp import (
-    add_song_tag,
-    delete_song_tags,
     relink_tag_edges,
     set_song_tags,
     set_song_tags_batch,
@@ -36,6 +34,7 @@ def _song_identity(song_id: int) -> SongIdentity:
 class TestSetSongTags:
     """Tests for set_song_tags."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_replaces_requested_tag_name_and_keeps_other_tags(self) -> None:
@@ -57,6 +56,7 @@ class TestSetSongTags:
             ],
         )
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_empty_values_remove_only_requested_name(self) -> None:
@@ -74,46 +74,11 @@ class TestSetSongTags:
             [SongTagAssignment(name="mood", value="happy", namespace="default")],
         )
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_handles_missing_existing_tags(self) -> None:
-        mock_db = MagicMock()
-        song_identity = _song_identity(1)
-        mock_db.library.list_tags_for_song.return_value = ()
-
-        set_song_tags(mock_db, song_identity, "genre", ["rock"])
-
-        mock_db.library.replace_song_tags.assert_called_once_with(
-            song_identity,
-            [SongTagAssignment(name="genre", value="rock", namespace="default")],
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_writes_using_supplied_song_identity(self) -> None:
-        mock_db = MagicMock()
-        song = _song_identity(999)
-        mock_db.library.list_tags_for_song.return_value = ()
-
-        set_song_tags(mock_db, song, "genre", ["rock"])
-
-        mock_db.library.list_tags_for_song.assert_called_once_with(song)
-        mock_db.library.replace_song_tags.assert_called_once()
-
 
 class TestSetSongTagsBatch:
     """Tests for set_song_tags_batch."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_immediately_for_empty_entries(self) -> None:
-        mock_db = MagicMock()
-
-        set_song_tags_batch(mock_db, [])
-
-        mock_db.library.list_song_tags_for_songs.assert_not_called()
-        mock_db.library.replace_song_tags.assert_not_called()
-
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_processes_multiple_entries_per_song_with_single_replace(self) -> None:
@@ -156,67 +121,10 @@ class TestSetSongTagsBatch:
         ]
 
 
-class TestAddSongTag:
-    """Tests for add_song_tag."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_appends_tag_via_replace_song_tags(self) -> None:
-        mock_db = MagicMock()
-        song_identity = _song_identity(1)
-        mock_db.library.list_tags_for_song.return_value = (
-            SongTagAssignment(name="mood", value="happy", namespace="default"),
-        )
-
-        add_song_tag(mock_db, song_identity, "genre", "rock")
-
-        mock_db.library.replace_song_tags.assert_called_once_with(
-            song_identity,
-            [
-                SongTagAssignment(name="mood", value="happy", namespace="default"),
-                SongTagAssignment(name="genre", value="rock", namespace="default"),
-            ],
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_uses_supplied_song_identity_without_resolution(self) -> None:
-        mock_db = MagicMock()
-        song_identity = _song_identity(999)
-        mock_db.library.list_tags_for_song.return_value = ()
-
-        add_song_tag(mock_db, song_identity, "genre", "rock")
-
-        mock_db.library.list_tags_for_song.assert_called_once_with(song_identity)
-        mock_db.library.replace_song_tags.assert_called_once()
-
-
-class TestDeleteSongTags:
-    """Tests for delete_song_tags."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_deletes_all_edges_for_song(self) -> None:
-        mock_db = MagicMock()
-        song_identity = _song_identity(1)
-        delete_song_tags(mock_db, song_identity)
-
-        mock_db.library.remove_song_tags.assert_called_once_with(song_identity)
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_deletes_using_supplied_song_identity_without_resolution(self) -> None:
-        mock_db = MagicMock()
-        song_identity = _song_identity(999)
-
-        delete_song_tags(mock_db, song_identity)
-
-        mock_db.library.remove_song_tags.assert_called_once_with(song_identity)
-
-
 class TestRelinkTagEdges:
     """Tests for relink_tag_edges."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_zero_result_when_source_equals_target(self) -> None:
@@ -227,30 +135,3 @@ class TestRelinkTagEdges:
 
         assert result == RelinkResult(moved=0, skipped=0, source_orphaned=0)
         mock_db.library.relink_tags.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_delegates_relink_to_facade(self) -> None:
-        mock_db = MagicMock()
-        source = TagRef(name="genre", value="old", namespace="default")
-        target = TagRef(name="genre", value="rock", namespace="default")
-        mock_db.library.relink_tags.return_value = RelinkResult(moved=2, skipped=0, source_orphaned=1)
-
-        result = relink_tag_edges(mock_db, source, target)
-
-        assert result == RelinkResult(moved=2, skipped=0, source_orphaned=1)
-        mock_db.library.relink_tags.assert_called_once_with(source, target, songs=None)
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_passes_song_identities_when_provided(self) -> None:
-        mock_db = MagicMock()
-        source = TagRef(name="genre", value="old", namespace="default")
-        target = TagRef(name="genre", value="rock", namespace="default")
-        song_identities = [_song_identity(1), _song_identity(2)]
-        mock_db.library.relink_tags.return_value = RelinkResult(moved=1, skipped=1, source_orphaned=0)
-
-        result = relink_tag_edges(mock_db, source, target, song_identities=song_identities)
-
-        assert result == RelinkResult(moved=1, skipped=1, source_orphaned=0)
-        mock_db.library.relink_tags.assert_called_once_with(source, target, songs=song_identities)

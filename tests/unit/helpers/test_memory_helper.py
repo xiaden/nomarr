@@ -17,6 +17,7 @@ def _rss_mb() -> int:
 # Spec: memory a burst of threaded work freed goes back to the system instead of staying in
 # glibc's per-thread arenas (the main process held 4.15 GB on 2026-12-20, ~2.6 GB of it in
 # arena blocks). Mid-size allocations are the ones glibc, not pymalloc, serves.
+@pytest.mark.spec("20261221-073411-a-background-heap-trimmer-returns-freed-thread-arena-memory-to-the-syste")
 @pytest.mark.unit
 def test_freed_heap_goes_back_to_the_system() -> None:
     if memory_helper._libc() is None:
@@ -41,6 +42,7 @@ def test_freed_heap_goes_back_to_the_system() -> None:
 
 
 # Spec: the trimmer runs in the background and stops when asked.
+@pytest.mark.spec("20261221-073411-a-background-heap-trimmer-returns-freed-thread-arena-memory-to-the-syste")
 @pytest.mark.unit
 def test_trimmer_runs_and_stops() -> None:
     if memory_helper._libc() is None:

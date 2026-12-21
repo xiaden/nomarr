@@ -122,7 +122,9 @@ def sign_play_link(file_id: str, *, now: float | None = None) -> tuple[int, str]
     return expires, _play_signature(file_id, expires)
 
 
-async def verify_play_link(file_id: str, exp: int, sig: str) -> None:
+async def verify_play_link(file_id: str, exp: int | None = None, sig: str | None = None) -> None:
     """FastAPI dependency: the request carries an unexpired signature for this file."""
+    if exp is None or sig is None:
+        raise HTTPException(status_code=401, detail="Missing play link")
     if exp < now_s().value or not hmac.compare_digest(sig, _play_signature(file_id, exp)):
         raise HTTPException(status_code=403, detail="Play link is invalid or has expired")

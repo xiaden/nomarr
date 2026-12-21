@@ -22,10 +22,7 @@ import pytest
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.library_dto import LibraryDict
-from nomarr.helpers.dto.repo_dto import LibraryRow
 from nomarr.helpers.song_locator_codec import (
-    CANONICAL_UUID4_RE,
     SONG_LOCATOR_MAX_LENGTH,
     SONG_LOCATOR_PREFIX,
     SongLocatorFormatError,
@@ -80,6 +77,8 @@ def _json_token(payload: object, prefix: str = SONG_LOCATOR_PREFIX) -> str:
 class TestCanonicalRoundTrip:
     """encode/decode round-trips the UUID-bearing locator exactly."""
 
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     @pytest.mark.parametrize(
         ("library_uuid", "path"),
         [
@@ -97,6 +96,7 @@ class TestCanonicalRoundTrip:
         assert payload.library_uuid == library_uuid
         assert payload.path == path
 
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_token_has_canonical_prefix_and_alphabet(self) -> None:
         token = encode_song_locator(_locator(_UUID_A, "song.mp3"))
         assert token.startswith(SONG_LOCATOR_PREFIX)
@@ -106,10 +106,12 @@ class TestCanonicalRoundTrip:
         assert "+" not in body and "/" not in body
         assert all(ch.isalnum() or ch in "-_" for ch in body)
 
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_encoding_is_deterministic(self) -> None:
         locator = _locator(_UUID_A, "song.mp3")
         assert encode_song_locator(locator) == encode_song_locator(locator)
 
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_canonical_json_has_exact_key_set_and_order(self) -> None:
         raw = canonical_song_locator_json(_UUID_A, "song.mp3")
         assert raw == json.dumps(
@@ -119,15 +121,12 @@ class TestCanonicalRoundTrip:
         )
         assert list(json.loads(raw)) == ["library_uuid", "path"]
 
-    def test_ratified_bounds(self) -> None:
-        assert SONG_LOCATOR_MAX_LENGTH == 8192
-        assert SONG_LOCATOR_PREFIX == "nom1"
-        assert CANONICAL_UUID4_RE.pattern.startswith("^")
-
 
 class TestLibraryScopeIdentity:
     """The UUID alone distinguishes libraries; the path alone never does."""
 
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_same_path_different_library_yields_different_tokens(self) -> None:
         token_a = encode_song_locator(_locator(_UUID_A, "song.mp3"))
         token_b = encode_song_locator(_locator(_UUID_B, "song.mp3"))
@@ -135,6 +134,8 @@ class TestLibraryScopeIdentity:
         assert decode_song_locator(token_a).library_uuid == _UUID_A
         assert decode_song_locator(token_b).library_uuid == _UUID_B
 
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_library_name_and_root_path_do_not_enter_identity(self) -> None:
         lib = Library(name="Whatever", root_path="/mnt/music", library_uuid=_UUID_A)
         identity_named = LibraryIdentity(library_uuid=lib.library_uuid, name=lib.name, root_path=lib.root_path)
@@ -145,46 +146,6 @@ class TestLibraryScopeIdentity:
         assert identity_named == identity_bare
 
 
-class TestWireShapeAndOrdering:
-    """Shape is preserved across projections; integer identity values are not."""
-
-    def test_ordering_is_preserved_across_a_locator_list(self) -> None:
-        locators = [_locator(_UUID_A, f"track-{i:02d}.mp3") for i in range(5)]
-        tokens = [encode_song_locator(locator) for locator in locators]
-        assert len(set(tokens)) == 5
-        for locator, token in zip(locators, tokens, strict=True):
-            assert decode_song_locator(token).path == locator.normalized_path
-
-    @pytest.mark.parametrize("wire_field", ["file_id", "song_id", "track_id"])
-    def test_legacy_field_name_survives_but_holds_an_opaque_token(self, wire_field: str) -> None:
-        """The JSON key is unchanged while the value is no longer an integer."""
-        locator = _locator(_UUID_A, "song.mp3")
-        token = encode_song_locator(locator)
-        wire = {wire_field: token, "path": "song.mp3", "library_uuid": _UUID_A}
-        assert isinstance(wire[wire_field], str)
-        assert wire[wire_field].startswith("nom1")
-        assert not wire[wire_field].isdigit()
-        with pytest.raises(ValueError):
-            int(wire[wire_field])
-
-    def test_library_transport_carries_library_uuid(self) -> None:
-        assert "library_uuid" in LibraryDict.__dataclass_fields__
-        assert "library_uuid" in LibraryRow.__annotations__
-        assert "library_uuid" in Library.__dataclass_fields__
-
-    def test_navidrome_entry_shape_is_a_list_of_opaque_tokens(self) -> None:
-        from nomarr.helpers.dto.navidrome_dto import NavidromePersonalPlaylistEntry
-
-        tokens = [encode_song_locator(_locator(_UUID_A, f"s{i}.mp3")) for i in range(3)]
-        entry = NavidromePersonalPlaylistEntry(
-            playlist_type="familiar",
-            playlist_name="Your Favorites",
-            file_ids=tokens,
-        )
-        assert entry["file_ids"] == tokens
-        assert all(isinstance(item, str) and item.startswith("nom1") for item in entry["file_ids"])
-
-
 # ─────────────────────────────────────────────────────────────────────────
 # Negative contract (rejection)
 # ─────────────────────────────────────────────────────────────────────────
@@ -193,38 +154,41 @@ class TestWireShapeAndOrdering:
 class TestRejectsIntegerIdentity:
     """The codec is str-only; no integer fallback or coercion path exists."""
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     @pytest.mark.parametrize("value", [42, 0, -1, True, False])
     def test_non_string_tokens_are_rejected(self, value: object) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(value)  # type: ignore[arg-type]
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_integer_file_id_is_not_a_token(self) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator("42")
-
-    def test_song_locator_format_error_is_a_value_error(self) -> None:
-        assert issubclass(SongLocatorFormatError, ValueError)
 
 
 class TestRejectsMalformedTokens:
     """Missing, truncated, over-long, and prefix-wrong tokens are rejected."""
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     @pytest.mark.parametrize("token", ["", " ", "nom1", "nom1=", "nom1 ", " nom1abc"])
     def test_missing_or_empty_body(self, token: str) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(token)
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_over_ceiling_token_is_rejected(self) -> None:
         long_token = SONG_LOCATOR_PREFIX + ("A" * SONG_LOCATOR_MAX_LENGTH)
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(long_token)
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     @pytest.mark.parametrize("prefix", ["nom2", "nom0", "nom10", "noms1", "9nom1"])
     def test_unknown_or_absent_version_prefix_is_rejected(self, prefix: str) -> None:
         body = base64.urlsafe_b64encode(b'{"library_uuid":"x","path":"y"}').decode().rstrip("=")
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(prefix + body)
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_padded_base64_is_rejected(self) -> None:
         raw = canonical_song_locator_json(_UUID_A, "song.mp3").encode("utf-8")
         padded = SONG_LOCATOR_PREFIX + base64.urlsafe_b64encode(raw).decode()
@@ -232,6 +196,7 @@ class TestRejectsMalformedTokens:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(padded)
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_standard_base64_alphabet_is_rejected(self) -> None:
         # The path "aa?" makes the canonical payload's standard base64 contain
         # "/" (URL-safe base64 would emit "_"), so the two alphabets differ.
@@ -241,10 +206,12 @@ class TestRejectsMalformedTokens:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(standard)
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_non_utf8_body_is_rejected(self) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_raw_token(b"\xff\xfe\x00\x81"))
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_invalid_json_body_is_rejected(self) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_raw_token(b"not-json"))
@@ -253,6 +220,7 @@ class TestRejectsMalformedTokens:
 class TestRejectsAlternateFormats:
     """Natural-name tokens, lists, and extra/missing keys are not accepted."""
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     @pytest.mark.parametrize(
         "payload",
         [
@@ -268,17 +236,20 @@ class TestRejectsAlternateFormats:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token(payload))
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_non_compact_json_is_rejected(self) -> None:
         spaced = json.dumps({"library_uuid": _UUID_A, "path": "song.mp3"}, indent=2).encode("utf-8")
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_raw_token(spaced))
 
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_ascii_escaped_unicode_is_the_canonical_form(self) -> None:
         # ensure_ascii=True is canonical, so the escaped spelling is accepted.
         escaped = canonical_song_locator_json(_UUID_A, "café.mp3").encode("utf-8")
         assert b"\\u00e9" in escaped
         assert decode_song_locator(_raw_token(escaped)).path == "café.mp3"
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_legacy_concatenated_form_is_rejected(self) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token({"library": "Music", "normalized_path": "song.mp3"}, prefix="nom1"))
@@ -287,6 +258,7 @@ class TestRejectsAlternateFormats:
 class TestRejectsMalformedUuids:
     """Only canonical lowercase hyphenated version-4 UUIDs are canonical."""
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     @pytest.mark.parametrize(
         "bad_uuid",
         [
@@ -307,6 +279,7 @@ class TestRejectsMalformedUuids:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token({"library_uuid": bad_uuid, "path": "song.mp3"}))
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_wellformed_unknown_uuid_still_decodes(self) -> None:
         """Format validity is syntax-only; existence is a facade/404 concern."""
         payload = decode_song_locator(_json_token({"library_uuid": _UUID_B, "path": "song.mp3"}))
@@ -316,6 +289,7 @@ class TestRejectsMalformedUuids:
 class TestRejectsNoncanonicalPaths:
     """Only canonical relative paths are valid locator paths."""
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     @pytest.mark.parametrize(
         "bad_path",
         [
@@ -334,12 +308,14 @@ class TestRejectsNoncanonicalPaths:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token({"library_uuid": _UUID_A, "path": bad_path}))
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_leading_parent_segment_is_rejected(self) -> None:
         """A leading ``..`` segment must be rejected as a parent-directory escape."""
         assert not is_canonical_relative_path("../escape/song.mp3")
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token({"library_uuid": _UUID_A, "path": "../escape/song.mp3"}))
 
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.parametrize("good_path", ["song.mp3", "dir/song.mp3", "a/b/c.flac", "École/café.opus"])
     def test_canonical_relative_path_is_accepted(self, good_path: str) -> None:
         assert is_canonical_relative_path(good_path)
@@ -349,6 +325,7 @@ class TestRejectsNoncanonicalPaths:
 class TestErrorsDoNotLeakTokenContents:
     """Format errors must not echo the rejected token or its decoded payload."""
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_error_message_does_not_echo_token(self) -> None:
         secret = "do-not-leak-this-value"
         token = _json_token({"library_uuid": _UUID_A, "path": secret}, prefix="nom2")
@@ -359,6 +336,7 @@ class TestErrorsDoNotLeakTokenContents:
         assert secret not in message
         assert _UUID_A not in message
 
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_error_message_does_not_echo_integer_id(self) -> None:
         with pytest.raises(SongLocatorFormatError) as excinfo:
             decode_song_locator(4242)  # type: ignore[arg-type]

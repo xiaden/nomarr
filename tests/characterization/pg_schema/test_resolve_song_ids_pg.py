@@ -60,6 +60,7 @@ def libraries(db):
     _remove_own(db)
 
 
+@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
 def test_resolves_across_libraries_chunks_duplicates_and_unknown_paths(db, libraries) -> None:
     assert song_repo._RESOLVE_CHUNK < BIG // 2
     big, small = libraries
@@ -75,6 +76,7 @@ def test_resolves_across_libraries_chunks_duplicates_and_unknown_paths(db, libra
     assert got == expected
 
 
+@pytest.mark.spec("20261221-102010-song-locators-are-resolved-per-library-in-chunks-of-5-000-against-the-un")
 def test_a_library_sized_batch_resolves_quickly(db, libraries) -> None:
     big, _small = libraries
     wanted = [SongIdentity(big, f"{i:05d}.flac") for i in range(BIG)]

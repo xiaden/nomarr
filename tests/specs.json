@@ -1,23 +1,13 @@
 {
- "20261125-060719-external-modification-recovery-uses-fingerprint-evidence-and-explicit-da": {
-  "kind": "SPEC",
-  "title": "External-modification recovery uses fingerprint evidence and explicit database/file policies",
-  "version": "1"
- },
- "20261125-060722-log-mel-preprocessing-remains-equivalent-to-the-trained-essentia-backbon": {
-  "kind": "SPEC",
-  "title": "Log-mel preprocessing remains equivalent to the trained Essentia backbone pipeline",
-  "version": "1"
- },
  "20261221-011205-song-tags-read-back-in-the-order-they-were-written": {
   "kind": "SPEC",
   "title": "Song tags read back in the order they were written",
-  "version": "2"
+  "version": "3"
  },
  "20261221-011205-the-navidrome-page-creates-plugin-enrolment-codes-and-signs-out-plugins": {
   "kind": "SPEC",
   "title": "The Navidrome page creates plugin enrolment codes and signs out plugins",
-  "version": "1"
+  "version": "2"
  },
  "20261221-011205-the-production-image-carries-only-what-runs-a-test-stage-tests-that-exac": {
   "kind": "SPEC",
@@ -25,33 +15,1588 @@
   "version": "2"
  },
  "20261221-011205-web-pages-answer-in-under-a-second-when-warm": {
-  "kind": "SPEC",
+  "kind": "ASR",
   "title": "Web pages answer in under a second when warm",
   "version": "2"
  },
  "20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted": {
   "kind": "SPEC",
   "title": "A restarted format conversion leaves out songs an earlier run converted",
-  "version": "1"
+  "version": "2"
  },
  "20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg": {
   "kind": "SPEC",
   "title": "An outdated or damaged index cache is rebuilt; only a damaged one is logged as a fault",
-  "version": "1"
+  "version": "2"
  },
  "20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides": {
   "kind": "SPEC",
   "title": "Genre curation lists unanimous fixes first, with 60 voters on both sides",
-  "version": "1"
+  "version": "2"
  },
  "20261221-012943-the-test-run-fails-when-a-test-evidences-no-approved-record": {
   "kind": "SPEC",
   "title": "The test run fails when a test evidences no approved record",
-  "version": "1"
+  "version": "2"
  },
  "20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta": {
   "kind": "SPEC",
   "title": "Curate answers from its last reading and checks each page against the tags as they are now",
+  "version": "2"
+ },
+ "20261221-061005-tag-value-lists-are-returned-most-used-first-ordered-before-pagination": {
+  "kind": "SPEC",
+  "title": "Tag-value lists are returned most-used first, ordered before pagination",
+  "version": "2"
+ },
+ "20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work": {
+  "kind": "SPEC",
+  "title": "Modified files return to pending metadata extraction and unchanged files are left alone",
+  "version": "2"
+ },
+ "20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front": {
+  "kind": "SPEC",
+  "title": "Nomarr inference uses the frozen Essentia-compatible log-mel model frontend",
+  "version": "2"
+ },
+ "20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain": {
+  "kind": "SPEC",
+  "title": "Nomarr writes namespaced tags in the native format of each audio container",
+  "version": "2"
+ },
+ "20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat": {
+  "kind": "SPEC",
+  "title": "Audio metadata is derived from source tags without embedded song metadata-cache columns",
+  "version": "2"
+ },
+ "20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio": {
+  "kind": "SPEC",
+  "title": "Browser playback transcodes ALAC to a cached AAC copy",
+  "version": "2"
+ },
+ "20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs": {
+  "kind": "ASR",
+  "title": "Canonical filesystem facts separate path resolution, I/O outcomes, and absence-based deletion authority",
+  "version": "2"
+ },
+ "20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun": {
+  "kind": "ASR",
+  "title": "Configured library roots are a mandatory, non-overlapping filesystem boundary for library operations",
+  "version": "2"
+ },
+ "20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields": {
+  "kind": "SPEC",
+  "title": "Container metadata cleanup removes only known foreign-container fields",
+  "version": "2"
+ },
+ "20261221-061019-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-all-": {
+  "kind": "ASR",
+  "title": "Each backbone's embeddings are computed once per song and shared by all its heads",
+  "version": "1"
+ },
+ "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv": {
+  "kind": "SPEC",
+  "title": "Format conversion follows a probe-verified, loss-aware policy and preserves library safety",
+  "version": "4"
+ },
+ "20261221-061019-format-curation-offers-a-bounded-dry-run-plan-and-explicit-conversion-co": {
+  "kind": "SPEC",
+  "title": "Format curation offers a bounded dry-run plan and explicit conversion control",
+  "version": "2"
+ },
+ "20261221-061019-health-monitoring-uses-deadline-driven-terminal-transitions": {
+  "kind": "SPEC",
+  "title": "Health monitoring uses deadline-driven terminal transitions",
+  "version": "3"
+ },
+ "20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre": {
+  "kind": "ASR",
+  "title": "Inference uses bounded long-lived thread pools, never per-song thread creation",
+  "version": "1"
+ },
+ "20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-": {
+  "kind": "ASR",
+  "title": "Integration endpoints require the API key bearer, while the health check stays public",
+  "version": "1"
+ },
+ "20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts": {
+  "kind": "CSR",
+  "title": "Keep persistence callers on injected intent facades and domain contracts",
+  "version": "2"
+ },
+ "20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes": {
+  "kind": "SPEC",
+  "title": "Library automation settings have explicit watch and file-write modes",
+  "version": "2"
+ },
+ "20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters": {
+  "kind": "SPEC",
+  "title": "Library file search exposes bounded paginated metadata and tag filters",
+  "version": "3"
+ },
+ "20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes": {
+  "kind": "ASR",
+  "title": "Library lifecycle admission serializes scans, hydration, tag writes and destructive maintenance",
+  "version": "2"
+ },
+ "20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r": {
+  "kind": "SPEC",
+  "title": "Library persistence exposes library CRUD through a namespaced repository facade with row-to-domain translation",
+  "version": "2"
+ },
+ "20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state": {
+  "kind": "SPEC",
+  "title": "Library scan status must derive from canonical pipeline and scan state",
+  "version": "2"
+ },
+ "20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state": {
+  "kind": "SPEC",
+  "title": "Library scans enforce one active scan and typed scan state",
+  "version": "2"
+ },
+ "20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e": {
+  "kind": "SPEC",
+  "title": "Library tag files are projections reconciled from database truth by an explicit write mode",
+  "version": "2"
+ },
+ "20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an": {
+  "kind": "SPEC",
+  "title": "ML inference persistence atomically replaces canonical output streams and scoped vectors",
+  "version": "2"
+ },
+ "20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r": {
+  "kind": "ASR",
+  "title": "ML workers admit model execution only against measured or conservative resource capacity",
+  "version": "1"
+ },
+ "20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl": {
+  "kind": "SPEC",
+  "title": "Mood research compares whole-song and section-based mood rankings with A/B duels (duels paused)",
+  "version": "2"
+ },
+ "20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re": {
+  "kind": "ASR",
+  "title": "Navidrome data remains owned by the plugin and crosses Nomarr only as request data",
+  "version": "1"
+ },
+ "20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues": {
+  "kind": "SPEC",
+  "title": "Navidrome plugin enrolment uses a short-lived single-use code and issues a revocable per-client credential",
+  "version": "2"
+ },
+ "20261221-061019-nomarr-shutdown-completes-local-teardown-even-when-the-database-is-alrea": {
+  "kind": "ASR",
+  "title": "Nomarr shutdown completes local teardown even when the database is already unavailable",
+  "version": "1"
+ },
+ "20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation": {
+  "kind": "SPEC",
+  "title": "Orphaned tag cleanup is a safe count-or-delete maintenance operation",
+  "version": "2"
+ },
+ "20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts": {
+  "kind": "SPEC",
+  "title": "The persistence boundary is divided into song, tag, scan and region sub-facades",
+  "version": "2"
+ },
+ "20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n": {
+  "kind": "ASR",
+  "title": "PostgreSQL schema evolution is authoritative and legacy migrations are non-executing",
+  "version": "1"
+ },
+ "20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority": {
+  "kind": "SPEC",
+  "title": "Fresh installations build the schema from the Alembic chain, which is the schema authority",
+  "version": "2"
+ },
+ "20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-": {
+  "kind": "SPEC",
+  "title": "Recalibration rebuilds derived mood tags from stored raw scores",
+  "version": "2"
+ },
+ "20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw": {
+  "kind": "SPEC",
+  "title": "Research mood rankings use stored calibrated patch scores and section-aware coverage",
+  "version": "2"
+ },
+ "20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na": {
+  "kind": "SPEC",
+  "title": "Smart playlist queries are bounded, typed, namespaced filters with safe Navidrome serialization",
+  "version": "2"
+ },
+ "20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene": {
+  "kind": "SPEC",
+  "title": "Song application references are mutable library-scoped locators",
+  "version": "2"
+ },
+ "20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits": {
+  "kind": "SPEC",
+  "title": "Song hydration is an atomic, idempotent intent with bounded batch commits",
+  "version": "2"
+ },
+ "20261221-061019-song-tag-assignments-preserve-complete-domain-provenance": {
+  "kind": "SPEC",
+  "title": "Song-tag assignments preserve complete domain provenance",
+  "version": "2"
+ },
+ "20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices": {
+  "kind": "SPEC",
+  "title": "Tag analytics computes bounded arbitrary-tag co-occurrence matrices",
+  "version": "2"
+ },
+ "20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s": {
+  "kind": "SPEC",
+  "title": "Tag values use one canonical domain representation with explicit empty state",
+  "version": "2"
+ },
+ "20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple": {
+  "kind": "SPEC",
+  "title": "Tag-write reconciliation uses bounded retries and reports partial completion",
+  "version": "2"
+ },
+ "20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa": {
+  "kind": "ASR",
+  "title": "Tag writeback SHALL be explicit, observable, and separate from tag computation",
+  "version": "1"
+ },
+ "20261221-061019-the-authenticated-filesystem-browser-is-read-only-and-confined-to-the-co": {
+  "kind": "SPEC",
+  "title": "The filesystem browser is read-only and confined to the configured library root",
+  "version": "2"
+ },
+ "20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at": {
+  "kind": "SPEC",
+  "title": "Unauthenticated credential attempts are throttled using trusted proxy attribution",
+  "version": "2"
+ },
+ "20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers": {
+  "kind": "ASR",
+  "title": "Use durable claims and bounded recovery for background workers",
+  "version": "2"
+ },
+ "20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa": {
+  "kind": "SPEC",
+  "title": "Web UI sessions are persisted with an expiry and revoked by logout or password reset",
+  "version": "3"
+ },
+ "20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali": {
+  "kind": "SPEC",
+  "title": "A personal taste profile is a bounded set of recency-weighted, L2-normalized genre centroids built from the user's played tracks",
+  "version": "2"
+ },
+ "20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s": {
+  "kind": "SPEC",
+  "title": "A scan removes songs whose files are no longer on disk, only within the scanned library",
+  "version": "2"
+ },
+ "20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress": {
+  "kind": "SPEC",
+  "title": "Bulk calibration apply is non-blocking and reports progress",
+  "version": "2"
+ },
+ "20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-": {
+  "kind": "SPEC",
+  "title": "Every library has a unique, immutable UUID that application locators are built from",
+  "version": "3"
+ },
+ "20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov": {
+  "kind": "SPEC",
+  "title": "Folder scan records are stored per library path and stale ones are removed after a scan",
+  "version": "2"
+ },
+ "20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically": {
+  "kind": "SPEC",
+  "title": "Genre tags are grouped into configured families deterministically",
+  "version": "3"
+ },
+ "20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent": {
+  "kind": "SPEC",
+  "title": "History-based mood mixes pick their seed from the user's weighted recent plays",
+  "version": "2"
+ },
+ "20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr": {
+  "kind": "SPEC",
+  "title": "Mood mixes rank mood carriers by the similarity of their mood-head contribution medoids",
+  "version": "1"
+ },
+ "20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo": {
+  "kind": "ASR",
+  "title": "Persistence is synchronous, uses one database session per thread, and reports storage failures in storage-agnostic terms",
+  "version": "2"
+ },
+ "20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-": {
+  "kind": "SPEC",
+  "title": "Personal playlists search every taste cluster and select songs by playlist role",
+  "version": "3"
+ },
+ "20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa": {
+  "kind": "SPEC",
+  "title": "Recalibration updates the database only; writing to audio files is a separate reconcile step",
+  "version": "2"
+ },
+ "20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea": {
+  "kind": "SPEC",
+  "title": "Rescanning a library never resets the processing state of songs it already knows",
+  "version": "2"
+ },
+ "20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb": {
+  "kind": "SPEC",
+  "title": "Sound-based genre curation derives ranked suggestions from stored neighbours",
+  "version": "2"
+ },
+ "20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv": {
+  "kind": "SPEC",
+  "title": "Analytics must expose collection and mood insights through a stable service/API contract",
+  "version": "3"
+ },
+ "20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely": {
+  "kind": "SPEC",
+  "title": "Audio tag writes preserve audio content and replace files safely",
+  "version": "3"
+ },
+ "20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s": {
+  "kind": "SPEC",
+  "title": "Calibration freshness is tracked by a global calibration hash and null state is treated as outdated",
+  "version": "3"
+ },
+ "20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor": {
+  "kind": "SPEC",
+  "title": "Calibration state is derived from bounded database histograms and supports idempotent recalculation",
+  "version": "2"
+ },
+ "20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging": {
+  "kind": "SPEC",
+  "title": "Configured library watchers trigger bounded scans without tagging",
+  "version": "2"
+ },
+ "20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-": {
+  "kind": "ASR",
+  "title": "GPU health probing is isolated from the application and becomes unknown when stale",
+  "version": "2"
+ },
+ "20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-": {
+  "kind": "SPEC",
+  "title": "Library move detection uses stored audio fingerprints and never deletes source files",
+  "version": "3"
+ },
+ "20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr": {
+  "kind": "SPEC",
+  "title": "Library scanning supports cached quick and full scans per library and preserves tagged files on moves",
+  "version": "3"
+ },
+ "20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi": {
+  "kind": "SPEC",
+  "title": "Metadata browsing exposes bounded read-only entity and relationship navigation",
+  "version": "2"
+ },
+ "20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi": {
+  "kind": "SPEC",
+  "title": "Nomarr model tag keys are derived from head metadata in a stable form, with calibration identity kept separate",
+  "version": "2"
+ },
+ "20261221-061056-nomarr-preserves-enforced-dependency-layer-boundaries": {
+  "kind": "ASR",
+  "title": "Nomarr preserves enforced dependency-layer boundaries",
+  "version": "2"
+ },
+ "20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags": {
+  "kind": "ASR",
+  "title": "Only fully configured registered ML heads may produce Nomarr tags",
+  "version": "1"
+ },
+ "20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call": {
+  "kind": "ASR",
+  "title": "Persistence binds values as SQL parameters and does not interpolate caller-controlled SQL",
+  "version": "1"
+ },
+ "20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes": {
+  "kind": "SPEC",
+  "title": "Represent independent file-processing dimensions as persisted state axes",
+  "version": "3"
+ },
+ "20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis": {
+  "kind": "SPEC",
+  "title": "Streaming playlist imports produce reviewable, library-scoped M3U playlists",
+  "version": "2"
+ },
+ "20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs": {
+  "kind": "SPEC",
+  "title": "Canonical hydrated tags provide deterministic metadata inputs",
+  "version": "3"
+ },
+ "20261221-061057-cold-only-deterministic-postgresql-vector-retrieval": {
+  "kind": "SPEC",
+  "title": "Cold-only, deterministic PostgreSQL vector retrieval",
+  "version": "2"
+ },
+ "20261221-061057-conversion-preserves-audio-and-database-consistency-across-path-changes": {
+  "kind": "ASR",
+  "title": "Conversion preserves audio and database consistency across path changes",
+  "version": "1"
+ },
+ "20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-": {
+  "kind": "SPEC",
+  "title": "Conversion records preserve original source and explicit re-acquisition status",
+  "version": "2"
+ },
+ "20261221-061057-gpu-capacity-measurements-warm-the-cuda-context-before-attributing-model": {
+  "kind": "SPEC",
+  "title": "GPU capacity measurements warm the CUDA context before attributing model memory",
+  "version": "2"
+ },
+ "20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents": {
+  "kind": "SPEC",
+  "title": "ML persistence uses canonical output and embedding stream intents",
+  "version": "2"
+ },
+ "20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited": {
+  "kind": "ASR",
+  "title": "Navidrome smart-playlist input is bounded, quoted, and depth-limited",
+  "version": "1"
+ },
+ "20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa": {
+  "kind": "SPEC",
+  "title": "Nomarr's Navidrome API exchanges portable track descriptors with an opaque song locator token",
+  "version": "2"
+ },
+ "20261221-061057-song-tag-activity-timestamps-support-recent-tag-status-and-velocity-quer": {
+  "kind": "SPEC",
+  "title": "Song tag activity timestamps support recent-tag status and velocity queries",
+  "version": "2"
+ },
+ "20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary": {
+  "kind": "SPEC",
+  "title": "Songs are the canonical library entity and persistence/domain vocabulary",
+  "version": "2"
+ },
+ "20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam": {
+  "kind": "SPEC",
+  "title": "Vector deletion is a domain operation covering all registered vector namespaces",
+  "version": "2"
+ },
+ "20261221-073410-a-chromaprint-write-may-carry-a-precondition": {
+  "kind": "SPEC",
+  "title": "A chromaprint write may carry a precondition",
+  "version": "2"
+ },
+ "20261221-073410-a-discovered-file-whose-stored-row-cannot-be-rebased-in-place-is-added-a": {
+  "kind": "SPEC",
+  "title": "A discovered file whose stored row cannot be rebased in place is added as a new file, never dropped",
+  "version": "2"
+ },
+ "20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension": {
+  "kind": "SPEC",
+  "title": "A file counts as audio for scanning by its lower-cased extension",
+  "version": "2"
+ },
+ "20261221-073410-a-folder-scan-refreshes-an-existing-song-when-its-modification-time-or-f": {
+  "kind": "SPEC",
+  "title": "A folder scan refreshes an existing song when its modification time or file size differs from the stored values",
+  "version": "2"
+ },
+ "20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-": {
+  "kind": "SPEC",
+  "title": "A handle drives lookup, rename, merge and split; a malformed handle is 400 and an unknown tag 404",
+  "version": "2"
+ },
+ "20261221-073410-a-library-name-is-unique": {
+  "kind": "ASR",
+  "title": "A library name is unique",
+  "version": "1"
+ },
+ "20261221-073410-a-library-s-scan-status-is-read-from-its-most-recent-scan-record": {
+  "kind": "SPEC",
+  "title": "A library's scan status is read from its most recent scan record",
+  "version": "2"
+ },
+ "20261221-073410-a-merge-whose-source-list-holds-only-the-canonical-tag-does-nothing": {
+  "kind": "SPEC",
+  "title": "A merge whose source list holds only the canonical tag does nothing",
+  "version": "2"
+ },
+ "20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs": {
+  "kind": "SPEC",
+  "title": "A mood replacement batch holds at most 1,000 commands for distinct songs and is rejected whole otherwise",
+  "version": "2"
+ },
+ "20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-": {
+  "kind": "SPEC",
+  "title": "A mood replacement carries a calibration marker that is uncalibrated or calibrated with a 32-character hex version",
+  "version": "2"
+ },
+ "20261221-073410-a-mood-replacement-carries-optional-whole-percent-shares-published-as-on": {
+  "kind": "SPEC",
+  "title": "A mood replacement carries optional whole-percent shares published as one nom:share tag per class",
+  "version": "2"
+ },
+ "20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing": {
+  "kind": "SPEC",
+  "title": "A mood replacement for a locator that no longer resolves reports MISSING_LOCATOR",
+  "version": "2"
+ },
+ "20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags": {
+  "kind": "SPEC",
+  "title": "A mood replacement owns only the three mood tiers and the share tags",
+  "version": "2"
+ },
+ "20261221-073410-a-mood-replacement-writes-only-the-difference": {
+  "kind": "SPEC",
+  "title": "A mood replacement deletes and inserts only the tags that differ",
+  "version": "2"
+ },
+ "20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file": {
+  "kind": "SPEC",
+  "title": "A per-file stat failure that is not mount-level is isolated to that file",
+  "version": "2"
+ },
+ "20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest": {
+  "kind": "SPEC",
+  "title": "A scan left in progress is reported as interrupted and recovered on restart or on the next scan",
+  "version": "2"
+ },
+ "20261221-073410-a-scan-retries-a-failed-folder-read-once": {
+  "kind": "SPEC",
+  "title": "A scan retries a failed folder read once",
+  "version": "2"
+ },
+ "20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul": {
+  "kind": "SPEC",
+  "title": "A scan skips a directory named like audio and counts any other non-regular audio-named entry as a failed file",
+  "version": "2"
+ },
+ "20261221-073410-a-scanning-library-is-stale-when-its-scan-record-has-no-recent-heartbeat": {
+  "kind": "SPEC",
+  "title": "A scanning library is stale when its scan record has no recent heartbeat",
+  "version": "2"
+ },
+ "20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas": {
+  "kind": "SPEC",
+  "title": "A song locator's wire form is the nom1 prefix plus unpadded URL-safe base64 of canonical compact JSON",
+  "version": "2"
+ },
+ "20261221-073410-a-song-that-is-not-in-the-database-is-refused-for-playback": {
+  "kind": "SPEC",
+  "title": "A song that is not in the database is refused for playback",
+  "version": "2"
+ },
+ "20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin": {
+  "kind": "SPEC",
+  "title": "A tag handle is t1. plus padded URL-safe base64 of canonical JSON carrying the tag's full identity",
+  "version": "2"
+ },
+ "20261221-073410-a-tag-handle-stays-valid-across-restarts-pages-and-repeat-reads-and-is-d": {
+  "kind": "SPEC",
+  "title": "A tag handle stays valid across restarts, pages and repeat reads and is distinct per tag",
+  "version": "2"
+ },
+ "20261221-073410-a-task-s-completion-hook-runs-before-complete-is-published-and-a-failing": {
+  "kind": "SPEC",
+  "title": "A task's completion hook runs before complete is published and a failing hook ends the task in error",
+  "version": "2"
+ },
+ "20261221-073410-adding-a-locator-after-its-removal-creates-a-new-song-carrying-nothing-o": {
+  "kind": "SPEC",
+  "title": "Adding a locator after its removal creates a new song carrying nothing of the old one",
+  "version": "2"
+ },
+ "20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing": {
+  "kind": "SPEC",
+  "title": "Adding songs initialises their state in one transaction or adds nothing",
+  "version": "2"
+ },
+ "20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move": {
+  "kind": "SPEC",
+  "title": "Affected songs are queued for file rewrite before tag edges move",
+  "version": "2"
+ },
+ "20261221-073410-after-a-rename-the-old-tag-handle-resolves-to-no-tag": {
+  "kind": "SPEC",
+  "title": "After a rename the old tag handle resolves to no tag",
+  "version": "2"
+ },
+ "20261221-073410-background-task-cleanup-removes-only-finished-tasks": {
+  "kind": "SPEC",
+  "title": "Background task cleanup removes only finished tasks",
+  "version": "2"
+ },
+ "20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t": {
+  "kind": "SPEC",
+  "title": "Background tasks allow one running task per id and are stopped through their stop event",
+  "version": "2"
+ },
+ "20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally": {
+  "kind": "ASR",
+  "title": "Caller-supplied text in folder and tag searches is matched literally",
+  "version": "1"
+ },
+ "20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change": {
+  "kind": "SPEC",
+  "title": "Changing a library's auto-write setting reacts only to a real change",
+  "version": "2"
+ },
+ "20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r": {
+  "kind": "SPEC",
+  "title": "Clearing library data is refused when its preconditions fail and never reports success for a failed clear",
+  "version": "2"
+ },
+ "20261221-073410-concurrent-merges-and-renames-into-one-tag-never-duplicate-an-edge": {
+  "kind": "SPEC",
+  "title": "Concurrent merges and renames into one tag never duplicate an edge",
+  "version": "2"
+ },
+ "20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-": {
+  "kind": "SPEC",
+  "title": "Decoding a song locator rejects anything that is not the canonical form",
+  "version": "2"
+ },
+ "20261221-073410-decoding-a-tag-handle-rejects-every-non-canonical-or-malformed-form": {
+  "kind": "SPEC",
+  "title": "Decoding a tag handle rejects every non-canonical or malformed form",
+  "version": "2"
+ },
+ "20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is": {
+  "kind": "SPEC",
+  "title": "Deleting a library first stops its watcher and quiesces its tasks, and is refused if a task does not stop",
+  "version": "2"
+ },
+ "20261221-073410-finding-a-song-by-bare-path-across-all-libraries-returns-it-only-when-ex": {
+  "kind": "SPEC",
+  "title": "Finding a song by bare path across all libraries returns it only when exactly one library holds that path",
+  "version": "2"
+ },
+ "20261221-073410-library-names-travel-in-urls-as-percent-encoded-utf-8-and-round-trip-exa": {
+  "kind": "SPEC",
+  "title": "Library names travel in URLs as percent-encoded UTF-8 and round-trip exactly",
+  "version": "2"
+ },
+ "20261221-073410-listing-enabled-libraries-returns-every-library-whose-type-is-not-disabl": {
+  "kind": "SPEC",
+  "title": "Listing enabled libraries returns every library whose type is not disabled",
+  "version": "2"
+ },
+ "20261221-073410-looking-up-a-song-within-a-library-by-path-accepts-absolute-relative-and": {
+  "kind": "SPEC",
+  "title": "Looking up a song within a library by path accepts absolute, relative and ./-prefixed paths",
+  "version": "2"
+ },
+ "20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers": {
+  "kind": "SPEC",
+  "title": "Mood labels are stored in three inclusive tiers",
+  "version": "2"
+ },
+ "20261221-073410-mood-tier-values-are-trimmed-deduplicated-and-always-fully-represented": {
+  "kind": "SPEC",
+  "title": "Mood tier values are trimmed, deduplicated and always fully represented",
+  "version": "2"
+ },
+ "20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value": {
+  "kind": "SPEC",
+  "title": "Numeric tag search orders songs by closeness to a target value",
+  "version": "2"
+ },
+ "20261221-073410-opposing-mood-labels-are-derived-from-the-known-models-table": {
+  "kind": "SPEC",
+  "title": "Opposing mood labels are derived from the known-models table",
+  "version": "2"
+ },
+ "20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-": {
+  "kind": "SPEC",
+  "title": "Progress or completion recorded for a missing or no-longer-current scan raises",
+  "version": "2"
+ },
+ "20261221-073410-relinking-can-be-limited-to-given-songs": {
+  "kind": "SPEC",
+  "title": "Relinking can be limited to given songs",
+  "version": "2"
+ },
+ "20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data": {
+  "kind": "SPEC",
+  "title": "Removing a song by locator deletes only that song and its derived data",
+  "version": "2"
+ },
+ "20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-": {
+  "kind": "SPEC",
+  "title": "Rename, merge and split on a tag that does not exist raise not-found",
+  "version": "2"
+ },
+ "20261221-073410-song-play-links-are-signed-per-song-and-expire": {
+  "kind": "SPEC",
+  "title": "Song play links are signed per song and expire",
+  "version": "2"
+ },
+ "20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome": {
+  "kind": "SPEC",
+  "title": "Song timestamp and fingerprint writes return a typed outcome",
+  "version": "2"
+ },
+ "20261221-073410-song-timestamps-are-monotonic": {
+  "kind": "SPEC",
+  "title": "Song timestamps are monotonic",
+  "version": "2"
+ },
+ "20261221-073410-split-and-rename-report-whether-a-target-tag-was-created-or-merged-into-": {
+  "kind": "SPEC",
+  "title": "Split and rename report whether a target tag was created or merged into an existing one",
+  "version": "2"
+ },
+ "20261221-073410-stopping-a-library-scan-ends-it-as-cancelled-never-complete": {
+  "kind": "SPEC",
+  "title": "Stopping a library scan records it as errored \"Scan cancelled by user\" and resets the library scan state",
+  "version": "2"
+ },
+ "20261221-073410-tag-search-returns-songs-by-exact-value-or-substring-with-a-count": {
+  "kind": "SPEC",
+  "title": "Tag search returns songs by exact value or substring with a count",
+  "version": "2"
+ },
+ "20261221-073410-test-fixtures-that-delete-data-refuse-to-run-against-any-database-not-na": {
+  "kind": "CSR",
+  "title": "Test fixtures that delete data refuse to run against any database not named *_test",
+  "version": "1"
+ },
+ "20261221-073410-the-library-data-reset-is-all-or-nothing": {
+  "kind": "SPEC",
+  "title": "The library data reset clears derived library data and keeps configuration",
+  "version": "2"
+ },
+ "20261221-073411-a-background-heap-trimmer-returns-freed-thread-arena-memory-to-the-syste": {
+  "kind": "SPEC",
+  "title": "A background heap trimmer returns freed thread-arena memory to the system",
+  "version": "2"
+ },
+ "20261221-073411-a-batch-tag-read-returns-one-entry-per-requested-resolvable-song": {
+  "kind": "SPEC",
+  "title": "A batch tag read returns one entry per requested resolvable song",
+  "version": "2"
+ },
+ "20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden": {
+  "kind": "SPEC",
+  "title": "A trial offers one seed and two playlists, one built by each method",
+  "version": "2"
+ },
+ "20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar": {
+  "kind": "SPEC",
+  "title": "A changed tagger worker count adds or removes the difference while Nomarr runs",
+  "version": "2"
+ },
+ "20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without": {
+  "kind": "SPEC",
+  "title": "A compared playlist is the best-ranked songs with no per-artist cap",
+  "version": "2"
+ },
+ "20261221-073411-a-configuration-change-is-persisted-before-it-takes-effect": {
+  "kind": "SPEC",
+  "title": "A configuration change is written to the database before it takes effect",
+  "version": "2"
+ },
+ "20261221-073411-a-configuration-change-through-the-web-api-is-applied-only-for-web-edita": {
+  "kind": "ASR",
+  "title": "A configuration change through the web API is applied only for web-editable keys",
+  "version": "1"
+ },
+ "20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th": {
+  "kind": "SPEC",
+  "title": "A duel shows a seed and two different songs, one from each method",
+  "version": "2"
+ },
+ "20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son": {
+  "kind": "SPEC",
+  "title": "A failing fused graph falls back to the separate models for the same song",
+  "version": "2"
+ },
+ "20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a": {
+  "kind": "SPEC",
+  "title": "A fused graph is valid only while every source model file is installed and byte-identical",
+  "version": "2"
+ },
+ "20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab": {
+  "kind": "SPEC",
+  "title": "A head's tier is decided by its own cut-offs and limited by its own stability caps",
+  "version": "2"
+ },
+ "20261221-073411-a-head-threshold-set-with-out-of-range-unordered-or-unknown-fields-is-re": {
+  "kind": "SPEC",
+  "title": "A head threshold set with out-of-range, unordered or unknown fields is refused",
+  "version": "2"
+ },
+ "20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-": {
+  "kind": "SPEC",
+  "title": "A label's share of a song is the fraction of audible song it covers, cut by the head's measured mode",
+  "version": "2"
+ },
+ "20261221-073411-a-library-with-no-ml-work-left-is-completed-by-an-idle-worker-and-queues": {
+  "kind": "SPEC",
+  "title": "A library with no ML work left is completed by an idle worker and queues calibration",
+  "version": "2"
+ },
+ "20261221-073411-a-process-is-gpu-capable-only-if-nvidia-smi-answers-within-5-seconds": {
+  "kind": "SPEC",
+  "title": "A process is GPU-capable only if nvidia-smi answers within 5 seconds",
+  "version": "2"
+ },
+ "20261221-073411-a-song-has-at-most-one-calibration-marker": {
+  "kind": "SPEC",
+  "title": "A song has at most one calibration marker",
+  "version": "2"
+ },
+ "20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed": {
+  "kind": "SPEC",
+  "title": "A song's inference results are durable before it is marked processed",
+  "version": "2"
+ },
+ "20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho": {
+  "kind": "SPEC",
+  "title": "A song's patch stream is segmented into sections by a similarity threshold",
+  "version": "2"
+ },
+ "20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song": {
+  "kind": "SPEC",
+  "title": "A stored tag is an identity of namespace, name and value with no per-song fields",
+  "version": "2"
+ },
+ "20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name": {
+  "kind": "SPEC",
+  "title": "A worker accepts only a PostgreSQL URL with a database name",
+  "version": "2"
+ },
+ "20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f": {
+  "kind": "SPEC",
+  "title": "A worker death schedules a restart after a backoff, or marks the worker failed",
+  "version": "2"
+ },
+ "20261221-073411-a-worker-idle-for-more-than-40-seconds-drops-its-onnx-cache": {
+  "kind": "SPEC",
+  "title": "A worker idle for more than 40 seconds drops its ONNX cache",
+  "version": "2"
+ },
+ "20261221-073411-a-worker-shutting-down-waits-at-most-30-seconds-for-its-pending-write": {
+  "kind": "SPEC",
+  "title": "A worker shutting down waits at most 30 seconds for its pending write",
+  "version": "2"
+ },
+ "20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim": {
+  "kind": "SPEC",
+  "title": "A worker whose VRAM and RAM headroom checks both fail releases its claim and backs off for 30 seconds",
+  "version": "2"
+ },
+ "20261221-073411-adding-a-tag-value-to-chosen-songs-keeps-existing-values-and-changes-onl": {
+  "kind": "SPEC",
+  "title": "Adding a tag value to chosen songs keeps existing values",
+  "version": "2"
+ },
+ "20261221-073411-adding-or-removing-workers-spawns-or-stops-the-difference-without-restar": {
+  "kind": "SPEC",
+  "title": "Adding or removing workers spawns or stops the difference without restarting removed ones",
+  "version": "2"
+ },
+ "20261221-073411-an-unhandled-exception-answers-500-without-its-text": {
+  "kind": "SPEC",
+  "title": "An unhandled exception answers 500 without its text",
+  "version": "2"
+ },
+ "20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i": {
+  "kind": "SPEC",
+  "title": "Application startup exits with a critical message when PG_DATABASE_URL is missing or empty",
+  "version": "2"
+ },
+ "20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped": {
+  "kind": "SPEC",
+  "title": "Cached indexes stored uncompressed in .npz files are memory-mapped",
+  "version": "2"
+ },
+ "20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr": {
+  "kind": "SPEC",
+  "title": "Calibration history snapshots are stored per model, head and label and trimmed to the newest N",
+  "version": "2"
+ },
+ "20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc": {
+  "kind": "SPEC",
+  "title": "Calibration import matches entries to registered models and skips unmatched or unchanged ones",
+  "version": "2"
+ },
+ "20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95": {
+  "kind": "SPEC",
+  "title": "Calibration rescales a raw score linearly between p5 and p95",
+  "version": "2"
+ },
+ "20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate": {
+  "kind": "SPEC",
+  "title": "Cleaning Nomarr-namespace tags removes only tags Nomarr did not generate and queues a rewrite",
+  "version": "2"
+ },
+ "20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated": {
+  "kind": "SPEC",
+  "title": "Clearing all calibration data resets every song to not-calibrated",
+  "version": "2"
+ },
+ "20261221-073411-curation-edits-the-service-refuses-are-answered-400-with-the-service-s-r": {
+  "kind": "SPEC",
+  "title": "Curation edits the service refuses are answered 400 with the service's reason",
+  "version": "2"
+ },
+ "20261221-073411-decode-and-write-threads-use-nomarr-io-thread-nice-clamped-to-20-19": {
+  "kind": "SPEC",
+  "title": "Decode and write threads use NOMARR_IO_THREAD_NICE clamped to -20..19",
+  "version": "2"
+ },
+ "20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea": {
+  "kind": "SPEC",
+  "title": "Distributed locks are exclusive, expire, and stale promotion locks are reaped",
+  "version": "2"
+ },
+ "20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to": {
+  "kind": "SPEC",
+  "title": "Duel picks are each method's outlier or best song outside the other's top",
+  "version": "2"
+ },
+ "20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and": {
+  "kind": "SPEC",
+  "title": "Each duel question is answered a, b, both or neither and tallied by method and kind of pick",
+  "version": "2"
+ },
+ "20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met": {
+  "kind": "SPEC",
+  "title": "Each shipped head's output labels come from that head's own Essentia metadata",
+  "version": "2"
+ },
+ "20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t": {
+  "kind": "ASR",
+  "title": "Errors shown to users or clients are replaced by a generic message and the details are logged",
+  "version": "1"
+ },
+ "20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401": {
+  "kind": "ASR",
+  "title": "Every session-facing web route rejects unauthenticated requests with 401",
+  "version": "1"
+ },
+ "20261221-073411-every-shipped-fused-graph-states-its-licence-attribution-and-changes": {
+  "kind": "ASR",
+  "title": "Every shipped fused graph states its licence, attribution and changes",
+  "version": "1"
+ },
+ "20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-": {
+  "kind": "SPEC",
+  "title": "Filesystem failures map to a client-safe status per kind with a generic body",
+  "version": "2"
+ },
+ "20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-": {
+  "kind": "SPEC",
+  "title": "Idle vector promotion runs one promotion per backbone at a time under a distributed lock",
+  "version": "2"
+ },
+ "20261221-073411-idle-workers-find-libraries-whose-ml-tagging-has-finished": {
+  "kind": "SPEC",
+  "title": "Idle workers find libraries whose ML tagging has finished",
+  "version": "2"
+ },
+ "20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar": {
+  "kind": "SPEC",
+  "title": "Library tag validation expects a share tag for each head that has a share class and repairs incomplete songs",
+  "version": "2"
+ },
+ "20261221-073411-long-conversion-and-curation-jobs-list-a-library-s-songs-without-fingerp": {
+  "kind": "SPEC",
+  "title": "Long conversion and curation jobs list a library's songs without fingerprints",
+  "version": "2"
+ },
+ "20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li": {
+  "kind": "SPEC",
+  "title": "On the GPU a backbone runs through a fused graph only if its manifest lists every head the cache runs",
+  "version": "2"
+ },
+ "20261221-073411-one-failing-backbone-or-head-does-not-stop-the-others": {
+  "kind": "SPEC",
+  "title": "One failing backbone or head does not stop the others",
+  "version": "2"
+ },
+ "20261221-073411-pruning-orphaned-songs-deletes-songs-without-an-owning-library-and-retur": {
+  "kind": "SPEC",
+  "title": "Pruning orphaned songs deletes songs without an owning library and returns the count",
+  "version": "2"
+ },
+ "20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded": {
+  "kind": "SPEC",
+  "title": "Reading the songs in a state is library-scoped, deterministic and bounded",
+  "version": "2"
+ },
+ "20261221-073411-registering-a-model-by-path-is-idempotent-and-never-overwrites-configure": {
+  "kind": "SPEC",
+  "title": "Registering a model by path is idempotent and never overwrites configured state",
+  "version": "2"
+ },
+ "20261221-073411-registration-renames-outputs-whose-labels-name-the-wrong-class-and-moves": {
+  "kind": "SPEC",
+  "title": "Registration renames outputs whose labels name the wrong class and moves calibration with them",
+  "version": "2"
+ },
+ "20261221-073411-removing-a-tag-value-from-chosen-songs-keeps-the-other-values-and-rewrit": {
+  "kind": "SPEC",
+  "title": "Removing a tag value from chosen songs keeps the other values",
+  "version": "2"
+ },
+ "20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references": {
+  "kind": "SPEC",
+  "title": "Removing song tags deletes tag definitions that no song references",
+  "version": "2"
+ },
+ "20261221-073411-saving-a-section-threshold-stores-one-backbone-and-refuses-out-of-range-": {
+  "kind": "SPEC",
+  "title": "Saving a section threshold stores one backbone and refuses out-of-range values and unknown backbones",
+  "version": "2"
+ },
+ "20261221-073411-section-thresholds-default-per-backbone-and-a-stored-override-replaces-o": {
+  "kind": "SPEC",
+  "title": "Section thresholds default per backbone and a stored override replaces only its backbone",
+  "version": "2"
+ },
+ "20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val": {
+  "kind": "SPEC",
+  "title": "Setting a configuration value rejects unknown keys and coerces typed values",
+  "version": "2"
+ },
+ "20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta": {
+  "kind": "SPEC",
+  "title": "Setting a head's thresholds sends every song back to calibration and starts an apply",
+  "version": "2"
+ },
+ "20261221-073411-spawned-workers-start-with-openblas-num-threads-1-unless-the-operator-se": {
+  "kind": "SPEC",
+  "title": "Spawned workers start with OPENBLAS_NUM_THREADS=1 unless the operator set it",
+  "version": "2"
+ },
+ "20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo": {
+  "kind": "SPEC",
+  "title": "Starting histogram generation returns immediately and its status is exposed",
+  "version": "2"
+ },
+ "20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value": {
+  "kind": "SPEC",
+  "title": "Startup seeds absent configuration keys without overwriting stored values",
+  "version": "2"
+ },
+ "20261221-073411-stopping-a-worker-waits-then-terminates-then-kills": {
+  "kind": "SPEC",
+  "title": "Stopping a worker waits, then terminates, then kills",
+  "version": "2"
+ },
+ "20261221-073411-stopping-all-workers-cancels-pending-restart-timers": {
+  "kind": "SPEC",
+  "title": "Stopping all workers cancels pending restart timers",
+  "version": "2"
+ },
+ "20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application": {
+  "kind": "SPEC",
+  "title": "The admin restart endpoint stops the application before re-executing the process",
+  "version": "2"
+ },
+ "20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-": {
+  "kind": "SPEC",
+  "title": "The calibration export is a version 2 envelope with one entry per stored state",
+  "version": "2"
+ },
+ "20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo": {
+  "kind": "SPEC",
+  "title": "The calibration reconciliation report lists libraries with a writable mode and outdated files",
+  "version": "2"
+ },
+ "20261221-073411-the-cli-reaches-the-database-through-pg-database-url-then-the-secret-fil": {
+  "kind": "SPEC",
+  "title": "The CLI reaches the database through PG_DATABASE_URL, then the secret file, then a default",
+  "version": "2"
+ },
+ "20261221-073411-the-execution-tier-is-the-highest-that-fits-the-measured-capacity": {
+  "kind": "SPEC",
+  "title": "The execution tier is the highest that fits the measured capacity",
+  "version": "2"
+ },
+ "20261221-073411-the-histogram-api-returns-one-flat-item-per-calibration-state-without-st": {
+  "kind": "SPEC",
+  "title": "The histogram API returns one flat item per calibration state",
+  "version": "2"
+ },
+ "20261221-073411-the-ml-worker-computes-a-chromaprint-only-for-a-song-with-no-stored-one": {
+  "kind": "SPEC",
+  "title": "The ML worker computes a chromaprint only for a song with no stored one",
+  "version": "2"
+ },
+ "20261221-073411-the-persisted-worker-restart-count-is-incremented-atomically-per-compone": {
+  "kind": "SPEC",
+  "title": "The persisted worker restart count is incremented atomically per component",
+  "version": "2"
+ },
+ "20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method": {
+  "kind": "SPEC",
+  "title": "The research verdict is an exact two-sided sign test counted per method",
+  "version": "2"
+ },
+ "20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads": {
+  "kind": "SPEC",
+  "title": "The shipped mood-head weights reproduce the ONNX mood heads",
+  "version": "1"
+ },
+ "20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8": {
+  "kind": "SPEC",
+  "title": "The tagger worker count is the configured value clamped to 1-8",
+  "version": "2"
+ },
+ "20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea": {
+  "kind": "SPEC",
+  "title": "Skips do not count toward the research target, and a revealed experiment ends",
+  "version": "2"
+ },
+ "20261221-073411-the-web-api-lists-section-thresholds-with-defaults-and-range-and-answers": {
+  "kind": "SPEC",
+  "title": "The web API lists section thresholds with defaults and range and answers set and reset with the full list",
+  "version": "2"
+ },
+ "20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused": {
+  "kind": "SPEC",
+  "title": "Trial votes and settings outside their allowed values are refused",
+  "version": "2"
+ },
+ "20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section": {
+  "kind": "SPEC",
+  "title": "Two songs' sections are compared by optimal transport weighted by section size",
+  "version": "2"
+ },
+ "20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke": {
+  "kind": "SPEC",
+  "title": "Undecodable audio ends as a retryable crash with no tags and the song kept",
+  "version": "2"
+ },
+ "20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa": {
+  "kind": "SPEC",
+  "title": "VRAM telemetry sums all GPUs and reports zero with an error string on failure",
+  "version": "2"
+ },
+ "20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit": {
+  "kind": "SPEC",
+  "title": "When every backbone rejects the audio all heads are reported skipped with no tags",
+  "version": "2"
+ },
+ "20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl": {
+  "kind": "SPEC",
+  "title": "While mood duels are paused the mood-duel offer is refused as unavailable",
+  "version": "2"
+ },
+ "20261221-073411-worker-pool-threads-take-a-kernel-visible-name-and-may-set-their-own-nic": {
+  "kind": "SPEC",
+  "title": "Worker pool threads take a kernel-visible name and may set their own nice value",
+  "version": "2"
+ },
+ "20261221-073412-a-fix-score-stays-finite-when-the-chance-underflows-to-0": {
+  "kind": "SPEC",
+  "title": "A fix score stays finite when the chance underflows to 0",
+  "version": "2"
+ },
+ "20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music": {
+  "kind": "SPEC",
+  "title": "A genre's article is the first Wikidata result described as music",
+  "version": "2"
+ },
+ "20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist": {
+  "kind": "SPEC",
+  "title": "A misconfigured Navidrome API user answers 422",
+  "version": "2"
+ },
+ "20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused": {
+  "kind": "SPEC",
+  "title": "A mood mix for an unknown mood is refused",
+  "version": "1"
+ },
+ "20261221-073412-a-mood-mix-requested-before-the-mood-index-is-built-answers-503": {
+  "kind": "SPEC",
+  "title": "A mood mix requested before the mood index is built answers 503",
+  "version": "2"
+ },
+ "20261221-073412-a-mood-mix-whose-seed-song-is-absent-from-the-mood-index-is-refused": {
+  "kind": "SPEC",
+  "title": "A mood mix whose seed song is absent from the mood index is refused",
+  "version": "2"
+ },
+ "20261221-073412-a-play-history-request-resolves-all-its-descriptors-with-one-title-query": {
+  "kind": "SPEC",
+  "title": "A play-history request resolves all its descriptors with one title query",
+  "version": "2"
+ },
+ "20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song": {
+  "kind": "SPEC",
+  "title": "A seed descriptor resolves deterministically to one library song",
+  "version": "2"
+ },
+ "20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha": {
+  "kind": "SPEC",
+  "title": "A similar-tracks request is refused when the seed does not resolve or has no stored vector",
+  "version": "2"
+ },
+ "20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-": {
+  "kind": "SPEC",
+  "title": "A similar-tracks search refuses an unknown backbone, a missing index and a missing seed vector distinctly",
+  "version": "2"
+ },
+ "20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag": {
+  "kind": "SPEC",
+  "title": "A song's ISRC is read from every container into one canonical isrc tag",
+  "version": "2"
+ },
+ "20261221-073412-a-song-whose-voters-lack-a-genre-family-gets-every-genre-of-that-family-": {
+  "kind": "SPEC",
+  "title": "A song whose voters lack a genre family gets every genre of that family as a remove fix",
+  "version": "2"
+ },
+ "20261221-073412-a-trace-starts-at-an-http-request-and-sql-outside-any-request-is-dropped": {
+  "kind": "SPEC",
+  "title": "A trace starts at an HTTP request and SQL outside any request is dropped",
+  "version": "2"
+ },
+ "20261221-073412-a-vector-match-carries-its-locator-and-backbone-and-the-stored-vector-on": {
+  "kind": "SPEC",
+  "title": "A vector match carries its locator and backbone and the stored vector only when requested",
+  "version": "2"
+ },
+ "20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1": {
+  "kind": "SPEC",
+  "title": "A vector match's score is cosine similarity clamped to -1..1",
+  "version": "2"
+ },
+ "20261221-073412-a-vector-search-for-a-backbone-with-no-vector-index-answers-503": {
+  "kind": "SPEC",
+  "title": "A vector search for a backbone with no vector index answers 503",
+  "version": "2"
+ },
+ "20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin": {
+  "kind": "SPEC",
+  "title": "Add fixes are genres the voters tell that the song lacks, never respellings",
+  "version": "2"
+ },
+ "20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank": {
+  "kind": "SPEC",
+  "title": "Artist re-ranking pushes each artist's next song back by a step in rank",
+  "version": "2"
+ },
+ "20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change": {
+  "kind": "SPEC",
+  "title": "Curated standard tags are written back into the file's own fields",
+  "version": "2"
+ },
+ "20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un": {
+  "kind": "SPEC",
+  "title": "Descriptor plays resolve to locator tokens in request order, dropping unmatched plays",
+  "version": "2"
+ },
+ "20261221-073412-dismissing-a-suggestion-removes-it-from-the-list-into-a-dismissed-view-a": {
+  "kind": "SPEC",
+  "title": "Dismissing a suggestion removes it from the list into a dismissed view and undo restores it",
+  "version": "2"
+ },
+ "20261221-073412-dominant-vibes-sum-counts-across-tiers-and-return-the-top-5-with-their-p": {
+  "kind": "SPEC",
+  "title": "Dominant vibes sum counts across tiers and return the top 5 with their percent",
+  "version": "2"
+ },
+ "20261221-073412-each-tag-value-is-projected-with-its-type-and-a-nomarr-flag": {
+  "kind": "SPEC",
+  "title": "Each tag value is projected with its type and a Nomarr flag",
+  "version": "2"
+ },
+ "20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura": {
+  "kind": "SPEC",
+  "title": "Files changed by another app count as waiting until written and the curation pending count reports them",
+  "version": "2"
+ },
+ "20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album": {
+  "kind": "SPEC",
+  "title": "Fixes shared by songs of an album are offered once for the album",
+  "version": "2"
+ },
+ "20261221-073412-health-polls-and-static-assets-are-not-traced-while-api-calls-are": {
+  "kind": "SPEC",
+  "title": "Health polls and static assets are not traced while API calls are",
+  "version": "2"
+ },
+ "20261221-073412-in-vorbis-family-files-a-tag-is-nomarr-s-when-its-key-starts-with-the-na": {
+  "kind": "SPEC",
+  "title": "In Vorbis-family files a tag is Nomarr's when its key starts with the namespace and an underscore in any letter case",
+  "version": "2"
+ },
+ "20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible": {
+  "kind": "SPEC",
+  "title": "Keep is stored per family, value or song and is reversible",
+  "version": "2"
+ },
+ "20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d": {
+  "kind": "SPEC",
+  "title": "Manual tag writes take an explicit overwrite decision of none, files or database in the JSON body only",
+  "version": "2"
+ },
+ "20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n": {
+  "kind": "SPEC",
+  "title": "Mood analysis counts songs per mood in each tier, ordered by count then name",
+  "version": "2"
+ },
+ "20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood": {
+  "kind": "SPEC",
+  "title": "Mood correlations are shares of the songs carrying the first mood",
+  "version": "2"
+ },
+ "20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t": {
+  "kind": "SPEC",
+  "title": "Mood coverage per tier is the share of songs carrying any mood of that tier",
+  "version": "2"
+ },
+ "20261221-073412-navidrome-smart-playlist-tag-names-are-derived-from-nomarr-tag-keys": {
+  "kind": "SPEC",
+  "title": "Navidrome smart-playlist tag names are derived from Nomarr tag keys",
+  "version": "2"
+ },
+ "20261221-073412-only-the-real-deezer-short-link-host-is-ever-fetched": {
+  "kind": "ASR",
+  "title": "Only the real Deezer short-link host is ever fetched",
+  "version": "1"
+ },
+ "20261221-073412-reading-a-song-s-tags-with-the-nomarr-only-option-returns-only-the-nom-n": {
+  "kind": "SPEC",
+  "title": "Reading a song's tags with the Nomarr-only option returns only the nom namespace",
+  "version": "2"
+ },
+ "20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused": {
+  "kind": "SPEC",
+  "title": "Reading, removing or writing Nomarr tags on an unusable file is refused",
+  "version": "2"
+ },
+ "20261221-073412-removing-nomarr-tags-returns-the-number-removed-and-does-not-rewrite-a-f": {
+  "kind": "SPEC",
+  "title": "Removing Nomarr tags returns the number removed",
+  "version": "2"
+ },
+ "20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-": {
+  "kind": "SPEC",
+  "title": "Resolving locator tokens back to descriptors skips malformed tokens and unknown libraries",
+  "version": "2"
+ },
+ "20261221-073412-retrying-errored-songs-resets-their-error-and-processed-state": {
+  "kind": "SPEC",
+  "title": "Retrying errored songs resets their error and processed state",
+  "version": "2"
+ },
+ "20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr": {
+  "kind": "SPEC",
+  "title": "Smart-playlist preview counts every match and returns playable sample tracks",
+  "version": "2"
+ },
+ "20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token": {
+  "kind": "SPEC",
+  "title": "Subsonic requests carry the standard parameters and a salted MD5 token",
+  "version": "1"
+ },
+ "20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso": {
+  "kind": "SPEC",
+  "title": "The artist re-ranking applies to similar tracks, mood mixes and the personal playlists",
+  "version": "2"
+ },
+ "20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-": {
+  "kind": "SPEC",
+  "title": "The audio fingerprint of a file changed by another app is compared once per change",
+  "version": "2"
+ },
+ "20261221-073412-the-default-personal-playlist-backbone-names-a-backbone-nomarr-stores": {
+  "kind": "SPEC",
+  "title": "The default personal-playlist backbone names a backbone Nomarr stores",
+  "version": "2"
+ },
+ "20261221-073412-the-errored-listing-reports-the-true-errored-count-as-its-total": {
+  "kind": "SPEC",
+  "title": "The errored listing reports the true errored count as its total",
+  "version": "2"
+ },
+ "20261221-073412-the-explanation-is-cached-and-an-unreachable-answer-is-retried-after-ten": {
+  "kind": "SPEC",
+  "title": "The explanation is cached and an unreachable answer is retried after ten minutes",
+  "version": "2"
+ },
+ "20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen": {
+  "kind": "SPEC",
+  "title": "The genre sound check lists small genres fewest songs first with the genres their voters tell",
+  "version": "2"
+ },
+ "20261221-073412-the-navidrome-mood-mix-endpoint-requires-exactly-one-of-seed-or-history-": {
+  "kind": "SPEC",
+  "title": "The Navidrome mood-mix endpoint requires exactly one of seed or history and a count of 1 to 100",
+  "version": "2"
+ },
+ "20261221-073412-the-navidrome-playlist-endpoint-requires-positive-sizes-and-a-named-trac": {
+  "kind": "SPEC",
+  "title": "The Navidrome playlist endpoint requires positive sizes and a named track per play",
+  "version": "2"
+ },
+ "20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier": {
+  "kind": "SPEC",
+  "title": "The Subsonic client answers ping with a boolean and raises SubsonicApiError for other API errors",
+  "version": "1"
+ },
+ "20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms": {
+  "kind": "SPEC",
+  "title": "The taste profile is absent when no cluster forms",
+  "version": "2"
+ },
+ "20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods": {
+  "kind": "SPEC",
+  "title": "Top mood pairs per tier count songs carrying both moods",
+  "version": "2"
+ },
+ "20261221-073412-tracing-starts-only-when-an-otlp-endpoint-is-configured-and-otel-is-not-": {
+  "kind": "SPEC",
+  "title": "Tracing starts only when an OTLP endpoint is configured and OTEL is not disabled",
+  "version": "2"
+ },
+ "20261221-073412-ui-openapi-json-is-the-committed-api-contract-and-matches-the-running-ap": {
+  "kind": "CSR",
+  "title": "ui/openapi.json is the committed API contract and matches the running API",
+  "version": "1"
+ },
+ "20261221-073412-ui-preferences-start-simple-update-partially-and-refuse-malformed-values": {
+  "kind": "SPEC",
+  "title": "UI preferences start Simple, update partially and refuse malformed values",
+  "version": "1"
+ },
+ "20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-": {
+  "kind": "SPEC",
+  "title": "Vector matches below min_score are dropped after the limit and the rest return highest first",
+  "version": "2"
+ },
+ "20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone": {
+  "kind": "SPEC",
+  "title": "Vector statistics report hot and cold embedding counts per backbone",
+  "version": "2"
+ },
+ "20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import": {
+  "kind": "SPEC",
+  "title": "With a different fingerprint the song is replaced by a re-import",
+  "version": "2"
+ },
+ "20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-": {
+  "kind": "SPEC",
+  "title": "With no taste profile no personal playlists are generated, and playlists under min_songs are dropped",
+  "version": "2"
+ },
+ "20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-": {
+  "kind": "SPEC",
+  "title": "With the same fingerprint, none does nothing, files rewrites the file and database refreshes the song",
+  "version": "2"
+ },
+ "20261221-073412-work-status-gives-each-library-one-pipeline-state": {
+  "kind": "SPEC",
+  "title": "Work status gives each library one pipeline state",
+  "version": "2"
+ },
+ "20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi": {
+  "kind": "SPEC",
+  "title": "Work status is busy when any library has stage work in progress or pending",
+  "version": "2"
+ },
+ "20261221-073412-work-status-velocity-is-files-per-minute-over-the-recent-tag-window": {
+  "kind": "SPEC",
+  "title": "Work status velocity is files per minute over the recent-tag window",
+  "version": "2"
+ },
+ "20261221-101950-a-generated-playlist-or-mix-lists-each-recording-once-and-never-its-seed": {
+  "kind": "ASR",
+  "title": "A generated playlist or mix lists each recording once and never its seed",
+  "version": "1"
+ },
+ "20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work": {
+  "kind": "ASR",
+  "title": "A stopped background job ends as cancelled and starts no further work",
+  "version": "1"
+ },
+ "20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials": {
+  "kind": "ASR",
+  "title": "Telemetry and logs stay low-volume and free of credentials",
+  "version": "1"
+ },
+ "20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session": {
+  "kind": "SPEC",
+  "title": "A mood replacement is attempted at most 3 times, each on a fresh session",
+  "version": "1"
+ },
+ "20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu": {
+  "kind": "SPEC",
+  "title": "A mood replacement whose commit outcome is unknown is reported as ambiguous and never retried",
+  "version": "1"
+ },
+ "20261221-102010-a-result-page-resolves-its-songs-locators-with-one-call-one-batch-per-li": {
+  "kind": "SPEC",
+  "title": "A result page resolves its songs' locators with one call, one batch per library",
+  "version": "1"
+ },
+ "20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once": {
+  "kind": "SPEC",
+  "title": "A tag-reconciliation batch writes up to 8 files at once",
+  "version": "1"
+ },
+ "20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure": {
+  "kind": "SPEC",
+  "title": "Any other mood replacement failure is an infrastructure failure",
+  "version": "1"
+ },
+ "20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-": {
+  "kind": "SPEC",
+  "title": "Building or decoding an application song locator fails when the library or song cannot be identified",
+  "version": "1"
+ },
+ "20261221-102010-busy-workers-log-one-info-progress-line-per-minute": {
+  "kind": "SPEC",
+  "title": "Busy workers log one INFO progress line per minute",
+  "version": "1"
+ },
+ "20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa": {
+  "kind": "SPEC",
+  "title": "Folder discovery measures up to 8 folders at once and returns them in walk order",
+  "version": "1"
+ },
+ "20261221-102010-library-list-counts-and-scoped-library-statistics-are-database-aggregate": {
+  "kind": "SPEC",
+  "title": "Library list counts and scoped library statistics are database aggregates",
+  "version": "1"
+ },
+ "20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas": {
+  "kind": "SPEC",
+  "title": "Malformed song commands are rejected before anything reaches the database",
+  "version": "1"
+ },
+ "20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row": {
+  "kind": "SPEC",
+  "title": "Mood replacements for the same song serialize on the song row",
+  "version": "1"
+ },
+ "20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s": {
+  "kind": "SPEC",
+  "title": "Persistence reports a missing library, song, scan, folder or tag per call shape",
+  "version": "1"
+ },
+ "20261221-102010-reading-configuration-for-the-web-returns-only-web-editable-keys-and-nev": {
+  "kind": "SPEC",
+  "title": "Reading configuration for the web returns only web-editable keys and never secret values",
+  "version": "1"
+ },
+ "20261221-102010-song-locators-are-resolved-per-library-in-chunks-of-5-000-against-the-un": {
+  "kind": "SPEC",
+  "title": "Song locators are resolved per library in chunks of 5,000 against the unique path index",
+  "version": "1"
+ },
+ "20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent": {
+  "kind": "SPEC",
+  "title": "Storing ML results for an unresolvable library or song fails with an entity-not-found error",
+  "version": "1"
+ },
+ "20261221-102103-one-genre-suggestion-list-holds-adds-and-removes-and-filters-by-directio": {
+  "kind": "SPEC",
+  "title": "One genre suggestion list holds adds and removes and filters by direction and family",
+  "version": "1"
+ },
+ "20261221-102103-the-vector-maintenance-view-lists-every-discovered-backbone-and-skips-on": {
+  "kind": "SPEC",
+  "title": "The vector maintenance view lists every discovered backbone and skips one whose stats fail",
   "version": "1"
  }
 }

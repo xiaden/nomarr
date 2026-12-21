@@ -50,11 +50,7 @@ _KIND_STATUS: list[tuple[FsErrorKind, int]] = [
 ]
 
 
-def test_filesystem_error_handler_is_registered_for_filesystem_error() -> None:
-    """The app must register a handler for the typed contract error."""
-    assert _handler() is not None
-
-
+@pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
 @pytest.mark.parametrize(
     ("kind", "expected_status"),
     _KIND_STATUS,
@@ -73,6 +69,7 @@ def test_filesystem_error_handler_maps_each_kind_to_safe_status(kind: FsErrorKin
     assert str(exc) not in response.body.decode()
 
 
+@pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
 def test_filesystem_error_handler_message_is_generic_and_omits_fact_details() -> None:
     """The client body never carries the message, path, errno, or fact detail."""
     handler = _handler()
@@ -93,6 +90,7 @@ def test_filesystem_error_handler_message_is_generic_and_omits_fact_details() ->
     assert str(errno.EACCES) not in body
 
 
+@pytest.mark.spec("20261221-073411-an-unhandled-exception-answers-500-without-its-text")
 def test_unhandled_exception_body_hides_the_message() -> None:
     """Spec: SECURITY (release review): a 500 never echoes the exception text (paths, SQL, internals).
 

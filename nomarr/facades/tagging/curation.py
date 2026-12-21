@@ -167,12 +167,12 @@ class TaggingCurationMixin:
         total_moved = 0
         sources_removed = 0
 
-        for source_tag in source_tags:
-            if source_tag == canonical_tag:
-                continue
-            source_tag = self._get_tag_or_error(source_tag)
+        # Check every source before moving any: a refused merge changes nothing.
+        sources = [self._get_tag_or_error(tag) for tag in source_tags if tag != canonical_tag]
+        for source_tag in sources:
             self._reject_nom_prefix(identity=source_tag)
 
+        for source_tag in sources:
             self._mark_matched_songs_write_pending(source_tag)
             relink = relink_tag_edges(self.db, source_tag, canonical_tag)
             total_moved += relink.moved
@@ -207,11 +207,13 @@ class TaggingCurationMixin:
         source_tag = self._get_tag_or_error(source_tag)
         self._reject_nom_prefix(identity=source_tag)
 
+        # Resolve every song before creating anything: a refused split changes nothing.
+        song_identities = [self._song_identity_from_token(token) for token in song_ids]
+
         target_ref = TagRef(name=source_tag.name, value=new_value, namespace="default")
         new_tag_created = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
         target_identity = self.db.library.ensure_tag(target_ref)
 
-        song_identities = [self._song_identity_from_token(token) for token in song_ids]
         self._mark_songs_write_pending(song_identities)
         relink = relink_tag_edges(
             self.db,

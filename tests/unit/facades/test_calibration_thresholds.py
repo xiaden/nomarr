@@ -25,6 +25,7 @@ def _facade(*, running: bool = False) -> tuple[CalibrationFacade, MagicMock]:
     return CalibrationFacade(MagicMock(), CalibrationConfig(models_dir="/m", namespace="nom"), pipeline), pipeline
 
 
+@pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
 def test_saving_requeues_songs_and_starts_apply() -> None:
     facade, pipeline = _facade()
     with (
@@ -39,6 +40,7 @@ def test_saving_requeues_songs_and_starts_apply() -> None:
     pipeline.start_calibration_apply.assert_called_once()
 
 
+@pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
 def test_reset_stores_none() -> None:
     facade, _ = _facade()
     with (
@@ -50,6 +52,7 @@ def test_reset_stores_none() -> None:
     assert save.call_args.args[2] is None
 
 
+@pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
 @pytest.mark.parametrize(
     ("head", "values", "running", "error"),
     [

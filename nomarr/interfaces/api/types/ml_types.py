@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictFloat
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
@@ -101,4 +101,4 @@ class SectionThresholdsResponse(BaseModel):
 class SectionThresholdRequest(BaseModel):
     """A new section threshold for one backbone."""
 
-    threshold: float
+    threshold: StrictFloat  # a JSON true must be refused, not read as 1.0

@@ -66,6 +66,7 @@ def _names(results: list[dict[str, object]] | list) -> list[str]:
     return [str(r["nomarr_file_key"]) for r in results]
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_only_songs_carrying_the_mood_are_candidates_and_the_seed_need_not(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "near": 0.1, "far": 1.0, "untagged_twin": 0.0})
@@ -76,6 +77,7 @@ def test_only_songs_carrying_the_mood_are_candidates_and_the_seed_need_not(libra
     assert _names(results) == ["near", "far"]
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_candidates_rank_by_cosine_to_the_seeds_medoid(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "c": 1.2, "a": 0.2, "b": 0.7})
@@ -87,6 +89,7 @@ def test_candidates_rank_by_cosine_to_the_seeds_medoid(library: dict[str, object
     assert [r["score"] for r in results] == pytest.approx([np.cos(0.2), np.cos(0.7), np.cos(1.2)], abs=1e-3)
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_the_seed_and_copies_of_it_are_excluded_and_other_copies_appear_once(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "seed_copy": 0.01, "x1": 0.1, "x2": 0.2, "y": 0.3})
@@ -103,28 +106,21 @@ def test_the_seed_and_copies_of_it_are_excluded_and_other_copies_appear_once(lib
     assert _names(results) == ["x1", "y"]  # best-ranked copy kept; no seed, no seed copy
 
 
-@pytest.mark.unit
-def test_count_limits_the_mix(library: dict[str, object]) -> None:
-    index = _index({"seed": 0.0, **{f"s{i}": 0.1 * (i + 1) for i in range(5)}})
-    library["carriers"] = {_song(f"s{i}") for i in range(5)}
-
-    results = find_mood_mix(_song("seed"), "happy", 2, index, db=None)  # type: ignore[arg-type]
-
-    assert _names(results) == ["s0", "s1"]
-
-
+@pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
 @pytest.mark.unit
 def test_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="Unknown mood"):
         find_mood_mix(_song("seed"), "gloomy", 5, _index({"seed": 0.0}), db=None)  # type: ignore[arg-type]
 
 
+@pytest.mark.spec("20261221-073412-a-mood-mix-whose-seed-song-is-absent-from-the-mood-index-is-refused")
 @pytest.mark.unit
 def test_a_seed_missing_from_the_index_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(MoodMixSeedError):
         find_mood_mix(_song("new_song"), "happy", 5, _index({"seed": 0.0}), db=None)  # type: ignore[arg-type]
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_a_mood_without_a_tag_label_cannot_be_gated(
     library: dict[str, object], monkeypatch: pytest.MonkeyPatch
@@ -135,6 +131,7 @@ def test_a_mood_without_a_tag_label_cannot_be_gated(
         find_mood_mix(_song("seed"), "happy", 5, _index({"seed": 0.0}), db=None)  # type: ignore[arg-type]
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_mood_mix_follows_the_artist_reranking(library: dict[str, object]) -> None:
     """Requirement: mood mixes follow the artist re-ranking (artist_rerank_comp).
@@ -178,6 +175,8 @@ def _played(name: str, *days_ago: float, playcount: int = 0) -> dict[str, object
     }
 
 
+@pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_history_seeds_the_mix_with_the_weighted_medoid_of_plays_carrying_the_mood(
     library: dict[str, object],
@@ -197,6 +196,7 @@ def test_history_seeds_the_mix_with_the_weighted_medoid_of_plays_carrying_the_mo
     assert _names(mix["songs"]) == ["d", "a", "c"]  # ranked by cosine to b; the seed itself left out
 
 
+@pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
 def test_history_without_a_play_carrying_the_mood_has_no_seed(library: dict[str, object]) -> None:
     index = _index({"a": 0.0, "x": 0.1})

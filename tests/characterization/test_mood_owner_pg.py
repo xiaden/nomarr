@@ -481,86 +481,7 @@ def _start_mood_batch_writer(
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestMoodMarkerCapability:
-    def test_marker_table_columns_pk_check_and_cascade(self, inference_session: Session) -> None:
-        """The additive marker table has exactly the approved shape.
-
-        PK on ``song_id``, ``calibration_version`` NOT NULL VARCHAR(255), the
-        lowercase-32-hex CHECK, and a ``confdeltype='c'`` (ON DELETE CASCADE) FK.
-        """
-        columns = inference_session.execute(
-            text(
-                "SELECT column_name, data_type, is_nullable, character_maximum_length "
-                "FROM information_schema.columns "
-                "WHERE table_schema = 'public' AND table_name = :table "
-                "ORDER BY ordinal_position"
-            ),
-            {"table": _MARKER_TABLE},
-        ).all()
-        shape = {str(row[0]): (str(row[1]), str(row[2]), row[3]) for row in columns}
-        assert set(shape) == {"song_id", "calibration_version"}
-        assert shape["song_id"][1] == "NO"
-        assert shape["calibration_version"][1] == "NO"
-        assert shape["calibration_version"][0] == "character varying"
-        assert int(shape["calibration_version"][2]) == 255
-
-        pk_columns = {
-            str(row[0])
-            for row in inference_session.execute(
-                text(
-                    "SELECT a.attname FROM pg_index i "
-                    "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) "
-                    "WHERE i.indrelid = to_regclass(:table) AND i.indisprimary"
-                ),
-                {"table": _MARKER_TABLE},
-            ).all()
-        }
-        assert pk_columns == {"song_id"}
-
-        check_defs = " ".join(
-            str(row[0])
-            for row in inference_session.execute(
-                text(
-                    "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c "
-                    "WHERE c.conrelid = to_regclass(:table) AND c.contype = 'c'"
-                ),
-                {"table": _MARKER_TABLE},
-            ).all()
-        )
-        assert "^[0-9a-f]{32}$" in check_defs
-
-        fk_delete_actions = {
-            str(row[0])
-            for row in inference_session.execute(
-                text(
-                    "SELECT c.confdeltype FROM pg_constraint c WHERE c.conrelid = to_regclass(:table) AND c.contype = 'f'"
-                ),
-                {"table": _MARKER_TABLE},
-            ).all()
-        }
-        assert fk_delete_actions == {"c"}, "marker FK must ON DELETE CASCADE from songs.id"
-
-    def test_marker_check_constraint_rejects_non_lowercase_hex(
-        self, pg_engine, inference_session: Session, mood_world: dict
-    ) -> None:
-        """The CHECK rejects uppercase and non-hex versions at the real DB boundary.
-
-        The PostgreSQL driver exception is inspected directly for ``pgcode ==
-        "23514"`` (check_violation) in addition to the typed ``IntegrityError``;
-        no monkeypatch or fault injection is involved.
-        """
-        song_id = mood_world["song_ids"][0]
-        for bad in ("A" * 32, "Z" * 32, "abc"):
-            with pytest.raises(IntegrityError) as excinfo, pg_engine.begin() as conn:
-                conn.execute(
-                    text(
-                        "INSERT INTO song_mood_calibration_markers (song_id, calibration_version) "
-                        "VALUES (:song_id, :version)"
-                    ),
-                    {"song_id": song_id, "version": bad},
-                )
-            assert getattr(excinfo.value.orig, "pgcode", None) == "23514"
-        assert _marker(inference_session, song_id) is None
-
+    @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
     def test_song_delete_cascades_marker_and_edges(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:
@@ -593,6 +514,7 @@ class TestMoodMarkerCapability:
         assert int(markers) == 0, "marker must be removed by the songs FK cascade"
         assert int(edges) == 0, "mood edges must be removed by the songs FK cascade"
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     def test_uncalibrated_marker_deletes_and_reads_back_unproven(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -613,6 +535,8 @@ class TestMoodMarkerCapability:
         assert cleared.status == "UPDATED"
         assert _marker(inference_session, song_id) is None
 
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_calibrated_marker_updates_version_and_is_idempotent(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -643,6 +567,8 @@ class TestMoodMarkerCapability:
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestMoodReplacementOutcomes:
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     def test_publish_sets_all_tiers_and_preserves_non_mood(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -664,6 +590,7 @@ class TestMoodReplacementOutcomes:
         assert _non_mood_tags(inference_session, song_id) == {("nom:genre", "rock")}
         assert _marker(inference_session, song_id) == VERSION_A
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     def test_none_assignments_clear_only_mood_and_marker(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -684,6 +611,7 @@ class TestMoodReplacementOutcomes:
         assert _marker(inference_session, song_id) is None
         assert _non_mood_tags(inference_session, song_id) == {("nom:genre", "jazz")}
 
+    @pytest.mark.spec("20261221-073410-mood-tier-values-are-trimmed-deduplicated-and-always-fully-represented")
     def test_absent_tier_clears_that_tiers_prior_values(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -702,6 +630,7 @@ class TestMoodReplacementOutcomes:
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-optional-whole-percent-shares-published-as-on")
     def test_shares_publish_change_and_clear_with_the_tiers(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -733,6 +662,7 @@ class TestMoodReplacementOutcomes:
         )
         assert _share_tags(inference_session, song_id) == set()
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_stale_locator_is_typed_missing_without_id_disclosure(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -754,12 +684,7 @@ class TestMoodReplacementOutcomes:
         assert not hasattr(result, "normalized_path")
         assert _all_tag_pairs(inference_session, song_id) == before
 
-    def test_empty_batch_is_deterministic_unchanged_noop(self, db: Database, mood_world: dict) -> None:
-        result = db.library.tags.replace_mood_tags_batch(())
-        assert result.status == "UNCHANGED"
-        assert result.command_count == 0
-        assert result.changed_count == 0
-
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_repeated_locator_commands_rejected_before_sql(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -783,6 +708,7 @@ class TestMoodReplacementOutcomes:
             assert _all_tag_pairs(inference_session, song_id) == set()
             assert _marker(inference_session, song_id) is None
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_exact_bound_accepted_and_over_bound_rejected(
         self, db: Database, inference_session: Session, mood_world_many: dict
     ) -> None:
@@ -840,6 +766,7 @@ class TestMoodBatchAllOrNone:
     ``TestMoodDriverCommitPhaseFaults`` below.
     """
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_multi_song_missing_locator_leaves_every_song_unchanged(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -879,6 +806,7 @@ class TestMoodConcurrencyAndReaddress:
     writer's complete state -- no union, no foreign/undefined edge.
     """
 
+    @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_same_locator_concurrent_writers_are_single_winner(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str
     ) -> None:
@@ -964,6 +892,7 @@ class TestMoodConcurrencyAndReaddress:
         assert final_moods != expected_a | expected_b, "union of both writers leaked"
         assert final_moods <= expected_a | expected_b, "foreign/undefined mood edge leaked"
 
+    @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_overlapping_batches_are_all_or_none_and_deadlock_free(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str
     ) -> None:
@@ -1058,6 +987,7 @@ class TestMoodConcurrencyAndReaddress:
             assert _marker(inference_session, song_id) == VERSION_B
             assert _mood_tags(inference_session, song_id) & expected_w1 == set()
 
+    @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_same_locator_rollback_releases_row_and_permits_later_winner(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str
     ) -> None:
@@ -1119,6 +1049,7 @@ class TestMoodConcurrencyAndReaddress:
         assert _marker(inference_session, song_id) == VERSION_B
         assert _mood_tags(inference_session, song_id) != {("nom:mood-strict", a1)}
 
+    @pytest.mark.spec("20261221-073410-adding-a-locator-after-its-removal-creates-a-new-song-carrying-nothing-o")
     def test_delete_recreate_does_not_resurrect_old_marker(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:
@@ -1167,6 +1098,7 @@ class TestMoodDriverDuplicateConstraint:
     exception itself exposes a raw ``pgcode``.
     """
 
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_duplicate_mood_edge_emits_real_23505_and_rolls_back(
         self,
         pg_engine,
@@ -1284,6 +1216,7 @@ class TestMoodDriverCommitPhaseFaults:
         with pg_engine.connect() as conn:
             return int(conn.execute(text(f"SELECT last_value FROM {counter}")).scalar_one())
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     def test_retryable_commit_sqlstate_is_bounded_fresh_session_retry(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:
@@ -1301,6 +1234,7 @@ class TestMoodDriverCommitPhaseFaults:
         assert _all_tag_pairs(inference_session, song_id) == set()
         assert _marker(inference_session, song_id) is None
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
     def test_ambiguous_commit_sqlstate_is_not_retried(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:

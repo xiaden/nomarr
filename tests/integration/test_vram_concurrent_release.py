@@ -61,6 +61,7 @@ def _make_app_db(session: Session) -> AppDb:
     )
 
 
+@pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
 @pytest.mark.integration
 def test_concurrent_release_leaves_no_stale_promises(pg_session) -> None:
     """Concurrent release_vram attempts leave zero rows for the pair."""
@@ -120,6 +121,7 @@ def test_concurrent_release_leaves_no_stale_promises(pg_session) -> None:
     assert len(survivors) == 1, f"non-matching promise was wrongly released: {survivors}"
 
 
+@pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
 @pytest.mark.integration
 @pytest.mark.parametrize("n_threads", [1, 4])
 def test_concurrent_release_all_for_worker_leaves_no_stale_promises(pg_session, n_threads: int) -> None:

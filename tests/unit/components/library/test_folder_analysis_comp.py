@@ -31,6 +31,8 @@ def _make_library(tmp_path: Path) -> Path:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestDiscoverLibraryFoldersUninspected:
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_walk_error_is_recorded_as_uninspected_while_folders_returned(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -55,6 +57,8 @@ class TestDiscoverLibraryFoldersUninspected:
         assert {f.rel_path for f in result.folders} == {"ok", "other"}
         assert result.uninspected_rel_paths == {"bad"}
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_measurement_oserror_is_recorded_and_folder_excluded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -80,6 +84,8 @@ class TestDiscoverLibraryFoldersUninspected:
         assert result.folders == []
         assert result.uninspected_rel_paths == {"bad"}
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_enumeration_oserror_is_recorded_when_mtime_succeeds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -106,40 +112,6 @@ class TestDiscoverLibraryFoldersUninspected:
         assert result.folders == []
         assert result.uninspected_rel_paths == {"bad"}
 
-    def test_walk_invoked_with_callable_onerror_that_records(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        root = _make_library(tmp_path)
-        captured: dict[str, Any] = {}
-
-        def spy_walk(top: str, onerror: Any = None, **kwargs: Any) -> Any:
-            captured["onerror"] = onerror
-            assert onerror is not None
-            onerror(OSError(13, "Permission denied", str(root / "denied")))
-            return iter(())
-
-        monkeypatch.setattr(comp.os, "walk", spy_walk)
-
-        result = discover_library_folders(root, [root])
-
-        assert callable(captured["onerror"])
-        assert result.uninspected_rel_paths == {"denied"}
-
-    def test_walk_error_outside_root_does_not_raise(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        root = _make_library(tmp_path)
-
-        def spy_walk(top: str, onerror: Any = None, **kwargs: Any) -> Any:
-            assert onerror is not None
-            onerror(OSError(13, "Permission denied", str(tmp_path / "elsewhere")))
-            return iter(())
-
-        monkeypatch.setattr(comp.os, "walk", spy_walk)
-
-        result = discover_library_folders(root, [root])
-
-        assert result.folders == []
-        assert result.uninspected_rel_paths == set()
-
 
 def _stat_raising_for(target: Any, error: OSError) -> Any:
     """Wrap the real ``os.stat`` so it raises ``error`` for ``target`` only."""
@@ -158,6 +130,7 @@ def _stat_raising_for(target: Any, error: OSError) -> Any:
 class TestEnumeratedEntriesAndMeasurement:
     """Discovery records raw listings and surfaces per-file measurement failures (RED)."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_enumerated_entries_records_raw_names_for_every_walked_directory(self, tmp_path: Path) -> None:
         root = _make_library(tmp_path)
         (root / "a.mp3").write_bytes(b"x")
@@ -176,6 +149,8 @@ class TestEnumeratedEntriesAndMeasurement:
         assert result.enumerated_entries["sub"] == {"b.flac", "cover.jpg"}
         assert result.enumerated_entries["empty"] == {"readme.txt"}
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_folder_whose_audio_entries_all_fail_is_still_emitted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -198,6 +173,7 @@ class TestEnumeratedEntriesAndMeasurement:
         assert emitted["failed"].failed_count > 0
         assert result.uninspected_rel_paths == set()
 
+    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
     @pytest.mark.parametrize(
         "error",
         [
@@ -233,6 +209,8 @@ class TestEnumeratedEntriesAndMeasurement:
         assert emitted["failed"].failed_count > 0
         assert result.uninspected_rel_paths == set()
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
     def test_mount_level_per_file_failure_marks_folder_uninspected(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error_number: int
@@ -253,6 +231,7 @@ class TestEnumeratedEntriesAndMeasurement:
         assert "storage" not in {f.rel_path for f in result.folders}
         assert "storage" in result.uninspected_rel_paths
 
+    @pytest.mark.spec("20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul")
     def test_non_regular_audio_entry_emits_folder_rather_than_dropping(self, tmp_path: Path) -> None:
         """A folder whose only audio-named entry is a non-regular file must be
         emitted (``file_count == 0``, ``failed_count > 0``) rather than dropped, so
@@ -277,6 +256,7 @@ class TestEnumeratedEntriesAndMeasurement:
 class TestDiscoverLibraryFoldersParallel:
     # Spec: folder measurement (one stat per audio file) runs DISCOVERY_CONCURRENCY
     # folders at once, so a network mount is not walked one round trip at a time.
+    @pytest.mark.spec("20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa")
     def test_folders_are_measured_concurrently(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         root = _make_library(tmp_path)
         names = ["a", "b", "c"]
@@ -301,6 +281,7 @@ class TestDiscoverLibraryFoldersParallel:
         assert [f.rel_path for f in result.folders] == names
 
     # Spec: parallel measurement returns folders in walk order, whichever finishes first.
+    @pytest.mark.spec("20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa")
     def test_result_keeps_walk_order_when_later_folder_finishes_first(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

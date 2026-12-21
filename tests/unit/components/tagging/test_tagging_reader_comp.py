@@ -41,23 +41,7 @@ def _valid_library_path(relative: str) -> LibraryPath:
 class TestReadTagsFromFile:
     """Tests for ``read_tags_from_file()``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_valid_tags_when_namespaced_tags_exist(self) -> None:
-        """Namespaced MP3 TXXX frames become a non-empty Tags object."""
-        fake_audio = type("Audio", (), {})()
-        fake_audio.tags = {
-            "TXXX:nom:genre": _FakeFrame(["rock"]),
-            "TXXX:nom:mood": _FakeFrame(["calm", "bright"]),
-        }
-        lib_path = _valid_library_path("song.mp3")
-
-        with patch("nomarr.components.tagging.tagging_reader_comp.mutagen.File", return_value=fake_audio):
-            result = read_tags_from_file(lib_path, "nom")
-
-        assert result is not None
-        assert result.to_dict() == {"genre": ("rock",), "mood": ("calm", "bright")}
-
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_none_when_no_namespaced_tags_match(self) -> None:
@@ -74,6 +58,7 @@ class TestReadTagsFromFile:
 
         assert result is None
 
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_none_when_no_tag_dict_at_all(self) -> None:
@@ -86,6 +71,7 @@ class TestReadTagsFromFile:
 
         assert result is None
 
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_value_error_for_invalid_path(self) -> None:
@@ -99,6 +85,7 @@ class TestReadTagsFromFile:
         with pytest.raises(ValueError, match="invalid path"):
             read_tags_from_file(lib_path, "nom")
 
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_runtime_error_when_mutagen_cannot_load(self) -> None:
@@ -111,6 +98,7 @@ class TestReadTagsFromFile:
         ):
             read_tags_from_file(lib_path, "nom")
 
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_runtime_error_for_unsupported_format(self) -> None:
@@ -130,6 +118,7 @@ class TestReadVorbisRoundTrip:
     real reader path (never by inspecting an in-memory object).
     """
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
@@ -146,6 +135,7 @@ class TestReadVorbisRoundTrip:
         assert result is not None
         assert result.to_dict() == {"genre": ("rock",), "mood-happy": ("1",)}
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_m4a_write_read_round_trip(self, tmp_path: Path) -> None:
@@ -161,6 +151,7 @@ class TestReadVorbisRoundTrip:
         assert result is not None
         assert result.to_dict() == {"genre": ("rock",)}
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_mp3_write_read_round_trip(self, tmp_path: Path) -> None:
@@ -189,6 +180,7 @@ class TestReadVorbisRoundTrip:
         assert result is not None
         assert result.to_dict() == {"genre": ("rock",)}
 
+    @pytest.mark.spec("20261221-073412-in-vorbis-family-files-a-tag-is-nomarr-s-when-its-key-starts-with-the-na")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
@@ -215,6 +207,7 @@ class TestReadVorbisRoundTrip:
         assert result is not None
         assert result.to_dict() == {"mood-happy": ("1",)}
 
+    @pytest.mark.spec("20261221-073412-in-vorbis-family-files-a-tag-is-nomarr-s-when-its-key-starts-with-the-na")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])

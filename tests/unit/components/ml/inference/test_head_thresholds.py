@@ -26,6 +26,7 @@ def _tier(spec: HeadSpec, happy: float, std: float = 0.0) -> str | None:
     return result["selected"].get("Happy", {}).get("tier")
 
 
+@pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
 def test_defaults_are_the_original_restrictive_values() -> None:
     assert DEFAULT_HEAD_THRESHOLDS.to_dict() == {
         "loose": 0.6,
@@ -39,12 +40,14 @@ def test_defaults_are_the_original_restrictive_values() -> None:
     assert [_tier(default_spec, p) for p in (0.55, 0.65, 0.77, 0.85)] == [None, "low", "medium", "high"]
 
 
+@pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
 def test_a_heads_own_cut_offs_decide_its_tier() -> None:
     own = HeadThresholds(loose=0.5, regular=0.55, strict=0.6)
     spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"], own)
     assert [_tier(spec, p) for p in (0.45, 0.52, 0.57, 0.65)] == [None, "low", "medium", "high"]
 
 
+@pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
 def test_a_heads_own_stability_caps_are_used() -> None:
     lenient = HeadThresholds(max_std_strict=0.3, max_std_regular=0.4, max_std_any=0.5)
     default_spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"])
@@ -66,6 +69,7 @@ class _Head:
         return (f"{self.name}:{label}", "none_0")
 
 
+@pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
 def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
     heads = [_Head("mood_happy", ["Happy", "Not happy"]), _Head("mood_party", ["Party", "Not party"])]
     streams = [
@@ -84,6 +88,7 @@ def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
     assert tiers == {("mood_happy", "Happy"): "high", ("mood_party", "Party"): "low"}
 
 
+@pytest.mark.spec("20261221-073411-a-head-threshold-set-with-out-of-range-unordered-or-unknown-fields-is-re")
 @pytest.mark.parametrize(
     "values",
     [
@@ -99,6 +104,7 @@ def test_invalid_thresholds_are_rejected(values: dict[str, float]) -> None:
         HeadThresholds.from_dict(values)
 
 
+@pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
 def test_calibration_is_looked_up_per_head_when_labels_repeat() -> None:
     """mood_aggressive and mood_relaxed both emit "Relaxed"; each head's Relaxed is rescaled with its own
     p5/p95, never the other head's.

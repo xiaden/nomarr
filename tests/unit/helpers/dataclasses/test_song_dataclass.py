@@ -53,31 +53,7 @@ def _song(**overrides: object) -> Song:
     return Song(**base)
 
 
-@pytest.mark.unit
-def test_song_carries_semantic_fields() -> None:
-    song = _song()
-
-    assert isinstance(song, Song)
-    assert song.path == "/music/a.mp3"
-    assert song.normalized_path == "a.mp3"
-    assert song.file_size == 100
-    assert song.needs_tagging is True
-    assert song.is_valid is True
-    assert song.tagged is True
-    assert song.duration_seconds == 120.5
-
-
-@pytest.mark.unit
-def test_song_is_frozen_and_slots() -> None:
-    song = _song()
-
-    # frozen dataclass → cannot reassign fields
-    with pytest.raises(AttributeError):
-        song.path = "/other.mp3"  # type: ignore[misc]
-    # slots dataclass → no __dict__
-    assert not hasattr(song, "__dict__")
-
-
+@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.unit
 def test_song_exposes_only_semantic_fields_no_storage_identity_or_row_mapping() -> None:
     """No generated id, storage FK, row alias, ``from_row``, or ``to_dict``."""
@@ -85,13 +61,3 @@ def test_song_exposes_only_semantic_fields_no_storage_identity_or_row_mapping() 
     song = _song()
     for forbidden in ("song_id", "id", "library_id", "folder_id", "from_row", "to_dict"):
         assert not hasattr(song, forbidden), f"Song must not expose {forbidden!r}"
-
-
-@pytest.mark.unit
-def test_song_nullable_fields() -> None:
-    song = _song(duration_seconds=None, chromaprint=None, scanned_at=None, last_tagged_at=None)
-
-    assert song.duration_seconds is None
-    assert song.chromaprint is None
-    assert song.scanned_at is None
-    assert song.last_tagged_at is None

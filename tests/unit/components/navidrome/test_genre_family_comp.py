@@ -23,6 +23,7 @@ from nomarr.components.navidrome.genre_family_comp import (
 FAMILIES = parse_families("Metal: metal | Hip Hop: hip hop, rap, trap | Rock: rock | Pop: pop")
 
 
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 def test_a_tag_joins_the_family_named_in_it() -> None:
     assert family_named_in("Melodic Death Metal", FAMILIES) == "Metal"
@@ -31,12 +32,14 @@ def test_a_tag_joins_the_family_named_in_it() -> None:
     assert family_named_in("Strapped", FAMILIES) is None  # "rap" must start a word
 
 
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 def test_the_first_family_in_the_list_wins() -> None:
     assert family_named_in("Pop Rap", FAMILIES) == "Hip Hop"
     assert family_named_in("Pop Rock", FAMILIES) == "Rock"
 
 
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 def test_a_tag_without_a_keyword_follows_its_songs() -> None:
     tags = {"a": {"Instrumental", "Hip Hop"}, "b": {"Instrumental", "Rock"}, "c": {"Instrumental", "Rock"}}
@@ -45,6 +48,7 @@ def test_a_tag_without_a_keyword_follows_its_songs() -> None:
     assert assign_families(tags, weights, FAMILIES)["Instrumental"] == "Hip Hop"
 
 
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 def test_unplaceable_tags_and_an_empty_list_keep_their_own_mix() -> None:
     assert assign_families({"a": {"Comedy"}}, {"a": 1.0}, FAMILIES) == {"Comedy": "Comedy"}
@@ -54,6 +58,7 @@ def test_unplaceable_tags_and_an_empty_list_keep_their_own_mix() -> None:
     }
 
 
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 def test_the_default_list_makes_the_metal_mixes_one() -> None:
     families = parse_families(DEFAULT_GENRE_FAMILIES)

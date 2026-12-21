@@ -36,6 +36,7 @@ def _song(n: int) -> SongIdentity:
     return SongIdentity(library=LibraryIdentity(library_uuid="lib"), normalized_path=f"s{n}.flac")
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_a_songs_whole_score_share_and_sections_follow_its_patches() -> None:
     # 20 patches: the first 10 happy (0.9), the last 10 not (0.1); every other dimension 0.3
@@ -57,6 +58,7 @@ def test_a_songs_whole_score_share_and_sections_follow_its_patches() -> None:
     assert tag is not None and share[h] == pytest.approx(tag.share)  # the same reading as the tags
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_a_silent_song_or_a_missing_stream_gives_nothing() -> None:
     calibrated = {d: np.full(4, 0.5) for d in MOOD_DIMS}
@@ -75,6 +77,7 @@ def _index(sections: list[np.ndarray]) -> tuple:
     return index, (sections, weights)
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
     rng = np.random.default_rng(0)
@@ -92,6 +95,7 @@ def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
     assert scores[1] > scores[2] and scores[1] == max(scores[1:])
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_a_saved_index_loads_with_the_same_scores_and_profiles(tmp_path: Path) -> None:
     rng = np.random.default_rng(1)

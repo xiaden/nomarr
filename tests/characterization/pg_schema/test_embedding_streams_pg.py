@@ -25,6 +25,7 @@ def _stream(backbone: str, n_patches: int, seed: int):
     return embeddings, build_embedding_stream(backbone, embeddings, waveform)
 
 
+@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
 def test_stream_is_stored_with_the_inference_results_and_reads_back(db, seed_data) -> None:
     song = seed_data["song_identities"][0]
     embeddings, stream = _stream("effnet", 6, seed=1)
@@ -37,6 +38,7 @@ def test_stream_is_stored_with_the_inference_results_and_reads_back(db, seed_dat
     assert stream_loudness_db(stored).shape == (6,)
 
 
+@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
 def test_reanalysis_replaces_one_backbone_and_keeps_the_other(db, seed_data) -> None:
     song = seed_data["song_identities"][0]
     _, effnet_old = _stream("effnet", 6, seed=1)

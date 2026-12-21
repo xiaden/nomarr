@@ -22,6 +22,7 @@ from nomarr.interfaces.api.web.dependencies import get_library_service
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.spec("20261221-073410-song-play-links-are-signed-per-song-and-expire")
 def test_a_signed_link_plays_only_its_own_song_until_it_expires() -> None:
     expires, signature = sign_play_link("song-a")
     asyncio.run(verify_play_link("song-a", expires, signature))
@@ -51,6 +52,7 @@ def _song(path: str) -> SimpleNamespace:
     return SimpleNamespace(library=SimpleNamespace(library_uuid="u", root_path=None), normalized_path=path)
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
     (tmp_path / "Artist").mkdir()
     (tmp_path / "Artist" / "song.flac").write_bytes(b"fLaC")
@@ -58,6 +60,7 @@ def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
     assert (path, media_type) == (tmp_path / "Artist" / "song.flac", "audio/flac")
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 @pytest.mark.parametrize("relative", ["../outside.flac", "Artist/missing.flac"])
 def test_paths_outside_the_library_or_missing_files_are_refused(tmp_path, relative: str) -> None:
     (tmp_path.parent / "outside.flac").write_bytes(b"x")
@@ -65,12 +68,14 @@ def test_paths_outside_the_library_or_missing_files_are_refused(tmp_path, relati
         _facade(tmp_path).audio_file(_song(relative))  # type: ignore[arg-type]
 
 
+@pytest.mark.spec("20261221-073410-a-song-that-is-not-in-the-database-is-refused-for-playback")
 def test_unknown_songs_are_refused(tmp_path) -> None:
     (tmp_path / "song.flac").write_bytes(b"x")
     with pytest.raises(LookupError):
         _facade(tmp_path, known=False).audio_file(_song("song.flac"))  # type: ignore[arg-type]
 
 
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 def test_audio_streams_with_seeking(tmp_path) -> None:
     audio = tmp_path / "song.mp3"
     audio.write_bytes(bytes(range(256)) * 40)

@@ -47,6 +47,7 @@ def _song(n: int) -> SongIdentity:
     return SongIdentity(library=LibraryIdentity(library_uuid="lib"), normalized_path=f"s{n}.flac")
 
 
+@pytest.mark.spec("20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads")
 @pytest.mark.unit
 @pytest.mark.parametrize("mood", MOODS)
 def test_extracted_weights_reproduce_the_onnx_heads(mood: str) -> None:
@@ -61,6 +62,7 @@ def test_extracted_weights_reproduce_the_onnx_heads(mood: str) -> None:
     np.testing.assert_allclose(actual, expected, atol=1e-4)
 
 
+@pytest.mark.spec("20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads")
 @pytest.mark.unit
 @pytest.mark.checkout_only
 def test_the_extraction_script_writes_the_shipped_weights(tmp_path: Path) -> None:
@@ -81,6 +83,7 @@ def test_the_extraction_script_writes_the_shipped_weights(tmp_path: Path) -> Non
             np.testing.assert_array_equal(fresh[key], shipped[key])
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_the_medoid_is_the_patch_most_similar_to_all_the_others() -> None:
     # Hand-built contributions: three patches lean the same way, one points elsewhere, one is silent-ish (zero).
@@ -99,6 +102,7 @@ def test_the_medoid_is_the_patch_most_similar_to_all_the_others() -> None:
     )  # patch 1, normalised: not a mean, not the loud outlier
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_a_medoid_is_one_of_the_patches_never_an_average() -> None:
     rng = np.random.default_rng(3)
@@ -110,6 +114,7 @@ def test_a_medoid_is_one_of_the_patches_never_an_average() -> None:
     assert any(np.allclose(medoid, u, atol=1e-6) for u in units)
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_contributions_are_hidden_activation_times_the_mood_minus_not_mood_weights() -> None:
     w1 = np.zeros((200, 100), dtype=np.float32)
@@ -127,6 +132,7 @@ def test_contributions_are_hidden_activation_times_the_mood_minus_not_mood_weigh
     assert c[0, 4] == 0.0
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_song_medoids_gives_one_unit_vector_per_mood() -> None:
     heads = load_mood_heads(HEADS / "mood_head_weights.npz")
@@ -139,6 +145,7 @@ def test_song_medoids_gives_one_unit_vector_per_mood() -> None:
     assert np.all((np.isclose(norms, 1.0, atol=1e-5)) | (norms == 0.0))
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_the_index_loads_memory_mapped_and_ranks_by_cosine(tmp_path: Path) -> None:
     keys = [_song(i) for i in range(3)]
@@ -158,6 +165,7 @@ def test_the_index_loads_memory_mapped_and_ranks_by_cosine(tmp_path: Path) -> No
     np.testing.assert_allclose(index.scores(0, "happy"), [1.0, 0.6, 0.0], atol=1e-3)
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_the_build_reads_audible_patches_only_one_song_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
     from unittest.mock import MagicMock

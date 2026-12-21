@@ -10,6 +10,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import NOMARR_GENERATED_TAG_N
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
+@pytest.mark.spec("20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate")
 def test_clean_keeps_mood_tiers_drops_imported_nom_tags_and_queues_rewrite(db, seed_data) -> None:
     """See the record this names."""
     song = seed_data["song_identities"][0]

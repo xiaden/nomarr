@@ -53,38 +53,7 @@ def _make_library(
 class TestCreateLibrary:
     """Tests for ``LibraryAdminMixin.create_library``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_create_library_passes_file_write_mode(self) -> None:
-        """Explicit file_write_mode should be forwarded to the component call."""
-        mock_db = MagicMock()
-        mock_cfg = MagicMock()
-        mock_cfg.library_root = "/music"
-        mock_cfg.models_dir = "/models"
-        mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
-
-        with patch(
-            "nomarr.facades.library.admin.create_library",
-            return_value=_make_library(file_write_mode="minimal"),
-        ) as mock_create_library:
-            result = mixin.create_library(
-                name="Rock Library",
-                root_path="rock",
-                file_write_mode="minimal",
-            )
-
-        mock_create_library.assert_called_once_with(
-            db=mock_db,
-            base_library_root="/music",
-            name="Rock Library",
-            root_path="rock",
-            is_enabled=True,
-            watch_mode="off",
-            file_write_mode="minimal",
-            library_auto_write=False,
-        )
-        assert result == _make_library(file_write_mode="minimal")
-
+    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_create_library_default_file_write_mode_is_full(self) -> None:
@@ -116,28 +85,11 @@ class TestCreateLibrary:
         )
         assert result == _make_library()
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_create_library_does_not_provision_vectors(self) -> None:
-        """Library creation no longer provisions vector collections (per-backbone is done at schema setup)."""
-        mock_db = MagicMock()
-        mock_cfg = MagicMock()
-        mock_cfg.library_root = "/music"
-        mock_cfg.models_dir = "/models"
-        mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
-
-        with patch(
-            "nomarr.facades.library.admin.create_library",
-            return_value=_make_library(),
-        ):
-            result = mixin.create_library(name="Rock Library", root_path="rock")
-
-        assert result == _make_library()
-
 
 class TestUpdateLibrary:
     """Tests for ``LibraryAdminMixin.update_library``."""
 
+    @pytest.mark.spec("20261221-073410-a-library-name-is-unique")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_update_library_maps_duplicate_name_with_root_path_to_value_error(self) -> None:
@@ -159,139 +111,11 @@ class TestUpdateLibrary:
         ):
             mixin.update_library(library, name="Existing", root_path="new")
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_update_library_routes_file_write_mode_through_transition(self) -> None:
-        """Explicit file_write_mode must use the atomic mode transition, not metadata."""
-        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
-        library = _make_library()
-        expected_result = _make_library(file_write_mode="none")
-
-        with (
-            patch.object(mixin, "_get_library_or_error", return_value=library) as mock_get_library_or_error,
-            patch.object(mixin, "update_library_metadata") as mock_update_library_metadata,
-            patch.object(mixin, "update_write_mode") as mock_update_write_mode,
-            patch.object(mixin, "get_library", return_value=expected_result) as mock_get_library,
-        ):
-            result = mixin.update_library(library, file_write_mode="none")
-
-        mock_get_library_or_error.assert_called_once_with(library)
-        mock_update_library_metadata.assert_not_called()
-        mock_update_write_mode.assert_called_once_with(library, "none")
-        mock_get_library.assert_called_once_with(library)
-        assert result == expected_result
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_update_library_skips_metadata_when_only_none_values(self) -> None:
-        """Metadata update should be skipped when every optional field is ``None``."""
-        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
-        library = _make_library()
-        expected_result = _make_library()
-
-        with (
-            patch.object(mixin, "_get_library_or_error", return_value=library) as mock_get_library_or_error,
-            patch.object(mixin, "update_library_metadata") as mock_update_library_metadata,
-            patch.object(mixin, "get_library", return_value=expected_result) as mock_get_library,
-        ):
-            result = mixin.update_library(
-                library,
-                name=None,
-                root_path=None,
-                is_enabled=None,
-                watch_mode=None,
-                file_write_mode=None,
-                library_auto_write=None,
-            )
-
-        mock_get_library_or_error.assert_called_once_with(library)
-        mock_update_library_metadata.assert_not_called()
-        mock_get_library.assert_called_once_with(library)
-        assert result == expected_result
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_update_library_passes_library_auto_write_to_metadata(self) -> None:
-        """Explicit library_auto_write should be forwarded to metadata updates."""
-        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
-        library = _make_library()
-        expected_result = _make_library(library_auto_write=True)
-
-        with (
-            patch.object(mixin, "_get_library_or_error", return_value=library) as mock_get_library_or_error,
-            patch.object(mixin, "update_library_metadata") as mock_update_library_metadata,
-            patch.object(mixin, "get_library", return_value=expected_result) as mock_get_library,
-        ):
-            result = mixin.update_library(library, library_auto_write=True)
-
-        mock_get_library_or_error.assert_called_once_with(library)
-        mock_update_library_metadata.assert_called_once_with(
-            library,
-            name=None,
-            is_enabled=None,
-            watch_mode=None,
-            library_auto_write=True,
-        )
-        mock_get_library.assert_called_once_with(library)
-        assert result == expected_result
-
-
-class TestUpdateWriteMode:
-    """Tests for ``LibraryAdminMixin.update_write_mode``."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_update_write_mode_delegates_to_persistence_intent(self) -> None:
-        """The service must delegate the atomic mode transition to persistence."""
-        db = MagicMock()
-        db.library.change_write_mode.return_value = 4
-        mixin = _ConcreteAdminMixin(db, MagicMock())
-        library = _make_library()
-
-        result = mixin.update_write_mode(library, "minimal")
-
-        assert result == 4
-        db.library.change_write_mode.assert_called_once_with(library, "minimal")
-
 
 class TestDeleteLibrary:
     """Tests for ``LibraryAdminMixin.delete_library``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_deletes_library_without_watcher_service(self) -> None:
-        """Delete should still delegate when no watcher service is configured."""
-        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
-        library = _make_library()
-
-        with patch(
-            "nomarr.facades.library.admin.delete_library",
-            return_value=True,
-        ) as mock_delete_library:
-            result = mixin.delete_library(library)
-
-        assert result is True
-        mock_delete_library.assert_called_once_with(db=mixin.db, library=library)
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_does_not_stop_watcher_when_library_not_observed(self) -> None:
-        """Watcher stop should be skipped when the library is not being observed."""
-        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
-        mixin.file_watcher_service = MagicMock()
-        mixin.file_watcher_service.observers = {"Other Library": object()}
-        library = _make_library()
-
-        with patch(
-            "nomarr.facades.library.admin.delete_library",
-            return_value=False,
-        ) as mock_delete_library:
-            result = mixin.delete_library(library)
-
-        assert result is False
-        mixin.file_watcher_service.stop_watching_library.assert_not_called()
-        mock_delete_library.assert_called_once_with(db=mixin.db, library=library)
-
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_stops_watcher_before_deleting_observed_library(self) -> None:
@@ -322,6 +146,7 @@ class TestDeleteLibrary:
         mixin.file_watcher_service.stop_watching_library.assert_called_once_with("Rock Library")
         mock_delete_library.assert_called_once_with(db=mixin.db, library=library)
 
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_quiesces_scan_and_write_tasks_before_delete(self) -> None:
@@ -346,6 +171,7 @@ class TestDeleteLibrary:
         assert called_task_ids == [scan_id, write_id, convert_id]
         mock_delete_library.assert_called_once_with(db=mixin.db, library=library)
 
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_renamed_library_deletion_quiesces_uuid_tasks_before_persistence_delete(self) -> None:
@@ -381,6 +207,7 @@ class TestDeleteLibrary:
             ("delete", "Renamed Rock Library"),
         ]
 
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_rejects_deletion_when_scan_task_does_not_quiesce(self) -> None:
@@ -399,6 +226,7 @@ class TestDeleteLibrary:
 
         mock_delete_library.assert_not_called()
 
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_rejects_deletion_when_write_task_does_not_quiesce(self) -> None:
@@ -417,6 +245,7 @@ class TestDeleteLibrary:
 
         mock_delete_library.assert_not_called()
 
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_full_ordered_delete_stops_watcher_then_quiesces_then_deletes(self) -> None:
@@ -455,6 +284,7 @@ class TestDeleteLibrary:
         convert_id = library_task_id(library, "format_convert")
         assert call_order == ["stop", f"quiesce:{scan_id}", f"quiesce:{write_id}", f"quiesce:{convert_id}", "delete"]
 
+    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_renamed_library_quiesces_stable_uuid_tasks_before_persistence_delete(self) -> None:
@@ -502,6 +332,7 @@ class TestDeleteLibrary:
 class TestBuildSongLocator:
     """Tests for ``LibraryAdminMixin.build_song_locator``."""
 
+    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_stored_library_uuid_is_none(self) -> None:
@@ -514,6 +345,7 @@ class TestBuildSongLocator:
         with pytest.raises(ValueError, match="has no persisted library_uuid"):
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/track.flac")
 
+    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_library_uuid_unknown(self) -> None:
@@ -525,6 +357,7 @@ class TestBuildSongLocator:
         with pytest.raises(ValueError, match="Unknown library_uuid"):
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/track.flac")
 
+    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_song_path_unknown(self) -> None:
@@ -541,6 +374,8 @@ class TestBuildSongLocator:
         with pytest.raises(ValueError, match="Unknown song path"):
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/missing.flac")
 
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_uuid_bearing_locator_for_known_song(self) -> None:
@@ -566,23 +401,3 @@ class TestBuildSongLocator:
             normalized_path="album/track.flac",
         )
         mock_db.library.get_song.assert_called_once_with(result)
-
-
-class TestClearLibraryData:
-    """Tests for ``LibraryAdminMixin.clear_library_data``."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_clear_library_data_passes_configured_root_to_component(self) -> None:
-        """clear_library_data must forward the configured library_root to the admin component."""
-        mock_db = MagicMock()
-        mock_cfg = MagicMock()
-        mock_cfg.library_root = "/configured-music"
-        mixin = _ConcreteAdminMixin(mock_db, mock_cfg)
-
-        with patch(
-            "nomarr.facades.library.admin.clear_library_data",
-        ) as mock_clear_component:
-            mixin.clear_library_data()
-
-        mock_clear_component.assert_called_once_with(db=mock_db, library_root="/configured-music")

@@ -26,16 +26,19 @@ def _head_output(*, label: str, value: float, tier: str | None) -> HeadOutput:
 class TestAggregateMoodTags:
     """Tests for ``aggregate_mood_tags()``."""
 
+    @pytest.mark.spec("20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers")
     @pytest.mark.unit
     def test_returns_none_when_no_head_outputs(self) -> None:
         assert aggregate_mood_tags([]) is None
 
+    @pytest.mark.spec("20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers")
     @pytest.mark.unit
     def test_returns_none_when_no_tiered_mood_outputs(self) -> None:
         # Untiered outputs never form mood tags.
         result = aggregate_mood_tags([_head_output(label="happy", value=0.8, tier=None)])
         assert result is None
 
+    @pytest.mark.spec("20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers")
     @pytest.mark.unit
     def test_returns_tags_for_tiered_mood_outputs(self) -> None:
         result = aggregate_mood_tags([_head_output(label="happy", value=0.8, tier="high")])
@@ -46,6 +49,7 @@ class TestAggregateMoodTags:
             "mood-loose": ("happy",),
         }
 
+    @pytest.mark.spec("20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers")
     @pytest.mark.unit
     def test_builds_inclusive_tiers_across_strict_and_regular(self) -> None:
         result = aggregate_mood_tags(

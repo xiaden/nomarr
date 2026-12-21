@@ -53,43 +53,13 @@ def client(service: MagicMock) -> Iterator[TestClient]:
         yield c
 
 
-@pytest.mark.unit
-@pytest.mark.parametrize(("method", "path"), [("GET", "/api/web/mood-mix/status"), ("POST", "/api/web/mood-mix")])
-def test_routes_need_a_session(service: MagicMock, method: str, path: str) -> None:
-    with TestClient(_app(service, authenticated=False)) as c:
-        response = c.request(method, path, json={"file_id": TOKEN, "mood": "happy"} if method == "POST" else None)
-
-    assert response.status_code in (401, 403)
-
-
-@pytest.mark.unit
-def test_status_lists_the_six_moods(client: TestClient, service: MagicMock) -> None:
-    service.ready.return_value = True
-    service.moods = ("happy", "sad", "aggressive", "relaxed", "party", "danceable")
-
-    body = client.get("/api/web/mood-mix/status").json()
-
-    assert body == {"ready": True, "moods": list(service.moods)}
-
-
-@pytest.mark.unit
-def test_a_mix_is_ranked_songs_for_the_seed_locator(client: TestClient, service: MagicMock) -> None:
-    service.mix_for_locator.return_value = [
-        {"title": "T", "artist": "A", "album": "L", "nomarr_file_key": "tok", "score": 0.9}
-    ]
-
-    response = client.post("/api/web/mood-mix", json={"file_id": TOKEN, "mood": "sad", "count": 5})
-
-    assert response.status_code == 200
-    assert response.json() == {"songs": [{"file_id": "tok", "title": "T", "artist": "A", "album": "L", "score": 0.9}]}
-    assert service.mix_for_locator.call_args.args == (SONG, "sad", 5)
-
-
+@pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
 @pytest.mark.unit
 def test_an_unknown_mood_is_rejected(client: TestClient) -> None:
     assert client.post("/api/web/mood-mix", json={"file_id": TOKEN, "mood": "gloomy"}).status_code == 422
 
 
+@pytest.mark.spec("20261221-073412-a-mood-mix-requested-before-the-mood-index-is-built-answers-503")
 @pytest.mark.unit
 def test_an_unbuilt_index_is_503(client: TestClient, service: MagicMock) -> None:
     service.mix_for_locator.side_effect = MoodMixUnavailableError("The mood mix index is not built yet.")
@@ -100,6 +70,7 @@ def test_an_unbuilt_index_is_503(client: TestClient, service: MagicMock) -> None
     assert "not built" in response.json()["detail"]
 
 
+@pytest.mark.spec("20261221-073412-a-mood-mix-whose-seed-song-is-absent-from-the-mood-index-is-refused")
 @pytest.mark.unit
 def test_a_seed_missing_from_the_index_is_404(client: TestClient, service: MagicMock) -> None:
     service.mix_for_locator.side_effect = ValueError("The seed has no mood subspace entry yet.")

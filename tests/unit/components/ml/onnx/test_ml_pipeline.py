@@ -47,6 +47,7 @@ def _expected_starts(backbone: str, samples: int) -> np.ndarray:
     return np.arange(count) * params.patch_hop * params.hop_length
 
 
+@pytest.mark.spec("20261221-061019-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-all-")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", ["effnet", "musicnn"])
 @pytest.mark.parametrize("pad", [False, True])
@@ -73,6 +74,7 @@ def test_blocks_join_into_exactly_the_songs_patches(backbone: str, pad: bool, bl
     assert calls[-1] == (_BACKBONE_BATCH_SIZE if pad else len(expected) - _BACKBONE_BATCH_SIZE * (len(calls) - 1))
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
 @pytest.mark.unit
 def test_a_song_shorter_than_one_patch_gives_nothing() -> None:
     params = get_params("musicnn")

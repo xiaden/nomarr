@@ -58,6 +58,7 @@ class _Session:
 
 # Spec: a genre name is ambiguous ("Rock" is also a stone); the article is the first search
 # result Wikidata describes as music.
+@pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
 @pytest.mark.unit
 def test_picks_the_first_result_described_as_music() -> None:
     session = _Session(
@@ -82,6 +83,7 @@ def test_picks_the_first_result_described_as_music() -> None:
 
 # Spec: when the bare name finds nothing musical ("Metal" finds the element), the lookup asks
 # again for "<name> music"; with no musical result at all the answer is "no article".
+@pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
 @pytest.mark.unit
 def test_falls_back_to_name_music_then_to_no_article() -> None:
     session = _Session(
@@ -100,6 +102,7 @@ def test_falls_back_to_name_music_then_to_no_article() -> None:
 
 
 # Spec: a rate limit or outage is not "no article": it raises so the caller can ask again later.
+@pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
 @pytest.mark.unit
 def test_rate_limit_raises_unavailable() -> None:
     with pytest.raises(GenreWikiUnavailableError):

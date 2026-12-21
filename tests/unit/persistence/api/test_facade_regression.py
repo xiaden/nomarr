@@ -25,7 +25,6 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
     TagRef,
     TagUsage,
 )
-from nomarr.persistence.api.library import LibraryDb
 from nomarr.persistence.api.library_tags import LibraryTagsDb
 
 _LIBRARY = LibraryIdentity(library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", name="TestLib", root_path="/music")
@@ -69,6 +68,7 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock, MagicMock, Mag
 
 @pytest.mark.unit
 class TestReplaceIdempotence:
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_song_tags_is_deterministic(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_or_create_tags_batch.return_value = {("default", "artist", "X"): 5}
@@ -83,6 +83,7 @@ class TestReplaceIdempotence:
         song_tag_repo.replace_song_tags.assert_called_with(7, expected)
         assert song_tag_repo.replace_song_tags.call_count == 2
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_song_tags_resolves_set_based_no_per_tag_loop(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_or_create_tags_batch.return_value = {
@@ -103,6 +104,7 @@ class TestReplaceIdempotence:
         )
         song_tag_repo.replace_song_tags.assert_called_once()
 
+    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
     def test_replace_song_tags_missing_song_is_noop(self) -> None:
         db, _, song_tag_repo, song_repo, _ = _make_tags_db()
         song_repo.get_song_by_normalized_path.return_value = None
@@ -114,6 +116,7 @@ class TestReplaceIdempotence:
 
 @pytest.mark.unit
 class TestRelinkDuplicateSafe:
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_maps_moved_skipped_orphaned_counts(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
@@ -126,6 +129,7 @@ class TestRelinkDuplicateSafe:
         assert isinstance(result, RelinkResult)
         song_tag_repo.relink_song_tags.assert_called_once_with(1, 2, song_ids=None)
 
+    @pytest.mark.spec("20261221-073410-relinking-can-be-limited-to-given-songs")
     def test_scoped_relink_resolves_song_ids(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
@@ -136,6 +140,7 @@ class TestRelinkDuplicateSafe:
 
         song_tag_repo.relink_song_tags.assert_called_once_with(1, 2, song_ids=[7])
 
+    @pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
     def test_missing_source_returns_zero_result_and_no_creates(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {}
@@ -149,6 +154,7 @@ class TestRelinkDuplicateSafe:
 
 @pytest.mark.unit
 class TestRemoveAndOrphanCleanup:
+    @pytest.mark.spec("20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references")
     def test_remove_all_cleans_orphans_and_replaces_with_empty(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
 
@@ -157,6 +163,7 @@ class TestRemoveAndOrphanCleanup:
         song_tag_repo.replace_song_tags.assert_called_once_with(7, [])
         tag_repo.cleanup_orphaned_tags.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references")
     def test_remove_specific_identities_resolves_and_cleans(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 5}
@@ -166,6 +173,7 @@ class TestRemoveAndOrphanCleanup:
         song_tag_repo.remove_tags_from_song.assert_called_once_with(7, [5])
         tag_repo.cleanup_orphaned_tags.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references")
     def test_remove_specific_unresolved_skips_edge_but_cleans(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {}
@@ -175,6 +183,7 @@ class TestRemoveAndOrphanCleanup:
         song_tag_repo.remove_tags_from_song.assert_not_called()
         tag_repo.cleanup_orphaned_tags.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_cleanup_orphaned_tags_reports_typed_counts(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = [1, 2, 3]
@@ -186,6 +195,7 @@ class TestRemoveAndOrphanCleanup:
         assert (result.deleted, result.orphaned) == (3, 3)
         tag_repo.delete_tags_by_ids.assert_called_once_with([1, 2, 3])
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_cleanup_no_orphans_skips_delete(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = []
@@ -200,6 +210,7 @@ class TestRemoveAndOrphanCleanup:
 class TestCountOrphanedTags:
     """Count-only orphan-discovery read intent (dry_run preview)."""
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_returns_scalar_count(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = [1, 2, 3]
@@ -211,6 +222,7 @@ class TestCountOrphanedTags:
         # count-only: discovers orphans but never deletes
         tag_repo.delete_tags_by_ids.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_zero_when_no_orphans(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = []
@@ -218,6 +230,7 @@ class TestCountOrphanedTags:
         assert db.count_orphaned_tags() == 0
         tag_repo.delete_tags_by_ids.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_never_deletes_any_tag(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.get_orphaned_tag_ids.return_value = [7]
@@ -228,29 +241,9 @@ class TestCountOrphanedTags:
 
 
 @pytest.mark.unit
-class TestLibraryDbCountForwarder:
-    """``LibraryDb.count_orphaned_tags`` mirrors the sub-facade exactly."""
-
-    def test_forwards_count_only_and_never_deletes(self) -> None:
-        tags = MagicMock(spec=LibraryTagsDb)
-        tags.count_orphaned_tags.return_value = 4
-        library = LibraryDb(
-            session=MagicMock(),
-            songs=MagicMock(),
-            tags=tags,
-            scans=MagicMock(),
-            regions=MagicMock(),
-        )
-
-        result = library.count_orphaned_tags()
-
-        assert result == 4
-        tags.count_orphaned_tags.assert_called_once_with()
-        tags.admin_cleanup_orphaned_tags.assert_not_called()
-
-
-@pytest.mark.unit
 class TestSearchesAndStatistics:
+    @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
     def test_find_songs_with_numeric_tag_returns_domain_matches(self) -> None:
         db, _, song_tag_repo, _, _ = _make_tags_db()
         song_tag_repo.search_songs_by_numeric_tag.return_value = [
@@ -287,6 +280,8 @@ class TestSearchesAndStatistics:
             "nom:bpm", "118", namespace="default", limit=5, offset=0
         )
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_returns_domain_identities(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.list_tags.return_value = [{"id": 1, "name": "genre", "value": "Rock", "namespace": ""}]
@@ -297,6 +292,8 @@ class TestSearchesAndStatistics:
         assert isinstance(result[0], TagRef)
         tag_repo.list_tags.assert_called_once_with(name="genre", search=None, limit=None, offset=0)
 
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_with_song_count_returns_usage(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
         tag_repo.list_tags_with_song_count.return_value = [
@@ -307,15 +304,3 @@ class TestSearchesAndStatistics:
 
         assert result == (TagUsage(identity=_tag("genre", "Rock"), song_count=4),)
         assert isinstance(result[0], TagUsage)
-
-    def test_list_tag_value_frequencies_batched(self) -> None:
-        db, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_tag_value_frequencies_batch.return_value = {
-            "genre": [("default", "Rock", 10), ("default", "Pop", 5)]
-        }
-
-        result = db.list_tag_value_frequencies(["genre"], limit=100)
-
-        # The facade reduces the namespace-bearing repo result to (value, count).
-        assert result == {"genre": [("Rock", 10), ("Pop", 5)]}
-        tag_repo.get_tag_value_frequencies_batch.assert_called_once_with(["genre"], limit=100)

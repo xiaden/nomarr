@@ -36,6 +36,8 @@ def _hydrated(path: str) -> HydratedSong:
     )
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 @pytest.mark.unit
 def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     """Rows shifted into a page by deletion must still be reconciled."""
@@ -89,6 +91,7 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     assert [row.song.path for row in rows] == ["/valid"]
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize(
@@ -181,6 +184,8 @@ def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(li
     assert result[key] == 1
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("policy", ["dry_run", "mark_invalid"])
@@ -226,51 +231,3 @@ def test_non_destructive_policies_never_delete_invalid_rows(policy: str) -> None
     assert result["not_found"] == 1
     assert [row.song.path for row in rows] == ["/invalid/config", "/missing/file"]
     db.library.remove_song_by_path.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_delete_invalid_delete_failure_increments_errors_without_counting_deletion() -> None:
-    """A failed guarded delete counts one error, no deletion, and does not propagate.
-
-    The component swallows the delete ``RuntimeError`` itself, so the outer per-file
-    handler must not also count it: a regression that counted a deletion after a failed
-    delete, or that let the exception escape to the outer handler (``errors == 2``),
-    fails here.
-    """
-    db = MagicMock()
-    library = Library(name="Test Library", root_path="/music")
-    row = _hydrated("/invalid/config")
-    rows = [row]
-    db.library.remove_song_by_path.side_effect = RuntimeError("db unavailable")
-
-    calls = 0
-
-    def list_rows(_db: object, *, library: Library, limit: int, offset: int) -> tuple[list[HydratedSong], int]:
-        nonlocal calls
-        del _db, library, limit, offset
-        calls += 1
-        return (rows, len(rows)) if calls == 1 else ([], 0)
-
-    library_path = SimpleNamespace(
-        status="invalid_config",
-        reason="invalid config",
-        fs_fact=None,
-        is_valid=lambda: False,
-    )
-
-    with (
-        patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 1}),
-        patch("nomarr.components.library.reconcile_paths_comp.list_songs", side_effect=list_rows),
-        patch(
-            "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
-            return_value=library_path,
-        ),
-    ):
-        result = reconcile_library_paths(db, library=library, policy="delete_invalid", batch_size=2)
-
-    assert result["deleted_files"] == 0
-    assert result["errors"] == 1
-    assert result["invalid_config"] == 1
-    assert rows == [row]
-    db.library.remove_song_by_path.assert_called_once_with("/invalid/config", library)

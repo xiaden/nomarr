@@ -17,6 +17,7 @@ _HOSTILE = [
 ]
 
 
+@pytest.mark.spec("20261221-073412-only-the-real-deezer-short-link-host-is-ever-fetched")
 @pytest.mark.parametrize("url", _HOSTILE)
 def test_hostile_urls_are_not_short_links(url: str) -> None:
     """Spec: SECURITY (release review, SSRF): a URL that only contains the text link.deezer.com is rejected.
@@ -27,6 +28,7 @@ def test_hostile_urls_are_not_short_links(url: str) -> None:
         parse_playlist_url(url)
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.parametrize("url", ["https://link.deezer.com/s/32pxbZMVkKIxZyRZwEBEN", "link.deezer.com/s/abc"])
 def test_real_short_links_still_parse(url: str) -> None:
     """Spec: the documented link.deezer.com short links keep working after the SSRF fix.

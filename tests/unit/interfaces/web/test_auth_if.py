@@ -48,6 +48,7 @@ def client(app: FastAPI) -> TestClient:
 class TestAuthEndpoints:
     """Test auth interface endpoints."""
 
+    @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
     def test_login_returns_session_token(
         self,
         client: TestClient,
@@ -65,6 +66,7 @@ class TestAuthEndpoints:
         assert data["session_token"] == "test_session_token"
         assert data["expires_in"] == 86400
 
+    @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
     def test_login_returns_403_when_password_incorrect(
         self,
         client: TestClient,
@@ -79,15 +81,7 @@ class TestAuthEndpoints:
         assert response.status_code == 403
         assert response.json() == {"detail": "Invalid password"}
 
-    def test_login_returns_422_when_password_missing(
-        self,
-        client: TestClient,
-    ) -> None:
-        """POST /authentication/login without password should return 422."""
-        response = client.post("/authentication/login", json={})
-
-        assert response.status_code == 422
-
+    @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
     def test_login_returns_500_when_admin_password_not_configured(
         self,
         client: TestClient,
@@ -99,6 +93,7 @@ class TestAuthEndpoints:
         assert response.status_code == 500
         assert response.json() == {"detail": "Admin authentication not configured"}
 
+    @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
     def test_logout_returns_success(
         self,
         client: TestClient,

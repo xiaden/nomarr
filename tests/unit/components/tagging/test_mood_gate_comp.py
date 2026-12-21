@@ -25,6 +25,7 @@ def _db(outputs: list[ModelOutput], stem: str = "mood_party-msd-musicnn-1") -> M
     return db
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_the_label_is_the_registered_label_of_the_heads_mood_class() -> None:
     # mood_party: output 1 is the mood class (output 0 is "Not party-like")
@@ -38,6 +39,7 @@ def test_the_label_is_the_registered_label_of_the_heads_mood_class() -> None:
     assert mood_gate_comp.mood_label(db, "party") == "Party-like"
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_an_unregistered_head_has_no_label_and_no_gate() -> None:
     db = _db([ModelOutput(output_id="a", output_index=1, label="Party-like")], stem="some_other_head")
@@ -46,6 +48,7 @@ def test_an_unregistered_head_has_no_label_and_no_gate() -> None:
     assert mood_gate_comp.songs_with_mood(db, "party") is None
 
 
+@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_songs_come_from_the_regular_tier_by_exact_value(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _db([ModelOutput(output_id="a", output_index=1, label="Party-like")])

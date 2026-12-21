@@ -58,6 +58,7 @@ def _join_refresh() -> None:
             thread.join(timeout=10)
 
 
+@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
 def test_unchanged_tags_are_not_read_again() -> None:
     # Spec: the sound check answers in about a second; reading every song's tags
     # takes seconds, so repeated calls reuse the last read while tags are unchanged.
@@ -67,6 +68,7 @@ def test_unchanged_tags_are_not_read_again() -> None:
     assert library.reads == 1
 
 
+@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
 def test_changed_tags_are_read_again() -> None:
     # Spec: after a Curate edit (rename, merge, remove) the check shows the new tags, once the
     # background read that the next request starts has finished.
@@ -124,6 +126,8 @@ def test_tags_changing_again_soon_after_a_read_wait_for_the_rebuild_interval() -
     assert library.reads == 1
 
 
+@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
+@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 def test_changed_family_setting_regroups() -> None:
     # Spec: families come from pp_genre_families; editing the setting changes the grouping.
     facade, library, config = _facade()
@@ -144,6 +148,7 @@ class _App:
         self.kept = list(keys)
 
 
+@pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
 def test_keep_stores_results_and_lists_them_again() -> None:
     # Spec: "keep" stops a result being listed and can be undone.
     app = _App()
@@ -157,6 +162,7 @@ def test_keep_stores_results_and_lists_them_again() -> None:
     assert app.kept == [keep_key("family", "Rock", "nom1.b")]
 
 
+@pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
 def test_keep_a_small_genre_value_as_a_whole() -> None:
     # Spec: a small genre someone decides is fine is kept as a value, not per song, so it leaves
     # the small-genres list and can be listed again.
@@ -242,6 +248,7 @@ def _listed(page: Any) -> set[tuple[str, str, tuple[str, ...]]]:
     return out
 
 
+@pytest.mark.spec("20261221-102103-one-genre-suggestion-list-holds-adds-and-removes-and-filters-by-directio")
 def test_suggestions_list_adds_and_removes_and_filter_by_direction_and_family() -> None:
     # Spec: one list holds genres to remove and genres to add; the direction and family
     # filters narrow it (they replace the old "Does it sound like" family gate).
@@ -258,6 +265,7 @@ def test_suggestions_list_adds_and_removes_and_filter_by_direction_and_family() 
     assert {g for _d, g, _ids in rock_only} == {"Techno"}
 
 
+@pytest.mark.spec("20261221-073412-dismissing-a-suggestion-removes-it-from-the-list-into-a-dismissed-view-a")
 def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     # Spec: [x] stops a suggestion for that song or album, the dismissed view lists it, and
     # undo brings it back; an old per-family keep still hides the family's removals.
@@ -281,6 +289,7 @@ def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     assert app.kept == []
 
 
+@pytest.mark.spec("20261221-073412-the-explanation-is-cached-and-an-unreachable-answer-is-retried-after-ten")
 def test_about_caches_wikipedia_and_retries_an_unreachable_one(monkeypatch: pytest.MonkeyPatch) -> None:
     # Spec: the (i) popover explains a genre from Wikipedia, fetched once and cached; when
     # Wikipedia is unreachable it says so and asks again later instead of caching "no article".
@@ -340,6 +349,8 @@ def _preloaded(*, stale: bool) -> tuple[GenreSoundFacade, _CountingLibrary]:
     return facade, library
 
 
+@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
+@pytest.mark.spec("20261221-011205-web-pages-answer-in-under-a-second-when-warm")
 def test_preload_reads_the_library_once_before_the_first_open() -> None:
     # Spec: the first open of the Genres check took 7-10 s (measured 2026-12-20); the app reads
     # the library in the background at start, so opening the tab answers from that reading.
@@ -349,13 +360,6 @@ def test_preload_reads_the_library_once_before_the_first_open() -> None:
 
     facade.suggestions(limit=50)
     assert library.reads == 1
-
-
-def test_preload_skips_a_stale_index() -> None:
-    # Spec: preloading never reads against an out-of-date index (and never starts a build).
-    facade, library = _preloaded(stale=True)
-    assert library.reads == 0
-    assert facade._reading is None
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")

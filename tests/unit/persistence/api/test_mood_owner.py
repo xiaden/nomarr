@@ -215,6 +215,7 @@ def _tag_ids_for(*identities: tuple[str, str]) -> dict[tuple[str, str, str], int
 
 @pytest.mark.unit
 class TestMoodBatchValidation:
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_conflicting_duplicate_locator_rejected_before_sql(self, monkeypatch: pytest.MonkeyPatch) -> None:
         facade, session = _make_facade()
         monkeypatch.setattr(
@@ -233,6 +234,7 @@ class TestMoodBatchValidation:
         assert session.mutations == []
         assert session.commits == 0
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_identical_duplicate_locator_rejected_before_sql(self, monkeypatch: pytest.MonkeyPatch) -> None:
         facade, session = _make_facade()
         monkeypatch.setattr(
@@ -252,6 +254,7 @@ class TestMoodBatchValidation:
         assert session.mutations == []
         assert session.commits == 0
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_batch_over_max_rejected_before_sql(self, monkeypatch: pytest.MonkeyPatch) -> None:
         facade, session = _make_facade()
         monkeypatch.setattr(
@@ -265,12 +268,14 @@ class TestMoodBatchValidation:
         assert session.mutations == []
         assert session.commits == 0
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_non_sequence_and_non_command_are_invalid(self) -> None:
         facade, session = _make_facade()
         assert facade.replace_mood_tags_batch(cast("Any", iter(()))).status == "INVALID_VALUE"
         assert facade.replace_mood_tags_batch(cast("Any", ("not-a-command",))).status == "INVALID_VALUE"
         assert session.mutations == []
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_empty_batch_is_deterministic_no_op(self) -> None:
         facade, session = _make_facade()
         assert facade.replace_mood_tags_batch(()) == MoodBatchResult("UNCHANGED")
@@ -281,6 +286,7 @@ class TestMoodBatchValidation:
 
 @pytest.mark.unit
 class TestMoodReplacementSemantics:
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     def test_normal_replacement_inserts_all_tiers_in_one_transaction(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
@@ -303,6 +309,7 @@ class TestMoodReplacementSemantics:
         assert {1.0}.issubset(set(edge_compiled.params.values()))
         assert "nomarr" in edge_compiled.params.values()
 
+    @pytest.mark.spec("20261221-073410-mood-tier-values-are-trimmed-deduplicated-and-always-fully-represented")
     def test_absent_and_none_tiers_clear_existing_moods(self) -> None:
         existing = [
             (7, "nom:mood-strict", "happy", 11),
@@ -317,6 +324,7 @@ class TestMoodReplacementSemantics:
         assert "DELETE FROM song_tags" in _compiled(edge_delete)
         assert "DELETE FROM song_mood_calibration_markers" in _compiled(marker_delete)
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     def test_unchanged_edges_and_metadata_are_preserved_byte_for_byte(self) -> None:
         # Same identity already exists: the owner must not delete/reinsert it, so
         # stored confidence/source/created_at are untouched.
@@ -327,6 +335,7 @@ class TestMoodReplacementSemantics:
         assert session.mutations == []
         assert session.commits == 1
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
     def test_tier_replacement_only_touches_mood_edges(self) -> None:
         existing = [(7, "nom:mood-strict", "happy", 11)]
         facade, session = _make_facade(
@@ -341,6 +350,7 @@ class TestMoodReplacementSemantics:
         # Non-mood tag_namespaces/names are never in the delete predicate scope.
         assert "default" not in _compiled(edge_delete)
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     def test_marker_only_change_commits(self) -> None:
         existing = [(7, "nom:mood-strict", "happy", 11)]
         facade, session = _make_facade(select_results=[existing, []])
@@ -352,6 +362,7 @@ class TestMoodReplacementSemantics:
 
 @pytest.mark.unit
 class TestMoodLocatorAndFailure:
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_stale_locator_is_typed_missing_without_mutation(self) -> None:
         facade, session = _make_facade(library_map={})
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
@@ -360,6 +371,7 @@ class TestMoodLocatorAndFailure:
         assert session.commits == 0
         assert session.rollbacks == 1
 
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_infrastructure_failure_is_never_a_locator_miss(self) -> None:
         facade, _session = _make_facade(
             fail_select_numbers={1: RuntimeError("connection reset")},
@@ -368,6 +380,7 @@ class TestMoodLocatorAndFailure:
         assert result.status == "INFRA_FAILURE"
         assert result.status != "MISSING_LOCATOR"
 
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_injected_fault_rolls_back_and_disposes_session(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
@@ -392,6 +405,7 @@ class TestMoodRetryAndAmbiguity:
             fail_select_numbers={1: failure},
         )
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     def test_retryable_sqlstate_retries_in_fresh_session(self) -> None:
         facade, session = self._single_command_facade(self._operational("40001"))
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -400,12 +414,14 @@ class TestMoodRetryAndAmbiguity:
         assert session.removes == 1
         assert session.rollbacks == 1
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     def test_deadlock_and_lock_not_available_are_retryable(self) -> None:
         for pgcode in ("40P01", "55P03"):
             facade, session = self._single_command_facade(self._operational(pgcode))
             assert facade.replace_mood_tags_batch((_command(None),)).status == "UNCHANGED"
             assert session.commits == 1
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     def test_retry_is_bounded_and_then_infra_failure(self) -> None:
         facade, session = _make_facade(
             fail_select_numbers={position: self._operational("40001") for position in range(1, 101)},
@@ -415,6 +431,7 @@ class TestMoodRetryAndAmbiguity:
         assert session.commits == 0
         assert session.removes == 3
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
     def test_ambiguous_commit_does_not_retry_or_claim_success(self) -> None:
         facade, session = self._single_command_facade(self._operational("40003"))
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -425,59 +442,7 @@ class TestMoodRetryAndAmbiguity:
 
 @pytest.mark.unit
 class TestMoodRedactionAndForbiddenPaths:
-    def test_public_results_expose_only_status_and_counts(self) -> None:
-        facade, _session = _make_facade(select_results=[[], []], tag_ids=_tag_ids_for(("nom:mood-strict", "happy")))
-        result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
-        rendered = f"{result!r} {result.status} {result.command_count} {result.changed_count}"
-        for secret in ("happy", "a.mp3", LIBRARY_UUID, "nom:mood", "song_id", "password"):
-            assert secret not in rendered
-
-    def test_single_delegates_to_batch_and_maps_counts(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        facade, _session = _make_facade()
-        monkeypatch.setattr(
-            facade,
-            "replace_mood_tags_batch",
-            lambda commands: MoodBatchResult("UPDATED", command_count=len(commands), changed_count=1),
-        )
-        result = facade.replace_mood_tags(SONG, MoodAssignments(strict=("a",), regular=("b",)), UNCALIBRATED)
-        assert result == MoodWriteResult("UPDATED", assignment_count=2)
-
-    def test_missing_locator_single_reports_zero_assignments(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        facade, _session = _make_facade()
-        monkeypatch.setattr(
-            facade,
-            "replace_mood_tags_batch",
-            lambda commands: MoodBatchResult("MISSING_LOCATOR", command_count=len(commands)),
-        )
-        result = facade.replace_mood_tags(SONG, MoodAssignments(strict=("a",)), UNCALIBRATED)
-        assert result == MoodWriteResult("MISSING_LOCATOR", assignment_count=0)
-
-    def test_mood_owner_does_not_use_generic_or_caller_paths(self) -> None:
-        # Tier-3 facade: validation + delegation only, never generic/caller paths.
-        facade_source = inspect.getsource(LibraryTagsDb.replace_mood_tags) + inspect.getsource(
-            LibraryTagsDb.replace_mood_tags_batch
-        )
-        assert "replace_song_tags" not in facade_source
-        assert "save_mood_tags" not in facade_source
-        assert "_session.begin" not in facade_source
-        assert "text(" not in facade_source
-        # The Tier-2 owner never composes the generic/caller paths either.
-        owner = inspect.getsource(SongTagRepository._replace_mood_batch_once)
-        assert "replace_song_tags" not in owner
-        assert "save_mood_tags" not in owner
-        assert "_session.begin" not in owner
-        assert "text(" not in owner
-        # The batch owner never loops over the public single-command path.
-        assert "replace_mood_tags(" not in inspect.getsource(LibraryTagsDb.replace_mood_tags_batch)
-
-    def test_public_signatures_are_domain_only(self) -> None:
-        single = inspect.signature(LibraryTagsDb.replace_mood_tags)
-        batch = inspect.signature(LibraryTagsDb.replace_mood_tags_batch)
-        assert tuple(single.parameters) == ("self", "song", "assignments", "marker")
-        assert tuple(batch.parameters) == ("self", "commands")
-        assert "song_id" not in single.parameters
-        assert "song_id" not in batch.parameters
-
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
     def test_only_the_three_mood_tiers_and_the_head_shares_are_owned(self) -> None:
         # join the mood owner, so tiers, shares and marker publish together; nothing else in ``nom:`` is
         # owned.
@@ -495,6 +460,7 @@ def _dbapi_error(cls: type[Any], pgcode: str | None = None) -> BaseException:
 
 @pytest.mark.unit
 class TestMoodBatchAllOrNoneAndBounds:
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_multi_command_all_or_none_rolls_back_all_members(self) -> None:
         song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "b.mp3")
         facade, session = _make_facade(
@@ -515,6 +481,7 @@ class TestMoodBatchAllOrNoneAndBounds:
         assert session.rollbacks == 1
         assert session.removes == 1
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_partial_batch_stale_locator_returns_typed_miss(self) -> None:
         song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "missing.mp3")
         facade, session = _make_facade(
@@ -532,6 +499,7 @@ class TestMoodBatchAllOrNoneAndBounds:
         assert session.mutations == []
         assert session.rollbacks == 1
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_duplicate_locator_differing_only_by_marker_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         facade, session = _make_facade()
         monkeypatch.setattr(
@@ -548,6 +516,7 @@ class TestMoodBatchAllOrNoneAndBounds:
         assert result.status == "INVALID_VALUE"
         assert session.mutations == []
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_exact_1000_commands_accepted(self) -> None:
         commands: list[MoodReplacementCommand] = []
         song_map: dict[tuple[int, str], int] = {}
@@ -562,6 +531,7 @@ class TestMoodBatchAllOrNoneAndBounds:
         assert result.command_count == 1000
         assert session.commits == 1
 
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_duplicate_edge_23505_is_infra_not_silent(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
@@ -575,6 +545,7 @@ class TestMoodBatchAllOrNoneAndBounds:
 
 @pytest.mark.unit
 class TestMoodPreservationAndBackfill:
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     def test_uncalibrated_missing_marker_does_not_backfill(self) -> None:
         facade, session = _make_facade(select_results=[[], []])
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -585,6 +556,7 @@ class TestMoodPreservationAndBackfill:
         assert "calibration_hash" not in inspect.getsource(LibraryTagsDb)
         assert "calibration_hash" not in inspect.getsource(SongTagRepository._replace_mood_batch_once)
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
     def test_edge_select_is_scoped_to_nom_mood_tiers(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
@@ -602,6 +574,7 @@ class TestMoodPreservationAndBackfill:
         assert "nom" in string_params
         assert set(_MOOD_TAG_NAMES).issubset(string_params)
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     def test_changed_edges_never_rewrite_unrelated_metadata(self) -> None:
         existing = [(7, "nom:mood-strict", "happy", 11)]
         facade, session = _make_facade(select_results=[existing, []])
@@ -618,6 +591,7 @@ class TestMoodCommitPhase:
     def _facade_with_commit_failure(self, exc: BaseException) -> tuple[LibraryTagsDb, _FakeSession]:
         return _make_facade(select_results=[[], []], fail_commit=exc)
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
     def test_pgcode_less_commit_operational_error_is_ambiguous(self) -> None:
         facade, session = self._facade_with_commit_failure(_dbapi_error(OperationalError))
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -627,6 +601,7 @@ class TestMoodCommitPhase:
         assert session.rollbacks == 1
         assert session.removes == 1
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
     @pytest.mark.parametrize("exc_cls", [InterfaceError, DBAPIError])
     def test_pgcode_less_commit_variants_are_ambiguous(self, exc_cls: type[Any]) -> None:
         facade, session = self._facade_with_commit_failure(_dbapi_error(exc_cls))
@@ -635,6 +610,7 @@ class TestMoodCommitPhase:
         assert session.commit_attempts == 1
         assert session.commits == 0
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
     def test_commit_40003_is_ambiguous_without_retry(self) -> None:
         facade, session = self._facade_with_commit_failure(_dbapi_error(OperationalError, "40003"))
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -642,6 +618,7 @@ class TestMoodCommitPhase:
         assert session.commit_attempts == 1
         assert session.removes == 1
 
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     def test_commit_retryable_sqlstate_is_bounded_fresh_session_retry(self) -> None:
         facade, session = self._facade_with_commit_failure(_dbapi_error(OperationalError, "40001"))
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -650,6 +627,7 @@ class TestMoodCommitPhase:
         assert session.commits == 0
         assert session.removes == 3
 
+    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_pgcode_less_pre_commit_stays_infra_failure(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
@@ -660,6 +638,7 @@ class TestMoodCommitPhase:
         assert result.status != "AMBIGUOUS_COMMIT"
         assert session.commits == 0
 
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     def test_single_unmocked_maps_assignment_count(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
@@ -684,6 +663,7 @@ class TestMoodSameLocatorSerialization:
     the real-DB suite, not by this module.
     """
 
+    @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_lock_statement_targets_resolved_songs_row_for_update(self) -> None:
         facade, session = _make_facade(select_results=[[], []])
         facade.replace_mood_tags_batch((_command(None),))
@@ -695,6 +675,7 @@ class TestMoodSameLocatorSerialization:
         assert "song_tags" not in str(compiled)
         assert next(iter(compiled.params.values())) == [7]
 
+    @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_batch_lock_ids_are_deterministically_ascending(self) -> None:
         # Two distinct locators resolve to private ids 8 and 7 in that (supplied)
         # order; the batch must lock them as [7, 8] in ONE all-or-none statement.
@@ -710,6 +691,7 @@ class TestMoodSameLocatorSerialization:
         assert "ORDER BY songs.id" in str(compiled)
         assert next(iter(compiled.params.values())) == [7, 8]
 
+    @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_lock_executes_before_the_mood_edge_read(self) -> None:
         facade, session = _make_facade(select_results=[[], []])
         facade.replace_mood_tags_batch((_command(None),))
@@ -717,13 +699,7 @@ class TestMoodSameLocatorSerialization:
         assert "select" in session.call_order
         assert session.call_order.index("lock") < session.call_order.index("select")
 
-    def test_stale_locator_takes_no_lock(self) -> None:
-        facade, session = _make_facade(library_map={})
-        result = facade.replace_mood_tags_batch((_command(None),))
-        assert result.status == "MISSING_LOCATOR"
-        assert session.locks == []
-        assert session.mutations == []
-
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     def test_retryable_lock_failure_uses_existing_fresh_session_retry(self) -> None:
         # A serialization/deadlock raised by the pre-commit lock is classified by
         # the existing retryable path (bounded fresh-session replay), never

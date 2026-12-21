@@ -8921,9 +8921,9 @@ export interface operations {
     };
     stream_audio_api_web_library_file__file_id__audio_get: {
         parameters: {
-            query: {
-                exp: number;
-                sig: string;
+            query?: {
+                exp?: number | null;
+                sig?: string | null;
             };
             header?: never;
             path: {

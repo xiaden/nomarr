@@ -23,6 +23,7 @@ PATCH_BASE = "nomarr.workflows.metadata.cleanup_orphaned_entities_wf"
 class TestCleanupOrphanedEntitiesWorkflow:
     """Tests for ``cleanup_orphaned_entities_workflow``."""
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     @patch(f"{PATCH_BASE}.count_orphaned_tags")
     @patch(f"{PATCH_BASE}.cleanup_orphaned_tags")
     def test_dry_run_counts_but_does_not_delete(self, mock_cleanup, mock_count) -> None:
@@ -41,6 +42,7 @@ class TestCleanupOrphanedEntitiesWorkflow:
         mock_count.assert_called_once_with(mock_db)
         mock_cleanup.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     @patch(f"{PATCH_BASE}.count_orphaned_tags")
     @patch(f"{PATCH_BASE}.cleanup_orphaned_tags")
     def test_live_run_deletes_and_reports_real_counts(self, mock_cleanup, mock_count) -> None:
