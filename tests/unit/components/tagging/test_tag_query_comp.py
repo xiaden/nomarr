@@ -254,16 +254,18 @@ class TestListTagsByName:
             {"id": "Rock", "name": "genre", "value": "Rock", "namespace": "default", "song_count": 4},
             {"id": "Jazz", "name": "genre", "value": "Jazz", "namespace": "default", "song_count": 2},
         ]
-        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="genre", search=None, limit=10, offset=0)
+        mock_db.library.list_tags_with_song_count.assert_called_once_with(
+            name="genre", search=None, limit=10, offset=0, most_used_first=False
+        )
 
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_sorts_by_song_count_using_aggregate_lookup(self) -> None:
+        # The database sorts and pages (a 38,000-value tag sorted in Python took ~1 s).
         mock_db = MagicMock()
-        mock_db.library.count_tags_filtered.return_value = 2
         mock_db.library.list_tags_with_song_count.return_value = (
-            TagUsage(identity=TagRef(name="genre", value="Rock"), song_count=1),
             TagUsage(identity=TagRef(name="genre", value="Jazz"), song_count=3),
+            TagUsage(identity=TagRef(name="genre", value="Rock"), song_count=1),
         )
 
         result = list_tags_by_name(mock_db, name="genre", limit=10, offset=0, sort_by_count=True)
@@ -272,8 +274,9 @@ class TestListTagsByName:
             {"id": "Jazz", "name": "genre", "value": "Jazz", "namespace": "default", "song_count": 3},
             {"id": "Rock", "name": "genre", "value": "Rock", "namespace": "default", "song_count": 1},
         ]
-        mock_db.library.count_tags_filtered.assert_called_once_with(name="genre", search=None)
-        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="genre", search=None, limit=2, offset=0)
+        mock_db.library.list_tags_with_song_count.assert_called_once_with(
+            name="genre", search=None, limit=10, offset=0, most_used_first=True
+        )
 
 
 class TestGetTag:

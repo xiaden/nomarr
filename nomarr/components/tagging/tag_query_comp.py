@@ -193,15 +193,12 @@ def list_tags_by_name(
     Tag ``id`` is the natural tag value. Tag storage primary keys stay inside
     persistence and are not exposed through the domain browse contract.
     """
-    if sort_by_count:
-        # Fetch all matching usages sorted by count desc, then page in Python.
-        total = db.library.count_tags_filtered(name=name, search=search)
-        usages = list(db.library.list_tags_with_song_count(name=name, search=search, limit=total, offset=0))
-        usages.sort(key=lambda usage: (-usage.song_count, str(usage.identity.value).lower()))
-        usages = usages[offset : offset + limit]
-    else:
-        # Default path: sort by value, paginated server-side
-        usages = list(db.library.list_tags_with_song_count(name=name, search=search, limit=limit, offset=offset))
+    # Sorted and paged in the database: most used first, or by value.
+    usages = list(
+        db.library.list_tags_with_song_count(
+            name=name, search=search, limit=limit, offset=offset, most_used_first=sort_by_count
+        )
+    )
 
     # Complete natural identity is projected so the interface boundary can encode
     # a namespace-distinct opaque handle: two tags with identical (name, value) in

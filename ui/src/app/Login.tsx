@@ -1,10 +1,10 @@
-import { AudioLines } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { api, unwrap } from "@/lib/api";
 import { setSessionToken } from "@/lib/session";
 import { Button } from "@/ui/Button";
+import { NomarrMark } from "@/ui/NomarrMark";
 
 export function Login() {
   const navigate = useNavigate();
@@ -26,8 +26,8 @@ export function Login() {
   return (
     <div className="flex min-h-full items-center justify-center p-6">
       <form onSubmit={submit} className="w-full max-w-sm rounded-card border border-line bg-surface p-8">
-        <div className="mb-6 flex items-center gap-2 text-xl font-semibold">
-          <AudioLines className="size-6 text-accent" />
+        <div className="mb-8 flex flex-col items-center gap-3 text-2xl font-semibold tracking-tight">
+          <NomarrMark grooves className="size-20 text-accent" />
           Nomarr
         </div>
         <label className="mb-1 block text-sm text-muted" htmlFor="password">

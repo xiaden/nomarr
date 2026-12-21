@@ -88,6 +88,12 @@ _DAY_MS = 86_400_000
 _WIKI_FRESH_MS: dict[WikiState, int] = {"found": 90 * _DAY_MS, "none": 30 * _DAY_MS, "unavailable": 10 * 60_000}
 _OFTEN_WITH = 6
 _GROUPINGS_KEPT = 8  # filter and dismissed views kept per reading
+# Once a reading exists, requests answer from it and changed tags are picked up in the
+# background: a whole-library rebuild takes 25-77 s (production, 2026-12-21), and a format
+# conversion renames files every few seconds. A request looks for changes at most every
+# _CHECK_EVERY_MS; while tags keep changing, rebuilds start at most every _REBUILD_EVERY_MS.
+_CHECK_EVERY_MS = 30_000
+_REBUILD_EVERY_MS = 5 * 60_000
 
 _SEP = "\x1f"
 
@@ -116,12 +122,14 @@ class GenreSoundFacade:
         self._neighbours = neighbours
         self._config = config_service
         # Reading and grouping every song's tags, and scoring the whole library,
-        # take seconds; keep the last answers until the tags' fingerprint, the
-        # family settings or the index change.
+        # take seconds; keep the last answers. A changed family setting is read
+        # again at once; changed tags or a rebuilt index are picked up in the
+        # background (``_refresh``) while requests keep answering.
         self._lock = threading.Lock()
         self._labels_key: tuple[tuple[int, int], str] | None = None
         self._labels_value: tuple[dict[SongIdentity, SongLabels], dict[str, str]] | None = None
         self._derived_key: tuple[tuple[tuple[int, int], str] | None, int] | None = None
+        self._derived_index: SoundNeighbourIndex | None = None  # the index the derived answers are aligned to
         self._positions: list[SongLabels | None] = []
         self._base: dict[str, float] = {}
         self._reading: LibraryReading | None = None
@@ -134,6 +142,11 @@ class GenreSoundFacade:
         self._grouped: tuple[LibraryReading | None, dict[tuple[Any, ...], tuple[list[AlbumFixes], int]]] = (None, {})
         self._grouped_lock = threading.Lock()
         self._keep_lock = threading.Lock()
+        self._built_ms = 0
+        self._checked_ms = 0
+        self._refreshing = False
+        self._check_every_ms = _CHECK_EVERY_MS
+        self._rebuild_every_ms = _REBUILD_EVERY_MS
 
     def status(self) -> SoundIndexStatus:
         """The index's state; never starts a build."""
@@ -177,35 +190,93 @@ class GenreSoundFacade:
         with self._lock:
             return self._labels_locked()
 
+    def _setting(self) -> str:
+        return str(self._config.get("pp_genre_families", DEFAULT_GENRE_FAMILIES))
+
+    def _read_labels(self, setting: str) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
+        labels = song_labels(self._db.library.list_tag_values_by_song(LABEL_TAGS))
+        family_of = assign_families(
+            {song: set(lab.genres) for song, lab in labels.items() if lab.genres},
+            {song: 1.0 for song, lab in labels.items() if lab.genres},
+            parse_families(setting),
+        )
+        return labels, family_of
+
     def _labels_locked(self) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
-        setting = str(self._config.get("pp_genre_families", DEFAULT_GENRE_FAMILIES))
+        """The labels to answer with: the last read, or a new read when there is none or the families changed."""
+        setting = self._setting()
+        if self._labels_value is not None and self._labels_key is not None and self._labels_key[1] == setting:
+            self._schedule_refresh()
+            return self._labels_value
+        # Drop the old answers first: building beside them held two copies (peak ~980 MB
+        # against ~790 MB cold, measured 2026-12-20).
+        self._labels_key = self._labels_value = self._derived_key = self._derived_index = self._reading = None
+        self._positions = []
         key = (self._db.library.tag_values_by_song_signature(LABEL_TAGS), setting)
-        if key != self._labels_key or self._labels_value is None:
-            # Drop the old answers first: building beside them held two copies (peak ~980 MB
-            # against ~790 MB cold, measured 2026-12-20).
-            self._labels_key = self._labels_value = self._derived_key = self._reading = None
-            self._positions = []
-            labels = song_labels(self._db.library.list_tag_values_by_song(LABEL_TAGS))
-            family_of = assign_families(
-                {song: set(lab.genres) for song, lab in labels.items() if lab.genres},
-                {song: 1.0 for song, lab in labels.items() if lab.genres},
-                parse_families(setting),
-            )
-            self._labels_key, self._labels_value = key, (labels, family_of)
-            return_freed_memory()
+        self._labels_key, self._labels_value = key, self._read_labels(setting)
+        self._built_ms = self._checked_ms = now_ms().value
+        return_freed_memory()
         return self._labels_value
 
     def _derive_locked(self, index: SoundNeighbourIndex) -> tuple[dict[SongIdentity, SongLabels], dict[str, str]]:
-        """Refresh labels, then drop every derived answer if labels or the index changed."""
+        """The labels, with the answers derived from them and *index* when the labels are new.
+
+        Answers already derived stay aligned to the index they were derived from
+        (``_derived_index``); a newer index is picked up by ``_refresh``.
+        """
         labels, family_of = self._labels_locked()
-        key = (self._labels_key, index.built_at_ms)
-        if key != self._derived_key:
-            self._derived_key = key
+        if self._derived_key is None or self._derived_key[0] != self._labels_key:
+            self._derived_key = (self._labels_key, index.built_at_ms)
+            self._derived_index = index
             self._positions = labels_by_position(index, labels)
             self._base = base_rates(self._positions)
             self._reading = None
             self._album_sizes = dict(Counter((lab.album, lab.album_artist) for lab in labels.values()))
         return labels, family_of
+
+    def _schedule_refresh(self) -> None:
+        """Look for changed tags or a newer index in the background, at most every ``_check_every_ms``."""
+        now = now_ms().value
+        if self._refreshing or now - self._checked_ms < self._check_every_ms:
+            return
+        self._checked_ms, self._refreshing = now, True
+        threading.Thread(target=self._refresh, name="genre-sound-refresh", daemon=True).start()
+
+    def _refresh(self) -> None:
+        """Rebuild beside the answers in use and swap them in, so requests never wait for a rebuild."""
+        try:
+            setting = self._setting()
+            key = (self._db.library.tag_values_by_song_signature(LABEL_TAGS), setting)
+            index = self._neighbours.ensure_fresh()
+            with self._lock:
+                current = self._derived_index
+                unchanged = key == self._labels_key and (
+                    index is None or (current is not None and current.built_at_ms == index.built_at_ms)
+                )
+                if unchanged or now_ms().value - self._built_ms < self._rebuild_every_ms:
+                    return
+                with_reading = self._reading is not None
+            labels, family_of = self._read_labels(setting)
+            positions = labels_by_position(index, labels) if index is not None else []
+            base = base_rates(positions) if index is not None else {}
+            reading = (
+                read_library(index, positions, family_of, base=base) if index is not None and with_reading else None
+            )
+            sizes = dict(Counter((lab.album, lab.album_artist) for lab in labels.values()))
+            with self._lock:
+                if self._labels_key is None or self._labels_key[1] != setting:
+                    return  # the families changed meanwhile and a request has read them again
+                self._labels_key, self._labels_value = key, (labels, family_of)
+                self._derived_key = (key, index.built_at_ms) if index is not None else None
+                self._derived_index, self._positions, self._base = index, positions, base
+                self._reading, self._album_sizes = reading, sizes
+                self._built_ms = now_ms().value
+            return_freed_memory()
+        except Exception:  # a background refresh: the last answers keep serving
+            logger.warning("[genre-sound] Refreshing the genre reading failed", exc_info=True)
+        finally:
+            with self._lock:
+                self._refreshing = False
 
     def _index(self) -> SoundNeighbourIndex | None:
         return self._neighbours.ensure_fresh()
@@ -266,7 +337,9 @@ class GenreSoundFacade:
         with self._lock:
             _labels, family_of = self._derive_locked(index)
             if self._reading is None:
-                self._reading = read_library(index, self._positions, family_of, base=self._base)
+                derived_index = self._derived_index
+                assert derived_index is not None  # set by _derive_locked
+                self._reading = read_library(derived_index, self._positions, family_of, base=self._base)
                 # The read's transient lists are several times what it keeps (474 MB peak for
                 # ~110 MB kept); hand the rest back instead of holding it in the heap.
                 return_freed_memory()
@@ -337,12 +410,30 @@ class GenreSoundFacade:
                     del groupings[next(iter(groupings))]  # oldest first
                 groupings[grouping] = (albums, dismissed_count)
 
-        def shared_view(fix: SharedFix) -> GenreFixView:
+        page = albums[offset : offset + limit]
+        # The reading can be minutes old (see _refresh): check this page's songs against their
+        # tags now, so a fix already made, or a song renamed since, is not offered again.
+        live = self._live_genres(
+            list(
+                dict.fromkeys(
+                    [entry.song for album in page for entry in album.songs]
+                    + [song for album in page for fix in album.shared for song in fix.songs]
+                )
+            )
+        )
+
+        def applies(song: SongIdentity, fix: GenreFix | SharedFix) -> bool:
+            genres = live.get(song)
+            if genres is None:
+                return False
+            return (fix.genre in genres) == (fix.direction == "remove")
+
+        def shared_view(fix: SharedFix, songs: list[SongIdentity]) -> GenreFixView:
             return GenreFixView(
                 direction=fix.direction,
                 genre=fix.genre,
                 family=fix.family,
-                song_ids=[token(song) for song in fix.songs],
+                song_ids=[token(song) for song in songs],
                 votes=fix.votes,
                 voters=fix.voters,
                 base=fix.base,
@@ -361,32 +452,58 @@ class GenreSoundFacade:
                 strength=round(fix.surprise, 2),
             )
 
+        def album_view(album: AlbumFixes) -> AlbumGenreFixes | None:
+            shared: list[GenreFixView] = []
+            in_shared: set[SongIdentity] = set()
+            for fix in album.shared:
+                songs = [song for song in fix.songs if applies(song, fix)]
+                if songs:
+                    shared.append(shared_view(fix, songs))
+                    in_shared.update(songs)
+            entries: list[SongGenreFixes] = []
+            for entry in album.songs:
+                genres = live.get(entry.song)
+                fixes = [fix for fix in entry.fixes if applies(entry.song, fix)]
+                if genres is None or not (fixes or entry.song in in_shared):
+                    continue
+                entries.append(
+                    SongGenreFixes(
+                        file_id=token(entry.song),
+                        title=entry.labels.title,
+                        artist=entry.labels.artist,
+                        genres=[g for g in entry.labels.genres if g in genres]
+                        + sorted(genres.difference(entry.labels.genres)),
+                        voters=entry.voters,
+                        telling=_telling(entry.telling),
+                        fixes=[song_view(entry.song, fix) for fix in fixes],
+                    )
+                )
+            if not (shared or entries):
+                return None
+            return AlbumGenreFixes(
+                album=album.album,
+                album_artist=album.album_artist,
+                songs_on_album=album.songs_on_album,
+                strength=round(album.strength, 2),
+                shared=shared,
+                songs=entries,
+            )
+
         return GenreFixes(
             total_albums=len(albums),
             dismissed=dismissed_count,
-            albums=[
-                AlbumGenreFixes(
-                    album=album.album,
-                    album_artist=album.album_artist,
-                    songs_on_album=album.songs_on_album,
-                    strength=round(album.strength, 2),
-                    shared=[shared_view(fix) for fix in album.shared],
-                    songs=[
-                        SongGenreFixes(
-                            file_id=token(entry.song),
-                            title=entry.labels.title,
-                            artist=entry.labels.artist,
-                            genres=list(entry.labels.genres),
-                            voters=entry.voters,
-                            telling=_telling(entry.telling),
-                            fixes=[song_view(entry.song, fix) for fix in entry.fixes],
-                        )
-                        for entry in album.songs
-                    ],
-                )
-                for album in albums[offset : offset + limit]
-            ],
+            albums=[view for view in map(album_view, page) if view is not None],
         )
+
+    def _live_genres(self, songs: list[SongIdentity]) -> dict[SongIdentity, set[str]]:
+        """Each song's genres as tagged now; a song missing from the answer no longer exists under that path."""
+        if not songs:
+            return {}
+        found = self._db.library.list_song_tags_for_songs(songs, name_starts_with="genre")
+        return {
+            song: {str(tag.value) for tag in tags if tag.name == "genre" and tag.namespace == "default"}
+            for song, tags in found.items()
+        }
 
     def about(self, genre: str) -> GenreAbout:
         """What *genre* is: Wikipedia's account (cached), its family, the genres it goes with, typical songs."""
@@ -475,8 +592,10 @@ class GenreSoundFacade:
 
         with self._lock:
             labels, family_of = self._derive_locked(index)
+            derived_index = self._derived_index
+            assert derived_index is not None  # set by _derive_locked
             total, page = small_values(
-                index,
+                derived_index,
                 self._positions,
                 labels,
                 family_of,

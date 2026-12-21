@@ -1244,7 +1244,7 @@ def test_list_tags_with_song_count_returns_tag_usage() -> None:
     assert usage.identity == _tag()
     assert usage.song_count == 3
     tag_repo.list_tags_with_song_count.assert_called_once_with(
-        name=None, search=None, namespace=None, limit=100, offset=0
+        name=None, search=None, namespace=None, limit=100, offset=0, most_used_first=False
     )
 
 

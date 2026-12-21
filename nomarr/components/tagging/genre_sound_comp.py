@@ -388,14 +388,14 @@ def read_library(
     is a fix. Add: the ``per_song`` most telling genres its voters carry that it
     lacks (a respelling of one it has, "Hip Hop" next to "Hip-Hop", is a merge
     question, not a fix). Each genre also keeps its ``examples`` songs whose
-    voters carry it most.
+    voters carry it most, one per artist (a song with no artist counts as its own).
     """
     family_base = family_base_rates(labels_at, family_of)
     positions: list[int] = []
     tallies: list[tuple[Counter[str], int]] = []
     excludes: list[Callable[[str], bool]] = []
     scarce: list[tuple[int, str, int, int, float]] = []  # (row, family, votes, voters, base)
-    typical: dict[str, list[tuple[int, int, int]]] = {}  # genre -> heap of (votes, -position, voters)
+    typical: dict[str, dict[str, tuple[int, int, int]]] = {}  # genre -> artist -> best (votes, -position, voters)
     for position, labels in enumerate(labels_at):
         if labels is None:
             continue
@@ -415,13 +415,12 @@ def read_library(
             p = family_base.get(family, 0.0)
             if p > 0.0 and family_tally[family] < n * p:
                 scarce.append((row, family, family_tally[family], n, p))
+        artist = labels.artist_key or f"\x00{position}"
         for genre in labels.genres:
-            heap = typical.setdefault(genre, [])
+            best = typical.setdefault(genre, {})
             item = (tally[genre], -position, n)
-            if len(heap) < examples:
-                heapq.heappush(heap, item)
-            elif item > heap[0]:
-                heapq.heapreplace(heap, item)
+            if item > best.get(artist, (-1, 0, 0)):
+                best[artist] = item
         owned = {_spelling(g) for g in labels.genres}
 
         def skip(name: str, owned: set[str] = owned) -> bool:
@@ -454,8 +453,8 @@ def read_library(
     return LibraryReading(
         songs=tuple(songs),
         examples={
-            genre: tuple((index.songs[-neg], votes, n) for votes, neg, n in sorted(heap, reverse=True))
-            for genre, heap in typical.items()
+            genre: tuple((index.songs[-neg], votes, n) for votes, neg, n in heapq.nlargest(examples, best.values()))
+            for genre, best in typical.items()
         },
     )
 

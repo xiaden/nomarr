@@ -523,6 +523,15 @@ class TestTagRepository:
         assert rock_tag is not None
         assert rock_tag["song_count"] == 1
 
+        # most_used_first counts every matching tag in the database and pages the most used.
+        _, second_song = _create_library_and_song(pg_session)
+        aaa = _create_tag(pg_session, name="rock", value="aaa", namespace="genre")
+        song_tag_repo.assign_tag_to_song(second_song, tag_id)
+        song_tag_repo.assign_tag_to_song(second_song, aaa)
+        assert [t["value"] for t in tag_repo.list_tags_with_song_count(name="rock", limit=1)] == ["aaa"]
+        top = tag_repo.list_tags_with_song_count(name="rock", limit=1, most_used_first=True)
+        assert [(t["value"], t["song_count"]) for t in top] == [("rock", 2)]
+
     def test_get_genre_tags_for_songs(self, pg_session) -> None:
         """get_genre_tags_for_songs should return genre tags for songs."""
         _, song_id = _create_library_and_song(pg_session)

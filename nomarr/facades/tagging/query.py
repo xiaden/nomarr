@@ -60,7 +60,7 @@ class TaggingQueryMixin:
         limit: int = 100,
         offset: int = 0,
     ) -> TagListResult:
-        """List tag values with pagination, optionally filtered by name and prefix.
+        """List tag values most used first, with pagination, optionally filtered by name and prefix.
 
         Args:
             name: Tag name to filter by (e.g., "genre"). None = all names.
@@ -72,7 +72,7 @@ class TaggingQueryMixin:
             TagListResult with tags list and total count.
 
         """
-        raw_tags = list_tags_by_name(self.db, name=name, limit=limit, offset=offset, search=prefix)
+        raw_tags = list_tags_by_name(self.db, name=name, limit=limit, offset=offset, search=prefix, sort_by_count=True)
         total = count_tags_by_name(self.db, name=name, search=prefix)
 
         tags: list[TagValueItem] = [

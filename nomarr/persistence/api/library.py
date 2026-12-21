@@ -521,9 +521,10 @@ class LibraryDb:
         namespace: str | None = None,
         limit: int = 100,
         offset: int = 0,
+        most_used_first: bool = False,
     ) -> tuple[TagUsage, ...]:
         return self._tags.list_tags_with_song_count(
-            name=name, search=search, namespace=namespace, limit=limit, offset=offset
+            name=name, search=search, namespace=namespace, limit=limit, offset=offset, most_used_first=most_used_first
         )
 
     def list_tag_name_summaries(self, *, name_prefix: str | None = None) -> dict[str, tuple[int, int]]:

@@ -24,6 +24,11 @@
   "title": "The production image carries only what runs; a test stage tests that exact image",
   "version": "2"
  },
+ "20261221-011205-web-pages-answer-in-under-a-second-when-warm": {
+  "kind": "SPEC",
+  "title": "Web pages answer in under a second when warm",
+  "version": "2"
+ },
  "20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted": {
   "kind": "SPEC",
   "title": "A restarted format conversion leaves out songs an earlier run converted",
@@ -42,6 +47,11 @@
  "20261221-012943-the-test-run-fails-when-a-test-evidences-no-approved-record": {
   "kind": "SPEC",
   "title": "The test run fails when a test evidences no approved record",
+  "version": "1"
+ },
+ "20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta": {
+  "kind": "SPEC",
+  "title": "Curate answers from its last reading and checks each page against the tags as they are now",
   "version": "1"
  }
 }
