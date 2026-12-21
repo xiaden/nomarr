@@ -1104,11 +1104,7 @@ export interface paths {
         put?: never;
         /**
          * Cleanup Orphaned Tags
-         * @description Clean up orphaned tags (tags not referenced by any file).
-         *
-         *     This endpoint identifies and removes tags from the tags table that are
-         *     no longer referenced by any file via the song_tags junction table. Useful for database maintenance
-         *     after deleting files or changing tag structures.
+         * @description Delete tag definitions no song uses (a tag any song carries is never touched).
          */
         post: operations["cleanup_orphaned_tags_api_web_library_cleanup_tag_post"];
         delete?: never;
@@ -1128,12 +1124,11 @@ export interface paths {
         put?: never;
         /**
          * Clear Library Data
-         * @description Clear all library data (files, tags, vectors, pipeline states).
+         * @description Stop all library work, then clear every library's data (songs, tags, vectors, scans, calibration).
          *
-         *     Wipes the entire library database — all files, tags, edges, vectors, scan
-         *     records, and pipeline states — and resets the system to a clean slate.
-         *     Requires no scans to be running. Intended for use from the admin UI when a
-         *     full re-import is needed.
+         *     The libraries' configuration stays. Answers 409 when some work does not stop
+         *     in time (nothing is cleared), 400 without a library root. Intended for a full
+         *     re-import.
          */
         post: operations["clear_library_data_api_web_library_clear_data_post"];
         delete?: never;
@@ -1594,26 +1589,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/web/library/{library_name}/validate-tag": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Validate Library Tags
-         * @description Validate tag completeness for a library's files.
-         */
-        post: operations["validate_library_tags_api_web_library__library_name__validate_tag_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/web/library/{library_name}/vector-stats": {
         parameters: {
             query?: never;
@@ -1776,50 +1751,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/web/machine-learning/section-thresholds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Ml List Section Thresholds
-         * @description How finely each backbone's embeddings are cut into sections (measured defaults, editable).
-         */
-        get: operations["ml_list_section_thresholds_api_web_machine_learning_section_thresholds_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/web/machine-learning/section-thresholds/{backbone}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Ml Set Section Threshold
-         * @description Give one backbone its own section threshold.
-         */
-        put: operations["ml_set_section_threshold_api_web_machine_learning_section_thresholds__backbone__put"];
-        post?: never;
-        /**
-         * Ml Reset Section Threshold
-         * @description Return one backbone to its measured default section threshold.
-         */
-        delete: operations["ml_reset_section_threshold_api_web_machine_learning_section_thresholds__backbone__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2368,6 +2299,28 @@ export interface paths {
         head?: never;
         /** Update Preferences */
         patch: operations["update_preferences_api_web_preferences_patch"];
+        trace?: never;
+    };
+    "/api/web/research/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Research
+         * @description Delete every research experiment, its votes and its history (Compare, Duels and Moods).
+         *
+         *     Library data, indexes and Curate's kept results are not touched. Repeating it is harmless.
+         */
+        post: operations["clear_research_api_web_research_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/web/research/compare": {
@@ -5807,40 +5760,6 @@ export interface components {
             build: components["schemas"]["SectionIndexBuild"];
         };
         /**
-         * SectionThresholdItem
-         * @description One backbone's section threshold: what is in use and the measured default.
-         */
-        SectionThresholdItem: {
-            /** Backbone */
-            backbone: string;
-            /** Default */
-            default: number;
-            /** Is Default */
-            is_default: boolean;
-            /** Threshold */
-            threshold: number;
-        };
-        /**
-         * SectionThresholdRequest
-         * @description A new section threshold for one backbone.
-         */
-        SectionThresholdRequest: {
-            /** Threshold */
-            threshold: number;
-        };
-        /**
-         * SectionThresholdsResponse
-         * @description Every backbone's section threshold, with the allowed range.
-         */
-        SectionThresholdsResponse: {
-            /** Backbones */
-            backbones: components["schemas"]["SectionThresholdItem"][];
-            /** Maximum */
-            maximum: number;
-            /** Minimum */
-            minimum: number;
-        };
-        /**
          * SeedTrackDescriptor
          * @description Portable track descriptor used for plugin-side Navidrome resolution.
          */
@@ -6664,26 +6583,6 @@ export interface components {
             file_write_mode: string;
             /** Requires Reconciliation */
             requires_reconciliation: boolean;
-        };
-        /**
-         * ValidateLibraryTagsResponse
-         * @description Response for library tag validation endpoint.
-         */
-        ValidateLibraryTagsResponse: {
-            /** Complete Files */
-            complete_files: number;
-            /** Expected Heads */
-            expected_heads: number;
-            /** Files Checked */
-            files_checked: number;
-            /** Files Repaired */
-            files_repaired: number;
-            /** Incomplete Files */
-            incomplete_files: number;
-            /** Missing Names Summary */
-            missing_names_summary: {
-                [key: string]: number;
-            };
         };
         /** ValidationError */
         ValidationError: {
@@ -8657,10 +8556,7 @@ export interface operations {
     };
     cleanup_orphaned_tags_api_web_library_cleanup_tag_post: {
         parameters: {
-            query?: {
-                /** @description Preview orphaned tags without deleting */
-                dry_run?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -8674,15 +8570,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagCleanupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -9229,8 +9116,8 @@ export interface operations {
     reconcile_library_paths_api_web_library__library_name__reconcile_post: {
         parameters: {
             query?: {
-                /** @description Policy for invalid paths: dry_run, mark_invalid, delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved */
-                policy?: "mark_invalid" | "delete_invalid" | "dry_run";
+                /** @description Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved */
+                policy?: "mark_invalid" | "delete_invalid";
                 /** @description Number of files to process per batch */
                 batch_size?: number;
             };
@@ -9410,40 +9297,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StartScanWithStatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    validate_library_tags_api_web_library__library_name__validate_tag_post: {
-        parameters: {
-            query?: {
-                /** @description Auto-repair incomplete files by marking for re-tagging */
-                auto_repair?: boolean;
-            };
-            header?: never;
-            path: {
-                library_name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidateLibraryTagsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9702,92 +9555,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecentFilesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ml_list_section_thresholds_api_web_machine_learning_section_thresholds_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SectionThresholdsResponse"];
-                };
-            };
-        };
-    };
-    ml_set_section_threshold_api_web_machine_learning_section_thresholds__backbone__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                backbone: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SectionThresholdRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SectionThresholdsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ml_reset_section_threshold_api_web_machine_learning_section_thresholds__backbone__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                backbone: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SectionThresholdsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10537,6 +10304,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    clear_research_api_web_research_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

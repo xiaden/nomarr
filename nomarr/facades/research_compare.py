@@ -77,6 +77,11 @@ class CompareFacade:
             doc = self._doc()
             return self._view_state(doc)
 
+    def clear(self) -> None:
+        """Delete every experiment and its history; the next visit starts a fresh one."""
+        with self._lock:
+            self._db.app.clear_compare_state()
+
     def new_experiment(self, settings: dict[str, int] | None = None) -> dict[str, Any]:
         """Close the current experiment (its result goes to history) and start another.
 

@@ -1,7 +1,7 @@
 """File and folder scan operations for library scans.
 
 Extracted from scan_lifecycle_comp — owns file-batch upsert, folder
-cache management, deleted-file cleanup, and state bootstrap.
+cache management and deleted-file cleanup.
 
 Folder cache upsert, stale cleanup, and file-batch operations use the
 ``Library`` natural scope and ``LibraryFolder`` values. Storage ids remain
@@ -18,9 +18,7 @@ from nomarr.components.library.library_song_query_comp import (
 )
 from nomarr.components.library.library_song_state_comp import (
     library_has_tagged_files,
-    transition_song_state,
 )
-from nomarr.helpers.constants.file_states import STATE_NOT_PROCESSED, STATE_PROCESSED
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
@@ -146,67 +144,21 @@ def upsert_scanned_files(
     db: Database,
     library: Library,
     file_entries: list[dict[str, Any]],
-    edge_bootstraps: list[dict[str, Any]] | None = None,
 ) -> list[SongIdentity]:
-    """Batch-upsert scanned files and optionally bootstrap state edges.
+    """Batch-upsert scanned files; new songs get their initial state, known songs keep theirs.
 
     Args:
         db: Persistence facade.
         library: Natural library scope being scanned.
         file_entries: Scan entry documents, one per discovered file, keyed by
             ``path``/``normalized_path`` plus scan metadata.
-        edge_bootstraps: Optional pre-derived state-edge bootstrap requests,
-            keyed by ``normalized_path``.
 
     Returns:
         One semantic ``SongIdentity`` locator per accepted entry, in input
         order; no generated or integer song id crosses this boundary.
 
     """
-    file_ids = _upsert_batch(db, library, file_entries)
-
-    if edge_bootstraps:
-        identity_by_path = {
-            entry["normalized_path"]: song
-            for song, entry in zip(file_ids, file_entries, strict=True)
-            if entry.get("normalized_path")
-        }
-        bootstrap_file_state_edges(db, edge_bootstraps, identity_by_path)
-
-    return file_ids
-
-
-def bootstrap_file_state_edges(
-    db: Database,
-    edge_bootstraps: list[dict[str, Any]],
-    song_by_path: dict[str, SongIdentity],
-) -> int:
-    """Create ml_tagged state edges for songs that should skip ML tagging.
-
-    Args:
-        db: Persistence facade.
-        edge_bootstraps: Bootstrap requests, each keyed by ``normalized_path``
-            and a ``type`` discriminator.
-        song_by_path: Mapping from ``normalized_path`` to the resolved
-            ``SongIdentity`` locator. Entries missing from this mapping are
-            skipped (``None``-skip semantics): a bootstrap whose song could not
-            be resolved is a safe no-op and is never re-addressed by guesswork.
-
-    Returns:
-        The number of state edges created (skipped bootstraps do not count).
-
-    """
-    count = 0
-    for bootstrap in edge_bootstraps:
-        normalized_path = bootstrap["normalized_path"]
-        song_identity = song_by_path.get(normalized_path)
-        if song_identity is None:
-            continue
-
-        if bootstrap["type"] == "ml_tagged":
-            transition_song_state(db, [song_identity], STATE_NOT_PROCESSED, STATE_PROCESSED)
-            count += 1
-    return count
+    return _upsert_batch(db, library, file_entries)
 
 
 def remove_deleted_files(db: Database, library: Library, paths: list[str]) -> int:

@@ -250,17 +250,9 @@ class TaggingQueryMixin:
         values = get_unique_mood_values(self.db, mood_tier=mood_tier, limit=limit)
         return UniqueTagKeysResult(tag_keys=values, count=len(values), calibration=None, library_id=None)
 
-    def cleanup_orphaned_tags(self, dry_run: bool = False) -> TagCleanupResult:
-        """Clean up orphaned tags from the database.
-
-        Args:
-            dry_run: If True, count orphaned tags but don't delete them
-
-        Returns:
-            TagCleanupResult DTO with orphaned_count and deleted_count
-
-        """
-        result = cleanup_orphaned_tags_workflow(self.db, dry_run=dry_run)
+    def cleanup_orphaned_tags(self) -> TagCleanupResult:
+        """Delete tag definitions no song uses; returns orphaned_count and deleted_count."""
+        result = cleanup_orphaned_tags_workflow(self.db)
         return TagCleanupResult(
             orphaned_count=result["orphaned_count"],
             deleted_count=result["deleted_count"],

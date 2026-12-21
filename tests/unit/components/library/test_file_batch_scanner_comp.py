@@ -141,7 +141,6 @@ class TestScanFolderFiles:
         assert result.discovered_paths == {str(track_path)}
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 0, "files_failed": 0, "files_skipped": 1}
-        assert result.edge_bootstraps == []
 
     @pytest.mark.spec("20261221-073410-a-folder-scan-refreshes-an-existing-song-when-its-modification-time-or-f")
     @pytest.mark.unit
@@ -183,7 +182,6 @@ class TestScanFolderFiles:
         assert entry["file_size"] == on_disk_size
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 1, "files_failed": 0, "files_skipped": 0}
-        assert result.edge_bootstraps == []
 
     @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     @pytest.mark.unit
@@ -237,7 +235,6 @@ class TestScanFolderFiles:
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 0, "files_failed": 1, "files_skipped": 0}
         assert result.warnings == [f"File outside library root: {outside_path}"]
-        assert result.edge_bootstraps == []
 
     @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.unit
@@ -274,7 +271,6 @@ class TestScanFolderFiles:
         assert result.new_file_paths == {str(track_path)}
         assert result.stats == {"files_updated": 0, "files_failed": 0, "files_skipped": 0}
         assert result.warnings == []
-        assert result.edge_bootstraps == []
 
     @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.unit
@@ -305,7 +301,6 @@ class TestScanFolderFiles:
         assert len(result.file_entries) == 1
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 1, "files_failed": 0, "files_skipped": 0}
-        assert result.edge_bootstraps == []
 
 
 @pytest.mark.unit

@@ -11,7 +11,6 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from nomarr.components.ml.calibration.ml_calibration_state_comp import refresh_calibration_version
 from nomarr.components.ml.onnx.ml_discovery_comp import (
     discover_backbones,
     discover_heads,
@@ -21,12 +20,6 @@ from nomarr.components.ml.onnx.ml_model_registry_comp import (
     update_model_output_label,
 )
 from nomarr.components.ml.resources.ml_vram_probe_comp import clear_model_vram_measurements
-from nomarr.components.ml.segmentation.ml_section_settings_comp import (
-    DEFAULT_SECTION_THRESHOLDS,
-    SECTION_THRESHOLD_RANGE,
-    load_section_thresholds,
-    save_section_threshold,
-)
 from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 if TYPE_CHECKING:
@@ -121,36 +114,6 @@ class MLFacade:
         """
         clear_model_vram_measurements(self.db)
         logger.info("[MLFacade] VRAM measurements cleared — probe will re-run on next worker start")
-
-    def list_section_thresholds(self) -> dict[str, object]:
-        """Each backbone's section threshold in use and its measured default, plus the allowed range."""
-        in_use = load_section_thresholds(self.db)
-        low, high = SECTION_THRESHOLD_RANGE
-        return {
-            "backbones": [
-                {
-                    "backbone": backbone,
-                    "threshold": in_use[backbone],
-                    "default": default,
-                    "is_default": in_use[backbone] == default,
-                }
-                for backbone, default in sorted(DEFAULT_SECTION_THRESHOLDS.items())
-            ],
-            "minimum": low,
-            "maximum": high,
-        }
-
-    def set_section_threshold(self, backbone: str, value: float | None) -> None:
-        """Store one backbone's section threshold (None returns it to the measured default).
-
-        Raises:
-            LookupError: ``backbone`` has no section threshold.
-            ValueError: ``value`` is out of range.
-
-        """
-        save_section_threshold(self.db, backbone, value)
-        # The head shares are cut at this threshold: songs re-apply to pick up the change.
-        refresh_calibration_version(self.db)
 
     def list_all_models(self) -> list[RegisteredModel]:
         """Return all registered ML model vertices.

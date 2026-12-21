@@ -116,3 +116,35 @@ def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: b
     assert requeue.called is requeued
     # Each label is measured from the head output at its own index (labels can repeat across heads).
     assert [call.kwargs["output_index"] for call in gen.call_args_list] == [0, 1]
+
+
+@pytest.mark.spec("20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_stopped_generation_starts_no_further_head_and_keeps_the_ones_done() -> None:
+    """See the record this names."""
+    import threading
+
+    db = MagicMock()
+    db.ml.get_model_by_path.return_value = MagicMock(id="model-1")
+    stop_event = threading.Event()
+
+    def generate(**kwargs: object) -> dict[str, float]:
+        stop_event.set()  # the stop arrives while the first head is being measured
+        return {"p5": 0.1, "p95": 0.9, "n": 12, "underflow_count": 0, "overflow_count": 0}
+
+    with (
+        patch(f"{_WF}.discover_heads", return_value=[_head(name="first"), _head(name="second")]),
+        patch(f"{_WF}.generate_calibration_from_histogram", side_effect=generate),
+        patch(f"{_WF}.compute_calibration_def_hash", return_value="hash-1"),
+        patch(f"{_WF}.save_calibration_state") as save,
+        patch(f"{_WF}.current_calibration_version", return_value="gv-1"),
+        patch(f"{_WF}.get_calibration_version", return_value="gv-1"),
+        patch(f"{_WF}.set_calibration_version") as set_version,
+        patch(f"{_WF}.set_calibration_last_run"),
+    ):
+        result = generate_histogram_calibration_wf(db, "/models", stop_event=stop_event)
+
+    assert result["cancelled"] is True
+    assert [call.kwargs["head_name"] for call in save.call_args_list] == ["first"]
+    set_version.assert_called_once()  # the version reflects the head already saved

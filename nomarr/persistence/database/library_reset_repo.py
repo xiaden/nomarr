@@ -5,9 +5,12 @@ repository reset choreography, a successful admin clear removes the
 documented reset set (``embeddings``, ``ml_output_streams``,
 ``ml_embedding_streams``, ``song_mood_calibration_markers``, ``pipeline_states``,
 ``song_tags``, ``song_state_assignments``, ``songs``, ``library_folders``,
-``tags``, ``library_scans``) while preserving configured ``libraries``,
-model/model-output rows, calibration, health, and worker claims. Every table that
+``tags``, ``library_scans``, ``calibration_states``, ``calibration_history`` and the
+calibration version/last-run meta keys) while preserving configured ``libraries``,
+model/model-output rows, health, and worker claims. Every table that
 references ``songs`` goes with it; PostgreSQL would cascade them anyway.
+Calibration goes too: it was computed from the songs that are gone, so keeping it
+would calibrate a re-imported library against data that no longer exists.
 
 The repository owns the whole aggregate: physical table enumeration, delete
 ordering, set-based statements, foreign-key handling, batching, and the single
@@ -28,9 +31,13 @@ from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import Table, delete
 
+from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
+from nomarr.persistence.models.calibration_history import CalibrationHistory
+from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library_folder import LibraryFolder
 from nomarr.persistence.models.library_scan import LibraryScan
+from nomarr.persistence.models.meta import Meta
 from nomarr.persistence.models.ml_embedding_stream import MlEmbeddingStream
 from nomarr.persistence.models.ml_output_stream import MlOutputStream
 from nomarr.persistence.models.pipeline_state import PipelineState
@@ -57,6 +64,9 @@ _T_PIPELINE_STATES = cast("Table", PipelineState.__table__)
 _T_LIBRARY_SCANS = cast("Table", LibraryScan.__table__)
 _T_LIBRARY_FOLDERS = cast("Table", LibraryFolder.__table__)
 _T_TAGS = cast("Table", Tag.__table__)
+_T_CALIBRATION_STATES = cast("Table", CalibrationState.__table__)
+_T_CALIBRATION_HISTORY = cast("Table", CalibrationHistory.__table__)
+_T_META = cast("Table", Meta.__table__)
 
 
 class LibraryResetRepo:
@@ -78,7 +88,8 @@ class LibraryResetRepo:
         Delete order is child-first so foreign keys are respected even without
         relying on ``ON DELETE`` cascades, and tables whose parent (``libraries``)
         is preserved (``pipeline_states``, ``library_scans``,
-        ``library_folders``) are always deleted explicitly. ``song_states``,
+        ``library_folders``) are always deleted explicitly, and so are the
+        calibration tables and calibration meta keys. ``song_states``,
         ``libraries``, and every preserved-boundary table are never touched.
         """
         with map_persistence_exceptions(self._session):
@@ -97,6 +108,10 @@ class LibraryResetRepo:
                 self._delete_library_scans()
                 self._delete_library_folders()
                 self._delete_tags()
+                # Calibration was computed from the songs just removed.
+                self._session.execute(delete(_T_CALIBRATION_HISTORY))
+                self._session.execute(delete(_T_CALIBRATION_STATES))
+                self._session.execute(delete(_T_META).where(_T_META.c.key.in_(CALIBRATION_META_KEYS)))
             self._session.commit()
 
     # ── private no-commit, set-based table clears ─────────────────

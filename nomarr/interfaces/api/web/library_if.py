@@ -256,12 +256,11 @@ async def delete_library(
 async def clear_library_data(
     library_service: Annotated["LibraryFacade", Depends(get_library_service)],
 ) -> ClearLibraryDataResponse:
-    """Clear all library data (files, tags, vectors, pipeline states).
+    """Stop all library work, then clear every library's data (songs, tags, vectors, scans, calibration).
 
-    Wipes the entire library database — all files, tags, edges, vectors, scan
-    records, and pipeline states — and resets the system to a clean slate.
-    Requires no scans to be running. Intended for use from the admin UI when a
-    full re-import is needed.
+    The libraries' configuration stays. Answers 409 when some work does not stop
+    in time (nothing is cleared), 400 without a library root. Intended for a full
+    re-import.
     """
     try:
         await asyncio.to_thread(library_service.clear_library_data)

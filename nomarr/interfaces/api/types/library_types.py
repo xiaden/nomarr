@@ -518,17 +518,6 @@ class UpdateWriteModeResponse(BaseModel):
     affected_file_count: int
 
 
-class ValidateLibraryTagsResponse(BaseModel):
-    """Response for library tag validation endpoint."""
-
-    files_checked: int
-    complete_files: int
-    incomplete_files: int
-    files_repaired: int
-    expected_heads: int
-    missing_names_summary: dict[str, int]
-
-
 class ErroredFileItemResponse(BaseModel):
     """Single errored file in the response."""
 

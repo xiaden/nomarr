@@ -59,6 +59,11 @@ from nomarr.persistence.sql.primitives import (
 )
 from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
+# Meta keys of the calibration bookkeeping (the library reset removes them with the calibration).
+CALIBRATION_VERSION_KEY = "calibration_version"
+CALIBRATION_LAST_RUN_KEY = "calibration_last_run"
+CALIBRATION_META_KEYS = (CALIBRATION_VERSION_KEY, CALIBRATION_LAST_RUN_KEY)
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -377,6 +382,10 @@ class AppRepository:
         """Replace the stored playlist-comparison experiment document."""
         self._upsert_meta("research_compare", {"value": state})
 
+    def clear_compare_state(self) -> None:
+        """Delete the playlist-comparison experiment document, history included."""
+        self._delete_meta_keys_atomic(["research_compare"])
+
     def get_duel_state(self) -> dict[str, Any]:
         """Return the stored head-to-head duel experiment document (empty when never saved)."""
         row = self._get_meta("research_duels")
@@ -386,6 +395,10 @@ class AppRepository:
     def set_duel_state(self, state: dict[str, Any]) -> None:
         """Replace the stored head-to-head duel experiment document."""
         self._upsert_meta("research_duels", {"value": state})
+
+    def clear_duel_state(self) -> None:
+        """Delete the head-to-head duel experiment document, history included."""
+        self._delete_meta_keys_atomic(["research_duels"])
 
     def get_mood_duel_state(self) -> dict[str, Any]:
         """Return the stored mood duel experiment document (empty when never saved)."""
@@ -397,15 +410,9 @@ class AppRepository:
         """Replace the stored mood duel experiment document."""
         self._upsert_meta("research_mood_duels", {"value": state})
 
-    def get_section_thresholds(self) -> dict[str, Any]:
-        """Return the stored per-backbone section threshold overrides (empty when never saved)."""
-        row = self._get_meta("section_thresholds")
-        value = row["value"] if row is not None else None
-        return dict(value) if isinstance(value, dict) else {}
-
-    def set_section_thresholds(self, thresholds: dict[str, Any]) -> None:
-        """Replace the stored per-backbone section threshold overrides."""
-        self._upsert_meta("section_thresholds", {"value": thresholds})
+    def clear_mood_duel_state(self) -> None:
+        """Delete the mood duel experiment document, history included."""
+        self._delete_meta_keys_atomic(["research_mood_duels"])
 
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its full storage identity."""
@@ -494,16 +501,16 @@ class AppRepository:
 
     def get_calibration_version(self) -> str | None:
         """Return the calibration version hash, or ``None`` when not set."""
-        row = self._get_meta("calibration_version")
+        row = self._get_meta(CALIBRATION_VERSION_KEY)
         return cast("str", row["value"]) if row is not None else None
 
     def set_calibration_version(self, version_hash: str) -> None:
         """Persist the calibration version hash."""
-        self._upsert_meta("calibration_version", {"value": version_hash})
+        self._upsert_meta(CALIBRATION_VERSION_KEY, {"value": version_hash})
 
     def get_calibration_last_run(self) -> int | None:
         """Return the calibration last-run timestamp (ms), or ``None`` when not set."""
-        row = self._get_meta("calibration_last_run")
+        row = self._get_meta(CALIBRATION_LAST_RUN_KEY)
         if row is None:
             return None
         value = row["value"]
@@ -511,11 +518,11 @@ class AppRepository:
 
     def set_calibration_last_run(self, timestamp_ms: str) -> None:
         """Persist the calibration last-run timestamp as a string (read back as int)."""
-        self._upsert_meta("calibration_last_run", {"value": timestamp_ms})
+        self._upsert_meta(CALIBRATION_LAST_RUN_KEY, {"value": timestamp_ms})
 
     def clear_calibration_metadata(self) -> int:
         """Atomically clear calibration bookkeeping values; return how many were removed."""
-        keys = [k for k in ("calibration_version", "calibration_last_run") if self._get_meta(k) is not None]
+        keys = [k for k in CALIBRATION_META_KEYS if self._get_meta(k) is not None]
         self._delete_meta_keys_atomic(keys)
         return len(keys)
 

@@ -134,7 +134,6 @@ def _batch(
         new_file_paths={e["path"] for e in entries},
         stats={"files_updated": 0, "files_failed": files_failed, "files_skipped": 0},
         warnings=list(warnings or []),
-        edge_bootstraps=[],
     )
     if enumerated is not None:
         batch.enumerated_entries = set(enumerated)  # type: ignore[attr-defined]
@@ -350,7 +349,7 @@ def _patched_scan(
         )
         mocks.save_folder_record = stack.enter_context(patch.object(module, "save_folder_record"))
         mocks.cleanup_stale_folders = stack.enter_context(patch.object(module, "cleanup_stale_folders"))
-        stack.enter_context(patch.object(module, "cleanup_orphaned_entities_workflow"))
+        stack.enter_context(patch.object(module, "cleanup_orphaned_tags_workflow"))
         stack.enter_context(patch.object(module, "update_scan_progress"))
         stack.enter_context(patch.object(module, "mark_scan_completed"))
 
@@ -1787,7 +1786,7 @@ def _real_scan_witness(
         )
         stack.enter_context(patch.object(module, "save_folder_record"))
         stack.enter_context(patch.object(module, "cleanup_stale_folders"))
-        stack.enter_context(patch.object(module, "cleanup_orphaned_entities_workflow"))
+        stack.enter_context(patch.object(module, "cleanup_orphaned_tags_workflow"))
         stack.enter_context(patch.object(module, "update_scan_progress"))
         stack.enter_context(patch.object(module, "mark_scan_completed"))
         stack.enter_context(

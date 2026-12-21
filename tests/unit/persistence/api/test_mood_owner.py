@@ -28,6 +28,7 @@ from sqlalchemy import Select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError
 
+from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
@@ -71,7 +72,9 @@ class _FakeSession:
         fail_select_numbers: dict[int, BaseException] | None = None,
         fail_lock_numbers: dict[int, BaseException] | None = None,
         fail_commit: BaseException | None = None,
+        fail_commit_times: int | None = None,
     ) -> None:
+        self.fail_commit_times = fail_commit_times
         self.select_results = list(select_results or [])
         self.fail_select_numbers = dict(fail_select_numbers or {})
         self.fail_lock_numbers = dict(fail_lock_numbers or {})
@@ -114,7 +117,9 @@ class _FakeSession:
 
     def commit(self) -> None:
         self.commit_attempts += 1
-        if self.fail_commit is not None:
+        if self.fail_commit is not None and (
+            self.fail_commit_times is None or self.commit_attempts <= self.fail_commit_times
+        ):
             raise self.fail_commit
         self.commits += 1
 
@@ -167,12 +172,14 @@ def _make_facade(
     fail_select_numbers: dict[int, BaseException] | None = None,
     fail_lock_numbers: dict[int, BaseException] | None = None,
     fail_commit: BaseException | None = None,
+    fail_commit_times: int | None = None,
 ) -> tuple[LibraryTagsDb, _FakeSession]:
     session = _FakeSession(
         select_results=select_results,
         fail_select_numbers=fail_select_numbers,
         fail_lock_numbers=fail_lock_numbers,
         fail_commit=fail_commit,
+        fail_commit_times=fail_commit_times,
     )
     tag_repo = _FakeTagRepo({} if tag_ids is None else tag_ids)
     song_repo = _FakeSongRepo({(1, "a.mp3"): 7} if song_map is None else song_map)
@@ -366,7 +373,7 @@ class TestMoodLocatorAndFailure:
     def test_stale_locator_is_typed_missing_without_mutation(self) -> None:
         facade, session = _make_facade(library_map={})
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
-        assert result == MoodBatchResult("MISSING_LOCATOR", command_count=1, changed_count=0)
+        assert result == MoodBatchResult("MISSING_LOCATOR", command_count=1, changed_count=0, missing_songs=(SONG,))
         assert session.mutations == []
         assert session.commits == 0
         assert session.rollbacks == 1
@@ -374,7 +381,7 @@ class TestMoodLocatorAndFailure:
     @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_infrastructure_failure_is_never_a_locator_miss(self) -> None:
         facade, _session = _make_facade(
-            fail_select_numbers={1: RuntimeError("connection reset")},
+            fail_select_numbers={n: RuntimeError("connection reset") for n in range(1, 101)},
         )
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result.status == "INFRA_FAILURE"
@@ -382,14 +389,15 @@ class TestMoodLocatorAndFailure:
 
     @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     def test_injected_fault_rolls_back_and_disposes_session(self) -> None:
+        """Every failed attempt is rolled back and its session discarded before the next one."""
         facade, session = _make_facade(
             select_results=[[], []],
-            fail_select_numbers={2: RuntimeError("fault after first select")},
+            fail_select_numbers={n: RuntimeError("fault after first select") for n in range(2, 101)},
         )
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result.status == "INFRA_FAILURE"
-        assert session.rollbacks == 1
-        assert session.removes == 1
+        assert session.rollbacks == MOOD_WRITE_ATTEMPTS
+        assert session.removes == MOOD_WRITE_ATTEMPTS
         assert session.commits == 0
 
 
@@ -429,27 +437,25 @@ class TestMoodRetryAndAmbiguity:
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result.status == "INFRA_FAILURE"
         assert session.commits == 0
-        assert session.removes == 3
+        assert session.removes == MOOD_WRITE_ATTEMPTS
 
     @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
-    def test_ambiguous_commit_does_not_retry_or_claim_success(self) -> None:
-        facade, session = self._single_command_facade(self._operational("40003"))
-        result = facade.replace_mood_tags_batch((_command(None),))
-        assert result.status == "AMBIGUOUS_COMMIT"
-        assert session.commits == 0
+    def test_a_commit_with_unknown_outcome_is_retried_and_a_landed_write_is_not_repeated(self) -> None:
+        """The first commit's outcome is unknown (it did land); the retry reads the stored moods and has nothing
+        left to write, so it reports UNCHANGED and writes nothing twice."""
+        landed = [(7, "nom:mood-strict", "happy", 100)]
+        facade, session = _make_facade(
+            select_results=[[], [], landed, []],
+            tag_ids=_tag_ids_for(("nom:mood-strict", "happy")),
+            fail_commit=self._operational("40003"),
+            fail_commit_times=1,
+        )
+        result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
+        assert result == MoodBatchResult("UNCHANGED", command_count=1, changed_count=0)
+        assert session.commit_attempts == 2
         assert session.removes == 1
-
-
-@pytest.mark.unit
-class TestMoodRedactionAndForbiddenPaths:
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
-    def test_only_the_three_mood_tiers_and_the_head_shares_are_owned(self) -> None:
-        # join the mood owner, so tiers, shares and marker publish together; nothing else in ``nom:`` is
-        # owned.
-        from nomarr.helpers.constants.head_shares import SHARE_TAG_NAMES
-
-        assert set(_MOOD_TAG_NAMES) == set(MOOD_TAGS) | SHARE_TAG_NAMES
-        assert all(name.startswith("nom:share-") for name in SHARE_TAG_NAMES)
+        inserts = [m for m in session.mutations if "INSERT INTO song_tags" in _compiled(m)]
+        assert len(inserts) == 1  # only the first attempt wrote
 
 
 def _dbapi_error(cls: type[Any], pgcode: str | None = None) -> BaseException:
@@ -465,7 +471,7 @@ class TestMoodBatchAllOrNoneAndBounds:
         song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "b.mp3")
         facade, session = _make_facade(
             select_results=[[], []],
-            fail_select_numbers={2: RuntimeError("fault before marker read")},
+            fail_select_numbers={n: RuntimeError("fault before marker read") for n in range(2, 101)},
             song_map={(1, "a.mp3"): 7, (1, "b.mp3"): 8},
         )
         result = facade.replace_mood_tags_batch(
@@ -478,11 +484,11 @@ class TestMoodBatchAllOrNoneAndBounds:
         assert result.command_count == 2
         assert session.commits == 0
         assert session.mutations == []
-        assert session.rollbacks == 1
-        assert session.removes == 1
+        assert session.rollbacks == MOOD_WRITE_ATTEMPTS
+        assert session.removes == MOOD_WRITE_ATTEMPTS
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
-    def test_partial_batch_stale_locator_returns_typed_miss(self) -> None:
+    def test_a_batch_publishes_the_songs_it_can_find_and_lists_the_rest_as_missing(self) -> None:
         song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "missing.mp3")
         facade, session = _make_facade(
             select_results=[[], []],
@@ -494,10 +500,9 @@ class TestMoodBatchAllOrNoneAndBounds:
                 _command(MoodAssignments(strict=("sad",)), song=song_b),
             )
         )
-        assert result == MoodBatchResult("MISSING_LOCATOR", command_count=2, changed_count=0)
-        assert session.commits == 0
-        assert session.mutations == []
-        assert session.rollbacks == 1
+        assert result == MoodBatchResult("UPDATED", command_count=2, changed_count=1, missing_songs=(song_b,))
+        assert session.commits == 1
+        assert any("INSERT INTO song_tags" in _compiled(m) for m in session.mutations)
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_duplicate_locator_differing_only_by_marker_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -535,12 +540,12 @@ class TestMoodBatchAllOrNoneAndBounds:
     def test_duplicate_edge_23505_is_infra_not_silent(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
-            fail_select_numbers={1: _dbapi_error(IntegrityError, "23505")},
+            fail_select_numbers={n: _dbapi_error(IntegrityError, "23505") for n in range(1, 101)},
         )
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
         assert result.status == "INFRA_FAILURE"
         assert session.commits == 0
-        assert session.removes == 1
+        assert session.removes == MOOD_WRITE_ATTEMPTS
 
 
 @pytest.mark.unit
@@ -591,52 +596,26 @@ class TestMoodCommitPhase:
     def _facade_with_commit_failure(self, exc: BaseException) -> tuple[LibraryTagsDb, _FakeSession]:
         return _make_facade(select_results=[[], []], fail_commit=exc)
 
-    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
-    def test_pgcode_less_commit_operational_error_is_ambiguous(self) -> None:
-        facade, session = self._facade_with_commit_failure(_dbapi_error(OperationalError))
-        result = facade.replace_mood_tags_batch((_command(None),))
-        assert result.status == "AMBIGUOUS_COMMIT"
-        assert session.commit_attempts == 1
-        assert session.commits == 0
-        assert session.rollbacks == 1
-        assert session.removes == 1
-
-    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
-    @pytest.mark.parametrize("exc_cls", [InterfaceError, DBAPIError])
-    def test_pgcode_less_commit_variants_are_ambiguous(self, exc_cls: type[Any]) -> None:
-        facade, session = self._facade_with_commit_failure(_dbapi_error(exc_cls))
-        result = facade.replace_mood_tags_batch((_command(None),))
-        assert result.status == "AMBIGUOUS_COMMIT"
-        assert session.commit_attempts == 1
-        assert session.commits == 0
-
-    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
-    def test_commit_40003_is_ambiguous_without_retry(self) -> None:
-        facade, session = self._facade_with_commit_failure(_dbapi_error(OperationalError, "40003"))
-        result = facade.replace_mood_tags_batch((_command(None),))
-        assert result.status == "AMBIGUOUS_COMMIT"
-        assert session.commit_attempts == 1
-        assert session.removes == 1
-
     @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
-    def test_commit_retryable_sqlstate_is_bounded_fresh_session_retry(self) -> None:
-        facade, session = self._facade_with_commit_failure(_dbapi_error(OperationalError, "40001"))
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            _dbapi_error(OperationalError),
+            _dbapi_error(InterfaceError),
+            _dbapi_error(DBAPIError),
+            _dbapi_error(OperationalError, "40003"),
+            _dbapi_error(OperationalError, "40001"),
+        ],
+        ids=["no-sqlstate", "interface", "dbapi", "40003", "40001"],
+    )
+    def test_a_commit_that_keeps_failing_is_retried_to_the_bound_then_reported(self, failure: BaseException) -> None:
+        """Every kind of commit failure, unknown outcome included, gets the same bounded retry on fresh sessions."""
+        facade, session = self._facade_with_commit_failure(failure)
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result.status == "INFRA_FAILURE"
-        assert session.commit_attempts == 3
+        assert session.commit_attempts == MOOD_WRITE_ATTEMPTS
         assert session.commits == 0
-        assert session.removes == 3
-
-    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
-    def test_pgcode_less_pre_commit_stays_infra_failure(self) -> None:
-        facade, session = _make_facade(
-            select_results=[[], []],
-            fail_select_numbers={1: _dbapi_error(OperationalError)},
-        )
-        result = facade.replace_mood_tags_batch((_command(None),))
-        assert result.status == "INFRA_FAILURE"
-        assert result.status != "AMBIGUOUS_COMMIT"
-        assert session.commits == 0
+        assert session.removes == MOOD_WRITE_ATTEMPTS
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     def test_single_unmocked_maps_assignment_count(self) -> None:

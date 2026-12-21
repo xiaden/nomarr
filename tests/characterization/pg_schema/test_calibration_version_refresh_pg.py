@@ -15,7 +15,6 @@ from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     current_calibration_version,
     refresh_calibration_version,
 )
-from nomarr.components.ml.segmentation.ml_section_settings_comp import save_section_threshold
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongScanUpdate, SongUpsertInput
@@ -25,7 +24,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 def _clear_meta(pg_engine) -> None:
     with pg_engine.begin() as connection:
-        connection.execute(text("DELETE FROM meta WHERE key IN ('calibration_version', 'section_thresholds')"))
+        connection.execute(text("DELETE FROM meta WHERE key = 'calibration_version'"))
 
 
 @pytest.fixture
@@ -75,13 +74,3 @@ def test_an_old_version_is_replaced_and_its_songs_requeued(db, calibrated_song) 
     assert db.app.get_calibration_version() == current_calibration_version(db)
     assert STATE_NOT_CALIBRATED in db.app.song_state_membership(calibrated_song)
     assert STATE_CALIBRATED not in db.app.song_state_membership(calibrated_song)
-
-
-@pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-def test_changing_a_section_threshold_changes_the_version(db, calibrated_song) -> None:
-    db.app.set_calibration_version(current_calibration_version(db))
-    before = current_calibration_version(db)
-    save_section_threshold(db, "effnet", 0.75)
-    assert current_calibration_version(db) != before
-    assert refresh_calibration_version(db) == 1
-    assert STATE_NOT_CALIBRATED in db.app.song_state_membership(calibrated_song)

@@ -170,9 +170,9 @@ def main() -> int:
     from scipy.stats import wilcoxon
 
     from nomarr.components.ml.segmentation.ml_section_index_comp import index_file, load_section_index
-    from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
     from nomarr.facades.research_rankings import section_ranking, section_scores, song_metadata, whole_song_ranking
     from nomarr.helpers.constants.file_states import STATE_PROCESSED
+    from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
     from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
     from nomarr.persistence.db import Database
     from nomarr.services.section_index_svc import LoadedIndex
@@ -214,7 +214,7 @@ def main() -> int:
         "recordings_in_mpd": in_mpd,
         "backbones": {},
     }
-    thresholds = load_section_thresholds(db)
+    thresholds = dict(SECTION_THRESHOLDS)
     cache_dir = Path(os.environ.get("NOMARR_CONFIG", "/app/config/config.yaml")).parent / "cache"
     matched_rids = [r for r, o in enumerate(occ) if o.size]
 

@@ -5900,76 +5900,6 @@
     "title": "SectionIndexStatus",
     "type": "object"
    },
-   "SectionThresholdItem": {
-    "description": "One backbone's section threshold: what is in use and the measured default.",
-    "properties": {
-     "backbone": {
-      "title": "Backbone",
-      "type": "string"
-     },
-     "default": {
-      "title": "Default",
-      "type": "number"
-     },
-     "is_default": {
-      "title": "Is Default",
-      "type": "boolean"
-     },
-     "threshold": {
-      "title": "Threshold",
-      "type": "number"
-     }
-    },
-    "required": [
-     "backbone",
-     "threshold",
-     "default",
-     "is_default"
-    ],
-    "title": "SectionThresholdItem",
-    "type": "object"
-   },
-   "SectionThresholdRequest": {
-    "description": "A new section threshold for one backbone.",
-    "properties": {
-     "threshold": {
-      "title": "Threshold",
-      "type": "number"
-     }
-    },
-    "required": [
-     "threshold"
-    ],
-    "title": "SectionThresholdRequest",
-    "type": "object"
-   },
-   "SectionThresholdsResponse": {
-    "description": "Every backbone's section threshold, with the allowed range.",
-    "properties": {
-     "backbones": {
-      "items": {
-       "$ref": "#/components/schemas/SectionThresholdItem"
-      },
-      "title": "Backbones",
-      "type": "array"
-     },
-     "maximum": {
-      "title": "Maximum",
-      "type": "number"
-     },
-     "minimum": {
-      "title": "Minimum",
-      "type": "number"
-     }
-    },
-    "required": [
-     "backbones",
-     "minimum",
-     "maximum"
-    ],
-    "title": "SectionThresholdsResponse",
-    "type": "object"
-   },
    "SeedTrackDescriptor": {
     "description": "Portable track descriptor used for plugin-side Navidrome resolution.",
     "properties": {
@@ -7713,48 +7643,6 @@
      "affected_file_count"
     ],
     "title": "UpdateWriteModeResponse",
-    "type": "object"
-   },
-   "ValidateLibraryTagsResponse": {
-    "description": "Response for library tag validation endpoint.",
-    "properties": {
-     "complete_files": {
-      "title": "Complete Files",
-      "type": "integer"
-     },
-     "expected_heads": {
-      "title": "Expected Heads",
-      "type": "integer"
-     },
-     "files_checked": {
-      "title": "Files Checked",
-      "type": "integer"
-     },
-     "files_repaired": {
-      "title": "Files Repaired",
-      "type": "integer"
-     },
-     "incomplete_files": {
-      "title": "Incomplete Files",
-      "type": "integer"
-     },
-     "missing_names_summary": {
-      "additionalProperties": {
-       "type": "integer"
-      },
-      "title": "Missing Names Summary",
-      "type": "object"
-     }
-    },
-    "required": [
-     "files_checked",
-     "complete_files",
-     "incomplete_files",
-     "files_repaired",
-     "expected_heads",
-     "missing_names_summary"
-    ],
-    "title": "ValidateLibraryTagsResponse",
     "type": "object"
    },
    "ValidationError": {
@@ -10813,22 +10701,8 @@
   },
   "/api/web/library/cleanup-tag": {
    "post": {
-    "description": "Clean up orphaned tags (tags not referenced by any file).\n\nThis endpoint identifies and removes tags from the tags table that are\nno longer referenced by any file via the song_tags junction table. Useful for database maintenance\nafter deleting files or changing tag structures.",
+    "description": "Delete tag definitions no song uses (a tag any song carries is never touched).",
     "operationId": "cleanup_orphaned_tags_api_web_library_cleanup_tag_post",
-    "parameters": [
-     {
-      "description": "Preview orphaned tags without deleting",
-      "in": "query",
-      "name": "dry_run",
-      "required": false,
-      "schema": {
-       "default": false,
-       "description": "Preview orphaned tags without deleting",
-       "title": "Dry Run",
-       "type": "boolean"
-      }
-     }
-    ],
     "responses": {
      "200": {
       "content": {
@@ -10839,16 +10713,6 @@
        }
       },
       "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
      }
     },
     "security": [
@@ -10864,7 +10728,7 @@
   },
   "/api/web/library/clear-data": {
    "post": {
-    "description": "Clear all library data (files, tags, vectors, pipeline states).\n\nWipes the entire library database \u2014 all files, tags, edges, vectors, scan\nrecords, and pipeline states \u2014 and resets the system to a clean slate.\nRequires no scans to be running. Intended for use from the admin UI when a\nfull re-import is needed.",
+    "description": "Stop all library work, then clear every library's data (songs, tags, vectors, scans, calibration).\n\nThe libraries' configuration stays. Answers 409 when some work does not stop\nin time (nothing is cleared), 400 without a library root. Intended for a full\nre-import.",
     "operationId": "clear_library_data_api_web_library_clear_data_post",
     "responses": {
      "200": {
@@ -11833,17 +11697,16 @@
       }
      },
      {
-      "description": "Policy for invalid paths: dry_run, mark_invalid, delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved",
+      "description": "Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved",
       "in": "query",
       "name": "policy",
       "required": false,
       "schema": {
        "default": "mark_invalid",
-       "description": "Policy for invalid paths: dry_run, mark_invalid, delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved",
+       "description": "Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved",
        "enum": [
         "mark_invalid",
-        "delete_invalid",
-        "dry_run"
+        "delete_invalid"
        ],
        "title": "Policy",
        "type": "string"
@@ -12153,66 +12016,6 @@
      }
     ],
     "summary": "Scan Library Quick",
-    "tags": [
-     "Library"
-    ]
-   }
-  },
-  "/api/web/library/{library_name}/validate-tag": {
-   "post": {
-    "description": "Validate tag completeness for a library's files.",
-    "operationId": "validate_library_tags_api_web_library__library_name__validate_tag_post",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "library_name",
-      "required": true,
-      "schema": {
-       "title": "Library Name",
-       "type": "string"
-      }
-     },
-     {
-      "description": "Auto-repair incomplete files by marking for re-tagging",
-      "in": "query",
-      "name": "auto_repair",
-      "required": false,
-      "schema": {
-       "default": true,
-       "description": "Auto-repair incomplete files by marking for re-tagging",
-       "title": "Auto Repair",
-       "type": "boolean"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ValidateLibraryTagsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Validate Library Tags",
     "tags": [
      "Library"
     ]
@@ -12680,137 +12483,6 @@
      }
     ],
     "summary": "Web Recent Activity",
-    "tags": [
-     "Machine Learning"
-    ]
-   }
-  },
-  "/api/web/machine-learning/section-thresholds": {
-   "get": {
-    "description": "How finely each backbone's embeddings are cut into sections (measured defaults, editable).",
-    "operationId": "ml_list_section_thresholds_api_web_machine_learning_section_thresholds_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SectionThresholdsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Ml List Section Thresholds",
-    "tags": [
-     "Machine Learning"
-    ]
-   }
-  },
-  "/api/web/machine-learning/section-thresholds/{backbone}": {
-   "delete": {
-    "description": "Return one backbone to its measured default section threshold.",
-    "operationId": "ml_reset_section_threshold_api_web_machine_learning_section_thresholds__backbone__delete",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "backbone",
-      "required": true,
-      "schema": {
-       "title": "Backbone",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SectionThresholdsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Ml Reset Section Threshold",
-    "tags": [
-     "Machine Learning"
-    ]
-   },
-   "put": {
-    "description": "Give one backbone its own section threshold.",
-    "operationId": "ml_set_section_threshold_api_web_machine_learning_section_thresholds__backbone__put",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "backbone",
-      "required": true,
-      "schema": {
-       "title": "Backbone",
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/SectionThresholdRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SectionThresholdsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Ml Set Section Threshold",
     "tags": [
      "Machine Learning"
     ]
@@ -13986,6 +13658,26 @@
     "summary": "Update Preferences",
     "tags": [
      "Preferences"
+    ]
+   }
+  },
+  "/api/web/research/clear": {
+   "post": {
+    "description": "Delete every research experiment, its votes and its history (Compare, Duels and Moods).\n\nLibrary data, indexes and Curate's kept results are not touched. Repeating it is harmless.",
+    "operationId": "clear_research_api_web_research_clear_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Clear Research",
+    "tags": [
+     "Research"
     ]
    }
   },

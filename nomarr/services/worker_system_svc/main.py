@@ -182,6 +182,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         if not self.is_worker_system_enabled():
             logger.info("[WorkerSystemService] Worker system disabled, not starting")
             return
+        self._shutting_down = False  # a start after stop_all_workers restarts dead workers again
         tier_selection = self._run_admission_control()
         if tier_selection.tier == ExecutionTier.REFUSE:
             logger.error(

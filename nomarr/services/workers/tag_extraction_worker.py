@@ -139,10 +139,23 @@ class TagExtractionWorker(threading.Thread):
         self._db = db
         self._worker_id = worker_id
         self._stop_event = stop_event or threading.Event()
+        self._pause_requested = threading.Event()
+        self._paused = threading.Event()
 
     def stop(self) -> None:
         """Signal the worker to stop after its current file completes."""
         self._stop_event.set()
+
+    def pause(self, timeout: float) -> bool:
+        """Stop claiming files and wait until the file in hand is done; False if it is not done in *timeout* s."""
+        self._pause_requested.set()
+        if not self.is_alive():
+            return True
+        return self._paused.wait(timeout)
+
+    def resume(self) -> None:
+        """Go back to claiming files after :meth:`pause`."""
+        self._pause_requested.clear()
 
     def run(self) -> None:
         """Worker main loop: discover → process, repeat."""
@@ -150,6 +163,11 @@ class TagExtractionWorker(threading.Thread):
         consecutive_errors = 0
 
         while not self._stop_event.is_set():
+            if self._pause_requested.is_set():
+                self._paused.set()
+                self._stop_event.wait(IDLE_SLEEP_S)
+                continue
+            self._paused.clear()
             song = discover_and_claim_file_for_tags(self._db, self._worker_id)
             if song is None:
                 self._stop_event.wait(IDLE_SLEEP_S)

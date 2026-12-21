@@ -41,36 +41,6 @@ class TestMoodDomainContract:
         assert CalibrationMoodMarker.uncalibrated().version is None
 
 
-@pytest.mark.unit
-class TestMoodShareContract:
-    """share per head, as a whole percent, only for the classes in helpers/constants/head_shares (so cleanup
-    and the owner agree on names).
-    """
-
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-optional-whole-percent-shares-published-as-on")
-    def test_shares_are_sorted_and_become_one_tag_each_after_the_tiers(self) -> None:
-        values = MoodAssignments(strict=("happy",), shares=(("sad", 3), ("happy", 38)))
-        assert values.shares == (("happy", 38), ("sad", 3))
-        assert values.tags[3:] == (("nom:share-happy", ("38",)), ("nom:share-sad", ("3",)))
-        assert values.tags[:3] == values.tiers
-
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-optional-whole-percent-shares-published-as-on")
-    @pytest.mark.parametrize(
-        "shares",
-        [
-            (("joy", 10),),  # not a known head class
-            (("happy", 101),),
-            (("happy", -1),),
-            (("happy", 38.5),),  # whole percents only
-            (("happy", True),),
-            (("happy", 10), ("happy", 20)),  # one share per class
-        ],
-    )
-    def test_invalid_shares_are_rejected(self, shares: tuple[tuple[str, object], ...]) -> None:
-        with pytest.raises(ValueError, match="share"):
-            MoodAssignments(shares=shares)  # type: ignore[arg-type]
-
-
 # Facade contract characterization fixtures. These tests intentionally model the
 # frozen boundary without claiming repository or PostgreSQL runtime evidence.
 MOOD_TIERS = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
@@ -94,7 +64,6 @@ EXPECTED_STATUSES = {
     "MISSING_LOCATOR",
     "INVALID_VALUE",
     "INFRA_FAILURE",
-    "AMBIGUOUS_COMMIT",
 }
 
 

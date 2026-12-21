@@ -39,7 +39,6 @@ class FileBatchResult:
     new_file_paths: set[str]  # Paths that are new (not in existing_files)
     stats: dict[str, int]  # files_updated, files_failed, files_skipped
     warnings: list[str]
-    edge_bootstraps: list[dict[str, Any]] = field(default_factory=list)  # Post-upsert edge creation metadata
     # Raw ``os.listdir`` names for this folder (audio, non-audio and failed names
     # alike). Key presence is the absence witness's reconciliation authority.
     enumerated_entries: set[str] = field(default_factory=set)
@@ -84,7 +83,6 @@ def scan_folder_files(
     new_file_paths: set[str] = set()
     stats: dict[str, int] = {"files_updated": 0, "files_failed": 0, "files_skipped": 0}
     warnings: list[str] = []
-    edge_bootstraps: list[dict[str, Any]] = []
 
     # Get audio files in this folder (non-recursive). An OSError raised by the
     # directory read (os.listdir) means the folder's contents could not be
@@ -199,7 +197,6 @@ def scan_folder_files(
         new_file_paths=new_file_paths,
         stats=stats,
         warnings=warnings,
-        edge_bootstraps=edge_bootstraps,
         enumerated_entries=enumerated_entries,
     )
 

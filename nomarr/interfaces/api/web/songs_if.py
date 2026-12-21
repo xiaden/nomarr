@@ -205,17 +205,11 @@ async def get_unique_mood_values(
 
 @router.post("/cleanup-tag", dependencies=[Depends(verify_session)])
 async def cleanup_orphaned_tags(
-    dry_run: Annotated[bool, Query(description="Preview orphaned tags without deleting")] = False,
     tagging_service: "TaggingFacade" = Depends(get_tagging_service),
 ) -> TagCleanupResponse:
-    """Clean up orphaned tags (tags not referenced by any file).
-
-    This endpoint identifies and removes tags from the tags table that are
-    no longer referenced by any file via the song_tags junction table. Useful for database maintenance
-    after deleting files or changing tag structures.
-    """
+    """Delete tag definitions no song uses (a tag any song carries is never touched)."""
     try:
-        result = await asyncio.to_thread(tagging_service.cleanup_orphaned_tags, dry_run=dry_run)
+        result = await asyncio.to_thread(tagging_service.cleanup_orphaned_tags)
         return TagCleanupResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error cleaning up orphaned tags")

@@ -83,7 +83,6 @@ def main() -> int:
     from scipy.stats import wilcoxon
 
     from nomarr.components.ml.segmentation.ml_section_index_comp import index_file, load_section_index
-    from nomarr.components.ml.segmentation.ml_section_settings_comp import load_section_thresholds
     from nomarr.facades.research_rankings import (
         section_ranking,
         section_scores_many,
@@ -91,6 +90,7 @@ def main() -> int:
         whole_song_ranking,
     )
     from nomarr.helpers.constants.file_states import STATE_PROCESSED
+    from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
     from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
     from nomarr.helpers.exceptions import DatabaseStateError
     from nomarr.persistence.db import Database
@@ -117,7 +117,7 @@ def main() -> int:
         rid_artist[rid] = key[0]
     truth = ground_truth(args.store, keys, rid_artist)
 
-    thresholds = load_section_thresholds(db)
+    thresholds = dict(SECTION_THRESHOLDS)
     cache_dir = Path(os.environ.get("NOMARR_CONFIG", "/app/config/config.yaml")).parent / "cache"
     indexes = {}
     for backbone, threshold in thresholds.items():

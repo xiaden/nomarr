@@ -514,7 +514,7 @@ class LibraryTagsDb:
         """Count canonical mood values published by a replacement (0 for ``None``)."""
         if assignments is None:
             return 0
-        return sum(len(values) for _tier, values in assignments.tags)
+        return sum(len(values) for _tier, values in assignments.tiers)
 
     def replace_mood_tags_batch(
         self,
@@ -661,21 +661,11 @@ class LibraryTagsDb:
     # Maintenance
     # ------------------------------------------------------------------
 
-    def count_orphaned_tags(self) -> int:
-        """Count orphaned tags (no song assignment) without deleting any.
-
-        Non-destructive read intent backing ``dry_run=True`` previews. Set-based
-        over the persistence-private ``get_orphaned_tag_ids`` primitive; returns
-        a plain scalar count (``0`` when none), never storage ids, rows, or edge
-        dictionaries. No tag is deleted and no transaction context is exposed.
-        """
-        return len(self._tag_repo.get_orphaned_tag_ids())
-
     def admin_cleanup_orphaned_tags(self) -> TagCleanupResult:
         """Delete orphaned tags (no song assignment) and report the outcome.
 
-        Sole destructive orphan-cleanup intent. Use ``count_orphaned_tags()``
-        for a non-destructive preview.
+        Sole orphan-cleanup intent: only definitions with no song assignment are
+        deleted, so a tag any song carries is never touched.
         """
         orphaned_ids = self._tag_repo.get_orphaned_tag_ids()
         deleted = self._tag_repo.delete_tags_by_ids(orphaned_ids) if orphaned_ids else 0

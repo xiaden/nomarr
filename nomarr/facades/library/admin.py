@@ -9,6 +9,8 @@ This module handles:
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_admin_comp import (
@@ -27,14 +29,21 @@ from nomarr.components.library.library_records_comp import (
     update_library_record,
 )
 from nomarr.components.library.update_library_metadata_comp import UpdateLibraryMetadataComp
+from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import DuplicateEntityError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.persistence.db import Database
     from nomarr.services.file_watcher_svc import FileWatcherService
     from nomarr.services.pipeline_svc import LibraryPipelineService
+    from nomarr.services.section_index_svc import SectionIndexService
+    from nomarr.services.sound_neighbour_svc import SoundNeighbourService
+    from nomarr.services.worker_system_svc import WorkerSystemService
+    from nomarr.services.workers.tag_extraction_worker import TagExtractionWorker
 
     from .config import LibraryFacadeConfig
 
@@ -47,6 +56,21 @@ _QUIESCE_TIMEOUT_SECONDS = 60.0
 logger = logging.getLogger(__name__)
 
 
+@dataclass
+class LibraryDataServices:
+    """Services that produce or cache library data, outside the pipeline jobs.
+
+    A library clear or removal stops them first and clears what they hold after,
+    so nothing they computed from the old songs survives. The app fills these in
+    once the services exist; any left ``None`` are skipped.
+    """
+
+    ml_workers: WorkerSystemService | None = None
+    tag_worker: TagExtractionWorker | None = None
+    section_index: SectionIndexService | None = None
+    sound_neighbours: SoundNeighbourService | None = None
+
+
 class LibraryAdminMixin:
     """Mixin providing library administration methods."""
 
@@ -55,6 +79,7 @@ class LibraryAdminMixin:
     db: Database
     file_watcher_service: FileWatcherService | None
     pipeline: LibraryPipelineService
+    data_services: LibraryDataServices
 
     def get_library_by_name(self, name: str) -> Library | None:
         """Resolve a library by its natural name.
@@ -361,13 +386,11 @@ class LibraryAdminMixin:
             a natural-name pass .
 
         """
-        if self.file_watcher_service is not None and library.name in self.file_watcher_service.observers:
-            self.file_watcher_service.stop_watching_library(library.name)
-
-        self.pipeline.quiesce_library(library, _QUIESCE_TIMEOUT_SECONDS)
-
-        deleted = delete_library(db=self.db, library=library)
-        self._sync_watchers()
+        with self._all_library_work_stopped():
+            self.pipeline.quiesce_library(library, _QUIESCE_TIMEOUT_SECONDS)
+            deleted = delete_library(db=self.db, library=library)
+            if deleted:
+                self._forget_derived_library_data()
         return deleted
 
     def _sync_watchers(self) -> None:
@@ -423,21 +446,58 @@ class LibraryAdminMixin:
         return self._get_library_or_error(library)
 
     def clear_library_data(self) -> None:
-        """Clear all library data (files, tags, scan queue).
+        """Stop all library work, then clear every library's data, keeping the libraries' configuration.
 
-        Wipes all library files, tags, edges, vectors, scan records, and
-        pipeline states from the database. Requires no scans to be running.
-        Intended for use when a full re-import is needed.
+        Stops the file watchers, ML and tag-reading workers, index builds and every
+        pipeline job (scans, tag writes, format jobs, calibration), wipes songs,
+        tags, vectors, scans, pipeline states and calibration, forgets every cache
+        built from them, then starts the watchers and workers again. Intended for a
+        full re-import.
 
         Raises:
-            RuntimeError: If a library scan is running, a calibration job is
-                running, or a library's jobs do not stop in time.
+            ValueError: No library root is configured.
+            RuntimeError: Some work did not stop in time; nothing was cleared.
 
         """
-        # Stop every library's scan and tag-write job first, as delete does (#175).
-        if self.pipeline.is_calibration_apply_running() or self.pipeline.is_calibration_generation_running():
-            msg = "Cannot clear library data while a calibration job is running."
-            raise RuntimeError(msg)
-        for library in self.db.library.list_libraries():
-            self.pipeline.quiesce_library(library, _QUIESCE_TIMEOUT_SECONDS)
-        clear_library_data(db=self.db, library_root=self.cfg.library_root)
+        if not self.cfg.library_root:
+            msg = "Library root not configured"
+            raise ValueError(msg)
+        with self._all_library_work_stopped():
+            self.pipeline.stop_all_jobs(_QUIESCE_TIMEOUT_SECONDS)
+            clear_library_data(db=self.db)
+            self._forget_derived_library_data()
+
+    @contextmanager
+    def _all_library_work_stopped(self) -> Iterator[None]:
+        """Stop the work outside the pipeline jobs, and start it again afterwards whatever happens."""
+        services = self.data_services
+        ml_workers_were_running = services.ml_workers is not None and services.ml_workers.is_running()
+        try:
+            if self.file_watcher_service is not None:
+                self.file_watcher_service.stop_all()
+            if services.ml_workers is not None and ml_workers_were_running:
+                services.ml_workers.stop_all_workers()
+            if services.tag_worker is not None and not services.tag_worker.pause(_QUIESCE_TIMEOUT_SECONDS):
+                msg = "Tag reading is still running"
+                raise RuntimeError(msg)
+            for name, index in (("section index", services.section_index), ("sound index", services.sound_neighbours)):
+                if index is not None and not index.stop_and_wait(_QUIESCE_TIMEOUT_SECONDS):
+                    msg = f"The {name} build is still running"
+                    raise RuntimeError(msg)
+            yield
+        finally:
+            if services.tag_worker is not None:
+                services.tag_worker.resume()
+            if services.ml_workers is not None and ml_workers_were_running:
+                services.ml_workers.start_all_workers()
+            self._sync_watchers()
+
+    def _forget_derived_library_data(self) -> None:
+        """Drop everything held outside the database that was built from songs now gone."""
+        services = self.data_services
+        if services.section_index is not None:
+            services.section_index.discard()
+        if services.sound_neighbours is not None:
+            services.sound_neighbours.discard()
+        EXTERNAL_CHANGES.clear()
+        self.pipeline.forget_job_results()

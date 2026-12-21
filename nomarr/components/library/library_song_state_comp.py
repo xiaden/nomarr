@@ -17,7 +17,6 @@ from nomarr.helpers.constants.file_states import (
     STATE_NOT_WRITTEN,
     STATE_PROCESSED,
     STATE_TAGS_NOT_FRESH,
-    STATE_WRITTEN,
 )
 
 if TYPE_CHECKING:
@@ -28,7 +27,6 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_state_candidate_dataclass import IncompleteTagCandidate
 
 logger = logging.getLogger(__name__)
 
@@ -129,15 +127,6 @@ def _state_membership_for_songs(db: Database, songs: Sequence[SongIdentity]) -> 
     if not songs:
         return {}
     return db.app.song_state_memberships(songs)
-
-
-def _extract_matching_head_keys(
-    tags: Sequence[Any],
-    expected_heads: list[dict[str, Any]],
-) -> list[str]:
-    """Return the ``head_key`` of each expected head whose ``tag_name`` the song carries."""
-    names = {tag.name for tag in tags}
-    return [expected["head_key"] for expected in expected_heads if expected["tag_name"] in names]
 
 
 def initialize_song_states(db: Database, song: SongIdentity) -> None:
@@ -258,59 +247,6 @@ def count_songs_in_state(db: Database, state: str, library: Library | None = Non
     if library is not None and library_identity is None:
         return 0
     return db.library.count_songs_with_state(state, library=library_identity)
-
-
-def get_songs_with_incomplete_tags(
-    db: Database,
-    expected_heads: list[dict[str, Any]],
-    namespace_prefix: str,
-    library: Library | None = None,
-) -> list[IncompleteTagCandidate]:
-    """Return written songs carrying none of the expected heads' tags.
-
-    A song missing only some of them is complete: a head is left out when it has
-    nothing to read (the vocal-pitch share of an instrumental, for one).
-
-    Args:
-        db: Database handle used to inspect written songs and their tag names.
-        expected_heads: One dict per head with ``head_key`` and the ``tag_name``
-            Nomarr writes for it (``nom:share-<slug>``).
-        namespace_prefix: Prefix every expected tag name shares, used to fetch
-            only those tags (``"nom:"``).
-        library: Optional domain ``Library`` used to restrict the scan to one
-            library.
-
-    Returns:
-        List of ``IncompleteTagCandidate`` values, one per written song with none
-            of the expected tags, each with its ``identity`` (a ``SongIdentity``),
-            ``song`` record and the ``missing_heads`` it lacks.
-
-    """
-    candidates = _state_candidates(db, STATE_WRITTEN, library)
-    tags_by_identity = (
-        db.library.list_song_tags_for_songs(
-            [candidate.identity for candidate in candidates], name_starts_with=namespace_prefix
-        )
-        if candidates
-        else {}
-    )
-    results: list[IncompleteTagCandidate] = []
-    for candidate in candidates:
-        matched_heads = _extract_matching_head_keys(tags_by_identity.get(candidate.identity, []), expected_heads)
-        if matched_heads:
-            continue
-        missing_heads = [expected["head_key"] for expected in expected_heads]
-        if missing_heads:
-            results.append(
-                IncompleteTagCandidate(
-                    identity=candidate.identity,
-                    song=candidate.song,
-                    matched_count=len(matched_heads),
-                    missing_count=len(missing_heads),
-                    missing_heads=tuple(missing_heads),
-                )
-            )
-    return results
 
 
 def bulk_set_not_calibrated(db: Database) -> int:

@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 BUILD_TASK_ID = "curate:sound-neighbour-build"
+# Every file this service writes into the shared cache directory (see sound_neighbour_file).
+_CACHE_FILE_PATTERN = "sound-neighbours-*.npz"
 
 
 @dataclass
@@ -117,7 +119,9 @@ class SoundNeighbourService:
             self._build.done = self._build.total = 0
         self._stop.clear()
         try:
-            self._bts.start_task(ManagedTask(task_id=BUILD_TASK_ID, fn=self._run_build, daemon=True))
+            self._bts.start_task(
+                ManagedTask(task_id=BUILD_TASK_ID, fn=self._run_build, stop_event=self._stop, daemon=True)
+            )
         except ValueError:
             with self._build.lock:
                 self._build.running = False
@@ -127,6 +131,18 @@ class SoundNeighbourService:
     def stop(self) -> None:
         """Ask a running build to stop (it checks between blocks)."""
         self._stop.set()
+
+    def stop_and_wait(self, timeout: float) -> bool:
+        """Stop a running build and wait for it; False if it is still running after *timeout* seconds."""
+        return self._bts.cancel_and_join(BUILD_TASK_ID, timeout)
+
+    def discard(self) -> None:
+        """Forget the built index, in memory and on disk, because the songs it describes are gone."""
+        with self._load_lock:
+            self._index = None
+            for path in self._cache_dir.glob(_CACHE_FILE_PATTERN):
+                path.unlink(missing_ok=True)
+        logger.info("[sound] Sound neighbour index discarded")
 
     def _run_build(self) -> None:
         # Never raise: the task runner treats a task exception as fatal for the app.

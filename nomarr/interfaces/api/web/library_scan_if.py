@@ -16,7 +16,6 @@ from nomarr.interfaces.api.types.library_types import (
     StartScanWithStatusResponse,
     StartTagWriteResponse,
     UpdateWriteModeResponse,
-    ValidateLibraryTagsResponse,
     WriteTagRequest,
 )
 from nomarr.interfaces.api.web.dependencies import (
@@ -161,10 +160,10 @@ async def reconcile_library_paths(
     library_name: str,
     library_service: Annotated["LibraryFacade", Depends(get_library_service)],
     policy: Annotated[
-        Literal["mark_invalid", "delete_invalid", "dry_run"],
+        Literal["mark_invalid", "delete_invalid"],
         Query(
             description=(
-                "Policy for invalid paths: dry_run, mark_invalid, delete_invalid; "
+                "Policy for invalid paths: mark_invalid (report only), delete_invalid; "
                 "delete_invalid removes only config/semantic invalidity, while "
                 "not_found rows are reported and preserved"
             )
@@ -302,23 +301,3 @@ async def update_write_mode(
     except Exception as e:
         logger.exception(f"[Web API] Error updating write mode for library {library.name}")
         raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to update write mode")) from e
-
-
-@router.post("/{library_name}/validate-tag", dependencies=[Depends(verify_session)])
-async def validate_library_tags(
-    library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
-    auto_repair: Annotated[bool, Query(description="Auto-repair incomplete files by marking for re-tagging")] = True,
-) -> ValidateLibraryTagsResponse:
-    """Validate tag completeness for a library's files."""
-    library = await _resolve_library(library_service, library_name)
-    if library is None:
-        raise HTTPException(status_code=404, detail="Library not found")
-    try:
-        result = await asyncio.to_thread(library_service.validate_library_tags, library, auto_repair=auto_repair)
-        return ValidateLibraryTagsResponse(**result)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Library not found") from None
-    except Exception as e:
-        logger.exception(f"[Web API] Error validating tags for library {library.name}")
-        raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to validate tags")) from e

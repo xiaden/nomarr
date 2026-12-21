@@ -32,7 +32,6 @@ def reconcile_library_paths_workflow(
         library: Domain ``Library`` (natural identity) to scope reconciliation to
         library_root: Library root configuration (must be set)
         policy: What to do with invalid paths:
-            - "dry_run": Only report, don't modify database
             - "mark_invalid": Keep files but log warnings (default)
             - "delete_invalid": Remove only genuine config/semantic invalidity
               (``status == "invalid_config"`` with no filesystem fact); filesystem
@@ -61,7 +60,7 @@ def reconcile_library_paths_workflow(
     if not library_root:
         msg = "Library root not configured"
         raise ValueError(msg)
-    valid_policies: set[ReconcilePolicy] = {"dry_run", "mark_invalid", "delete_invalid"}
+    valid_policies: set[ReconcilePolicy] = {"mark_invalid", "delete_invalid"}
     if policy not in valid_policies:
         msg = f"Invalid policy '{policy}'. Must be one of: {valid_policies}"
         raise ValueError(msg)

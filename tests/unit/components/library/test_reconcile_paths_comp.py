@@ -188,13 +188,11 @@ def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(li
 @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.parametrize("policy", ["dry_run", "mark_invalid"])
-def test_non_destructive_policies_never_delete_invalid_rows(policy: str) -> None:
-    """``dry_run`` and ``mark_invalid`` report invalid paths without ever deleting them.
+def test_mark_invalid_never_deletes_invalid_rows() -> None:
+    """``mark_invalid`` reports invalid paths without ever deleting them.
 
-    These are the non-destructive policies on the narrowed deletion-authority surface:
-    regardless of the invalid status, neither policy may reach ``remove_song_by_path``,
-    and the rows and class counters are preserved.
+    Regardless of the invalid status, the report-only policy never reaches
+    ``remove_song_by_path``, and the rows and class counters are preserved.
     """
     db = MagicMock()
     library = Library(name="Test Library", root_path="/music")
@@ -224,7 +222,7 @@ def test_non_destructive_policies_never_delete_invalid_rows(policy: str) -> None
             side_effect=build_path,
         ),
     ):
-        result = reconcile_library_paths(db, library=library, policy=policy, batch_size=2)
+        result = reconcile_library_paths(db, library=library, policy="mark_invalid", batch_size=2)
 
     assert result["deleted_files"] == 0
     assert result["invalid_config"] == 1

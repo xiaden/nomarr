@@ -23,14 +23,6 @@ stream_store_module = importlib.import_module("nomarr.components.ml.inference.ml
 wf_module = importlib.import_module("nomarr.workflows.calibration.write_calibrated_tags_wf")
 
 
-@pytest.fixture(autouse=True)
-def _no_head_share_sections(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests pin publication and hash ordering on a MagicMock database; the head shares
-    (tested in test_head_share_comp and the Postgres apply test) see no stored sections here."""
-    monkeypatch.setattr(wf_module, "load_section_thresholds", MagicMock(return_value={}))
-    monkeypatch.setattr(wf_module, "load_patch_sections", MagicMock(return_value={}))
-
-
 def _song_identity(path: str = "example.flac") -> SongIdentity:
     return SongIdentity(
         library=LibraryIdentity(library_uuid="library-1", name="Music", root_path="/music"),
@@ -340,7 +332,7 @@ class TestWriteCalibratedTagsWorkflow:
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     @pytest.mark.parametrize(
         "status",
-        ["MISSING_LOCATOR", "INVALID_VALUE", "INFRA_FAILURE", "AMBIGUOUS_COMMIT"],
+        ["MISSING_LOCATOR", "INVALID_VALUE", "INFRA_FAILURE"],
     )
     def test_single_file_non_success_mood_status_skips_hash_and_returns_false(
         self,

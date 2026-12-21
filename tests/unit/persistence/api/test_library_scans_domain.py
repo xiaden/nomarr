@@ -208,7 +208,7 @@ def test_record_scan_progress_builds_fields_and_returns_updated() -> None:
     assert not hasattr(result, "id")
 
 
-@pytest.mark.spec("20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-")
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_record_scan_progress_rejects_stale_write() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -236,7 +236,7 @@ def test_complete_scan_marks_completed_and_returns_domain() -> None:
     assert result.finished_at == 9000
 
 
-@pytest.mark.spec("20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-")
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_complete_scan_rejects_stale_write() -> None:
     scans, scan_repo, library_repo = _make_scans()

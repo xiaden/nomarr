@@ -157,19 +157,6 @@ class TestTypedResultsAndUoW:
         assert isinstance(result, TagCleanupResult)
         assert (result.deleted, result.orphaned) == (2, 2)
 
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    def test_count_orphaned_tags_is_count_only_read_intent(self) -> None:
-        """count_orphaned_tags returns a plain int and never deletes (dry_run)."""
-        tags, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_orphaned_tag_ids.return_value = [3, 4]
-
-        result = tags.count_orphaned_tags()
-
-        assert result == 2
-        assert isinstance(result, int)
-        # non-destructive: no deletion, no storage-id/row/edge leak to caller
-        tag_repo.delete_tags_by_ids.assert_not_called()
-
     @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
     def test_find_songs_with_tag_returns_domain_songs(self) -> None:
         tags, _, song_tag_repo, _, _ = _make_tags_db()

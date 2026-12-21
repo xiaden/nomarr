@@ -172,7 +172,6 @@ class LibraryPipelineService:
         library: Library,
         *,
         full: bool = False,
-        skip_validation_autorepair: bool = False,
     ) -> StartScanResult:
         """Admit and start a scan job for a library.
 
@@ -182,7 +181,7 @@ class LibraryPipelineService:
         """
         self._close_orphaned_scan(library)
         scan_setup_workflow(self.db, library, scan_type="full" if full else "quick")
-        return self._dispatch_scan(library, full=full, skip_validation_autorepair=skip_validation_autorepair)
+        return self._dispatch_scan(library, full=full, repair=False)
 
     def _close_orphaned_scan(self, library: Library) -> None:
         """Mark a scan record still ``in_progress`` with no running job as interrupted.
@@ -209,7 +208,7 @@ class LibraryPipelineService:
             self._release_scan_admission(library)
             raise
         logger.info("Marked %d files for tag re-hydration in library %s", files_queued, library.name)
-        result = self._dispatch_scan(library, full=True, skip_validation_autorepair=True)
+        result = self._dispatch_scan(library, full=True, repair=True)
         result.files_queued = files_queued
         return result
 
@@ -217,7 +216,7 @@ class LibraryPipelineService:
         """Signal a library's running scan to stop. Returns whether one was running."""
         return bool(self.bts.cancel_task(library_task_id(library, "scan")))
 
-    def _dispatch_scan(self, library: Library, *, full: bool, skip_validation_autorepair: bool) -> StartScanResult:
+    def _dispatch_scan(self, library: Library, *, full: bool, repair: bool) -> StartScanResult:
         """Start an admitted scan; release the admission if the job cannot start (#168)."""
         task_id = library_task_id(library, "scan")
         stop_event = threading.Event()
@@ -227,9 +226,6 @@ class LibraryPipelineService:
                 db=self.db,
                 library=library,
                 tagger_version=self.cfg.tagger_version,
-                models_dir=self.cfg.models_dir,
-                namespace=self.cfg.namespace,
-                skip_validation_autorepair=skip_validation_autorepair,
                 stop_event=stop_event,
             )
         else:
@@ -241,9 +237,7 @@ class LibraryPipelineService:
                 stop_event=stop_event,
             )
         # Repair scans re-extract tags only; they must not restart the ML pass.
-        on_complete = (
-            None if skip_validation_autorepair else (lambda _r: on_scan_complete_pipeline_hook(self.db, library))
-        )
+        on_complete = None if repair else (lambda _r: on_scan_complete_pipeline_hook(self.db, library))
         try:
             self.bts.start_task(
                 ManagedTask(task_id=task_id, fn=fn, stop_event=stop_event, on_complete=on_complete, daemon=True)
@@ -276,6 +270,29 @@ class LibraryPipelineService:
         if not self.bts.cancel_and_join(library_task_id(library, _CONVERT_OPERATION), timeout):
             msg = f"Library {library.name!r}: format conversion is still running"
             raise RuntimeError(msg)
+
+    def stop_all_jobs(self, timeout: float) -> None:
+        """Stop every pipeline job (each library's scan, tag write and format job, and both calibration jobs).
+
+        Raises:
+            RuntimeError: A job is still running after ``timeout`` seconds.
+
+        """
+        for library in list_all_libraries(self.db):
+            self.quiesce_library(library, timeout)
+        for task_id, name in (
+            (CALIBRATION_GENERATE_TASK_ID, "calibration generation"),
+            (CALIBRATION_APPLY_TASK_ID, "calibration apply"),
+        ):
+            if not self.bts.cancel_and_join(task_id, timeout):
+                msg = f"{name} is still running"
+                raise RuntimeError(msg)
+
+    def forget_job_results(self) -> None:
+        """Drop remembered job progress and results, which describe data that no longer exists."""
+        self._conversions.clear()
+        self._generation.reset()
+        self._apply.reset()
 
     # ------------------------------------------------------------------
     # Tag writes
@@ -703,11 +720,13 @@ class LibraryPipelineService:
         if self._is_task_running(CALIBRATION_GENERATE_TASK_ID):
             return False
         self._generation.reset()
+        stop_event = threading.Event()
         try:
             self.bts.start_task(
                 ManagedTask(
                     task_id=CALIBRATION_GENERATE_TASK_ID,
-                    fn=self._run_calibration_generation,
+                    fn=lambda: self._run_calibration_generation(stop_event),
+                    stop_event=stop_event,
                     on_complete=lambda _r: self._on_calibration_generated(),
                     daemon=False,
                 )
@@ -717,13 +736,19 @@ class LibraryPipelineService:
         logger.info("Started histogram calibration generation")
         return True
 
-    def _run_calibration_generation(self) -> dict[str, Any]:
+    def _run_calibration_generation(self, stop_event: threading.Event) -> dict[str, Any]:
         try:
             result = generate_histogram_calibration_wf(
                 db=self.db,
                 models_dir=self.cfg.models_dir,
                 progress_callback=self._generation.update,
+                stop_event=stop_event,
             )
+            if result.get("cancelled"):
+                # Stopped: libraries waiting on this run go back to not calibrated, and no apply starts.
+                self._generation.result = result
+                bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
+                raise TaskCancelledError("Calibration generation stopped", result=result)
             info = compute_reconciliation_info(self.db, result.get("global_version"))
             result["requires_reconciliation"] = info["requires_reconciliation"]
             result["affected_libraries"] = info["affected_libraries"]
@@ -732,6 +757,8 @@ class LibraryPipelineService:
                 "Calibration generation finished: %s ok, %s failed", result["heads_success"], result["heads_failed"]
             )
             return result
+        except TaskCancelledError:
+            raise
         except Exception as e:
             self._generation.error = e
             raise
@@ -793,11 +820,13 @@ class LibraryPipelineService:
             logger.warning("Calibration apply already running")
             return False
         self._apply.reset()
+        stop_event = threading.Event()
         try:
             self.bts.start_task(
                 ManagedTask(
                     task_id=CALIBRATION_APPLY_TASK_ID,
-                    fn=self._run_calibration_apply,
+                    fn=lambda: self._run_calibration_apply(stop_event),
+                    stop_event=stop_event,
                     on_complete=lambda _r: self.on_apply_complete(),
                     daemon=False,
                 )
@@ -814,7 +843,7 @@ class LibraryPipelineService:
             counts[(name.removeprefix("nom:mood-"), value)] += songs
         return counts
 
-    def _run_calibration_apply(self) -> ApplyCalibrationResult:
+    def _run_calibration_apply(self, stop_event: threading.Event) -> ApplyCalibrationResult:
         try:
             before = self._mood_counts()
             libraries = [lib for lib in list_all_libraries(self.db) if lib.is_enabled]
@@ -833,8 +862,14 @@ class LibraryPipelineService:
                 version_tag_key=self.cfg.version_tag_key,
                 calibrate_heads=self._config_service.get("calibrate_heads", False),
                 on_progress=self._apply.update,
+                stop_event=stop_event,
             )
             self._apply.result = result
+            if result.cancelled:
+                # Stopped: the libraries are not fully calibrated, so the next trigger applies the rest.
+                bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
+                bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_COMPLETE, CAL_NOT_CALIBRATED)
+                raise TaskCancelledError("Calibration apply stopped", result=result)
             after = self._mood_counts()
             self._apply.update(
                 mood_changes=[
@@ -845,6 +880,8 @@ class LibraryPipelineService:
                 ]
             )
             return result
+        except TaskCancelledError:
+            raise
         except Exception as e:
             self._apply.error = e
             raise

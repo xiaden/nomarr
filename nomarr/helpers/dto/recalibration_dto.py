@@ -17,6 +17,7 @@ class ApplyCalibrationResult:
     failed: int
     total: int
     message: str
+    cancelled: bool = False
 
 
 @dataclass

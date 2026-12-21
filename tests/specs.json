@@ -152,7 +152,7 @@
  "20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state": {
   "kind": "SPEC",
   "title": "Library scans enforce one active scan and typed scan state",
-  "version": "2"
+  "version": "3"
  },
  "20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e": {
   "kind": "SPEC",
@@ -191,8 +191,8 @@
  },
  "20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation": {
   "kind": "SPEC",
-  "title": "Orphaned tag cleanup is a safe count-or-delete maintenance operation",
-  "version": "2"
+  "title": "Orphaned tag cleanup deletes only tag definitions no song uses",
+  "version": "3"
  },
  "20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts": {
   "kind": "SPEC",
@@ -337,7 +337,7 @@
  "20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea": {
   "kind": "SPEC",
   "title": "Rescanning a library never resets the processing state of songs it already knows",
-  "version": "2"
+  "version": "3"
  },
  "20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb": {
   "kind": "SPEC",
@@ -357,7 +357,7 @@
  "20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s": {
   "kind": "SPEC",
   "title": "Calibration freshness is tracked by a global calibration hash and null state is treated as outdated",
-  "version": "3"
+  "version": "4"
  },
  "20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor": {
   "kind": "SPEC",
@@ -509,11 +509,6 @@
   "title": "A library's scan status is read from its most recent scan record",
   "version": "2"
  },
- "20261221-073410-a-merge-whose-source-list-holds-only-the-canonical-tag-does-nothing": {
-  "kind": "SPEC",
-  "title": "A merge whose source list holds only the canonical tag does nothing",
-  "version": "2"
- },
  "20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs": {
   "kind": "SPEC",
   "title": "A mood replacement batch holds at most 1,000 commands for distinct songs and is rejected whole otherwise",
@@ -521,23 +516,18 @@
  },
  "20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-": {
   "kind": "SPEC",
-  "title": "A mood replacement carries a calibration marker that is uncalibrated or calibrated with a 32-character hex version",
-  "version": "2"
- },
- "20261221-073410-a-mood-replacement-carries-optional-whole-percent-shares-published-as-on": {
-  "kind": "SPEC",
-  "title": "A mood replacement carries optional whole-percent shares published as one nom:share tag per class",
-  "version": "2"
+  "title": "A mood publication records whether the song's moods are calibrated, and against which calibration",
+  "version": "4"
  },
  "20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing": {
   "kind": "SPEC",
-  "title": "A mood replacement for a locator that no longer resolves reports MISSING_LOCATOR",
-  "version": "2"
+  "title": "A mood batch publishes the songs it can find and reports the rest as missing",
+  "version": "3"
  },
  "20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags": {
   "kind": "SPEC",
-  "title": "A mood replacement owns only the three mood tiers and the share tags",
-  "version": "2"
+  "title": "A mood replacement owns only the three mood tiers",
+  "version": "3"
  },
  "20261221-073410-a-mood-replacement-writes-only-the-difference": {
   "kind": "SPEC",
@@ -602,7 +592,7 @@
  "20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing": {
   "kind": "SPEC",
   "title": "Adding songs initialises their state in one transaction or adds nothing",
-  "version": "2"
+  "version": "3"
  },
  "20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move": {
   "kind": "SPEC",
@@ -636,8 +626,8 @@
  },
  "20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r": {
   "kind": "SPEC",
-  "title": "Clearing library data is refused when its preconditions fail and never reports success for a failed clear",
-  "version": "2"
+  "title": "Clearing library data stops all library work first and never reports success for a failed clear",
+  "version": "4"
  },
  "20261221-073410-concurrent-merges-and-renames-into-one-tag-never-duplicate-an-edge": {
   "kind": "SPEC",
@@ -699,11 +689,6 @@
   "title": "Opposing mood labels are derived from the known-models table",
   "version": "2"
  },
- "20261221-073410-progress-or-completion-recorded-for-a-missing-or-no-longer-current-scan-": {
-  "kind": "SPEC",
-  "title": "Progress or completion recorded for a missing or no-longer-current scan raises",
-  "version": "2"
- },
  "20261221-073410-relinking-can-be-limited-to-given-songs": {
   "kind": "SPEC",
   "title": "Relinking can be limited to given songs",
@@ -756,8 +741,8 @@
  },
  "20261221-073410-the-library-data-reset-is-all-or-nothing": {
   "kind": "SPEC",
-  "title": "The library data reset clears derived library data and keeps configuration",
-  "version": "2"
+  "title": "The library data reset clears derived library data and calibration, and keeps configuration",
+  "version": "3"
  },
  "20261221-073411-a-background-heap-trimmer-returns-freed-thread-arena-memory-to-the-syste": {
   "kind": "SPEC",
@@ -821,8 +806,8 @@
  },
  "20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-": {
   "kind": "SPEC",
-  "title": "A label's share of a song is the fraction of audible song it covers, cut by the head's measured mode",
-  "version": "2"
+  "title": "A label's share of a song (research) is the fraction of audible song it covers, cut by the head's measured mode",
+  "version": "3"
  },
  "20261221-073411-a-library-with-no-ml-work-left-is-completed-by-an-idle-worker-and-queues": {
   "kind": "SPEC",
@@ -922,7 +907,7 @@
  "20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate": {
   "kind": "SPEC",
   "title": "Cleaning Nomarr-namespace tags removes only tags Nomarr did not generate and queues a rewrite",
-  "version": "2"
+  "version": "3"
  },
  "20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated": {
   "kind": "SPEC",
@@ -989,11 +974,6 @@
   "title": "Idle workers find libraries whose ML tagging has finished",
   "version": "2"
  },
- "20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar": {
-  "kind": "SPEC",
-  "title": "Library tag validation expects a share tag for each head that has a share class and repairs incomplete songs",
-  "version": "2"
- },
  "20261221-073411-long-conversion-and-curation-jobs-list-a-library-s-songs-without-fingerp": {
   "kind": "SPEC",
   "title": "Long conversion and curation jobs list a library's songs without fingerprints",
@@ -1037,16 +1017,6 @@
  "20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references": {
   "kind": "SPEC",
   "title": "Removing song tags deletes tag definitions that no song references",
-  "version": "2"
- },
- "20261221-073411-saving-a-section-threshold-stores-one-backbone-and-refuses-out-of-range-": {
-  "kind": "SPEC",
-  "title": "Saving a section threshold stores one backbone and refuses out-of-range values and unknown backbones",
-  "version": "2"
- },
- "20261221-073411-section-thresholds-default-per-backbone-and-a-stored-override-replaces-o": {
-  "kind": "SPEC",
-  "title": "Section thresholds default per backbone and a stored override replaces only its backbone",
   "version": "2"
  },
  "20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val": {
@@ -1142,11 +1112,6 @@
  "20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea": {
   "kind": "SPEC",
   "title": "Skips do not count toward the research target, and a revealed experiment ends",
-  "version": "2"
- },
- "20261221-073411-the-web-api-lists-section-thresholds-with-defaults-and-range-and-answers": {
-  "kind": "SPEC",
-  "title": "The web API lists section thresholds with defaults and range and answers set and reset with the full list",
   "version": "2"
  },
  "20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused": {
@@ -1481,8 +1446,8 @@
  },
  "20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-": {
   "kind": "SPEC",
-  "title": "With the same fingerprint, none does nothing, files rewrites the file and database refreshes the song",
-  "version": "2"
+  "title": "When another app changed only a file's tags, the external-change setting decides what happens",
+  "version": "3"
  },
  "20261221-073412-work-status-gives-each-library-one-pipeline-state": {
   "kind": "SPEC",
@@ -1504,9 +1469,19 @@
   "title": "A generated playlist or mix lists each recording once and never its seed",
   "version": "1"
  },
+ "20261221-101950-a-song-s-derived-mood-tags-are-published-as-one-whole-set": {
+  "kind": "ASR",
+  "title": "A song's derived mood tags are published as one whole set",
+  "version": "2"
+ },
  "20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work": {
   "kind": "ASR",
-  "title": "A stopped background job ends as cancelled and starts no further work",
+  "title": "Every background job can be stopped, and a stopped job ends as cancelled and starts no further work",
+  "version": "2"
+ },
+ "20261221-101950-a-write-changes-only-what-differs": {
+  "kind": "ASR",
+  "title": "A write changes only what differs",
   "version": "1"
  },
  "20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials": {
@@ -1516,13 +1491,13 @@
  },
  "20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session": {
   "kind": "SPEC",
-  "title": "A mood replacement is attempted at most 3 times, each on a fresh session",
-  "version": "1"
+  "title": "A failed mood replacement is retried a bounded number of times, each on a fresh session",
+  "version": "2"
  },
  "20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu": {
   "kind": "SPEC",
-  "title": "A mood replacement whose commit outcome is unknown is reported as ambiguous and never retried",
-  "version": "1"
+  "title": "A mood replacement whose commit outcome is unknown is retried, and a write that landed is not repeated",
+  "version": "2"
  },
  "20261221-102010-a-result-page-resolves-its-songs-locators-with-one-call-one-batch-per-li": {
   "kind": "SPEC",
@@ -1536,8 +1511,8 @@
  },
  "20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure": {
   "kind": "SPEC",
-  "title": "Any other mood replacement failure is an infrastructure failure",
-  "version": "1"
+  "title": "A mood replacement that cannot complete within its attempts is an infrastructure failure",
+  "version": "2"
  },
  "20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-": {
   "kind": "SPEC",
@@ -1562,12 +1537,12 @@
  "20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas": {
   "kind": "SPEC",
   "title": "Malformed song commands are rejected before anything reaches the database",
-  "version": "1"
+  "version": "2"
  },
  "20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row": {
   "kind": "SPEC",
-  "title": "Mood replacements for the same song serialize on the song row",
-  "version": "1"
+  "title": "Two mood writes for the same song never mix; the later one replaces the earlier whole",
+  "version": "2"
  },
  "20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s": {
   "kind": "SPEC",
@@ -1597,6 +1572,21 @@
  "20261221-102103-the-vector-maintenance-view-lists-every-discovered-backbone-and-skips-on": {
   "kind": "SPEC",
   "title": "The vector maintenance view lists every discovered backbone and skips one whose stats fail",
+  "version": "1"
+ },
+ "20261221-145102-a-library-clear-or-removal-discards-everything-built-from-the-songs-it-r": {
+  "kind": "SPEC",
+  "title": "A library clear or removal discards everything built from the songs it removes",
+  "version": "1"
+ },
+ "20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand": {
+  "kind": "SPEC",
+  "title": "Every background job stops after the unit of work in hand",
+  "version": "1"
+ },
+ "20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and": {
+  "kind": "SPEC",
+  "title": "Clearing research deletes every experiment, its votes and its history, and nothing else",
   "version": "1"
  }
 }

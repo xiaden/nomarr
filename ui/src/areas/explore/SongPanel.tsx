@@ -2,9 +2,9 @@ import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 
-import { BACKBONES, MOOD_TIERS, MOOD_WHY, SHARES_HOW, SIMILAR_WHY } from "@/copy/explore";
+import { BACKBONES, MOOD_TIERS, MOOD_WHY, SIMILAR_WHY } from "@/copy/explore";
 import { usePreferences } from "@/lib/preferences";
-import { moodsOf, sharesOf, type Song, useBackbones, useMoodExplanation, useSimilar, valuesOf } from "@/lib/songs";
+import { moodsOf, type Song, useBackbones, useMoodExplanation, useSimilar, valuesOf } from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
@@ -134,32 +134,7 @@ function Similar({ song }: { song: Song }) {
   );
 }
 
-/** How much of the song reads as each head's class ("40% happy"). */
-function Shares({ song }: { song: Song }) {
-  const shares = sharesOf(song);
-  if (shares.length === 0) return null;
-  return (
-    <section className="mt-5">
-      <h3 className="mb-2 font-medium">How much of the song</h3>
-      <ul className="space-y-1.5">
-        {shares.map((share) => (
-          <li key={share.slug} className="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-2 text-sm">
-            <span className="truncate text-muted">{share.name}</span>
-            <span className="h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
-              <span className="block h-full rounded-full bg-accent" style={{ width: `${share.percent}%` }} />
-            </span>
-            <span className="text-right tabular-nums">{share.percent}%</span>
-          </li>
-        ))}
-      </ul>
-      <Explain id="explore.shares" title="How are these measured?">
-        {SHARES_HOW}
-      </Explain>
-    </section>
-  );
-}
-
-/** Side panel for one song: its moods (and why), how much of it each quality covers, similar tracks, raw tags. */
+/** Side panel for one song: its moods (and why), similar tracks, raw tags. */
 export function SongPanel({ song, onClose }: { song: Song | null; onClose: () => void }) {
   return (
     <Dialog.Root open={song !== null} onOpenChange={(open) => !open && onClose()}>
@@ -211,7 +186,6 @@ export function SongPanel({ song, onClose }: { song: Song | null; onClose: () =>
                 </Explain>
                 <MoodWhy song={song} />
               </section>
-              <Shares song={song} />
               <Similar song={song} />
               <Advanced id="explore.raw-tags" title="Everything Nomarr knows">
                 <p className="mb-2 break-all text-xs text-faint">{song.path}</p>

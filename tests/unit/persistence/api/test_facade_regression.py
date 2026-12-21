@@ -207,40 +207,6 @@ class TestRemoveAndOrphanCleanup:
 
 
 @pytest.mark.unit
-class TestCountOrphanedTags:
-    """Count-only orphan-discovery read intent (dry_run preview)."""
-
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    def test_returns_scalar_count(self) -> None:
-        db, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_orphaned_tag_ids.return_value = [1, 2, 3]
-
-        result = db.count_orphaned_tags()
-
-        assert result == 3
-        assert isinstance(result, int)
-        # count-only: discovers orphans but never deletes
-        tag_repo.delete_tags_by_ids.assert_not_called()
-
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    def test_zero_when_no_orphans(self) -> None:
-        db, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_orphaned_tag_ids.return_value = []
-
-        assert db.count_orphaned_tags() == 0
-        tag_repo.delete_tags_by_ids.assert_not_called()
-
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    def test_never_deletes_any_tag(self) -> None:
-        db, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_orphaned_tag_ids.return_value = [7]
-
-        db.count_orphaned_tags()
-
-        tag_repo.delete_tags_by_ids.assert_not_called()
-
-
-@pytest.mark.unit
 class TestSearchesAndStatistics:
     @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
     @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")

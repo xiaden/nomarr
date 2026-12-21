@@ -740,42 +740,30 @@ class LibrarySongsDb:
         New song ids are resolved by path via ``get_song_ids_by_paths`` rather than from
         ``INSERT ... RETURNING`` order, which PostgreSQL does not guarantee.
 
+        A batch may span libraries: the commands are grouped by library and every group
+        is written in the same transaction, so the whole batch commits or none of it does.
+
         Args:
-            commands: Typed upsert intents. All must target the same
-                ``LibraryIdentity``; an empty sequence returns ``[]``.
+            commands: Typed upsert intents; an empty sequence returns ``[]``.
 
         Returns:
             One ``SongIdentity`` per input command, in input order.
 
         Raises:
-            ValueError: If ``commands`` span more than one library identity ("song
-                batch must target one library"), or if any command's scan metadata
-                is ``None``.
+            ValueError: If any command's scan metadata is ``None``.
         """
         commands = list(commands)
         if not commands:
             return []
-        library = commands[0].library
-        if any(command.library != library for command in commands):
-            raise ValueError("song batch must target one library")
-        library_id = self._resolve_library_identity(library)
+        libraries = dict.fromkeys(command.library for command in commands)
+        library_ids = {library: self._resolve_library_identity(library) for library in libraries}
         payloads = [self._song_upsert_payload(command) for command in commands]
+        groups: dict[LibraryIdentity, list[dict[str, Any]]] = {library: [] for library in library_ids}
+        for command, payload in zip(commands, payloads, strict=True):
+            groups[command.library].append(payload)
         try:
-            existing = set(
-                self._song_repo.list_existing_song_paths(library_id, [payload["path"] for payload in payloads])
-            )
-            song_ids = self._song_repo.upsert_songs_for_library(library_id, payloads, commit=False)
-            if len(song_ids) != len(commands):
-                raise RuntimeError("song batch upsert returned an unexpected row count")
-            # Do not use the INSERT ... RETURNING row order to associate ids with
-            # payloads. PostgreSQL does not guarantee that order matches VALUES.
-            new_paths = [payload["path"] for payload in payloads if payload["path"] not in existing]
-            new_ids: list[int] = []
-            if new_paths:
-                song_ids_by_path = self._song_repo.get_song_ids_by_paths(library_id, new_paths)
-                new_ids = [song_ids_by_path[path] for path in new_paths]
-            if new_ids:
-                self._song_state_repo.initialize_song_states(new_ids, commit=False)
+            for library, group in groups.items():
+                self._upsert_library_group(library_ids[library], group)
             self._session.commit()
         except Exception:
             self._session.rollback()
@@ -784,6 +772,20 @@ class LibrarySongsDb:
             SongIdentity(library=command.library, normalized_path=payload["normalized_path"])
             for command, payload in zip(commands, payloads, strict=True)
         ]
+
+    def _upsert_library_group(self, library_id: int, payloads: list[dict[str, Any]]) -> None:
+        """Upsert one library's songs and initialize state for the new rows, uncommitted."""
+        paths = [payload["path"] for payload in payloads]
+        existing = set(self._song_repo.list_existing_song_paths(library_id, paths))
+        song_ids = self._song_repo.upsert_songs_for_library(library_id, payloads, commit=False)
+        if len(song_ids) != len(payloads):
+            raise RuntimeError("song batch upsert returned an unexpected row count")
+        # Do not use the INSERT ... RETURNING row order to associate ids with
+        # payloads. PostgreSQL does not guarantee that order matches VALUES.
+        new_paths = [path for path in paths if path not in existing]
+        if new_paths:
+            song_ids_by_path = self._song_repo.get_song_ids_by_paths(library_id, new_paths)
+            self._song_state_repo.initialize_song_states([song_ids_by_path[path] for path in new_paths], commit=False)
 
     def replace_song_for_reimport(self, song: SongIdentity, replacement: SongReplacementInput) -> SongIdentity:
         """Atomically replace a locator-addressed song with a fresh scan snapshot.

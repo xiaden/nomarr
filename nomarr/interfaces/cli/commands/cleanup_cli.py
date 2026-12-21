@@ -11,33 +11,19 @@ if TYPE_CHECKING:
     import argparse
 
 
-def cmd_cleanup(args: argparse.Namespace) -> int:
-    """Remove orphaned entities (artists, albums, genres, labels, years) that have no songs.
-    Runs standalone without requiring the app to be running.
-    """
+def cmd_cleanup(_args: argparse.Namespace) -> int:
+    """Delete tag definitions no song uses. Runs standalone without the app running."""
     # Get standalone service instance (no running Application required)
     service = get_metadata_service()
 
     try:
-        dry_run = getattr(args, "dry_run", False)
-
-        result = service.cleanup_orphaned_entities(dry_run=dry_run)
-
-        total_deleted = result.get("total_deleted", 0)
-        deleted_counts = result.get("deleted_counts", {})
-
-        if isinstance(total_deleted, int) and total_deleted > 0:
-            if isinstance(deleted_counts, dict):
-                details = "\n".join([f"[bold]{k.title()}:[/bold] {v}" for k, v in deleted_counts.items() if v > 0])
-            else:
-                details = ""
-            content = f"""[bold]Total Deleted:[/bold] {total_deleted}
-
-{details}"""
-            InfoPanel.show("Entity Cleanup Complete", content, "green")
+        result = service.cleanup_orphaned_entities()
+        if result["deleted_count"]:
+            InfoPanel.show(
+                "Tag Cleanup Complete", f"[bold]Deleted:[/bold] {result['deleted_count']} unused tags", "green"
+            )
         else:
-            print_error("No orphaned entities found")
-
+            print_error("No unused tags found")
         return 0
     except Exception as e:
         print_error(f"Error during cleanup: {e}")

@@ -317,7 +317,7 @@ def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> Non
     assert _songs_with(curation_db, GENRE) == set()
 
     assert curation_db.library.get_tag(GENRE) is None
-    assert curation_db.library.count_orphaned_tags() == 0
+    assert curation_db.library.admin_cleanup_orphaned_tags().orphaned == 0  # nothing was left orphaned
 
 
 @pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
