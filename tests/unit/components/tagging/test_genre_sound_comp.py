@@ -285,8 +285,8 @@ def test_albums_rank_by_mean_surprise_not_album_size() -> None:
     assert (albums[1].shared[0].votes, albums[1].shared[0].voters) == (320, 400)  # support stays summed
 
 
-# Spec: the genre popover shows the songs most typical of a genre: those carrying it whose
-# sound-alikes carry it most.
+# Spec: the genre popover shows the songs most typical of a genre: those carrying it whose sound-alikes carry
+# it most, one per artist.
 @pytest.mark.unit
 def test_examples_are_the_songs_whose_voters_carry_the_genre_most() -> None:
     index, labels_at = _fixes_fixture()
@@ -294,8 +294,8 @@ def test_examples_are_the_songs_whose_voters_carry_the_genre_most() -> None:
     reading = read_library(index, labels_at, FAMILY_OF, base=base_rates(labels_at))
 
     rock = reading.examples["Rock"]
-    assert [song for song, _votes, _n in rock[:3]] == [_song(2), _song(3), _song(4)]
-    assert [votes for _song_, votes, _n in rock] == [2, 2, 2, 0, 0]
+    assert [song for song, _votes, _n in rock] == [_song(2), _song(3), _song(4), _song(0)]  # song 1 is A again
+    assert [votes for _song_, votes, _n in rock] == [2, 2, 2, 0]
 
 
 # Spec: the genre popover scores "often with" over thousands of songs, where the chance of a

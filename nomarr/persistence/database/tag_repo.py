@@ -420,11 +420,14 @@ class TagRepository:
         namespace: str | None = None,
         limit: int | None = None,
         offset: int = 0,
+        most_used_first: bool = False,
     ) -> list[dict[str, Any]]:
         """Return tags (identity only) with their song-assignment count, ordered by value.
 
         With a *limit* the page of tags is picked first and only its tags are
-        counted, so a page costs the same however many tags match.
+        counted, so a page costs the same however many tags match. With
+        *most_used_first* every matching tag is counted and the page is the
+        most used ones (then by value).
         """
         with map_persistence_exceptions(self._session):
             order = (func.lower(_T.c.value), _T.c.value, _T.c.id)
@@ -436,13 +439,15 @@ class TagRepository:
             if search is not None:
                 escaped_search = _escape_like_search(search)
                 tags = tags.where(_T.c.value.ilike(f"%{escaped_search}%", escape="\\"))
-            if limit is None:
+            if limit is None or most_used_first:
+                counted = func.count(_FT.c.song_id)
                 stmt = (
-                    tags.add_columns(func.count(_FT.c.song_id).label("song_count"))
+                    tags.add_columns(counted.label("song_count"))
                     .outerjoin(_FT, _T.c.id == _FT.c.tag_id)
                     .group_by(_T.c.id, _T.c.namespace, _T.c.name, _T.c.value)
-                    .order_by(*order)
+                    .order_by(*((counted.desc(), *order) if most_used_first else order))
                     .offset(offset or None)
+                    .limit(limit)
                 )
             else:
                 page = tags.order_by(*order).offset(offset or None).limit(limit).subquery()

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/nomarr-mark-dark.svg" />
+    <img src="docs/assets/nomarr-mark-light.svg" alt="Nomarr logo: a record with a bite taken out of it" width="112" />
+  </picture>
+</p>
+
 # Nomarr
 
 **The interesting part between raw audio files and actually usable discovery data.**

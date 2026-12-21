@@ -242,10 +242,11 @@ class LibraryTagsDb:
         namespace: str | None = None,
         limit: int = 100,
         offset: int = 0,
+        most_used_first: bool = False,
     ) -> tuple[TagUsage, ...]:
         """List tags with pre-computed song counts as typed ``TagUsage`` values."""
         rows = self._tag_repo.list_tags_with_song_count(
-            name=name, search=search, namespace=namespace, limit=limit, offset=offset
+            name=name, search=search, namespace=namespace, limit=limit, offset=offset, most_used_first=most_used_first
         )
         return tuple(tag_usage_from_row(r) for r in rows)
 

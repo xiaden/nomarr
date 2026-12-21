@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
+import pytest
 
 import nomarr.facades.genre_sound as genre_sound_facade
 from nomarr.components.ml.vectors.ml_sound_neighbour_comp import SoundNeighbourIndex
 from nomarr.components.tagging.genre_wiki_comp import GenreWiki, GenreWikiUnavailableError
 from nomarr.facades.genre_sound import GenreSoundFacade, keep_key
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dataclasses.vector_dataclass import ColdVectorSignature
 from nomarr.helpers.song_locator_codec import encode_song_locator
-
-if TYPE_CHECKING:
-    import pytest
 
 _SONG = SongIdentity(
     library=LibraryIdentity(library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c"), normalized_path="a.flac"
@@ -46,8 +46,16 @@ class _Config:
 
 def _facade() -> tuple[GenreSoundFacade, _Library, _Config]:
     library, config = _Library(), _Config()
-    facade = GenreSoundFacade(SimpleNamespace(library=library), SimpleNamespace(), config)  # type: ignore[arg-type]
+    neighbours = SimpleNamespace(ensure_fresh=lambda: None)
+    facade = GenreSoundFacade(SimpleNamespace(library=library), neighbours, config)  # type: ignore[arg-type]
+    facade._check_every_ms = facade._rebuild_every_ms = 0
     return facade, library, config
+
+
+def _join_refresh() -> None:
+    for thread in threading.enumerate():
+        if thread.name == "genre-sound-refresh":
+            thread.join(timeout=10)
 
 
 def test_unchanged_tags_are_not_read_again() -> None:
@@ -60,12 +68,60 @@ def test_unchanged_tags_are_not_read_again() -> None:
 
 
 def test_changed_tags_are_read_again() -> None:
-    # Spec: after a Curate edit (rename, merge, remove) the check shows the new tags.
+    # Spec: after a Curate edit (rename, merge, remove) the check shows the new tags, once the
+    # background read that the next request starts has finished.
     facade, library, _config = _facade()
     facade.families()
     library.signature = (1, 101)
     facade.families()
+    _join_refresh()
     assert library.reads == 2
+
+
+class _SlowLibrary(_Library):
+    def __init__(self) -> None:
+        super().__init__()
+        self.genre = "Rock"
+        self.release = threading.Event()
+
+    def list_tag_values_by_song(self, names: Any) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
+        self.reads += 1
+        if self.reads > 1:
+            assert self.release.wait(timeout=10)
+        return {_SONG: {"genre": (self.genre,), "artist": ("A",)}}
+
+
+@pytest.mark.spec("20261221-011205-web-pages-answer-in-under-a-second-when-warm")
+def test_changed_tags_answer_from_the_last_read_while_reading_again() -> None:
+    # A whole-library read took 25-77 s in production (2026-12-21) and a format conversion
+    # changes tags every few seconds; once warm, a request answers from the last read at once
+    # and the new read replaces it when done.
+    library, config = _SlowLibrary(), _Config()
+    neighbours = SimpleNamespace(ensure_fresh=lambda: None)
+    facade = GenreSoundFacade(SimpleNamespace(library=library), neighbours, config)  # type: ignore[arg-type]
+    facade._check_every_ms = facade._rebuild_every_ms = 0
+    assert facade.families() == [{"family": "Rock", "songs": 1}]
+
+    library.signature, library.genre = (1, 101), "Techno"
+    assert facade.families() == [{"family": "Rock", "songs": 1}]  # answered while the read waits
+    library.release.set()
+    _join_refresh()
+
+    assert facade.families() == [{"family": "Techno", "songs": 1}]
+    assert library.reads == 2
+
+
+@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
+def test_tags_changing_again_soon_after_a_read_wait_for_the_rebuild_interval() -> None:
+    # While tags keep changing (a conversion), rebuilds start at most every
+    # _REBUILD_EVERY_MS instead of one after another.
+    facade, library, _config = _facade()
+    facade._rebuild_every_ms = 60_000
+    facade.families()
+    library.signature = (1, 101)
+    facade.families()
+    _join_refresh()
+    assert library.reads == 1
 
 
 def test_changed_family_setting_regroups() -> None:
@@ -126,8 +182,20 @@ def _s(i: int) -> SongIdentity:
 
 
 class _TaggedLibrary:
+    def __init__(self) -> None:
+        self.live: dict[SongIdentity, tuple[str, ...]] = {_s(i): _GENRES[i] for i in range(7)}  # tags as they are now
+
     def tag_values_by_song_signature(self, names: Any) -> tuple[int, int]:
         return (7, 1)
+
+    def list_song_tags_for_songs(
+        self, songs: Any, *, name_starts_with: str | None = None
+    ) -> dict[SongIdentity, tuple[SongTagAssignment, ...]]:
+        return {
+            song: tuple(SongTagAssignment(name="genre", value=g, song=song) for g in self.live[song])
+            for song in songs
+            if song in self.live
+        }
 
     def list_tag_values_by_song(self, names: Any) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
         return {
@@ -242,11 +310,12 @@ def test_about_caches_wikipedia_and_retries_an_unreachable_one(monkeypatch: pyte
     assert about["wiki_state"] == "found"
     assert about["wiki"] is not None and about["wiki"]["description"] == "Early style of rock and roll music"
     assert (about["family"], about["songs"]) == ("Rock", 2)
-    assert [e["file_id"] for e in about["examples"]] == [encode_song_locator(_s(0)), encode_song_locator(_s(1))]
+    assert [e["file_id"] for e in about["examples"]] == [encode_song_locator(_s(0))]  # one per artist; 1 is A too
 
 
 class _CountingLibrary(_TaggedLibrary):
     def __init__(self) -> None:
+        super().__init__()
         self.reads = 0
 
     def list_tag_values_by_song(self, names: Any) -> dict[SongIdentity, dict[str, tuple[str, ...]]]:
@@ -287,3 +356,22 @@ def test_preload_skips_a_stale_index() -> None:
     facade, library = _preloaded(stale=True)
     assert library.reads == 0
     assert facade._reading is None
+
+
+@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
+def test_a_page_leaves_out_fixes_made_and_songs_renamed_since_the_reading() -> None:
+    # The reading can be minutes old; each page is checked against the tags as they are
+    # now, so a fix already made never comes back and a renamed song is not offered.
+    facade, _app = _sound_facade()
+    a1, a2 = encode_song_locator(_s(0)), encode_song_locator(_s(1))
+    assert ("remove", "Rockabilly", (a1, a2)) in _listed(facade.suggestions(limit=50))  # type: ignore[arg-type]
+
+    library: _TaggedLibrary = facade._db.library  # type: ignore[assignment]
+    library.live[_s(0)] = ("Rock",)  # Rockabilly removed from a1 after the reading
+    listed = _listed(facade.suggestions(limit=50))  # type: ignore[arg-type]
+    assert ("remove", "Rockabilly", (a2,)) in listed
+    assert not any(d == "remove" and g == "Rockabilly" and a1 in ids for d, g, ids in listed)
+
+    del library.live[_s(1)]  # a2 renamed by the conversion
+    listed = _listed(facade.suggestions(limit=50))  # type: ignore[arg-type]
+    assert not any(a2 in ids for _d, _g, ids in listed)

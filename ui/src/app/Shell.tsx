@@ -1,16 +1,4 @@
-import {
-  AudioLines,
-  FlaskConical,
-  Home,
-  ListMusic,
-  Menu,
-  Moon,
-  Settings,
-  Sun,
-  Tags,
-  Telescope,
-  Workflow,
-} from "lucide-react";
+import { FlaskConical, Home, ListMusic, Menu, Moon, Settings, Sun, Tags, Telescope, Workflow } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
@@ -19,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { usePlayer } from "@/lib/player";
 import { useStatusStream } from "@/lib/status";
 import { ModeSwitch } from "@/ui/ModeSwitch";
+import { NomarrMark } from "@/ui/NomarrMark";
 
 import { PlayerBar } from "./PlayerBar";
 
@@ -56,10 +45,17 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function Brand() {
-  return (
-    <div className="flex items-center gap-2 px-3 text-lg font-semibold">
-      <AudioLines className="size-5 text-accent" />
+function Brand({ compact = false }: { compact?: boolean }) {
+  // The sidebar and drawer carry the mark at full size; the mobile top bar has
+  // a single row of controls, so it gets the compact lockup.
+  return compact ? (
+    <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+      <NomarrMark className="size-7 text-accent" />
+      Nomarr
+    </div>
+  ) : (
+    <div className="flex items-center gap-3 px-2 pb-1 text-xl font-semibold tracking-tight">
+      <NomarrMark className="size-10 shrink-0 text-accent" />
       Nomarr
     </div>
   );
@@ -118,7 +114,7 @@ export function Shell() {
             </Dialog.Portal>
           </Dialog.Root>
           <div className="md:hidden">
-            <Brand />
+            <Brand compact />
           </div>
           <div className="ml-auto flex items-center gap-2">
             <ModeSwitch />

@@ -612,19 +612,23 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
   if (left <= 0) return null;
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
-      <button
-        type="button"
-        className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-left"
-        onClick={() => setOpen(!open)}
-      >
-        <span className="font-medium">{value.value}</span>
-        <span className="text-sm text-faint">
-          {left} song{left === 1 ? "" : "s"} · {value.family}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="inline-flex items-center gap-1">
+          <span className="font-medium">{value.value}</span>
+          <GenreInfo genre={value.value} />
         </span>
-        <ChevronDown
-          className={`size-4 shrink-0 self-center text-faint transition-transform ${open ? "rotate-180" : ""}`}
-        />
-      </button>
+        <button
+          type="button"
+          className="inline-flex items-center gap-x-3 text-left"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="text-sm text-faint">
+            {left} song{left === 1 ? "" : "s"} · {value.family}
+          </span>
+          <ChevronDown className={`size-4 shrink-0 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </div>
       {value.voters > 0 ? (
         <div>
           <span className="text-sm text-faint">Sounds like </span>

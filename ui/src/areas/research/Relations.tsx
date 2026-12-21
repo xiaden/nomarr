@@ -40,15 +40,11 @@ function MoodsByTag() {
   });
   const values = useQuery({
     queryKey: ["research", "top-values", column],
-    queryFn: async () => {
-      const list = unwrap(
-        await api.GET("/api/web/tag-curation/value", { params: { query: { name: column, limit: 500 } } }),
-      ).tags;
-      return [...list]
-        .sort((a, b) => b.song_count - a.song_count)
-        .slice(0, 10)
-        .map((tag) => tag.value);
-    },
+    // The server lists values most used first.
+    queryFn: async () =>
+      unwrap(await api.GET("/api/web/tag-curation/value", { params: { query: { name: column, limit: 10 } } })).tags.map(
+        (tag) => tag.value,
+      ),
   });
   const matrix = useQuery({
     queryKey: ["research", "co", tier, column, moods.data, values.data],
