@@ -42,6 +42,7 @@ def _models(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
 @pytest.mark.unit
 def test_a_graph_matching_the_installed_models_is_used_with_its_settings(tmp_path: Path) -> None:
     manifest, why = load_pipeline_manifest(str(_models(tmp_path)), "bb")
@@ -50,6 +51,7 @@ def test_a_graph_matching_the_installed_models_is_used_with_its_settings(tmp_pat
     assert manifest.cuda_options == {"use_tf32": 0} and manifest.pad_last_block
 
 
+@pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
 @pytest.mark.unit
 def test_a_changed_model_file_retires_the_graph(tmp_path: Path) -> None:
     models = _models(tmp_path)
@@ -58,6 +60,7 @@ def test_a_changed_model_file_retires_the_graph(tmp_path: Path) -> None:
     assert manifest is None and "changed since it was built" in why
 
 
+@pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
 @pytest.mark.unit
 @pytest.mark.parametrize("change", ["removed", "added"])
 def test_a_removed_or_added_head_retires_the_graph(tmp_path: Path, change: str) -> None:
@@ -70,6 +73,7 @@ def test_a_removed_or_added_head_retires_the_graph(tmp_path: Path, change: str) 
     assert manifest is None and "differ" in why
 
 
+@pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
 @pytest.mark.unit
 def test_no_manifest_or_no_graph_file_means_separate_models(tmp_path: Path) -> None:
     models = _models(tmp_path)

@@ -21,10 +21,8 @@ the same file re-reads committed state to assert clear/preserve held after reope
 The pgvector ``embeddings`` table cannot compile for SQLite (HALFVEC), so it is
 materialised as a minimal SQLite-compatible table (id/song_id/backbone_id) exactly as
 the sibling tests do; only row presence/absence matters for the reset. SQLite does not
-enforce ``ON DELETE CASCADE`` by default, so the ``ml_embedding_streams`` row
-(referencing a cleared song) survives the song delete — matching the preserved-boundary
-semantics the reset targets (the physical-cascade nuance is documented separately in
-the repository/characterization notes).
+enforce ``ON DELETE CASCADE``, so the reset deletes every song-referencing table itself
+(``ml_embedding_streams`` included) and these tests prove that on SQLite too.
 """
 
 from __future__ import annotations
@@ -83,6 +81,7 @@ _CLEARED_TABLE_NAMES = (
     "library_folders",
     "tags",
     "library_scans",
+    "ml_embedding_streams",
 )
 
 # Preserved-boundary tables whose seeded rows must survive reopen.
@@ -94,7 +93,6 @@ _PRESERVED_TABLES = {
     "worker_health": Health.__table__,
     "worker_claims": WorkerClaim.__table__,
     "song_states": SongState.__table__,
-    "ml_embedding_streams": MlEmbeddingStream.__table__,
 }
 
 
@@ -272,6 +270,7 @@ def _seed_lifecycle_world(session: Session) -> None:
 class TestLibraryResetLifecycle:
     """A committed reset is durable: clear/preserve holds after engine close/reopen."""
 
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_reset_persists_across_close_and_reopen(self, tmp_path: Path) -> None:
         db_file = tmp_path / "lifecycle.db"
 

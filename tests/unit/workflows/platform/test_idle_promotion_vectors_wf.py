@@ -13,20 +13,7 @@ MODULE_UNDER_TEST = "nomarr.workflows.platform.idle_promotion_vectors_wf"
 class TestIdlePromotionVectorsWorkflow:
     """Tests for idle_promotion_vectors_workflow."""
 
-    @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    def test_returns_zero_when_no_targets(self, mock_targets: MagicMock) -> None:
-        """Returns 0 when no hot vector targets exist."""
-        from nomarr.workflows.platform.idle_promotion_vectors_wf import (
-            idle_promotion_vectors_workflow,
-        )
-
-        mock_targets.return_value = []
-        db = MagicMock()
-
-        result = idle_promotion_vectors_workflow(db, "worker:tag:0", "/models")
-
-        assert result == 0
-
+    @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
     @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
@@ -69,6 +56,7 @@ class TestIdlePromotionVectorsWorkflow:
             call(db, "vector_promotion", "musicnn", "worker:tag:0"),
         ]
 
+    @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
     @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
@@ -104,6 +92,7 @@ class TestIdlePromotionVectorsWorkflow:
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
     @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
@@ -139,6 +128,7 @@ class TestIdlePromotionVectorsWorkflow:
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0")
 
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
     @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")

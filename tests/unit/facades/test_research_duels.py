@@ -69,6 +69,7 @@ def _patch_hydration():
         yield
 
 
+@pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
 def test_a_duel_shows_the_seed_and_two_different_picks_without_their_method() -> None:
     facade, store, _ = _facade()
@@ -82,6 +83,7 @@ def test_a_duel_shows_the_seed_and_two_different_picks_without_their_method() ->
     assert facade.next_duel()["id"] == duel["id"]  # offered until answered
 
 
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
 def test_both_questions_are_needed_unless_the_duel_is_skipped() -> None:
     facade, _, _ = _facade()
@@ -93,6 +95,7 @@ def test_both_questions_are_needed_unless_the_duel_is_skipped() -> None:
     assert facade.next_duel()["id"] != duel["id"]
 
 
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
 def test_each_question_is_tallied_by_method_and_hidden_until_the_target() -> None:
     facade, store, _ = _facade()
@@ -117,6 +120,7 @@ def test_each_question_is_tallied_by_method_and_hidden_until_the_target() -> Non
         facade.next_duel()
 
 
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
 def test_revealing_early_ends_it_and_a_new_experiment_keeps_it_in_history() -> None:
     facade, _, _ = _facade()
@@ -130,6 +134,7 @@ def test_revealing_early_ends_it_and_a_new_experiment_keeps_it_in_history() -> N
     assert state["experiment"]["votes"] == 0
 
 
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
 @pytest.mark.parametrize("target", [19, 501])
 def test_a_target_outside_its_limits_is_refused(target: int) -> None:
@@ -138,6 +143,7 @@ def test_a_target_outside_its_limits_is_refused(target: int) -> None:
         facade.new_experiment({"target_votes": target})
 
 
+@pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
 def test_an_open_duel_whose_songs_are_gone_is_replaced() -> None:
     facade, store, db = _facade()
@@ -149,6 +155,7 @@ def test_an_open_duel_whose_songs_are_gone_is_replaced() -> None:
     assert [d["id"] for d in store["doc"]["duels"]] == [fresh["id"]]
 
 
+@pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
 def test_both_kinds_of_pick_are_used_and_stored_with_each_duel() -> None:
     """See the record this names."""
@@ -159,6 +166,7 @@ def test_both_kinds_of_pick_are_used_and_stored_with_each_duel() -> None:
     assert {d["mode"] for d in store["doc"]["duels"]} == {"top", "outlier"}
 
 
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
 def test_the_old_single_tie_answer_is_refused() -> None:
     facade, _, _ = _facade()

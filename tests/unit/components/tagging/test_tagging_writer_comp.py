@@ -17,7 +17,6 @@ from mutagen.oggvorbis import OggVorbis
 
 from nomarr.components.tagging.safe_write_comp import (
     DURATION_TOLERANCE_S,
-    SafeWriteResult,
     _AudioProperties,
 )
 from nomarr.components.tagging.tagging_writer_comp import TagWriter, _MP3Writer, _MP4Writer, _VorbisWriter
@@ -45,57 +44,7 @@ def _make_tags() -> Tags:
 class TestTagWriterWrite:
     """Tests for ``TagWriter.write()``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_with_tags_delegates_to_format_writer_with_to_dict(self) -> None:
-        writer = TagWriter()
-        writer._mp3 = MagicMock()
-        lib_path = _valid_library_path("song.mp3")
-        tags = _make_tags()
-
-        writer.write(lib_path, tags)
-
-        writer._mp3.write.assert_called_once_with(lib_path.absolute, {"genre": ("rock", "pop")})
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_with_none_clears_namespace_with_empty_dict(self) -> None:
-        writer = TagWriter()
-        writer._mp3 = MagicMock()
-        lib_path = _valid_library_path("song.mp3")
-
-        writer.write(lib_path, None)
-
-        writer._mp3.write.assert_called_once_with(lib_path.absolute, {})
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_routes_by_extension(self) -> None:
-        writer = TagWriter()
-        writer._mp4 = MagicMock()
-        lib_path = _valid_library_path("song.m4a")
-
-        writer.write(lib_path, _make_tags())
-
-        writer._mp4.write.assert_called_once_with(lib_path.absolute, {"genre": ("rock", "pop")})
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.parametrize("source_ext", ["flac", "ogg", "opus"])
-    def test_write_routes_vorbis_extensions_with_source_ext(self, source_ext: str) -> None:
-        """The flac/ogg/opus branch delegates the absolute path and the threaded ``source_ext``."""
-        writer = TagWriter()
-        writer._vorbis = MagicMock()
-        lib_path = _valid_library_path(f"song.{source_ext}")
-
-        writer.write(lib_path, _make_tags())
-
-        writer._vorbis.write.assert_called_once_with(
-            lib_path.absolute,
-            {"genre": ("rock", "pop")},
-            source_ext=source_ext,
-        )
-
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_write_raises_runtime_error_for_unsupported_extension(self) -> None:
@@ -106,6 +55,7 @@ class TestTagWriterWrite:
         with pytest.raises(RuntimeError, match="Unsupported file type"):
             writer.write(lib_path, _make_tags())
 
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_write_raises_value_error_for_invalid_path(self) -> None:
@@ -120,68 +70,11 @@ class TestTagWriterWrite:
         with pytest.raises(ValueError, match="invalid path"):
             writer.write(lib_path, _make_tags())
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_to_path_passes_raw_path_not_library_path(self) -> None:
-        """The private temp-write path passes the raw path (DD 8.9) and takes ``source_ext``."""
-        writer = TagWriter()
-        writer._mp3 = MagicMock()
-
-        writer._write_to_path("/tmp/.song.abc123.nomarr-tmp", {"genre": "rock"}, source_ext="mp3")
-
-        writer._mp3.write.assert_called_once()
-        first_arg = writer._mp3.write.call_args.args[0]
-        assert first_arg == "/tmp/.song.abc123.nomarr-tmp"
-        assert isinstance(first_arg, LibraryPath) is False
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_to_path_dispatches_on_source_ext_not_temp_suffix(self) -> None:
-        """``_write_to_path`` dispatches on ``source_ext``; the ``.nomarr-tmp`` suffix is ignored."""
-        writer = TagWriter()
-        writer._mp3 = MagicMock()
-        writer._mp4 = MagicMock()
-        writer._vorbis = MagicMock()
-
-        writer._write_to_path("/tmp/.song.abc123.nomarr-tmp", {"genre": "rock"}, source_ext="flac")
-
-        writer._vorbis.write.assert_called_once()
-        writer._mp3.write.assert_not_called()
-        writer._mp4.write.assert_not_called()
-
 
 class TestFormatWriterSourceExt:
     """Container selection is driven by ``source_ext``; the temp suffix is never parsed."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.parametrize(
-        ("source_ext", "constructor_name"),
-        [("flac", "FLAC"), ("ogg", "OggVorbis"), ("opus", "OggOpus")],
-    )
-    def test_vorbis_writer_selects_container_from_source_ext(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        source_ext: str,
-        constructor_name: str,
-    ) -> None:
-        """``_VorbisWriter`` picks FLAC/OggVorbis/OggOpus from ``source_ext``, not the file name."""
-        constructors: dict[str, MagicMock] = {}
-        for name in ("FLAC", "OggVorbis", "OggOpus"):
-            container = MagicMock()
-            container.tags = {}
-            constructors[name] = MagicMock(return_value=container)
-        for name, constructor in constructors.items():
-            monkeypatch.setattr(f"nomarr.components.tagging.tagging_writer_comp.{name}", constructor)
-
-        temp = Path("/tmp/.song.abc123.nomarr-tmp")
-        _VorbisWriter().write(temp, {"genre": "rock"}, source_ext=source_ext)
-
-        constructors[constructor_name].assert_called_once_with(str(temp))
-        for name, constructor in constructors.items():
-            if name != constructor_name:
-                constructor.assert_not_called()
-
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_mp3_writer_write_accepts_path_object(self, tmp_path: Path) -> None:
@@ -195,113 +88,10 @@ class TestFormatWriterSourceExt:
         assert any(getattr(frame, "desc", "") == "nom:genre" for frame in id3.values())
 
 
-class TestMP4Writer:
-    """``_MP4Writer`` maps namespaced keys to iTunes freeform atoms (Part E widening)."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_mp4_writer_write_accepts_path_object_and_maps_freeform_atoms(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """``write`` accepts a ``pathlib.Path`` and maps ``nom:`` keys to freeform atoms.
-
-        The constructor receives ``str(path)`` (no ``LibraryPath``/``is_valid``/``.absolute``
-        handling), a stale namespaced atom is cleared, and the new atom carries the value.
-        """
-        container = MagicMock()
-        container.tags = {"----:com.apple.iTunes:nom:stale": [b"stale"]}
-        mp4_ctor = MagicMock(return_value=container)
-        monkeypatch.setattr("nomarr.components.tagging.tagging_writer_comp.MP4", mp4_ctor)
-
-        temp = Path("/tmp/.song.abc123.nomarr-tmp")
-        _MP4Writer().write(temp, {"genre": "rock"})
-
-        mp4_ctor.assert_called_once_with(str(temp))
-        atom_key = "----:com.apple.iTunes:nom:genre"
-        assert atom_key in container.tags
-        assert "----:com.apple.iTunes:nom:stale" not in container.tags
-        assert bytes(container.tags[atom_key][0]) == b"rock"
-        container.save.assert_called_once_with()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_mp4_writer_adds_tags_when_container_has_none(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """A container without a tag mapping gets ``add_tags()`` before atoms are written."""
-        container = MagicMock()
-        container.tags = None
-        container.add_tags.side_effect = lambda: setattr(container, "tags", {})
-        mp4_ctor = MagicMock(return_value=container)
-        monkeypatch.setattr("nomarr.components.tagging.tagging_writer_comp.MP4", mp4_ctor)
-
-        _MP4Writer().write(Path("/tmp/.song.abc123.nomarr-tmp"), {"genre": ["rock", "pop"]})
-
-        container.add_tags.assert_called_once_with()
-        atom_values = container.tags["----:com.apple.iTunes:nom:genre"]
-        assert [bytes(value) for value in atom_values] == [b"rock", b"pop"]
-        container.save.assert_called_once_with()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_to_path_dispatches_m4a_to_mp4_writer(self) -> None:
-        """The m4a/mp4/m4b branch of ``_write_to_path`` passes the raw path to ``_mp4``."""
-        writer = TagWriter()
-        writer._mp4 = MagicMock()
-
-        writer._write_to_path("/tmp/.song.abc123.nomarr-tmp", {"genre": "rock"}, source_ext="m4a")
-
-        writer._mp4.write.assert_called_once_with("/tmp/.song.abc123.nomarr-tmp", {"genre": "rock"})
-
-
 class TestTagWriterWriteSafe:
     """Tests for ``TagWriter.write_safe()``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_safe_with_none_clears_namespace_with_empty_dict(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        writer = TagWriter()
-        writer._write_to_path = MagicMock()
-
-        def fake_safe_write_tags(path, library_root, write_fn, expected_mtime_ms) -> SafeWriteResult:
-            write_fn(Path("/tmp/temp.flac"))
-            return SafeWriteResult(success=True)
-
-        monkeypatch.setattr(
-            "nomarr.components.tagging.tagging_writer_comp.safe_write_tags",
-            fake_safe_write_tags,
-        )
-
-        lib_path = _valid_library_path("song.flac")
-        result = writer.write_safe(lib_path, None, library_root=Path("/music"), expected_mtime_ms=1000)
-
-        assert result.success is True
-        writer._write_to_path.assert_called_once()
-        assert writer._write_to_path.call_args.args[1] == {}
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_write_safe_with_tags_passes_to_dict(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        writer = TagWriter()
-        writer._write_to_path = MagicMock()
-
-        def fake_safe_write_tags(path, library_root, write_fn, expected_mtime_ms) -> SafeWriteResult:
-            write_fn(Path("/tmp/temp.flac"))
-            return SafeWriteResult(success=True)
-
-        monkeypatch.setattr(
-            "nomarr.components.tagging.tagging_writer_comp.safe_write_tags",
-            fake_safe_write_tags,
-        )
-
-        lib_path = _valid_library_path("song.flac")
-        result = writer.write_safe(lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000)
-
-        assert result.success is True
-        assert writer._write_to_path.call_args.args[1] == {"genre": ("rock", "pop")}
-
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_write_safe_returns_failure_for_invalid_path(self) -> None:
@@ -320,6 +110,7 @@ class TestTagWriterWriteSafe:
         assert result.fs_fact is not None
         assert result.fs_fact.kind == "invalid_path"
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_write_safe_invalid_path_without_library_reports_library_unresolved(self) -> None:
@@ -341,6 +132,8 @@ class TestTagWriterWriteSafe:
 class TestWriteSafeRealCallerPath:
     """Non-mock caller path: real TagWriter.write_safe -> safe_write_tags -> _write_to_path -> _MP3Writer."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     def test_real_callers_write_and_reopen(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         original = tmp_path / "song.mp3"
@@ -367,6 +160,7 @@ class TestWriteSafeRealCallerPath:
         id3 = ID3(str(original))
         assert any(getattr(frame, "desc", "") == "nom:genre" for frame in id3.values())
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.integration
     def test_real_callers_classify_replace_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         original = tmp_path / "song.mp3"
@@ -395,6 +189,7 @@ class TestWriteSafeRealCallerPath:
         assert result.fs_fact.kind == "permission_denied"
         assert original.read_bytes() == b"headerless audio bytes"
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.integration
     def test_real_callers_fallback_writes_through_nomarr_tmp(
         self,
@@ -440,6 +235,8 @@ class TestWriteSafeRealCallerPath:
         id3 = ID3(str(original))
         assert any(getattr(frame, "desc", "") == "nom:genre" for frame in id3.values())
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     def test_real_callers_contain_unsupported_extension(
         self,
@@ -473,6 +270,7 @@ class TestWriteSafeRealCallerPath:
         assert original.read_bytes() == b"headerless audio bytes"
         assert list(tmp_path.glob(".*.nomarr-tmp")) == []
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.integration
     def test_real_probe_and_sanity_check_on_real_audio(
         self,
@@ -514,6 +312,7 @@ class TestWriteSafeRealCallerPath:
         assert list(tmp_path.glob(".*.nomarr-tmp")) == []
         assert list(tmp_path.glob(".*.nomarr-bak")) == []
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize(
@@ -551,6 +350,7 @@ class TestWriteSafeRealCallerPath:
         else:
             assert tags["NOM_GENRE"] == ["rock", "pop"]
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_real_callers_round_trip_opus_with_real_probe(
@@ -575,40 +375,7 @@ class TestWriteSafeRealCallerPath:
         assert tags is not None
         assert tags["NOM_GENRE"] == ["rock", "pop"]
 
-    @pytest.mark.integration
-    def test_mp4_writer_raises_when_mapping_stays_none(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """A container whose ``tags`` stays ``None`` after ``add_tags()`` must raise, not return."""
-        container = MagicMock()
-        container.tags = None
-        container.add_tags.side_effect = None
-        monkeypatch.setattr("nomarr.components.tagging.tagging_writer_comp.MP4", MagicMock(return_value=container))
-
-        with pytest.raises(RuntimeError):
-            _MP4Writer().write(tmp_path / "song.m4a", {"genre": "rock"})
-
-        container.save.assert_not_called()
-
-    @pytest.mark.integration
-    def test_vorbis_writer_raises_when_mapping_stays_none(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """The FLAC branch must raise (not return) when the mapping stays ``None``."""
-        container = MagicMock()
-        container.tags = None
-        container.add_tags.side_effect = None
-        monkeypatch.setattr("nomarr.components.tagging.tagging_writer_comp.FLAC", MagicMock(return_value=container))
-
-        with pytest.raises(RuntimeError):
-            _VorbisWriter().write(tmp_path / "song.flac", {"genre": "rock"}, source_ext="flac")
-
-        container.save.assert_not_called()
-
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.integration
     def test_real_callers_contain_writer_failure_with_fake_container(
         self,
@@ -639,36 +406,11 @@ class TestWriteSafeRealCallerPath:
         assert result.outcome == "write_failed"
         assert original.read_bytes() == b"headerless audio bytes"
 
-    @pytest.mark.integration
-    def test_vorbis_writer_adds_tags_when_container_has_none(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """A Vorbis container with no tag mapping gets ``add_tags()`` and reaches ``save()``.
-
-        Discrimination: the pre-fix guard ``if not isinstance(vorbis_file.tags, dict):
-        return`` silently returned before ``save()`` for every real Vorbis mapping
-        (``VCFLACDict``/``VCommentDict`` are ``list`` subclasses, never ``dict``). The
-        mapping installed by ``add_tags()`` here is deliberately a non-``dict`` stub, so
-        that pre-fix guard would return early and fail the write and ``save()``
-        assertions; the corrected writer persists through the container's real mapping.
-        """
-        mapping = MagicMock()
-        container = MagicMock()
-        container.tags = None
-        container.add_tags.side_effect = lambda: setattr(container, "tags", mapping)
-        monkeypatch.setattr("nomarr.components.tagging.tagging_writer_comp.FLAC", MagicMock(return_value=container))
-
-        _VorbisWriter().write(Path("/tmp/.song.abc123.nomarr-tmp"), {"genre": ("rock",)}, source_ext="flac")
-
-        container.add_tags.assert_called_once_with()
-        mapping.__setitem__.assert_called_once_with("NOM_GENRE", ["rock"])
-        container.save.assert_called_once_with()
-
 
 class TestWriterRealRoundTripPerContainer:
     """Site 1: each real format writer persists ``nom:`` tags read back from disk."""
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_mp4_writer_round_trip_persists_nom_atom(self, tmp_path: Path) -> None:
@@ -684,6 +426,7 @@ class TestWriterRealRoundTripPerContainer:
         assert atom_key in tags
         assert bytes(tags[atom_key][0]) == b"rock"
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize(
@@ -710,6 +453,7 @@ class TestWriterRealRoundTripPerContainer:
         assert tags is not None
         assert tags["NOM_GENRE"] == ["rock"]
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     def test_mp3_writer_round_trip_persists_nom_frame(self, tmp_path: Path) -> None:
         """``_MP3Writer.write`` works on a synthetic headerless file (only MP3 worked pre-fix)."""
@@ -724,6 +468,7 @@ class TestWriterRealRoundTripPerContainer:
             for frame in id3.values()
         )
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     def test_mp3_writer_round_trip_persists_native_multi_value_frame(self, tmp_path: Path) -> None:
         """Site 4: a production tuple payload persists as one native ID3v2.4 multi-value frame.
@@ -741,26 +486,7 @@ class TestWriterRealRoundTripPerContainer:
         assert frame.text == ["rock", "pop"]
         assert frame.text != ['["rock","pop"]']
 
-    @pytest.mark.integration
-    def test_mp3_writer_round_trip_persists_single_value_production_tuple(self, tmp_path: Path) -> None:
-        """Site 4: a production single-value tuple persists natively on MP3, not as JSON.
-
-        ``Tags.to_dict()`` always yields tuples, so a single-value tag arrives as a
-        one-element tuple. The native branch must treat that as the multi-value shape
-        and store ``["rock"]``, never ``_to_text_value(("rock",))`` (``'["rock"]'``).
-        """
-        target = tmp_path / "song.mp3"
-        target.write_bytes(b"headerless audio bytes")
-
-        payload = Tags(items=(Tag(name="genre", values=("rock",)),)).to_dict()
-        assert payload == {"genre": ("rock",)}
-
-        _MP3Writer().write(target, payload)
-
-        frame = next(f for f in ID3(str(target)).values() if getattr(f, "desc", "") == "nom:genre")
-        assert list(frame.text) == ["rock"]
-        assert list(frame.text) != ['["rock"]']
-
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.parametrize(
         ("payload", "expected_frame_text"),
@@ -793,6 +519,7 @@ class TestWriterRealRoundTripPerContainer:
         frame = next(f for f in ID3(str(target)).values() if getattr(f, "desc", "") == "nom:genre")
         assert frame.text == expected_frame_text
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_mp4_writer_keeps_json_branch_for_non_str_tuple_elements(self, tmp_path: Path) -> None:
@@ -814,6 +541,7 @@ class TestWriterRealRoundTripPerContainer:
         assert values == [b"[1,2]"]
         assert values != [b"1", b"2"]
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize(

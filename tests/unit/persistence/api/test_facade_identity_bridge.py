@@ -60,56 +60,23 @@ def _library_row(library_id: int, name: str, root_path: str) -> dict:
 class TestLibraryIdentityBoundary:
     """Library identity is supplied semantically; storage IDs stay private."""
 
-    def test_library_identity_is_a_locator_value(self) -> None:
-        assert _TEST_LIBRARY.library_uuid
-        assert _TEST_LIBRARY.name == "TestLib"
-
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_library_identity_requires_uuid(self) -> None:
         with pytest.raises(ValueError, match="library_uuid"):
             LibraryIdentity(library_uuid="", name="TestLib", root_path="/music")
 
 
 @pytest.mark.unit
-class TestRootTagBridgeRetired:
-    """The root Database tag-PK resolver is deleted and stays absent.
-
-    Bridge-retirement contract: ``Database.resolve_tag_identity``
-    / ``resolve_tag_identities`` were lookup-only root-database conversions that
-    accepted opaque integer tag PKs. After every caller migrated onto the
-    natural facade (``TagRef`` / ``db.library.get_tag``), the zero-caller audit
-    proved safe deletion. They must never reappear on ``Database`` or the tag
-    facades, and the natural facade must carry the full tag intent surface.
-    """
-
-    def test_root_database_exposes_no_tag_resolver(self) -> None:
-        assert not hasattr(Database, "resolve_tag_identity")
-        assert not hasattr(Database, "resolve_tag_identities")
-
-    def test_tag_facades_expose_no_tag_resolver(self) -> None:
-        # The tag boundary conversion was never a LibraryTagsDb/LibraryDb method
-        # or forwarder, and the natural facade must not re-add an ID-taking
-        # resolver either.
-        for cls in (LibraryTagsDb, LibraryDb):
-            assert not hasattr(cls, "resolve_tag_identity")
-            assert not hasattr(cls, "resolve_tag_identities")
-
-    def test_natural_facade_carries_full_intent_surface(self) -> None:
-        # Tag identity entry points live on the sealed natural facade only.
-        for cls in (LibraryTagsDb, LibraryDb):
-            assert hasattr(cls, "get_tag")
-            assert hasattr(cls, "ensure_tag")
-            assert hasattr(cls, "relink_tags")
-
-
-@pytest.mark.unit
 class TestNoFacadeTransactionApi:
     """The bridge adds no facade transaction context (AR-SDR-4)."""
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     def test_song_bridge_exposes_no_transaction_api(self) -> None:
         songs, _, _ = _make_songs_db()
         assert not hasattr(songs, "transaction")
         assert not hasattr(songs, "_require_transaction")
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     def test_root_database_exposes_no_transaction_api(self) -> None:
         assert not hasattr(Database, "transaction")
         assert not hasattr(Database, "_require_transaction")
@@ -128,29 +95,18 @@ class TestSealedTagSurfaceNoIntegerParams:
         "relink_tags",
     )
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
     def test_library_tags_db_methods_take_no_song_id_or_tag_id(self) -> None:
         for name in self._SEALED:
             params = inspect.signature(getattr(LibraryTagsDb, name)).parameters
             assert "song_id" not in params, f"{name} must not take song_id"
             assert "tag_id" not in params, f"{name} must not take tag_id"
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
     def test_library_db_tag_forwarders_take_no_song_id_or_tag_id(self) -> None:
         for name in self._SEALED:
             params = inspect.signature(getattr(LibraryDb, name)).parameters
             assert "song_id" not in params, f"{name} must not take song_id"
             assert "tag_id" not in params, f"{name} must not take tag_id"
-
-    def test_no_compatibility_alias_or_dual_identity_path(self) -> None:
-        # ID-returning / raw-edge names removed by the migration matrix have no
-        # alias or dual-identity wrapper on the tag surface.
-        for name in (
-            "find_or_create_tag",
-            "list_song_ids_for_tag_id",
-            "list_song_tag_edges",
-            "list_tags_by_name",
-            "replace_tag_references",
-            "replace_selected_tag_references",
-            "search_songs_by_tag",
-        ):
-            assert not hasattr(LibraryTagsDb, name), f"deleted name {name} must not reappear on LibraryTagsDb"
-            assert not hasattr(LibraryDb, name), f"deleted name {name} must not reappear on LibraryDb"

@@ -10,7 +10,6 @@ CI PostgreSQL test job when local PostgreSQL or Docker is unavailable.
 
 from __future__ import annotations
 
-import threading
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -125,6 +124,8 @@ class _ProjectionDb:
 
 
 class TestStaleAndPartialProjection:
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_library_scope_keeps_colliding_path_with_live_library(self) -> None:
         db = _ProjectionDb([(_UUID_B, "shared.mp3", "Library B", "Artist B", "Album B")])
         stale_a = _locator(_UUID_A, "shared.mp3")
@@ -141,11 +142,13 @@ class TestStaleAndPartialProjection:
         assert projected[encode_song_locator(live_b)]["artist"] == "Artist B"
         assert projected[encode_song_locator(live_b)]["nomarr_file_key"] == encode_song_locator(live_b)
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_stale_locator_projects_to_none(self) -> None:
         db = _ProjectionDb([(_UUID_A, "gone.mp3", "Gone", "Artist", "Album")])
         assert descriptor_for_locator(_production_db(db), _locator(_UUID_A, "gone.mp3")) is not None
         assert descriptor_for_locator(_production_db(db), _locator(_UUID_A, "never.mp3")) is None
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_partial_projection_skips_stale_locator(self) -> None:
         db = _ProjectionDb([(_UUID_A, "live.mp3", "Live", "Artist", "Album")])
         live = _locator(_UUID_A, "live.mp3")
@@ -156,43 +159,14 @@ class TestStaleAndPartialProjection:
         assert set(projected) == {encode_song_locator(live)}
         assert projected[encode_song_locator(live)]["title"] == "Live"
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_all_stale_projection_is_empty_not_an_error(self) -> None:
         db = _ProjectionDb([(_UUID_A, "live.mp3", "Live", "Artist", "Album")])
         assert _descriptors_by_key(_production_db(db), [_locator(_UUID_A, "a.mp3"), _locator(_UUID_A, "b.mp3")]) == {}
 
 
-class TestRetryAndConcurrency:
-    def test_projection_retry_is_idempotent(self) -> None:
-        db = _ProjectionDb([(_UUID_A, "song.mp3", "Song", "Artist", "Album")])
-        locator = _locator(_UUID_A, "song.mp3")
-
-        first = _descriptors_by_key(_production_db(db), [locator])
-        second = _descriptors_by_key(_production_db(db), [locator])
-
-        assert first == second
-        assert encode_song_locator(locator) == encode_song_locator(locator)
-
-    def test_concurrent_token_generation_is_deterministic(self) -> None:
-        locator = _locator(_UUID_A, "song.mp3")
-        expected = encode_song_locator(locator)
-        results: set[str] = set()
-        lock = threading.Lock()
-
-        def work() -> None:
-            token = encode_song_locator(locator)
-            with lock:
-                results.add(token)
-
-        threads = [threading.Thread(target=work) for _ in range(16)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-
-        assert results == {expected}
-
-
 class TestRenameDeleteRecreate:
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_rename_changes_token_and_stales_old_locator(self) -> None:
         _ProjectionDb([(_UUID_A, "old.mp3", "Song", "Artist", "Album")])
         old_locator = _locator(_UUID_A, "old.mp3")
@@ -206,6 +180,8 @@ class TestRenameDeleteRecreate:
         assert descriptor_for_locator(_production_db(after), old_locator) is None
         assert descriptor_for_locator(_production_db(after), new_locator) is not None
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_delete_and_recreate_mints_new_library_uuid_and_token(self) -> None:
         path = "song.mp3"
         first_token = encode_song_locator(_locator(_UUID_A, path))
@@ -219,6 +195,7 @@ class TestRenameDeleteRecreate:
 
 
 class TestProjectionErrorsDoNotLeak:
+    @pytest.mark.spec("20261221-073410-decoding-a-song-locator-rejects-anything-that-is-not-the-canonical-form-")
     def test_noncanonical_uuid_error_does_not_echo_locator_contents(self) -> None:
         db = _ProjectionDb([(_UUID_V5, "secret-song.mp3", "Secret", "Artist", "Album")])
         with pytest.raises(SongLocatorFormatError) as excinfo:

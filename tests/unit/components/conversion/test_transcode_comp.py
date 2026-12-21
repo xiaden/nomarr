@@ -59,11 +59,13 @@ def audio(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_a_genuine_lossless_file_has_no_lowpass(audio: Path) -> None:
     path = audio / "real.flac"
     assert measure_cutoff_hz(path, probe_audio(path)) is None
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_a_flac_made_from_a_128k_mp3_shows_the_mp3s_lowpass(audio: Path) -> None:
     path = audio / "fake.flac"
     cutoff = measure_cutoff_hz(path, probe_audio(path))
@@ -72,6 +74,7 @@ def test_a_flac_made_from_a_128k_mp3_shows_the_mp3s_lowpass(audio: Path) -> None
     assert 15000 < cutoff < 18000
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_a_320k_mp3_keeps_its_top_end_above_the_bar(audio: Path) -> None:
     path = audio / "n320.mp3"
     cutoff = measure_cutoff_hz(path, probe_audio(path))
@@ -79,6 +82,7 @@ def test_a_320k_mp3_keeps_its_top_end_above_the_bar(audio: Path) -> None:
     assert cutoff is None or cutoff >= FormatPolicy().reacquire_cutoff_hz
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -111,6 +115,7 @@ def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_
     assert source.exists()  # the caller decides when the original goes
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_an_mp3s_own_nom_tags_are_dropped_and_its_art_kept(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.mp3"
     shutil.copy(audio / "n320.mp3", source)
@@ -131,6 +136,7 @@ def test_an_mp3s_own_nom_tags_are_dropped_and_its_art_kept(audio: Path, tmp_path
     assert [p.data for p in read_pictures(dest)] == [_PNG]
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path: Path) -> None:
     """ffmpeg copies an MP4's brand and iTunes gapless data as tags; they describe the old file."""
     source = tmp_path / "song.m4a"
@@ -155,6 +161,8 @@ def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path:
     assert "language" not in keys  # the stream's "und" says nothing
 
 
+@pytest.mark.spec("20261221-061057-conversion-preserves-audio-and-database-consistency-across-path-changes")
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
     source = tmp_path / "broken.flac"
     source.write_bytes(b"fLaC" + b"\x00" * 64)
@@ -167,6 +175,8 @@ def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
     assert not dest.exists()
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
 def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -191,6 +201,7 @@ def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path)
     assert "source" in metadata["nom_tags"]
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
     # Spec: a converted file that decodes in full is not refused over ffmpeg's duplicate-timestamp
     # muxer note (a source with a broken tail of one-sample packets, 3OH!3 "HORNZ", 2026-12-20);

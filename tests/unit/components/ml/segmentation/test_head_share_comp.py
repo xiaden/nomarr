@@ -18,6 +18,7 @@ SCORES = np.r_[np.full(50, 0.1), np.full(50, 0.9)]  # sad first half, happy seco
 EVERYTHING = np.ones(100, dtype=bool)
 
 
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
 def test_a_song_happy_for_its_second_half_is_half_happy() -> None:
     result = label_share(SCORES, EVERYTHING, 0.75, mode="embedding", embedding_sections=HALVES)
@@ -25,6 +26,7 @@ def test_a_song_happy_for_its_second_half_is_half_happy() -> None:
     assert result.share == pytest.approx(0.5) and result.mean == pytest.approx(0.5) and result.sections == 2
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_silence_does_not_count_toward_the_song() -> None:
     usable = EVERYTHING.copy()
@@ -34,6 +36,7 @@ def test_silence_does_not_count_toward_the_song() -> None:
     assert result.share == pytest.approx(50 / 60)  # 50 of the 60 audible patches are happy
 
 
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
 def test_own_mode_cuts_the_score_stream_itself() -> None:
     result = label_share(SCORES, EVERYTHING, 0.75, mode="own", own_threshold=0.2)
@@ -41,6 +44,7 @@ def test_own_mode_cuts_the_score_stream_itself() -> None:
     assert result.share == pytest.approx(0.5) and result.sections == 2
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_gender_is_read_over_sung_patches_only() -> None:
     female = np.r_[np.full(30, 0.9), np.full(70, 0.2)]
@@ -51,12 +55,14 @@ def test_gender_is_read_over_sung_patches_only() -> None:
     assert label_share(female, EVERYTHING, 0.75, mode="vocal", vocal=np.zeros(100, dtype=bool)) is None
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_nothing_audible_gives_no_value() -> None:
     silent = np.zeros(100, dtype=bool)
     assert label_share(SCORES, silent, 0.75, mode="embedding", embedding_sections=HALVES) is None
 
 
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
 def test_the_measured_modes() -> None:
     assert head_mode("mood_happy-msd-musicnn-1") == ("own", 0.07)
@@ -90,6 +96,7 @@ def _shares(streams, *, calibrations=None, backbone="musicnn"):
     )
 
 
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
 def test_each_head_gives_one_share_read_from_its_chosen_class() -> None:
     """mood_relaxed's "Relaxed" is output 1; output 0 ("Not relaxed") is its inverse and is not read."""
@@ -101,6 +108,7 @@ def test_each_head_gives_one_share_read_from_its_chosen_class() -> None:
     assert _shares(streams) == {"relaxed": 50}
 
 
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
 def test_shares_use_the_same_calibration_as_the_mood_tiers() -> None:
     from nomarr.components.ml.calibration.ml_calibration_comp import (
@@ -120,6 +128,7 @@ def test_shares_use_the_same_calibration_as_the_mood_tiers() -> None:
     assert _shares(stream, calibrations={("mood_sad-msd-musicnn-1", "Sad"): {"p5": 0.1, "p95": 0.4}}) == {"sad": 100}
 
 
+@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
 def test_gender_share_counts_only_sung_patches() -> None:
     sung = np.r_[np.ones(40), np.zeros(60)]  # voice output 1 = "Has vocals"
@@ -134,6 +143,7 @@ def test_gender_share_counts_only_sung_patches() -> None:
     assert shares["vocals"] == 50
 
 
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
 def test_a_head_without_sections_on_its_backbone_is_left_out() -> None:
     streams = [_stream("timbre-discogs-effnet-1", 0, "Bright timbre", SCORES)]

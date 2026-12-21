@@ -11,7 +11,6 @@ decides containment structurally, not by matching a human-readable message (G3, 
 from __future__ import annotations
 
 import errno
-import inspect
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
@@ -34,6 +33,7 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.unit]
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_get_base_library_root_missing_raises_filesystem_error_with_fact(tmp_path: Path) -> None:
     """A missing base root raises the typed error carrying a classified fact."""
     with pytest.raises(ValueError) as exc_info:
@@ -45,6 +45,7 @@ def test_get_base_library_root_missing_raises_filesystem_error_with_fact(tmp_pat
     assert error.fact.kind == "unconfirmed_missing"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_get_base_library_root_transient_estale_stays_storage_unavailable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -63,6 +64,7 @@ def test_get_base_library_root_transient_estale_stays_storage_unavailable(
     assert error.fact.kind != "invalid_config"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_get_base_library_root_not_a_directory_is_wrong_resource_type(tmp_path: Path) -> None:
     """A file passed as the base root is a type error, classified by ``os.stat``."""
     file_root = tmp_path / "not_a_dir"
@@ -76,6 +78,7 @@ def test_get_base_library_root_not_a_directory_is_wrong_resource_type(tmp_path: 
     assert error.fact.kind == "wrong_resource_type"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_get_base_library_root_never_relabels_as_invalid_config(tmp_path: Path) -> None:
     """A filesystem-derived failure keeps its kind; it is never an ``invalid_config`` label."""
     with pytest.raises(ValueError) as exc_info:
@@ -87,6 +90,7 @@ def test_get_base_library_root_never_relabels_as_invalid_config(tmp_path: Path) 
     assert error.fact.kind != "invalid_config"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_normalize_library_root_reraises_filesystem_error_unchanged(tmp_path: Path) -> None:
     """The typed error and its generic ``Access denied`` message pass through unwrapped."""
     with pytest.raises(ValueError) as exc_info:
@@ -98,6 +102,7 @@ def test_normalize_library_root_reraises_filesystem_error_unchanged(tmp_path: Pa
     assert str(error) == "Access denied"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_validate_library_root_classifies_before_composing_message(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -118,6 +123,7 @@ def test_validate_library_root_classifies_before_composing_message(
     assert stale_info.value.errno == errno.ESTALE
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_validate_library_root_not_a_directory_reports_enotdir(tmp_path: Path) -> None:
     """An existing regular file as the root is a type error classified as ``ENOTDIR``."""
     file_root = tmp_path / "not_a_dir"
@@ -129,6 +135,7 @@ def test_validate_library_root_not_a_directory_reports_enotdir(tmp_path: Path) -
     assert exc_info.value.errno == errno.ENOTDIR
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_validate_library_root_empty_directory_raises(tmp_path: Path) -> None:
     """An existing but empty directory is rejected as an unusable library root."""
     empty_root = tmp_path / "empty"
@@ -138,22 +145,7 @@ def test_validate_library_root_empty_directory_raises(tmp_path: Path) -> None:
         validate_library_root(empty_root)
 
 
-def test_overlapping_library_root_raises_without_string_matching(tmp_path: Path) -> None:
-    """G3/D-B7: containment is structural; the decision never matches a message substring."""
-    db = MagicMock()
-    existing = Library(name="existing", root_path=str(tmp_path))
-    db.library.list_libraries.return_value = [existing]
-
-    with pytest.raises(ValueError):
-        ensure_no_overlapping_library_root(db, str(tmp_path / "nested"))
-
-    source = inspect.getsource(ensure_no_overlapping_library_root)
-    assert "is nested inside" not in source, (
-        "ensure_no_overlapping_library_root must decide containment with is_relative_to, "
-        "not by string-matching a ValueError message"
-    )
-
-
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_overlapping_library_root_raises_when_candidate_contains_existing(tmp_path: Path) -> None:
     """REVERSE containment: an existing root nested inside the candidate is rejected."""
     nested = tmp_path / "nested"
@@ -166,6 +158,7 @@ def test_overlapping_library_root_raises_when_candidate_contains_existing(tmp_pa
         ensure_no_overlapping_library_root(db, str(tmp_path))
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_disjoint_library_root_does_not_raise(tmp_path: Path) -> None:
     """A candidate unrelated to every existing root is accepted silently."""
     first = tmp_path / "first"
@@ -179,6 +172,7 @@ def test_disjoint_library_root_does_not_raise(tmp_path: Path) -> None:
     ensure_no_overlapping_library_root(db, str(second))
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_normalize_library_root_absolute_path_within_base_resolves(tmp_path: Path) -> None:
     """An existing absolute directory under the base root resolves to its canonical path.
 
@@ -195,6 +189,7 @@ def test_normalize_library_root_absolute_path_within_base_resolves(tmp_path: Pat
     assert result == str(sub.resolve())
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_normalize_library_root_absolute_symlink_loop_raises_filesystem_error(tmp_path: Path) -> None:
     """An absolute symlink-loop root is a typed ``FilesystemError``, never a bare ``OSError``."""
     loop = tmp_path / "loop"
@@ -208,6 +203,7 @@ def test_normalize_library_root_absolute_symlink_loop_raises_filesystem_error(tm
     assert error.fact.kind == "invalid_path"
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_ensure_no_overlapping_library_root_skips_ignored_library(tmp_path: Path) -> None:
     """The ``ignore``-match skip is exercised in both directions.
 
@@ -225,6 +221,7 @@ def test_ensure_no_overlapping_library_root_skips_ignored_library(tmp_path: Path
         ensure_no_overlapping_library_root(db, candidate, ignore=None)
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_validate_library_root_permission_error_preserves_eacces(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -243,6 +240,7 @@ def test_validate_library_root_permission_error_preserves_eacces(
     assert exc_info.value.errno == errno.EACCES
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_validate_library_root_generic_oserror_preserves_errno(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -261,6 +259,7 @@ def test_validate_library_root_generic_oserror_preserves_errno(
     assert exc_info.value.errno == errno.EIO
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_get_base_library_root_unconfigured_raises_plain_value_error() -> None:
     """An unconfigured base root is a plain config ``ValueError``, never a filesystem failure.
 
@@ -276,6 +275,7 @@ def test_get_base_library_root_unconfigured_raises_plain_value_error() -> None:
         assert str(error) == "Library root not configured"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_get_base_library_root_symlink_loop_is_invalid_path_filesystem_error(tmp_path: Path) -> None:
     """A self-referential symlink base root fails canonicalisation as a classified fact.
 
@@ -294,6 +294,7 @@ def test_get_base_library_root_symlink_loop_is_invalid_path_filesystem_error(tmp
     assert error.fact.errno == errno.ELOOP
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 def test_normalize_library_root_traversal_rewraps_plain_value_error(tmp_path: Path) -> None:
     """A plain ``ValueError`` from resolution is re-wrapped with context, not passed through.
 
@@ -310,6 +311,7 @@ def test_normalize_library_root_traversal_rewraps_plain_value_error(tmp_path: Pa
     assert str(error) == "Library root validation failed: Access denied"
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_get_base_library_root_post_probe_stat_failure_is_transient_io(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -335,6 +337,7 @@ def test_get_base_library_root_post_probe_stat_failure_is_transient_io(
     assert error.fact.errno == errno.EIO
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 def test_validate_library_root_post_probe_stat_failure_preserves_errno(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

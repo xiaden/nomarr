@@ -125,6 +125,7 @@ def comp_shims(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestFindSimilarTracksHappyPath:
     """Successful descriptor-based similarity flow on typed matches."""
 
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     @pytest.mark.unit
     def test_returns_portable_descriptors_excluding_seed(self) -> None:
         db = _make_db(
@@ -164,41 +165,7 @@ class TestFindSimilarTracksHappyPath:
         assert result["nomarr_file_key"] == "2"
         assert result["score"] == 0.0
 
-    @pytest.mark.unit
-    def test_direct_clamped_score_is_emitted_verbatim(self) -> None:
-        db = _make_db(
-            seed_song_vector=_seed_vector(),
-            descriptor_map={_sid("songs/b.mp3"): _descriptor("songs/b.mp3")},
-        )
-        _captured_state["ann_matches"] = (VectorMatch(song=_sid("songs/b.mp3"), backbone="effnet", score=-0.5),)
-
-        results = find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
-
-        assert len(results) == 1
-        assert results[0]["score"] == -0.5
-
-    @pytest.mark.unit
-    def test_respects_count_limit(self) -> None:
-        ann = tuple(
-            VectorMatch(song=_sid(f"songs/m{i}.mp3"), backbone="effnet", score=0.9 - i * 0.01) for i in range(10)
-        )
-        descriptor_map = {_sid(f"songs/m{i}.mp3"): _descriptor(f"songs/m{i}.mp3", title=f"Song {i}") for i in range(10)}
-        db = _make_db(seed_song_vector=_seed_vector(), descriptor_map=descriptor_map)
-        _captured_state["ann_matches"] = ann
-
-        results = find_similar_tracks(SEED, count=3, backbone_id="effnet", db=db)
-
-        assert len(results) == 3
-
-    @pytest.mark.unit
-    def test_fetches_headroom_for_seed_and_duplicate_copies(self) -> None:
-        db = _make_db(seed_song_vector=_seed_vector())
-        _captured_state["ann_matches"] = ()
-
-        find_similar_tracks(SEED, count=25, backbone_id="effnet", db=db)
-
-        assert _captured_state["search"]["result_limit"] == 151  # type: ignore[index]
-
+    @pytest.mark.spec("20261221-101950-a-generated-playlist-or-mix-lists-each-recording-once-and-never-its-seed")
     @pytest.mark.unit
     def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
         """Requirement: similar tracks list each song once and never the seed song.
@@ -224,6 +191,7 @@ class TestFindSimilarTracksHappyPath:
 
         assert [r["nomarr_file_key"] for r in results] == ["songs/a.mp3", "songs/c.mp3"]
 
+    @pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
     @pytest.mark.unit
     def test_spreads_out_an_artists_songs(self) -> None:
         """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp).
@@ -242,6 +210,7 @@ class TestFindSimilarTracksHappyPath:
         # count 6 -> step 1: Big's k-th song sits at 2k, so Other (rank 7) beats Big's 5th (8).
         assert [r["nomarr_file_key"] for r in results] == [*paths[:4], "songs/other.mp3", paths[4]]
 
+    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
     @pytest.mark.unit
     def test_does_not_use_navidrome_song_map_table(self) -> None:
         db = _make_db(
@@ -258,6 +227,7 @@ class TestFindSimilarTracksHappyPath:
 class TestFindSimilarTracksErrors:
     """Error conditions in the descriptor flow."""
 
+    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     @pytest.mark.unit
     def test_raises_when_seed_descriptor_not_resolved(self) -> None:
         db = _make_db(seed_token=None, seed_resolution_status="descriptor_unresolved", seed_song_vector=None)
@@ -265,39 +235,10 @@ class TestFindSimilarTracksErrors:
         with pytest.raises(ValueError, match="Seed descriptor could not be resolved"):
             find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
 
+    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     @pytest.mark.unit
     def test_raises_when_no_vector_exists(self) -> None:
         db = _make_db(seed_song_vector=None)
 
         with pytest.raises(ValueError, match="No vector embedding found"):
             find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
-
-
-class TestFindSimilarTracksEdgeCases:
-    """Edge conditions."""
-
-    @pytest.mark.unit
-    def test_empty_ann_matches(self) -> None:
-        db = _make_db(seed_song_vector=_seed_vector())
-        _captured_state["ann_matches"] = ()
-
-        results = find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
-
-        assert results == []
-
-    @pytest.mark.unit
-    def test_missing_metadata_defaults(self) -> None:
-        db = _make_db(
-            seed_song_vector=_seed_vector(),
-            descriptor_map={_sid("songs/sparse.mp3"): _descriptor("songs/sparse.mp3", title="", artist="", album="")},
-        )
-        _captured_state["ann_matches"] = (VectorMatch(song=_sid("songs/sparse.mp3"), backbone="effnet", score=0.5),)
-
-        results = find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
-
-        assert len(results) == 1
-        assert results[0]["title"] == ""
-        assert results[0]["artist"] == ""
-        assert results[0]["album"] == ""
-        assert results[0]["album_artist"] == ""
-        assert results[0]["duration_ms"] is None

@@ -21,6 +21,7 @@ def _rec(song: str) -> tuple[str, str]:
     return RECORDING[song]
 
 
+@pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
 def test_each_pick_is_the_top_song_the_other_method_ranks_lowest() -> None:
     sections = ["seed", "both", "s1", "s2", "w1", "s3"]
@@ -34,6 +35,7 @@ def test_each_pick_is_the_top_song_the_other_method_ranks_lowest() -> None:
     assert (by_whole.song, by_whole.rank_by_other) == ("w2", None)
 
 
+@pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
 def test_repeats_and_the_seeds_recording_are_never_picked_and_picks_differ() -> None:
     sections = ["seed-live", "both", "both-again", "w1"]
@@ -44,11 +46,13 @@ def test_repeats_and_the_seeds_recording_are_never_picked_and_picks_differ() -> 
     assert "seed-live" not in chosen and len({_rec(s) for s in chosen}) == 2
 
 
+@pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
 def test_rankings_with_a_single_shared_song_cannot_make_a_duel() -> None:
     assert pick_duel(["seed", "both"], ["both"], exclude="seed", recording=_rec, top=5) is None
 
 
+@pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
 def test_a_top_pick_is_each_methods_best_song_outside_the_others_top_depth() -> None:
     """See the record this names."""
@@ -61,6 +65,7 @@ def test_a_top_pick_is_each_methods_best_song_outside_the_others_top_depth() -> 
     assert (by_whole.song, by_whole.rank_by_picker, by_whole.rank_by_other) == ("w1", 1, 3)
 
 
+@pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
 def test_no_top_pick_when_one_method_has_nothing_outside_the_others_top() -> None:
     assert pick_top_duel(["seed", "both"], ["both", "w1"], exclude="seed", recording=_rec, depth=5) is None

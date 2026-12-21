@@ -57,12 +57,14 @@ def client(service: MagicMock) -> Iterator[TestClient]:
     yield TestClient(app)
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_state_hides_the_result_until_finished(client: TestClient) -> None:
     body = client.get("/api/web/research/duels").json()
     assert body["experiment"]["votes"] == 3 and body["result"] is None and body["open_duel_id"] == "d1"
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_a_duel_carries_three_playable_songs(client: TestClient, service: MagicMock) -> None:
     card = {"song": SONG, "title": "T", "artist": "A", "album": "L"}
@@ -72,6 +74,7 @@ def test_a_duel_carries_three_playable_songs(client: TestClient, service: MagicM
     assert body["a"]["file_id"] == encode_song_locator(SONG)
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_a_vote_passes_both_answers_or_the_skip(client: TestClient, service: MagicMock) -> None:
     assert (
@@ -82,6 +85,7 @@ def test_a_vote_passes_both_answers_or_the_skip(client: TestClient, service: Mag
     service.vote.assert_called_with("d1", None, None, skip=True)
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("error", "status"), [(ResearchUnavailableError("no index"), 409), (RuntimeError("finished"), 409)]
@@ -93,6 +97,7 @@ def test_nothing_to_compare_or_a_finished_experiment_is_a_conflict(
     assert client.get("/api/web/research/duels/duel").status_code == status
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_bad_answers_and_unknown_duels_are_refused(client: TestClient, service: MagicMock) -> None:
     assert client.post("/api/web/research/duels/duel/d1/vote", json={"closer": "same", "next": "a"}).status_code == 422

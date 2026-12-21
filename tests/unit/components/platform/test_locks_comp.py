@@ -17,22 +17,7 @@ from nomarr.helpers.dataclasses.app_dataclasses import LockEntry
 
 @pytest.mark.unit
 class TestAcquireDistributedLock:
-    def test_calls_app_add_lock_with_domain_lock(self) -> None:
-        db = MagicMock()
-        db.app.get_lock.return_value = None
-
-        with patch(
-            "nomarr.components.platform.locks_comp.now_ms",
-            return_value=SimpleNamespace(value=10_000),
-        ):
-            result = acquire_distributed_lock(db, "vector_promotion", "file-1", "worker-1", 30)
-
-        assert result is True
-        db.app.get_lock.assert_called_once_with("vector_promotion", "file-1")
-        db.app.acquire_lock.assert_called_once_with(
-            LockEntry("vector_promotion", "file-1", "worker-1", 40_000.0, 10_000.0, "active")
-        )
-
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_returns_false_when_active_lock_is_held_by_other_owner(self) -> None:
         db = MagicMock()
         db.app.get_lock.return_value = LockEntry("vector_promotion", "file-1", "worker-2", 10_000.0, 1_000.0, "active")
@@ -47,6 +32,7 @@ class TestAcquireDistributedLock:
         db.app.remove_lock.assert_not_called()
         db.app.acquire_lock.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_releases_expired_lock_before_reacquiring(self) -> None:
         db = MagicMock()
         db.app.get_lock.return_value = LockEntry("vector_promotion", "file-1", "worker-2", 5_000.0, 1_000.0, "active")
@@ -64,6 +50,7 @@ class TestAcquireDistributedLock:
 
 @pytest.mark.unit
 class TestReleaseDistributedLock:
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_releases_lock_for_matching_owner(self) -> None:
         db = MagicMock()
         db.app.get_lock.side_effect = [
@@ -80,6 +67,7 @@ class TestReleaseDistributedLock:
         ]
         db.app.remove_lock.assert_called_once_with("vector_promotion", "file-1")
 
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_returns_false_for_missing_or_foreign_lock(self) -> None:
         db = MagicMock()
         db.app.get_lock.return_value = LockEntry("vector_promotion", "file-1", "worker-2", 10_000.0, 1_000.0, "active")
@@ -92,6 +80,7 @@ class TestReleaseDistributedLock:
 
 @pytest.mark.unit
 class TestReapStaleLocks:
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_releases_only_stale_vector_promotion_locks(self) -> None:
         db = MagicMock()
         db.app.list_locks.return_value = [

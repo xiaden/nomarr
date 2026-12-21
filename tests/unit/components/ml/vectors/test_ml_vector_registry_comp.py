@@ -26,6 +26,7 @@ def _make_db() -> MagicMock:
 class TestDeleteVectorsBySongId:
     """Tests for ``delete_vectors_by_song_id``."""
 
+    @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
     @pytest.mark.mocked
     def test_iterates_all_registered_vector_collections_and_executes_edge_cleanup(self) -> None:
         db = _make_db()
@@ -56,6 +57,7 @@ class TestDeleteVectorsBySongId:
 class TestDeleteVectorsBySongIds:
     """Tests for ``delete_vectors_by_song_ids``."""
 
+    @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
     @pytest.mark.mocked
     def test_returns_zero_for_empty_input(self) -> None:
         db = _make_db()
@@ -66,6 +68,7 @@ class TestDeleteVectorsBySongIds:
         db.ml.list_vector_collection_names.assert_not_called()
         db.ml.remove_vectors_for_songs.assert_not_called()
 
+    @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
     @pytest.mark.mocked
     def test_iterates_every_namespace_for_each_song_id_and_executes_batch_cleanup(self) -> None:
         db = _make_db()

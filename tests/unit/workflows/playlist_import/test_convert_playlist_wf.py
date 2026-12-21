@@ -103,6 +103,7 @@ def _patches(
     )
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_convert_builds_library_tracks_from_resolved_locators_only() -> None:
@@ -126,6 +127,7 @@ def test_convert_builds_library_tracks_from_resolved_locators_only() -> None:
     assert result.m3u_content.count("/music/a.mp3") == 1
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_convert_raises_when_no_locator_resolves() -> None:
@@ -148,6 +150,7 @@ def test_convert_raises_when_no_locator_resolves() -> None:
         convert_playlist_wf.convert_playlist_workflow(db, _URL)
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_convert_classifies_match_statuses() -> None:
@@ -175,6 +178,7 @@ def test_convert_classifies_match_statuses() -> None:
     assert result.not_found_count == 1
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_convert_matches_entry_beyond_first_page() -> None:

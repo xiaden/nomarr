@@ -10,6 +10,7 @@ import pytest
 from .db_guard import NotATestDatabaseError, require_test_database
 
 
+@pytest.mark.spec("20261221-073410-test-fixtures-that-delete-data-refuse-to-run-against-any-database-not-na")
 @pytest.mark.unit
 @pytest.mark.parametrize("name", ["nomarr", "nomarr_research", "postgres", "test_nomarr", ""])
 def test_a_live_or_unnamed_database_is_refused(name: str) -> None:
@@ -17,6 +18,7 @@ def test_a_live_or_unnamed_database_is_refused(name: str) -> None:
         require_test_database(f"postgresql+psycopg2://u:p@db:5432/{name}")
 
 
+@pytest.mark.spec("20261221-073410-test-fixtures-that-delete-data-refuse-to-run-against-any-database-not-na")
 @pytest.mark.unit
 def test_a_disposable_database_is_accepted() -> None:
     url = "postgresql+psycopg2://u:p@localhost:33055/nomarr_test"

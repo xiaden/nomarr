@@ -135,6 +135,7 @@ def old_database(db, pg_engine, tmp_path):
     _clear_version(pg_engine)  # the shared test database starts with no calibration version
 
 
+@pytest.mark.spec("20261221-073411-registration-renames-outputs-whose-labels-name-the-wrong-class-and-moves")
 def test_old_labels_are_renamed_and_calibration_follows_the_output(db, old_database) -> None:
     models_dir, relaxed_id, old_version, song = old_database
 
@@ -156,6 +157,7 @@ def test_old_labels_are_renamed_and_calibration_follows_the_output(db, old_datab
     assert STATE_NOT_CALIBRATED in db.app.song_state_membership(song)  # apply will rebuild its tags
 
 
+@pytest.mark.spec("20261221-073411-registration-renames-outputs-whose-labels-name-the-wrong-class-and-moves")
 def test_a_second_start_changes_nothing(db, old_database) -> None:
     models_dir, _relaxed_id, _old_version, song = old_database
     _register(db, models_dir)

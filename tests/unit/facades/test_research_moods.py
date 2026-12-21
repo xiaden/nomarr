@@ -63,6 +63,7 @@ def _small_library():
         yield
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_unseeded_rankings_order_songs_by_share_and_by_whole_score() -> None:
     index = _mood_index()
@@ -72,6 +73,7 @@ def test_unseeded_rankings_order_songs_by_share_and_by_whole_score() -> None:
     assert list(index.whole[by_whole, h]) == sorted(index.whole[:, h], reverse=True)
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_seeded_rankings_stay_in_the_pool_and_put_the_seed_first() -> None:
     index = _mood_index()
@@ -82,6 +84,7 @@ def test_seeded_rankings_stay_in_the_pool_and_put_the_seed_first() -> None:
     assert by_sections[0] == 0 and by_whole[0] == 0  # the seed is its own best match
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_a_duel_shows_kind_mood_and_seed_but_not_the_method() -> None:
     facade, store, _ = _facade()
@@ -99,6 +102,7 @@ def test_a_duel_shows_kind_mood_and_seed_but_not_the_method() -> None:
     assert seen_kinds == {"unseeded", "seeded"}
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_answers_are_tallied_by_method_kind_mood_and_pick_and_hidden_until_the_target() -> None:
     facade, store, _ = _facade()
@@ -124,6 +128,7 @@ def test_answers_are_tallied_by_method_kind_mood_and_pick_and_hidden_until_the_t
         assert sum(c["sections"] for c in result[key].values()) == 19
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_without_a_mood_index_there_is_nothing_to_duel() -> None:
     facade, _, _ = _facade()
@@ -132,6 +137,7 @@ def test_without_a_mood_index_there_is_nothing_to_duel() -> None:
         facade.next_duel()
 
 
+@pytest.mark.spec("20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl")
 @pytest.mark.unit
 def test_while_paused_no_duel_is_offered() -> None:
     """The duels read mood through the share's unvalidated cut-off, which is itself under decision, so they

@@ -51,6 +51,7 @@ def _opus_with_m4a_leftovers(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_the_container_fields_and_only_those_count() -> None:
     assert is_container_tag("major_brand")
     assert is_container_tag("iTunSMPB")
@@ -60,6 +61,7 @@ def test_the_container_fields_and_only_those_count() -> None:
     assert not is_container_tag("encoder")
 
 
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_an_opus_files_m4a_leftovers_are_removed_and_its_tags_kept(tmp_path: Path) -> None:
     path = _opus_with_m4a_leftovers(tmp_path)
 
@@ -84,6 +86,7 @@ def test_an_opus_files_m4a_leftovers_are_removed_and_its_tags_kept(tmp_path: Pat
     } == set()
 
 
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_a_dry_run_reports_without_writing(tmp_path: Path) -> None:
     path = _opus_with_m4a_leftovers(tmp_path)
     before = path.read_bytes()
@@ -95,6 +98,7 @@ def test_a_dry_run_reports_without_writing(tmp_path: Path) -> None:
     assert path.read_bytes() == before
 
 
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_an_mp3_keeps_itunes_own_gapless_frame_but_loses_ffmpegs_copies(tmp_path: Path) -> None:
     path = tmp_path / "song.mp3"
     _ffmpeg("-f", "lavfi", "-i", _NOISE, "-c:a", "libmp3lame", "-b:a", "128k", str(path))
@@ -115,6 +119,7 @@ def test_an_mp3_keeps_itunes_own_gapless_frame_but_loses_ffmpegs_copies(tmp_path
     assert [frame.desc for frame in after.getall("COMM")] == ["iTunSMPB"]
 
 
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_an_m4a_keeps_its_own_fields(tmp_path: Path) -> None:
     path = tmp_path / "song.m4a"
     _ffmpeg("-f", "lavfi", "-i", _NOISE, "-c:a", "aac", "-b:a", "128k", str(path))
@@ -133,6 +138,7 @@ def test_an_m4a_keeps_its_own_fields(tmp_path: Path) -> None:
     assert path.read_bytes() == before
 
 
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_a_clean_file_is_not_rewritten(tmp_path: Path) -> None:
     path = tmp_path / "clean.opus"
     _ffmpeg("-f", "lavfi", "-i", _NOISE, "-c:a", "libopus", "-b:a", "64k", "-metadata", "title=Fine", str(path))

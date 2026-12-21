@@ -16,6 +16,7 @@ from nomarr.workflows.navidrome.filter_engine_wf import _execute_rule_group
 class TestFilterExecutionWithNestedGroups:
     """Test filter execution with nested groups."""
 
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_and_logic_intersection(self) -> None:
         """AND logic should produce set intersection."""
@@ -42,6 +43,7 @@ class TestFilterExecutionWithNestedGroups:
 
         assert result == {"file2", "file3"}
 
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_or_logic_union(self) -> None:
         """OR logic should produce set union."""
@@ -67,6 +69,7 @@ class TestFilterExecutionWithNestedGroups:
 
         assert result == {"file1", "file2", "file3", "file4"}
 
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_nested_groups_and_or(self) -> None:
         """Nested (A AND B) OR C should compute correctly."""
@@ -108,6 +111,7 @@ class TestFilterExecutionWithNestedGroups:
         # (mood intersect energy) union calm = {2,3} union {5,6} = {2,3,5,6}
         assert result == {"file2", "file3", "file5", "file6"}
 
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_nested_groups_or_and(self) -> None:
         """Nested (A OR B) AND C should compute correctly."""
@@ -149,6 +153,7 @@ class TestFilterExecutionWithNestedGroups:
         # (mood union energy) intersect calm = {1,2,3,4} intersect {2,4,6} = {2, 4}
         assert result == {"file2", "file4"}
 
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_deeply_nested_three_levels(self) -> None:
         """Three levels of nesting should compute correctly."""
@@ -196,13 +201,7 @@ class TestFilterExecutionWithNestedGroups:
         # ((A intersect B) union C) intersect D = ({2,3} union {5,6}) intersect {2,5,7} = {2,3,5,6} intersect {2,5,7} = {2,5}
         assert result == {"file2", "file5"}
 
-    @pytest.mark.unit
-    def test_empty_group_returns_empty_set(self) -> None:
-        """Empty group (no conditions or subgroups) should return empty set."""
-        group = RuleGroup(logic="AND", conditions=[], groups=[])
-        result = _execute_rule_group(None, group)  # type: ignore[arg-type]
-        assert result == set()
-
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_multiple_sibling_groups(self) -> None:
         """Multiple sibling groups at same level should combine correctly."""

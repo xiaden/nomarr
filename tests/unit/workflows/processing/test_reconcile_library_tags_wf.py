@@ -47,6 +47,7 @@ def _ok(_file: str) -> Any:
 
 # Spec: tag writes on a NAS-backed library are network round trips, so a batch writes WRITE_CONCURRENCY files
 # at once. Every write waits at a barrier that only opens when that many run at once.
+@pytest.mark.spec("20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once")
 @pytest.mark.unit
 def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> None:
     barrier = threading.Barrier(wf.WRITE_CONCURRENCY, timeout=5)
@@ -66,6 +67,8 @@ def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> No
 # Spec: parallel writes keep the batch's accounting: a success counts as processed, a failed
 # write or an error counts as failed and releases its claim, and an externally modified file
 # releases its claim and leaves the run without counting as failed.
+@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+@pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
 @pytest.mark.unit
 def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) -> None:
     def write(file_key: str) -> Any:
@@ -90,6 +93,8 @@ def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) ->
 # Spec: a lifecycle conflict (e.g. a scan taking the library) still stops the run: it
 # propagates out of the batch after the writes already in flight finish, and files not yet
 # started are released for a later run.
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.unit
 def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
     def write(file_key: str) -> Any:

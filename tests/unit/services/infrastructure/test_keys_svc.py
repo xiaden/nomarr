@@ -24,6 +24,7 @@ def clear_session_cache() -> Iterator[None]:
     keys_svc._session_cache.clear()
 
 
+@pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_reset_admin_password_revokes_sessions_from_cache_and_database(

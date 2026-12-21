@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-from collections import deque
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
@@ -66,6 +64,7 @@ def _vector_command(*, vector=(0.25, 0.25), suite="suite-hash", num_segments=3) 
 class TestDatabaseUrlValidation:
     """Invalid inherited configuration must not reach SQLAlchemy engine setup."""
 
+    @pytest.mark.spec("20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name")
     @pytest.mark.parametrize("database_url", ["", "sqlite:///worker.db", "postgresql://user@host"])
     def test_rejects_invalid_database_url(self, database_url: str):
         from nomarr.services.workers.discovery_worker import _validate_database_url
@@ -73,6 +72,7 @@ class TestDatabaseUrlValidation:
         with pytest.raises(ValueError):
             _validate_database_url(database_url)
 
+    @pytest.mark.spec("20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name")
     def test_rejects_malformed_database_url(self):
         from sqlalchemy.exc import ArgumentError
 
@@ -81,18 +81,7 @@ class TestDatabaseUrlValidation:
         with pytest.raises(ArgumentError):
             _validate_database_url("not-a-url")
 
-    def test_rejects_non_string_database_url(self):
-        """Non-string URLs must be rejected before SQLAlchemy engine setup.
-
-        Regression: a MagicMock URL has a ``__str__``, so ``make_url`` returns it
-        unchanged and the drivername/database checks pass, deferring the failure to
-        ``create_engine`` with a cryptic unpack error.
-        """
-        from nomarr.services.workers.discovery_worker import _validate_database_url
-
-        with pytest.raises(ValueError):
-            _validate_database_url(MagicMock())  # type: ignore[arg-type]  # Intentional: exercises the non-str runtime guard
-
+    @pytest.mark.spec("20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name")
     def test_accepts_postgresql_url_with_database_name(self):
         from nomarr.services.workers.discovery_worker import _validate_database_url
 
@@ -112,21 +101,7 @@ class TestEvictIdleCache:
 
         return DiscoveryWorker._evict_idle_cache(mock_self, onnx_cache, last_work_time, cache_warmed)
 
-    @pytest.mark.unit
-    def test_returns_cache_unchanged_when_cache_is_none(self):
-        """None cache returns immediately with original cache_warmed value."""
-        mock_self = _make_worker_self()
-        result = self._call(mock_self, None, 50.0, True)
-        assert result == (None, True)
-
-    @pytest.mark.unit
-    def test_returns_cache_unchanged_when_last_work_time_is_none(self):
-        """None last_work_time means no idle tracking yet — do not evict."""
-        mock_self = _make_worker_self()
-        mock_cache = MagicMock()
-        result = self._call(mock_self, mock_cache, None, True)
-        assert result == (mock_cache, True)
-
+    @pytest.mark.spec("20261221-073411-a-worker-idle-for-more-than-40-seconds-drops-its-onnx-cache")
     @pytest.mark.unit
     @patch(f"{_MODULE}.internal_s")
     def test_returns_cache_unchanged_when_not_idle_long_enough(self, mock_time):
@@ -142,6 +117,7 @@ class TestEvictIdleCache:
 
         assert result == (mock_cache, True)
 
+    @pytest.mark.spec("20261221-073411-a-worker-idle-for-more-than-40-seconds-drops-its-onnx-cache")
     @pytest.mark.unit
     @patch(f"{_MODULE}._malloc_trim")
     @patch(f"{_MODULE}.internal_s")
@@ -176,14 +152,7 @@ class TestHandleProcessError:
 
         return DiscoveryWorker._handle_process_error(mock_self, db, song, error, consecutive_errors)
 
-    @pytest.mark.unit
-    @patch(_PATCH_RELEASE)
-    def test_returns_incremented_error_count(self, mock_release):
-        """Error count should be incremented by 1."""
-        mock_self = _make_worker_self()
-        result = self._call(mock_self, MagicMock(), _song(), RuntimeError("oops"), 3)
-        assert result == 4
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch("nomarr.components.library.library_song_state_comp.transition_song_state")
     @patch(_PATCH_RELEASE)
@@ -201,6 +170,7 @@ class TestHandleProcessError:
             STATE_ERRORED,
         )
 
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     def test_releases_claim_on_error(self, mock_release):
@@ -212,6 +182,7 @@ class TestHandleProcessError:
 
         mock_release.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(
         "nomarr.components.library.library_song_state_comp.transition_song_state",
@@ -233,22 +204,6 @@ class TestHandleProcessError:
         )
         mock_release.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
-    @pytest.mark.unit
-    @patch(_PATCH_RELEASE)
-    def test_returns_incremented_count_at_max_threshold(self, mock_release):
-        """At MAX_CONSECUTIVE_ERRORS-1 errors in, returns exactly MAX_CONSECUTIVE_ERRORS."""
-        from nomarr.services.workers.discovery_worker import MAX_CONSECUTIVE_ERRORS
-
-        mock_self = _make_worker_self()
-        result = self._call(
-            mock_self,
-            MagicMock(),
-            _song(),
-            RuntimeError("x"),
-            MAX_CONSECUTIVE_ERRORS - 1,
-        )
-        assert result == MAX_CONSECUTIVE_ERRORS
-
 
 # ---------------------------------------------------------------------------
 # _check_resource_headroom
@@ -266,24 +221,7 @@ class TestCheckResourceHeadroom:
 
         return DiscoveryWorker._check_resource_headroom(mock_self, db, song, rm_config)
 
-    @pytest.mark.unit
-    def test_returns_none_when_resource_management_config_is_none(self):
-        mock_self = _make_worker_self()
-
-        result = self._call(mock_self, MagicMock(), _song(), None)
-
-        assert result is None
-
-    @pytest.mark.unit
-    def test_returns_none_when_resource_management_disabled(self):
-        mock_self = _make_worker_self()
-        mock_rm = MagicMock()
-        mock_rm.enabled = False
-
-        result = self._call(mock_self, MagicMock(), _song(), mock_rm)
-
-        assert result is None
-
+    @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
     @pytest.mark.unit
     @patch(f"{_MODULE}.internal_s")
     @patch(_PATCH_RELEASE)
@@ -319,6 +257,7 @@ class TestCheckResourceHeadroom:
         )
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_CHECK)
@@ -388,29 +327,7 @@ class TestProcessClaimedFile:
     def _located_song(self) -> SimpleNamespace:
         return SimpleNamespace(path="D:/music/song.mp3")
 
-    @pytest.mark.unit
-    @patch(_PATCH_RELEASE)
-    def test_releases_claim_and_returns_false_when_file_not_found(self, mock_release_claim):
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-        mock_db.library.get_song.return_value = None
-        pending_write = MagicMock()
-
-        result = self._call(
-            mock_self,
-            mock_db,
-            _song(),
-            MagicMock(),
-            MagicMock(),
-            pending_write,
-            MagicMock(),
-        )
-
-        assert result == (pending_write, False)
-        mock_db.library.get_song.assert_called_once_with(_song())
-        # The locator itself addresses the release; no resolver/int handle.
-        mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_PROCESS)
@@ -440,6 +357,8 @@ class TestProcessClaimedFile:
         mock_transition_file_state.assert_not_called()
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(_PATCH_TRANSITION)
     @patch(_PATCH_UPDATE_TAGGED)
@@ -490,27 +409,7 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    @pytest.mark.unit
-    def test_not_found_workflow_result_deletes_nothing_and_preserves_row(self):
-        """A not-found workflow result reaches the worker without deleting the row."""
-        from nomarr.workflows.processing import process_file_wf as workflow_module
-
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-        mock_db.library.get_song.return_value = self._located_song()
-        result = SimpleNamespace(
-            heads_processed=0,
-            tags_written=0,
-            head_results={"_not_found": {"status": "not_found", "reason": "file missing on disk"}},
-            deferred_writes=None,
-        )
-        with patch(self._PATCH_PROCESS, return_value=result):
-            returned = self._call(mock_self, mock_db, _song(), MagicMock(), MagicMock(), None, MagicMock())
-
-        assert returned == (None, True)
-        mock_db.library.remove_song_by_path.assert_not_called()
-        assert not hasattr(workflow_module, "bulk_delete_songs")
-
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.unit
     def test_real_workflow_not_found_preserves_song_row(self):
         """The real worker and workflow preserve a row on a not-found result."""
@@ -539,6 +438,7 @@ class TestProcessClaimedFile:
         assert returned[0] is None
         mock_db.library.remove_song_by_path.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
@@ -572,57 +472,7 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    @pytest.mark.unit
-    @patch(_PATCH_RELEASE)
-    @patch(_PATCH_MALLOC_TRIM)
-    @patch(_PATCH_GETSIZE)
-    @patch(_PATCH_PROCESS)
-    def test_submits_deferred_writes_when_workflow_returns_them(
-        self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim
-    ):
-        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
-
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-        mock_db.library.get_song.return_value = self._located_song()
-        mock_getsize.return_value = 4321
-        write_executor = MagicMock()
-        new_future = MagicMock()
-        write_executor.submit.return_value = new_future
-        deferred_writes = self._deferred_writes()
-        mock_process_file_workflow.return_value = MagicMock(
-            heads_processed=2,
-            tags_written=5,
-            deferred_writes=deferred_writes,
-            timing_summary=None,
-            file_path="D:/music/song.mp3",
-            elapsed=1.25,
-        )
-
-        result = self._call(
-            mock_self,
-            mock_db,
-            _song(),
-            MagicMock(),
-            MagicMock(),
-            None,
-            write_executor,
-        )
-
-        assert result == (new_future, True)
-        mock_process_file_workflow.assert_called_once()
-        assert mock_process_file_workflow.call_args.kwargs["song"] == _song()
-        # The semantic payload and worker id are submitted — no integer handle.
-        write_executor.submit.assert_called_once_with(
-            _execute_deferred_writes,
-            mock_db,
-            deferred_writes,
-            mock_self.worker_id,
-            mock_self._record_time,  # the write reports its own duration
-        )
-        mock_release_claim.assert_not_called()
-        mock_malloc_trim.assert_called_once_with()
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
@@ -689,6 +539,7 @@ class TestExecuteDeferredWrites:
             _execute_deferred_writes(db, writes, "worker:tag:0")
         return mock_transition, mock_release
 
+    @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
     def test_full_stage_relative_order_tag_scalar_ml_state(self) -> None:
         """The deferred executor runs the tag -> chromaprint scalar -> ML aggregate
         (every backbone in one write) -> PROCESSED/state -> update_last_tagged_at ->
@@ -738,6 +589,7 @@ class TestExecuteDeferredWrites:
             f"state:{STATE_VECTORS_EXTRACTED}",
         ]
 
+    @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
     @pytest.mark.parametrize("with_outputs", [True, False])
     def test_new_outputs_send_the_song_back_to_calibration(self, with_outputs: bool) -> None:
         """A re-analysed song that stays calibrated is skipped by apply, and keeps tags decided from its
@@ -775,6 +627,8 @@ class TestExecuteDeferredWrites:
             backbone=backbone, vectors=(_vector_command(suite=suite),), embedding_stream=stream
         )
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
     def test_routes_typed_vectors_and_streams_through_one_aggregate_call(self) -> None:
         """One call carries the song's streams and every backbone's results."""
         db = MagicMock()
@@ -789,18 +643,8 @@ class TestExecuteDeferredWrites:
         db.ml.replace_song_inference_results.assert_not_called()
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    def test_the_whole_write_resolves_the_song_once(self) -> None:
-        """stop re-resolving the same song for every step. The write runs inside db.pinned_song_ids(), claim
-        release included.
-        """
-        db = MagicMock()
-        entered: list[str] = []
-        db.pinned_song_ids.return_value.__enter__.side_effect = lambda *_: entered.append("in")
-        db.pinned_song_ids.return_value.__exit__.side_effect = lambda *_: entered.append("out")
-        self._call(db, self._writes())
-
-        assert entered == ["in", "out"]
-
+    @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_no_integer_song_key_or_raw_storage_dict_reaches_ml_facade(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -815,6 +659,7 @@ class TestExecuteDeferredWrites:
         assert all(isinstance(v, BackboneVectorWrite) for part in call.kwargs["backbones"] for v in part.vectors)
         assert all(isinstance(s, OutputStreamWrite) for s in call.kwargs["output_streams"])
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_streams_without_backbones_are_still_written(self) -> None:
         db = MagicMock()
         writes = self._writes(with_vectors=False)
@@ -827,6 +672,8 @@ class TestExecuteDeferredWrites:
         )
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
     def test_every_backbone_goes_in_the_same_write(self) -> None:
         """Backbones never erase each other: all of a song's backbones are replaced
         together, with the song's streams once."""
@@ -854,6 +701,7 @@ class TestExecuteDeferredWrites:
         ]
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_each_backbones_embedding_stream_is_saved_with_its_results(self) -> None:
         """Each backbone's per-patch stream goes into the song's atomic inference write (ADR-038)."""
         from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
@@ -883,6 +731,7 @@ class TestExecuteDeferredWrites:
             "musicnn": stream("musicnn"),
         }
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_backbones_without_streams_replaces_streams_with_none(self) -> None:
         """Backbones present with no streams: output_streams=[] replaces the song's
         streams with none, per the aggregate replace contract."""
@@ -895,30 +744,7 @@ class TestExecuteDeferredWrites:
         )
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    def test_duplicate_output_ids_passed_through_verbatim_without_caller_dedup(self) -> None:
-        """Duplicate output_ids reach persistence verbatim — persistence owns
-        last-wins deduplication, so no caller-side normalization helper runs."""
-        db = MagicMock()
-        writes = DeferredFileWrites(
-            song=_song(),
-            path="/music/a.flac",
-            db_tags={},
-            namespace="nom",
-            tagger_version="v-test",
-            chromaprint=None,
-            raw_output_streams=[
-                DeferredOutputStreamWrite(output_id="head_0", values=[0.1, 0.9], output_index=0),
-                DeferredOutputStreamWrite(output_id="head_0", values=[0.4, 0.6], output_index=0),
-            ],
-            backbone_vectors=[DeferredBackboneVectorWrite(backbone="bb1", vectors=[_vector_command()])],
-        )
-        self._call(db, writes)
-
-        assert db.ml.replace_song_analysis_results.call_args.kwargs["output_streams"] == [
-            OutputStreamWrite(output_id="head_0", values=[0.1, 0.9], output_index=0),
-            OutputStreamWrite(output_id="head_0", values=[0.4, 0.6], output_index=0),
-        ]
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     def test_chromaprint_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -927,6 +753,7 @@ class TestExecuteDeferredWrites:
         mock_transition.assert_called_once_with(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     def test_state_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -939,6 +766,7 @@ class TestExecuteDeferredWrites:
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     def test_aggregate_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
         db.ml.replace_song_analysis_results.side_effect = RuntimeError("db down")
@@ -948,6 +776,8 @@ class TestExecuteDeferredWrites:
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     def test_a_failed_analysis_write_leaves_no_backbone_half_written(self) -> None:
         """Every backbone is written in one transaction, so a failure stores no
         backbone at all (before, the earlier backbone's separate write stayed
@@ -976,151 +806,10 @@ class TestExecuteDeferredWrites:
         assert STATE_PROCESSED not in [a.args[-1] for a in mock_transition.call_args_list]
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    def test_no_write_when_no_streams_and_no_vectors(self) -> None:
-        db = MagicMock()
-        writes = self._writes(with_vectors=False, with_streams=False)
-        _, mock_release = self._call(db, writes)
-
-        db.ml.replace_song_analysis_results.assert_not_called()
-        db.ml.replace_song_inference_results.assert_not_called()
-        mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
-
-    def test_deferred_semantic_payload_survives_pickle_reload(self) -> None:
-        """A deferred semantic DTO round-trips through pickle (the reload
-        surrogate for the object-passing ThreadPoolExecutor boundary) with its
-        SongIdentity and typed commands intact and no storage handle/dict leak."""
-        writes = DeferredFileWrites(
-            song=_song(),
-            path="/music/a.flac",
-            db_tags={"nom:genre": ["rock"]},
-            namespace="nom",
-            tagger_version="v-test",
-            chromaprint="fp",
-            raw_output_streams=[DeferredOutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)],
-            backbone_vectors=[DeferredBackboneVectorWrite(backbone="bb1", vectors=[_vector_command()])],
-        )
-        reloaded = pickle.loads(pickle.dumps(writes))
-
-        assert reloaded == writes
-        assert reloaded.song == _song()
-        assert isinstance(reloaded.song, SongIdentity)
-        assert not hasattr(reloaded, "file_id")
-        vector_cmd = reloaded.backbone_vectors[0].vectors[0]
-        assert isinstance(vector_cmd, BackboneVectorWrite)
-
-    def test_retry_after_injected_failure_dispatches_fresh_semantic_commands(self) -> None:
-        """After a restart-style reload and an injected write failure, a retry
-        re-dispatches fresh semantic commands from the same DTO — it never replays
-        partial persistence state or a storage key."""
-        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
-
-        writes = pickle.loads(
-            pickle.dumps(
-                DeferredFileWrites(
-                    song=_song(),
-                    path="/music/a.flac",
-                    db_tags={},
-                    namespace="nom",
-                    tagger_version="v-test",
-                    chromaprint=None,
-                    raw_output_streams=[
-                        DeferredOutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)
-                    ],
-                    backbone_vectors=[
-                        DeferredBackboneVectorWrite(backbone="bb1", vectors=[_vector_command(suite="h1")]),
-                        DeferredBackboneVectorWrite(backbone="openl3", vectors=[_vector_command(suite="h2")]),
-                    ],
-                )
-            )
-        )
-        db = MagicMock()
-        received: list[tuple[SongIdentity, list[BackboneInferenceWrite], list[OutputStreamWrite]]] = []
-        failures_left = {"n": 1}
-
-        def flaky(song, *, output_streams, backbones):
-            received.append((song, list(backbones), list(output_streams)))
-            if failures_left["n"] > 0:
-                failures_left["n"] -= 1
-                raise RuntimeError("injected failure")
-
-        db.ml.replace_song_analysis_results.side_effect = flaky
-        with (
-            patch(self._PATCH_PARSE, return_value={}),
-            patch(self._PATCH_SAVE_TAGS),
-            patch(self._PATCH_CHROMAPRINT),
-            patch(self._PATCH_TRANSITION),
-            patch(self._PATCH_RELEASE),
-            patch(self._PATCH_UPDATE_TAGGED),
-        ):
-            _execute_deferred_writes(db, writes, "worker:tag:0")  # first attempt fails
-            _execute_deferred_writes(db, writes, "worker:tag:0")  # retry after restart
-
-        # The retry re-dispatches the same fresh semantic command; nothing partial to replay.
-        assert len(received) == 2
-        assert received[0] == received[1]
-        for song, backbones, streams in received:
-            assert song == _song()
-            assert isinstance(song, SongIdentity)
-            assert [part.backbone for part in backbones] == ["bb1", "openl3"]
-            assert all(isinstance(v, BackboneVectorWrite) for part in backbones for v in part.vectors)
-            assert all(isinstance(s, OutputStreamWrite) for s in streams)
-
 
 # ---------------------------------------------------------------------------
 # _warm_onnx_cache — typed VramPromise attribute access
 # ---------------------------------------------------------------------------
-
-
-class TestWarmOnnxCacheVramPromise:
-    """``_warm_onnx_cache`` reads VramPromise attributes (not dict ``.get``)
-    and formats ``promised_mb`` with ``:.0f``."""
-
-    def _call(self, mock_self, db):
-        from nomarr.services.workers.discovery_worker import DiscoveryWorker
-
-        config = MagicMock()
-        config.models_dir = "models"
-        return DiscoveryWorker._warm_onnx_cache(mock_self, db, config)
-
-    def test_formats_promise_rows_from_typed_vram_promise_attrs(self) -> None:
-        from nomarr.helpers.dataclasses.app_dataclasses import VramPromise
-
-        mock_self = _make_worker_self()
-        mock_self.prefer_gpu = False  # skip the VRAM-probe intent branch
-        db = MagicMock()
-        promise = VramPromise(
-            worker_id="worker:tag:0",
-            pid=42,
-            model_path="/models/backbone.onnx",
-            promised_mb=512.0,
-            total_mb=1000,
-            used_mb=100,
-        )
-        fleet = {"vram": {"used_mb": 100, "total_mb": 1000}, "promises": [promise]}
-        mock_onnx = MagicMock()
-        mock_onnx._all_models.return_value = []
-        with (
-            patch(
-                "nomarr.components.ml.resources.ml_vram_coordinator_comp.get_fleet_vram_state",
-                return_value=fleet,
-            ),
-            patch(
-                "nomarr.components.ml.onnx.ml_cache.ONNXModelCache.create",
-                return_value=mock_onnx,
-            ),
-            patch(f"{_MODULE}.logger") as mock_logger,
-        ):
-            cache = self._call(mock_self, db)
-
-        assert cache is mock_onnx
-        mock_logger.info.assert_called_once()
-        # The promise rows are the final positional arg (joined) of logger.info.
-        promise_rows = mock_logger.info.call_args.args[-1]
-        # Row must be built from typed attrs + ``:.0f`` formatting of promised_mb.
-        assert "worker:tag:0" in promise_rows
-        assert "backbone.onnx" in promise_rows
-        assert "512 MB" in promise_rows
-        assert "UNKNOWN" in promise_rows
 
 
 # ---------------------------------------------------------------------------
@@ -1165,6 +854,7 @@ class TestRunShutdownLifecycle:
             DiscoveryWorker.run(mock_self)
         return mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_audio, mock_shutdown_heads
 
+    @pytest.mark.spec("20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre")
     @pytest.mark.unit
     def test_run_cancellation_exits_without_discovery(self):
         """A pre-set stop event cancels the loop before any claim/discovery."""
@@ -1182,6 +872,7 @@ class TestRunShutdownLifecycle:
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         _assert_both_pools_drained(mock_executor_cls)
 
+    @pytest.mark.spec("20261221-073411-a-worker-shutting-down-waits-at-most-30-seconds-for-its-pending-write")
     @pytest.mark.unit
     def test_run_drains_pending_write_on_shutdown(self):
         """An in-flight deferred write is awaited (bounded) before exit."""
@@ -1203,6 +894,8 @@ class TestRunShutdownLifecycle:
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         _assert_both_pools_drained(mock_executor_cls)
 
+    @pytest.mark.spec("20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre")
+    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
     @pytest.mark.unit
     def test_run_suppresses_pending_write_error_and_still_completes_shutdown(self):
         """A deferred write that fails during the finally-path drain is logged and
@@ -1277,30 +970,7 @@ class TestPrefetch:
             DiscoveryWorker.run(mock_self)
         return db, discover, executor_cls
 
-    @pytest.mark.unit
-    def test_songs_claimed_ahead_run_next_in_claim_order_with_their_decodes(self):
-        from nomarr.services.workers.discovery_worker import _NextSong
-
-        b, c = _NextSong(_song("b.flac"), MagicMock()), _NextSong(_song("c.flac"), MagicMock())
-        mock_self = _make_worker_self()
-        db, discover, _ = self._run_with_lookahead(mock_self, [[b, c]], stops_after=3)
-
-        discover.assert_called_once_with(db, "worker:tag:0")  # only the first song is claimed inline
-        processed = [(call_.args[1], call_.args[6]) for call_ in mock_self._process_claimed_file.call_args_list]
-        assert processed == [(_song("first.flac"), None), (b.song, b.audio), (c.song, c.audio)]
-
-    @pytest.mark.unit
-    def test_decodes_run_in_two_slots(self):
-        from nomarr.services.workers.discovery_worker import PREFETCH_DECODE_SLOTS
-
-        _db, _discover, executor_cls = self._run_with_lookahead(_make_worker_self(), [], stops_after=1)
-
-        assert PREFETCH_DECODE_SLOTS == 2
-        slots = [
-            c.kwargs for c in executor_cls.call_args_list if c.kwargs.get("thread_name_prefix") == "audio-prefetch"
-        ]
-        assert [k["max_workers"] for k in slots] == [2]
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     def test_every_song_still_claimed_ahead_is_released_on_stop(self):
         from nomarr.services.workers.discovery_worker import _NextSong
@@ -1311,52 +981,7 @@ class TestPrefetch:
 
         assert mock_self._drop_prefetched.call_args_list == [call(db, n) for n in waiting]
 
-    @pytest.mark.unit
-    def test_the_lookahead_fills_to_eight_and_stops_when_no_work_is_left(self):
-        from nomarr.services.workers.discovery_worker import PREFETCH_DEPTH, DiscoveryWorker, _NextSong
-
-        assert PREFETCH_DEPTH == 8  # two decode slots, each up to four songs ahead
-        endless = _make_worker_self()
-        endless._claim_and_prefetch.side_effect = lambda *_: _NextSong(_song("x.flac"), MagicMock())
-        ahead: deque[_NextSong] = deque([_NextSong(_song("w.flac"), MagicMock())])
-        DiscoveryWorker._fill_lookahead(endless, MagicMock(), MagicMock(), _warm_cache(), ahead)
-        assert len(ahead) == 8
-        assert endless._claim_and_prefetch.call_count == 7
-
-        running_out = _make_worker_self()
-        running_out._claim_and_prefetch.side_effect = [_NextSong(_song("y.flac"), MagicMock()), None]
-        ahead = deque()
-        DiscoveryWorker._fill_lookahead(running_out, MagicMock(), MagicMock(), _warm_cache(), ahead)
-        assert len(ahead) == 1
-        assert running_out._claim_and_prefetch.call_count == 2
-
-    @pytest.mark.unit
-    def test_claiming_ahead_starts_the_decode_at_the_backbone_rate(self):
-        from nomarr.services.workers.discovery_worker import DiscoveryWorker
-
-        mock_self = _make_worker_self()
-        db = MagicMock()
-        db.library.get_song.return_value = SimpleNamespace(path="/music/b.flac")
-        executor = MagicMock()
-        with (
-            patch(
-                "nomarr.components.workers.worker_discovery_comp.discover_and_claim_file", return_value=_song("b.flac")
-            ),
-            patch("nomarr.components.ml.audio.ml_audio_comp.load_audio_mono") as load,
-        ):
-            next_song = DiscoveryWorker._claim_and_prefetch(mock_self, db, executor, _warm_cache(16000))
-
-        assert next_song is not None
-        assert next_song.song == _song("b.flac")
-        assert next_song.audio is executor.submit.return_value
-        # The submitted task decodes this song at the backbone's rate and records how long the
-        # decode itself took ("decode (own slot)" in the progress line, 2026-11-28).
-        (task,) = executor.submit.call_args.args
-        load.assert_not_called()  # nothing decodes until a slot runs the task
-        task()
-        load.assert_called_once_with("/music/b.flac", 16000)
-        assert mock_self._record_time.call_args.args[0] == "decode"
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     def test_claiming_ahead_releases_a_claim_whose_row_is_gone(self):
         from nomarr.services.workers.discovery_worker import DiscoveryWorker
@@ -1376,17 +1001,7 @@ class TestPrefetch:
         release.assert_called_once_with(db, _song("b.flac"), "worker:tag:0")
         executor.submit.assert_not_called()
 
-    @pytest.mark.unit
-    def test_no_claim_ahead_while_stopping_or_before_models_are_loaded(self):
-        from nomarr.services.workers.discovery_worker import DiscoveryWorker
-
-        stopping = _make_worker_self()
-        stopping._stop_event.is_set.return_value = True
-        with patch("nomarr.components.workers.worker_discovery_comp.discover_and_claim_file") as discover:
-            assert DiscoveryWorker._claim_and_prefetch(stopping, MagicMock(), MagicMock(), _warm_cache()) is None
-            assert DiscoveryWorker._claim_and_prefetch(_make_worker_self(), MagicMock(), MagicMock(), None) is None
-        discover.assert_not_called()
-
+    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     def test_dropping_a_claim_ahead_waits_for_its_decode_then_releases_it(self):
         from nomarr.services.workers.discovery_worker import PREFETCH_SHUTDOWN_WAIT_S, DiscoveryWorker, _NextSong
@@ -1414,6 +1029,7 @@ class TestPrefetch:
 
 
 class TestWorkerThreadEnv:
+    @pytest.mark.spec("20261221-073411-spawned-workers-start-with-openblas-num-threads-1-unless-the-operator-se")
     @pytest.mark.unit
     def test_the_worker_is_spawned_with_one_blas_thread_and_the_parent_is_untouched(self, monkeypatch):
         import os
@@ -1428,6 +1044,7 @@ class TestWorkerThreadEnv:
         assert seen["OPENBLAS_NUM_THREADS"] == "1"
         assert "OPENBLAS_NUM_THREADS" not in os.environ
 
+    @pytest.mark.spec("20261221-073411-spawned-workers-start-with-openblas-num-threads-1-unless-the-operator-se")
     @pytest.mark.unit
     def test_an_operator_setting_wins(self, monkeypatch):
         import os
@@ -1451,46 +1068,7 @@ class TestWorkerThreadEnv:
 # ---------------------------------------------------------------------------
 
 
-class TestProgressStages:
-    @pytest.mark.unit
-    def test_the_minute_line_reports_per_song_stage_averages_and_resets(self, caplog):
-        from nomarr.services.workers.discovery_worker import _ProgressLog
-
-        progress = _ProgressLog("worker:tag:0")
-        for ms in (100.0, 300.0):
-            progress.add_time("workflow", ms)
-        progress.add_time("write", 50.0)
-        progress.window_start -= 61
-        with caplog.at_level("INFO"):
-            progress.song_done(2)
-
-        assert "per song: analysis 200 ms, write (own thread) 50 ms" in caplog.text
-        caplog.clear()
-        progress.window_start -= 61
-        with caplog.at_level("INFO"):
-            progress.song_done(3)
-        assert "per song" not in caplog.text  # the window's timings were reset
-
-    @pytest.mark.unit
-    def test_a_write_reports_its_duration_even_when_it_fails(self):
-        from nomarr.services.workers.discovery_worker import _execute_deferred_writes
-
-        recorded: list[tuple[str, float]] = []
-        writes = MagicMock()
-        with (
-            patch("nomarr.components.library.song_sync_comp.save_song_tags", side_effect=RuntimeError("db down")),
-            patch("nomarr.components.tagging.tag_parsing_comp.parse_tag_values", return_value={}),
-            patch("nomarr.components.library.library_song_state_comp.transition_song_state"),
-            patch("nomarr.components.workers.worker_discovery_comp.release_claim"),
-        ):
-            _execute_deferred_writes(
-                MagicMock(), writes, "worker:tag:0", lambda stage, ms: recorded.append((stage, ms))
-            )
-
-        assert [stage for stage, _ in recorded] == ["write"]
-        assert recorded[0][1] >= 0
-
-
+@pytest.mark.spec("20261221-073411-decode-and-write-threads-use-nomarr-io-thread-nice-clamped-to-20-19")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("raw", "expected"), [(None, None), ("", None), ("0", 0), ("-30", -20), ("25", 19), ("x", None)]

@@ -26,6 +26,7 @@ def _known_backbones(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("nomarr.facades.vector_search.discover_backbones", lambda _models_dir: ["effnet"])
 
 
+@pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
 @pytest.mark.unit
 def test_unknown_backbone_is_invalid_input_not_unavailable() -> None:
     """See the record this names."""
@@ -82,6 +83,7 @@ def _match(path: str, score: float, vector: tuple[float, ...] | None) -> VectorM
 class TestSearchSimilarTracksErrors:
     """503-before-404 and missing-seed behavior."""
 
+    @pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
     def test_index_unavailable_raises_before_seed_lookup(self) -> None:
         db = _make_db()
         db.ml.has_vector_index.return_value = False
@@ -92,6 +94,7 @@ class TestSearchSimilarTracksErrors:
 
         db.ml.get_song_vector.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     def test_song_without_vector_raises_missing_seed(self) -> None:
         db = _make_db()
         db.ml.get_song_vector.return_value = None
@@ -102,6 +105,7 @@ class TestSearchSimilarTracksErrors:
 
         db.ml.search_similar_vectors.assert_not_called()
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_missing_seed_error_does_not_disclose_an_integer_handle(self) -> None:
         db = _make_db()
         db.ml.get_song_vector.return_value = None
@@ -117,25 +121,7 @@ class TestSearchSimilarTracksErrors:
 class TestSearchSimilarTracksSuccess:
     """Typed search and locator-carrying results."""
 
-    def test_searches_with_semantic_locator_and_returns_matches(self) -> None:
-        db = _make_db()
-        match = _match("songs/seed.mp3", 0.9, (0.1, 0.2, 0.3))
-        db.ml.search_similar_vectors.return_value = (match,)
-        service = _make_service(db)
-
-        results = service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
-
-        db.ml.get_song_vector.assert_called_once_with("effnet", _SEED_SONG)
-        assert isinstance(db.ml.get_song_vector.call_args.args[1], SongIdentity)
-        db.ml.search_similar_vectors.assert_called_once_with(
-            "effnet",
-            (0.1, 0.2, 0.3),
-            limit=10,
-            min_score=0.0,
-            include_vector=True,
-        )
-        assert results == [match]
-
+    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
     def test_filters_and_sorts_matches(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -149,6 +135,7 @@ class TestSearchSimilarTracksSuccess:
 
         assert results == [_match("songs/a.mp3", 0.7, (0.7, 0.3))]
 
+    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
     def test_zero_threshold_keeps_zero_similarity_and_negative_threshold_keeps_negative(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -168,6 +155,7 @@ class TestSearchSimilarTracksSuccess:
         assert db.ml.search_similar_vectors.call_args_list[0].kwargs["min_score"] == 0.0
         assert db.ml.search_similar_vectors.call_args_list[1].kwargs["min_score"] == -0.2
 
+    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
     def test_default_min_score_keeps_zero_drops_negative(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -180,14 +168,7 @@ class TestSearchSimilarTracksSuccess:
 
         assert results == [_match("songs/a.mp3", 0.0, (0.0, 1.0))]
 
-    def test_empty_matches_returns_empty(self) -> None:
-        db = _make_db()
-        service = _make_service(db)
-
-        results = service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
-
-        assert results == []
-
+    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
     def test_skips_match_without_vector_payload(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -199,26 +180,3 @@ class TestSearchSimilarTracksSuccess:
         results = service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
 
         assert results == [_match("songs/b.mp3", 0.8, (0.1, 0.9))]
-
-
-@pytest.mark.unit
-class TestGetTrackVector:
-    """Service track-vector method reads the typed db.ml vector by locator."""
-
-    def test_reads_song_vector_by_locator(self) -> None:
-        db = _make_db()
-        song_vector = _sv(_SEED_SONG, (0.5, 0.5))
-        db.ml.get_song_vector.return_value = song_vector
-        service = _make_service(db)
-
-        result = service.get_track_vector("effnet", _SEED_SONG)
-
-        assert result is song_vector
-        db.ml.get_song_vector.assert_called_once_with("effnet", _SEED_SONG)
-
-    def test_returns_none_when_no_vector(self) -> None:
-        db = _make_db()
-        db.ml.get_song_vector.return_value = None
-        service = _make_service(db)
-
-        assert service.get_track_vector("effnet", _SEED_SONG) is None

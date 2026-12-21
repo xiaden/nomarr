@@ -214,3 +214,5 @@ class WorkerDeathOpsMixin:
             )
         except Exception as exc:
             logger.error("[WorkerSystemService] Failed to restart worker %d: %s", worker_index, exc, exc_info=True)
+            # A failed restart counts as another death: retry after the policy's backoff, or mark it failed.
+            self._handle_worker_death(component_id)

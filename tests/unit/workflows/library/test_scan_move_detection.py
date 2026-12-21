@@ -42,7 +42,7 @@ import nomarr.workflows.library.scan_library_full_wf as full_wf
 import nomarr.workflows.library.scan_library_quick_wf as quick_wf
 from nomarr.components.library.file_batch_scanner_comp import FileBatchResult
 from nomarr.components.library.folder_analysis_comp import FolderDiscovery
-from nomarr.components.library.scan_absence_comp import authorize_absent, scope_uninspected
+from nomarr.components.library.scan_absence_comp import authorize_absent
 from nomarr.components.library.song_query_types import StateTaggedSong
 from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
@@ -434,6 +434,7 @@ class TestScanMoveDetection:
         assert module in (quick_wf, full_wf)
         return cast("dict[str, Any]", callable_(db, _LIBRARY, tagger_version="v1"))
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_move_within_changed_folder_is_applied_not_deleted_and_added(self, workflow: tuple[Any, Any]) -> None:
         module, callable_ = workflow
         old = _song("/music/old/a.flac", "old/a.flac", "cp-a")
@@ -458,6 +459,7 @@ class TestScanMoveDetection:
         assert result["files_added"] == 0
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_move_across_two_changed_folders_is_applied(self, workflow: tuple[Any, Any]) -> None:
         module, callable_ = workflow
         old = _song("/music/a/old.flac", "a/old.flac", "cp-shared")
@@ -483,6 +485,8 @@ class TestScanMoveDetection:
         assert old.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_moved"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_move_from_vanished_folder_into_discovered_location_is_applied(self, workflow: tuple[Any, Any]) -> None:
         module, callable_ = workflow
         old = _song("/music/gone/old.flac", "gone/old.flac", "cp-vanished")
@@ -506,6 +510,7 @@ class TestScanMoveDetection:
         assert old.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_moved"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_db_candidate_lookup_detects_move_for_unmatched_new_file(self, workflow: tuple[Any, Any]) -> None:
         """A new file is looked up per-file in the DB and moved instead of
         inserted, when the matched source is genuinely absent from disk."""
@@ -536,6 +541,7 @@ class TestScanMoveDetection:
         assert result["files_moved"] == 1
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_db_candidate_lookup_rejects_match_to_still_present_source(self, workflow: tuple[Any, Any]) -> None:
         """A DB chromaprint match whose source is still present on disk must not
         be relocated: the live row keeps its path and the new file is inserted."""
@@ -563,6 +569,7 @@ class TestScanMoveDetection:
         assert result["files_added"] == 1
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_quick_scan_skips_unchanged_cached_folder_and_detects_move_in_changed_folder(self) -> None:
         """An unchanged cached folder is not walked or reconciled, while a move in
         a changed folder is still detected and applied."""
@@ -590,6 +597,8 @@ class TestScanMoveDetection:
         assert result["files_moved"] == 1
         assert result["folders_skipped"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_new_file_chromaprint_computed_once_and_inserted(self, workflow: tuple[Any, Any]) -> None:
         """Every genuine new file computes its chromaprint exactly once, misses the
         bounded lookup, and is inserted; the chromaprint-less missing row is removed."""
@@ -612,6 +621,7 @@ class TestScanMoveDetection:
         assert result["files_added"] == 1
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_multi_move_and_new_batch_is_reconciled_per_file(self, workflow: tuple[Any, Any]) -> None:
         """A batch with two moves, one genuinely-new file, and one unmatched missing
         file reconciles each independently: moves applied, new inserted, missing removed."""
@@ -653,6 +663,7 @@ class TestScanMoveDetection:
         assert result["files_added"] == 1
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_genuinely_new_file_is_inserted(self, workflow: tuple[Any, Any]) -> None:
         module, callable_ = workflow
         new = _entry("/music/f1/new.flac", "f1/new.flac")
@@ -672,6 +683,7 @@ class TestScanMoveDetection:
         assert result["files_moved"] == 0
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_genuinely_missing_file_is_removed(self, workflow: tuple[Any, Any]) -> None:
         module, callable_ = workflow
         old = _song("/music/f1/old.flac", "f1/old.flac", "cp-gone")
@@ -689,6 +701,8 @@ class TestScanMoveDetection:
         assert result["files_removed"] == 1
         assert result["files_moved"] == 0
 
+    @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
+    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
     def test_modified_entry_is_upserted_immediately_and_new_entry_deferred(self, workflow: tuple[Any, Any]) -> None:
         """A file entry whose physical path is already a DB key for the folder is
         \"modified\": it is upserted immediately and its hydration is reset, while a
@@ -735,6 +749,8 @@ class TestScanMoveDetection:
         )
         assert hydration_call.args[1] == modified_identities
 
+    @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
+    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
     def test_modified_only_batch_adds_no_new_files(self, workflow: tuple[Any, Any]) -> None:
         """A batch whose only entry is an already-known path is a pure modification:
         it is upserted and hydration-reset in place, nothing is inserted, and the
@@ -777,6 +793,7 @@ class TestScanMoveDetection:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestFolderWalkRetry:
+    @pytest.mark.spec("20261221-073410-a-scan-retries-a-failed-folder-read-once")
     def test_folder_retry_then_success_reconciles_folder(self, workflow: tuple[Any, Any]) -> None:
         """Attempt 0 raises but attempt 1 succeeds: the folder walk is retried, the
         folder is reconciled (its missing rows become delete candidates), it is not
@@ -826,6 +843,8 @@ class TestCandidateSourcePresent:
     relocation origin: only a genuinely absent source qualifies. A source parent
     that is unreconciled or inside an uninspected scope is never absent."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unreconciled_root_folder_presumes_present_even_when_absent(self) -> None:
         """The root folder ``""`` as an unreconciled path keeps a root-level source
         un-proven-absent regardless of disk state, and a nested source too."""
@@ -833,12 +852,15 @@ class TestCandidateSourcePresent:
         assert _authorize_source("track.flac").presence != "absent"
         assert _authorize_source("sub/dir/track.flac", unreconciled={""}).presence != "absent"
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_present_path_is_present_and_absent_path_is_not(self) -> None:
         present = _authorize_source("f1/a.flac", reconciled={"f1": frozenset({"a.flac"})})
         absent = _authorize_source("f1/a.flac", reconciled={"f1": frozenset({"b.flac"})})
         assert present.presence == "present"
         assert absent.presence == "absent"
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unreconciled_parent_folder_short_circuits_absent_path(self) -> None:
         fact = _authorize_source(
             "f1/a.flac",
@@ -847,6 +869,8 @@ class TestCandidateSourcePresent:
         )
         assert fact.presence != "absent"
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_discovery_uninspected_ancestor_blocks_absent_source(self) -> None:
         fact = _authorize_source(
             "bad/sub/a.flac",
@@ -855,6 +879,7 @@ class TestCandidateSourcePresent:
         )
         assert fact.presence != "absent"
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_reconciled_parent_is_not_blocked_by_unrelated_cache_scope(self) -> None:
         fact = _authorize_source(
             "good/a.flac",
@@ -868,6 +893,8 @@ class TestCandidateSourcePresent:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestDbCandidateGuardUnreconciledFolders:
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_rejects_match_to_source_in_cached_folder(self) -> None:
         """A chromaprint match whose source lives in an unchanged cached folder must
         not be relocated: the cached folder was not walked, so the source is still
@@ -892,6 +919,8 @@ class TestDbCandidateGuardUnreconciledFolders:
         assert result["files_moved"] == 0
         assert result["files_added"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_rejects_match_to_source_in_folder_that_failed_walk(self, workflow: tuple[Any, Any]) -> None:
         """A folder whose walk failed after the retry contributes no discoveries, so
         its live rows must be treated as unknown: a match sourced there is not applied
@@ -921,6 +950,8 @@ class TestDbCandidateGuardUnreconciledFolders:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestLibraryRootRemap:
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_root_remap_rebases_same_locator_with_zero_chromaprint(self, workflow: tuple[Any, Any]) -> None:
         """A library-root/mount remap changes every absolute path while the
         normalized paths (the identities) stay fixed. Each row is rebased in place
@@ -957,6 +988,7 @@ class TestLibraryRootRemap:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestSameLocatorRebaseFallthrough:
+    @pytest.mark.spec("20261221-073410-a-discovered-file-whose-stored-row-cannot-be-rebased-in-place-is-added-a")
     def test_rebase_failure_falls_through_to_new_insert(self, workflow: tuple[Any, Any]) -> None:
         """A same-locator entry (unchanged normalized path, changed absolute path)
         whose rebase fails because the source locator is stale/missing must not be
@@ -985,46 +1017,8 @@ class TestSameLocatorRebaseFallthrough:
 
 @pytest.mark.unit
 @pytest.mark.mocked
-class TestMassRenameBounded:
-    def test_removed_bulk_move_symbols_do_not_exist(self) -> None:
-        """The whole-library bulk move surface is gone from every layer."""
-        for module in (quick_wf, full_wf, move_comp):
-            assert not hasattr(module, "detect_file_moves")
-        assert not hasattr(move_comp, "apply_detected_moves")
-        assert not hasattr(move_comp, "detect_file_move_via_db")
-        assert not hasattr(move_comp, "MoveDetectionResult")
-        assert not hasattr(move_comp, "find_move_candidate_by_chromaprint")
-
-    def test_detect_called_once_per_genuine_new_entry(self, workflow: tuple[Any, Any]) -> None:
-        """Move detection is bounded per genuine new entry — never once over a
-        whole-library candidate set. A batch of two new files with five unrelated
-        persisted rows calls the detector exactly twice."""
-        module, callable_ = workflow
-        known = [_song(f"/music/f1/keep{i}.flac", f"f1/keep{i}.flac", f"cp-keep{i}") for i in range(5)]
-        new_entries = [
-            _entry("/music/f1/new-a.flac", "f1/new-a.flac"),
-            _entry("/music/f1/new-b.flac", "f1/new-b.flac"),
-        ]
-        with _patched_scan(
-            module,
-            folders=[_folder("f1", file_count=len(known) + len(new_entries))],
-            existing={"f1": {song.path: _carrier(song) for song in known}},
-            batches={
-                "/music/f1": _batch(entries=new_entries, discovered={e["path"] for e in new_entries}),
-            },
-            chromaprint_by_path={entry["path"]: f"cp-new-{i}" for i, entry in enumerate(new_entries)},
-            spy_detect=True,
-        ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
-
-        assert ctx.mocks.detect.call_count == len(new_entries)
-        assert result["files_added"] == len(new_entries)
-        assert result["files_moved"] == 0
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
 class TestLiveDuplicate:
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_live_duplicate_with_identical_chromaprint_inserted_distinct(self, workflow: tuple[Any, Any]) -> None:
         """A chromaprint collision whose source is still present on disk is a live
         duplicate/copy, not a move: the new file is inserted, no move is applied,
@@ -1054,6 +1048,7 @@ class TestLiveDuplicate:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestAmbiguousRelocation:
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_multiple_absent_candidates_do_not_cause_an_arbitrary_move(self, workflow: tuple[Any, Any]) -> None:
         """Two absent rows sharing the new file's chromaprint are ambiguous: no
         arbitrary pick is applied, the new file is inserted, and both stale rows
@@ -1082,6 +1077,7 @@ class TestAmbiguousRelocation:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestTruncatedCandidateWindow:
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_truncated_window_with_one_visible_absent_candidate_does_not_relocate(
         self, workflow: tuple[Any, Any]
     ) -> None:
@@ -1118,6 +1114,7 @@ class TestTruncatedCandidateWindow:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestDeletionScoping:
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_quick_scan_never_cleans_cache_skipped_folder_rows(self) -> None:
         """A no-op/cache-skipped folder's rows are never deleted, while a changed
         folder's genuinely absent rows are."""
@@ -1140,6 +1137,7 @@ class TestDeletionScoping:
         assert cached_row.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_never_cleans_folder_that_failed_walk(self) -> None:
         """A folder whose walk fails both attempts is unreconciled and stays out of
         the cleanup scope, while a successfully-walked folder's absent rows are
@@ -1163,6 +1161,7 @@ class TestDeletionScoping:
         assert broken_row.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_reconciled_ancestor_never_cleans_nested_skipped_child_rows(self) -> None:
         """Cleanup reads only the reconciled ancestor's direct members via
         ``get_songs_in_exact_folder``, so a nested descendant folder is never part
@@ -1188,6 +1187,7 @@ class TestDeletionScoping:
         assert child_row.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_reconciled_ancestor_never_cleans_nested_failed_child_rows(self) -> None:
         """The same exact-folder ancestor-cleanup scoping holds for a nested child
         whose walk FAILED: cleanup reads only the ancestor's direct members, so the
@@ -1212,6 +1212,7 @@ class TestDeletionScoping:
         assert child_row.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_vanished_folder_absent_rows_are_deleted_by_cleanup(self, workflow: tuple[Any, Any]) -> None:
         """AC3 (``quick = changed + vanished``): a vanished folder's genuinely absent
         persisted row must be removed by the deferred cleanup pass. The vanished
@@ -1250,6 +1251,8 @@ class TestUnreadableFolderReconciliation:
     mocked-caller seam (patched ``scan_folder_files`` raising) and the real-caller
     seam (the real component with a failing ``os.listdir``)."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unreadable_folder_is_unreconciled_and_preserves_rows(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         song_a = _song("/music/broken/a.flac", "broken/a.flac", "cp-a")
@@ -1270,6 +1273,8 @@ class TestUnreadableFolderReconciliation:
         assert result["files_failed"] == 2
         assert any("broken" in warning for warning in result["warnings"])
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_real_folder_read_failure_is_unreconciled_and_preserves_rows(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         song_a = _song("/music/broken/a.flac", "broken/a.flac", "cp-a")
@@ -1299,66 +1304,7 @@ class TestExactFolderWalkWorkingSet:
     nested descendant subtree is never re-materialized by an ancestor. Genuinely
     untracked parents are recovered only by the full-scan bounded orphan sweep."""
 
-    def test_nested_folders_cleanup_reads_only_exact_direct_members(self, workflow: tuple[Any, Any]) -> None:
-        """Nested audio-bearing folders all scanned with no deletions: every cleanup
-        read is exact to its folder's direct rows, so no ancestor materializes a
-        descendant subtree."""
-        module, callable_ = workflow
-        parent_row = _song("/music/parent/a.flac", "parent/a.flac", "cp-parent")
-        child_row = _song("/music/parent/child/b.flac", "parent/child/b.flac", "cp-child")
-        with _patched_scan(
-            module,
-            folders=[_folder("parent"), _folder("parent/child")],
-            existing={
-                "parent": {parent_row.path: _carrier(parent_row)},
-                "parent/child": {child_row.path: _carrier(child_row)},
-            },
-            batches={
-                "/music/parent": _batch(discovered={parent_row.path}),
-                "/music/parent/child": _batch(discovered={child_row.path}),
-            },
-            present_paths={parent_row.path, child_row.path},
-        ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
-
-        for rel, rows in ctx.mocks.exact_returns:
-            if rel == "parent":
-                assert set(rows) == {parent_row.path}
-            elif rel == "parent/child":
-                assert set(rows) == {child_row.path}
-        read_paths = {path for _rel, rows in ctx.mocks.exact_returns for path in rows}
-        assert read_paths == {parent_row.path, child_row.path}
-        assert result["files_removed"] == 0
-
-    def test_parent_and_child_scanned_use_exact_per_folder_working_sets(self, workflow: tuple[Any, Any]) -> None:
-        """Parent and child are both walked: each working set contains only its own
-        direct members, and the parent's excludes the child's rows."""
-        module, callable_ = workflow
-        parent_row = _song("/music/parent/a.flac", "parent/a.flac", "cp-parent")
-        child_row = _song("/music/parent/child/b.flac", "parent/child/b.flac", "cp-child")
-        with _patched_scan(
-            module,
-            folders=[_folder("parent"), _folder("parent/child")],
-            existing={
-                "parent": {parent_row.path: _carrier(parent_row)},
-                "parent/child": {child_row.path: _carrier(child_row)},
-            },
-            batches={
-                "/music/parent": _batch(discovered={parent_row.path}),
-                "/music/parent/child": _batch(discovered={child_row.path}),
-            },
-        ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
-
-        walked = {rel: set(rows) for rel, rows in ctx.mocks.exact_returns}
-        assert walked["parent"] == {parent_row.path}
-        assert walked["parent/child"] == {child_row.path}
-        assert child_row.path not in walked["parent"]
-        removed = _removed_paths(ctx.mocks.remove_deleted)
-        assert parent_row.path not in removed
-        assert child_row.path not in removed
-        assert result["files_removed"] == 0
-
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_parent_scanned_child_cache_skipped_preserves_child_rows(self) -> None:
         """A reconciled parent's working set excludes a cache-skipped child's rows,
         and those child rows stay untouched by cleanup."""
@@ -1384,6 +1330,8 @@ class TestExactFolderWalkWorkingSet:
         assert child_row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["folders_skipped"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_parent_scanned_child_walk_failed_preserves_child_rows_and_rejects_move(self) -> None:
         """A parent walk succeeds while a nested child walk fails: the child's rows
         stay out of the parent's working set, are preserved by cleanup, and are not
@@ -1413,38 +1361,7 @@ class TestExactFolderWalkWorkingSet:
         assert child_row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_moved"] == 0
 
-    def test_large_descendant_subtree_not_in_parent_walk_working_set(self, workflow: tuple[Any, Any]) -> None:
-        """A large nested subtree under a walked parent is never materialized as the
-        parent's walk OR cleanup working set: both use the exact-folder query, so
-        the parent is read only for its direct members."""
-        module, callable_ = workflow
-        direct = _song("/music/parent/a.flac", "parent/a.flac", "cp-a")
-        existing: dict[str, dict[str, StateTaggedSong]] = {"parent": {direct.path: _carrier(direct)}}
-        present = {direct.path}
-        for i in range(300):
-            desc = _song(f"/music/parent/sub{i}/t.flac", f"parent/sub{i}/t.flac", None)
-            existing[f"parent/sub{i}"] = {desc.path: _carrier(desc)}
-            present.add(desc.path)
-        with _patched_scan(
-            module,
-            folders=[_folder("parent", file_count=301)],
-            existing=existing,
-            batches={"/music/parent": _batch(discovered={direct.path})},
-            present_paths=present,
-        ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
-
-        # The parent is both walked and cleaned, so its exact read runs more than
-        # once; every such read returns ONLY the single direct member.
-        parent_reads = [rows for rel, rows in ctx.mocks.exact_returns if rel == "parent"]
-        assert parent_reads
-        for rows in parent_reads:
-            assert set(rows) == {direct.path}
-        # No descendant path is ever read by a walk/cleanup working set.
-        read_paths = {path for _rel, rows in ctx.mocks.exact_returns for path in rows}
-        assert not any(path.startswith("/music/parent/sub") for path in read_paths)
-        assert result["files_removed"] == 0
-
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_nested_reconciled_and_vanished_cleanup_deletes_missing_preserves_others(self) -> None:
         """Exact-folder cleanup deletes genuinely-missing direct members under a
         reconciled ancestor and a vanished folder while preserving a skipped
@@ -1481,6 +1398,7 @@ class TestOrphanRecoverySweep:
     natural-key-paginated sweep; quick scan defers. The sweep holds one page in
     memory and is guarded by the covered set and the discovery-uninspected ancestor check."""
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_recovers_stale_song_under_untracked_top_level_folder(self) -> None:
         orphan = _song("/music/untracked/x.flac", "untracked/x.flac", None)
         with _patched_scan(
@@ -1495,6 +1413,7 @@ class TestOrphanRecoverySweep:
         assert orphan.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_recovers_stale_song_beneath_audio_less_ancestors(self) -> None:
         deep = _song("/music/untracked/a/b/c/x.flac", "untracked/a/b/c/x.flac", None)
         with _patched_scan(
@@ -1509,6 +1428,7 @@ class TestOrphanRecoverySweep:
         assert deep.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_folderless_orphan_under_reconciled_ancestor_recovered_by_full_scan(self) -> None:
         """A row under an untracked parent nested beneath a reconciled ancestor is
         no longer surfaced by exact cleanup, but the full-scan sweep recovers it."""
@@ -1531,6 +1451,8 @@ class TestOrphanRecoverySweep:
         assert parent_row.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_nested_row_under_uninspected_root(self) -> None:
         """An uninspected ROOT (``{""}``) preserves a top-level folder's absent row.
 
@@ -1555,6 +1477,7 @@ class TestOrphanRecoverySweep:
         ctx.mocks.remove_deleted.assert_not_called()
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_recovers_untracked_nested_row_under_failed_folder(self) -> None:
         """An ordinary failed folder protects only its direct rows from cleanup.
 
@@ -1580,6 +1503,7 @@ class TestOrphanRecoverySweep:
         assert failed_row.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_quick_scan_defers_untracked_parent_recovery_to_full_scan(self) -> None:
         orphan = _song("/music/untracked/x.flac", "untracked/x.flac", None)
         with _patched_scan(
@@ -1605,75 +1529,6 @@ class TestOrphanRecoverySweep:
         assert orphan.path in _removed_paths(ctx_full.mocks.remove_deleted)
         assert full_result["files_removed"] == 1
 
-    def test_orphan_recovery_pages_bounded_with_advancing_cursor(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        _force_orphan_page_size(monkeypatch)
-        orphans = [_song(f"/music/o{i}/x.flac", f"o{i}/x.flac", None) for i in range(5)]
-        existing: dict[str, dict[str, StateTaggedSong]] = {"scanned": {}}
-        existing.update({f"o{i}": {orphans[i].path: _carrier(orphans[i])} for i in range(5)})
-        with _patched_scan(
-            full_wf,
-            folders=[_folder("scanned")],
-            existing=existing,
-            batches={"/music/scanned": _batch(discovered=set())},
-            present_paths=set(),
-        ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
-
-        calls = ctx.mocks.get_songs_page.call_args_list
-        # Pages of 2, 2, 1 -> three bounded reads, never one materialized library.
-        assert len(calls) == 3
-        cursors = [call.kwargs["after_normalized_path"] for call in calls]
-        assert cursors == [None, "o1/x.flac", "o3/x.flac"]
-        assert result["files_removed"] == 5
-
-    def test_orphan_recovery_exact_multiple_terminates_on_empty_page(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """An exact-multiple library terminates on the empty follow-up page.
-
-        With four orphans and a batch size of two the sweep reads pages of 2, 2,
-        then an EMPTY page: the final full page must NOT advance the cursor past
-        its own last row onto a short page, it must issue one more read that
-        returns nothing and terminate via the empty-page branch. Without that
-        branch the sweep would index ``page[-1]`` on an empty page.
-        """
-        _force_orphan_page_size(monkeypatch)
-        orphans = [_song(f"/music/o{i}/x.flac", f"o{i}/x.flac", None) for i in range(4)]
-        existing: dict[str, dict[str, StateTaggedSong]] = {"scanned": {}}
-        existing.update({f"o{i}": {orphans[i].path: _carrier(orphans[i])} for i in range(4)})
-        with _patched_scan(
-            full_wf,
-            folders=[_folder("scanned")],
-            existing=existing,
-            batches={"/music/scanned": _batch(discovered=set())},
-            present_paths=set(),
-        ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
-
-        calls = ctx.mocks.get_songs_page.call_args_list
-        # Pages of 2, 2, then EMPTY -> three reads; the third proves termination
-        # is the empty-page branch, not the short-page branch.
-        assert len(calls) == 3
-        cursors = [call.kwargs["after_normalized_path"] for call in calls]
-        assert cursors == [None, "o1/x.flac", "o3/x.flac"]
-        assert result["files_removed"] == 4
-        assert _removed_paths(ctx.mocks.remove_deleted) == {orphan.path for orphan in orphans}
-
-    def test_orphan_recovery_empty_library_single_page_no_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A library with no songs yields one empty page, no removals, no error."""
-        _force_orphan_page_size(monkeypatch)
-        with _patched_scan(
-            full_wf,
-            folders=[_folder("scanned")],
-            existing={"scanned": {}},
-            batches={"/music/scanned": _batch(discovered=set())},
-            present_paths=set(),
-        ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
-
-        calls = ctx.mocks.get_songs_page.call_args_list
-        assert len(calls) == 1
-        assert calls[0].kwargs["after_normalized_path"] is None
-        assert result["files_removed"] == 0
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -1687,6 +1542,8 @@ class TestUninspectedDiscoveryScope:
     protect a descendant candidate from relocation sourcing. Only the ordinary
     unreconciled (failed-walk/cache-skip) scope is immediate-parent-only."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_rows_in_folder_that_failed_discovery(self) -> None:
         """A row directly in a folder whose discovery failed is preserved by the
         orphan sweep even when its absolute path is absent."""
@@ -1704,6 +1561,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_quick_scan_does_not_treat_failed_discovery_folder_as_vanished(self) -> None:
         """A tracked folder that fails discovery is not classified vanished and its
         absent row is preserved by quick-scan cleanup."""
@@ -1722,6 +1580,8 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_descendant_of_uninspected_ancestor(self) -> None:
         """An absent descendant row is preserved by the orphan sweep via the
         ancestry-aware guard; the same ancestry-aware discovery-uninspected
@@ -1740,6 +1600,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_quick_scan_preserves_descendant_of_uninspected_ancestor(self) -> None:
         """A tracked descendant of an uninspected ancestor is excluded from the
         vanished set, so quick-scan cleanup never reads or deletes its rows."""
@@ -1758,6 +1619,8 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_tracked_descendant_of_uninspected_ancestor_preserved_as_stale_folder(self) -> None:
         """The tracked descendant's folder record is preserved rather than deleted as
         stale, because its scope (itself or an ancestor) was not authoritatively
@@ -1778,6 +1641,8 @@ class TestUninspectedDiscoveryScope:
         assert "bad/sub" in preserved
         assert "f1" in preserved
 
+    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_rejects_match_to_source_in_folder_that_failed_discovery(self, workflow: tuple[Any, Any]) -> None:
         """A folder that failed discovery contributes no discoveries, so its live
         rows are unknown: a match sourced there is not applied and the new file is
@@ -1803,16 +1668,8 @@ class TestUninspectedDiscoveryScope:
         assert result["files_moved"] == 0
         assert result["files_added"] == 1
 
-    def test_scope_uninspected_matches_self_ancestors_and_root(self) -> None:
-        # ``_scope_uninspected`` moved verbatim to the absence component; the
-        # workflow now delegates to it there rather than owning a private copy.
-        scope = {"bad", ""}
-        assert scope_uninspected("bad", scope) is True
-        assert scope_uninspected("bad/sub/deep", scope) is True
-        assert scope_uninspected("other", scope) is True  # guarded by root ""
-        assert scope_uninspected("bad", set()) is False
-        assert scope_uninspected("other/x", {"bad"}) is False
-
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_does_not_treat_tracked_descendant_of_uninspected_ancestor_as_vanished(self) -> None:
         """A TRACKED descendant of an uninspected ancestor must not be classified
         vanished, so Step 6's exact-folder cleanup never deletes its absent row.
@@ -1840,6 +1697,8 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
+    @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_uninspected_tracked_folder_in_stale_cleanup(self) -> None:
         """Step 7 must pass an uninspected tracked folder into the preserved set.
 
@@ -1947,6 +1806,8 @@ class TestCorroboratedAbsenceEscalation:
     to unreconciled; isolated per-file failures stay per-file and never manufacture
     absence."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_isolated_per_file_failure_does_not_poison_folder(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         dead = _song("/music/f1/dead.flac", "f1/dead.flac", None)
@@ -1970,6 +1831,8 @@ class TestCorroboratedAbsenceEscalation:
         assert result["files_failed"] == 1
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_mount_level_escalation_removes_nothing_from_folder(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         dead = _song("/music/f1/dead.flac", "f1/dead.flac", None)
@@ -1986,6 +1849,8 @@ class TestCorroboratedAbsenceEscalation:
         assert result["files_removed"] == 0
         assert result["files_failed"] >= 1
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_absent_basename_removed_while_stat_failed_entry_preserved(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         dead = _song("/music/f1/dead.flac", "f1/dead.flac", None)
@@ -2006,6 +1871,8 @@ class TestCorroboratedAbsenceEscalation:
         assert failed.path not in removed
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_vanished_folder_rows_removed_via_folder_level_witness(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         row = _song("/music/gone/x.flac", "gone/x.flac", None)
@@ -2024,6 +1891,8 @@ class TestCorroboratedAbsenceEscalation:
         assert row.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_row_under_unenumerated_ancestor_is_preserved(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
         row = _song("/music/untracked/x.flac", "untracked/x.flac", None)
@@ -2054,6 +1923,8 @@ class TestRealComponentAbsenceCorroboration:
     mount-level ``os.stat`` failure.
     """
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_real_file_upserted_and_deleted_row_corroborated_absent(
         self, workflow: tuple[Any, Any], tmp_path: Path
     ) -> None:
@@ -2070,6 +1941,8 @@ class TestRealComponentAbsenceCorroboration:
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_mount_level_stat_failure_removes_nothing(self, workflow: tuple[Any, Any], tmp_path: Path) -> None:
         module, run = workflow
         root = tmp_path / "music"

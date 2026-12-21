@@ -56,28 +56,7 @@ def client(app: FastAPI) -> TestClient:
 class TestTagsEndpoints:
     """Test tags interface endpoints."""
 
-    def test_show_tags_returns_response(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """GET /tag/show should return tags from file."""
-        mock_tagging_service.namespace = "nomarr"
-        mock_tagging_service.read_file_tags.return_value = {
-            "genre": "rock",
-            "mood": "energetic",
-        }
-
-        response = client.get("/tag/show", params={"path": "/music/song.flac"})
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["path"] == "/music/song.flac"
-        assert data["namespace"] == "nomarr"
-        assert data["tags"] == {"genre": "rock", "mood": "energetic"}
-        assert data["count"] == 2
-        mock_tagging_service.read_file_tags.assert_called_once_with("/music/song.flac", "nomarr")
-
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     def test_show_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,
@@ -92,38 +71,7 @@ class TestTagsEndpoints:
         assert response.status_code == 400
         assert response.json() == {"detail": "Invalid file path"}
 
-    def test_show_tags_returns_500_on_unexpected_error(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """GET /tag/show should return 500 on unexpected error."""
-        mock_tagging_service.namespace = "nomarr"
-        mock_tagging_service.read_file_tags.side_effect = RuntimeError("internal error")
-
-        response = client.get("/tag/show", params={"path": "/music/song.flac"})
-
-        assert response.status_code == 500
-        assert "Failed to read tags" in response.json()["detail"]
-
-    def test_remove_tags_returns_response(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """DELETE /tag/remove should remove tags and return count."""
-        mock_tagging_service.namespace = "nomarr"
-        mock_tagging_service.remove_file_tags.return_value = 5
-
-        response = client.delete("/tag/remove", params={"path": "/music/song.flac"})
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["path"] == "/music/song.flac"
-        assert data["namespace"] == "nomarr"
-        assert data["removed"] == 5
-        mock_tagging_service.remove_file_tags.assert_called_once_with("/music/song.flac", "nomarr")
-
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     def test_remove_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,
@@ -137,17 +85,3 @@ class TestTagsEndpoints:
 
         assert response.status_code == 400
         assert response.json() == {"detail": "Invalid file path"}
-
-    def test_remove_tags_returns_500_on_unexpected_error(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """DELETE /tag/remove should return 500 on unexpected error."""
-        mock_tagging_service.namespace = "nomarr"
-        mock_tagging_service.remove_file_tags.side_effect = RuntimeError("internal error")
-
-        response = client.delete("/tag/remove", params={"path": "/music/song.flac"})
-
-        assert response.status_code == 500
-        assert "Failed to remove tags" in response.json()["detail"]

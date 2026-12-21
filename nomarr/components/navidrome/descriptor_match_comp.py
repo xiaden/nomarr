@@ -7,6 +7,7 @@ UUID-bearing ``SongIdentity`` locator. The ``nomarr_file_key`` field is the opaq
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, TypedDict
 
 from nomarr.components.library.library_song_query_comp import (
@@ -56,13 +57,17 @@ def _tag_map(tags: Sequence[FileTag]) -> dict[str, str]:
     return {tag.key.casefold(): tag.value for tag in tags}
 
 
+_LEADING_INT = re.compile(r"\d+")
+
+
 def _int_from(value: object) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, int):
         return value
-    digits = "".join(ch for ch in str(value) if ch.isdigit())
-    return int(digits) if digits else None
+    # The leading number: "2/10" is track 2, "2003-05-01" is year 2003.
+    match = _LEADING_INT.match(str(value).strip())
+    return int(match.group()) if match else None
 
 
 def _duration_ms(duration_seconds: object) -> int | None:

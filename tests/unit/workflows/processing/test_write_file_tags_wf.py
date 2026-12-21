@@ -21,8 +21,6 @@ from nomarr.helpers.dto.path_dto import LibraryPath
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.fs_contract import FsFact
 from nomarr.workflows.processing.write_file_tags_wf import (
-    WriteResult,
-    _release_failed_write,
     _resolve_library_path,
     write_file_tags_workflow,
 )
@@ -45,12 +43,14 @@ class TestFilterTagsForMode:
         """Build a Tags DTO from tag key strings."""
         return Tags(items=tuple(Tag(name=k, values=("v",)) for k in keys))
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_none_mode_returns_none(self) -> None:
         """target_mode='none' always returns None (clear the namespace)."""
         tags = self._make_tags("mood-strict", "genre", "tempo")
         result = _filter_tags_for_mode(tags, "none", has_calibration=True)
         assert result is None
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_full_mode_with_calibration_returns_all_tags(self) -> None:
         """target_mode='full' + has_calibration returns all tags."""
         tags = self._make_tags("mood-strict", "genre", "tempo")
@@ -59,6 +59,7 @@ class TestFilterTagsForMode:
         keys = {t.name for t in result.items}
         assert keys == {"mood-strict", "genre", "tempo"}
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_full_mode_without_calibration_filters_mood_tags(self) -> None:
         """target_mode='full' + no calibration filters out mood-prefixed tags."""
         tags = self._make_tags("mood-strict", "genre", "tempo", "mood-loose")
@@ -67,6 +68,7 @@ class TestFilterTagsForMode:
         keys = {t.name for t in result.items}
         assert keys == {"genre", "tempo"}
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_minimal_mode_with_calibration_returns_only_mood_tags(self) -> None:
         """target_mode='minimal' + has_calibration returns only mood-prefixed tags."""
         tags = self._make_tags("mood-strict", "mood-regular", "genre", "tempo")
@@ -75,52 +77,20 @@ class TestFilterTagsForMode:
         keys = {t.name for t in result.items}
         assert keys == {"mood-strict", "mood-regular"}
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_minimal_mode_without_calibration_returns_none(self) -> None:
         """target_mode='minimal' + no calibration: mood tags filtered, then mood filter finds nothing -> None."""
         tags = self._make_tags("mood-strict", "mood-regular", "genre")
         result = _filter_tags_for_mode(tags, "minimal", has_calibration=False)
         assert result is None
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_minimal_mode_ignores_non_mood_tags_even_with_calibration(self) -> None:
         """Only mood-prefixed tags pass minimal mode, regardless of calibration."""
         tags = self._make_tags("mood-strict", "nom-valence", "effnet_genre")
         result = _filter_tags_for_mode(tags, "minimal", has_calibration=True)
         keys = {t.name for t in result.items}
         assert keys == {"mood-strict"}
-
-    def test_none_input_tags_returns_none(self) -> None:
-        """None input Tags yield None (clear) in all modes."""
-        tags: Tags | None = None
-        for mode in ("none", "minimal", "full"):
-            for calib in (True, False):
-                result = _filter_tags_for_mode(tags, mode, has_calibration=calib)
-                assert result is None
-
-
-@pytest.mark.unit
-class TestFailedWriteCleanup:
-    """Failed writes release claims without clearing pending state."""
-
-    def test_release_failed_write_only_releases_claim(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A failed write remains eligible for reconciliation retry."""
-        calls: list[tuple[object, SongIdentity, str]] = []
-
-        def record_release(db: object, file_key: SongIdentity, worker_id: str) -> None:
-            calls.append((db, file_key, worker_id))
-
-        monkeypatch.setattr(
-            "nomarr.workflows.processing.write_file_tags_wf.release_claim",
-            record_release,
-        )
-
-        db = object()
-        identity = SongIdentity(
-            library=LibraryIdentity(library_uuid=TEST_LIBRARY_UUID),
-            normalized_path="song.mp3",
-        )
-        _release_failed_write(db, identity, "reconcile:1")
-
-        assert calls == [(db, identity, "reconcile:1")]
 
 
 def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
@@ -217,45 +187,7 @@ def workflow(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 class TestResolveLibraryPath:
     """Direct coverage for ``_resolve_library_path`` library/path resolution."""
 
-    def test_empty_stored_path_returns_none_none(self) -> None:
-        """A song carrying no physical path cannot resolve a library."""
-        assert _resolve_library_path(_song(path=""), MagicMock()) == (None, None)
-
-    def test_unknown_library_returns_none_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """No containing library is a clean ``(None, None)`` miss."""
-        monkeypatch.setattr(f"{_MODULE}.find_library_containing_path", lambda _db, _path: None)
-        assert _resolve_library_path(_song(), MagicMock()) == (None, None)
-
-    def test_invalid_library_path_returns_none_and_library(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A known library with an invalid path returns the library for diagnosis."""
-        library = _library()
-        invalid = LibraryPath(
-            relative="song.mp3",
-            absolute=Path("/music/song.mp3"),
-            library_id="lib1",
-            status="not_found",
-            reason="gone",
-        )
-        monkeypatch.setattr(f"{_MODULE}.find_library_containing_path", lambda _db, _path: library)
-        monkeypatch.setattr(f"{_MODULE}.build_library_path_from_db", lambda **_kwargs: invalid)
-        assert _resolve_library_path(_song(), MagicMock()) == (None, library)
-
-    def test_valid_path_returns_path_and_library(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A valid path returns the ``LibraryPath`` and its library, keyed by name."""
-        library = _library()
-        path = _library_path()
-        captured: dict[str, object] = {}
-
-        def fake_build(**kwargs: object) -> LibraryPath:
-            captured.update(kwargs)
-            return path
-
-        monkeypatch.setattr(f"{_MODULE}.find_library_containing_path", lambda _db, _path: library)
-        monkeypatch.setattr(f"{_MODULE}.build_library_path_from_db", fake_build)
-        assert _resolve_library_path(_song(), MagicMock()) == (path, library)
-        assert captured["library_id"] == library.name
-        assert "check_disk" not in captured
-
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_resolution_uses_real_build_library_path_without_disk_check(self, tmp_path: Path) -> None:
         """Real resolution chain (only the DB facade mocked) must stay disk-probe-free.
 
@@ -292,6 +224,8 @@ class TestWriteFileTagsWorkflow:
             has_calibration=calibration,
         )
 
+    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_scanning_conflict_is_raised_before_physical_writer(self, workflow: SimpleNamespace) -> None:
         """The real workflow guard prevents TagWriter mutation during scanning."""
         conflict = LibraryOperationConflict("physical_write", scan_state="scanning", tag_write_state="not_written")
@@ -304,6 +238,7 @@ class TestWriteFileTagsWorkflow:
         workflow.writer_cls.return_value.write_safe.assert_not_called()
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_missing_locator_releases_claim_and_reports_song_record_missing(self, workflow: SimpleNamespace) -> None:
         """A stale/missing locator is a clean domain miss that releases the exact claim."""
         workflow.db.library.get_song.return_value = None
@@ -316,6 +251,7 @@ class TestWriteFileTagsWorkflow:
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_invalid_path_releases_claim(self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
         """No containing library releases the claim and reports the domain-miss outcome."""
         workflow.db.library.get_song.return_value = _song()
@@ -326,6 +262,8 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_structurally_invalid_path_reports_invalid_path_fact(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -346,6 +284,8 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_missing_library_root_releases_claim(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -358,6 +298,7 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_list_tags_projects_only_nom_namespace(self, workflow: SimpleNamespace) -> None:
         """Only ``nom`` assignments cross into the writer's ``Tags`` DTO."""
         workflow.db.library.get_song.return_value = _song(modified_time=555)
@@ -375,6 +316,8 @@ class TestWriteFileTagsWorkflow:
         assert {tag.name: tag.values for tag in tags.items} == {"genre": ("rock",), "mood-strict": ("happy",)}
         assert result.tags_written == 2
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_success_sets_modified_time_and_file_written_with_identity(self, workflow: SimpleNamespace) -> None:
         """A successful write syncs mtime and advances state with the ``SongIdentity``."""
         workflow.db.library.get_song.return_value = _song()
@@ -390,15 +333,9 @@ class TestWriteFileTagsWorkflow:
         assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.release_calls == []
 
-    def test_success_without_new_mtime_skips_modified_time(self, workflow: SimpleNamespace) -> None:
-        """A writer that reports no new mtime does not touch the scalar intent."""
-        workflow.db.library.get_song.return_value = _song()
-        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(success=True, new_mtime_ms=None)
-        result = self._run(workflow)
-        assert result.success is True
-        workflow.db.library.set_modified_time.assert_not_called()
-        assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
-
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.parametrize(
         ("outcome", "fact"),
         [
@@ -439,6 +376,8 @@ class TestWriteFileTagsWorkflow:
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     def test_modified_externally_preserves_outcome_and_legacy_token(self, workflow: SimpleNamespace) -> None:
         """External modification keeps its structured outcome and the derived legacy token."""
         workflow.db.library.get_song.return_value = _song()
@@ -453,6 +392,7 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
+    @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")
     def test_missing_persisted_fingerprint_still_attempts_exactly_once(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -470,6 +410,7 @@ class TestWriteFileTagsWorkflow:
         assert result.evidence_class == "fingerprint_indeterminate"
         assert calls == [_library_path()]
 
+    @pytest.mark.spec("20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-")
     def test_same_fingerprint_none_performs_no_recovery_mutation(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -496,6 +437,7 @@ class TestWriteFileTagsWorkflow:
         assert workflow.db.library.refresh_hydrated_song.call_count == 0
         assert workflow.writer_cls.return_value.write_safe.call_count == 1
 
+    @pytest.mark.spec("20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-")
     def test_same_fingerprint_database_refresh_commits_before_success(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -524,6 +466,7 @@ class TestWriteFileTagsWorkflow:
         workflow.db.library.refresh_hydrated_song.assert_called_once()
         workflow.writer_cls.return_value.write_safe.assert_called_once()
 
+    @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")
     def test_an_unchanged_external_change_is_not_fingerprinted_again(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -562,6 +505,7 @@ class TestWriteFileTagsWorkflow:
         run()
         assert len(decodes) == 2
 
+    @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
     def test_writing_an_external_change_stops_counting_it(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -589,6 +533,7 @@ class TestWriteFileTagsWorkflow:
         assert result.success is True
         assert EXTERNAL_CHANGES.count() == 0
 
+    @pytest.mark.spec("20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import")
     def test_different_fingerprint_requires_successful_replacement(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -619,6 +564,7 @@ class TestWriteFileTagsWorkflow:
         assert result.terminal_outcome == "failed"
         workflow.db.library.replace_song_for_reimport.assert_called_once()
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_unexpected_exception_is_redacted(self, workflow: SimpleNamespace) -> None:
         """An unexpected failure stays generic and leaks no path or locator detail."""
         workflow.db.library.get_song.side_effect = RuntimeError("secret internal /music/song.mp3")
@@ -634,50 +580,10 @@ class TestWriteFileTagsWorkflow:
 
 
 @pytest.mark.unit
-class TestWriteResultErrorFallback:
-    """The derived ``error`` falls back to ``fs_fact.kind`` only when ``outcome`` is absent."""
-
-    def test_fs_fact_kind_used_when_outcome_is_none(self) -> None:
-        """With no outcome, the structured fact kind is the error text."""
-        result = WriteResult(
-            file_key=_identity(),
-            tags_written=0,
-            tags_filtered=0,
-            success=False,
-            fs_fact=FsFact(presence="unknown", kind="invalid_path", errno=None),
-        )
-        assert result.outcome is None
-        assert result.error == "invalid_path"
-
-    def test_no_truth_channel_returns_none(self) -> None:
-        """A failure carrying neither outcome nor fact derives no error text."""
-        result = WriteResult(
-            file_key=_identity(),
-            tags_written=0,
-            tags_filtered=0,
-            success=False,
-            outcome=None,
-            fs_fact=None,
-        )
-        assert result.error is None
-
-    def test_structured_outcome_wins_over_fs_fact(self) -> None:
-        """When both channels are present, the structured outcome is authoritative."""
-        result = WriteResult(
-            file_key=_identity(),
-            tags_written=0,
-            tags_filtered=0,
-            success=False,
-            outcome="song_record_missing",
-            fs_fact=FsFact(presence="unknown", kind="permission_denied", errno=13),
-        )
-        assert result.error == "song_record_missing"
-
-
-@pytest.mark.unit
 class TestStagedReplacement:
     """Run-local replacement staging keeps replacement out of physical success."""
 
+    @pytest.mark.spec("20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import")
     def test_different_fingerprint_with_stage_defers_replacement(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:

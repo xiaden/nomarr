@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 from nomarr.components.library.library_records_comp import list_library_records
 from nomarr.components.library.library_song_state_comp import (
     bulk_set_not_calibrated,
-    bulk_set_not_vectors_extracted,
     get_calibration_status_by_library,
     transition_song_state,
 )
@@ -383,7 +382,7 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
 
     Truncates the calibration_state and calibration_history tables,
     clears the calibration bookkeeping values, and transitions all library
-    files to the not calibrated and not vectors extracted states.
+    files to the not calibrated state. Extracted vectors are kept.
 
     Args:
         db: Database instance
@@ -402,9 +401,8 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
     # Clear calibration bookkeeping atomically (returns the number removed)
     bookkeeping_values_cleared = db.app.clear_calibration_metadata()
 
-    # Mark all files as not calibrated and not vectors extracted
+    # Mark all files as not calibrated (their vectors stay, so does that state)
     files_updated = bulk_set_not_calibrated(db)
-    bulk_set_not_vectors_extracted(db)
 
     return {"files_updated": files_updated, "bookkeeping_values_cleared": bookkeeping_values_cleared}
 

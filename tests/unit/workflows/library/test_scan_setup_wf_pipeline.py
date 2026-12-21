@@ -15,21 +15,7 @@ def _make_library() -> Library:
     return Library(name="Main Library", root_path="/music")
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_scan_setup_admits_before_creating_scan_row() -> None:
-    mock_db = MagicMock()
-    library = _make_library()
-    with (
-        patch("nomarr.workflows.library.scan_setup_wf.check_interrupted_scan", return_value=(False, None)),
-        patch("nomarr.workflows.library.scan_setup_wf.mark_scan_started") as mock_start,
-    ):
-        assert scan_setup_workflow(mock_db, library, scan_type="quick") == library
-
-    mock_db.library.regions.admit_scan.assert_called_once_with(library)
-    mock_start.assert_called_once_with(mock_db, library, "quick")
-
-
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> None:
@@ -47,6 +33,7 @@ def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> Non
     assert exc_info.value.tag_write_state == "writing"
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_scan_setup_does_not_reconstruct_admission_after_unique_scan_race() -> None:

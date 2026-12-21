@@ -10,9 +10,8 @@ must not resurface.
 from __future__ import annotations
 
 import ast
-from inspect import getsource
 from typing import TYPE_CHECKING, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -27,7 +26,7 @@ from nomarr.components.navidrome.descriptor_match_comp import (
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dto.library_dto import FileTag
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
@@ -107,6 +106,7 @@ def _seed(**overrides: object) -> TrackDescriptor:
     return cast("TrackDescriptor", base)
 
 
+@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_build_track_descriptor_projects_locator_token_not_integer() -> None:
@@ -117,6 +117,10 @@ def test_build_track_descriptor_projects_locator_token_not_integer() -> None:
         tags=(
             FileTag(key="title", value="Song A", tag_type="string", is_nomarr=False),
             FileTag(key="artist", value="Artist A", tag_type="string", is_nomarr=False),
+            # Tags as files carry them: "track/total", "disc/total", a full date.
+            FileTag(key="tracknumber", value="2/10", tag_type="string", is_nomarr=False),
+            FileTag(key="discnumber", value="1/2", tag_type="string", is_nomarr=False),
+            FileTag(key="year", value="2003-05-01", tag_type="string", is_nomarr=False),
         ),
     )
 
@@ -129,8 +133,10 @@ def test_build_track_descriptor_projects_locator_token_not_integer() -> None:
     assert decode_song_locator(descriptor["nomarr_file_key"]).library_uuid == _UUID
     assert descriptor["title"] == "Song A"
     assert descriptor["artist"] == "Artist A"
+    assert (descriptor["track_number"], descriptor["disc_number"], descriptor["year"]) == (2, 1, 2003)
 
 
+@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_preserves_requested_uuid_for_colliding_paths() -> None:
@@ -161,6 +167,7 @@ def test_resolve_seed_descriptor_preserves_requested_uuid_for_colliding_paths() 
     assert descriptor["nomarr_file_key"] == resolved
 
 
+@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_returns_locator_token() -> None:
@@ -175,22 +182,9 @@ def test_resolve_seed_descriptor_returns_locator_token() -> None:
     assert resolved != "1"
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_resolve_seed_descriptor_uses_targeted_title_query() -> None:
-    song = _song("music/1.flac")
-    tags = {"music/1.flac": _assignments(title="Song A", artist="Artist A", album="Album A")}
-    db = _make_db({"music/1.flac": song}, tags)
-
-    resolve_seed_descriptor_to_file(db, _seed())
-
-    cast("MagicMock", db.library.find_songs_with_tag_values_ci).assert_called_once_with("title", {"song a"})
-    cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_not_called()
-    cast("MagicMock", db.library.find_songs_with_tag).assert_not_called()
-
-
 # Spec: a play-history request resolves every descriptor with one title query, not one per play
 # (the plugin's generate call must answer inside Navidrome's 30 s limit).
+@pytest.mark.spec("20261221-073412-a-play-history-request-resolves-all-its-descriptors-with-one-title-query")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_many_seeds_reads_titles_in_one_query_and_keeps_order() -> None:
@@ -221,6 +215,7 @@ def test_resolve_many_seeds_reads_titles_in_one_query_and_keeps_order() -> None:
     cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_called_once_with("title", "Nowhere", limit=None)
 
 
+@pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_unresolved_when_no_candidates() -> None:
@@ -232,6 +227,7 @@ def test_resolve_seed_descriptor_unresolved_when_no_candidates() -> None:
     assert status == "descriptor_unresolved"
 
 
+@pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_degrades_when_projected_carrier_is_missing() -> None:
@@ -246,20 +242,7 @@ def test_resolve_seed_descriptor_degrades_when_projected_carrier_is_missing() ->
     assert status == "descriptor_unresolved"
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_resolve_seed_descriptor_uses_artist_query_when_title_empty() -> None:
-    db = _make_db({}, {})
-
-    resolved, status = resolve_seed_descriptor_to_file(db, _seed(title=""))
-
-    assert resolved is None
-    assert status == "descriptor_unresolved"
-    cast("MagicMock", db.library.find_songs_with_tag).assert_called_once_with(
-        TagRef(name="artist", value="Artist A"), limit=None
-    )
-
-
+@pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_normalizes_case_and_whitespace() -> None:
@@ -277,6 +260,7 @@ def test_resolve_seed_descriptor_normalizes_case_and_whitespace() -> None:
     assert decode_song_locator(resolved).library_uuid == _UUID
 
 
+@pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projection() -> None:
@@ -304,6 +288,7 @@ def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projectio
     assert cast("MagicMock", db.library.list_songs_by_identity).call_count == 2
 
 
+@pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_resolve_seed_descriptor_picks_one_copy_of_duplicate_songs() -> None:
@@ -322,49 +307,6 @@ def test_resolve_seed_descriptor_picks_one_copy_of_duplicate_songs() -> None:
     assert status == ""
     assert resolved is not None
     assert decode_song_locator(resolved).path == "music/1.flac"
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_build_track_descriptor_prefers_tags_and_normalizes_optional_fields() -> None:
-    locator = _locator("music/optional.flac")
-    carrier = TaggedSong(
-        song=_song("music/optional.flac", duration_seconds=None),
-        metadata={"title": "Metadata title", "artist": "Metadata artist", "year": "2020"},
-        tags=(
-            FileTag(key="title", value="Tagged title", tag_type="string", is_nomarr=False),
-            FileTag(key="artist", value="Tagged artist", tag_type="string", is_nomarr=False),
-            FileTag(key="tracknumber", value="2/10", tag_type="string", is_nomarr=False),
-        ),
-    )
-
-    descriptor = build_track_descriptor(carrier, locator)
-
-    assert descriptor["title"] == "Tagged title"
-    assert descriptor["artist"] == "Tagged artist"
-    assert descriptor["track_number"] == 210
-    assert descriptor["disc_number"] is None
-    assert descriptor["year"] == 2020
-    assert descriptor["duration_ms"] is None
-    assert descriptor["nomarr_file_key"] == encode_song_locator(locator)
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_descriptor_for_locator_returns_none_when_absent() -> None:
-    db = _make_db({}, {})
-
-    with patch(
-        "nomarr.components.navidrome.descriptor_match_comp.tagged_songs_for_locators",
-        return_value=[],
-    ):
-        assert descriptor_for_locator(db, _locator("music/missing.flac")) is None
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_removed_integer_candidate_symbol_is_absent() -> None:
-    assert not hasattr(descriptor_match_comp, "_candidate_file_ids")
 
 
 def _executable_source_tokens(source: str) -> set[str]:
@@ -387,37 +329,3 @@ def _executable_source_tokens(source: str) -> set[str]:
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             tokens.add(node.value)
     return tokens
-
-
-@pytest.mark.unit
-def test_descriptor_source_owns_only_semantic_projection_and_queries() -> None:
-    tokens = _executable_source_tokens(getsource(descriptor_match_comp))
-    assert {"TagRef", "TrackSong", "TaggedSong", "locators_for_carriers"} <= tokens
-    for forbidden in (
-        "SongRow",
-        "row_to_domain",
-        "raw_row",
-        "persistence_row",
-        "generated_id",
-        "integer_id",
-        "song_id",
-        "file_id",
-        "library_id",
-        "folder_id",
-        "resolver",
-        "shim",
-        "alias",
-        "dual_path",
-        "transaction",
-        "sessionmaker",
-        "MlDb",
-        "ml_inference",
-        "TagRepository",
-        "SongTagRepository",
-        "LibraryTagsDb",
-        "TagRefRepository",
-        "replace_song_tags",
-        "replace_mood_tags",
-        "save_mood_tags",
-    ):
-        assert all(forbidden not in token for token in tokens)

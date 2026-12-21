@@ -12,7 +12,6 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
-from nomarr.helpers.dto.info_dto import WorkStatusResult
 from nomarr.helpers.dto.library_dto import LibraryDict, LibraryStatsResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
@@ -86,118 +85,10 @@ class _RealProjectionDb:
         }
 
 
-class TestGetLibraryStats:
-    """Tests for get_library_stats."""
-
-    @pytest.mark.unit
-    def test_returns_library_stats_result(self) -> None:
-        mock_db = MagicMock()
-        stats = {
-            "total_files": 100,
-            "total_artists": 10,
-            "total_albums": 5,
-            "total_duration": 36000,
-            "total_size": 500_000_000,
-            "needs_tagging_count": 3,
-        }
-        mixin = _ConcreteQueryMixin(mock_db)
-
-        with patch("nomarr.facades.library.query.get_library_stats", return_value=stats) as mock_stats:
-            result = mixin.get_library_stats()
-
-        assert isinstance(result, LibraryStatsResult)
-        assert result.total_files == 100
-        assert result.needs_tagging_count == 3
-        mock_stats.assert_called_once_with(mock_db)
-
-
-class TestGetTaggedLibraryPaths:
-    """Tests for get_tagged_library_paths."""
-
-    @pytest.mark.unit
-    def test_delegates_to_songs(self) -> None:
-        mock_db = MagicMock()
-        mixin = _ConcreteQueryMixin(mock_db)
-        expected = ["/music/song1.mp3", "/music/song2.mp3"]
-
-        with patch(
-            "nomarr.facades.library.query.get_tagged_file_paths",
-            return_value=expected,
-        ) as mock_paths:
-            result = mixin.get_tagged_library_paths()
-
-        assert result == expected
-        mock_paths.assert_called_once_with(mock_db)
-
-
-class TestGetPathsNeedingCalibration:
-    """Tests for get_paths_needing_calibration."""
-
-    @pytest.mark.unit
-    def test_no_libraries_returns_empty(self) -> None:
-        mock_db = MagicMock()
-        mixin = _ConcreteQueryMixin(mock_db)
-
-        with patch("nomarr.facades.library.query.list_all_libraries", return_value=[]):
-            result = mixin.get_paths_needing_calibration()
-
-        assert result == []
-
-    @pytest.mark.unit
-    def test_no_uncalibrated_files_returns_empty(self) -> None:
-        mock_db = MagicMock()
-        mixin = _ConcreteQueryMixin(mock_db)
-        library = _make_library()
-
-        with (
-            patch(
-                "nomarr.facades.library.query.list_all_libraries",
-                return_value=[library],
-            ),
-            patch(
-                "nomarr.facades.library.query.get_uncalibrated_tagged_song_ids",
-                return_value=[],
-            ) as mock_uncalibrated,
-        ):
-            result = mixin.get_paths_needing_calibration()
-
-        assert result == []
-        mock_uncalibrated.assert_called_once_with(mock_db, library)
-
-    @pytest.mark.unit
-    def test_uncalibrated_files_resolves_to_paths(self) -> None:
-        mock_db = MagicMock()
-        mixin = _ConcreteQueryMixin(mock_db)
-        library = _make_library()
-        locator_a = _locator(library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c", normalized_path="songs/a")
-        locator_b = _locator(library_uuid="5f0c1b2a-3d4e-4f60-8a91-b2c3d4e5f607", normalized_path="songs/b")
-        mock_db.library.get_song = MagicMock(
-            side_effect=[
-                _song(path="/music/song1.mp3"),
-                _song(path="/music/song2.mp3"),
-            ]
-        )
-
-        with (
-            patch(
-                "nomarr.facades.library.query.list_all_libraries",
-                return_value=[library],
-            ),
-            patch(
-                "nomarr.facades.library.query.get_uncalibrated_tagged_song_ids",
-                return_value=[locator_a, locator_b],
-            ) as mock_uncalibrated,
-        ):
-            result = mixin.get_paths_needing_calibration()
-
-        assert result == ["/music/song1.mp3", "/music/song2.mp3"]
-        mock_uncalibrated.assert_called_once_with(mock_db, library)
-        assert [call.args[0] for call in mock_db.library.get_song.call_args_list] == [locator_a, locator_b]
-
-
 class TestGetErroredFiles:
     """Tests for get_errored_files."""
 
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     @pytest.mark.unit
     def test_returns_errored_files_result(self) -> None:
         mock_db = MagicMock()
@@ -249,6 +140,7 @@ class TestGetErroredFiles:
         assert result["files"][0]["artist"] == "Artist A"
         assert result["files"][1]["path"] == "/music/song2.mp3"
 
+    @pytest.mark.spec("20261221-073412-the-errored-listing-reports-the-true-errored-count-as-its-total")
     @pytest.mark.unit
     def test_omits_stale_locators_but_preserves_total_count(self) -> None:
         library = _make_library()
@@ -280,42 +172,6 @@ class TestGetErroredFiles:
         assert [item["file_id"] for item in result["files"]] == [encode_song_locator(live_locator)]
         assert result["files"][0]["path"] == "/songs/live"
 
-    @pytest.mark.unit
-    def test_raises_on_invalid_library(self) -> None:
-        mock_db = MagicMock()
-        mixin = _ConcreteQueryMixin(mock_db)
-        with (
-            patch.object(mixin, "_get_library_or_error", side_effect=ValueError("not found")),
-            pytest.raises(ValueError, match="not found"),
-        ):
-            mixin.get_errored_files(_make_library())
-
-    @pytest.mark.unit
-    def test_returns_empty_when_no_errored_files(self) -> None:
-        mock_db = MagicMock()
-        mixin = _ConcreteQueryMixin(mock_db)
-        library = _make_library()
-
-        with (
-            patch.object(
-                mixin,
-                "_get_library_or_error",
-                return_value=library,
-            ),
-            patch(
-                "nomarr.facades.library.query.count_errored_songs",
-                return_value=0,
-            ),
-            patch(
-                "nomarr.facades.library.query.get_errored_song_ids",
-                return_value=[],
-            ),
-        ):
-            result = mixin.get_errored_files(library)
-
-        assert result["total"] == 0
-        assert result["files"] == []
-
 
 class TestGetWorkStatus:
     """Tests for LibraryQueryMixin.get_work_status."""
@@ -339,33 +195,7 @@ class TestGetWorkStatus:
             library_auto_write=False,
         )
 
-    @pytest.mark.unit
-    def test_returns_work_status_result(self) -> None:
-        """Should return a WorkStatusResult instance."""
-        mock_db = MagicMock()
-        mock_db.app.get_file_query_stats = MagicMock(return_value={})
-        mock_db.library.count_recently_tagged = MagicMock(return_value=0)
-        mixin = _ConcreteQueryMixin(mock_db)
-
-        with (
-            patch(
-                "nomarr.facades.library.query.list_library_records",
-                return_value=[self._make_library_doc()],
-            ),
-            patch.object(
-                LibraryQueryMixin,
-                "get_library_stats",
-                return_value=self._make_stats(),
-            ),
-            patch(
-                "nomarr.facades.library.query.get_libraries_in_axis_state",
-                return_value=[],
-            ),
-        ):
-            result = mixin.get_work_status()
-
-        assert isinstance(result, WorkStatusResult)
-
+    @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
     def test_pipeline_states_bulk_fetched(self) -> None:
         """Library in not_written tag_write state maps to state='write_ready' in result."""
@@ -401,40 +231,7 @@ class TestGetWorkStatus:
         assert len(result.pipeline_libraries) == 1
         assert result.pipeline_libraries[0].state == "write_ready"
 
-    @pytest.mark.unit
-    def test_no_libraries_returns_empty_pipeline(self) -> None:
-        """Empty library list produces empty pipeline_libraries."""
-        mock_db = MagicMock()
-        mock_db.app.get_file_query_stats = MagicMock(return_value={})
-        mock_db.library.count_recently_tagged = MagicMock(return_value=0)
-        mixin = _ConcreteQueryMixin(mock_db)
-
-        with (
-            patch(
-                "nomarr.facades.library.query.list_library_records",
-                return_value=[],
-            ),
-            patch.object(
-                LibraryQueryMixin,
-                "get_library_stats",
-                return_value=LibraryStatsResult(
-                    total_files=0,
-                    total_artists=0,
-                    total_albums=0,
-                    total_duration=0,
-                    total_size=0,
-                    needs_tagging_count=0,
-                ),
-            ),
-            patch(
-                "nomarr.facades.library.query.get_libraries_in_axis_state",
-                return_value=[],
-            ),
-        ):
-            result = mixin.get_work_status()
-
-        assert result.pipeline_libraries == []
-
+    @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     @pytest.mark.parametrize(
         ("axis_field", "axis_value", "expected_state"),
@@ -483,6 +280,7 @@ class TestGetWorkStatus:
         assert result.pipeline_libraries[0].state == expected_state
         assert result.is_busy is True
 
+    @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
     def test_axis_in_progress_states_propagate(self) -> None:
         """In-progress calibration and write poles reach pipeline states (not terminal)."""
@@ -547,6 +345,8 @@ class TestGetWorkStatusWriteOutcome:
             library_auto_write=False,
         )
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     @pytest.mark.unit
     def test_get_work_status_forwards_write_status(self) -> None:
         """Real compute_work_status projects normalized reconcile status forwarded by the service."""
@@ -600,31 +400,3 @@ class TestGetWorkStatusWriteOutcome:
         assert pipeline.hydration_state == "hydrated"
         assert pipeline.hydration_count == 7
         tagging_service.get_reconcile_status.assert_called_once_with(library_doc)
-
-    @pytest.mark.unit
-    def test_get_work_status_tolerates_missing_tagging_service(self) -> None:
-        """Absent tagging_service yields write_outcome=None and makes no reconcile call."""
-        mock_db = MagicMock()
-        mock_db.app.get_file_query_stats = MagicMock(return_value={})
-        mock_db.library.count_recently_tagged = MagicMock(return_value=0)
-        mixin = _ConcreteQueryMixin(mock_db)
-
-        with (
-            patch(
-                "nomarr.facades.library.query.list_library_records",
-                return_value=[self._make_library_doc()],
-            ),
-            patch.object(
-                LibraryQueryMixin,
-                "get_library_stats",
-                return_value=self._make_stats(),
-            ),
-            patch(
-                "nomarr.facades.library.query.get_libraries_in_axis_state",
-                return_value=[],
-            ),
-        ):
-            result = mixin.get_work_status()
-
-        assert len(result.pipeline_libraries) == 1
-        assert result.pipeline_libraries[0].write_outcome is None

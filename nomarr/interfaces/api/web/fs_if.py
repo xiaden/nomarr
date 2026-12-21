@@ -45,8 +45,8 @@ def _scan_directory(directory: Path) -> list[dict[str, str | bool]]:
 @router.get("/list")
 async def list_directory(
     path: Annotated[str, Query(description="Relative path from library root")] = "",
+    _session: dict = Depends(verify_session),  # first: no service runs for an unauthenticated request
     config: dict = Depends(get_config),
-    _session: dict = Depends(verify_session),
 ) -> dict[str, Any]:
     """List contents of a directory within the music library."""
     library_root = config.get("library_root")

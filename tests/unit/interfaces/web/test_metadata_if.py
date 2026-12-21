@@ -47,6 +47,7 @@ def client(metadata_service: MagicMock) -> Iterator[TestClient]:
         yield test_client
 
 
+@pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_artist_to_albums_to_tracks_round_trips_natural_ids(

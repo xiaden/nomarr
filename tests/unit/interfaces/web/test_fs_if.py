@@ -62,6 +62,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestFileSystemList:
     """Tests for ``GET /file-system/list``."""
 
+    @pytest.mark.spec("20261221-061019-the-authenticated-filesystem-browser-is-read-only-and-confined-to-the-co")
     def test_lists_root_directory_entries(
         self,
         client: TestClient,
@@ -87,6 +88,7 @@ class TestFileSystemList:
             {"name": "song.flac", "is_dir": False},
         ]
 
+    @pytest.mark.spec("20261221-061019-the-authenticated-filesystem-browser-is-read-only-and-confined-to-the-co")
     def test_lists_subdirectory_entries_with_relative_path(
         self,
         client: TestClient,
@@ -108,6 +110,7 @@ class TestFileSystemList:
         assert payload["path"] == "album"
         assert {entry["name"] for entry in payload["entries"]} == {"track.flac", "artwork.jpg"}
 
+    @pytest.mark.spec("20261221-061019-the-authenticated-filesystem-browser-is-read-only-and-confined-to-the-co")
     def test_returns_503_when_library_root_not_configured(self, client: TestClient) -> None:
         """A missing ``library_root`` should surface as HTTP 503."""
         response = client.get("/api/web/file-system/list")
@@ -115,6 +118,7 @@ class TestFileSystemList:
         assert response.status_code == 503
         assert "not configured" in response.json()["detail"]
 
+    @pytest.mark.spec("20261221-061019-the-authenticated-filesystem-browser-is-read-only-and-confined-to-the-co")
     def test_rejects_path_traversal(
         self,
         client: TestClient,
@@ -129,6 +133,7 @@ class TestFileSystemList:
         assert response.status_code == 400
         assert response.json()["detail"] == "Invalid path: directory traversal not allowed"
 
+    @pytest.mark.spec("20261221-061019-the-authenticated-filesystem-browser-is-read-only-and-confined-to-the-co")
     def test_requires_session_auth_without_override(self, tmp_path_factory: TempPathFactory) -> None:
         """The endpoint must reject an unauthenticated request with 401."""
         library_root = tmp_path_factory.mktemp("fs-root-auth")

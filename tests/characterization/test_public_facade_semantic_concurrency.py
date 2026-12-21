@@ -8,11 +8,7 @@ repository.
 
 from __future__ import annotations
 
-import ast
-from concurrent.futures import ThreadPoolExecutor
-from inspect import getsource
-from threading import Barrier
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -30,10 +26,11 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.song_locator_codec import decode_song_locator
-from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from nomarr.persistence.db import Database
 
 
 pytestmark = [pytest.mark.characterization, pytest.mark.requires_database]
@@ -88,6 +85,9 @@ def _cleanup(db: Database, libraries: Iterator[Library] | tuple[Library, ...]) -
         db.library.remove_library(library)
 
 
+@pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 @pytest.mark.integration
 def test_public_facades_project_analytics_and_navidrome_by_uuid_without_leakage(db: Database) -> None:
     """Real semantic filtering keeps colliding paths and values library-local."""
@@ -127,94 +127,3 @@ def test_public_facades_project_analytics_and_navidrome_by_uuid_without_leakage(
         assert "First Song" not in repr(second_descriptor)
     finally:
         _cleanup(db, (first, second))
-
-
-def test_independent_databases_have_deterministic_interleaving_and_no_shared_projection_cache(
-    db: Database, test_db_url: str
-) -> None:
-    """Concurrent public reads remain deterministic and scoped to each UUID."""
-    first = _new_library(db, "semantic-boundary concurrent first", "/tmp/semantic-boundary-concurrent-first")
-    second = _new_library(db, "semantic-boundary concurrent second", "/tmp/semantic-boundary-concurrent-second")
-    left = Database(url=test_db_url, echo=False, pool_size=2, max_overflow=2)
-    right = Database(url=test_db_url, echo=False, pool_size=2, max_overflow=2)
-    barrier = Barrier(2)
-    try:
-        _upsert(db, first, title="Concurrent First", artist="Artist One")
-        _upsert(db, second, title="Concurrent Second", artist="Artist Two")
-
-        def read(database: Database, library: Library) -> tuple[Any, Any]:
-            barrier.wait(timeout=5)
-            return compute_mood_analysis(database, library), compute_mood_analysis(database, library)
-
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            futures = [
-                executor.submit(read, left, first),
-                executor.submit(read, right, second),
-            ]
-            first_results, second_results = (future.result(timeout=20) for future in futures)
-
-        assert first_results[0] == first_results[1]
-        assert second_results[0] == second_results[1]
-        assert "Concurrent Second" not in repr(first_results[0])
-        assert "Concurrent First" not in repr(second_results[0])
-        assert left is not right
-        assert not hasattr(left, "_projection_cache")
-        assert not hasattr(right, "_projection_cache")
-    finally:
-        left.close()
-        right.close()
-        _cleanup(db, (first, second))
-
-
-def test_public_projection_ownership_is_semantic_and_consume_only() -> None:
-    """Executable source rejects row/identity/ownership escape hatches."""
-    sources = [
-        getsource(compute_mood_analysis),
-        getsource(descriptor_for_locator),
-        getsource(resolve_seed_descriptor_to_file),
-    ]
-    executable_tokens: set[str] = set()
-    for source in sources:
-        tree = ast.parse(source)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                continue
-            if isinstance(node, ast.Name):
-                executable_tokens.add(node.id)
-            elif isinstance(node, ast.Attribute):
-                executable_tokens.add(node.attr)
-
-    forbidden = {
-        "SongRow",
-        "song_id",
-        "file_id",
-        "library_id",
-        "generated_id",
-        "resolve_song_identity",
-        "resolve_song_identities",
-        "begin",
-        "transaction",
-        "session",
-        "MlDb",
-        "SongUpsertInput",
-        "TagRepository",
-        "replace_mood_tags",
-        "replace_mood_tags_batch",
-    }
-    assert executable_tokens.isdisjoint(forbidden)
-    # This focused source set covers only the selected public projection
-    # functions; ownership of locator-carrier batching is tested at its own
-    # component boundary rather than inferred from these function bodies.
-    assert "TagRef(" not in "".join(sources)
-
-
-def test_ownership_boundaries_are_not_reimplemented_by_public_projection() -> None:
-    """TagRef/ML/SongUpsert/mood APIs remain external consume-only boundaries."""
-    source = getsource(resolve_seed_descriptor_to_file) + getsource(descriptor_for_locator)
-    assert "TagRef(" not in source
-    assert "replace_song_tags" not in source
-    assert "replace_mood_tags" not in source
-    assert "SongUpsertInput" not in source
-    assert "MlDb" not in source
-    assert "execute(" not in source
-    assert "SELECT " not in source

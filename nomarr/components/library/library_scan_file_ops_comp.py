@@ -106,6 +106,9 @@ def _upsert_batch(db: Database, library: Library, file_docs: list[dict[str, Any]
 # ---------------------------------------------------------------------------
 
 
+_SNAPSHOT_LIMIT = 1_000_000
+
+
 def snapshot_existing_files(
     db: Database,
     library: Library,
@@ -124,8 +127,12 @@ def snapshot_existing_files(
         files.
 
     """
-    files_tuple = list_songs(db, library=library, limit=1_000_000, offset=0)
-    existing_files_dict: dict[str, HydratedSong] = {f.song.path: f for f in files_tuple[0]}
+    songs, total = list_songs(db, library=library, limit=_SNAPSHOT_LIMIT, offset=0)
+    if total > len(songs):
+        # A partial snapshot would make the songs left out look new; refuse rather than guess.
+        msg = f"Library has {total} songs; a scan snapshot holds at most {_SNAPSHOT_LIMIT}"
+        raise RuntimeError(msg)
+    existing_files_dict: dict[str, HydratedSong] = {f.song.path: f for f in songs}
     has_tagged_files = library_has_tagged_files(db, library)
     return existing_files_dict, has_tagged_files
 

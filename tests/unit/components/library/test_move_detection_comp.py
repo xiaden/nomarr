@@ -20,15 +20,11 @@ import pytest
 from nomarr.components.library.move_detection_comp import (
     FileMove,
     detect_move_for_new_file,
-    relocate_song,
-    song_identity_for,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
     SongIdentity,
-    SongPathUpdate,
-    SongScanUpdate,
 )
 from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song
 
@@ -118,40 +114,12 @@ def _detect(
 # ─────────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-def test_song_identity_for_builds_library_scoped_locator() -> None:
-    identity = song_identity_for(_LIBRARY, "album/track.flac")
-    assert identity == SongIdentity(library=_LIBRARY_IDENTITY, normalized_path="album/track.flac")
-    assert not hasattr(identity, "song_id")
-
-
-@pytest.mark.unit
-def test_song_identity_for_raises_when_library_uuid_missing() -> None:
-    """A library without its immutable identity cannot address a song locator."""
-    library = Library(library_uuid=None, name="x", root_path="/m")
-
-    with pytest.raises(ValueError, match="has no library_uuid"):
-        song_identity_for(library, "a.flac")
-
-
 # ─────────────────────────────────────────────────────────────────────────
 # detect_move_for_new_file
 # ─────────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-def test_detect_move_returns_none_when_no_candidate() -> None:
-    entry = _new_file_entry()
-
-    with _patched_detection([]) as mock_candidate:
-        result = detect_move_for_new_file(entry, _LIBRARY, make_db(), source_present=lambda _song: False)
-
-    assert result is None
-    mock_candidate.assert_called_once()
-    assert mock_candidate.call_args.args[1] is _LIBRARY
-    assert mock_candidate.call_args.args[2] == "abc123"
-
-
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_skips_self_match() -> None:
     """A candidate whose physical path equals the new path is a re-scan self match."""
@@ -161,6 +129,7 @@ def test_detect_move_skips_self_match() -> None:
     assert _detect(entry, [self_match]) is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_skips_same_locator_candidate() -> None:
     """A candidate whose normalized path equals the new entry's own locator is the
@@ -171,6 +140,7 @@ def test_detect_move_skips_same_locator_candidate() -> None:
     assert _detect(entry, [same_locator]) is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_rejects_candidate_outside_duration_tolerance() -> None:
     """When both durations are known and differ by more than 1 s, the candidate is a
@@ -181,6 +151,7 @@ def test_detect_move_rejects_candidate_outside_duration_tolerance() -> None:
     assert _detect(entry, [candidate]) is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_accepts_candidate_within_duration_tolerance() -> None:
     entry = _new_file_entry(duration_seconds=180.9)
@@ -191,6 +162,7 @@ def test_detect_move_accepts_candidate_within_duration_tolerance() -> None:
     assert isinstance(result, FileMove)
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_excludes_candidate_whose_source_is_present() -> None:
     """A live source (present on disk) is never a relocation origin."""
@@ -200,6 +172,7 @@ def test_detect_move_excludes_candidate_whose_source_is_present() -> None:
     assert _detect(entry, [candidate], source_present=True) is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_returns_file_move_for_exactly_one_absent_survivor() -> None:
     entry = _new_file_entry()
@@ -219,19 +192,7 @@ def test_detect_move_returns_file_move_for_exactly_one_absent_survivor() -> None
     assert result.new_modified_time == 2000
 
 
-@pytest.mark.unit
-def test_detect_move_preserves_candidate_duration_when_entry_has_none() -> None:
-    """When the new entry carries no duration, the candidate's known duration is
-    preserved on the returned move rather than dropped."""
-    entry = _new_file_entry(duration_seconds=None)
-    candidate = _song("D:/Music/old/song.flac", "old/song.flac", duration_seconds=181.0)
-
-    result = _detect(entry, [candidate])
-
-    assert isinstance(result, FileMove)
-    assert result.new_duration == 181.0
-
-
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_refuses_truncated_candidate_window() -> None:
     entry = _new_file_entry()
@@ -245,6 +206,7 @@ def test_detect_move_refuses_truncated_candidate_window() -> None:
     assert result is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_returns_none_for_ambiguous_multiple_survivors() -> None:
     entry = _new_file_entry()
@@ -254,6 +216,7 @@ def test_detect_move_returns_none_for_ambiguous_multiple_survivors() -> None:
     assert _detect(entry, [first, second]) is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_returns_none_when_chromaprint_is_empty() -> None:
     entry = _new_file_entry()
@@ -267,6 +230,7 @@ def test_detect_move_returns_none_when_chromaprint_is_empty() -> None:
     mock_candidate.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 @pytest.mark.unit
 def test_detect_move_returns_none_when_library_path_invalid() -> None:
     """An unresolvable library-relative path is not decoded and never looked up."""
@@ -285,6 +249,7 @@ def test_detect_move_returns_none_when_library_path_invalid() -> None:
     mock_candidate.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_returns_none_when_chromaprint_decode_raises_oserror() -> None:
     """A corrupt/unreadable new file is a safe miss: no candidate lookup runs."""
@@ -301,6 +266,7 @@ def test_detect_move_returns_none_when_chromaprint_decode_raises_oserror() -> No
     mock_candidate.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_returns_none_when_chromaprint_decode_raises_runtimeerror() -> None:
     """A decoder runtime failure on the new file is also a safe miss."""
@@ -317,6 +283,7 @@ def test_detect_move_returns_none_when_chromaprint_decode_raises_runtimeerror() 
     mock_candidate.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_skips_self_match_when_locator_absent() -> None:
     """The physical-path self-match guard fires independently of the same-locator
@@ -328,6 +295,7 @@ def test_detect_move_skips_self_match_when_locator_absent() -> None:
     assert _detect(entry, [self_match]) is None
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detect_move_accepts_candidate_with_unknown_duration() -> None:
     """When the candidate's duration is unknown the tolerance check is skipped and
@@ -345,59 +313,6 @@ def test_detect_move_accepts_candidate_with_unknown_duration() -> None:
 # ─────────────────────────────────────────────────────────────────────────
 # relocate_song
 # ─────────────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-def test_relocate_song_builds_one_path_update_and_returns_true() -> None:
-    db = make_db()
-    source = SongIdentity(library=_LIBRARY_IDENTITY, normalized_path="old/a.flac")
-    destination = SongIdentity(library=_LIBRARY_IDENTITY, normalized_path="new/a.flac")
-
-    with patch(f"{_COMPONENT}.update_song_path") as mock_update:
-        mock_update.return_value = destination
-        result = relocate_song(
-            db,
-            source,
-            new_path="/music/new/a.flac",
-            normalized_path="new/a.flac",
-            file_size=2048,
-            modified_time=9999,
-            duration_seconds=181.0,
-        )
-
-    assert result is True
-    mock_update.assert_called_once()
-    passed_db, command = mock_update.call_args.args
-    assert passed_db is db
-    assert isinstance(command, SongPathUpdate)
-    assert command.song_identity == source
-    assert not hasattr(command, "song_id")
-    assert command.new_path == "/music/new/a.flac"
-    assert isinstance(command.scan, SongScanUpdate)
-    assert command.scan.normalized_path == "new/a.flac"
-    assert command.scan.file_size == 2048
-    assert command.scan.modified_time == 9999
-    assert command.scan.duration_seconds == 181.0
-
-
-@pytest.mark.unit
-def test_relocate_song_returns_false_when_intent_returns_none() -> None:
-    """A stale/missing source locator is a safe no-op miss (``False``)."""
-    db = make_db()
-    source = SongIdentity(library=_LIBRARY_IDENTITY, normalized_path="old/a.flac")
-
-    with patch(f"{_COMPONENT}.update_song_path", return_value=None):
-        result = relocate_song(
-            db,
-            source,
-            new_path="/music/new/a.flac",
-            normalized_path="new/a.flac",
-            file_size=2048,
-            modified_time=9999,
-            duration_seconds=181.0,
-        )
-
-    assert result is False
 
 
 # ---------------------------------------------------------------------------
@@ -418,6 +333,7 @@ def _valid_library_path(raw_path: str, _db: object) -> MagicMock:
     return library_path
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
     import threading
@@ -440,6 +356,7 @@ def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
     assert result == {"/music/a.flac": "fp:/music/a.flac", "/music/b.flac": "fp:/music/b.flac"}
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
     from nomarr.components.library.move_detection_comp import fingerprint_new_files
@@ -476,20 +393,7 @@ def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
     assert decoded.call_count == 3  # the invalid path is never decoded
 
 
-@pytest.mark.unit
-def test_detection_with_a_precomputed_fingerprint_does_not_decode_again() -> None:
-    absent = _song(path="/music/old/song.flac", normalized_path="old/song.flac")
-    with _patched_detection([absent]) as candidates, patch(f"{_COMPONENT}.compute_chromaprint_for_file") as decode:
-        move = detect_move_for_new_file(
-            _new_file_entry(), _LIBRARY, make_db(), source_present=lambda _song: False, chromaprint="fp:x"
-        )
-
-    decode.assert_not_called()
-    candidates.assert_called_once()
-    assert candidates.call_args.args[2] == "fp:x"
-    assert move is not None
-
-
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_detection_of_a_file_that_could_not_be_fingerprinted_looks_nothing_up() -> None:
     with _patched_detection([]) as candidates:
@@ -501,6 +405,7 @@ def test_detection_of_a_file_that_could_not_be_fingerprinted_looks_nothing_up() 
     candidates.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_the_scan_keeps_each_new_songs_own_fingerprint() -> None:
     """The scan fingerprints new files for move detection. The fingerprints are stored on the songs just

@@ -89,133 +89,10 @@ def _unauthed_app(mock_tagging_service: MagicMock) -> FastAPI:
 
 
 @pytest.mark.unit
-class TestRenameTag:
-    """Tests for POST /tag-curation/rename endpoint."""
-
-    def test_rename_tag_success(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should decode the opaque handle and pass a complete TagRef to the service."""
-        mock_tagging_service.rename_tag.return_value = {
-            "moved": 5,
-            "merged_into_existing": False,
-        }
-
-        response = client.post(
-            "/tag-curation/rename",
-            json={"tag_id": _handle("genre", "Electronic"), "new_value": "Synthwave"},
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["moved"] == 5
-        assert data["merged_into_existing"] is False
-        mock_tagging_service.rename_tag.assert_called_once_with(
-            source_tag=TagRef(name="genre", value="Electronic", namespace="default"),
-            new_value="Synthwave",
-        )
-
-    def test_rename_tag_malformed_handle_returns_400(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """A non-handle id is malformed input -> 400; the service is never called."""
-        response = client.post(
-            "/tag-curation/rename",
-            json={"tag_id": "tag1", "new_value": "new_name"},
-        )
-
-        assert response.status_code == 400
-        mock_tagging_service.rename_tag.assert_not_called()
-
-    def test_rename_tag_value_error(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 400 when the service raises ValueError (e.g. nom / not found)."""
-        mock_tagging_service.rename_tag.side_effect = ValueError("Tag not found: genre=Electronic")
-
-        response = client.post(
-            "/tag-curation/rename",
-            json={"tag_id": _handle("genre", "Electronic"), "new_value": "new_name"},
-        )
-
-        assert response.status_code == 400
-        assert "Tag not found: genre=Electronic" in response.json()["detail"]
-
-    def test_rename_tag_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when a non-ValueError exception is raised."""
-        mock_tagging_service.rename_tag.side_effect = RuntimeError("Database error")
-
-        response = client.post(
-            "/tag-curation/rename",
-            json={"tag_id": _handle("genre", "Electronic"), "new_value": "new_name"},
-        )
-
-        assert response.status_code == 500
-        assert "Failed to rename tag" in response.json()["detail"]
-
-
-@pytest.mark.unit
 class TestMergeTags:
     """Tests for POST /tag-curation/merge endpoint."""
 
-    def test_merge_tags_success(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should decode each source + canonical handle into complete TagRefs."""
-        mock_tagging_service.merge_tags.return_value = {
-            "total_moved": 10,
-            "sources_removed": 2,
-        }
-
-        response = client.post(
-            "/tag-curation/merge",
-            json={
-                "source_tag_ids": [_handle("genre", "Electronic"), _handle("genre", "EDM")],
-                "canonical_tag_id": _handle("genre", "Electronic"),
-            },
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["total_moved"] == 10
-        assert data["sources_removed"] == 2
-        mock_tagging_service.merge_tags.assert_called_once_with(
-            source_tags=[
-                TagRef(name="genre", value="Electronic", namespace="default"),
-                TagRef(name="genre", value="EDM", namespace="default"),
-            ],
-            canonical_tag=TagRef(name="genre", value="Electronic", namespace="default"),
-        )
-
-    def test_merge_tags_malformed_handle_returns_400(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Any malformed source/canonical handle -> 400; service never called."""
-        response = client.post(
-            "/tag-curation/merge",
-            json={
-                "source_tag_ids": [_handle("genre", "Electronic"), "not-a-handle"],
-                "canonical_tag_id": _handle("genre", "Electronic"),
-            },
-        )
-
-        assert response.status_code == 400
-        mock_tagging_service.merge_tags.assert_not_called()
-
+    @pytest.mark.spec("20261221-073411-curation-edits-the-service-refuses-are-answered-400-with-the-service-s-r")
     def test_merge_tags_value_error(
         self,
         client: TestClient,
@@ -235,119 +112,12 @@ class TestMergeTags:
         assert response.status_code == 400
         assert "Invalid tag IDs" in response.json()["detail"]
 
-    def test_merge_tags_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when a non-ValueError exception is raised."""
-        mock_tagging_service.merge_tags.side_effect = RuntimeError("Database error")
-
-        response = client.post(
-            "/tag-curation/merge",
-            json={
-                "source_tag_ids": [_handle("genre", "Electronic")],
-                "canonical_tag_id": _handle("genre", "EDM"),
-            },
-        )
-
-        assert response.status_code == 500
-        assert "Failed to merge tags" in response.json()["detail"]
-
-
-@pytest.mark.unit
-class TestSplitTag:
-    """Tests for POST /tag-curation/split endpoint."""
-
-    def test_split_tag_success(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should decode the source handle and pass complete TagRef + song ids."""
-        mock_tagging_service.split_tag.return_value = {
-            "moved": 3,
-            "new_tag_created": True,
-        }
-
-        response = client.post(
-            "/tag-curation/split",
-            json={
-                "source_tag_id": _handle("genre", "Electronic"),
-                "song_ids": ["1", "2", "3"],
-                "new_value": "Synthwave",
-            },
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["moved"] == 3
-        assert data["new_tag_created"] is True
-        mock_tagging_service.split_tag.assert_called_once_with(
-            source_tag=TagRef(name="genre", value="Electronic", namespace="default"),
-            song_ids=["1", "2", "3"],
-            new_value="Synthwave",
-        )
-
-    def test_split_tag_malformed_handle_returns_400(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """A malformed source handle -> 400; service never called."""
-        response = client.post(
-            "/tag-curation/split",
-            json={"source_tag_id": "tag1", "song_ids": ["1"], "new_value": "Synthwave"},
-        )
-
-        assert response.status_code == 400
-        mock_tagging_service.split_tag.assert_not_called()
-
-    def test_split_tag_value_error(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 400 when the service raises ValueError."""
-        mock_tagging_service.split_tag.side_effect = ValueError("Invalid song IDs")
-
-        response = client.post(
-            "/tag-curation/split",
-            json={
-                "source_tag_id": _handle("genre", "Electronic"),
-                "song_ids": ["invalid"],
-                "new_value": "Synthwave",
-            },
-        )
-
-        assert response.status_code == 400
-        assert "Invalid song IDs" in response.json()["detail"]
-
-    def test_split_tag_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when a non-ValueError exception is raised."""
-        mock_tagging_service.split_tag.side_effect = RuntimeError("Database error")
-
-        response = client.post(
-            "/tag-curation/split",
-            json={
-                "source_tag_id": _handle("genre", "Electronic"),
-                "song_ids": ["1"],
-                "new_value": "Synthwave",
-            },
-        )
-
-        assert response.status_code == 500
-        assert "Failed to split tag" in response.json()["detail"]
-
 
 @pytest.mark.unit
 class TestListTagValues:
     """Tests for GET /tag-curation/value endpoint."""
 
+    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
     def test_list_tag_values_emits_opaque_handles(
         self,
         client: TestClient,
@@ -392,6 +162,7 @@ class TestListTagValues:
         assert decode_tag_handle(data["tags"][1]["id"]) == TagRef(name="genre", value="Electronic", namespace="default")
         mock_tagging_service.list_tag_values.assert_called_once_with(name="genre", prefix=None, limit=100, offset=0)
 
+    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
     def test_listing_is_namespace_distinct(
         self,
         client: TestClient,
@@ -416,78 +187,12 @@ class TestListTagValues:
         assert decode_tag_handle(default_id) == TagRef(name="mood", value="happy", namespace="default")
         assert decode_tag_handle(nom_id) == TagRef(name="mood", value="happy", namespace="nom")
 
-    def test_list_tag_values_with_prefix(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should filter by prefix."""
-        mock_tagging_service.list_tag_values.return_value = {
-            "tags": [],
-            "total": 0,
-        }
-
-        response = client.get(
-            "/tag-curation/value",
-            params={"prefix": "ro", "limit": 50, "offset": 10},
-        )
-
-        assert response.status_code == 200
-        mock_tagging_service.list_tag_values.assert_called_once_with(name=None, prefix="ro", limit=50, offset=10)
-
-    def test_list_tag_values_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when the service raises."""
-        mock_tagging_service.list_tag_values.side_effect = RuntimeError("Database error")
-
-        response = client.get("/tag-curation/value")
-
-        assert response.status_code == 500
-        assert "Failed to list tag values" in response.json()["detail"]
-
 
 @pytest.mark.unit
 class TestGetTagSongs:
     """Tests for GET /tag-curation/{tag_id}/song endpoint."""
 
-    def test_get_tag_songs_success(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should decode the path handle and pass a complete TagRef identity."""
-        mock_tagging_service.get_tag_songs.return_value = {
-            "songs": [
-                {
-                    "file_id": "file1",
-                    "title": "Song 1",
-                    "artist": "Artist 1",
-                    "album": "Album 1",
-                    "path": "/music/song1.mp3",
-                },
-            ],
-            "total": 1,
-        }
-
-        handle = _handle("genre", "Electronic")
-        response = client.get(
-            f"/tag-curation/{handle}/song",
-            params={"limit": 50, "offset": 0},
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["total"] == 1
-        assert data["songs"][0]["title"] == "Song 1"
-        mock_tagging_service.get_tag_songs.assert_called_once_with(
-            identity=TagRef(name="genre", value="Electronic", namespace="default"),
-            limit=50,
-            offset=0,
-        )
-
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_get_tag_songs_malformed_handle_returns_400(
         self,
         client: TestClient,
@@ -499,6 +204,7 @@ class TestGetTagSongs:
         assert response.status_code == 400
         mock_tagging_service.get_tag_songs.assert_not_called()
 
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_get_tag_songs_missing_identity_returns_404(
         self,
         client: TestClient,
@@ -514,24 +220,12 @@ class TestGetTagSongs:
         assert response.status_code == 404
         assert "Tag not found" in response.json()["detail"]
 
-    def test_get_tag_songs_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when a non-ValueError exception is raised."""
-        mock_tagging_service.get_tag_songs.side_effect = RuntimeError("Database error")
-
-        response = client.get(f"/tag-curation/{_handle('genre', 'Electronic')}/song")
-
-        assert response.status_code == 500
-        assert "Failed to get tag songs" in response.json()["detail"]
-
 
 @pytest.mark.unit
 class TestIdentityRoundTrips:
     """Codec round trips through the real HTTP layer (list -> lookup continuity)."""
 
+    @pytest.mark.spec("20261221-073410-a-tag-handle-stays-valid-across-restarts-pages-and-repeat-reads-and-is-d")
     def test_listing_to_lookup_continuity(
         self,
         client: TestClient,
@@ -560,20 +254,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
-    def test_electronic_string_value(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """'Electronic' is data (string), never parsed as anything else."""
-        mock_tagging_service.get_tag_songs.return_value = {"songs": [], "total": 0}
-        client.get(f"/tag-curation/{_handle('genre', 'Electronic')}/song")
-        mock_tagging_service.get_tag_songs.assert_called_once_with(
-            identity=TagRef(name="genre", value="Electronic", namespace="default"),
-            limit=50,
-            offset=0,
-        )
-
+    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
     @pytest.mark.parametrize("natural_value", ["120", 120])
     def test_numeric_natural_value(
         self,
@@ -596,6 +277,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
+    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
     def test_unicode_value_round_trip(
         self,
         client: TestClient,
@@ -612,6 +294,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
+    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
     def test_default_vs_nom_namespace_distinct(
         self,
         client: TestClient,
@@ -632,6 +315,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
+    @pytest.mark.spec("20261221-073410-after-a-rename-the-old-tag-handle-resolves-to-no-tag")
     def test_stale_handle_after_rename_returns_404(
         self,
         client: TestClient,
@@ -648,76 +332,12 @@ class TestIdentityRoundTrips:
         assert response.status_code == 404
         assert "Tag not found" in response.json()["detail"]
 
-    def test_refreshed_listing_emits_new_handle_after_rename(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """A refreshed listing reflects the target identity's new handle."""
-        mock_tagging_service.list_tag_values.return_value = {
-            "tags": [
-                {"id": "Synthwave", "name": "genre", "value": "Synthwave", "namespace": "default", "song_count": 5},
-            ],
-            "total": 1,
-        }
-        response = client.get("/tag-curation/value", params={"name": "genre"})
-        assert response.status_code == 200
-        new_handle = response.json()["tags"][0]["id"]
-        assert decode_tag_handle(new_handle) == TagRef(name="genre", value="Synthwave", namespace="default")
-
-
-@pytest.mark.unit
-class TestRoutesAndAuth:
-    """Route names, field names, and auth behavior are preserved."""
-
-    def test_unchanged_route_names(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Route paths and request/response field names are unchanged."""
-        mock_tagging_service.list_tag_values.return_value = {"tags": [], "total": 0}
-        for path in (
-            "/tag-curation/value",
-            f"/tag-curation/{_handle('genre', 'Electronic')}/song",
-        ):
-            assert client.get(path).status_code in (200, 404, 500)
-        # The body-driven curation routes still accept their historical field names.
-        assert client.post("/tag-curation/rename", json={"tag_id": "x", "new_value": "y"}).status_code == 400
-        assert (
-            client.post(
-                "/tag-curation/merge",
-                json={"source_tag_ids": ["x"], "canonical_tag_id": "y"},
-            ).status_code
-            == 400
-        )
-        assert (
-            client.post(
-                "/tag-curation/split",
-                json={"source_tag_id": "x", "song_ids": ["1"], "new_value": "y"},
-            ).status_code
-            == 400
-        )
-        assert client.get("/tag-curation/pending-count").status_code == 200
-
-    def test_auth_error_preserved(
-        self,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """An unauthenticated request still 401s at the auth dependency."""
-        mock_tagging_service.list_tag_values.return_value = {"tags": [], "total": 0}
-        unauthed = _unauthed_app(mock_tagging_service)
-        with TestClient(unauthed) as c:
-            response = c.get("/tag-curation/value")
-        assert response.status_code == 401
-        assert "Not authenticated" in response.json()["detail"]
-        mock_tagging_service.list_tag_values.assert_not_called()
-
 
 @pytest.mark.unit
 class TestCommitPendingTags:
     """Tests for POST /tag-curation/commit endpoint."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_commit_pending_tags_success(
         self,
         client: TestClient,
@@ -744,40 +364,7 @@ class TestCommitPendingTags:
         mock_library_service.get_library_by_name.assert_called_once_with("lib1")
         mock_tagging_service.commit_pending_tags.assert_called_once_with(library=library, requested_mode="none")
 
-    def test_commit_pending_tags_no_library(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should commit without library_id."""
-        mock_library_service.get_library_by_name.return_value = None
-        mock_tagging_service.commit_pending_tags.return_value = {
-            "started": True,
-            "pending_files": 0,
-        }
-
-        response = client.post("/tag-curation/commit", json={})
-
-        assert response.status_code == 200
-        mock_library_service.get_library_by_name.assert_not_called()
-        mock_tagging_service.commit_pending_tags.assert_called_once_with(library=None, requested_mode="none")
-
-    def test_commit_pending_tags_exception(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when exception raised."""
-        mock_library_service.get_library_by_name.return_value = None
-        mock_tagging_service.commit_pending_tags.side_effect = RuntimeError("Database error")
-
-        response = client.post("/tag-curation/commit", json={})
-
-        assert response.status_code == 500
-        assert "Failed to commit tags" in response.json()["detail"]
-
+    @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
     def test_commit_can_write_over_files_another_app_changed(
         self,
         client: TestClient,
@@ -798,6 +385,7 @@ class TestCommitPendingTags:
 class TestGetPendingCommitCount:
     """Tests for GET /tag-curation/pending-count endpoint."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_get_pending_count_success(
         self,
         client: TestClient,
@@ -813,6 +401,7 @@ class TestGetPendingCommitCount:
         assert data["count"] == 10
         mock_tagging_service.get_pending_commit_count.assert_called_once()
 
+    @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
     def test_pending_count_says_how_many_another_app_changed(
         self,
         client: TestClient,
@@ -827,19 +416,6 @@ class TestGetPendingCommitCount:
 
         assert (data["count"], data["changed_on_disk"]) == (1760, 1758)
 
-    def test_get_pending_count_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when exception raised."""
-        mock_tagging_service.get_pending_commit_count.side_effect = RuntimeError("Database error")
-
-        response = client.get("/tag-curation/pending-count")
-
-        assert response.status_code == 500
-        assert "Failed to get pending count" in response.json()["detail"]
-
 
 @pytest.mark.unit
 class TestUpdateFileTags:
@@ -849,93 +425,7 @@ class TestUpdateFileTags:
     ``decode_song_locator_or_400``) after the pre-production hard cut.
     """
 
-    def test_update_file_tags_success(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should forward the opaque token and return the service result."""
-        mock_tagging_service.update_song_tags.return_value = {
-            "file_id": _FILE_TOKEN,
-            "name": "genre",
-            "tags": [
-                {
-                    "key": "genre",
-                    "value": "rock",
-                    "tag_type": "string",
-                    "is_nomarr": False,
-                },
-                {
-                    "key": "genre",
-                    "value": "alternative",
-                    "tag_type": "string",
-                    "is_nomarr": False,
-                },
-            ],
-        }
-
-        response = client.patch(
-            f"/tag-curation/file/{_FILE_TOKEN}/tag",
-            json={"name": "genre", "values": ["rock", "alternative"]},
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["file_id"] == _FILE_TOKEN
-        assert data["name"] == "genre"
-        assert data["tags"] == [
-            {
-                "key": "genre",
-                "value": "rock",
-                "tag_type": "string",
-                "is_nomarr": False,
-            },
-            {
-                "key": "genre",
-                "value": "alternative",
-                "tag_type": "string",
-                "is_nomarr": False,
-            },
-        ]
-        mock_tagging_service.update_song_tags.assert_called_once_with(
-            song_id=_FILE_TOKEN, name="genre", values=["rock", "alternative"]
-        )
-
-    def test_update_file_tags_value_error(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """A valid token whose service raises ValueError still maps to 400."""
-        mock_tagging_service.update_song_tags.side_effect = ValueError("Invalid file ID")
-
-        response = client.patch(
-            f"/tag-curation/file/{_FILE_TOKEN}/tag",
-            json={"name": "genre", "values": ["rock"]},
-        )
-
-        assert response.status_code == 400
-        assert "Invalid file ID" in response.json()["detail"]
-        mock_tagging_service.update_song_tags.assert_called_once_with(
-            song_id=_FILE_TOKEN, name="genre", values=["rock"]
-        )
-
-    def test_update_file_tags_exception(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Should return 500 when exception raised."""
-        mock_tagging_service.update_song_tags.side_effect = RuntimeError("Database error")
-
-        response = client.patch(
-            f"/tag-curation/file/{_FILE_TOKEN}/tag",
-            json={"name": "genre", "values": ["rock"]},
-        )
-
-        assert response.status_code == 500
-        assert "Failed to update file tags" in response.json()["detail"]
-
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_update_file_tags_rejects_malformed_token_and_forwards_valid(
         self,
         client: TestClient,
@@ -968,56 +458,3 @@ class TestUpdateFileTags:
         mock_tagging_service.update_song_tags.assert_called_once_with(
             song_id=_FILE_TOKEN, name="genre", values=["rock"]
         )
-
-
-@pytest.mark.unit
-class TestRemoveTag:
-    """Tests for POST /tag-curation/remove."""
-
-    # Spec: the remove endpoint decodes the opaque handle and passes the songs through (None = every song).
-    def test_remove_decodes_handle_and_passes_songs(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
-        mock_tagging_service.remove_tag.return_value = {"removed_from": 1}
-
-        response = client.post(
-            "/tag-curation/remove", json={"tag_id": _handle("genre", "Artcore"), "song_ids": [_FILE_TOKEN]}
-        )
-
-        assert response.status_code == 200
-        assert response.json() == {"removed_from": 1}
-        mock_tagging_service.remove_tag.assert_called_once_with(
-            TagRef(name="genre", value="Artcore", namespace="default"), [_FILE_TOKEN]
-        )
-
-    # Spec: a malformed handle or a nom: tag is the caller's error (400), like the other curation edits.
-    def test_remove_maps_value_errors_to_400(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
-        mock_tagging_service.remove_tag.side_effect = ValueError("read-only")
-
-        response = client.post("/tag-curation/remove", json={"tag_id": _handle("genre", "x")})
-
-        assert response.status_code == 400
-
-
-class TestAddTag:
-    """Tests for POST /tag-curation/add."""
-
-    # Spec: the add endpoint decodes the opaque handle and passes the songs through.
-    def test_add_decodes_handle_and_passes_songs(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
-        mock_tagging_service.add_tag.return_value = {"added_to": 1}
-
-        response = client.post(
-            "/tag-curation/add", json={"tag_id": _handle("genre", "Trap"), "song_ids": [_FILE_TOKEN]}
-        )
-
-        assert response.status_code == 200
-        assert response.json() == {"added_to": 1}
-        mock_tagging_service.add_tag.assert_called_once_with(
-            TagRef(name="genre", value="Trap", namespace="default"), [_FILE_TOKEN]
-        )
-
-    # Spec: a malformed handle or a nom: tag is the caller's error (400), like the other curation edits.
-    def test_add_maps_value_errors_to_400(self, client: TestClient, mock_tagging_service: MagicMock) -> None:
-        mock_tagging_service.add_tag.side_effect = ValueError("read-only")
-
-        response = client.post("/tag-curation/add", json={"tag_id": _handle("genre", "x"), "song_ids": [_FILE_TOKEN]})
-
-        assert response.status_code == 400

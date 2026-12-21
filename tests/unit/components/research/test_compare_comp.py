@@ -11,6 +11,7 @@ import pytest
 from nomarr.components.research.compare_comp import ranked_playlist, sign_test_p, tally
 
 
+@pytest.mark.spec("20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without")
 @pytest.mark.unit
 def test_a_playlist_is_the_best_ranked_songs_with_no_cap_per_artist() -> None:
     """An artist's songs are kept as ranked, however many there are; only the seed and repeated files are
@@ -23,11 +24,13 @@ def test_a_playlist_is_the_best_ranked_songs_with_no_cap_per_artist() -> None:
     assert ranked_playlist(ranked, length=5, exclude="seed") == ["a1", "a2", "a3", "a4", "b1"]
 
 
+@pytest.mark.spec("20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without")
 @pytest.mark.unit
 def test_a_short_ranking_gives_a_short_playlist() -> None:
     assert ranked_playlist([("a", "A", "x")], length=10, exclude="seed") == ["a"]
 
 
+@pytest.mark.spec("20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without")
 @pytest.mark.unit
 def test_one_recording_appears_once_and_never_the_seeds_own() -> None:
     """Seen in a real pair: "Born Leader — Coach Party" twice (single and album files). Files of
@@ -44,6 +47,7 @@ def test_one_recording_appears_once_and_never_the_seeds_own() -> None:
     assert result == ["x1", "x3", "x4", "x5"]
 
 
+@pytest.mark.spec("20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method")
 @pytest.mark.unit
 def test_the_sign_test_is_exact() -> None:
     assert sign_test_p(0, 0) is None
@@ -52,6 +56,7 @@ def test_the_sign_test_is_exact() -> None:
     assert sign_test_p(1, 9) == pytest.approx(0.021484375)  # 2 * 11 / 1024
 
 
+@pytest.mark.spec("20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method")
 @pytest.mark.unit
 def test_votes_are_counted_by_method_not_by_side() -> None:
     # (vote, side that held the sections playlist)

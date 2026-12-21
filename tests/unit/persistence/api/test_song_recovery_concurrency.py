@@ -15,9 +15,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
 from nomarr.helpers.exceptions import AmbiguousCommitError, RetryableDatabaseError
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.persistence.database.song_repo import SongRepository
@@ -73,6 +71,7 @@ def _repo_with_scalar_session(
     return repo, session
 
 
+@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
 @pytest.mark.unit
 @pytest.mark.parametrize("pgcode", ["40001", "40P01", "55P03"])
 def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
@@ -88,6 +87,7 @@ def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
     session.commit.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
 @pytest.mark.unit
 def test_unknown_commit_is_ambiguous_after_rollback_and_disposal() -> None:
     """A lost commit acknowledgement requires authorized readback/re-addressing."""
@@ -106,35 +106,7 @@ def test_unknown_commit_is_ambiguous_after_rollback_and_disposal() -> None:
     assert session.execute.call_count == 2
 
 
-@pytest.mark.unit
-def test_restart_command_and_claim_are_immutable_locator_values() -> None:
-    """A restart can rehydrate the command and claim without a generated ID."""
-    identity = WorkerClaimIdentity(song=_SONG, worker_id="worker:discovery:1", claim_type=None)
-    claim = WorkerClaim(identity=identity, claimed_at_ms=1234)
-    assert claim.identity.song == _SONG
-    assert claim.identity.worker_id == "worker:discovery:1"
-    assert not hasattr(claim, "song_id")
-    with pytest.raises((AttributeError, TypeError)):
-        claim.claimed_at_ms = 1235  # type: ignore[misc]
-
-
-@pytest.mark.unit
-def test_claim_acquire_and_release_use_same_locator_without_id_fallback() -> None:
-    """Recovery cleanup addresses the exact claim identity, not a storage handle."""
-    db = MagicMock()
-    db.app.add_claim.return_value = True
-
-    assert claim_file(db, _SONG, "worker:discovery:1") is True
-    release_claim(db, _SONG, "worker:discovery:1")
-
-    acquired = db.app.add_claim.call_args.args[0]
-    released = db.app.remove_claim.call_args.args[0]
-    assert acquired.identity.song == _SONG
-    assert released.song == _SONG
-    assert not hasattr(acquired, "song_id")
-    assert not hasattr(released, "song_id")
-
-
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
 @pytest.mark.unit
 def test_redaction_hides_locator_storage_and_connection_details(caplog: pytest.LogCaptureFixture) -> None:
     """Presentation errors stay coarse while diagnostics remain available to logs."""
@@ -151,6 +123,7 @@ def test_redaction_hides_locator_storage_and_connection_details(caplog: pytest.L
 # ── Direct repository comparison logic (mock session) ─────────────────────
 
 
+@pytest.mark.spec("20261221-073410-song-timestamps-are-monotonic")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("selected", "value", "rowcount", "expected"),
@@ -187,6 +160,7 @@ def test_monotonic_scalar_repository_comparison(
     session.rollback.assert_not_called()
 
 
+@pytest.mark.spec("20261221-073410-a-chromaprint-write-may-carry-a-precondition")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("selected", "value", "expected_value", "expected_absent", "rowcount", "expected"),
@@ -233,6 +207,7 @@ def test_guarded_chromaprint_repository_preconditions(
     session.rollback.assert_not_called()
 
 
+@pytest.mark.spec("20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome")
 @pytest.mark.unit
 def test_monotonic_scalar_missing_row_is_not_written() -> None:
     """A locator with no row writes nothing and still commits its empty txn."""

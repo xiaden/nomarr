@@ -14,6 +14,7 @@ def _identity() -> SongIdentity:
     )
 
 
+@pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
 @pytest.mark.unit
 def test_discover_and_claims_next_file() -> None:
     db = MagicMock()
@@ -34,6 +35,7 @@ def test_discover_and_claims_next_file() -> None:
     claim.assert_called_once_with(db, _identity(), "tag_extractor-1")
 
 
+@pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
 @pytest.mark.unit
 def test_returns_none_when_claim_is_lost() -> None:
     db = MagicMock()

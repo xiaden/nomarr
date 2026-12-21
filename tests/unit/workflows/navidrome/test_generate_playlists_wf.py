@@ -78,43 +78,7 @@ def _playlist_entry(*file_ids: str) -> dict[str, object]:
 class TestGeneratePlaylistsWorkflow:
     """Tests for the personal-playlist generation workflow."""
 
-    def test_warning_logged_when_no_taste_profile(self, caplog: pytest.LogCaptureFixture) -> None:
-        """Missing taste profile should emit a warning and return an empty list."""
-        db = _make_db()
-        workflow_logger = logging.getLogger("nomarr.workflows.navidrome.generate_playlists_wf")
-        original_propagate = workflow_logger.propagate
-        workflow_logger.propagate = True
-
-        try:
-            with (
-                patch(
-                    "nomarr.workflows.navidrome.generate_playlists_wf.compute_taste_profile",
-                    return_value=None,
-                ),
-                caplog.at_level(logging.WARNING, logger="nomarr.workflows.navidrome.generate_playlists_wf"),
-            ):
-                result = generate_playlists(
-                    db,
-                    user_id="user-1",
-                    top_plays=_mock_plays("track-1"),
-                    backbone_id="effnet-discogs",
-                    # library_key removed per ADR-036
-                    enabled_types=["familiar"],
-                    half_life_days=30.0,
-                    top_n=200,
-                    max_songs=50,
-                    min_play_count=3,
-                    min_songs=10,
-                    pp_max_clusters=10,
-                )
-        finally:
-            workflow_logger.propagate = original_propagate
-
-        assert result == []
-        assert any(
-            record.levelno == logging.WARNING and "No taste profile" in record.getMessage() for record in caplog.records
-        )
-
+    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
     def test_warning_logged_when_all_playlists_filtered_by_min_songs(
         self,
         caplog: pytest.LogCaptureFixture,
@@ -167,6 +131,9 @@ class TestGeneratePlaylistsWorkflow:
             for record in caplog.records
         )
 
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
     def test_generates_playlist_from_typed_cold_vectors(self) -> None:
         """The workflow consumes typed vectors and opaque locator tokens, not rows."""
         db = _make_db()
@@ -220,6 +187,7 @@ class TestGeneratePlaylistsWorkflow:
         ]
         db.ml.get_song_vector.assert_called()
 
+    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
     def test_returns_empty_when_no_taste_profile(self) -> None:
         """Behavior should remain an empty list when no taste profile exists."""
         db = _make_db()

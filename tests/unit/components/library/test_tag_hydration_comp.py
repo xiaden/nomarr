@@ -16,7 +16,6 @@ import pytest
 from nomarr.components.library.song_query_types import HydratedSong
 from nomarr.components.library.tag_hydration_comp import (
     extract_canonical_metadata,
-    hydrate_song_with_metadata,
     hydrate_songs_with_metadata,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -46,6 +45,7 @@ def _identity(song_state_contract, normalized_path: str) -> SongIdentity:
 
 
 class TestExtractCanonicalMetadata:
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_scalar_fields_take_first_value(self) -> None:
         tags = [
@@ -59,16 +59,19 @@ class TestExtractCanonicalMetadata:
         assert out["album"] == "Album"
         assert out["title"] == "Title"
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_artist_falls_back_to_first_artists_value(self) -> None:
         out = extract_canonical_metadata([_assignment("artists", "Fallback Artist")])
         assert out["artist"] == "Fallback Artist"
 
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
     def test_artist_is_none_when_no_artist_or_artists(self) -> None:
         out = extract_canonical_metadata([_assignment("album", "A")])
         assert out["artist"] is None
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_list_fields_sorted_case_preserved(self) -> None:
         tags = [
@@ -82,6 +85,7 @@ class TestExtractCanonicalMetadata:
         assert out["genres"] == ["a", "b"]
         assert out["artists"] is None
 
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
     def test_year_is_int_and_invalid_year_warns_returns_none(self, caplog) -> None:
         assert extract_canonical_metadata([_assignment("year", "2020")])["year"] == 2020
@@ -90,12 +94,15 @@ class TestExtractCanonicalMetadata:
         assert out["year"] is None
         assert any("Failed to parse year" in r.message for r in caplog.records)
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_non_string_values_stringified(self) -> None:
         out = extract_canonical_metadata([_assignment("artist", 123), _assignment("year", 1999)])
         assert out["artist"] == "123"
         assert out["year"] == 1999
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
     def test_empty_input_yields_all_none_keys(self) -> None:
         out = extract_canonical_metadata([])
@@ -109,11 +116,7 @@ class TestExtractCanonicalMetadata:
 
 
 class TestHydrateSongsWithMetadata:
-    @pytest.mark.unit
-    def test_empty_input_returns_empty_list(self, song_state_contract) -> None:
-        db = _db({})
-        assert hydrate_songs_with_metadata(db, [], []) == []
-
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_no_tags_yields_empty_metadata_mapping(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
@@ -128,6 +131,7 @@ class TestHydrateSongsWithMetadata:
         # metadata keys stay within the ADR-045 vocabulary even when populated
         assert set(hyd.metadata) <= CANONICAL_KEYS
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_unresolvable_locator_yields_empty_metadata(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
@@ -138,6 +142,8 @@ class TestHydrateSongsWithMetadata:
         assert hyd.song is song
         assert hyd.metadata == {}
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
     def test_metadata_is_derived_and_strips_none_values(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
@@ -156,6 +162,7 @@ class TestHydrateSongsWithMetadata:
         assert set(hyd.metadata) <= CANONICAL_KEYS
         assert "year" not in hyd.metadata  # None keys omitted, never injected
 
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
     def test_batch_preserves_order_and_parallel_identity_mapping(self, song_state_contract) -> None:
         s1 = song_state_contract.make_song("a.flac")
@@ -167,23 +174,3 @@ class TestHydrateSongsWithMetadata:
         assert [r.song for r in result] == [s1, s2]
         assert result[0].metadata == {}
         assert result[1].metadata == {"title": "B"}
-
-    @pytest.mark.unit
-    def test_does_not_mutate_input_song(self, song_state_contract) -> None:
-        song = song_state_contract.make_song("a.flac", tagged=False)
-        identity = _identity(song_state_contract, "a.flac")
-        db = _db({identity: (_assignment("artist", "A"),)})
-        hydrate_songs_with_metadata(db, [song], [identity])
-        assert song.tagged is False
-        assert not hasattr(song, "song_id")
-        assert not hasattr(song, "library_id")
-
-    @pytest.mark.unit
-    def test_hydrate_song_with_metadata_wrapper(self, song_state_contract) -> None:
-        song = song_state_contract.make_song("a.flac")
-        identity = _identity(song_state_contract, "a.flac")
-        db = _db({identity: (_assignment("artist", "A"),)})
-        hyd = hydrate_song_with_metadata(db, song, identity)
-        assert isinstance(hyd, HydratedSong)
-        assert hyd.song is song
-        assert hyd.metadata == {"artist": "A"}

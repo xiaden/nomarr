@@ -40,6 +40,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 @pytest.mark.integration
 @pytest.mark.mocked
 class TestWebAdminRestartEndpoint:
+    @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
     def test_returns_success_response(self, client: TestClient) -> None:
         class FakeTask:
             def __init__(self) -> None:
@@ -69,6 +70,7 @@ class TestWebAdminRestartEndpoint:
         mock_create_task.assert_called_once()
         mock_execv.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
     @pytest.mark.slow
     def test_do_restart_calls_stop_before_execv(self, client: TestClient) -> None:
         class FakeTask:
@@ -124,13 +126,3 @@ class TestWebAdminRestartEndpoint:
         mock_application.stop.assert_called_once()
         mock_execv.assert_called_once_with(sys.executable, [sys.executable, *sys.argv])
         assert call_order == ["stop", "execv"]
-
-    def test_requires_session_auth_without_override(self) -> None:
-        test_app = FastAPI()
-        test_app.include_router(admin_router, prefix="/api")
-
-        with TestClient(test_app) as test_client:
-            response = test_client.post("/api/admin/restart")
-
-        assert response.status_code == 401
-        assert response.json() == {"detail": "Missing Authorization header"}

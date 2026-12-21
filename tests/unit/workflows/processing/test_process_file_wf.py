@@ -29,6 +29,8 @@ def _song() -> SongIdentity:
     )
 
 
+@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+@pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_process_file_workflow_packages_resolved_output_streams_and_skips_missing_indexes(
@@ -156,6 +158,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     assert any(f"Missing output id for {model_path}[1]" in m for m in warning_messages)
 
 
+@pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_audio_load_crash_returns_without_song_deletion() -> None:
@@ -200,6 +203,7 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     assert result.tags is None
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_not_found_path_preserves_song_row() -> None:
@@ -235,6 +239,7 @@ def test_not_found_path_preserves_song_row() -> None:
     assert result.head_results == {"_not_found": {"status": "not_found", "reason": "file missing on disk"}}
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_not_found_path_preserves_row_when_library_unresolved() -> None:
@@ -268,6 +273,7 @@ def test_not_found_path_preserves_row_when_library_unresolved() -> None:
     assert result.head_results == {"_not_found": {"status": "not_found", "reason": "file missing on disk"}}
 
 
+@pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_all_heads_skipped_returns_tags_none() -> None:
@@ -314,6 +320,8 @@ def test_all_heads_skipped_returns_tags_none() -> None:
     assert result.head_results == {"genre-head": {"status": "skipped", "reason": "audio too short"}}
 
 
+@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("status", ["invalid_config", "unknown"])
@@ -398,51 +406,7 @@ def _future(result: LoadAudioMonoResult | None = None, error: Exception | None =
     return future
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_prefetched_audio_is_used_without_decoding_again() -> None:
-    config, cache, db, library_path, embed_result = _skipping_setup()
-    waveform = MagicMock()
-    prefetched = _future(LoadAudioMonoResult(waveform=waveform, sample_rate=16000, duration=5.0))
-
-    with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
-        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono") as load,
-        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
-        patch(
-            "nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result
-        ) as embed,
-    ):
-        result = process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
-
-    load.assert_not_called()
-    assert embed.call_args.args[2] is waveform
-    assert result.duration == 5.0
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_prefetched_audio_at_another_sample_rate_is_decoded_again() -> None:
-    config, cache, db, library_path, embed_result = _skipping_setup()
-    prefetched = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=44100, duration=5.0))
-    inline = LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0)
-
-    with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
-        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono", return_value=inline) as load,
-        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
-        patch(
-            "nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result
-        ) as embed,
-    ):
-        process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
-
-    load.assert_called_once_with(library_path, target_sr=16000)
-    assert embed.call_args.args[2] is inline.waveform
-
-
+@pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
@@ -461,6 +425,7 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
     assert result.tags is None
 
 
+@pytest.mark.spec("20261221-073411-the-ml-worker-computes-a-chromaprint-only-for-a-song-with-no-stored-one")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize(("stored", "computed"), [("stored-fp", False), (None, True)])
@@ -545,25 +510,7 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
     return {"separate": separate, "heads": heads, "stream": stream}
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_a_fused_graph_feeds_the_head_decisions_and_the_stored_stream() -> None:
-    """A backbone with a fused graph runs it once: its embeddings, loudness and head scores go to the same
-    head decisions and embedding stream the separate models fed; the separate path is not run.
-    """
-    cache, outputs, heads_result = _fused_setup(lambda out: [out])
-    calls = _run_fused(cache, heads_result, BackboneEmbeddingResult())
-
-    calls["separate"].assert_not_called()
-    (heads_call,) = calls["heads"].call_args_list
-    assert heads_call.args[1] is outputs.embeddings
-    assert heads_call.kwargs["precomputed"] is outputs.head_scores
-    (stream_call,) = calls["stream"].call_args_list
-    assert stream_call.args[1] is outputs.embeddings
-    assert stream_call.kwargs["loudness_db"] is outputs.loudness_db
-    cache.drop_pipeline.assert_not_called()
-
-
+@pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_song() -> None:

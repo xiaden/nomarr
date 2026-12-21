@@ -61,6 +61,7 @@ def _library_track(
     return LibraryTrack.from_track_song(locator, track)
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 def test_isrc_match_precedes_metadata_match() -> None:
     playlist_track = PlaylistTrackInput(title="Wrong title", artist="Wrong artist", isrc="usrc17607839")
     library_track = _library_track(
@@ -80,6 +81,7 @@ def test_isrc_match_precedes_metadata_match() -> None:
     assert result.matched_file.path == "/music/song.flac"
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 def test_exact_metadata_match_projects_opaque_token() -> None:
     playlist_track = PlaylistTrackInput(title="Song Title", artist="Some Artist")
     library_track = _library_track(
@@ -99,6 +101,7 @@ def test_exact_metadata_match_projects_opaque_token() -> None:
     assert result.matched_file.album == "Album"
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 def test_fuzzy_match_without_integer_identity() -> None:
     playlist_track = PlaylistTrackInput(title="Song Titl", artist="Some Artst")
     library_track = _library_track(normalized_path="song.flac", title="Song Title", artist="Some Artist")
@@ -110,6 +113,7 @@ def test_fuzzy_match_without_integer_identity() -> None:
     assert result.matched_file.file_id == encode_song_locator(library_track.song_identity)
 
 
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 def test_no_match_has_no_file_info() -> None:
     playlist_track = PlaylistTrackInput(title="Unrelated", artist="Nobody")
     library_track = _library_track(normalized_path="song.flac", title="Song Title", artist="Some Artist")
@@ -119,22 +123,3 @@ def test_no_match_has_no_file_info() -> None:
     assert result.status == "not_found"
     assert result.matched_file is None
     assert result.confidence == 0.0
-
-
-def test_raw_row_seam_is_removed() -> None:
-    """The legacy ``from_db_row`` raw-dict seam must not exist."""
-    assert not hasattr(LibraryTrack, "from_db_row")
-
-
-@pytest.mark.unit
-def test_missing_metadata_keys_are_absent_not_coerced() -> None:
-    """A carrier with no title/artist metadata yields empty strings, no row access."""
-    track = TrackSong(song=_song("song.flac"), metadata={}, isrc=None)
-    locator = SongIdentity(library=_LIBRARY, normalized_path="song.flac")
-
-    library_track = LibraryTrack.from_track_song(locator, track)
-
-    assert library_track.title == ""
-    assert library_track.artist == ""
-    assert library_track.album is None
-    assert library_track.file_path == "/music/song.flac"

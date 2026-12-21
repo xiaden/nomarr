@@ -32,6 +32,7 @@ def _make_library() -> Library:
 class TestScanCancellationTerminal:
     """Tests for the scan-cancellation terminal path through a real BTS."""
 
+    @pytest.mark.spec("20261221-073410-stopping-a-library-scan-ends-it-as-cancelled-never-complete")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_cancellation_records_cancelled_and_skips_on_complete(self) -> None:
@@ -99,6 +100,7 @@ class TestScanCancellationTerminal:
         mock_progress.assert_any_call(mock_db, library, status="error", scan_error="Scan cancelled by user")
         mock_transition.assert_called_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
+    @pytest.mark.spec("20261221-073410-stopping-a-library-scan-ends-it-as-cancelled-never-complete")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_full_scan_cancellation_records_cancelled_and_skips_on_complete(self) -> None:

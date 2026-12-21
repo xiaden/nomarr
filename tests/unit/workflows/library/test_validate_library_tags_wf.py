@@ -58,6 +58,7 @@ def _candidate(normalized_path: str, missing_heads: tuple[str, ...]) -> Incomple
 class TestValidateLibraryTagsWorkflow:
     """Typed consumption of the incomplete-tag candidates."""
 
+    @pytest.mark.spec("20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar")
     @pytest.mark.unit
     def test_transitions_candidate_identities_without_row_ids(self) -> None:
         """Repair transitions must receive typed ``SongIdentity`` locators, not row ids."""
@@ -89,6 +90,7 @@ class TestValidateLibraryTagsWorkflow:
             STATE_NOT_WRITTEN,
         )
 
+    @pytest.mark.spec("20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar")
     @pytest.mark.unit
     def test_no_repair_when_auto_repair_disabled(self) -> None:
         """``auto_repair=False`` reports typed candidates without transitioning state."""
@@ -108,6 +110,7 @@ class TestValidateLibraryTagsWorkflow:
         assert result["files_repaired"] == 0
         mock_transition.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar")
     @pytest.mark.unit
     def test_zero_expected_heads_returns_early_without_details(self) -> None:
         """No discovered heads must short-circuit with zeroed counts and no ``details``."""
@@ -134,6 +137,7 @@ class TestValidateLibraryTagsWorkflow:
 
     # Spec: the check looks for the tags Nomarr actually writes, one nom:share-<slug> per head
     # (HEAD_SHARE_CLASSES); a head with no share class is not checked.
+    @pytest.mark.spec("20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar")
     @pytest.mark.unit
     def test_expects_each_heads_share_tag(self) -> None:
         db = MagicMock()

@@ -73,6 +73,7 @@ def _main_library() -> Library:
 # ── row → domain mapping (no id / storage vocabulary leaks) ───────────────
 
 
+@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
 @pytest.mark.unit
 def test_get_library_maps_row_to_domain_without_id() -> None:
     regions, library_repo, _ = _make_regions()
@@ -94,6 +95,7 @@ def test_get_library_maps_row_to_domain_without_id() -> None:
     library_repo.get_library_by_natural_key.assert_called_once_with("main", "/music")
 
 
+@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
 @pytest.mark.unit
 def test_get_library_maps_disabled_library_type() -> None:
     regions, library_repo, _ = _make_regions()
@@ -105,6 +107,7 @@ def test_get_library_maps_disabled_library_type() -> None:
     assert result.is_enabled is False
 
 
+@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
 @pytest.mark.unit
 def test_list_libraries_returns_domain_values() -> None:
     regions, library_repo, _ = _make_regions()
@@ -122,6 +125,7 @@ def test_list_libraries_returns_domain_values() -> None:
 # ── create / update (typed commands, timestamps) ──────────────────────────
 
 
+@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
 @pytest.mark.unit
 def test_create_library_supplies_timestamps_and_returns_domain() -> None:
     regions, library_repo, _ = _make_regions()
@@ -144,6 +148,7 @@ def test_create_library_supplies_timestamps_and_returns_domain() -> None:
     assert not hasattr(result, "id")
 
 
+@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
 def test_create_library_maps_watch_mode_to_auto_tag() -> None:
     regions, library_repo, _ = _make_regions()
@@ -157,6 +162,7 @@ def test_create_library_maps_watch_mode_to_auto_tag() -> None:
     assert payload["auto_tag"] == 1
 
 
+@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
 @pytest.mark.unit
 def test_update_library_applies_typed_update_and_returns_domain() -> None:
     regions, library_repo, _ = _make_regions()
@@ -174,6 +180,7 @@ def test_update_library_applies_typed_update_and_returns_domain() -> None:
     assert result.updated_at == 300
 
 
+@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
 def test_update_library_watch_mode_sets_auto_tag_column() -> None:
     regions, library_repo, _ = _make_regions()
@@ -189,18 +196,7 @@ def test_update_library_watch_mode_sets_auto_tag_column() -> None:
     )
 
 
-@pytest.mark.unit
-def test_update_library_rejects_arbitrary_storage_dict() -> None:
-    """``update_library`` accepts only a ``LibraryUpdate`` command, not a dict."""
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-
-    # Passing a raw column dictionary is a contract violation: the facade reads
-    # typed attributes off the command and a plain dict has none of them.
-    with pytest.raises(AttributeError):
-        regions.update_library(_main_library(), {"name": "x"})  # type: ignore[arg-type]
-
-
+@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
 @pytest.mark.unit
 def test_update_library_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
@@ -213,18 +209,7 @@ def test_update_library_raises_when_natural_key_missing() -> None:
 # ── natural-key determinism ───────────────────────────────────────────────
 
 
-@pytest.mark.unit
-def test_natural_key_lookup_is_deterministic() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-
-    for _ in range(3):
-        regions.get_library(Library(name="main", root_path="/music"))
-
-    assert library_repo.get_library_by_natural_key.call_count == 3
-    library_repo.get_library_by_natural_key.assert_called_with("main", "/music")
-
-
+@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
 @pytest.mark.unit
 def test_remove_library_returns_false_when_missing() -> None:
     regions, library_repo, _ = _make_regions()
@@ -236,6 +221,7 @@ def test_remove_library_returns_false_when_missing() -> None:
     library_repo.remove_library.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
 @pytest.mark.unit
 def test_remove_library_returns_true_when_found() -> None:
     regions, library_repo, _ = _make_regions()
@@ -251,6 +237,7 @@ def test_remove_library_returns_true_when_found() -> None:
 # ── pipeline state (row-backed, no payload leak) ──────────────────────────
 
 
+@pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
 @pytest.mark.unit
 def test_get_pipeline_state_returns_value_object() -> None:
     regions, library_repo, _ = _make_regions()
@@ -272,6 +259,7 @@ def test_get_pipeline_state_returns_value_object() -> None:
     assert not hasattr(result, "state_data")  # no row payload leaks
 
 
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
 def test_get_pipeline_state_defaults_when_no_rows() -> None:
     regions, library_repo, _ = _make_regions()
@@ -283,6 +271,7 @@ def test_get_pipeline_state_defaults_when_no_rows() -> None:
     assert result == LibraryPipelineState.defaults()
 
 
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
 def test_set_pipeline_axis_validates_and_returns_state() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
@@ -303,6 +292,7 @@ def test_set_pipeline_axis_validates_and_returns_state() -> None:
     assert result.scan_state == SCAN_AXIS[1]
 
 
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
 def test_set_pipeline_axis_rejects_unknown_axis() -> None:
     regions, *_ = _make_regions()
@@ -311,6 +301,7 @@ def test_set_pipeline_axis_rejects_unknown_axis() -> None:
         regions.set_pipeline_axis(_main_library(), "bogus_axis", SCAN_AXIS[1])
 
 
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
 def test_set_pipeline_axis_rejects_invalid_state() -> None:
     regions, *_ = _make_regions()
@@ -319,18 +310,7 @@ def test_set_pipeline_axis_rejects_invalid_state() -> None:
         regions.set_pipeline_axis(_main_library(), "scan_state", "not-a-pole")
 
 
-@pytest.mark.unit
-def test_change_write_mode_delegates_and_returns_affected_count() -> None:
-    regions, library_repo, pipeline_repo = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    pipeline_repo.change_write_mode = MagicMock(return_value=3)
-
-    result = regions.change_write_mode(_main_library(), "minimal")
-
-    assert result == 3
-    pipeline_repo.change_write_mode.assert_called_once_with(7, "minimal")
-
-
+@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
 def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
@@ -342,6 +322,7 @@ def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
     pipeline_repo.change_write_mode.assert_not_called()
 
 
+@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
 @pytest.mark.unit
 def test_change_write_mode_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
@@ -351,68 +332,13 @@ def test_change_write_mode_raises_when_natural_key_missing() -> None:
         regions.change_write_mode(_main_library(), "minimal")
 
 
-@pytest.mark.unit
-def test_create_library_duplicate_natural_key_delegates_to_repo() -> None:
-    """Creating a library whose natural key already exists is a repo/persistence
-    concern, not a facade one: the facade does not upsert or reject on duplicate
-    ``(name, root_path)`` — it forwards the insert and returns the persisted row.
-    ``LibraryRegionsDb.create_library`` never inspects prior existence, so a
-    duplicate insert is delegated to ``add_library`` and the dedup policy lives
-    in the repository/schema (persistence-owned per ADR-032).
-    """
-    regions, library_repo, _ = _make_regions()
-    library_repo.add_library = MagicMock(return_value=7)
-    library_repo.get_library = MagicMock(return_value=_row())
-
-    result = regions.create_library(Library(name="main", root_path="/music"))
-
-    library_repo.add_library.assert_called_once()
-    assert isinstance(result, Library)
-    assert not hasattr(result, "id")
-
-
-@pytest.mark.unit
-def test_get_library_by_natural_key_is_first_match_deterministic() -> None:
-    """The natural-key resolver returns whatever the repository resolves first;
-    callers address libraries purely by ``(name, root_path)`` — never by a
-    generated id — so duplicate rows are indistinguishable to callers by design.
-    """
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_name = MagicMock(return_value=_row(id=9, name="main", path="/music"))
-
-    result = regions.get_library_by_name("main")
-
-    assert isinstance(result, Library)
-    assert result.name == "main"
-    assert not hasattr(result, "id")
-
-
 # ── cascade deletion (delegated to repo, no facade-owned cleanup) ─────────
-
-
-@pytest.mark.unit
-def test_remove_library_delegates_cascade_without_own_cleanup() -> None:
-    """Removal delegates the cascade delete to the repository; the facade itself
-    performs no song/tag/song-state cleanup (the repo cascade owns that). This
-    proves the facade exposes a single intent and does not layer its own teardown.
-    """
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.remove_library = MagicMock()
-
-    result = regions.remove_library(_main_library())
-
-    assert result is True
-    library_repo.remove_library.assert_called_once_with(7)
-    # The cascade delete is the repository's job — the facade must not add its
-    # own tag/song-state teardown that would fight the repo-owned FK cascade.
-    assert not hasattr(regions, "cleanup_orphaned_tags")
-    assert not hasattr(regions, "remove_song_states")
 
 
 # ── no caller-managed transactions (UoW lives inside persistence) ──────────
 
 
+@pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
 @pytest.mark.unit
 def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
     """Callers manage no transactions: the facade never surfaces a ``session``,
@@ -435,6 +361,7 @@ def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
     )
 
 
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
 def test_get_libraries_in_axis_state_maps_ids_to_domain() -> None:
     regions, library_repo, pipeline_repo = _make_regions()

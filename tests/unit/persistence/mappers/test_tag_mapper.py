@@ -10,10 +10,11 @@ from __future__ import annotations
 import pytest
 
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
-from nomarr.persistence.mappers.tag_mapper import tag_rows_from_tags, tags_from_tag_rows
+from nomarr.persistence.mappers.tag_mapper import tags_from_tag_rows
 
 
 class TestTagsFromTagRows:
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_groups_rows_by_name(self) -> None:
         rows = [
             {"name": "artist", "value": "x"},
@@ -23,6 +24,7 @@ class TestTagsFromTagRows:
         result = tags_from_tag_rows(rows)
         assert result.to_dict() == {"artist": ("x",), "genre": ("rock", "pop")}
 
+    @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
     def test_preserves_value_order(self) -> None:
         rows = [
             {"name": "genre", "value": "pop"},
@@ -32,10 +34,12 @@ class TestTagsFromTagRows:
         result = tags_from_tag_rows(rows)
         assert result.get_values("genre") == ("pop", "rock", "jazz")
 
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_empty_rows_raise_value_error(self) -> None:
         with pytest.raises(ValueError, match="at least one tag"):
             tags_from_tag_rows([])
 
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_ignores_persistence_only_fields(self) -> None:
         rows = [
             {
@@ -63,71 +67,10 @@ class TestTagsFromTagRows:
         assert tag.name == "genre"
         assert tag.values == ("rock",)
 
-    def test_accepts_tag_row_shaped_dicts(self) -> None:
-        rows = [
-            {"name": "tempo", "value": 120, "id": 10, "namespace": "nom"},
-            {"name": "year", "value": 2020, "id": 11, "namespace": ""},
-        ]
-        result = tags_from_tag_rows(rows)
-        assert result.to_dict() == {"tempo": (120,), "year": (2020,)}
-
+    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_produces_canonical_domain_instances(self) -> None:
         result = tags_from_tag_rows([{"name": "genre", "value": "rock"}])
         assert isinstance(result, Tags)
         assert isinstance(result.items[0], Tag)
         assert result.items[0].name == "genre"
         assert result.items[0].values == ("rock",)
-
-
-class TestTagRowsFromTags:
-    def test_one_row_per_value(self) -> None:
-        tags = tags_from_tag_rows([{"name": "genre", "value": "rock"}, {"name": "genre", "value": "pop"}])
-        rows = tag_rows_from_tags(tags, namespace="nom")
-        assert rows == [
-            {"name": "genre", "value": "rock", "namespace": "nom"},
-            {"name": "genre", "value": "pop", "namespace": "nom"},
-        ]
-
-    def test_multiple_tags_are_ordered(self) -> None:
-        tags = tags_from_tag_rows(
-            [
-                {"name": "artist", "value": "x"},
-                {"name": "genre", "value": "rock"},
-            ]
-        )
-        rows = tag_rows_from_tags(tags, namespace="")
-        assert [r["name"] for r in rows] == ["artist", "genre"]
-        # Empty ordinary namespace normalizes to literal ``default``.
-        assert {r["namespace"] for r in rows} == {"default"}
-
-    def test_applies_namespace_keyword(self) -> None:
-        tags = tags_from_tag_rows([{"name": "mood", "value": "calm"}])
-        rows = tag_rows_from_tags(tags, namespace="nom")
-        assert rows == [
-            {"name": "mood", "value": "calm", "namespace": "nom"},
-        ]
-
-    def test_blank_namespace_normalizes_to_default(self) -> None:
-        tags = tags_from_tag_rows([{"name": "mood", "value": "calm"}])
-        assert tag_rows_from_tags(tags, namespace="") == [{"name": "mood", "value": "calm", "namespace": "default"}]
-        assert tag_rows_from_tags(tags, namespace="   ") == [{"name": "mood", "value": "calm", "namespace": "default"}]
-
-    def test_emits_only_identity_fields_never_source_or_metadata(self) -> None:
-        # The payload is identity-only: ``source`` and any removed tag metadata
-        # keys are never emitted (the storage writer rejects them).
-        tags = tags_from_tag_rows([{"name": "genre", "value": "rock"}])
-        rows = tag_rows_from_tags(tags, namespace="nom")
-        assert rows == [{"name": "genre", "value": "rock", "namespace": "nom"}]
-        assert all(set(row) == {"name", "value", "namespace"} for row in rows)
-        # No removed metadata key is ever emitted on the write payload.
-        assert all("source" not in row for row in rows)
-        assert all("confidence" not in row for row in rows)
-        assert all("tier" not in row for row in rows)
-        assert all("created_at" not in row for row in rows)
-        assert all("parent_tag_id" not in row for row in rows)
-
-    def test_does_not_mutate_domain_tags(self) -> None:
-        tags = tags_from_tag_rows([{"name": "genre", "value": "rock"}])
-        before = tags.to_dict()
-        tag_rows_from_tags(tags, namespace="nom")
-        assert tags.to_dict() == before

@@ -57,6 +57,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestApiKeyRoutes:
     """Tests for the API key web routes."""
 
+    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     def test_get_api_key_returns_current_key(
         self,
         client: TestClient,
@@ -71,6 +72,7 @@ class TestApiKeyRoutes:
         assert response.json() == {"api_key": "secret-key-123"}
         mock_key_service.get_or_create_api_key.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     def test_regenerate_api_key_returns_new_key(
         self,
         client: TestClient,
@@ -85,6 +87,7 @@ class TestApiKeyRoutes:
         assert response.json() == {"api_key": "regenerated-key"}
         mock_key_service.regenerate_api_key.assert_called_once_with()
 
+    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     def test_requires_session_auth_without_override(self) -> None:
         """Both routes must reject an unauthenticated request with 401."""
         test_app = FastAPI()

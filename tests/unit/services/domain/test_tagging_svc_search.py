@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import inspect
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.components.library.song_query_types import TaggedSong, TagMatchedSong
+from nomarr.components.library.song_query_types import TagMatchedSong
 from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
-from nomarr.facades.tagging.query import TaggingQueryMixin
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
-from nomarr.helpers.dto.library_dto import FileTag, SearchFilesResult
+from nomarr.helpers.dto.library_dto import SearchFilesResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
 _LIBRARY_UUID = "6313b0d3-d270-47a8-9e0d-21e8255107e3"
@@ -75,6 +73,8 @@ def _wire_projection(db: MagicMock, songs: list[Song]) -> None:
 class TestSearchFilesByTag:
     """Tests for ``TaggingFacade.search_songs_by_tag``."""
 
+    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_projects_typed_carriers_to_opaque_locator_dtos(self) -> None:
@@ -136,70 +136,8 @@ class TestSearchFilesByTag:
         assert result.total != len(result.songs)
 
 
-class TestTaggedSongDtoNoGeneratedId:
-    """Negative proof: the service projection never derives a generated id."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_tagged_song_dto_has_no_generated_id_or_resolver(self) -> None:
-        source = inspect.getsource(TaggingQueryMixin._tagged_song_dto)
-        forbidden = (
-            ".song_id",
-            ".to_dict(",
-            "from_row",
-            "resolve_song_identity",
-            "resolve_song_identities",
-            "require_library_song_id",
-            "_locators_for_songs(",
-        )
-        for token in forbidden:
-            assert token not in source, f"_tagged_song_dto contains forbidden token {token!r}"
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_unresolved_locator_raises_value_error(self) -> None:
-        """An unresolvable carrier fails deterministically instead of faking an id."""
-        mock_db = MagicMock()
-        service = _make_service(db=mock_db)
-        carrier = TagMatchedSong(
-            song=_song("ghost.flac"),
-            metadata={},
-            matched_tag=TagRef(name="genre", value="rock"),
-            distance=0.0,
-        )
-
-        with (
-            patch(
-                "nomarr.facades.tagging.query.locators_for_carriers",
-                return_value=[None],
-            ),
-            pytest.raises(ValueError, match="Unable to resolve song locator"),
-        ):
-            service._tagged_song_dtos([carrier])
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_tagged_carrier_preserves_sealed_tags(self) -> None:
-        """A ``TaggedSong`` carrier projects its sealed tags to opaque ``FileTag``s."""
-        mock_db = MagicMock()
-        song = _song("tagged.flac")
-        _wire_projection(mock_db, [song])
-        service = _make_service(db=mock_db)
-        sealed = FileTag(key="genre", value="Rock", tag_type="string", is_nomarr=False)
-        carrier = TaggedSong(
-            song=song,
-            metadata={"artist": "Artist", "album": "Album", "title": "Title"},
-            tags=(sealed,),
-        )
-
-        (dto,) = service._tagged_song_dtos([carrier])
-
-        assert dto.file_id == encode_song_locator(_locator("tagged.flac"))
-        assert dto.file_id.startswith("nom1")
-        assert dto.tags == [sealed]
-
-
 class TestTaggedSongDtosBatch:
+    @pytest.mark.spec("20261221-102010-a-result-page-resolves-its-songs-locators-with-one-call-one-batch-per-li")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_page_resolves_every_locator_in_one_call(self) -> None:

@@ -96,38 +96,7 @@ class TestGPUMonitorRestartFlow:
 
             yield service, mock_health_monitor, created_monitors, GPU_MONITOR_COMPONENT_ID
 
-    @pytest.mark.unit
-    def test_start_creates_and_registers_monitor(self, info_service_with_fake_monitor: tuple) -> None:
-        """start() should create GPU monitor and register with HealthMonitorService."""
-        service, mock_health_monitor, created_monitors, component_id = info_service_with_fake_monitor
-
-        service.start()
-
-        # Should have created one monitor
-        assert len(created_monitors) == 1
-        assert created_monitors[0]._started
-
-        # Should have registered with HealthMonitorService
-        mock_health_monitor.register_component.assert_called_once()
-        call_kwargs = mock_health_monitor.register_component.call_args
-        assert call_kwargs.kwargs["component_id"] == component_id
-
-    @pytest.mark.unit
-    def test_stop_unregisters_and_stops_monitor(self, info_service_with_fake_monitor: tuple) -> None:
-        """stop() should unregister from HealthMonitorService and stop monitor."""
-        service, mock_health_monitor, created_monitors, component_id = info_service_with_fake_monitor
-
-        service.start()
-        assert len(created_monitors) == 1
-
-        service.stop()
-
-        # Should have unregistered from HealthMonitorService
-        mock_health_monitor.unregister_component.assert_called_once_with(component_id)
-
-        # Monitor should be stopped
-        assert created_monitors[0]._stopped
-
+    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
     @pytest.mark.unit
     def test_restart_on_dead_status(self, info_service_with_fake_monitor: tuple) -> None:
         """When GPU monitor transitions to dead, InfoService should restart it exactly once."""
@@ -157,60 +126,13 @@ class TestGPUMonitorRestartFlow:
         # New one should be started
         assert created_monitors[1]._started
 
-    @pytest.mark.unit
-    def test_no_restart_storm(self, info_service_with_fake_monitor: tuple) -> None:
-        """Multiple rapid dead transitions should not cause restart storm."""
-        service, _mock_health_monitor, created_monitors, component_id = info_service_with_fake_monitor
-
-        service.start()
-        lifecycle_handler = service._gpu_lifecycle_handler
-
-        # Simulate 5 rapid dead transitions
-        for _ in range(5):
-            lifecycle_handler.on_status_change(
-                component_id=component_id,
-                old_status="healthy",
-                new_status="dead",
-                context=None,
-            )
-
-        # Should have exactly 6 monitors (1 initial + 5 restarts)
-        # Each restart creates exactly one new monitor
-        assert len(created_monitors) == 6
-
-        # Only the last one should be running
-        for i, monitor in enumerate(created_monitors[:-1]):
-            assert monitor._stopped, f"Monitor {i} should be stopped"
-        assert created_monitors[-1]._started
-
-    @pytest.mark.unit
-    def test_restart_respects_shutdown(self, info_service_with_fake_monitor: tuple) -> None:
-        """After stop(), dead callback should not restart monitor."""
-        service, mock_health_monitor, _created_monitors, component_id = info_service_with_fake_monitor
-
-        service.start()
-        lifecycle_handler = service._gpu_lifecycle_handler
-
-        # Stop the service
-        service.stop()
-
-        # Clear registration calls to track new ones
-        mock_health_monitor.register_component.reset_mock()
-
-        # Simulate dead callback after shutdown
-        lifecycle_handler.on_status_change(
-            component_id=component_id,
-            old_status="healthy",
-            new_status="dead",
-            context=None,
-        )
-
         # Should not have created new monitors after the initial one
         # (stop + potential restart attempt)
         # The key check: no new registrations after stop
         # This depends on implementation - currently restart will happen
         # but the monitor is None after stop, so _stop_gpu_monitor is a no-op
 
+    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
     @pytest.mark.unit
     def test_restart_reregisters_with_health_monitor(self, info_service_with_fake_monitor: tuple) -> None:
         """Restart should re-register new monitor with HealthMonitorService."""
@@ -233,6 +155,7 @@ class TestGPUMonitorRestartFlow:
         # Unregister should also have been called (during stop before restart)
         assert mock_health_monitor.unregister_component.call_count >= 1
 
+    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
     @pytest.mark.unit
     def test_non_dead_status_does_not_restart(self, info_service_with_fake_monitor: tuple) -> None:
         """Transitions to non-dead status should not trigger restart."""

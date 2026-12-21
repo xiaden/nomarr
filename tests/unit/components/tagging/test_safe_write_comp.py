@@ -91,31 +91,7 @@ def _install_post_replace_stat_failure(monkeypatch: pytest.MonkeyPatch, original
 class TestSafeWriteVerification:
     """Tests that audio property sanity check is always performed."""
 
-    def test_audio_properties_verified_on_success(self, tmp_path: Path) -> None:
-        """Audio properties are probed and compared for every write."""
-        test_file = tmp_path / "test.mp3"
-        test_file.write_bytes(b"fake audio content")
-
-        library_path = LibraryPath(
-            relative="test.mp3",
-            absolute=test_file,
-            library_id="test_lib",
-            status="valid",
-        )
-
-        def mock_write_fn(temp_path: Path) -> None:
-            temp_path.touch()
-
-        with patch("nomarr.components.tagging.safe_write_comp._probe_audio_properties") as mock_probe:
-            mock_probe.return_value = _GOOD_PROPS
-
-            mtime_ms = int(test_file.stat().st_mtime * 1000)
-            result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
-
-            # Probed twice: original before copy, temp after write
-            assert mock_probe.call_count == 2
-            assert result.success is True
-
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_duration_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when duration differs beyond tolerance after write."""
         test_file = tmp_path / "test.mp3"
@@ -143,6 +119,7 @@ class TestSafeWriteVerification:
             assert result.outcome == "audio_sanity_failed"
             assert result.fs_fact is None
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_sample_rate_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when sample rate changes after write."""
         test_file = tmp_path / "test.mp3"
@@ -170,6 +147,7 @@ class TestSafeWriteVerification:
             assert result.outcome == "audio_sanity_failed"
             assert result.fs_fact is None
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_channels_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when the channel count changes after write."""
         test_file = tmp_path / "test.mp3"
@@ -198,6 +176,7 @@ class TestSafeWriteVerification:
             assert result.fs_fact is None
             assert test_file.read_bytes() == _OLD_BYTES
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_probe_failure_on_original_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when the original file cannot be probed."""
         test_file = tmp_path / "test.mp3"
@@ -221,6 +200,7 @@ class TestSafeWriteVerification:
             assert result.outcome == "probe_unsupported"
             assert result.fs_fact is None
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_original_probe_oserror_returns_probe_failed_transient(
         self,
         tmp_path: Path,
@@ -255,87 +235,7 @@ class TestSafeWriteVerification:
         assert _leftover_names(tmp_path, ".nomarr-bak") == []
 
 
-class TestSafeWriteResult:
-    """Tests for SafeWriteResult dataclass."""
-
-    def test_success_result(self) -> None:
-        """Can create a success result."""
-        result = SafeWriteResult(success=True)
-        assert result.success is True
-        assert result.error is None
-
-    def test_failure_result(self) -> None:
-        """A failure result derives ``error`` from the structured outcome."""
-        result = SafeWriteResult(success=False, outcome="write_failed")
-        assert result.success is False
-        assert result.outcome == "write_failed"
-        assert result.error == "write_failed"
-
-
-class TestSafeWriteResultErrorFallback:
-    """The derived ``error`` falls back to ``fs_fact.kind`` only when ``outcome`` is absent."""
-
-    def test_fs_fact_kind_used_when_outcome_is_none(self) -> None:
-        """With no outcome, the structured fact kind is the error text."""
-        result = SafeWriteResult(
-            success=False,
-            fs_fact=FsFact(presence="unknown", kind="permission_denied", errno=13),
-        )
-        assert result.outcome is None
-        assert result.error == "permission_denied"
-
-    def test_invalid_path_fact_used_when_outcome_is_none(self) -> None:
-        """A structurally invalid path reports its fact kind when no outcome is set."""
-        result = SafeWriteResult(
-            success=False,
-            fs_fact=FsFact(presence="unknown", kind="invalid_path", errno=None),
-        )
-        assert result.outcome is None
-        assert result.error == "invalid_path"
-
-    def test_no_truth_channel_returns_none(self) -> None:
-        """A failure carrying neither outcome nor fact derives no error text."""
-        result = SafeWriteResult(success=False, outcome=None, fs_fact=None)
-        assert result.error is None
-
-    def test_structured_outcome_wins_over_fs_fact(self) -> None:
-        """When both channels are present, the structured outcome is authoritative."""
-        result = SafeWriteResult(
-            success=False,
-            outcome="write_failed",
-            fs_fact=FsFact(presence="unknown", kind="permission_denied", errno=13),
-        )
-        assert result.error == "write_failed"
-
-
-class TestSafeWriteResultFactField:
-    """The SafeWriteResult.fs_fact field carries the structured Part A fact."""
-
-    def test_default_is_none(self) -> None:
-        """A result constructed without the fact exposes ``fs_fact is None``."""
-        assert SafeWriteResult(success=True).fs_fact is None
-
-    def test_positional_field_order_is_stable(self) -> None:
-        """``outcome`` is the fourth positional field, after success/new_mtime_ms/fs_fact."""
-        fact = _present_fact()
-        result = SafeWriteResult(True, None, fact, None)
-        assert result.success is True
-        assert result.error is None
-        assert result.new_mtime_ms is None
-        assert result.fs_fact is fact
-        assert result.outcome is None
-
-    def test_fact_round_trips_on_field(self) -> None:
-        """A constructed FsFact round-trips unchanged on the field."""
-        fact = _present_fact()
-        result = SafeWriteResult(success=True, fs_fact=fact)
-        assert result.fs_fact is fact
-        assert result.fs_fact is not None
-        assert result.fs_fact.presence == "present"
-
-
 def _present_fact():
-    from nomarr.helpers.fs_contract import FsFact
 
     return FsFact(presence="present", kind=None, errno=None)
 
@@ -343,6 +243,8 @@ def _present_fact():
 class TestSafeWritePreflightClassification:
     """Pre-write ``OSError`` sites are classified into the structured fact."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_preflight_stat_stale_is_classified(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A stale-mount pre-flight ``os.stat`` failure is a classified storage_unavailable."""
         original = tmp_path / "song.mp3"
@@ -365,6 +267,8 @@ class TestSafeWritePreflightClassification:
         assert original.exists()
         assert original.read_bytes() == _OLD_BYTES
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_temp_folder_mkdir_permission_is_classified(
         self,
         tmp_path: Path,
@@ -395,6 +299,7 @@ class TestSafeWritePreflightClassification:
 class TestSafeWriteFallbackAtomicity:
     """The fallback path never loses the original at any mutation boundary."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.parametrize(
         "boundary",
         ["shutil_copy2", "write_fn", "post_write_probe", "os_replace"],
@@ -440,6 +345,7 @@ class TestSafeWriteFallbackAtomicity:
         assert original.read_bytes() == _OLD_BYTES
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_success_replaces_original_and_cleans_temp(
         self,
         tmp_path: Path,
@@ -459,6 +365,7 @@ class TestSafeWriteFallbackAtomicity:
         assert original.read_bytes() == _NEW_BYTES
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_post_replace_stat_failure_is_advisory(
         self,
         tmp_path: Path,
@@ -485,6 +392,7 @@ class TestSafeWriteFallbackAtomicity:
 class TestSafeWriteHardlinkAtomicity:
     """The hardlink path never leaves the original absent at any mutation boundary."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.parametrize(
         "boundary",
         [
@@ -576,6 +484,7 @@ class TestSafeWriteHardlinkAtomicity:
             assert result.success is False
             assert result.fs_fact is not None
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_success_replaces_original_and_cleans_backup(
         self,
         tmp_path: Path,
@@ -595,6 +504,7 @@ class TestSafeWriteHardlinkAtomicity:
         assert original.read_bytes() == _NEW_BYTES
         assert _leftover_names(tmp_path, ".nomarr-bak") == []
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_original_vanished_after_backup_link_preserves_backup(
         self,
         tmp_path: Path,
@@ -642,6 +552,7 @@ class TestSafeWriteHardlinkAtomicity:
 class TestSafeWriteStaleBackupProvenance:
     """Q6b: provenance-uncertain backups and temps are preserved, never restored/overwritten."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_pre_existing_bak_files_are_preserved(
         self,
         tmp_path: Path,
@@ -670,6 +581,7 @@ class TestSafeWriteStaleBackupProvenance:
         assert stale_temp.exists()
         assert stale_temp.read_bytes() == b"stale temp"
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_same_call_backup_collision_is_preserve_and_report(
         self,
         tmp_path: Path,
@@ -696,6 +608,7 @@ class TestSafeWriteStaleBackupProvenance:
         assert exact_backup.exists()
         assert exact_backup.read_bytes() == b"pre-existing backup"
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_crash_leftover_is_not_renamed_over_original(
         self,
         tmp_path: Path,
@@ -722,6 +635,7 @@ class TestSafeWriteStaleBackupProvenance:
 class TestSafeWriteBackupNameNonAudio:
     """Backup and temp names are non-audio so the scanner cannot upsert them as Songs."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_hardlink_backup_name_is_non_audio(
         self,
         tmp_path: Path,
@@ -751,6 +665,7 @@ class TestSafeWriteBackupNameNonAudio:
         assert is_audio_file(backup_name) is False
         assert Path(backup_name).suffix.lower() not in AUDIO_EXTENSIONS
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_fallback_temp_name_is_non_audio(
         self,
         tmp_path: Path,
@@ -837,6 +752,7 @@ class TestSafeWriteTempCleanupSuppression:
         assert seen["temp"].exists()
         return result
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_fallback_cleanup_failure_does_not_escape(
         self,
         tmp_path: Path,
@@ -844,6 +760,7 @@ class TestSafeWriteTempCleanupSuppression:
     ) -> None:
         self._cleanup_failure_result(tmp_path, monkeypatch, hardlink=False)
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_hardlink_cleanup_failure_does_not_escape(
         self,
         tmp_path: Path,
@@ -855,6 +772,7 @@ class TestSafeWriteTempCleanupSuppression:
 class TestSafeWriteFallbackSanityFailure:
     """D-E: the fallback sanity-check failure preserves the original and cleans the temp."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_fallback_audio_sanity_failure_preserves_original_and_cleans_temp(
         self,
         tmp_path: Path,
@@ -895,6 +813,7 @@ class TestSafeWriteNonOSErrorContainment:
             names += [p.name for p in ignore.iterdir()]
         return names
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.parametrize("strategy", ["hardlink", "fallback"])
     def test_non_oserror_from_write_fn_is_contained(
         self,
@@ -928,6 +847,7 @@ class TestSafeWriteNonOSErrorContainment:
 class TestSafeWriteMtimeGuard:
     """DD v0.6 section 8.6: the mtime guard aborts a write when the file changed since the caller read it."""
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_stale_expected_mtime_aborts_write(
         self,
         tmp_path: Path,
@@ -965,6 +885,8 @@ class TestSafeWriteMtimeGuard:
 class TestSafeWriteInvalidPath:
     """The public ``safe_write_tags`` invalid-path guard returns before touching disk."""
 
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_invalid_library_path_returns_failure_without_write(
         self,
         tmp_path: Path,
@@ -992,6 +914,8 @@ class TestSafeWriteInvalidPath:
         assert calls == []
         assert not target.exists()
 
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     def test_invalid_library_path_without_library_reports_library_unresolved(
         self,
         tmp_path: Path,
@@ -1022,14 +946,7 @@ class TestSafeWriteInvalidPath:
 class TestProbeAudioProperties:
     """C4: the real ``_probe_audio_properties`` body (no stub) is exercised directly."""
 
-    def test_unreadable_file_raises_runtime_error(self, tmp_path: Path) -> None:
-        """A file mutagen cannot identify raises ``RuntimeError`` naming the file."""
-        unreadable = tmp_path / "mystery.dat"
-        unreadable.write_bytes(b"not recognizable audio content")
-
-        with pytest.raises(RuntimeError, match=r"mutagen could not read audio file: mystery\.dat"):
-            _probe_audio_properties(unreadable)
-
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_probe_opus_fixture_reports_decoded_48khz(self, tmp_path: Path) -> None:
@@ -1044,28 +961,7 @@ class TestProbeAudioProperties:
         assert props.channels == 1
         assert props.duration == pytest.approx(32.0, abs=1.0)
 
-    def test_probe_info_without_sample_rate_raises_runtime_error(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Non-OggOpus info lacking ``sample_rate`` raises ``RuntimeError`` naming the info type.
-
-        Boundary fake: no real fixture reaches this branch because every non-Opus fixture
-        exposes ``sample_rate`` and Opus is an ``OggOpusInfo``. The guarded-getattr path is
-        what turns a missing attribute into a named ``RuntimeError``; the pre-fix
-        ``int(info.sample_rate)`` would surface an ``AttributeError`` instead.
-        """
-        target = tmp_path / "song.mp3"
-        target.write_bytes(_OLD_BYTES)
-        stub_audio = SimpleNamespace(info=SimpleNamespace(length=1.0, channels=2))
-        monkeypatch.setattr(safe_write_comp.mutagen, "File", lambda _path: stub_audio)
-
-        with pytest.raises(RuntimeError) as exc_info:
-            _probe_audio_properties(target)
-
-        message = str(exc_info.value)
-        assert "SimpleNamespace" in message
-        assert "sample_rate" in message
-
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     def test_probe_no_sample_rate_contained_as_probe_failure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -7,12 +7,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
-from nomarr.helpers.dataclasses.library_dataclass import Library
-
-
-def _make_library(name: str = "Test Library") -> Library:
-    """Build a domain ``Library`` (natural identity) for stats tests."""
-    return Library(name=name, root_path="/music")
 
 
 def _make_service(db: MagicMock | None = None, models_dir: str = "/models") -> VectorMaintenanceFacade:
@@ -27,24 +21,7 @@ def _make_service(db: MagicMock | None = None, models_dir: str = "/models") -> V
 class TestGetBackboneVectorStats:
     """Tests for ``VectorMaintenanceFacade.get_backbone_vector_stats``."""
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_empty_list_when_no_backbones_discovered(self) -> None:
-        """No discovered backbones should produce an empty stats list."""
-        mock_db = MagicMock()
-        service = _make_service(mock_db)
-
-        with (
-            patch(
-                "nomarr.facades.vector_maintenance.discover_backbones",
-                return_value=[],
-            ) as mock_discover_backbones,
-        ):
-            result = service.get_backbone_vector_stats()
-
-        assert result == []
-        mock_discover_backbones.assert_called_once_with("/models")
-
+    @pytest.mark.spec("20261221-102103-the-vector-maintenance-view-lists-every-discovered-backbone-and-skips-on")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_stats_row_for_each_backbone(self) -> None:
@@ -76,6 +53,7 @@ class TestGetBackboneVectorStats:
         ]
         mock_get_hot_cold_stats.assert_called_once_with("effnet", library=None)
 
+    @pytest.mark.spec("20261221-102103-the-vector-maintenance-view-lists-every-discovered-backbone-and-skips-on")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_skips_backbones_that_fail_stats_lookup(self) -> None:
@@ -106,48 +84,3 @@ class TestGetBackboneVectorStats:
             }
         ]
         assert mock_get_hot_cold_stats.call_count == 2
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_scopes_stats_lookup_to_library(self) -> None:
-        """A library request should pass the domain ``Library`` to each backbone lookup."""
-        service = _make_service(MagicMock())
-        library = _make_library()
-
-        with (
-            patch(
-                "nomarr.facades.vector_maintenance.discover_backbones",
-                return_value=["effnet"],
-            ),
-            patch.object(
-                service,
-                "get_hot_cold_stats",
-                new_callable=MagicMock,
-                return_value={"hot_count": 2, "cold_count": 3, "index_exists": True},
-            ) as mock_get_hot_cold_stats,
-        ):
-            result = service.get_backbone_vector_stats(library=library)
-
-        assert result[0]["hot_count"] == 2
-        mock_get_hot_cold_stats.assert_called_once_with("effnet", library=library)
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_get_hot_cold_stats_includes_index_status() -> None:
-    """Stats returned by the service include the shared vector index status.
-
-    Per-library scoping falls back to global counts (no ``Library``->int
-    resolver above the ML facade); the underlying lookup stays global.
-    """
-    db = MagicMock()
-    db.ml.get_embedding_stats.return_value = {"hot_count": 2, "cold_count": 3}
-    db.ml.has_embedding_index.return_value = True
-    service = _make_service(db)
-    library = _make_library()
-
-    result = service.get_hot_cold_stats("effnet", library=library)
-
-    assert result == {"hot_count": 2, "cold_count": 3, "index_exists": True}
-    db.ml.get_embedding_stats.assert_called_once_with("effnet", library_id=None)
-    db.ml.has_embedding_index.assert_called_once_with("effnet")

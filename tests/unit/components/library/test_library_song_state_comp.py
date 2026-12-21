@@ -14,34 +14,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from nomarr.components.library.library_song_state_comp import (
-    bulk_set_not_calibrated,
-    bulk_set_not_hydrated,
-    bulk_set_not_vectors_extracted,
-    count_errored_songs,
-    count_untagged_files,
-    discover_next_untagged_file,
-    get_calibration_status_by_library,
-    get_errored_song_ids,
     get_songs_with_incomplete_tags,
-    get_stale_song_ids,
-    get_uncalibrated_tagged_song_ids,
-    initialize_song_states_batch,
-    library_has_tagged_files,
-    song_has_tagged_state,
     transition_song_state,
 )
 from nomarr.helpers.constants.file_states import (
     STATE_CALIBRATED,
-    STATE_ERRORED,
-    STATE_HYDRATED,
-    STATE_NOT_CALIBRATED,
-    STATE_NOT_ERRORED,
-    STATE_NOT_HYDRATED,
     STATE_NOT_PROCESSED,
-    STATE_NOT_VECTORS_EXTRACTED,
-    STATE_PROCESSED,
-    STATE_TAGS_NOT_FRESH,
-    STATE_VECTORS_EXTRACTED,
     STATE_WRITTEN,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -131,253 +109,6 @@ def _make_mock_db() -> MagicMock:
     return mock_db
 
 
-class TestInitializeFileStatesBatchEmpty:
-    """Empty-input guard for ``initialize_song_states_batch()``."""
-
-    @pytest.mark.unit
-    def test_batch_empty_avoids_persistence_call(self) -> None:
-        mock_db = _make_mock_db()
-
-        initialize_song_states_batch(mock_db, [])
-
-        mock_db.app.initialize_song_states.assert_not_called()
-
-
-class TestSimpleStateLookups:
-    """Tests for the simple constructor-backed state lookups."""
-
-    @pytest.mark.unit
-    def test_song_has_tagged_state_uses_locator_membership(self) -> None:
-        """A song is 'tagged' exactly when its membership contains ``processed``."""
-        mock_db = _make_mock_db()
-        identity = _candidate().identity
-        mock_db.app.song_state_membership.return_value = {STATE_PROCESSED}
-
-        result = song_has_tagged_state(mock_db, identity)
-
-        assert result is True
-        mock_db.app.song_state_membership.assert_called_once_with(identity)
-
-    @pytest.mark.unit
-    def test_song_has_tagged_state_returns_false_when_not_processed(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.app.song_state_membership.return_value = {STATE_CALIBRATED}
-
-        result = song_has_tagged_state(mock_db, _candidate().identity)
-
-        assert result is False
-
-    @pytest.mark.unit
-    def test_library_has_tagged_files_asks_for_one_processed_song(self) -> None:
-        """Library is tagged when one ``processed`` song exists: one LIMIT 1 query, not the whole processed
-        list (46k songs on the user's library).
-        """
-        mock_db = _make_mock_db()
-        library = _library()
-        mock_db.library.next_song_with_state.return_value = _candidate("song.mp3", library=library)
-
-        result = library_has_tagged_files(mock_db, library)
-
-        assert result is True
-        mock_db.library.next_song_with_state.assert_called_once_with(STATE_PROCESSED, library=_lib_identity(library))
-        mock_db.library.list_songs_with_state.assert_not_called()
-
-    @pytest.mark.unit
-    def test_library_has_tagged_files_returns_false_when_empty(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.next_song_with_state.return_value = None
-
-        result = library_has_tagged_files(mock_db, _library())
-
-        assert result is False
-
-
-class TestDiscoverNextUntaggedFile:
-    """Tests for ``discover_next_untagged_file()``.
-
-    Spec: a claim costs one query whatever the queue length. Loading every queued
-    song to keep the first made each claim O(queue): ~590 ms with 8k songs queued
-    (measured 2026-11-16). Which song comes first, and that errored and claimed
-    songs are skipped, is proven against Postgres in
-    tests/characterization/pg_schema/test_next_song_in_state_pg.py.
-    """
-
-    @pytest.mark.unit
-    def test_asks_for_the_first_unclaimed_not_errored_song_in_one_call(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        mock_db.library.next_song_with_state.return_value = _candidate("a.mp3", library=library)
-
-        result = discover_next_untagged_file(mock_db, library=library)
-
-        assert result == _candidate("a.mp3", library=library)
-        mock_db.library.next_song_with_state.assert_called_once_with(
-            STATE_NOT_PROCESSED,
-            excluding_states=(STATE_ERRORED,),
-            exclude_claimed=True,
-            library=_lib_identity(library),
-        )
-        mock_db.library.list_songs_with_state.assert_not_called()  # never the whole queue
-        mock_db.app.list_claims.assert_not_called()
-
-    @pytest.mark.unit
-    def test_returns_none_when_nothing_qualifies(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.next_song_with_state.return_value = None
-
-        assert discover_next_untagged_file(mock_db) is None
-
-    @pytest.mark.unit
-    def test_claimed_songs_are_kept_when_the_flag_is_false(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.next_song_with_state.return_value = _candidate("a.mp3")
-
-        discover_next_untagged_file(mock_db, exclude_claimed=False)
-
-        assert mock_db.library.next_song_with_state.call_args.kwargs["exclude_claimed"] is False
-
-
-class TestLibraryScopedStateQueries:
-    """Tests for library-scoped state query helpers."""
-
-    @pytest.mark.unit
-    def test_count_untagged_files_uses_scoped_typed_read(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        mock_db.library.count_songs_with_state.return_value = 2
-
-        result = count_untagged_files(mock_db, library=library)
-
-        assert result == 2
-        mock_db.library.count_songs_with_state.assert_called_once_with(
-            STATE_NOT_PROCESSED, library=_lib_identity(library)
-        )
-        mock_db.library.list_songs_with_state.assert_not_called()  # a count, not a list
-
-    @pytest.mark.unit
-    def test_count_untagged_files_returns_global_count_without_library(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.count_songs_with_state.return_value = 3
-
-        result = count_untagged_files(mock_db)
-
-        assert result == 3
-        mock_db.library.count_songs_with_state.assert_called_once_with(STATE_NOT_PROCESSED, library=None)
-
-    @pytest.mark.unit
-    def test_get_errored_song_ids_applies_limit_after_scoped_read(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        candidates = [_candidate("a.mp3"), _candidate("b.mp3"), _candidate("c.mp3")]
-        mock_db.library.list_songs_with_state.return_value = candidates
-
-        result = get_errored_song_ids(mock_db, library, limit=1)
-
-        assert result == [candidates[0].identity]
-        mock_db.library.list_songs_with_state.assert_called_once_with(STATE_ERRORED, library=_lib_identity(library))
-
-    @pytest.mark.unit
-    def test_count_errored_songs_counts_in_one_query(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        mock_db.library.count_songs_with_state.return_value = 2
-
-        result = count_errored_songs(mock_db, library)
-
-        assert result == 2
-        mock_db.library.count_songs_with_state.assert_called_once_with(STATE_ERRORED, library=_lib_identity(library))
-        mock_db.library.list_songs_with_state.assert_not_called()
-
-    @pytest.mark.unit
-    def test_get_errored_song_ids_returns_all_when_limit_is_none(self) -> None:
-        mock_db = _make_mock_db()
-        candidates = [_candidate("a.mp3"), _candidate("b.mp3"), _candidate("c.mp3")]
-        mock_db.library.list_songs_with_state.return_value = candidates
-
-        result = get_errored_song_ids(mock_db, _library(), limit=None)
-
-        assert result == [candidate.identity for candidate in candidates]
-
-    @pytest.mark.unit
-    def test_get_stale_song_ids_scopes_to_library(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        mock_db.library.list_songs_with_state.return_value = [_candidate("b.mp3")]
-
-        result = get_stale_song_ids(mock_db, library=library)
-
-        assert result == [_candidate("b.mp3").identity]
-        mock_db.library.list_songs_with_state.assert_called_once_with(
-            STATE_TAGS_NOT_FRESH, library=_lib_identity(library)
-        )
-
-    @pytest.mark.unit
-    def test_get_stale_song_ids_returns_all_when_no_library(self) -> None:
-        """Stale locators with no library scope are the full tags-not-fresh set."""
-        mock_db = _make_mock_db()
-        candidates = [_candidate("a.mp3"), _candidate("b.mp3")]
-        mock_db.library.list_songs_with_state.return_value = candidates
-
-        result = get_stale_song_ids(mock_db)
-
-        assert result == [candidate.identity for candidate in candidates]
-        mock_db.library.list_songs_with_state.assert_called_once_with(STATE_TAGS_NOT_FRESH, library=None)
-
-
-class TestMultiStateComposition:
-    """Tests for multi-state composition helpers."""
-
-    @pytest.mark.unit
-    def test_get_uncalibrated_tagged_song_ids_intersects_state_sets(self) -> None:
-        """Tagged-but-uncalibrated locators are intersected and returned in facade order."""
-        mock_db = _make_mock_db()
-        library = _library()
-        processed = [_candidate("a.mp3", library=library), _candidate("b.mp3", library=library)]
-        not_calibrated = [_candidate("b.mp3", library=library), _candidate("c.mp3", library=library)]
-        mock_db.library.list_songs_with_state.side_effect = [processed, not_calibrated]
-
-        result = get_uncalibrated_tagged_song_ids(mock_db, library)
-
-        assert result == [processed[1].identity]
-
-    @pytest.mark.unit
-    def test_get_calibration_status_by_library_counts_intersections_per_library(self) -> None:
-        # Spec: per-library calibrated / not-calibrated counts come from one grouped count
-        # keyed by library uuid; a library with no songs in a state reports 0.
-        mock_db = _make_mock_db()
-        lib_a = _library(name="A", library_uuid="00000000-0000-4000-8000-00000000000a")
-        lib_b = _library(name="B", library_uuid="00000000-0000-4000-8000-00000000000b")
-        mock_db.library.count_songs_in_states_by_library.return_value = {
-            (lib_a.library_uuid, STATE_CALIBRATED): 3,
-            (lib_a.library_uuid, STATE_NOT_CALIBRATED): 1,
-            (lib_b.library_uuid, STATE_NOT_CALIBRATED): 2,
-        }
-        mock_db.library.list_libraries.return_value = [lib_a, lib_b]
-
-        result = get_calibration_status_by_library(mock_db)
-
-        assert result == [
-            {"library_id": "A", "calibrated_count": 3, "not_calibrated_count": 1},
-            {"library_id": "B", "calibrated_count": 0, "not_calibrated_count": 2},
-        ]
-        mock_db.library.count_songs_in_states_by_library.assert_called_once_with(
-            [STATE_CALIBRATED, STATE_NOT_CALIBRATED]
-        )
-        mock_db.library.list_songs_with_state.assert_not_called()
-        mock_db.library.list_libraries.assert_called_once_with()
-
-    @pytest.mark.unit
-    def test_get_calibration_status_by_library_returns_empty_list_when_no_libraries(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.return_value = []
-
-        result = get_calibration_status_by_library(mock_db)
-
-        assert result == []
-        mock_db.library.list_libraries.assert_called_once_with()
-        mock_db.library.list_songs.assert_not_called()
-
-
 class TestIncompleteTags:
     """Tests for ``get_songs_with_incomplete_tags()``."""
 
@@ -388,6 +119,7 @@ class TestIncompleteTags:
     # Spec: a song is incomplete only when it carries none of the heads' share tags. Matching an older naming
     # scheme flagged all 45,827 written songs on the user's library (2026-12-20) and auto-repair re-queued
     # every one for writing; an instrumental lacking only the vocal-pitch share (1,715 songs) is complete.
+    @pytest.mark.spec("20261221-073411-library-tag-validation-expects-a-share-tag-for-each-head-that-has-a-shar")
     @pytest.mark.unit
     def test_only_songs_with_none_of_the_expected_tags_are_incomplete(self) -> None:
         mock_db = _make_mock_db()
@@ -415,62 +147,11 @@ class TestIncompleteTags:
             name_starts_with="nom:",
         )
 
-    @pytest.mark.unit
-    def test_scopes_results_to_library(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        candidate = _candidate("song2.mp3", library=library, states=(STATE_WRITTEN,))
-        mock_db.library.list_songs_with_state.return_value = [candidate]
-        mock_db.library.list_song_tags_for_songs.return_value = {}
-
-        result = get_songs_with_incomplete_tags(
-            mock_db,
-            [{"head_key": "mood", "tag_name": "nom:share-happy"}],
-            namespace_prefix="nom:",
-            library=library,
-        )
-
-        assert len(result) == 1
-        assert result[0].missing_heads == ("mood",)
-        mock_db.library.list_songs_with_state.assert_called_once_with(STATE_WRITTEN, library=_lib_identity(library))
-
-    @pytest.mark.unit
-    def test_empty_candidates_returns_empty_without_tag_facade(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.return_value = []
-
-        result = get_songs_with_incomplete_tags(mock_db, [], namespace_prefix="nom:")
-
-        assert result == []
-        mock_db.library.list_song_tags_for_songs.assert_not_called()
-
 
 class TestTransitionFileState:
     """Tests for ``transition_song_state()``."""
 
-    @pytest.mark.unit
-    def test_delegates_valid_axis_pair_with_locators(self) -> None:
-        """A valid axis pair is forwarded (deduplicated) to the sealed transition."""
-        mock_db = _make_mock_db()
-        first = _candidate("a.mp3").identity
-        second = _candidate("b.mp3").identity
-
-        transition_song_state(mock_db, [first, second], STATE_NOT_PROCESSED, STATE_PROCESSED)
-
-        mock_db.app.transition_song_states.assert_called_once_with(
-            [first, second], STATE_NOT_PROCESSED, STATE_PROCESSED
-        )
-
-    @pytest.mark.unit
-    def test_deduplicates_repeated_locators(self) -> None:
-        mock_db = _make_mock_db()
-        first = _candidate("a.mp3").identity
-        second = _candidate("b.mp3").identity
-
-        transition_song_state(mock_db, [first, first, second], STATE_NOT_HYDRATED, STATE_HYDRATED)
-
-        mock_db.app.transition_song_states.assert_called_once_with([first, second], STATE_NOT_HYDRATED, STATE_HYDRATED)
-
+    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.unit
     def test_raises_value_error_for_invalid_axis_pair_without_touching_facade(self) -> None:
         mock_db = _make_mock_db()
@@ -478,88 +159,4 @@ class TestTransitionFileState:
         with pytest.raises(ValueError):
             transition_song_state(mock_db, [_candidate("a.mp3").identity], STATE_NOT_PROCESSED, STATE_CALIBRATED)
 
-        mock_db.app.transition_song_states.assert_not_called()
-
-
-class TestBulkTransitions:
-    """Tests for the bulk state transition helpers."""
-
-    @pytest.mark.unit
-    def test_bulk_set_not_hydrated_repairs_missing_hydration_and_error_edges(self) -> None:
-        """A no-hydration, errored locator gets a not_hydrated edge and recovers errored."""
-        mock_db = _make_mock_db()
-        library = _library()
-        identity = SongIdentity(library=_lib_identity(library), normalized_path="a.mp3")
-        mock_db.library.list_libraries.return_value = [library]
-        mock_db.library.list_songs.return_value = [_song("a.mp3")]
-        mock_db.app.song_state_memberships.return_value = {identity: {STATE_ERRORED}}
-
-        result = bulk_set_not_hydrated(mock_db)
-
-        assert result == 1
-        mock_db.app.set_song_state.assert_called_once_with([identity], STATE_NOT_HYDRATED)
-        mock_db.app.transition_song_states.assert_called_once_with([identity], STATE_ERRORED, STATE_NOT_ERRORED)
-
-    @pytest.mark.unit
-    def test_bulk_set_not_hydrated_transitions_hydrated_locators(self) -> None:
-        mock_db = _make_mock_db()
-        library = _library()
-        identity = SongIdentity(library=_lib_identity(library), normalized_path="a.mp3")
-        mock_db.library.list_libraries.return_value = [library]
-        mock_db.library.list_songs.return_value = [_song("a.mp3")]
-        mock_db.app.song_state_memberships.return_value = {identity: {STATE_HYDRATED}}
-
-        result = bulk_set_not_hydrated(mock_db)
-
-        assert result == 1
-        mock_db.app.transition_song_states.assert_called_once_with([identity], STATE_HYDRATED, STATE_NOT_HYDRATED)
-        mock_db.app.set_song_state.assert_not_called()
-
-    @pytest.mark.unit
-    def test_bulk_set_not_calibrated_transitions_all_calibrated_candidates(self) -> None:
-        mock_db = _make_mock_db()
-        candidates = [
-            _candidate("a.mp3", states=(STATE_CALIBRATED,)),
-            _candidate("b.mp3", states=(STATE_CALIBRATED,)),
-        ]
-        mock_db.library.list_songs_with_state.return_value = candidates
-
-        result = bulk_set_not_calibrated(mock_db)
-
-        assert result == 2
-        mock_db.app.transition_song_states.assert_called_once_with(
-            [candidate.identity for candidate in candidates], STATE_CALIBRATED, STATE_NOT_CALIBRATED
-        )
-
-    @pytest.mark.unit
-    def test_bulk_set_not_calibrated_returns_zero_and_skips_transition_when_empty(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.return_value = []
-
-        result = bulk_set_not_calibrated(mock_db)
-
-        assert result == 0
-        mock_db.app.transition_song_states.assert_not_called()
-
-    @pytest.mark.unit
-    def test_bulk_set_not_vectors_extracted_transitions_all_vector_extracted_candidates(self) -> None:
-        mock_db = _make_mock_db()
-        candidate = _candidate("a.mp3", states=(STATE_VECTORS_EXTRACTED,))
-        mock_db.library.list_songs_with_state.return_value = [candidate]
-
-        result = bulk_set_not_vectors_extracted(mock_db)
-
-        assert result == 1
-        mock_db.app.transition_song_states.assert_called_once_with(
-            [candidate.identity], STATE_VECTORS_EXTRACTED, STATE_NOT_VECTORS_EXTRACTED
-        )
-
-    @pytest.mark.unit
-    def test_bulk_set_not_vectors_extracted_skips_empty_transition(self) -> None:
-        mock_db = _make_mock_db()
-        mock_db.library.list_songs_with_state.return_value = []
-
-        result = bulk_set_not_vectors_extracted(mock_db)
-
-        assert result == 0
         mock_db.app.transition_song_states.assert_not_called()

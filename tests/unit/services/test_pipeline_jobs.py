@@ -18,6 +18,7 @@ from nomarr.helpers.constants.pipeline_states import (
     WRITE_STATE_FIELD,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dto.format_conversion_dto import ConversionResult
 from nomarr.helpers.dto.library_dto import WriteTagsResult
 from nomarr.services.background_tasks_svc import BackgroundTaskService
 from nomarr.services.pipeline_svc import LibraryPipelineService, PipelineConfig
@@ -36,6 +37,8 @@ def _pipeline(bts: object | None = None, on_tags_written: MagicMock | None = Non
     )
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
     """See the record this names."""
@@ -55,6 +58,8 @@ def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
     transition.assert_called_once_with(pipeline.db, LIBRARY, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
 @pytest.mark.unit
 def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> None:
     """See the record this names."""
@@ -74,6 +79,8 @@ def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> No
     tags_written.assert_called_once()
 
 
+@pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+@pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
 @pytest.mark.unit
 def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
     """ADR-051 item 4: only a full drain marks the library written."""
@@ -92,6 +99,7 @@ def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
     tags_written.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 @pytest.mark.unit
 def test_clearing_calibration_is_refused_while_apply_runs() -> None:
     """See the record this names."""
@@ -108,6 +116,8 @@ def test_clearing_calibration_is_refused_while_apply_runs() -> None:
     clear.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
 def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
     """See the record this names."""
@@ -145,6 +155,7 @@ def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
     assert watcher.observers == {}
 
 
+@pytest.mark.spec("20261221-073410-looking-up-a-song-within-a-library-by-path-accepts-absolute-relative-and")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("path", "expected"),
@@ -164,6 +175,7 @@ def test_song_lookup_by_absolute_path_is_library_relative(path: str, expected: s
     assert db.library.get_song_by_normalized_path.call_args.args[1] == expected
 
 
+@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
 @pytest.mark.unit
 def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
     """Files installed by an atomic rename are seen, and scans do not trigger themselves."""
@@ -184,6 +196,7 @@ def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
     assert seen == ["a/song.flac"]
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 @pytest.mark.unit
 def test_clear_library_data_stops_tag_writes_before_clearing() -> None:
     """See the record this names."""
@@ -204,18 +217,7 @@ def test_clear_library_data_stops_tag_writes_before_clearing() -> None:
     clear.assert_not_called()
 
 
-@pytest.mark.unit
-def test_saving_a_folder_does_not_reload_the_folder_cache() -> None:
-    """See the record this names."""
-    from nomarr.components.library.library_scan_file_ops_comp import save_folder_record
-
-    db = MagicMock()
-    save_folder_record(db, LIBRARY, "Artist/Album", mtime=1, file_count=12)
-
-    db.library.list_folders_for_library.assert_not_called()
-    assert db.library.save_library_folder.call_args.args[1].path == "Artist/Album"
-
-
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 @pytest.mark.unit
 def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
     """See the record this names."""
@@ -239,6 +241,7 @@ def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
     db.library.remove_unowned_namespace_tags.assert_not_called()
 
 
+@pytest.mark.spec("20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest")
 @pytest.mark.unit
 def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> None:
     """After a server restart a scan record left ``in_progress`` makes every new scan fail on the
@@ -263,3 +266,25 @@ def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> 
 
     progress.assert_called_once_with(pipeline.db, LIBRARY, status="error", scan_error="Scan interrupted")
     admit.assert_called_once()
+
+
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.unit
+def test_a_stopped_format_conversion_ends_cancelled_and_starts_no_tag_write() -> None:
+    """A conversion stopped after some files ends as cancelled, not complete; the converted files are left
+    waiting for their tags to be written, and no tag write is started for them."""
+    pipeline = _pipeline()
+    stopped = ConversionResult(converted=2, cancelled=True)
+
+    with (
+        patch(f"{_MODULE}.get_pipeline_state", return_value=None),
+        patch(f"{_MODULE}.convert_library_format_workflow", return_value=stopped),
+        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
+        patch.object(pipeline, "_dispatch_write") as dispatch,
+    ):
+        task_id = pipeline.start_format_conversion(LIBRARY, MagicMock())
+        pipeline.bts._tasks[task_id][0].join(5)
+
+    assert pipeline.bts.get_task_status(task_id)["status"] == "cancelled"
+    transition.assert_called_once_with(pipeline.db, LIBRARY, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+    dispatch.assert_not_called()

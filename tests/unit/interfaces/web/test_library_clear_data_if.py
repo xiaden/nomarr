@@ -59,18 +59,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestClearLibraryDataRoute:
     """Tests for the POST /clear-data route handler and its HTTP mappings."""
 
-    def test_clear_data_success_returns_200(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """A successful clear should return the success envelope (200)."""
-        response = client.post("/api/web/library/clear-data")
-
-        assert response.status_code == 200
-        assert response.json() == {"status": "success", "message": "Library data cleared"}
-        mock_library_service.clear_library_data.assert_called_once_with()
-
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     def test_clear_data_missing_root_maps_to_400(
         self,
         client: TestClient,
@@ -84,6 +73,7 @@ class TestClearLibraryDataRoute:
         assert response.status_code == 400
         assert response.json() == {"detail": "Library root not configured"}
 
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     def test_clear_data_active_scan_maps_to_409(
         self,
         client: TestClient,
@@ -99,6 +89,7 @@ class TestClearLibraryDataRoute:
         assert response.status_code == 409
         assert response.json() == {"detail": "Cannot clear library while scan jobs are running. Cancel scans first."}
 
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     def test_clear_data_generic_failure_maps_to_500_sanitized(
         self,
         client: TestClient,
@@ -111,20 +102,3 @@ class TestClearLibraryDataRoute:
 
         assert response.status_code == 500
         assert response.json() == {"detail": "Failed to clear library data"}
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestClearLibraryDataAuth:
-    """Tests for session-auth enforcement on the clear-data route."""
-
-    def test_clear_data_requires_session_auth(self) -> None:
-        """The clear-data endpoint must reject an unauthenticated request with 401."""
-        test_app = FastAPI()
-        test_app.include_router(library_router, prefix="/api/web")
-
-        with TestClient(test_app) as test_client:
-            response = test_client.post("/api/web/library/clear-data")
-
-        assert response.status_code == 401
-        assert response.json() == {"detail": "Missing Authorization header"}

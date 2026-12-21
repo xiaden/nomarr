@@ -152,6 +152,7 @@ def _make_regions(
     return regions, session
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_change_write_mode_updates_mode_and_invalidates_in_one_commit() -> None:
     store = _Store()
     regions, session = _make_regions(store)
@@ -167,6 +168,7 @@ def test_change_write_mode_updates_mode_and_invalidates_in_one_commit() -> None:
     assert mode_index < stale_index
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_change_write_mode_conflicts_while_tag_write_admitted() -> None:
     store = _Store(tag_write_state="writing")
     regions, session = _make_regions(store)
@@ -185,6 +187,7 @@ def test_change_write_mode_conflicts_while_tag_write_admitted() -> None:
     )
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_change_write_mode_failure_during_stale_marking_commits_nothing() -> None:
     store = _Store()
     regions, session = _make_regions(store, fail_on=frozenset({"stale"}))
@@ -199,6 +202,7 @@ def test_change_write_mode_failure_during_stale_marking_commits_nothing() -> Non
     assert set(store.assignments.values()) == {"tags_current"}
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_change_write_mode_failure_during_mode_update_commits_nothing() -> None:
     store = _Store()
     regions, session = _make_regions(store, fail_on=frozenset({"mode"}))
@@ -211,6 +215,7 @@ def test_change_write_mode_failure_during_mode_update_commits_nothing() -> None:
     assert set(store.assignments.values()) == {"tags_current"}
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_change_write_mode_retry_after_failure_succeeds_from_coherent_state() -> None:
     store = _Store()
     failed_regions, failed_session = _make_regions(store, fail_on=frozenset({"stale"}))
@@ -231,6 +236,7 @@ def test_change_write_mode_retry_after_failure_succeeds_from_coherent_state() ->
     assert set(store.assignments.values()) == {"tags_not_fresh"}
 
 
+@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
 def test_change_write_mode_with_no_current_songs_still_commits_mode() -> None:
     store = _Store(current_songs=())
     regions, session = _make_regions(store)

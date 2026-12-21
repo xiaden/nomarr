@@ -64,6 +64,7 @@ def client(service: MagicMock) -> Iterator[TestClient]:
     yield TestClient(app)
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_state_includes_the_index_and_hides_the_result_until_finished(client: TestClient) -> None:
     body = client.get("/api/web/research/compare").json()
@@ -71,6 +72,7 @@ def test_state_includes_the_index_and_hides_the_result_until_finished(client: Te
     assert body["index"]["backbones"][0]["ready"] is True
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_a_trial_carries_playable_songs(client: TestClient, service: MagicMock) -> None:
     card = {"song": SONG, "title": "T", "artist": "A", "album": "L"}
@@ -80,6 +82,7 @@ def test_a_trial_carries_playable_songs(client: TestClient, service: MagicMock) 
     assert set(body) == {"id", "seed", "a", "b"}
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("error", "status"),
@@ -90,12 +93,14 @@ def test_a_refused_vote_says_why(client: TestClient, service: MagicMock, error: 
     assert client.post("/api/web/research/compare/trial/t1/vote", json={"choice": "a"}).status_code == status
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_an_invalid_choice_never_reaches_the_service(client: TestClient, service: MagicMock) -> None:
     assert client.post("/api/web/research/compare/trial/t1/vote", json={"choice": "maybe"}).status_code == 422
     service.vote.assert_not_called()
 
 
+@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
 @pytest.mark.unit
 def test_nothing_to_compare_yet_is_a_conflict_with_a_reason(client: TestClient, service: MagicMock) -> None:
     service.next_trial.side_effect = CompareUnavailableError("Build the section index first")

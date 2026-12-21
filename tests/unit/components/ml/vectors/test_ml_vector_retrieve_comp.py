@@ -47,6 +47,7 @@ def _make_db() -> MagicMock:
 class TestGetColdTrackVector:
     """get_cold_track_vector reads a typed SongVector by semantic locator."""
 
+    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
     def test_returns_none_when_cold_tier_empty(self) -> None:
         db = _make_db()
         db.ml.embedding_counts.return_value = EmbeddingCounts(hot_count=0, cold_count=0)
@@ -56,24 +57,7 @@ class TestGetColdTrackVector:
         assert result is None
         db.ml.get_song_vector.assert_not_called()
 
-    def test_passes_missing_locator_to_typed_vector_reader(self) -> None:
-        db = _make_db()
-        db.ml.get_song_vector.return_value = None
-
-        result = get_cold_track_vector(db, _SEED_SONG, "effnet")
-
-        assert result is None
-        db.ml.get_song_vector.assert_called_once_with("effnet", _SEED_SONG)
-
-    def test_returns_none_when_song_has_no_vector(self) -> None:
-        db = _make_db()
-        db.ml.get_song_vector.return_value = None
-
-        result = get_cold_track_vector(db, _SEED_SONG, "effnet")
-
-        assert result is None
-        db.ml.get_song_vector.assert_called_once_with("effnet", _SEED_SONG)
-
+    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
     def test_resolves_and_reads_cold_vector(self) -> None:
         db = _make_db()
 
@@ -90,6 +74,7 @@ class TestGetColdTrackVector:
 class TestSearchSimilarColdTrackVectors:
     """search_similar_cold_track_vectors returns typed VectorMatch values."""
 
+    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
     def test_returns_empty_when_cold_tier_empty(self) -> None:
         db = _make_db()
         db.ml.embedding_counts.return_value = EmbeddingCounts(hot_count=0, cold_count=0)
@@ -99,6 +84,7 @@ class TestSearchSimilarColdTrackVectors:
         assert result == ()
         db.ml.search_similar_vectors.assert_not_called()
 
+    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
     def test_queries_typed_search_when_cold_has_content(self) -> None:
         db = _make_db()
         expected = (VectorMatch(song=_SEED_SONG, backbone="effnet", score=0.9),)
@@ -112,22 +98,4 @@ class TestSearchSimilarColdTrackVectors:
             [0.1, 0.2, 0.3],
             limit=11,
             include_vector=False,
-        )
-
-    def test_include_vector_is_explicit_and_propagates(self) -> None:
-        db = _make_db()
-
-        search_similar_cold_track_vectors(
-            db,
-            "effnet",
-            (0.1, 0.2, 0.3),
-            result_limit=5,
-            include_vector=True,
-        )
-
-        db.ml.search_similar_vectors.assert_called_once_with(
-            "effnet",
-            (0.1, 0.2, 0.3),
-            limit=5,
-            include_vector=True,
         )

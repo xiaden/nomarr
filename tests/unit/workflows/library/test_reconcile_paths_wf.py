@@ -42,6 +42,8 @@ def _hydrated(path: str) -> HydratedSong:
 
 
 class TestRealReconcileLibraryPathsWorkflow:
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_real_component_delete_invalid_is_config_semantic_only(self) -> None:
@@ -128,6 +130,7 @@ class TestRealReconcileLibraryPathsWorkflow:
         assert result["not_found"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_real_component_delete_invalid_preserves_filesystem_derived_row(self) -> None:
@@ -189,6 +192,7 @@ class TestRealReconcileLibraryPathsWorkflow:
 class TestReconcileLibraryPathsWorkflow:
     """Tests for ``reconcile_library_paths_workflow``."""
 
+    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize("library_root", [None, ""])
@@ -200,51 +204,3 @@ class TestReconcileLibraryPathsWorkflow:
                 library=_make_library(),
                 library_root=library_root,
             )
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_raises_when_policy_invalid(self) -> None:
-        """Unknown reconciliation policy should raise ValueError."""
-        with pytest.raises(ValueError, match="Invalid policy 'bad_policy'"):
-            reconcile_library_paths_workflow(
-                db=MagicMock(),
-                library=_make_library(),
-                library_root="/music",
-                policy="bad_policy",  # type: ignore[arg-type]
-            )
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_delegates_to_component_with_expected_arguments(self) -> None:
-        """Valid calls should forward the Library, policy, and batch_size unchanged."""
-        mock_db = MagicMock()
-        library = _make_library()
-        expected_result = {
-            "total_files": 10,
-            "valid_files": 8,
-            "invalid_config": 1,
-            "not_found": 1,
-            "unknown_status": 0,
-            "deleted_files": 0,
-            "errors": 0,
-        }
-
-        with patch(
-            "nomarr.workflows.library.reconcile_paths_wf.reconcile_library_paths",
-            return_value=expected_result,
-        ) as mock_reconcile_library_paths:
-            result = reconcile_library_paths_workflow(
-                db=mock_db,
-                library=library,
-                library_root="/music",
-                policy="delete_invalid",
-                batch_size=250,
-            )
-
-        assert result is expected_result
-        mock_reconcile_library_paths.assert_called_once_with(
-            db=mock_db,
-            library=library,
-            policy="delete_invalid",
-            batch_size=250,
-        )

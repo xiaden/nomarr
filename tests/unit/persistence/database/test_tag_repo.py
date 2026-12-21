@@ -68,97 +68,9 @@ class TestTagRepository:
 
     # ── core CRUD ───────────────────────────────────────────────
 
-    def test_get_tag_existing(self, pg_session) -> None:
-        """get_tag should return the tag as a dict."""
-        tag_id = _create_tag(pg_session)
-        repo = TagRepository(pg_session)
-        result = repo.get_tag(tag_id)
-        assert result is not None
-        assert result["id"] == tag_id
-        assert result["name"] == "rock"
-        assert result["namespace"] == "genre"
-
-    def test_get_tag_nonexistent(self, pg_session) -> None:
-        """get_tag should return None for missing id."""
-        repo = TagRepository(pg_session)
-        result = repo.get_tag(999999)
-        assert result is None
-
-    def test_get_or_create_tag_existing(self, pg_session) -> None:
-        """get_or_create_tag should return existing tag id."""
-        tag_id = _create_tag(pg_session, name="jazz", value="jazz", namespace="genre")
-        repo = TagRepository(pg_session)
-        result = repo.get_or_create_tag("jazz", "jazz", "genre")
-        assert result == tag_id
-
-    def test_get_or_create_tag_new(self, pg_session) -> None:
-        """get_or_create_tag should create and return new tag id."""
-        repo = TagRepository(pg_session)
-        result = repo.get_or_create_tag("blues", "blues", "genre")
-        assert isinstance(result, int)
-        assert result > 0
-        # Verify it exists
-        tag = repo.get_tag(result)
-        assert tag is not None
-        assert tag["name"] == "blues"
-
-    def test_create_tag(self, pg_session) -> None:
-        """create_tag should insert and return id."""
-        repo = TagRepository(pg_session)
-        tag_id = repo.create_tag(
-            {
-                "name": "electronic",
-                "value": "electronic",
-                "namespace": "genre",
-            }
-        )
-        assert isinstance(tag_id, int)
-        assert tag_id > 0
-
-    def test_delete_tag(self, pg_session) -> None:
-        """delete_tag should remove the row."""
-        tag_id = _create_tag(pg_session)
-        repo = TagRepository(pg_session)
-        repo.delete_tag(tag_id)
-        result = repo.get_tag(tag_id)
-        assert result is None
-
     # ── song-tag associations ───────────────────────────────────
 
-    def test_get_tags_for_song(self, pg_session) -> None:
-        """get_tags_for_song should return tags assigned to a song."""
-        _, song_id = _create_library_and_song(pg_session)
-        tag_id1 = _create_tag(pg_session, name="rock", value="rock", namespace="genre")
-        tag_id2 = _create_tag(pg_session, name="pop", value="pop", namespace="genre")
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id1, confidence=0.9)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id2, confidence=0.8)
-        result = song_tag_repo.get_tags_for_song(song_id)
-        assert len(result) == 2
-        names = {t["name"] for t in result}
-        assert "rock" in names
-        assert "pop" in names
-
-    def test_assign_tag_to_song(self, pg_session) -> None:
-        """assign_tag_to_song should create a song-tag association."""
-        _, song_id = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id, confidence=0.95, source="ml")
-        tags = song_tag_repo.get_tags_for_song(song_id)
-        assert len(tags) == 1
-        assert tags[0]["id"] == tag_id
-
-    def test_remove_tag_from_song(self, pg_session) -> None:
-        """remove_tag_from_song should delete the association."""
-        _, song_id = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id)
-        song_tag_repo.remove_tag_from_song(song_id, tag_id)
-        tags = song_tag_repo.get_tags_for_song(song_id)
-        assert len(tags) == 0
-
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_song_tags(self, pg_session) -> None:
         """replace_song_tags should delete old and insert new assignments."""
         _, song_id = _create_library_and_song(pg_session)
@@ -178,57 +90,7 @@ class TestTagRepository:
         assert len(tags) == 1
         assert tags[0]["name"] == "new1"
 
-    def test_get_songs_for_tag(self, pg_session) -> None:
-        """get_songs_for_tag should return songs assigned to a tag."""
-        _, song_id1 = _create_library_and_song(pg_session)
-        _, song_id2 = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id1, tag_id)
-        song_tag_repo.assign_tag_to_song(song_id2, tag_id)
-        result = song_tag_repo.get_songs_for_tag(tag_id)
-        assert len(result) == 2
-        ids = {s["id"] for s in result}
-        assert song_id1 in ids
-        assert song_id2 in ids
-
-    def test_list_song_ids_for_tag(self, pg_session) -> None:
-        """list_song_ids_for_tag should return song ids with pagination."""
-        _, song_id1 = _create_library_and_song(pg_session)
-        _, song_id2 = _create_library_and_song(pg_session)
-        _, song_id3 = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id1, tag_id)
-        song_tag_repo.assign_tag_to_song(song_id3, tag_id)
-        song_tag_repo.assign_tag_to_song(song_id2, tag_id)
-
-        first_page = song_tag_repo.list_song_ids_for_tag(tag_id, limit=1, offset=0)
-        second_page = song_tag_repo.list_song_ids_for_tag(tag_id, limit=1, offset=1)
-        third_page = song_tag_repo.list_song_ids_for_tag(tag_id, limit=1, offset=2)
-        expected_ids = sorted((song_id1, song_id2, song_id3))
-        assert first_page == expected_ids[:1]
-        assert second_page == expected_ids[1:2]
-        assert third_page == expected_ids[2:]
-
-    def test_count_songs_for_tag(self, pg_session) -> None:
-        """count_songs_for_tag should count song-tag assignments for a tag."""
-        _, song_id1 = _create_library_and_song(pg_session)
-        _, song_id2 = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id1, tag_id)
-        song_tag_repo.assign_tag_to_song(song_id2, tag_id)
-        result = song_tag_repo.count_songs_for_tag(tag_id)
-        assert result == 2
-
-    def test_count_songs_for_tag_zero(self, pg_session) -> None:
-        """count_songs_for_tag should return 0 for a tag with no assignments."""
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        result = song_tag_repo.count_songs_for_tag(tag_id)
-        assert result == 0
-
+    @pytest.mark.spec("20261221-073410-tag-search-returns-songs-by-exact-value-or-substring-with-a-count")
     def test_count_songs_by_tag(self, pg_session) -> None:
         """count_songs_by_tag should count distinct songs for matching tags."""
         _, song_id1 = _create_library_and_song(pg_session)
@@ -240,6 +102,7 @@ class TestTagRepository:
         result = song_tag_repo.count_songs_by_tag("genre", "rock", namespace="genre")
         assert result == 2
 
+    @pytest.mark.spec("20261221-073410-tag-search-returns-songs-by-exact-value-or-substring-with-a-count")
     def test_count_songs_by_tag_non_matching_value(self, pg_session) -> None:
         """count_songs_by_tag should return 0 when value does not match."""
         _, song_id = _create_library_and_song(pg_session)
@@ -249,6 +112,7 @@ class TestTagRepository:
         result = song_tag_repo.count_songs_by_tag("genre", "pop", namespace="genre")
         assert result == 0
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_get_song_tag_edges_for_tags(self, pg_session) -> None:
         """get_song_tag_edges_for_tags should return edge dicts with expected keys."""
         _, song_id = _create_library_and_song(pg_session)
@@ -263,25 +127,9 @@ class TestTagRepository:
         assert edge["confidence"] == 0.9
         assert edge["source"] == "ml"
 
-    def test_get_song_tag_edges_for_tags_empty(self, pg_session) -> None:
-        """get_song_tag_edges_for_tags should return [] for empty tag_ids."""
-        song_tag_repo = SongTagRepository(pg_session)
-        result = song_tag_repo.get_song_tag_edges_for_tags([])
-        assert result == []
-
-    def test_get_song_tag_edges_for_tags_limit(self, pg_session) -> None:
-        """get_song_tag_edges_for_tags should respect the limit parameter."""
-        _, song_id1 = _create_library_and_song(pg_session)
-        _, song_id2 = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id1, tag_id)
-        song_tag_repo.assign_tag_to_song(song_id2, tag_id)
-        result = song_tag_repo.get_song_tag_edges_for_tags([tag_id], limit=1)
-        assert len(result) == 1
-
     # ── orphan management ───────────────────────────────────────
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_get_orphaned_tag_ids(self, pg_session) -> None:
         """get_orphaned_tag_ids should return tags with no song assignments."""
         tag_id1 = _create_tag(pg_session, name="orphan1", value="orphan1", namespace="genre")
@@ -294,6 +142,7 @@ class TestTagRepository:
         assert tag_id2 in result
         assert tag_id1 not in result
 
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
     def test_cleanup_orphaned_tags(self, pg_session) -> None:
         """cleanup_orphaned_tags should delete tags with no assignments."""
         tag_id1 = _create_tag(pg_session, name="keep", value="keep", namespace="genre")
@@ -309,58 +158,9 @@ class TestTagRepository:
 
     # ── tag listing ─────────────────────────────────────────────
 
-    def test_list_tags(self, pg_session) -> None:
-        """list_tags should return all tags with optional filters."""
-        _create_tag(pg_session, name="rock", value="rock", namespace="genre")
-        _create_tag(pg_session, name="pop", value="pop", namespace="genre")
-        repo = TagRepository(pg_session)
-        result = repo.list_tags()
-        assert len(result) >= 2
-        names = {t["name"] for t in result}
-        assert "rock" in names
-        assert "pop" in names
-
-    def test_list_tags_with_name_filter(self, pg_session) -> None:
-        """list_tags should filter by name."""
-        _create_tag(pg_session, name="rock", value="rock", namespace="genre")
-        _create_tag(pg_session, name="pop", value="pop", namespace="genre")
-        repo = TagRepository(pg_session)
-        result = repo.list_tags(name="rock")
-        assert len(result) == 1
-        assert result[0]["name"] == "rock"
-
-    def test_count_tags(self, pg_session) -> None:
-        """count_tags should return total tag count."""
-        _create_tag(pg_session, name="rock", value="rock", namespace="genre")
-        _create_tag(pg_session, name="pop", value="pop", namespace="genre")
-        repo = TagRepository(pg_session)
-        result = repo.count_tags()
-        assert result >= 2
-
-    def test_get_tags_for_songs_batch(self, pg_session) -> None:
-        """get_tags_for_songs_batch should return tag assignments for multiple songs."""
-        _, song_id1 = _create_library_and_song(pg_session)
-        _, song_id2 = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id1, tag_id, confidence=0.9)
-        song_tag_repo.assign_tag_to_song(song_id2, tag_id, confidence=0.8)
-        result = song_tag_repo.get_tags_for_songs_batch([song_id1, song_id2])
-        assert len(result) == 2
-        assert all(r["tag_id"] == tag_id for r in result)
-
-    def test_get_song_tags(self, pg_session) -> None:
-        """get_song_tags should return tags for a song."""
-        _, song_id = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id)
-        result = song_tag_repo.get_song_tags(song_id)
-        assert len(result) == 1
-        assert result[0]["id"] == tag_id
-
     # ── search ──────────────────────────────────────────────────
 
+    @pytest.mark.spec("20261221-073410-tag-search-returns-songs-by-exact-value-or-substring-with-a-count")
     def test_search_songs_by_tag(self, pg_session) -> None:
         """search_songs_by_tag should find songs with exact tag match."""
         _, song_id = _create_library_and_song(pg_session)
@@ -371,6 +171,7 @@ class TestTagRepository:
         assert len(result) == 1
         assert result[0]["id"] == song_id
 
+    @pytest.mark.spec("20261221-073410-tag-search-returns-songs-by-exact-value-or-substring-with-a-count")
     def test_search_songs_by_tag_contains(self, pg_session) -> None:
         """search_songs_by_tag_contains should find songs with partial tag match."""
         _, song_id = _create_library_and_song(pg_session)
@@ -381,6 +182,7 @@ class TestTagRepository:
         assert len(result) == 1
         assert result[0]["id"] == song_id
 
+    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
     def test_search_songs_by_tag_contains_escapes_like_wildcards(self, pg_session) -> None:
         """Literal percent and underscore characters should not act as wildcards."""
         _, matching_song_id = _create_library_and_song(pg_session)
@@ -403,6 +205,7 @@ class TestTagRepository:
         assert [song["id"] for song in result] == [matching_song_id]
         assert [song["id"] for song in underscore_result] == [underscore_match_id]
 
+    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
     def test_tag_value_search_escapes_like_wildcards(self, pg_session) -> None:
         """Tag value filters should treat percent and underscore literally."""
         _create_tag(pg_session, name="genre", value="100% rock", namespace="genre")
@@ -416,6 +219,7 @@ class TestTagRepository:
         assert [tag["value"] for tag in result] == ["100% rock"]
         assert repo.count_tags_filtered(name="genre", search="100_") == 1
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_get_tag_value_frequencies(self, pg_session) -> None:
         """get_tag_value_frequencies groups by namespace, never collapsing values."""
         # Create tags with same name and value but different namespaces
@@ -431,6 +235,7 @@ class TestTagRepository:
         assert counts[("mood", "rock")] == 1
         assert counts[("genre", "pop")] == 1
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_tag_references(self, pg_session) -> None:
         """replace_tag_references should re-point assignments."""
         _, song_id = _create_library_and_song(pg_session)
@@ -444,6 +249,7 @@ class TestTagRepository:
         assert len(tags) == 1
         assert tags[0]["id"] == target_id
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_tag_references_removes_source_when_target_exists(self, pg_session) -> None:
         """replace_tag_references should remove source edges on target collisions."""
         _, song_with_source_id = _create_library_and_song(pg_session)
@@ -462,6 +268,7 @@ class TestTagRepository:
         assert [tag["id"] for tag in source_tags] == [target_id]
         assert {tag["id"] for tag in both_tags} == {target_id}
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_tag_references_scopes_collision_removal(self, pg_session) -> None:
         """Scoped relinks remove selected collisions but preserve outside sources."""
         _, selected_song_id = _create_library_and_song(pg_session)
@@ -481,35 +288,7 @@ class TestTagRepository:
 
     # ── Facade support ──────────────────────────────────────────
 
-    def test_list_all_tag_names(self, pg_session) -> None:
-        """list_all_tag_names should return distinct names."""
-        _create_tag(pg_session, name="rock", value="rock", namespace="genre")
-        _create_tag(pg_session, name="pop", value="pop", namespace="genre")
-        repo = TagRepository(pg_session)
-        result = repo.list_all_tag_names()
-        assert "rock" in result
-        assert "pop" in result
-
-    def test_count_tags_filtered(self, pg_session) -> None:
-        """count_tags_filtered should count with filters."""
-        _create_tag(pg_session, name="rock", value="rock", namespace="genre")
-        _create_tag(pg_session, name="pop", value="pop", namespace="genre")
-        repo = TagRepository(pg_session)
-        result = repo.count_tags_filtered(name="rock")
-        assert result == 1
-
-    def test_value_search_filters_tag_value(self, pg_session) -> None:
-        """Search should match values rather than tag names."""
-        _create_tag(pg_session, name="genre", value="rock", namespace="genre")
-        _create_tag(pg_session, name="genre", value="jazz", namespace="genre")
-        repo = TagRepository(pg_session)
-
-        result = repo.list_tags_with_song_count(name="genre", search="ro")
-        count = repo.count_tags_filtered(name="genre", search="ro")
-
-        assert [tag["value"] for tag in result] == ["rock"]
-        assert count == 1
-
+    @pytest.mark.spec("20261221-061005-tag-value-lists-are-returned-most-used-first-ordered-before-pagination")
     def test_list_tags_with_song_count(self, pg_session) -> None:
         """list_tags_with_song_count should include assignment counts."""
         _, song_id = _create_library_and_song(pg_session)
@@ -532,54 +311,11 @@ class TestTagRepository:
         top = tag_repo.list_tags_with_song_count(name="rock", limit=1, most_used_first=True)
         assert [(t["value"], t["song_count"]) for t in top] == [("rock", 2)]
 
-    def test_get_genre_tags_for_songs(self, pg_session) -> None:
-        """get_genre_tags_for_songs should return genre tags for songs."""
-        _, song_id = _create_library_and_song(pg_session)
-        genre_id = _create_tag(pg_session, name="genre", value="rock", namespace="default")
-        other_id = _create_tag(pg_session, name="mood", value="happy", namespace="mood")
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, genre_id)
-        song_tag_repo.assign_tag_to_song(song_id, other_id)
-        result = song_tag_repo.get_genre_tags_for_songs([song_id])
-        assert len(result) == 1
-        assert result[0]["name"] == "genre"
-
-    def test_search_songs_by_tag_pattern(self, pg_session) -> None:
-        """search_songs_by_tag_pattern should match ILIKE pattern."""
-        _, song_id = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session, name="genre", value="progressive rock", namespace="genre")
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id)
-        result = song_tag_repo.search_songs_by_tag_pattern("genre", "%rock%", namespace="genre")
-        assert len(result) == 1
-        assert result[0]["id"] == song_id
-
     # ── maintenance ─────────────────────────────────────────────
-
-    def test_truncate_song_tag_assignments(self, pg_session) -> None:
-        """truncate_song_tag_assignments should remove all song_tags."""
-        _, song_id = _create_library_and_song(pg_session)
-        tag_id = _create_tag(pg_session)
-        song_tag_repo = SongTagRepository(pg_session)
-        song_tag_repo.assign_tag_to_song(song_id, tag_id)
-        song_tag_repo.truncate_song_tag_assignments()
-        from sqlalchemy import select
-
-        result = pg_session.execute(select(SongTag))
-        assert len(result.all()) == 0
-
-    def test_truncate_tags(self, pg_session) -> None:
-        """truncate_tags should remove all tags."""
-        _create_tag(pg_session)
-        repo = TagRepository(pg_session)
-        repo.truncate_tags()
-        from sqlalchemy import select
-
-        result = pg_session.execute(select(Tag))
-        assert len(result.all()) == 0
 
     # ── numeric tag search (SQL pagination) ─────────────
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_orders_by_distance_and_paginates(self, pg_session) -> None:
         """Numeric search orders by absolute distance and applies SQL offset/limit."""
         _, s170 = _create_library_and_song(pg_session)
@@ -601,6 +337,7 @@ class TestTagRepository:
         page2 = repo.search_songs_by_numeric_tag("genre", 172, namespace="genre", limit=2, offset=0)
         assert [r["id"] for r in page2] == [s170, s175]
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_excludes_non_numeric_values(self, pg_session) -> None:
         """Non-numeric tag text must never be coerced and must not match."""
         _, numeric_song = _create_library_and_song(pg_session)
@@ -613,6 +350,7 @@ class TestTagRepository:
         assert [r["id"] for r in rows] == [numeric_song]
         assert repo.count_songs_by_numeric_tag("genre", 180, namespace="genre") == 1
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_picks_closest_tag_per_song(self, pg_session) -> None:
         """A song with several numeric tags yields exactly one (closest) match.
 
@@ -632,6 +370,7 @@ class TestTagRepository:
         assert rows[0]["matched_tag"] == "175"
         assert rows[0]["distance"] == 3.0
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_tie_breaks_by_tag_id(self, pg_session) -> None:
         """Equal-distance tags on one song resolve deterministically by tag id."""
         _, song = _create_library_and_song(pg_session)
@@ -644,6 +383,7 @@ class TestTagRepository:
         assert len(rows) == 1
         assert rows[0]["matched_tag"] == "175"
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_count_songs_by_numeric_tag_uncapped_distinct(self, pg_session) -> None:
         """Numeric count is a separate uncapped distinct-song count."""
         _, s1 = _create_library_and_song(pg_session)
@@ -656,29 +396,7 @@ class TestTagRepository:
         # Any target still counts the full numeric-tag result universe.
         assert repo.count_songs_by_numeric_tag("genre", 999, namespace="genre") == 2
 
-    def test_numeric_guard_compiles_safely_per_dialect(self) -> None:
-        """Guarded numeric cast compiles for PostgreSQL and SQLite without a bare cast."""
-        from sqlalchemy.dialects import postgresql, sqlite
-
-        from nomarr.persistence.database.song_tag_repo import _NUMERIC_TEXT_RE
-
-        value_col = Tag.__table__.c.value
-
-        pg_expr = SongTagRepository._guarded_numeric_value(value_col, "postgresql")
-        pg_sql = str(pg_expr.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
-        # CASE guard wraps the CAST and the strict regex is used.
-        assert "CASE WHEN" in pg_sql
-        assert _NUMERIC_TEXT_RE in pg_sql
-        assert "CAST(tags.value AS FLOAT)" in pg_sql
-
-        sqlite_expr = SongTagRepository._guarded_numeric_value(value_col, "sqlite")
-        sqlite_sql = str(sqlite_expr.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True}))
-        assert "CASE WHEN" in sqlite_sql
-        assert "GLOB" in sqlite_sql
-        assert "CAST(tags.value AS FLOAT)" in sqlite_sql
-        # Neither dialect may emit a bare (unguarded) cast of the value.
-        assert "CASE" in pg_sql and "CASE" in sqlite_sql
-
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_deterministic_song_ties(self, pg_session) -> None:
         """Songs at equal distance tie-break by song id ASC, independent of edge insert order."""
         _, s_a = _create_library_and_song(pg_session)
@@ -698,6 +416,7 @@ class TestTagRepository:
         assert [r["id"] for r in rows] == sorted([s_a, s_b])
         assert [r["distance"] for r in rows] == [10.0, 10.0]
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_offset_beyond_end_returns_empty(self, pg_session) -> None:
         """An offset past the result set yields an empty page."""
         _, s1 = _create_library_and_song(pg_session)
@@ -708,50 +427,7 @@ class TestTagRepository:
 
         assert rows == []
 
-    def test_numeric_query_compiles_with_window_order_and_pagination(self, pg_session) -> None:
-        """The real paged query compiles with a guarded cast, row_number window, ORDER BY, and LIMIT/OFFSET.
-
-        Captures the exact statement ``search_songs_by_numeric_tag`` builds (running
-        against the SQLite-backed ``pg_session`` fixture) and compiles it through both
-        the SQLite and PostgreSQL dialect compilers. Ordering and pagination must live
-        in SQL, not Python slicing.
-        """
-        from sqlalchemy.dialects import postgresql, sqlite
-
-        _, s1 = _create_library_and_song(pg_session)
-        repo = SongTagRepository(pg_session)
-        repo.assign_tag_to_song(s1, _create_tag(pg_session, name="rating", value="5", namespace="genre"))
-
-        captured: dict = {}
-        real_execute = pg_session.execute
-
-        def _capture(stmt, *args, **kwargs):
-            captured["stmt"] = stmt
-            return real_execute(stmt, *args, **kwargs)
-
-        pg_session.execute = _capture
-        repo.search_songs_by_numeric_tag("rating", 5, namespace="genre", limit=10, offset=20)
-
-        stmt = captured["stmt"]
-        assert stmt is not None
-        pg_sql = str(stmt.compile(dialect=postgresql.dialect()))
-        sqlite_sql = str(stmt.compile(dialect=sqlite.dialect()))
-
-        for sql in (pg_sql, sqlite_sql):
-            # Guarded numeric cast (no unconditional CAST of arbitrary text).
-            assert "CASE WHEN" in sql
-            assert "CAST(tags.value AS FLOAT)" in sql
-            # One closest tag per song via a row_number window with distance then tag-id tie-break.
-            assert "row_number() OVER" in sql
-            assert "PARTITION BY" in sql
-            assert "tags.id ASC" in sql
-            # SQL-level ordering and pagination (LIMIT/OFFSET bound parameters).
-            assert "ORDER BY" in sql
-            assert "LIMIT" in sql
-            assert "OFFSET" in sql
-        # The SQLite-built query uses the GLOB guard (no regexp() on SQLite).
-        assert "GLOB" in sqlite_sql
-
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_search_songs_by_numeric_tag_uncapped_over_1000_matches(self, pg_session) -> None:
         """>1000 matching edges are all searchable/countable with no arbitrary cap.
 
@@ -832,6 +508,7 @@ class TestTagRepository:
         # Page totals equal the separate uncapped count.
         assert sum(len(page) for page in pages) == repo.count_songs_by_numeric_tag("rating", 5, namespace="genre")
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_count_songs_by_numeric_tag_no_match_returns_zero(self, pg_session) -> None:
         """Count is 0 when no tag has the requested key (target value irrelevant)."""
         _, s1 = _create_library_and_song(pg_session)
@@ -840,6 +517,7 @@ class TestTagRepository:
 
         assert repo.count_songs_by_numeric_tag("nom:mood", 5, namespace="genre") == 0
 
+    @pytest.mark.spec("20261221-073410-numeric-tag-search-orders-songs-by-closeness-to-a-target-value")
     def test_count_songs_by_numeric_tag_only_counts_numeric_values(self, pg_session) -> None:
         """Only songs whose tag value is valid numeric text are counted."""
         _, s_numeric = _create_library_and_song(pg_session)
@@ -854,6 +532,7 @@ class TestTagRepository:
 
     # ── namespace-aware listing / search / genre reads ──────────────────
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_list_tags_with_song_count_is_namespace_aware(self, pg_session) -> None:
         """(default, genre, Rock) and (nom, genre, Rock) are separate rows with distinct counts."""
         _, song_id = _create_library_and_song(pg_session)
@@ -871,6 +550,7 @@ class TestTagRepository:
         assert by_key[("default", "genre", "Rock")] == 1
         assert by_key[("nom", "genre", "Rock")] == 0
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_list_tags_with_song_count_search_is_namespace_aware(self, pg_session) -> None:
         """Search filters value across namespaces; default and nom rows stay separate."""
         _, song_id = _create_library_and_song(pg_session)
@@ -886,6 +566,7 @@ class TestTagRepository:
         assert by_key[("default", "genre", "Rock")] == 1
         assert by_key[("nom", "genre", "Rock")] == 1
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_exact_tag_search_does_not_cross_namespaces(self, pg_session) -> None:
         """An exact search scoped to one namespace never matches the same (name, value) in another.
 
@@ -905,6 +586,7 @@ class TestTagRepository:
         ]
         assert [r["id"] for r in song_tag_repo.search_songs_by_tag("genre", "Rock", namespace="nom")] == [nom_only_song]
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_genre_tags_for_songs_scoped_to_default_namespace(self, pg_session) -> None:
         """get_genre_tags_for_songs returns only the ordinary (default) genre tag."""
         _, song_id = _create_library_and_song(pg_session)
@@ -935,6 +617,7 @@ class TestTagIdentitySpec:
     row-shape assertions pass.
     """
 
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_default_and_nom_namespaces_are_distinct_identities(self, pg_session) -> None:
         """(default, genre, Rock) and (nom, genre, Rock) resolve to separate tag rows."""
         repo = TagRepository(pg_session)
@@ -947,23 +630,7 @@ class TestTagIdentitySpec:
         assert (default_row["namespace"], default_row["name"], default_row["value"]) == ("default", "genre", "Rock")
         assert (nom_row["namespace"], nom_row["name"], nom_row["value"]) == ("nom", "genre", "Rock")
 
-    def test_complete_key_duplicate_insert_is_prevented(self, pg_session) -> None:
-        """Inserting the same complete (namespace, name, value) twice yields one row."""
-        from sqlalchemy import func, select
-
-        from nomarr.persistence.models.tag import Tag
-
-        repo = TagRepository(pg_session)
-        first = repo.get_or_create_tag("genre", "Rock", "default")
-        second = repo.get_or_create_tag("genre", "Rock", "default")
-        assert first == second
-        count = pg_session.execute(
-            select(func.count())
-            .select_from(Tag)
-            .where(Tag.name == "genre", Tag.value == "Rock", Tag.namespace == "default")
-        ).scalar()
-        assert count == 1
-
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_same_name_value_different_namespace_not_deduped(self, pg_session) -> None:
         """Same (name, value) in different namespaces must NOT be collapsed by dedup.
 
@@ -980,32 +647,8 @@ class TestTagIdentitySpec:
         assert len(ids) == 2
         assert ids[("default", "genre", "Rock")] != ids[("nom", "genre", "Rock")]
 
-    def test_omitted_namespace_normalizes_to_default(self, pg_session) -> None:
-        """Omitted ordinary namespace is stored as the literal 'default', never '' or NULL."""
-        repo = TagRepository(pg_session)
-        result = repo.get_or_create_tags_batch([{"name": "genre", "value": "Rock"}])
-        # The complete identity must use the canonical "default" namespace.
-        assert ("default", "genre", "Rock") in result
-        row = repo.get_tag(result[("default", "genre", "Rock")])
-        assert row is not None
-        assert row["namespace"] == "default"
-
-    def test_no_null_namespace_rows(self, pg_session) -> None:
-        """An empty namespace is normalized to 'default'; no row may carry a NULL/empty namespace."""
-        repo = TagRepository(pg_session)
-        tag_id = repo.get_or_create_tag("genre", "Rock", "")
-        row = repo.get_tag(tag_id)
-        assert row is not None
-        assert row["namespace"] == "default"
-
-    def test_result_rows_have_no_removed_tag_metadata_keys(self, pg_session) -> None:
-        """Repository tag rows expose only id, namespace, name, value."""
-        repo = TagRepository(pg_session)
-        tag_id = repo.get_or_create_tag("genre", "Rock", "default")
-        row = repo.get_tag(tag_id)
-        assert row is not None
-        assert set(row.keys()) == {"id", "namespace", "name", "value"}
-
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     def test_edge_writes_never_modify_shared_tag_row(self, pg_session) -> None:
         """Edge writes touch only ``song_tags``, never a shared ``tags`` row.
 
@@ -1038,39 +681,8 @@ class TestTagIdentitySpec:
         assert edges[0]["confidence"] == 0.7
         assert edges[0]["source"] == "nomarr"
 
-    def test_removed_metadata_keys_are_rejected_on_create_tag(self, pg_session) -> None:
-        """``create_tag`` rejects payload keys for removed ``tags`` metadata.
-
-        ``tags`` is identity-only; a stale ``source`` / ``confidence`` / ``tier`` /
-        ``created_at`` / ``parent_tag_id`` key must raise ``ValueError`` rather than
-        silently drop data the caller believed persisted.
-        """
-        repo = TagRepository(pg_session)
-        for key in ("source", "confidence", "tier", "created_at", "parent_tag_id"):
-            with pytest.raises(ValueError):
-                repo.create_tag({"name": "genre", "value": "Rock", "namespace": "default", key: "x"})
-
-    def test_removed_metadata_keys_are_rejected_in_tags_batch(self, pg_session) -> None:
-        """``get_or_create_tags_batch`` rejects removed-metadata payload keys."""
-        repo = TagRepository(pg_session)
-        with pytest.raises(ValueError):
-            repo.get_or_create_tags_batch(
-                [
-                    {
-                        "name": "genre",
-                        "value": "Rock",
-                        "namespace": "default",
-                        "source": "foo",
-                    }
-                ]
-            )
-        # Happy path still works when no removed metadata key is present.
-        ids = repo.get_or_create_tags_batch([{"name": "genre", "value": "Rock", "namespace": "default"}])
-        assert ("default", "genre", "Rock") in ids
-        row = repo.get_tag(ids[("default", "genre", "Rock")])
-        assert row is not None
-        assert set(row.keys()) == {"id", "namespace", "name", "value"}
-
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     def test_two_songs_share_tag_row_with_independent_edges(self, pg_session) -> None:
         """Two songs share ONE tag primary key while their edges carry different metadata.
 

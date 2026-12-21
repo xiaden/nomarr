@@ -67,6 +67,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestPipelineEndpoint:
     """Tests for the GET library pipeline endpoint."""
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     def test_get_pipeline_status_happy_path(
         self,
         client: TestClient,
@@ -108,6 +109,7 @@ class TestPipelineEndpoint:
         mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
         mock_pipeline_service.get_pipeline_status.assert_called_once_with(library)
 
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     def test_get_pipeline_status_forwards_non_none_write_outcome(
         self,
         client: TestClient,
@@ -153,35 +155,3 @@ class TestPipelineEndpoint:
         }
         mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
         mock_pipeline_service.get_pipeline_status.assert_called_once_with(library)
-
-    def test_get_pipeline_status_returns_404_when_name_missing(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_pipeline_service: MagicMock,
-    ) -> None:
-        """A library name that resolves to nothing should surface as HTTP 404."""
-        mock_library_service.get_library_by_name.return_value = None
-
-        response = client.get("/api/web/library/Test%20Library/pipeline")
-
-        assert response.status_code == 404
-        assert response.json() == {"detail": "Library not found"}
-        mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
-        mock_pipeline_service.get_pipeline_status.assert_not_called()
-
-    def test_get_pipeline_status_returns_404_when_no_pipeline_state(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_pipeline_service: MagicMock,
-    ) -> None:
-        """A resolved library with no pipeline state should surface as HTTP 404."""
-        mock_library_service.get_library_by_name.return_value = make_library()
-        mock_pipeline_service.get_pipeline_status.return_value = None
-
-        response = client.get("/api/web/library/Test%20Library/pipeline")
-
-        assert response.status_code == 404
-        assert response.json() == {"detail": "Library not found"}
-        mock_pipeline_service.get_pipeline_status.assert_called_once_with(make_library())

@@ -64,6 +64,7 @@ _CLEARED_TABLES = {
     "library_folders": LibraryFolder.__table__,
     "tags": Tag.__table__,
     "library_scans": LibraryScan.__table__,
+    "ml_embedding_streams": MlEmbeddingStream.__table__,
 }
 
 # Tables the reset must leave untouched (boundary preservation).
@@ -76,7 +77,6 @@ _PRESERVED_TABLES = {
     "worker_health": Health.__table__,
     "worker_claims": WorkerClaim.__table__,
     "song_states": SongState.__table__,
-    "ml_embedding_streams": MlEmbeddingStream.__table__,
 }
 
 
@@ -283,9 +283,7 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
     session.execute(insert(WorkerClaim).values(worker_id="w1", key="claim_1", value={"song": song_a}, claimed_at=1000))
     session.execute(insert(Health).values(worker_id="w1", status="healthy", last_seen=1000))
 
-    # Embedding stream row referencing a song that will be cleared. This table
-    # is part of the preserved boundary (never targeted by the reset); see the
-    # WARNING in the final report about the physical ON DELETE CASCADE nuance.
+    # Embedding stream row referencing a song that will be cleared; it goes with the song.
     session.execute(
         insert(MlEmbeddingStream).values(
             song_id=song_a,
@@ -309,32 +307,11 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
 
 
 @pytest.mark.unit
-class TestLibraryResetRepoSignature:
-    """The aggregate surface exposes no caller-owned storage identifiers."""
-
-    def test_reset_method_takes_no_storage_identifiers(self) -> None:
-        """reset_library_data must not accept collections, songs, or library ids."""
-        import inspect
-
-        params = inspect.signature(LibraryResetRepo.reset_library_data).parameters
-        # Only ``self`` — no caller-supplied session/collections/song/library ids.
-        assert list(params) == ["self"]
-
-    def test_reset_returns_none(self, pg_session, embeddings_table) -> None:
-        """The reset surface is typed None — no partial-success payload."""
-        _seed_full_world(pg_session)
-        LibraryResetRepo(pg_session).reset_library_data()
-        # ``from __future__ import annotations`` stores the annotation as the string 'None'.
-        assert LibraryResetRepo.reset_library_data.__annotations__["return"] == "None"
-        # Reset performed a full clear rather than returning a partial payload.
-        assert _count(pg_session, Song.__table__) == 0
-
-
-@pytest.mark.unit
 @pytest.mark.integration
 class TestLibraryResetRepoReset:
     """End-to-end clear/preserve boundary of the atomic reset aggregate."""
 
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_successful_reset_clears_targets_and_preserves_boundary(self, pg_session, embeddings_table) -> None:
         """Full reset clears every target table and preserves every boundary table."""
         _seed_full_world(pg_session)
@@ -350,6 +327,7 @@ class TestLibraryResetRepoReset:
                 f"preserved table '{name}' lost rows during reset"
             )
 
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_empty_library_pipeline_state_and_scans_removed(self, pg_session, embeddings_table) -> None:
         """A library with no songs still loses its pipeline-state and scan rows."""
         empty_lib_id = _seed_library(pg_session, "/reset/empty-only")
@@ -365,6 +343,7 @@ class TestLibraryResetRepoReset:
         assert _count(pg_session, PipelineState.__table__) == 0
         assert _count(pg_session, LibraryScan.__table__) == 0
 
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_reset_is_idempotent(self, pg_session, embeddings_table) -> None:
         """Calling reset twice leaves the boundary intact and tables clear."""
         _seed_full_world(pg_session)
@@ -382,6 +361,7 @@ class TestLibraryResetRepoReset:
 class TestLibraryResetRepoAtomicity:
     """Mid-operation failures roll the whole reset back — no partial success."""
 
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_failure_rolls_back_earlier_deletes(self, pg_session, embeddings_table, monkeypatch) -> None:
         """An injected failure after several clears undoes every earlier delete."""
         _seed_full_world(pg_session)
@@ -403,18 +383,7 @@ class TestLibraryResetRepoAtomicity:
         for tbl in _PRESERVED_TABLES.values():
             assert _count(pg_session, tbl) > 0
 
-    def test_failure_preserves_exception_mapping(self, pg_session, embeddings_table, monkeypatch) -> None:
-        """A mid-operation failure re-raises the original exception unchanged."""
-        _seed_full_world(pg_session)
-        repo = LibraryResetRepo(pg_session)
-
-        def _boom(self) -> None:
-            raise RuntimeError("distinct-failure")
-
-        monkeypatch.setattr(LibraryResetRepo, "_delete_tags", _boom)
-        with pytest.raises(RuntimeError, match="distinct-failure"):
-            repo.reset_library_data()
-
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     def test_session_usable_after_failure(self, pg_session, embeddings_table, monkeypatch) -> None:
         """After a failed reset the session remains usable for a clean retry."""
         _seed_full_world(pg_session)

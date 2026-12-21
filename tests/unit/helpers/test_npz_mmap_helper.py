@@ -32,6 +32,7 @@ def _is_mapped(array: np.ndarray) -> bool:
     return False
 
 
+@pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
 def test_stored_member_is_mapped_with_saved_values(tmp_path: Path) -> None:
     vectors = np.random.default_rng(0).normal(size=(70, 9)).astype(np.float16)
@@ -44,6 +45,7 @@ def test_stored_member_is_mapped_with_saved_values(tmp_path: Path) -> None:
     assert np.array_equal(npz_member(path, "other"), np.arange(5))
 
 
+@pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
 def test_compressed_member_falls_back_to_a_read(tmp_path: Path) -> None:
     path = tmp_path / "c.npz"
@@ -53,6 +55,7 @@ def test_compressed_member_falls_back_to_a_read(tmp_path: Path) -> None:
     assert np.array_equal(loaded, np.eye(4, dtype=np.float32))
 
 
+@pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
 def test_section_index_vectors_stay_mapped(tmp_path: Path) -> None:
     from nomarr.components.ml.segmentation.ml_section_index_comp import load_section_index, save_section_index

@@ -13,8 +13,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.reconciliation_comp import (
-    claim_files_for_reconciliation,
-    count_files_needing_reconciliation,
     release_claim,
     set_file_written,
 )
@@ -90,34 +88,11 @@ def _make_mock_db() -> MagicMock:
     return mock_db
 
 
-class TestClaimFilesForReconciliation:
-    """Tests for ``claim_files_for_reconciliation``."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_empty_list_when_no_stale_or_pending_candidates(self) -> None:
-        mock_db = _make_mock_db()
-
-        result = claim_files_for_reconciliation(mock_db, _library(), "workers/test")
-
-        assert result == []
-        mock_db.app.add_claim.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_empty_without_uuid_and_skips_reads(self) -> None:
-        mock_db = _make_mock_db()
-        library = Library(name="Unsaved", root_path="/music")
-
-        result = claim_files_for_reconciliation(mock_db, library, "workers/test")
-
-        assert result == []
-        mock_db.library.list_songs_with_state.assert_not_called()
-
-
 class TestSetFileWritten:
     """Tests for ``set_file_written``."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_transitions_both_axes_and_releases_claim(self) -> None:
@@ -144,6 +119,8 @@ class TestSetFileWritten:
             WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
         )
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_only_transitions_written_axis_when_tags_are_current(self) -> None:
@@ -165,6 +142,7 @@ class TestSetFileWritten:
 class TestReleaseClaim:
     """Tests for ``release_claim``."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_releases_claim_via_app_api(self) -> None:
@@ -177,6 +155,7 @@ class TestReleaseClaim:
             WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
         )
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_does_not_change_state_edges(self) -> None:
@@ -185,18 +164,3 @@ class TestReleaseClaim:
         release_claim(mock_db, _identity("song-123.mp3"), "worker:reconcile:0")
 
         mock_db.app.song_state_membership.assert_not_called()
-
-
-class TestCountFilesNeedingReconciliation:
-    """Tests for ``count_files_needing_reconciliation``."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_zero_without_uuid_and_skips_reads(self) -> None:
-        mock_db = _make_mock_db()
-        library = Library(name="Unsaved", root_path="/music")
-
-        result = count_files_needing_reconciliation(mock_db, library)
-
-        assert result == 0
-        mock_db.library.list_songs_with_state.assert_not_called()

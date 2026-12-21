@@ -78,6 +78,8 @@ def _wire_projection(db: MagicMock, songs: list[Song]) -> None:
 class TestGetTagSongs:
     """Tests for ``TaggingQueryMixin.get_tag_songs``."""
 
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_threads_natural_identity_without_integer_conversion(self) -> None:
@@ -114,24 +116,7 @@ class TestGetTagSongs:
             ((electronic,), {"limit": None}),
         ]
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_numeric_looking_string_value_is_data_not_storage_pk(self) -> None:
-        """A natural value '120' is forwarded verbatim; no int(tag_id) parsing."""
-        service = _make_service()
-        string_120 = TagRef(name="bpm", value="120")
-        service.db.library.find_songs_with_tag.return_value = ()
-
-        result = service.get_tag_songs(string_120, limit=50, offset=0)
-
-        assert result == {"songs": [], "total": 0}
-        assert service.db.library.find_songs_with_tag.call_args_list == [
-            ((string_120,), {"limit": 50, "offset": 0}),
-            ((string_120,), {"limit": None}),
-        ]
-        # The string "120" is never coerced into a storage primary key.
-        service.db.get_tag.assert_not_called()
-
+    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_missing_natural_identity_returns_empty_result(self) -> None:

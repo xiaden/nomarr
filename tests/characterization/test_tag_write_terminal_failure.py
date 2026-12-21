@@ -176,6 +176,7 @@ def _song_identity(identity: LibraryIdentity, normalized_path: str) -> SongIdent
 class TestTerminalFailureCharacterization:
     """Real-DB proofs of bounded termination, partial visibility, and rescan policy."""
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     def test_persistent_failure_terminates_partial_and_leaves_failing_file_pending(
         self,
         db: Database,
@@ -203,6 +204,7 @@ class TestTerminalFailureCharacterization:
         finally:
             db.library.remove_library(lib)
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     def test_successes_are_marked_written_and_failing_file_is_not_written(
         self,
         db: Database,
@@ -230,6 +232,8 @@ class TestTerminalFailureCharacterization:
         finally:
             db.library.remove_library(lib)
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_claim_released_and_failing_file_still_in_pending_union(
         self,
         db: Database,
@@ -256,6 +260,7 @@ class TestTerminalFailureCharacterization:
         finally:
             db.library.remove_library(lib)
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     def test_retryable_budget_exhausted_after_three_real_attempts(
         self,
         db: Database,
@@ -280,6 +285,7 @@ class TestTerminalFailureCharacterization:
         finally:
             db.library.remove_library(lib)
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     def test_fresh_run_retries_failing_file_with_new_budget(
         self,
         db: Database,
@@ -305,6 +311,7 @@ class TestTerminalFailureCharacterization:
         finally:
             db.library.remove_library(lib)
 
+    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     def test_partial_run_does_not_trigger_navidrome_rescan(
         self,
         db: Database,

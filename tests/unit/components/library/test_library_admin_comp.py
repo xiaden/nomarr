@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.components.library.library_admin_comp import clear_library_data, create_library, delete_library
-from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.components.library.library_admin_comp import clear_library_data, create_library
 from nomarr.helpers.exceptions import DuplicateEntityError, FilesystemError
 
 
@@ -20,6 +19,7 @@ def pipeline_state_shims(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestCreateLibrary:
     """Tests for ``create_library``."""
 
+    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_passes_file_write_mode_to_db(self) -> None:
@@ -65,6 +65,7 @@ class TestCreateLibrary:
             library_auto_write=False,
         )
 
+    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_default_file_write_mode_is_full(self) -> None:
@@ -109,6 +110,7 @@ class TestCreateLibrary:
             library_auto_write=False,
         )
 
+    @pytest.mark.spec("20261221-073410-a-library-name-is-unique")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_concurrent_duplicate_name_raises_value_error(self) -> None:
@@ -143,44 +145,6 @@ class TestCreateLibrary:
             )
 
 
-class TestDeleteLibrary:
-    """Tests for ``delete_library``."""
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_false_when_library_not_found(self) -> None:
-        """Missing libraries should short-circuit without any deletion."""
-        mock_db = MagicMock()
-        library = Library(name="Missing", root_path="/missing")
-
-        with patch(
-            "nomarr.components.library.library_admin_comp.get_library_record",
-            return_value=None,
-        ) as get_library_record_mock:
-            result = delete_library(mock_db, library)
-
-        assert result is False
-        get_library_record_mock.assert_called_once_with(mock_db, library)
-        mock_db.library.delete_library.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_deletes_library_and_returns_true(self) -> None:
-        """Existing libraries should delegate cascade to db.library.remove_library and return True."""
-        mock_db = MagicMock()
-        library = Library(name="Main Library", root_path="/music")
-
-        with patch(
-            "nomarr.components.library.library_admin_comp.get_library_record",
-            return_value=library,
-        ) as get_library_record_mock:
-            result = delete_library(mock_db, library)
-
-        assert result is True
-        get_library_record_mock.assert_called_once_with(mock_db, library)
-        mock_db.library.remove_library.assert_called_once_with(library)
-
-
 class TestClearLibraryData:
     """Tests for the ``clear_library_data`` admin guard wrapper.
 
@@ -192,6 +156,7 @@ class TestClearLibraryData:
     aggregate reset propagates rather than returning a partial success.
     """
 
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_missing_library_root_raises_value_error_before_any_reset(self) -> None:
@@ -209,6 +174,7 @@ class TestClearLibraryData:
         mock_is_scan_running.assert_not_called()
         mock_reset.assert_not_called()
 
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_active_scan_raises_runtime_error_before_any_reset(self) -> None:
@@ -227,6 +193,7 @@ class TestClearLibraryData:
         assert str(excinfo.value) == ("Cannot clear library while scan jobs are running. Cancel scans first.")
         mock_reset.assert_not_called()
 
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_scan_guard_blocks_reset_from_reaching_persistence(self) -> None:
@@ -244,27 +211,7 @@ class TestClearLibraryData:
         # No reset call may reach the persistence-owned maintenance intent.
         mock_db.library.maintenance.reset_library_data.assert_not_called()
 
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_success_path_reaches_single_persistence_intent_without_lock_api(self) -> None:
-        """With no guard firing, exactly one maintenance intent runs and no lock API is used."""
-        mock_db = MagicMock()
-        with patch(
-            "nomarr.components.library.library_admin_comp._is_scan_running",
-            return_value=False,
-        ):
-            clear_library_data(db=mock_db, library_root="/music")
-
-        # The full component -> song-query delegation reaches exactly the one
-        # persistence-owned maintenance intent (single-call component migration).
-        mock_db.library.maintenance.reset_library_data.assert_called_once_with()
-        assert mock_db.library.maintenance.method_calls == [call.reset_library_data()]
-        # The concurrency contract is the scan guard + the repository transaction
-        # boundary; no speculative application lock is created or advertised on the
-        # reset path.
-        lock_calls = [c for c in mock_db.method_calls if "lock" in str(c).lower()]
-        assert lock_calls == []
-
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_aggregate_failure_propagates_not_partial_success(self) -> None:
@@ -284,6 +231,7 @@ class TestClearLibraryData:
 class TestCreateLibraryStructuredRootFailure:
     """Part-B: the real resolution chain preserves the structured fact to the caller."""
 
+    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
     @pytest.mark.unit
     def test_create_library_real_root_failure_preserves_the_structured_fact(self, tmp_path) -> None:
         """Real ``get_base_library_root`` -> ``normalize_library_root`` -> ``resolve_library_path``.

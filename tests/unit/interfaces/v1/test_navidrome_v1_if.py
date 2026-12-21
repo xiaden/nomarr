@@ -57,6 +57,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 @pytest.mark.integration
 @pytest.mark.mocked
 class TestSimilarTracksEndpoint:
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_success_returns_descriptor_payload(
         self,
         client: TestClient,
@@ -124,6 +125,7 @@ class TestSimilarTracksEndpoint:
         mock_navidrome_service.resolve_files_to_nd.assert_not_called()
         mock_navidrome_service.sync_navidrome.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     def test_seed_unresolved_returns_404(
         self,
         client: TestClient,
@@ -148,6 +150,7 @@ class TestSimilarTracksEndpoint:
 @pytest.mark.integration
 @pytest.mark.mocked
 class TestGeneratePlaylistsEndpoint:
+    @pytest.mark.spec("20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist")
     def test_misconfigured_error_returns_422(
         self,
         client: TestClient,
@@ -173,6 +176,7 @@ class TestGeneratePlaylistsEndpoint:
             },
         }
 
+    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
     def test_no_data_result_returns_200_with_empty_playlists(
         self,
         client: TestClient,
@@ -199,6 +203,7 @@ class TestGeneratePlaylistsEndpoint:
             "playlists": [],
         }
 
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_success_returns_playlists_with_descriptors(
         self,
         client: TestClient,
@@ -272,6 +277,8 @@ class TestGeneratePlaylistsEndpoint:
         assert top_plays[0]["file_id"] == _TOKEN
         assert isinstance(top_plays[0]["file_id"], str)
 
+    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
     def test_integer_file_id_is_rejected(
         self,
         client: TestClient,
@@ -289,6 +296,7 @@ class TestGeneratePlaylistsEndpoint:
         assert response.status_code == 422
         mock_navidrome_service.generate_playlists.assert_not_called()
 
+    @pytest.mark.spec("20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist")
     def test_misconfigured_status_on_result_returns_422(
         self,
         client: TestClient,
@@ -316,6 +324,7 @@ class TestGeneratePlaylistsEndpoint:
             },
         }
 
+    @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
     def test_partial_descriptor_resolution_skips_unresolved_files(
         self,
         client: TestClient,
@@ -365,6 +374,7 @@ class TestGeneratePlaylistsEndpoint:
     # tracks only from Navidrome's scrobble history, so it sends them as
     # descriptors; the endpoint resolves each to a locator token before the
     # workflow runs, and drops plays that match no single song.
+    @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
     def test_descriptor_plays_are_resolved_to_tokens_and_unresolved_dropped(
         self,
         client: TestClient,
@@ -401,6 +411,7 @@ class TestGeneratePlaylistsEndpoint:
         assert top_plays == [{"file_id": _TOKEN, "playcount": 4, "last_played": 9000}]
 
     # Spec: every play must name its track, by token or by descriptor.
+    @pytest.mark.spec("20261221-073412-the-navidrome-playlist-endpoint-requires-positive-sizes-and-a-named-trac")
     def test_play_without_file_id_or_track_is_rejected(
         self,
         client: TestClient,
@@ -418,6 +429,7 @@ class TestGeneratePlaylistsEndpoint:
 class TestEnrolEndpoint:
     """Spec: /enroll is authorised by the one-time code alone and returns the plugin's credentials."""
 
+    @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
     def test_valid_code_returns_credential_and_access_token(self, app: FastAPI, client: TestClient) -> None:
         from nomarr.facades.keys import NavidromeEnrolment
         from nomarr.interfaces.api.auth import get_key_service
@@ -437,6 +449,7 @@ class TestEnrolEndpoint:
         }
         keys.enrol_navidrome_client.assert_called_once_with("abcdefgh12", "pod")
 
+    @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
     def test_spent_or_unknown_code_is_403(self, app: FastAPI, client: TestClient) -> None:
         from nomarr.interfaces.api.auth import get_key_service
 

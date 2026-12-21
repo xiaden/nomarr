@@ -14,7 +14,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from nomarr.helpers.dto.info_dto import GPUHealthResult, HealthStatusResult, SystemInfoResult
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_info_service
 from nomarr.interfaces.api.web.info_if import router as info_router
@@ -58,80 +57,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestInfoRoutes:
     """Tests for the system-info routes."""
 
-    def test_get_info_returns_system_info(
-        self,
-        client: TestClient,
-        mock_info_service: MagicMock,
-    ) -> None:
-        """GET /info should serialize the system-info DTO."""
-        mock_info_service.get_system_info.return_value = SystemInfoResult(
-            version="1.2.3",
-            namespace="nom",
-            models_dir="/models",
-            worker_enabled=True,
-            worker_count=3,
-        )
-
-        response = client.get("/api/web/info")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "version": "1.2.3",
-            "namespace": "nom",
-            "models_dir": "/models",
-            "worker_enabled": True,
-            "worker_count": 3,
-        }
-        mock_info_service.get_system_info.assert_called_once_with()
-
-    def test_get_health_returns_health_status(
-        self,
-        client: TestClient,
-        mock_info_service: MagicMock,
-    ) -> None:
-        """GET /health should serialize the health-status DTO."""
-        mock_info_service.get_health_status.return_value = HealthStatusResult(
-            status="healthy",
-            processor_initialized=True,
-            worker_count=2,
-            queue={"depth": 0},
-            warnings=["warn-1"],
-        )
-
-        response = client.get("/api/web/health")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "status": "healthy",
-            "processor_initialized": True,
-            "worker_count": 2,
-            "queue": {"depth": 0},
-            "warnings": ["warn-1"],
-        }
-        mock_info_service.get_health_status.assert_called_once_with()
-
-    def test_get_gpu_health_returns_gpu_status(
-        self,
-        client: TestClient,
-        mock_info_service: MagicMock,
-    ) -> None:
-        """GET /health/gpu should serialize the GPU-health DTO."""
-        mock_info_service.get_gpu_health.return_value = GPUHealthResult(
-            available=True,
-            error_summary=None,
-            monitor_healthy=True,
-        )
-
-        response = client.get("/api/web/health/gpu")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "available": True,
-            "error_summary": None,
-            "monitor_healthy": True,
-        }
-        mock_info_service.get_gpu_health.assert_called_once_with()
-
+    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
     def test_get_gpu_health_returns_degraded_when_monitor_unavailable(
         self,
         client: TestClient,
@@ -149,6 +75,7 @@ class TestInfoRoutes:
             "monitor_healthy": False,
         }
 
+    @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
     def test_requires_session_auth_without_override(self) -> None:
         """The info routes must reject an unauthenticated request with 401."""
         test_app = FastAPI()

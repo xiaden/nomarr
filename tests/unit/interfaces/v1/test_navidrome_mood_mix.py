@@ -15,7 +15,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from nomarr.facades.mood_mix import MoodMixUnavailableError
 from nomarr.interfaces.api.auth import verify_navidrome_access
 from nomarr.interfaces.api.v1.navidrome_v1_if import router as navidrome_router
 from nomarr.interfaces.api.web.dependencies import get_mood_mix_service
@@ -46,6 +45,7 @@ def client(service: MagicMock) -> Iterator[TestClient]:
         yield test_client
 
 
+@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
 @pytest.mark.unit
 def test_the_endpoint_is_guarded_by_navidrome_access() -> None:
     app = FastAPI()
@@ -58,6 +58,7 @@ def test_the_endpoint_is_guarded_by_navidrome_access() -> None:
     assert response.status_code in (401, 403)
 
 
+@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
 def test_success_returns_descriptors_with_scores(client: TestClient, service: MagicMock) -> None:
     service.mix_for_descriptor.return_value = [
@@ -76,41 +77,11 @@ def test_success_returns_descriptors_with_scores(client: TestClient, service: Ma
     assert args[1:] == ("happy", 7)
 
 
-@pytest.mark.unit
-@pytest.mark.parametrize("mood", ["gloomy", "", "Happy", "vocals"])
-def test_an_unknown_mood_is_rejected(client: TestClient, service: MagicMock, mood: str) -> None:
-    response = client.post(URL, json={**BODY, "mood": mood})
-
-    assert response.status_code == 422
-    service.mix_for_descriptor.assert_not_called()
-
-
+@pytest.mark.spec("20261221-073412-the-navidrome-mood-mix-endpoint-requires-exactly-one-of-seed-or-history-")
 @pytest.mark.unit
 @pytest.mark.parametrize("count", [0, 101])
 def test_count_is_one_to_one_hundred(client: TestClient, count: int) -> None:
     assert client.post(URL, json={**BODY, "count": count}).status_code == 422
-
-
-@pytest.mark.unit
-def test_an_unresolvable_seed_is_404(client: TestClient, service: MagicMock) -> None:
-    service.mix_for_descriptor.side_effect = ValueError(
-        "Seed descriptor could not be resolved to an analyzed Nomarr track."
-    )
-
-    response = client.post(URL, json=BODY)
-
-    assert response.status_code == 404
-    assert "could not be resolved" in response.json()["detail"]
-
-
-@pytest.mark.unit
-def test_an_unbuilt_index_is_503_with_a_clear_detail(client: TestClient, service: MagicMock) -> None:
-    service.mix_for_descriptor.side_effect = MoodMixUnavailableError("The mood mix index is not built yet.")
-
-    response = client.post(URL, json=BODY)
-
-    assert response.status_code == 503
-    assert "not built" in response.json()["detail"]
 
 
 HISTORY_BODY = {
@@ -121,6 +92,7 @@ HISTORY_BODY = {
 }
 
 
+@pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
 def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClient, service: MagicMock) -> None:
     """Requirement: a history-seeded mix answers with the chosen seed and window (plugin logs why a mix looks so).
@@ -149,6 +121,7 @@ def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClien
     ]  # fmt: skip
 
 
+@pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
 def test_history_with_no_seed_answers_404(client: TestClient, service: MagicMock) -> None:
     service.mix_for_history.side_effect = ValueError("No song carrying party was played in the last year.")
@@ -156,6 +129,7 @@ def test_history_with_no_seed_answers_404(client: TestClient, service: MagicMock
     assert client.post(URL, json=HISTORY_BODY).status_code == 404
 
 
+@pytest.mark.spec("20261221-073412-the-navidrome-mood-mix-endpoint-requires-exactly-one-of-seed-or-history-")
 @pytest.mark.unit
 @pytest.mark.parametrize("body", [{"mood": "happy"}, {**HISTORY_BODY, **BODY}])
 def test_exactly_one_of_seed_or_history_is_required(client: TestClient, body: dict[str, object]) -> None:

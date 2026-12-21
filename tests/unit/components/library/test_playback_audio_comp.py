@@ -37,6 +37,7 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 @pytest.mark.unit
 def test_an_alac_file_is_served_as_a_cached_aac_copy_and_the_original_is_untouched(tmp_path: Path) -> None:
     library, cache = tmp_path / "lib", tmp_path / "cache"
@@ -53,6 +54,7 @@ def test_an_alac_file_is_served_as_a_cached_aac_copy_and_the_original_is_untouch
     assert again == served and len(list(cache.glob("*.m4a"))) == 1  # converted once
 
 
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 @pytest.mark.unit
 @pytest.mark.parametrize(("name", "codec"), [("lossy.m4a", "aac"), ("song.flac", "flac"), ("song.mp3", "libmp3lame")])
 def test_files_browsers_can_play_are_served_as_they_are(tmp_path: Path, name: str, codec: str) -> None:
@@ -61,12 +63,14 @@ def test_files_browsers_can_play_are_served_as_they_are(tmp_path: Path, name: st
     assert not (tmp_path / "cache").exists()
 
 
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 @pytest.mark.unit
 def test_without_a_cache_folder_nothing_is_converted(tmp_path: Path) -> None:
     song = _song(tmp_path, "lossless.m4a", "alac")
     assert playable_file(song, None) == (song, False)
 
 
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 @pytest.mark.unit
 def test_the_cache_keeps_the_most_recently_played_files_within_its_size(tmp_path: Path) -> None:
     library, cache = tmp_path / "lib", tmp_path / "cache"
@@ -84,6 +88,7 @@ def test_the_cache_keeps_the_most_recently_played_files_within_its_size(tmp_path
     assert third in left and first in left and second not in left
 
 
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 @pytest.mark.unit
 def test_a_failed_conversion_is_an_error_and_leaves_no_partial_file(tmp_path: Path, monkeypatch) -> None:
     song = _song(tmp_path, "lossless.m4a", "alac")

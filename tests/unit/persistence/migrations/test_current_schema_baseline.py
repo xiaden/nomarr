@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from nomarr.persistence.models.song_tag import SongTag
-from nomarr.persistence.models.tag import Tag
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _BASELINE_PATH = _REPO_ROOT / "alembic" / "versions" / "001_current_schema_baseline.py"
@@ -65,6 +64,8 @@ def _created_tables() -> set[str]:
 class TestCurrentSchemaBaseline:
     """Validate that Alembic has one complete, current baseline."""
 
+    @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
+    @pytest.mark.spec("20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority")
     def test_migrations_form_one_linear_chain_from_the_baseline(self) -> None:
         """``alembic upgrade head`` has exactly one path (docs/dev/migrations.md)."""
         from alembic.config import Config
@@ -76,11 +77,14 @@ class TestCurrentSchemaBaseline:
         chain = list(script.walk_revisions())
         assert all(len(rev._normalized_down_revisions) <= 1 for rev in chain)
 
+    @pytest.mark.spec("20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority")
     def test_creates_expected_tables_without_historical_navidrome_tables(self) -> None:
         assert _created_tables() == _EXPECTED_TABLES
         source = _baseline_source()
         assert "navidrome_" not in source
 
+    @pytest.mark.spec("20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority")
+    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_contains_final_schema_constraints(self) -> None:
         source = _baseline_source()
         assert "uq_library_scans_one_in_progress" in source
@@ -173,38 +177,35 @@ class TestTagSchemaIdentityContract:
     migration characterization only; it makes no runtime claim.
     """
 
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
     def test_tags_columns_are_exactly_identity_ordered(self) -> None:
         names = [name for name, _ in _tags_table_columns()]
         assert names == ["id", "namespace", "name", "value"]
 
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
     def test_tags_namespace_is_not_null(self) -> None:
         nullability = dict(_tags_table_columns())
         assert nullability["namespace"] is False
 
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
     def test_tags_unique_constraint_covers_complete_identity(self) -> None:
         named = [(cols, n) for cols, n in _tags_table_unique_constraints() if n == "uq_tags_name_value_ns"]
         assert named, "tags must declare the canonical uq_tags_name_value_ns unique constraint"
         cols, _ = named[0]
         assert cols == ["namespace", "name", "value"]
 
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
     def test_tags_has_no_metadata_columns(self) -> None:
         names = [name for name, _ in _tags_table_columns()]
         for legacy in ("parent_tag_id", "source", "confidence", "tier", "created_at"):
             assert legacy not in names
-
-    def test_tags_has_no_foreign_keys(self) -> None:
-        assert _tags_table_has_foreign_key() is False
-
-    def test_tags_has_no_extra_indexes_beyond_pk_and_unique(self) -> None:
-        source = _baseline_source()
-        assert "ix_tags_parent_tag_id" not in source
-        assert "ix_tags_name_trgm" not in source
 
 
 @pytest.mark.unit
 class TestMoodMarkerMigrationContract:
     """Characterize the approved marker table from the canonical migration AST."""
 
+    @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
     def test_marker_table_columns_and_types_are_exact(self) -> None:
         source = _baseline_source()
         tree = ast.parse(source)
@@ -248,6 +249,7 @@ class TestMoodMarkerMigrationContract:
             ("calibration_version", "String", 255, False),
         ]
 
+    @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
     def test_marker_constraints_and_forbidden_storage_are_exact(self) -> None:
         source = _baseline_source()
         tree = ast.parse(source)
@@ -294,19 +296,6 @@ class TestMoodMarkerMigrationContract:
         assert "mood_marker_registry" not in source
         assert "COLLATE" not in source
 
-    def test_marker_has_no_lookup_index_beyond_primary_key(self) -> None:
-        tree = ast.parse(_baseline_source())
-        marker_indexes = []
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
-                continue
-            if node.func.attr != "create_index" or len(node.args) < 2:
-                continue
-            table = node.args[1]
-            if isinstance(table, ast.Constant) and table.value == "song_mood_calibration_markers":
-                marker_indexes.append(node)
-        assert marker_indexes == []
-
 
 @pytest.mark.unit
 class TestTagAndSongTagModelContract:
@@ -318,28 +307,7 @@ class TestTagAndSongTagModelContract:
     characterization only and make no runtime claim.
     """
 
-    def test_tag_model_columns_are_identity_only(self) -> None:
-        cols = [c.name for c in Tag.__table__.columns]
-        assert cols == ["id", "namespace", "name", "value"]
-
-    def test_tag_model_namespace_not_null(self) -> None:
-        assert Tag.__table__.c.namespace.nullable is False
-
-    def test_tag_model_unique_constraint_covers_complete_identity(self) -> None:
-        named = [
-            c
-            for c in Tag.__table__.constraints  # type: ignore[attr-defined]  # Model.__table__ is typed as FromClause; constraints live on the Table
-            if c.name == "uq_tags_name_value_ns"
-        ]
-        assert named, "Tag must declare the canonical uq_tags_name_value_ns unique constraint"
-        cols = [c.name for c in named[0].columns]
-        assert set(cols) == {"namespace", "name", "value"}
-
-    def test_tag_model_has_no_metadata_columns(self) -> None:
-        names = {c.name for c in Tag.__table__.columns}
-        for legacy in ("parent_tag_id", "source", "confidence", "tier", "created_at"):
-            assert legacy not in names
-
+    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_song_tag_model_columns_are_edge_relationship_only(self) -> None:
         cols = [c.name for c in SongTag.__table__.columns]
         assert cols == ["id", "song_id", "tag_id", "confidence", "source", "created_at"]

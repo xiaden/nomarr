@@ -147,6 +147,8 @@ def _state_names(engine, song_id: int) -> set[str]:
         return {str(name) for (name,) in rows}
 
 
+@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
 def test_new_song_initializes_canonical_negative_states(database, engine) -> None:
     library_uuid, name = _insert_library(engine)
     identity = _identity(library_uuid, name)
@@ -159,6 +161,7 @@ def test_new_song_initializes_canonical_negative_states(database, engine) -> Non
         _delete_library(engine, library_uuid)
 
 
+@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
 def test_existing_song_reupsert_preserves_existing_states(database, engine) -> None:
     library_uuid, name = _insert_library(engine)
     identity = _identity(library_uuid, name)
@@ -186,6 +189,7 @@ def test_existing_song_reupsert_preserves_existing_states(database, engine) -> N
         _delete_library(engine, library_uuid)
 
 
+@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
 def test_batch_failure_rolls_back_all_documents(database, engine, monkeypatch) -> None:
     library_uuid, name = _insert_library(engine)
     identity = _identity(library_uuid, name)
@@ -212,6 +216,7 @@ def test_batch_failure_rolls_back_all_documents(database, engine, monkeypatch) -
         _delete_library(engine, library_uuid)
 
 
+@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
 def test_mixed_batch_preserves_order_and_initializes_only_new(database, engine, monkeypatch) -> None:
     """An interleaved new/existing batch keeps order and is create-only.
 

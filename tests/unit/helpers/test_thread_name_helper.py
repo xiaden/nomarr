@@ -32,6 +32,7 @@ def _in_pool(initializer) -> tuple[str, int, int]:
         return pool.submit(probe).result()
 
 
+@pytest.mark.spec("20261221-073411-worker-pool-threads-take-a-kernel-visible-name-and-may-set-their-own-nic")
 @pytest.mark.unit
 def test_a_pool_thread_takes_the_os_name_and_its_own_nice() -> None:
     before = os.getpriority(os.PRIO_PROCESS, 0)
@@ -42,6 +43,7 @@ def test_a_pool_thread_takes_the_os_name_and_its_own_nice() -> None:
     assert caller == before  # only that thread changed
 
 
+@pytest.mark.spec("20261221-073411-worker-pool-threads-take-a-kernel-visible-name-and-may-set-their-own-nic")
 @pytest.mark.unit
 def test_without_a_nice_value_the_thread_inherits() -> None:
     before = os.getpriority(os.PRIO_PROCESS, 0)
@@ -49,6 +51,7 @@ def test_without_a_nice_value_the_thread_inherits() -> None:
     assert (comm, own) == ("nomarr-write", before)
 
 
+@pytest.mark.spec("20261221-073411-worker-pool-threads-take-a-kernel-visible-name-and-may-set-their-own-nic")
 @pytest.mark.unit
 def test_a_refused_nice_value_leaves_the_thread_running_at_its_inherited_value() -> None:
     before = os.getpriority(os.PRIO_PROCESS, 0)

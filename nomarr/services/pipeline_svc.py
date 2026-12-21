@@ -63,7 +63,7 @@ from nomarr.helpers.constants.pipeline_states import (
     WRITE_STATE_FIELD,
 )
 from nomarr.helpers.dto.library_dto import LibraryPipelineStatusDTO, StartScanResult, WriteTagsResult
-from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.exceptions import LibraryOperationConflict, TaskCancelledError
 from nomarr.helpers.task_ids import (
     CALIBRATION_APPLY_TASK_ID,
     CALIBRATION_GENERATE_TASK_ID,
@@ -636,6 +636,12 @@ class LibraryPipelineService:
                 transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
                 raise
             progress.result = result
+            if getattr(result, "cancelled", False):
+                # Stopped: give the library back now (files already rewritten still need their
+                # tags written), start nothing more, and end the job as cancelled.
+                state = WRITE_NOT_WRITTEN if needs_write(result) else previous_write_state
+                transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, state)
+                raise TaskCancelledError(f"Format {kind} stopped", result=result)
             return result
 
         def on_complete(result: _R) -> None:

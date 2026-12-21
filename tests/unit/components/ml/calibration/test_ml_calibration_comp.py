@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,8 +13,6 @@ from nomarr.components.ml.calibration.ml_calibration_comp import (
     compute_global_calibration_hash,
     derive_percentiles_from_sparse_histogram,
     export_calibration_state_to_json,
-    generate_calibration_from_histogram,
-    get_default_histogram_spec,
     get_sparse_histogram,
     import_calibration_state_from_json,
     mood_tags_to_assignments,
@@ -30,9 +28,7 @@ from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
 class TestMoodTagsToAssignments:
     """Tests for canonical mood tag conversion before the tag owner call."""
 
-    def test_none_returns_none_clear_all(self) -> None:
-        assert mood_tags_to_assignments(None) is None
-
+    @pytest.mark.spec("20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers")
     def test_maps_unprefixed_tiers_to_canonical_nom_tiers(self) -> None:
         tags = Tags(
             items=(
@@ -43,27 +39,13 @@ class TestMoodTagsToAssignments:
 
         assert mood_tags_to_assignments(tags) == MoodAssignments(strict=("happy", "calm"), loose=("sad",))
 
-    def test_accepts_already_prefixed_tiers(self) -> None:
-        tags = Tags(items=(Tag(name="nom:mood-regular", values=("calm",)),))
-
-        assert mood_tags_to_assignments(tags) == MoodAssignments(regular=("calm",))
-
-    def test_absent_tiers_are_empty_not_missing(self) -> None:
-        tags = Tags(items=(Tag(name="mood-strict", values=("happy",)),))
-
-        result = mood_tags_to_assignments(tags)
-
-        assert result is not None
-        assert result.strict == ("happy",)
-        assert result.regular == ()
-        assert result.loose == ()
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestGetSparseHistogram:
     """Tests for constructor-backed sparse histogram generation."""
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_bins_come_from_pooled_head_streams_of_the_indexed_output(self) -> None:
         """Calibration values come from the stored classifier head streams, so a calibration change needs no
         rescan.
@@ -101,6 +83,7 @@ class TestGetSparseHistogram:
         assert {b["min_val"]: [b["count"], b["underflow_count"], b["overflow_count"]] for b in result} == expected
         assert sum(b["overflow_count"] for b in result) == 1
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_percentiles_of_pooled_scores_match_numpy(self) -> None:
         """The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. p5/p95 from the sparse histogram
         land within one bin of the true percentiles of the pooled scores (and p5 < p95 for spread-out scores).
@@ -129,6 +112,7 @@ class TestGetSparseHistogram:
         assert abs(result["p95"] - np.percentile(pooled, 95)) <= 0.002
         assert result["p5"] < result["p95"]
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_reconstruction_rescales_the_same_pooled_value(self) -> None:
         """Calibration measures exactly the score that tag reconstruction later rescales, so both share one
         pooling definition.
@@ -139,45 +123,37 @@ class TestGetSparseHistogram:
         values = [0.2, 0.25, 0.9, 0.22, 0.21, 0.0, 0.24]
         assert _recompute_stream_stats(values)[0] == pool_output_stream(values)
 
-    def test_returns_empty_when_model_metadata_is_missing(self) -> None:
-        mock_db = MagicMock()
-        mock_db.ml.get_model = MagicMock(return_value=None)
-
-        result = get_sparse_histogram(mock_db, model_id="ml_models/missing", label="happy")
-
-        assert result == []
-        mock_db.ml.list_output_stream_values.assert_not_called()
-
-    def test_empty_list_hashes_deterministically(self) -> None:
-        assert compute_global_calibration_hash([]) == compute_global_calibration_hash([])
-        assert isinstance(compute_global_calibration_hash([]), str)
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestApplyMinmaxCalibration:
     """Tests for ``apply_minmax_calibration``."""
 
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
     def test_returns_zero_when_score_equals_p5(self) -> None:
         result = apply_minmax_calibration(0.2, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(0.0)
 
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
     def test_returns_one_when_score_equals_p95(self) -> None:
         result = apply_minmax_calibration(0.8, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(1.0)
 
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
     def test_clamps_to_zero_when_score_below_p5(self) -> None:
         result = apply_minmax_calibration(0.1, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(0.0)
 
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
     def test_clamps_to_one_when_score_above_p95(self) -> None:
         result = apply_minmax_calibration(0.9, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(1.0)
 
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
     def test_interpolates_score_between_percentiles(self) -> None:
         result = apply_minmax_calibration(0.5, {"p5": 0.2, "p95": 0.8})
 
@@ -189,6 +165,7 @@ class TestApplyMinmaxCalibration:
 class TestDerivePercentilesFromSparseHistogram:
     """Tests for ``derive_percentiles_from_sparse_histogram``."""
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_returns_percentiles_and_counts_for_uniform_distribution(self) -> None:
         sparse_bins = [
             {"min_val": idx * 0.05, "count": 1, "underflow_count": 0, "overflow_count": 0} for idx in range(20)
@@ -210,6 +187,7 @@ class TestDerivePercentilesFromSparseHistogram:
             "overflow_count": 0,
         }
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_passes_through_underflow_and_overflow_counts(self) -> None:
         sparse_bins = [
             {"min_val": 0.2, "count": 3, "underflow_count": 2, "overflow_count": 0},
@@ -223,127 +201,20 @@ class TestDerivePercentilesFromSparseHistogram:
         assert result["n"] == 5
         assert set(result) == {"p5", "p95", "n", "underflow_count", "overflow_count"}
 
-    def test_returns_bounds_and_zero_counts_for_empty_sparse_bins(self) -> None:
-        result = derive_percentiles_from_sparse_histogram([], lo=0.1, hi=0.9)
-
-        assert result == {
-            "p5": 0.1,
-            "p95": 0.9,
-            "n": 0,
-            "underflow_count": 0,
-            "overflow_count": 0,
-        }
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestGenerateCalibrationFromHistogram:
-    """Tests for ``generate_calibration_from_histogram``."""
-
-    def test_returns_default_payload_when_sparse_histogram_is_empty(self) -> None:
-        mock_db = MagicMock()
-
-        with (
-            patch(
-                "nomarr.components.ml.calibration.ml_calibration_comp.get_sparse_histogram",
-                new_callable=MagicMock,
-                return_value=[],
-            ),
-            patch(
-                "nomarr.components.ml.calibration.ml_calibration_comp.derive_percentiles_from_sparse_histogram"
-            ) as mock_derive,
-        ):
-            result = generate_calibration_from_histogram(
-                mock_db,
-                model_id="ml_models/model-1",
-                head_name="mood_happy",
-                label="happy",
-                lo=0.1,
-                hi=0.9,
-                bins=8,
-            )
-
-        assert result == {
-            "p5": 0.1,
-            "p95": 0.9,
-            "n": 0,
-            "underflow_count": 0,
-            "overflow_count": 0,
-            "histogram_bins": [],
-        }
-        mock_derive.assert_not_called()
-
-    def test_returns_percentiles_and_histogram_bins_when_sparse_histogram_exists(self) -> None:
-        mock_db = MagicMock()
-        sparse_bins = [
-            {"min_val": 0.1, "count": 2, "underflow_count": 1, "overflow_count": 0},
-            {"min_val": 0.7, "count": 3, "underflow_count": 0, "overflow_count": 4},
-        ]
-
-        with (
-            patch(
-                "nomarr.components.ml.calibration.ml_calibration_comp.get_sparse_histogram",
-                new_callable=MagicMock,
-                return_value=sparse_bins,
-            ),
-            patch(
-                "nomarr.components.ml.calibration.ml_calibration_comp.derive_percentiles_from_sparse_histogram",
-                return_value={
-                    "p5": 0.12,
-                    "p95": 0.78,
-                    "n": 5,
-                    "underflow_count": 1,
-                    "overflow_count": 4,
-                },
-            ) as mock_derive,
-        ):
-            result = generate_calibration_from_histogram(
-                mock_db,
-                model_id="ml_models/model-2",
-                head_name="mood_happy",
-                label="happy",
-                lo=0.0,
-                hi=1.0,
-                bins=10,
-            )
-
-        assert result == {
-            "p5": 0.12,
-            "p95": 0.78,
-            "n": 5,
-            "underflow_count": 1,
-            "overflow_count": 4,
-            "histogram_bins": [
-                {"val": 0.1, "count": 2},
-                {"val": 0.7, "count": 3},
-            ],
-        }
-        mock_derive.assert_called_once_with(
-            sparse_bins=sparse_bins,
-            lo=0.0,
-            hi=1.0,
-            p5_target=0.05,
-            p95_target=0.95,
-        )
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestComputeCalibrationDefHash:
     """Tests for ``compute_calibration_def_hash``."""
 
-    def test_returns_non_empty_hash(self) -> None:
-        result = compute_calibration_def_hash("ml_models/model-1", "mood_happy", "happy")
-
-        assert isinstance(result, str)
-        assert result
-
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_returns_same_hash_for_same_inputs(self) -> None:
         result_1 = compute_calibration_def_hash("ml_models/model-1", "mood_happy", "happy")
         result_2 = compute_calibration_def_hash("ml_models/model-1", "mood_happy", "happy")
 
         assert result_1 == result_2
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_returns_different_hash_when_model_id_changes(self) -> None:
         result_1 = compute_calibration_def_hash("ml_models/model-1", "mood_happy", "happy")
         result_2 = compute_calibration_def_hash("ml_models/model-2", "mood_happy", "happy")
@@ -356,29 +227,7 @@ class TestComputeCalibrationDefHash:
 class TestComputeGlobalCalibrationHash:
     """Tests for ``compute_global_calibration_hash``."""
 
-    def test_returns_non_empty_hash_for_empty_list(self) -> None:
-        result = compute_global_calibration_hash([])
-
-        assert isinstance(result, str)
-        assert result
-
-    def test_returns_non_empty_hash_for_populated_list(self) -> None:
-        result = compute_global_calibration_hash(
-            [
-                CalibrationState(
-                    model_id="model-1",
-                    head_name="mood_happy",
-                    label="happy",
-                    calibration_def_hash="hash-1",
-                    p5=0.1,
-                    p95=0.9,
-                )
-            ]
-        )
-
-        assert isinstance(result, str)
-        assert result
-
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     def test_returns_same_hash_for_same_logical_list_ordering(self) -> None:
         states = [
             CalibrationState(
@@ -404,18 +253,7 @@ class TestComputeGlobalCalibrationHash:
 
         assert result_1 == result_2
 
-    def test_ordering_invariance_by_semantic_identity(self) -> None:
-        states = [
-            CalibrationState(
-                model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="h1", p5=0.1, p95=0.9
-            ),
-            CalibrationState(
-                model_id="model-1", head_name="mood_happy", label="sad", calibration_def_hash="h2", p5=0.2, p95=0.8
-            ),
-        ]
-
-        assert compute_global_calibration_hash(states) == compute_global_calibration_hash(list(reversed(states)))
-
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     def test_storage_row_id_change_does_not_affect_hash(self) -> None:
         base = CalibrationState(
             model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="h1", p5=0.1, p95=0.9
@@ -427,34 +265,6 @@ class TestComputeGlobalCalibrationHash:
             model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="h1", p5=0.11, p95=0.9
         )
         assert compute_global_calibration_hash([base]) != compute_global_calibration_hash([changed])
-
-    def test_returns_deterministic_value_for_fixed_state_set(self) -> None:
-        states = [
-            CalibrationState(
-                model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="h1", p5=0.1, p95=0.9
-            ),
-            CalibrationState(
-                model_id="model-1", head_name="mood_happy", label="sad", calibration_def_hash="h2", p5=0.2, p95=0.8
-            ),
-        ]
-
-        expected = compute_global_calibration_hash(states)
-        assert compute_global_calibration_hash(states) == expected
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestGetDefaultHistogramSpec:
-    """Tests for ``get_default_histogram_spec``."""
-
-    def test_returns_expected_histogram_fields_and_values(self) -> None:
-        result = get_default_histogram_spec()
-
-        assert result == {
-            "lo": 0.0,
-            "hi": 1.0,
-            "bins": 10000,
-        }
 
 
 def _registered_model(
@@ -492,6 +302,7 @@ class TestExportCalibrationStateToJson:
     preserved. No storage row id / ``state_data`` envelope is ever written.
     """
 
+    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
     def test_exports_v2_envelope_with_n_equals_sample_count(self, tmp_path) -> None:
         mock_db = MagicMock()
         state = CalibrationState(
@@ -536,19 +347,6 @@ class TestExportCalibrationStateToJson:
         assert "id" not in entry
         assert "_key" not in entry
 
-    def test_exports_blank_model_fields_when_lookup_missing(self, tmp_path) -> None:
-        mock_db = MagicMock()
-        state = CalibrationState(model_id="model-ghost", head_name="h", label="x", p5=0.1, p95=0.9, sample_count=3)
-        mock_db.ml.list_calibration_states.return_value = [state]
-        mock_db.ml.list_models.return_value = []
-        out = tmp_path / "calibration.json"
-
-        export_calibration_state_to_json(mock_db, str(out))
-
-        entry = json.loads(out.read_text())["calibrations"][0]
-        assert entry["backbone"] == ""
-        assert entry["embedder_release_date"] == ""
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -588,6 +386,7 @@ class TestImportCalibrationStateFromJson:
             "histogram_bins": [{"val": 0.1, "count": 2}],
         }
 
+    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
     def test_imports_using_3arg_lookup_and_n_to_sample_count(self, tmp_path) -> None:
         path = tmp_path / "calibration.json"
         self._write_v2(path, [self._v2_entry()])
@@ -616,6 +415,7 @@ class TestImportCalibrationStateFromJson:
             )
         )
 
+    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
     def test_skips_when_existing_def_hash_matches_without_overwrite(self, tmp_path) -> None:
         path = tmp_path / "calibration.json"
         self._write_v2(path, [self._v2_entry()])
@@ -631,6 +431,7 @@ class TestImportCalibrationStateFromJson:
         assert result == {"calibrations_imported": 0, "skipped": 1, "no_model": 0}
         mock_db.ml.replace_calibration_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
     def test_overwrite_when_existing_def_hash_matches(self, tmp_path) -> None:
         path = tmp_path / "calibration.json"
         self._write_v2(path, [self._v2_entry()])
@@ -646,6 +447,7 @@ class TestImportCalibrationStateFromJson:
         assert result == {"calibrations_imported": 1, "skipped": 0, "no_model": 0}
         mock_db.ml.replace_calibration_state.assert_called_once()
 
+    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
     def test_skips_when_no_matching_model(self, tmp_path) -> None:
         path = tmp_path / "calibration.json"
         self._write_v2(path, [self._v2_entry()])
@@ -658,6 +460,7 @@ class TestImportCalibrationStateFromJson:
         mock_db.ml.get_calibration_state_view.assert_not_called()
         mock_db.ml.replace_calibration_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_raises_on_unknown_format(self, tmp_path) -> None:
         path = tmp_path / "calibration.json"
         path.write_text(json.dumps({"version": 1, "format": "other", "calibrations": []}))

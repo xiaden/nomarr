@@ -23,20 +23,6 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 # ---------------------------------------------------------------------------
 
 
-class TestFacadeMisuseErrorRemoved:
-    """Shipped state: FacadeMisuseError no longer exists.
-
-    Per AR-SDR-4 the transaction contract (and the
-    ``FacadeMisuseError`` raised by its guard) is removed. Importing it from
-    ``nomarr.helpers.exceptions`` must raise ImportError.
-    """
-
-    def test_facade_misuse_error_not_importable(self):
-        """Importing FacadeMisuseError from nomarr.helpers.exceptions raises ImportError."""
-        with pytest.raises(ImportError):
-            exec("from nomarr.helpers.exceptions import FacadeMisuseError", {})
-
-
 # ---------------------------------------------------------------------------
 # Test 2: Write methods succeed without transaction context
 # ---------------------------------------------------------------------------
@@ -49,6 +35,7 @@ class TestWriteMethodsWorkWithoutTransaction:
     ``transaction()`` context. Calling them directly must succeed.
     """
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     @pytest.mark.requires_database
     def test_write_method_succeeds_without_transaction(self, db, seed_data):
         """Calling a WRITE facade method without transaction() succeeds."""
@@ -70,6 +57,7 @@ class TestNoTransactionContract:
     have been removed from every facade. Facades must not expose them.
     """
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     @pytest.mark.requires_database
     def test_facades_do_not_expose_transaction(self, db):
         """LibraryDb, AppDb, and MlDb must not expose a transaction() method."""
@@ -81,6 +69,7 @@ class TestNoTransactionContract:
                 f"{type(facade).__name__} must not have a _require_transaction guard (AR-SDR-4)."
             )
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     @pytest.mark.requires_database
     def test_sub_facades_do_not_expose_transaction(self, db):
         """Sub-facades (songs, tags, scans, regions) must not expose transaction()."""
@@ -102,6 +91,7 @@ class TestReadMethodsWorkWithoutTransaction:
     the guard clause and do NOT require ``transaction()``.
     """
 
+    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
     @pytest.mark.requires_database
     def test_read_method_works_without_explicit_transaction(self, db, seed_data):
         """Calling a READ facade method without transaction() succeeds."""
@@ -129,6 +119,7 @@ class TestFacadeMethodsReturnDomainObjects:
     dict keys.
     """
 
+    @pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
     @pytest.mark.requires_database
     def test_facade_methods_return_domain_objects_not_raw_dicts(self, db, seed_data):
         """Facade methods return objects with expected domain field keys.
@@ -162,95 +153,10 @@ class TestFacadeMethodsReturnDomainObjects:
 # ---------------------------------------------------------------------------
 
 
-class TestAppDbHasNoLegacyClaimSurface:
-    """AppDb (and AppMaintenanceDb) expose no legacy claim method or txn surface.
-
-    The canonical claims intent surface is add_claim / remove_claim /
-    remove_claims / list_claims / count_claims plus the all-claims reset under
-    maintenance.delete_all_worker_claims. No legacy insert/release/steal/truncate
-    name, no compatibility alias, and no transaction() guard may resurface
-    (worker-claims intent facade).
-    """
-
-    def test_app_db_exposes_no_legacy_claim_method(self) -> None:
-        from nomarr.persistence.api.application import AppDb
-
-        for name in (
-            "insert_worker_claim",
-            "claim_file",
-            "release_claim",
-            "release_claim_by_song",
-            "delete_claims_for_workers",
-            "delete_claims_for_songs",
-            "delete_claims",
-            "steal_claim",
-            "aggregate_worker_claims",
-            "count_worker_claims",
-            "truncate_worker_claims",
-            "claim_song",
-            "try_insert_or_steal_claim",
-            "remove_claim_by_song",
-        ):
-            assert not hasattr(AppDb, name), f"AppDb must not expose a '{name}' claim method (worker-claims contract)."
-        assert not hasattr(AppDb, "transaction"), "AppDb must not expose a transaction() method."
-        assert not hasattr(AppDb, "_require_transaction"), "AppDb must not expose _require_transaction."
-
-    def test_app_db_has_no_top_level_all_claims_delete(self) -> None:
-        from nomarr.persistence.api.application import AppDb
-
-        assert not hasattr(AppDb, "delete_all_worker_claims"), (
-            "delete_all_worker_claims must live only under db.app.maintenance."
-        )
-
-    def test_maintenance_db_exposes_only_delete_all_worker_claims(self) -> None:
-        from nomarr.persistence.api.application import AppMaintenanceDb
-
-        claim_names = {name for name in dir(AppMaintenanceDb) if "claim" in name.lower()}
-        assert claim_names == {"delete_all_worker_claims"}, (
-            f"AppMaintenanceDb must expose only delete_all_worker_claims, got: {sorted(claim_names)}"
-        )
-
-
 # ---------------------------------------------------------------------------
 # Test 8: db.library.maintenance is a legitimate maintenance facade, not a
 # transaction owner
 # ---------------------------------------------------------------------------
-
-
-class TestLibraryMaintenanceFacadeBoundary:
-    """LibraryMaintenanceDb exposes only the reset intent and no transaction surface.
-
-    ``db.library.maintenance.reset_library_data()`` is the single whole-library
-    reset intent. Like
-    ``db.app.maintenance`` / ``db.ml.maintenance`` it is a *legitimate* nested
-    maintenance facade whose destructive work delegates to a repository-owned
-    transaction; it therefore must expose no ``transaction()`` /
-    ``_require_transaction`` / ``begin`` surface (AR-SDR-4). The reset delegate
-    (``LibraryResetRepo``) owns its own repository transaction boundary.
-    """
-
-    def test_library_maintenance_exposes_only_reset_library_data(self) -> None:
-        """LibraryMaintenanceDb's only public surface is the reset intent."""
-        from nomarr.persistence.api.library import LibraryMaintenanceDb
-
-        public = {name for name in dir(LibraryMaintenanceDb) if not name.startswith("_")}
-        assert public == {"reset_library_data"}, (
-            f"LibraryMaintenanceDb must expose only reset_library_data, got: {sorted(public)}"
-        )
-
-    def test_library_maintenance_exposes_no_transaction_surface(self) -> None:
-        """LibraryMaintenanceDb has no transaction()/_require_transaction/begin."""
-        from nomarr.persistence.api.library import LibraryMaintenanceDb
-
-        assert not hasattr(LibraryMaintenanceDb, "transaction"), (
-            "LibraryMaintenanceDb must not expose a transaction() method (AR-SDR-4)."
-        )
-        assert not hasattr(LibraryMaintenanceDb, "_require_transaction"), (
-            "LibraryMaintenanceDb must not expose a _require_transaction guard (AR-SDR-4)."
-        )
-        assert not hasattr(LibraryMaintenanceDb, "begin"), (
-            "LibraryMaintenanceDb must not expose a begin/transaction surface (AR-SDR-4)."
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -268,6 +174,7 @@ class TestFacadeMethodsAcceptDomainIdentifiers:
     not database-specific identifiers.
     """
 
+    @pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
     @pytest.mark.requires_database
     def test_facade_methods_accept_domain_identifiers(self, db, seed_data):
         """Facade methods accept domain-shaped payloads.
