@@ -47,7 +47,10 @@ class RemoveTagRequest(BaseModel):
 
 
 class RemoveTagResponse(BaseModel):
-    removed_from: int
+    removed_song_tags: int
+    removed_tags: int
+    missing_songs: int
+    missing_song_tags: int
 
 
 class AddTagRequest(BaseModel):
@@ -56,7 +59,10 @@ class AddTagRequest(BaseModel):
 
 
 class AddTagResponse(BaseModel):
-    added_to: int
+    added_song_tags: int
+    added_tags: int
+    unchanged_song_tags: int
+    missing_songs: int
 
 
 class CommitRequest(BaseModel):
@@ -72,18 +78,25 @@ class UpdateFileTagsRequest(BaseModel):
 
 
 class RenameTagResponse(BaseModel):
-    moved: int
-    merged_into_existing: bool
+    added_tags: int
+    changed_song_tags: int
+    removed_song_tags: int
+    removed_tags: int
 
 
 class MergeTagsResponse(BaseModel):
-    total_moved: int
-    sources_removed: int
+    changed_song_tags: int
+    removed_song_tags: int
+    removed_tags: int
 
 
 class SplitTagResponse(BaseModel):
-    moved: int
-    new_tag_created: bool
+    added_tags: int
+    changed_song_tags: int
+    removed_song_tags: int
+    removed_tags: int
+    missing_songs: int
+    missing_song_tags: int
 
 
 class TagValueItemResponse(BaseModel):
@@ -134,6 +147,11 @@ class UpdateFileTagsResponse(BaseModel):
     file_id: str
     name: str
     tags: list[UpdateFileTagResponse]
+    added_song_tags: int
+    removed_song_tags: int
+    added_tags: int
+    removed_tags: int
+    missing_songs: int
 
 
 @router.post("/rename", dependencies=[Depends(verify_session)], response_model=RenameTagResponse)

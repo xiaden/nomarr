@@ -70,18 +70,11 @@ class DynamicConfig:
     pp_enabled: bool = False
     pp_backbone_id: str = "effnet"
     pp_half_life_days: float = 30.0
-    pp_top_n: int = 200
-    pp_min_play_count: int = 3
     pp_max_songs: int = 50
     pp_min_songs: int = 10
     pp_max_genre_playlists: int = 5
     pp_max_clusters: int = 10
     pp_overwrite_playlists: bool = True
-    pp_type_familiar: bool = True
-    pp_type_discovery: bool = True
-    pp_type_hidden_gems: bool = True
-    pp_type_genre: bool = True
-    pp_type_universal: bool = True
     pp_artist_repeat_step: float = 0.18
     mood_mix_half_life_days: float = 7.0
     pp_genre_families: str = DEFAULT_GENRE_FAMILIES
@@ -206,16 +199,6 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "description": "Half-life in days for exponential time-decay weighting of play history",
         "ui_type": "number",
     },
-    "pp_top_n": {
-        "label": "Top Plays to Fetch",
-        "description": "Number of top-played songs to consider when building taste profiles",
-        "ui_type": "number",
-    },
-    "pp_min_play_count": {
-        "label": "Min Play Count",
-        "description": "Minimum play count for a song to be included in taste profile calculation",
-        "ui_type": "number",
-    },
     "pp_max_songs": {
         "label": "Max Songs per Playlist",
         "description": "Maximum number of songs in each generated playlist",
@@ -239,31 +222,6 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
     "pp_overwrite_playlists": {
         "label": "Overwrite Playlists",
         "description": "Replace existing playlists on each generation run instead of appending",
-        "ui_type": "boolean",
-    },
-    "pp_type_familiar": {
-        "label": "Familiar Type",
-        "description": "Generate 'Familiar Favorites' playlists from highly-played songs",
-        "ui_type": "boolean",
-    },
-    "pp_type_discovery": {
-        "label": "Discovery Type",
-        "description": "Generate 'Discovery' playlists with unheard songs similar to favorites",
-        "ui_type": "boolean",
-    },
-    "pp_type_hidden_gems": {
-        "label": "Hidden Gems Type",
-        "description": "Generate 'Hidden Gems' playlists with rarely-played songs that match your taste",
-        "ui_type": "boolean",
-    },
-    "pp_type_genre": {
-        "label": "Genre Type",
-        "description": "Generate genre-focused playlists based on top genre preferences",
-        "ui_type": "boolean",
-    },
-    "pp_type_universal": {
-        "label": "Universal Type",
-        "description": "Generate a universal mix playlist blending all taste dimensions",
         "ui_type": "boolean",
     },
     "pp_artist_repeat_step": {

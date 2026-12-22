@@ -48,7 +48,6 @@ class VectorSearchFacade:
         backbone_id: str,
         limit: int,
         min_score: float = 0.0,
-        nprobe: int | None = None,
     ) -> list[VectorMatch]:
         """Search for similar tracks using vector similarity.
 
@@ -63,8 +62,6 @@ class VectorSearchFacade:
             limit: Maximum number of results
             min_score: Minimum cosine similarity threshold (-1 to 1). Results below
                 this value are filtered out.
-            nprobe: Retained for API compatibility (unused by the pgvector
-                cold-tier search, which uses the global ``hnsw.ef_search``).
 
         Returns:
             Score-descending, threshold-filtered ``VectorMatch`` values, each
@@ -111,7 +108,7 @@ class VectorSearchFacade:
         filtered.sort(key=lambda m: m.score, reverse=True)
 
         logger.debug(
-            f"Vector search: backbone={backbone_id}, limit={limit}, nprobe={nprobe}, "
+            f"Vector search: backbone={backbone_id}, limit={limit}, "
             f"raw_matches={len(matches)}, filtered={len(filtered)}"
         )
         return filtered

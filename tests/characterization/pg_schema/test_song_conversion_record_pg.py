@@ -1,9 +1,7 @@
-"""The conversion record lives on the song row, and the 1.0 migration moves the old tags onto it.
+"""The conversion record lives on the song row.
 
 Spec: what a file was before conversion and why to re-acquire it are two song columns
-(``conversion_source``, ``reacquire_reason``), never tags; revision ``song_conversion_20261220``
-moves existing ``nom:source`` / ``nom:reacquire`` tags into them, deletes the tags, and queues
-written songs for one more write so the tags leave the files too.
+(``conversion_source``, ``reacquire_reason``), never tags; the baseline creates them.
 
 """
 

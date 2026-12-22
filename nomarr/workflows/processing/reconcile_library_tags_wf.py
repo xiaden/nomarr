@@ -22,6 +22,8 @@ from nomarr.components.library.reconciliation_comp import (
     count_files_needing_reconciliation,
     release_claim,
 )
+from nomarr.helpers.constants.concurrency_limits import WRITE_CONCURRENCY
+from nomarr.helpers.constants.retry_policy import MAX_WRITE_ATTEMPTS
 from nomarr.helpers.dto.library_dto import WriteTagsResult
 from nomarr.helpers.exceptions import LibraryOperationConflict, TaskCancelledError
 from nomarr.workflows.processing.write_file_tags_wf import write_file_tags_workflow
@@ -37,11 +39,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_MAX_WRITE_ATTEMPTS: Final[int] = 3
 _INTER_ATTEMPT_DELAY_SECONDS: Final[float] = 1.0
-# Files written at once. Each write holds one database connection while it updates
-# state, so this stays well under the pool (5 + 10 overflow) the app shares.
-WRITE_CONCURRENCY: Final[int] = 8
 
 
 def _is_retryable(fact: FsFact | None, outcome: WriteOutcome | None) -> bool:
@@ -139,7 +137,7 @@ def reconcile_tags_batch(
         if retry_counts is not None:
             attempts = retry_counts.get(file_key, 0) + 1
             retry_counts[file_key] = attempts
-            if attempts >= _MAX_WRITE_ATTEMPTS and exclude_locators is not None:
+            if attempts >= MAX_WRITE_ATTEMPTS and exclude_locators is not None:
                 exclude_locators.add(file_key)
 
     # ``claim_files_for_reconciliation`` returns typed ``SongStateCandidate`` values;

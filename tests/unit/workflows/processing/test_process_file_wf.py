@@ -14,7 +14,6 @@ import pytest
 
 from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError
 from nomarr.components.ml.inference.ml_backbone_embed_comp import BackboneEmbedding, BackboneEmbeddingResult
-from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
 from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult, ProcessHeadPredictionsResult, RawOutputStream
@@ -203,76 +202,6 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     assert result.tags is None
 
 
-@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_not_found_path_preserves_song_row() -> None:
-    """A missing file on disk is reported and the song row is preserved."""
-    config = ProcessorConfig(
-        models_dir="models",
-        min_duration_s=30,
-        allow_short=False,
-        batch_size=4,
-        namespace="nom",
-        version_tag_key="tagger_version",
-        tagger_version="v-test",
-    )
-    cache = cast("Any", SimpleNamespace(warm=False))
-    db = MagicMock()
-    library = Library(name="music", root_path="C:/music")
-    db.library.get_library_by_name.return_value = library
-    library_path = MagicMock()
-    library_path.is_valid.return_value = False
-    library_path.status = "not_found"
-    library_path.reason = "file missing on disk"
-    library_path.library_id = "music"
-
-    with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-    ):
-        result = process_file_workflow("song.flac", config, cache, db, song=_song())
-
-    db.library.remove_song_by_path.assert_not_called()
-    process_file_wf_module = importlib.import_module("nomarr.workflows.processing.process_file_wf")
-    assert not hasattr(process_file_wf_module, "bulk_delete_songs")
-    assert result.tags is None
-    assert result.head_results == {"_not_found": {"status": "not_found", "reason": "file missing on disk"}}
-
-
-@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_not_found_path_preserves_row_when_library_unresolved() -> None:
-    """When the library no longer exists, the missing row remains preserved."""
-    config = ProcessorConfig(
-        models_dir="models",
-        min_duration_s=30,
-        allow_short=False,
-        batch_size=4,
-        namespace="nom",
-        version_tag_key="tagger_version",
-        tagger_version="v-test",
-    )
-    cache = cast("Any", SimpleNamespace(warm=False))
-    db = MagicMock()
-    db.library.get_library_by_name.return_value = None
-    library_path = MagicMock()
-    library_path.is_valid.return_value = False
-    library_path.status = "not_found"
-    library_path.reason = "file missing on disk"
-    library_path.library_id = "music"
-
-    with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-    ):
-        result = process_file_workflow("song.flac", config, cache, db, song=_song())
-
-    process_file_wf_module = importlib.import_module("nomarr.workflows.processing.process_file_wf")
-    assert not hasattr(process_file_wf_module, "bulk_delete_songs")
-    assert result.tags is None
-    assert result.head_results == {"_not_found": {"status": "not_found", "reason": "file missing on disk"}}
-
-
 @pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -326,12 +255,7 @@ def test_all_heads_skipped_returns_tags_none() -> None:
 @pytest.mark.mocked
 @pytest.mark.parametrize("status", ["invalid_config", "unknown"])
 def test_invalid_resolution_status_raises_without_song_deletion(status: str) -> None:
-    """Only ``not_found`` is report-only; every other invalid resolution raises and deletes nothing.
-
-    The commit narrowed the invalid-resolution branch to a ``not_found`` carve-out: a
-    config-invalid or unknown path must raise ``ValueError`` rather than being downgraded
-    to a report-only result. No deletion surface is reachable on this path.
-    """
+    """An invalid resolution raises ``ValueError`` and deletes nothing."""
     config = ProcessorConfig(
         models_dir="models",
         min_duration_s=30,

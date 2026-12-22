@@ -34,7 +34,23 @@ class MoodMixResponse(BaseModel):
 
 
 class MoodMixStatus(BaseModel):
-    """Whether mood mixes can be made yet."""
+    """Whether mood mixes can be made yet, and the state of the index behind them."""
 
     ready: bool
     moods: list[MoodName]
+    stale: bool = Field(False, description="Songs were analysed or re-analysed since the index was built")
+    building: bool = False
+    done: int = 0
+    total: int = 0
+    songs: int | None = None
+    built_at_ms: int | None = None
+    error: str | None = Field(None, description="Why the last build failed")
+    gave_up: bool = Field(
+        False, description="Automatic builds stopped after repeated failures; Build starts them again"
+    )
+
+
+class MoodMixRebuildStarted(BaseModel):
+    """Whether a build started (false: one is already running)."""
+
+    started: bool

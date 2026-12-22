@@ -292,7 +292,7 @@ Polling mode checks for changes every 5 minutes, which is slower than event mode
 3. Review the Navidrome plugin logs: every plugin line starts with `nomarr:`, and the plugin README's troubleshooting table lists each message and its cause
 
 !!! note
-    Descriptor resolution and playlist writes happen in the Navidrome plugin; the Nomarr backend performs no song-map sync (the legacy `sync-song` endpoint returns 410 Gone).
+    Descriptor resolution and playlist writes happen in the Navidrome plugin; the Nomarr backend performs no song-map sync.
 
 ---
 

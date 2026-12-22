@@ -82,6 +82,7 @@ def _persisted_mode(pg_engine, library: Library) -> str:
 class TestWriteModeTransitionLifecycle:
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
     def test_mode_change_persists_and_invalidates_together(self, db: Database, pg_engine) -> None:
         library, identities = _seed(db)
         try:
@@ -96,7 +97,7 @@ class TestWriteModeTransitionLifecycle:
         finally:
             db.library.remove_library(library)
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
     def test_mode_change_conflicts_while_tag_write_admitted(self, db: Database, pg_engine) -> None:
         library, identities = _seed(db)
         try:

@@ -19,7 +19,7 @@ def library_from_row(row: Mapping[str, Any]) -> Library:
         root_path=row["path"],
         library_uuid=row.get("library_uuid"),
         is_enabled=row["library_type"] != "disabled",
-        watch_mode=row.get("watch_mode") or ("event" if row.get("auto_tag") else "off"),
+        watch_mode=row.get("watch_mode") or "off",
         file_write_mode=row.get("file_write_mode") or "full",
         library_auto_write=bool(row.get("auto_curate")),
         created_at=row.get("created_at"),
@@ -40,7 +40,6 @@ def library_insert_payload(library: Library) -> dict[str, Any]:
         "name": library.name,
         "path": library.root_path,
         "library_type": "music" if library.is_enabled else "disabled",
-        "auto_tag": int(library.watch_mode != "off"),
         "auto_curate": int(library.library_auto_write),
         "watch_mode": library.watch_mode,
         "file_write_mode": library.file_write_mode,
@@ -60,7 +59,6 @@ def library_update_payload(changes: LibraryUpdate) -> dict[str, Any]:
         payload["library_type"] = "music" if changes.is_enabled else "disabled"
     if changes.watch_mode is not None:
         payload["watch_mode"] = changes.watch_mode
-        payload["auto_tag"] = int(changes.watch_mode != "off")
     if changes.file_write_mode is not None:
         payload["file_write_mode"] = changes.file_write_mode
     if changes.library_auto_write is not None:

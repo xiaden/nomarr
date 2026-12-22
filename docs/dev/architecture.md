@@ -77,8 +77,8 @@ processes that claim songs needing analysis. A single in-process
 
 Before 1.0 the schema is one flat Alembic baseline
 (`alembic/versions/001_current_schema_baseline.py`). Schema changes edit the
-baseline; there are no installs to migrate, so a database created from an
-older baseline is recreated. Migrations run at startup, before the config
+baseline; an existing database is brought to it once by hand and restamped
+([migrations](migrations.md)). A database created from an older baseline is recreated. Migrations run at startup, before the config
 service loads, from the project root whatever the working directory.
 
 ## Tests

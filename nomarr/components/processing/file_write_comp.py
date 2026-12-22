@@ -46,7 +46,7 @@ def resolve_library_root(
     library: Library,
 ) -> Path | None:
     """Return the library's root path, or ``None`` if the library is missing."""
-    library_doc = get_library_record(db, library, include_scan=False)
+    library_doc = get_library_record(db, library)
     if not library_doc:
         return None
     return Path(library_doc.root_path)

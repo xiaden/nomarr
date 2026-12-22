@@ -41,7 +41,7 @@ def reconcile_library_paths(
             - "mark_invalid": Keep files but log warnings
             - "delete_invalid": Remove only genuine config/semantic invalidity
               (``status == "invalid_config"`` with no filesystem fact); filesystem
-              absence (including ``not_found``) is reported and preserved because
+              absence is reported and preserved because
               scanner reconciliation owns absence-based deletion
         batch_size: Number of files to process per batch (default: 1000)
 
@@ -54,7 +54,6 @@ def reconcile_library_paths(
         "total_files": 0,
         "valid_files": 0,
         "invalid_config": 0,
-        "not_found": 0,
         "unknown_status": 0,
         "deleted_files": 0,
         "errors": 0,
@@ -79,9 +78,6 @@ def reconcile_library_paths(
                 elif library_path.status == "invalid_config":
                     result["invalid_config"] += 1
                     _handle_invalid_path(db, file_path, library_path, policy, result, library)
-                elif library_path.status == "not_found":
-                    result["not_found"] += 1
-                    _handle_invalid_path(db, file_path, library_path, policy, result, library)
                 elif library_path.status == "unknown":
                     result["unknown_status"] += 1
                     logger.warning(f"[reconcile_library_paths] Unknown status for {file_path}: {library_path.reason}")
@@ -97,12 +93,12 @@ def reconcile_library_paths(
             logger.info(
                 f"[reconcile_library_paths] Progress: {offset}/{total_count} "
                 f"(valid={result['valid_files']}, "
-                f"invalid={result['invalid_config'] + result['not_found']})"
+                f"invalid={result['invalid_config']})"
             )
     logger.info(
         f"[reconcile_library_paths] Reconciliation complete: "
         f"total={result['total_files']}, valid={result['valid_files']}, "
-        f"invalid_config={result['invalid_config']}, not_found={result['not_found']}, "
+        f"invalid_config={result['invalid_config']}, "
         f"deleted={result['deleted_files']}, errors={result['errors']}"
     )
     return result

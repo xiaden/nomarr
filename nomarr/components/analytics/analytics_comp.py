@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 import numpy as np
 
+from nomarr.helpers.constants.analytics_limits import DOMINANT_VIBES_TOP
 from nomarr.helpers.dto.analytics_dto import (
     ArtistTagProfile,
     ComputeArtistTagProfileParams,
@@ -305,7 +306,7 @@ def compute_dominant_vibes(balance: dict[str, list[dict[str, Any]]]) -> list[Dom
         return []
 
     total = sum(mood_totals.values())
-    sorted_moods = sorted(mood_totals.items(), key=lambda x: x[1], reverse=True)[:5]
+    sorted_moods = sorted(mood_totals.items(), key=lambda x: x[1], reverse=True)[:DOMINANT_VIBES_TOP]
 
     return [
         {

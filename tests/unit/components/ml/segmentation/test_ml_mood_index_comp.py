@@ -96,6 +96,7 @@ def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
 
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
+@pytest.mark.spec("20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa")
 @pytest.mark.unit
 def test_a_saved_index_loads_with_the_same_scores_and_profiles(tmp_path: Path) -> None:
     rng = np.random.default_rng(1)
@@ -108,3 +109,21 @@ def test_a_saved_index_loads_with_the_same_scores_and_profiles(tmp_path: Path) -
     assert np.allclose(loaded.whole_profiles, index.whole_profiles, atol=1e-6)  # float32 rounding
     assert np.array_equal(loaded.profiles.offsets, index.profiles.offsets)
     assert np.allclose(loaded.profiles.vectors.astype(np.float32), index.profiles.vectors.astype(np.float32), atol=1e-3)
+
+
+@pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
+@pytest.mark.unit
+def test_a_saved_mood_index_maps_its_arrays_and_holds_no_pickle(tmp_path: Path) -> None:
+    from nomarr.components.ml.segmentation.ml_mood_index_comp import is_current_mood_index
+    from nomarr.helpers.npz_mmap_helper import npz_member
+
+    rng = np.random.default_rng(2)
+    index, raw = _index([rng.uniform(0, 1, size=(int(n), D)) for n in rng.integers(1, 5, size=4)])
+    path = tmp_path / "moods-musicnn-0.55.npz"
+    save_mood_index(path, index, raw)
+
+    with np.load(path, allow_pickle=False) as data:  # raises if any member is a pickled object array
+        assert all(data[name] is not None for name in data.files)
+    assert isinstance(npz_member(path, "section_scores"), np.memmap)
+    assert is_current_mood_index(path)
+    assert load_mood_index(path).keys == index.keys

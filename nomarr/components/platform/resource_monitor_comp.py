@@ -24,12 +24,12 @@ from typing import TypedDict
 
 import psutil
 
+from nomarr.helpers.constants.resource_limits import NVIDIA_SMI_TIMEOUT_SECONDS
 from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
 
 # Probe configuration
-NVIDIA_SMI_TIMEOUT_S = 5.0  # Hard timeout for nvidia-smi subprocess
 TELEMETRY_CACHE_TTL_MS = 1000  # TTL for VRAM/RAM readings in milliseconds
 
 
@@ -79,7 +79,7 @@ class ResourceStatus:
     gpu_capable: bool
 
 
-def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_S) -> bool:
+def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> bool:
     """Check if NVIDIA GPU is available in-container (capability signal, not telemetry).
 
     A container is GPU-capable iff nvidia-smi succeeds inside the container.
@@ -154,7 +154,7 @@ def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_S) -> bool:
         return False
 
 
-def get_vram_usage_mb(timeout: float = NVIDIA_SMI_TIMEOUT_S) -> VramTelemetry:
+def get_vram_usage_mb(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> VramTelemetry:
     """Query VRAM usage via nvidia-smi (GPU telemetry, cached with TTL).
 
     Only call this after confirming GPU capability via check_nvidia_gpu_capability().
@@ -218,7 +218,7 @@ def get_vram_usage_mb(timeout: float = NVIDIA_SMI_TIMEOUT_S) -> VramTelemetry:
         return _vram_cache
 
 
-def get_vram_usage_for_pid_mb(pid: int, timeout: float = NVIDIA_SMI_TIMEOUT_S) -> int:
+def get_vram_usage_for_pid_mb(pid: int, timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> int:
     """Query VRAM usage for a specific process via nvidia-smi.
 
     Args:

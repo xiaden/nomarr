@@ -117,7 +117,7 @@ class TestMergeTags:
 class TestListTagValues:
     """Tests for GET /tag-curation/value endpoint."""
 
-    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_list_tag_values_emits_opaque_handles(
         self,
         client: TestClient,
@@ -162,7 +162,7 @@ class TestListTagValues:
         assert decode_tag_handle(data["tags"][1]["id"]) == TagRef(name="genre", value="Electronic", namespace="default")
         mock_tagging_service.list_tag_values.assert_called_once_with(name="genre", prefix=None, limit=100, offset=0)
 
-    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_listing_is_namespace_distinct(
         self,
         client: TestClient,
@@ -225,7 +225,7 @@ class TestGetTagSongs:
 class TestIdentityRoundTrips:
     """Codec round trips through the real HTTP layer (list -> lookup continuity)."""
 
-    @pytest.mark.spec("20261221-073410-a-tag-handle-stays-valid-across-restarts-pages-and-repeat-reads-and-is-d")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_listing_to_lookup_continuity(
         self,
         client: TestClient,
@@ -254,7 +254,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
-    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     @pytest.mark.parametrize("natural_value", ["120", 120])
     def test_numeric_natural_value(
         self,
@@ -277,7 +277,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
-    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_unicode_value_round_trip(
         self,
         client: TestClient,
@@ -294,7 +294,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
-    @pytest.mark.spec("20261221-073410-a-tag-handle-is-t1-plus-padded-url-safe-base64-of-canonical-json-carryin")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_default_vs_nom_namespace_distinct(
         self,
         client: TestClient,
@@ -315,7 +315,7 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
-    @pytest.mark.spec("20261221-073410-after-a-rename-the-old-tag-handle-resolves-to-no-tag")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
     def test_stale_handle_after_rename_returns_404(
         self,
         client: TestClient,
@@ -425,7 +425,7 @@ class TestUpdateFileTags:
     ``decode_song_locator_or_400``) after the pre-production hard cut.
     """
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_update_file_tags_rejects_malformed_token_and_forwards_valid(
         self,
         client: TestClient,
@@ -436,6 +436,11 @@ class TestUpdateFileTags:
             "file_id": _FILE_TOKEN,
             "name": "genre",
             "tags": [],
+            "added_song_tags": 0,
+            "removed_song_tags": 0,
+            "added_tags": 0,
+            "removed_tags": 0,
+            "missing_songs": 0,
         }
 
         # Ordinary integer / malformed → 400 at the boundary, service not called.
@@ -458,3 +463,93 @@ class TestUpdateFileTags:
         mock_tagging_service.update_song_tags.assert_called_once_with(
             song_id=_FILE_TOKEN, name="genre", values=["rock"]
         )
+
+
+@pytest.mark.unit
+class TestCurationResponsesCarryTheCounts:
+    """Each curation edit answers with the counts the service computed, zeros included."""
+
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.parametrize(
+        ("method", "call", "path", "body", "counts"),
+        [
+            (
+                "rename_tag",
+                "post",
+                "/tag-curation/rename",
+                {"tag_id": _handle("genre", "a"), "new_value": "b"},
+                {"added_tags": 0, "changed_song_tags": 0, "removed_song_tags": 0, "removed_tags": 0},
+            ),
+            (
+                "merge_tags",
+                "post",
+                "/tag-curation/merge",
+                {"source_tag_ids": [_handle("genre", "a")], "canonical_tag_id": _handle("genre", "b")},
+                {"changed_song_tags": 4, "removed_song_tags": 1, "removed_tags": 1},
+            ),
+            (
+                "split_tag",
+                "post",
+                "/tag-curation/split",
+                {"source_tag_id": _handle("genre", "a"), "song_ids": [], "new_value": "b"},
+                {
+                    "added_tags": 1,
+                    "changed_song_tags": 2,
+                    "removed_song_tags": 0,
+                    "removed_tags": 0,
+                    "missing_songs": 0,
+                    "missing_song_tags": 3,
+                },
+            ),
+            (
+                "remove_tag",
+                "post",
+                "/tag-curation/remove",
+                {"tag_id": _handle("genre", "a")},
+                {"removed_song_tags": 0, "removed_tags": 0, "missing_songs": 0, "missing_song_tags": 0},
+            ),
+            (
+                "add_tag",
+                "post",
+                "/tag-curation/add",
+                {"tag_id": _handle("genre", "a"), "song_ids": []},
+                {"added_song_tags": 2, "added_tags": 1, "unchanged_song_tags": 1, "missing_songs": 1},
+            ),
+        ],
+    )
+    def test_response_is_the_service_counts(
+        self,
+        client: TestClient,
+        mock_tagging_service: MagicMock,
+        method: str,
+        call: str,
+        path: str,
+        body: dict,
+        counts: dict[str, int],
+    ) -> None:
+        getattr(mock_tagging_service, method).return_value = counts
+
+        response = getattr(client, call)(path, json=body)
+
+        assert response.status_code == 200
+        assert response.json() == counts
+
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    def test_file_tag_edit_answers_with_tags_and_counts(
+        self, client: TestClient, mock_tagging_service: MagicMock
+    ) -> None:
+        mock_tagging_service.update_song_tags.return_value = {
+            "file_id": _FILE_TOKEN,
+            "name": "genre",
+            "tags": [],
+            "added_song_tags": 1,
+            "removed_song_tags": 0,
+            "added_tags": 1,
+            "removed_tags": 0,
+            "missing_songs": 0,
+        }
+
+        response = client.patch(f"/tag-curation/file/{_FILE_TOKEN}/tag", json={"name": "genre", "values": ["rock"]})
+
+        assert response.status_code == 200
+        assert response.json() == mock_tagging_service.update_song_tags.return_value

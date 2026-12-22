@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_query_comp import locators_for_carriers
 from nomarr.components.library.song_query_types import TrackSong
+from nomarr.helpers.constants.analytics_limits import GENRE_DISTRIBUTION_DEFAULT_LIMIT
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
 if TYPE_CHECKING:
@@ -222,7 +223,7 @@ def get_year_distribution(db: Database, library: Library | None = None) -> list[
 def get_genre_distribution(
     db: Database,
     library: Library | None = None,
-    limit: int | None = 20,
+    limit: int | None = GENRE_DISTRIBUTION_DEFAULT_LIMIT,
 ) -> list[dict[str, Any]]:
     """Return genre distribution rows for collection overview."""
     total_genre = int(db.library.count_tags_filtered(name="genre"))

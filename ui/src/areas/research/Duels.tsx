@@ -27,8 +27,7 @@ function CountsLine({ c }: { c: DuelCounts }) {
   return (
     <span className="tabular-nums">
       sections {c.sections} · whole-song {c.whole_song} · both fit {c.both_fit ?? 0} · neither fits{" "}
-      {c.neither_fits ?? 0}
-      {(c.same ?? 0) > 0 && ` · same ${c.same}`} · skipped {c.skipped}
+      {c.neither_fits ?? 0} · skipped {c.skipped}
     </span>
   );
 }

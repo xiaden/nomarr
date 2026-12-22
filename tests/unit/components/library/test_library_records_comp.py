@@ -108,7 +108,7 @@ class TestFindMlCompleteLibraries:
                 return_value=5,
             ) as mock_count_untagged_files,
         ):
-            result = find_ml_complete_libraries(mock_db, min_files=1)
+            result = find_ml_complete_libraries(mock_db)
 
         assert result == []
         mock_count_untagged_files.assert_called_once_with(mock_db, library)
@@ -133,7 +133,7 @@ class TestFindMlCompleteLibraries:
                 return_value=0,
             ) as mock_count_untagged_files,
         ):
-            result = find_ml_complete_libraries(mock_db, min_files=99)
+            result = find_ml_complete_libraries(mock_db)
 
         assert result == [{"library": library, "tagged_count": 12}]
         mock_count_untagged_files.assert_called_once_with(mock_db, library)
@@ -170,7 +170,7 @@ class TestFindMlCompleteLibraries:
                 side_effect=[4, 0],
             ) as mock_count_untagged_files,
         ):
-            result = find_ml_complete_libraries(mock_db, min_files=2)
+            result = find_ml_complete_libraries(mock_db)
 
         assert result == [{"library": lib42, "tagged_count": 12}]
         mock_db.library.count_songs_for_library.assert_called_once_with(lib42)

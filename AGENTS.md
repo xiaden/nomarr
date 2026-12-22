@@ -49,7 +49,7 @@ uv sync --locked
 .venv/bin/pytest tests/test_architecture_qc.py -m code_smell
 
 npm ci --prefix ui && npm run typecheck --prefix ui && npm run test --prefix ui && npm run build --prefix ui
-# after changing an API route or type:
+# after changing an API route or type (commit ui/openapi.json; the .d.ts is generated, never committed):
 .venv/bin/python scripts/dump_openapi.py && npm run api:types --prefix ui
 ```
 

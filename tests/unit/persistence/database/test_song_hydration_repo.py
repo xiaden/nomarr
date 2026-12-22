@@ -52,7 +52,6 @@ def _create_library_and_song(session, path: str = "/hydrate/lib/test.mp3") -> tu
             name=f"Hydrate Lib {next(_LIBRARY_NAMES)}",
             path="/hydrate/lib",
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 class ClearCalibrationResponse(BaseModel):
     """Response after clearing all calibration data."""
 
-    files_updated: int
+    changed_songs: int
     bookkeeping_values_cleared: int
 
 

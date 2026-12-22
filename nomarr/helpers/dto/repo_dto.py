@@ -18,7 +18,6 @@ class LibraryRow(TypedDict):
     name: str
     path: str
     library_type: str
-    auto_tag: int  # Integer, default 0
     auto_curate: int  # Integer, default 0
     watch_mode: str
     file_write_mode: str

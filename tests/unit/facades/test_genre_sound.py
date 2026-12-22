@@ -149,29 +149,33 @@ class _App:
 
 
 @pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_keep_stores_results_and_lists_them_again() -> None:
     # Spec: "keep" stops a result being listed and can be undone.
     app = _App()
     facade = GenreSoundFacade(SimpleNamespace(app=app), SimpleNamespace(), _Config())  # type: ignore[arg-type]
 
-    assert facade.keep("family", "Rock", ["nom1.a", "nom1.b"], kept=True) == 2
-    assert facade.keep("family", "Rock", ["nom1.a"], kept=True) == 0  # already kept
+    assert facade._set_kept("family", "Rock", ["nom1.a", "nom1.b"], kept=True) == {"nom1.a", "nom1.b"}
+    assert facade._set_kept("family", "Rock", ["nom1.a"], kept=True) == set()  # already kept
     assert sorted(app.kept) == sorted([keep_key("family", "Rock", "nom1.a"), keep_key("family", "Rock", "nom1.b")])
 
-    assert facade.keep("family", "Rock", ["nom1.a"], kept=False) == 1
+    assert facade._set_kept("family", "Rock", ["nom1.a"], kept=False) == {"nom1.a"}
     assert app.kept == [keep_key("family", "Rock", "nom1.b")]
 
 
 @pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_keep_a_small_genre_value_as_a_whole() -> None:
     # Spec: a small genre someone decides is fine is kept as a value, not per song, so it leaves
     # the small-genres list and can be listed again.
     app = _App()
     facade = GenreSoundFacade(SimpleNamespace(app=app), SimpleNamespace(), _Config())  # type: ignore[arg-type]
 
-    assert facade.keep("value", "Artcore", [], kept=True) == 1
+    assert facade.keep_value("Artcore", kept=True) == {"changed_tags": 1, "unchanged_tags": 0}
     assert app.kept == [keep_key("value", "Artcore", "")]
-    assert facade.keep("value", "Artcore", ["nom1.ignored"], kept=False) == 1
+    assert facade.keep_value("Artcore", kept=True) == {"changed_tags": 0, "unchanged_tags": 1}  # already kept
+    assert facade.keep_value("Artcore", kept=False) == {"changed_tags": 1, "unchanged_tags": 0}
+    assert facade.keep_value("Artcore", kept=False) == {"changed_tags": 0, "unchanged_tags": 1}  # already listed
     assert app.kept == []
 
 
@@ -266,13 +270,18 @@ def test_suggestions_list_adds_and_removes_and_filter_by_direction_and_family() 
 
 
 @pytest.mark.spec("20261221-073412-dismissing-a-suggestion-removes-it-from-the-list-into-a-dismissed-view-a")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     # Spec: [x] stops a suggestion for that song or album, the dismissed view lists it, and
     # undo brings it back; an old per-family keep still hides the family's removals.
     facade, app = _sound_facade()
     a1, a2 = encode_song_locator(_s(0)), encode_song_locator(_s(1))
 
-    assert facade.dismiss("remove", "Rockabilly", [a1, a2], dismissed=True) == 2
+    assert facade.dismiss("remove", "Rockabilly", [a1, a2], dismissed=True) == {
+        "changed_songs": 2,
+        "unchanged_songs": 0,
+    }
+    assert facade.dismiss("remove", "Rockabilly", [a1], dismissed=True) == {"changed_songs": 0, "unchanged_songs": 1}
     listed = _listed(facade.suggestions(limit=50))  # type: ignore[arg-type]
     page = facade.suggestions(limit=50, dismissed=True)
     assert page is not None
@@ -280,12 +289,16 @@ def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     assert _listed(page) == {("remove", "Rockabilly", (a1, a2))}
     assert page["dismissed"] == 2
 
-    assert facade.dismiss("remove", "Rockabilly", [a1, a2], dismissed=False) == 2
+    assert facade.dismiss("remove", "Rockabilly", [a1, a2], dismissed=False) == {
+        "changed_songs": 2,
+        "unchanged_songs": 0,
+    }
     assert ("remove", "Rockabilly", (a1, a2)) in _listed(facade.suggestions(limit=50))  # type: ignore[arg-type]
 
     app.kept = [keep_key("family", "Rock", a1), keep_key("family", "Rock", a2)]
     assert not any(d == "remove" for d, _g, _ids in _listed(facade.suggestions(limit=50)))  # type: ignore[arg-type]
-    assert facade.dismiss("remove", "Rock", [a1, a2], dismissed=False) == 2  # drops the old family keeps
+    # drops the old family keeps: two songs changed, not two stored keys per song
+    assert facade.dismiss("remove", "Rock", [a1, a2], dismissed=False) == {"changed_songs": 2, "unchanged_songs": 0}
     assert app.kept == []
 
 

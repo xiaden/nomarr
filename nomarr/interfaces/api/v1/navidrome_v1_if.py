@@ -12,7 +12,7 @@ import logging
 from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nomarr.facades.keys import KeyFacade  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 from nomarr.facades.mood_mix import (
@@ -22,6 +22,8 @@ from nomarr.facades.mood_mix import (
 from nomarr.facades.navidrome import (
     NavidromeFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 )
+from nomarr.helpers.constants import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
+from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_MAX
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.helpers.request_throttle import FailureThrottle, client_key, trusted_proxies
@@ -57,6 +59,20 @@ class SeedTrackDescriptor(BaseModel):
     disc_number: int | None = None
     year: int | None = None
     nomarr_file_key: str | None = None
+
+
+class PlayedTrack(BaseModel):
+    """A track the user played, as the plugin describes it: only what Nomarr matches on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1)
+    artist: str = Field(min_length=1)
+    album: str = ""
+    album_artist: str = ""
+    duration_ms: int | None = None
+    track_number: int | None = None
+    disc_number: int | None = None
 
 
 class SongDescriptor(SeedTrackDescriptor):
@@ -131,7 +147,7 @@ class MoodHistoryInput(BaseModel):
     ``play_times`` holds its plays of the last 28 days (unix seconds); ``playcount`` its plays over the year.
     """
 
-    track: SeedTrackDescriptor
+    track: PlayedTrack
     play_times: list[float] = Field(default_factory=list, max_length=10_000)
     playcount: int = Field(default=0, ge=0)
 
@@ -175,7 +191,11 @@ async def navidrome_mood_mix(
             "[navidrome] mood-mix request: history=%d tracks mood=%s count=%d", len(body.history), body.mood, body.count
         )
         history = [
-            {"track": entry.track.model_dump(), "play_times": entry.play_times, "playcount": entry.playcount}
+            {
+                "track": cast("dict[str, object]", entry.track.model_dump()),
+                "play_times": entry.play_times,
+                "playcount": entry.playcount,
+            }
             for entry in body.history
         ]
         now = body.now if body.now is not None else float(now_s().value)
@@ -214,37 +234,34 @@ async def navidrome_mood_mix(
     return MoodMixResponse(songs=[SongDescriptor(**r) for r in results])
 
 
-class TrackPlayInput(BaseModel):
-    """Play history entry provided by the Navidrome plugin.
+class Play(BaseModel):
+    """One play from the plugin: the played track and how often and when it was played."""
 
-    The played track is given either as ``file_id``, the opaque ``nom1``
-    SongLocator token from a prior ``nomarr_file_key``, or as ``track``, a
-    portable descriptor that Nomarr resolves to a token. Entries whose
-    descriptor resolves to no single song are dropped.
-    """
+    model_config = ConfigDict(extra="forbid")
 
-    file_id: str | None = None
-    track: SeedTrackDescriptor | None = None
-    playcount: int = Field(ge=0)
-    last_played: int | None = Field(default=None, description="Unix time of the last play, in seconds.")
-
-    @model_validator(mode="after")
-    def _needs_track_reference(self) -> TrackPlayInput:
-        if self.file_id is None and self.track is None:
-            msg = "each top_plays entry needs file_id or track"
-            raise ValueError(msg)
-        return self
+    track: PlayedTrack
+    playcount: int = Field(ge=PLAYLIST_MIN_PLAY_COUNT)
+    last_played: int = Field(description="Unix time of the last play, in seconds.")
 
 
 class GeneratePlaylistsRequest(BaseModel):
-    """Request body for personal playlist generation."""
+    """Request body for personal playlist generation: one playlist type from the user's ranked plays."""
+
+    model_config = ConfigDict(extra="forbid")
 
     user_id: str
-    top_plays: list[TrackPlayInput]
+    playlist_type: Literal["familiar", "discovery", "hidden_gems", "universal", "genre"]
+    plays: list[Play] = Field(max_length=PLAYLIST_TOP_PLAYS, description="Most played first.")
     max_songs: int | None = Field(default=None, ge=1)
-    enabled_types: list[str] | None = None
     min_songs: int | None = Field(default=None, ge=1)
-    max_genre_playlists: int | None = Field(default=None, ge=1, le=25)
+    max_genre_playlists: int | None = Field(default=None, ge=1, le=GENRE_PLAYLISTS_MAX)
+
+    @model_validator(mode="after")
+    def _genre_cap_needs_genre(self) -> GeneratePlaylistsRequest:
+        if self.max_genre_playlists is not None and self.playlist_type != "genre":
+            msg = "max_genre_playlists only applies to playlist_type 'genre'"
+            raise ValueError(msg)
+        return self
 
 
 class PlaylistResultResponse(BaseModel):
@@ -261,6 +278,7 @@ class GeneratePlaylistsResponse(BaseModel):
 
     status: str = "ok"
     message: str = ""
+    missing_songs: int
     playlists: list[PlaylistResultResponse]
 
 
@@ -271,40 +289,33 @@ async def navidrome_generate_playlists(
 ) -> GeneratePlaylistsResponse:
     """Generate personal playlists for a Navidrome user.
 
-    Accepts play history from the plugin as ``top_plays`` and returns
+    Accepts the plugin's ranked ``plays`` and one ``playlist_type`` and returns
     portable track descriptors the plugin resolves to Navidrome mediafile IDs.
     """
-    # Convert Pydantic models to TrackPlayData TypedDicts, resolving
-    # descriptor-only plays to locator tokens.
+    # Plays resolve to song tokens in request order; plays matching no song are counted, not sent on.
+    tokens = svc.resolve_descriptors_to_tokens([cast("TrackDescriptor", p.track.model_dump()) for p in body.plays])
     top_plays: list[TrackPlayData] = []
-    unresolved = 0
-    by_descriptor = [p for p in body.top_plays if p.file_id is None and p.track is not None]
-    resolved_tokens = svc.resolve_descriptors_to_tokens(
-        [cast("TrackDescriptor", p.track.model_dump()) for p in by_descriptor if p.track is not None]
-    )
-    token_of = {id(p): token for p, token in zip(by_descriptor, resolved_tokens, strict=True)}
-    for p in body.top_plays:
-        file_id = p.file_id if p.file_id is not None else token_of.get(id(p))
-        if file_id is None:
-            unresolved += 1
+    missing_songs = 0
+    for p, token in zip(body.plays, tokens, strict=True):
+        if token is None:
+            missing_songs += 1
             continue
         # The API takes seconds (Navidrome's scrobble time); the workflows weigh recency in ms.
-        last_played_ms = p.last_played * 1000 if p.last_played is not None else None
-        top_plays.append(TrackPlayData(file_id=file_id, playcount=p.playcount, last_played=last_played_ms))
+        top_plays.append(TrackPlayData(file_id=token, playcount=p.playcount, last_played=p.last_played * 1000))
 
     logger.info(
-        "[navidrome] playlist/generate request: user_id=%s top_plays=%d unresolved=%d enabled_types=%s max_songs=%s",
+        "[navidrome] playlist/generate request: user_id=%s plays=%d missing_songs=%d playlist_type=%s max_songs=%s",
         body.user_id,
         len(top_plays),
-        unresolved,
-        body.enabled_types,
+        missing_songs,
+        body.playlist_type,
         body.max_songs,
     )
     try:
         result = svc.generate_playlists(
             user_id=body.user_id,
             top_plays=top_plays,
-            enabled_types=body.enabled_types,
+            enabled_types=[body.playlist_type],
             max_songs=body.max_songs,
             min_songs=body.min_songs,
             max_genre_playlists=body.max_genre_playlists,
@@ -325,6 +336,7 @@ async def navidrome_generate_playlists(
         return GeneratePlaylistsResponse(
             status=result.status,
             message=result.message,
+            missing_songs=missing_songs,
             playlists=[],
         )
 
@@ -336,6 +348,7 @@ async def navidrome_generate_playlists(
     return GeneratePlaylistsResponse(
         status=result.status,
         message=result.message,
+        missing_songs=missing_songs,
         playlists=[
             PlaylistResultResponse(
                 playlist_type=playlist["playlist_type"],

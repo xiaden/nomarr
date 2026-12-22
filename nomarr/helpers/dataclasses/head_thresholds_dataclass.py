@@ -10,6 +10,15 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, fields
 from typing import Any
 
+from nomarr.helpers.constants.head_tiers import (
+    DEFAULT_MAX_STD_ANY,
+    DEFAULT_MAX_STD_REGULAR,
+    DEFAULT_MAX_STD_STRICT,
+    DEFAULT_TIER_LOOSE,
+    DEFAULT_TIER_REGULAR,
+    DEFAULT_TIER_STRICT,
+)
+
 
 @dataclass(frozen=True)
 class HeadThresholds:
@@ -23,12 +32,12 @@ class HeadThresholds:
     no tier.
     """
 
-    loose: float = 0.6
-    regular: float = 0.75
-    strict: float = 0.8
-    max_std_strict: float = 0.08
-    max_std_regular: float = 0.15
-    max_std_any: float = 0.25
+    loose: float = DEFAULT_TIER_LOOSE
+    regular: float = DEFAULT_TIER_REGULAR
+    strict: float = DEFAULT_TIER_STRICT
+    max_std_strict: float = DEFAULT_MAX_STD_STRICT
+    max_std_regular: float = DEFAULT_MAX_STD_REGULAR
+    max_std_any: float = DEFAULT_MAX_STD_ANY
 
     def __post_init__(self) -> None:
         for item in fields(self):

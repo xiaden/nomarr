@@ -105,7 +105,7 @@ class TestSearchSimilarTracksErrors:
 
         db.ml.search_similar_vectors.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_missing_seed_error_does_not_disclose_an_integer_handle(self) -> None:
         db = _make_db()
         db.ml.get_song_vector.return_value = None

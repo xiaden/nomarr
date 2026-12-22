@@ -73,10 +73,7 @@ def test_artist_to_albums_to_tracks_round_trips_natural_ids(
     entity_response = client.get("/api/web/metadata/artist/Metallica")
     numeric_entity_response = client.get("/api/web/metadata/artist/1999")
     albums_response = client.get("/api/web/metadata/artist/Metallica/album")
-    tracks_response = client.get(
-        "/api/web/metadata/album/Master%20of%20Puppets/song",
-        params={"name": "album"},
-    )
+    tracks_response = client.get("/api/web/metadata/album/Master%20of%20Puppets/song")
 
     assert entity_response.status_code == 200
     assert entity_response.json()["entity_id"] == "Metallica"
@@ -88,9 +85,7 @@ def test_artist_to_albums_to_tracks_round_trips_natural_ids(
     assert tracks_response.json()["song_ids"] == [_ENTITY_SONG_TOKEN]
     metadata_service.list_albums_for_artist.assert_called_once_with("Metallica", limit=100)
     metadata_service.list_artists_for_album.assert_not_called()
-    metadata_service.list_songs_for_entity.assert_called_once_with(
-        "album", "Master of Puppets", "album", limit=100, offset=0
-    )
+    metadata_service.list_songs_for_entity.assert_called_once_with("album", "Master of Puppets", limit=100, offset=0)
     assert metadata_service.get_entity.call_args_list == [
         call("artist", "Metallica"),
         call("artist", "1999"),

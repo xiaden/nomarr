@@ -14,11 +14,13 @@ Everything is converted to opset 13 (effnet ships at 11), and one-channel time c
 rewritten as a matrix product (scripts/tools/onnx_rewrites.py; same results, 27% faster musicnn). The manifest records the SHA-256
 of every model fused in, so the app uses a graph only while those exact files are installed.
 
-Needs `onnx` (not an app dependency); run in the app image like build_mel_frontend.py:
-    docker run --rm --entrypoint python3 -w /repo \
-        -e PYTHONPATH=/repo:/usr/local/lib/python3/dist-packages:/onnxpkg -v $ONNX:/onnxpkg:ro \
-        -v $PWD:/repo nomarr-dev:local /repo/scripts/tools/build_pipeline_models.py /repo/build_resources/models
-Add ``--restamp`` to write the licence into graphs already built, without rebuilding them.
+The graphs are derived, so they are not committed: the image build's `pipelines` stage
+(dockerfile) runs this script and prod copies the result into /app/models. The stage installs
+the `build` dependency group (`onnx`, which is not an app dependency and is never in the runtime
+image). In a checkout, with that group installed (`uv sync --locked --group build`):
+    python scripts/tools/build_pipeline_models.py build_resources/models
+(the output is gitignored). Add ``--restamp`` to write the licence into graphs already built,
+without rebuilding them.
 
 Each graph is an adaptation of the Essentia models (CC BY-NC-SA 4.0): its manifest and its
 ONNX metadata carry the licence, the attribution and the changes made (pipeline_license).

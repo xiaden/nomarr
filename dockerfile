@@ -21,12 +21,40 @@ WORKDIR /build/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 
-# The rest of the source for `npm run build`. API types are committed
-# (src/lib/api-schema.d.ts), so no backend is needed here.
-COPY ui/index.html ui/tsconfig.json ui/vite.config.ts ./
+# The rest of the source for `npm run build`, which first generates the API
+# types (src/lib/api-schema.d.ts) from the committed openapi.json, so no
+# backend is needed here.
+COPY ui/index.html ui/tsconfig.json ui/vite.config.ts ui/openapi.json ./
 COPY ui/src ./src
 
 RUN npm run build
+
+# ----------------------------------------------------------------------
+#  Fused pipeline graphs (build stage)
+#  build_resources/models/{effnet,musicnn}/pipeline/ are derived from the
+#  committed Essentia models, so they are made here and never committed
+#  (scripts/tools/build_pipeline_models.py). The `build` dependency group
+#  (onnx) is installed only in this stage; prod copies the finished graphs
+#  and carries no onnx.
+# ----------------------------------------------------------------------
+FROM ghcr.io/xiaden/nomarr-base:${BASE_TAG} AS pipelines
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/build:/usr/local/lib/python3/dist-packages
+WORKDIR /build
+COPY uv.lock pyproject.toml .python-version /build/
+RUN uv export --frozen --no-default-groups --only-group build --no-emit-project -o /tmp/build-requirements.txt && \
+    uv pip install --system --break-system-packages -r /tmp/build-requirements.txt
+# Only the two modules the build imports; their package __init__ files stay
+# empty so the build does not pull in the whole app (or rebuild on every
+# unrelated code change).
+RUN mkdir -p nomarr/components/ml/audio nomarr/components/ml/onnx && \
+    touch nomarr/__init__.py nomarr/components/__init__.py nomarr/components/ml/__init__.py \
+          nomarr/components/ml/audio/__init__.py nomarr/components/ml/onnx/__init__.py
+COPY nomarr/components/ml/audio/ml_preprocess_comp.py nomarr/components/ml/audio/
+COPY nomarr/components/ml/onnx/ml_pipeline_manifest.py nomarr/components/ml/onnx/
+COPY scripts/tools/build_pipeline_models.py scripts/tools/build_mel_frontend.py scripts/tools/onnx_rewrites.py scripts/tools/
+COPY build_resources/models/ /build/models/
+RUN python3 scripts/tools/build_pipeline_models.py /build/models
 
 # ----------------------------------------------------------------------
 #  Runtime stage (pre-built base image)
@@ -58,6 +86,15 @@ WORKDIR /app
 # Copy directories preserving structure
 COPY nomarr/ /app/nomarr/
 COPY build_resources/models/ /app/models/
+# The fused graphs and their manifests (licence included) come from the pipelines stage.
+COPY --from=pipelines /build/models/effnet/pipeline/ /app/models/effnet/pipeline/
+COPY --from=pipelines /build/models/musicnn/pipeline/ /app/models/musicnn/pipeline/
+# Mood mixes read the six musicnn mood heads' dense weights from a NumPy file,
+# derived here from the heads this image ships (with its licence notice beside
+# it), never committed. Standard library and numpy only.
+COPY scripts/tools/extract_mood_head_weights.py /tmp/extract_mood_head_weights.py
+RUN PYTHONPATH=/app python3 /tmp/extract_mood_head_weights.py /app/models/musicnn/heads/softmax && \
+    rm /tmp/extract_mood_head_weights.py
 COPY build_resources/config/ /app/config/
 COPY build_resources/scripts/ /app/scripts/
 COPY docs/ /app/docs/

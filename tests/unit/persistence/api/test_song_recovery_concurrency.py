@@ -123,7 +123,7 @@ def test_redaction_hides_locator_storage_and_connection_details(caplog: pytest.L
 # ── Direct repository comparison logic (mock session) ─────────────────────
 
 
-@pytest.mark.spec("20261221-073410-song-timestamps-are-monotonic")
+@pytest.mark.spec("20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("selected", "value", "rowcount", "expected"),
@@ -160,7 +160,7 @@ def test_monotonic_scalar_repository_comparison(
     session.rollback.assert_not_called()
 
 
-@pytest.mark.spec("20261221-073410-a-chromaprint-write-may-carry-a-precondition")
+@pytest.mark.spec("20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("selected", "value", "expected_value", "expected_absent", "rowcount", "expected"),

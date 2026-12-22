@@ -23,7 +23,6 @@ class TestLibraryRepository:
             "name": "Dup Name",
             "path": "/music/dup",
             "library_type": "music",
-            "auto_tag": 0,
             "auto_curate": 0,
             "created_at": 3100,
             "updated_at": 3100,
@@ -35,37 +34,6 @@ class TestLibraryRepository:
         names = [row["name"] for row in repo.list_libraries() if row["name"] == "Dup Name"]
         assert len(names) == 1
 
-    @pytest.mark.spec("20261221-073410-listing-enabled-libraries-returns-every-library-whose-type-is-not-disabl")
-    def test_list_libraries_enabled_only(self, pg_session) -> None:
-        """list_libraries(enabled_only=True) should exclude disabled types."""
-        repo = LibraryRepository(pg_session)
-        repo.add_library(
-            {
-                "name": "Enabled Lib",
-                "path": "/music/enabled",
-                "library_type": "music",
-                "auto_tag": 0,
-                "auto_curate": 0,
-                "created_at": 5000,
-                "updated_at": 5000,
-            }
-        )
-        repo.add_library(
-            {
-                "name": "Disabled Lib",
-                "path": "/music/disabled",
-                "library_type": "disabled",
-                "auto_tag": 0,
-                "auto_curate": 0,
-                "created_at": 5001,
-                "updated_at": 5001,
-            }
-        )
-        result = repo.list_libraries(enabled_only=True)
-        names = [lib["name"] for lib in result]
-        assert "Enabled Lib" in names
-        assert "Disabled Lib" not in names
-
 
 def _add_library(repo: LibraryRepository, name: str, path: str, *, seed: int = 20000) -> int:
     return repo.add_library(
@@ -73,7 +41,6 @@ def _add_library(repo: LibraryRepository, name: str, path: str, *, seed: int = 2
             "name": name,
             "path": path,
             "library_type": "music",
-            "auto_tag": 0,
             "auto_curate": 0,
             "created_at": seed,
             "updated_at": seed,

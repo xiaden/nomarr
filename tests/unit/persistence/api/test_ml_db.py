@@ -124,7 +124,7 @@ def _typed_stream():
     return OutputStreamWrite(output_id="head_0", values=[0.9, 0.1], output_index=0)
 
 
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
 @pytest.mark.unit
 def test_aggregate_rejects_integer_song_key() -> None:
@@ -156,7 +156,7 @@ def test_aggregate_rejects_raw_vector_dictionary() -> None:
         )
 
 
-@pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_ml_db_exposes_no_facade_transaction_api() -> None:
     db, _, _, _, _, _ = _make_ml_db()

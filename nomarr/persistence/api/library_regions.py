@@ -9,7 +9,7 @@ commands. Persisted ``library_uuid`` is the strict managed-task and
 reconciliation identity. A UUID-less natural ``(name, root_path)`` lookup is
 permitted only as a persistence-internal construction fallback; it is never an
 operation identity. ``LibraryRow``, storage aliases (``path``, ``library_type``,
-``auto_tag``, ``auto_curate``), SQL rows, and generated ``id`` values stay
+``auto_curate``), SQL rows, and generated ``id`` values stay
 inside persistence: they are translated by
 ``nomarr/persistence/mappers/library_mapper.py`` and resolved through
 ``LibraryRepository`` / ``PipelineRepository``. Callers know nothing of the

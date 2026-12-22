@@ -23,7 +23,8 @@ SONG = SongIdentity(
 @pytest.mark.unit
 def test_an_unbuilt_index_is_unavailable() -> None:
     sections = MagicMock()
-    sections.get_mood_subspace.return_value = None
+    sections.ensure_mood_subspace.return_value = None
+    sections.mood_subspace_status.return_value = {"building": False, "gave_up": False, "error": None}
 
     with pytest.raises(MoodMixUnavailableError, match="not built"):
         MoodMixFacade(MagicMock(), sections).mix_for_locator(SONG, "happy", 5)

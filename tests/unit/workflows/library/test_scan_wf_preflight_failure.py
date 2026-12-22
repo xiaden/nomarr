@@ -57,7 +57,7 @@ class TestScanPreflightFailureRecovery:
             patch(f"{module_path}.transition_pipeline_axis") as mock_transition,
             pytest.raises(OSError, match="does not exist"),
         ):
-            workflow(mock_db, library, tagger_version="v1")
+            workflow(mock_db, library)
 
         mock_progress.assert_called_once()
         assert "does not exist" in mock_progress.call_args.kwargs["scan_error"]
@@ -88,7 +88,7 @@ class TestScanPreflightFailureRecovery:
             patch(f"{module_path}.transition_pipeline_axis") as mock_transition,
             pytest.raises(LibraryNotFoundError),
         ):
-            workflow(mock_db, library, tagger_version="v1")
+            workflow(mock_db, library)
 
         mock_progress.assert_called_once()
         assert mock_progress.call_args.kwargs["scan_error"] == "library gone"
@@ -113,7 +113,7 @@ class TestScanPreflightFailureRecovery:
             patch(f"{module_path}.transition_pipeline_axis") as mock_transition,
             pytest.raises(OSError, match="permission_denied") as exc_info,
         ):
-            workflow(mock_db, library, tagger_version="v1")
+            workflow(mock_db, library)
 
         assert exc_info.value.errno == errno.EACCES
         assert "does not exist" not in str(exc_info.value)
@@ -142,7 +142,7 @@ class TestScanPreflightFailureRecovery:
             patch(f"{module_path}.transition_pipeline_axis") as mock_transition,
             pytest.raises(OSError, match="unknown") as exc_info,
         ):
-            workflow(mock_db, library, tagger_version="v1")
+            workflow(mock_db, library)
 
         assert exc_info.value.errno is None
         assert "does not exist" not in str(exc_info.value)

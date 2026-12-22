@@ -91,49 +91,49 @@ def _wire_projection(db: MagicMock, pairs: list[tuple[Library, list[Song]]]) -> 
 class TestMatchesTagOperator:
     """Tests for _matches_tag_operator."""
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_true_for_equal_values(self) -> None:
         assert _matches_tag_operator("rock", "==", "rock") is True
         assert _matches_tag_operator("rock", "==", "jazz") is False
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_true_for_different_values_with_not_equal(self) -> None:
         assert _matches_tag_operator("rock", "!=", "jazz") is True
         assert _matches_tag_operator("rock", "!=", "rock") is False
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_contains_is_case_insensitive(self) -> None:
         assert _matches_tag_operator("Dream Pop", "CONTAINS", "dream") is True
         assert _matches_tag_operator("Dream Pop", "CONTAINS", "metal") is False
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_notcontains_returns_true_when_value_is_absent(self) -> None:
         assert _matches_tag_operator("Dream Pop", "NOTCONTAINS", "metal") is True
         assert _matches_tag_operator("Dream Pop", "NOTCONTAINS", "dream") is False
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_greater_than_compares_numerically_when_possible(self) -> None:
         assert _matches_tag_operator("10", ">", 2) is True
         assert _matches_tag_operator("2", ">", 10) is False
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_less_than_compares_numerically_when_possible(self) -> None:
         assert _matches_tag_operator("2", "<", 10) is True
         assert _matches_tag_operator("10", "<", 2) is False
 
-    @pytest.mark.spec("20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call")
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_falls_back_to_string_comparison_for_non_numeric_values(self) -> None:
@@ -194,7 +194,7 @@ class TestListTagsByName:
 class TestListSongsForTag:
     """Tests for list_songs_for_tag."""
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_song_locators_from_domain_songs(self) -> None:
@@ -213,7 +213,7 @@ class TestListSongsForTag:
 class TestGetTagSongsWithMetadata:
     """Tests for get_tag_songs_with_metadata."""
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_tag_song_items_with_opaque_locator_file_id(self) -> None:

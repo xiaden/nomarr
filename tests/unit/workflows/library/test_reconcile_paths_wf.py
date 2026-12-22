@@ -75,8 +75,8 @@ class TestRealReconcileLibraryPathsWorkflow:
             ),
             HydratedSong(
                 song=Song(
-                    path="/missing",
-                    normalized_path="missing",
+                    path="/storage",
+                    normalized_path="storage",
                     file_size=0,
                     modified_time=0,
                     duration_seconds=None,
@@ -103,7 +103,6 @@ class TestRealReconcileLibraryPathsWorkflow:
 
         paths = {
             "/config": LibraryPath("config", Path("/music/config"), "Rock Library", "invalid_config", "bad config"),
-            "/missing": LibraryPath("missing", Path("/music/missing"), "Rock Library", "not_found", "missing"),
             "/storage": LibraryPath(
                 "storage",
                 Path("/music/storage"),
@@ -127,7 +126,7 @@ class TestRealReconcileLibraryPathsWorkflow:
             result = reconcile_library_paths_workflow(db, library, "/music", policy="delete_invalid")
 
         assert result["deleted_files"] == 1
-        assert result["not_found"] == 1
+        assert result["unknown_status"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
 
     @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
@@ -139,14 +138,14 @@ class TestRealReconcileLibraryPathsWorkflow:
         The real workflow calls the real component; only the DB boundary, the
         paged read, and path resolution are stubbed. ``remove_song_by_path`` must
         fire only for the genuine config/semantic row, even when a
-        filesystem-derived row and a legacy ``not_found`` row share the batch.
+        filesystem-derived row shares the batch.
         """
         from nomarr.helpers.dto.path_dto import LibraryPath
         from nomarr.helpers.fs_contract import FsFact
 
         db = MagicMock()
         library = _make_library()
-        rows = [_hydrated("/config"), _hydrated("/missing"), _hydrated("/storage")]
+        rows = [_hydrated("/config"), _hydrated("/storage")]
         list_calls = 0
 
         def list_rows(*_args: object, **_kwargs: object) -> tuple[list[HydratedSong], int]:
@@ -161,7 +160,6 @@ class TestRealReconcileLibraryPathsWorkflow:
 
         paths = {
             "/config": LibraryPath("config", Path("/music/config"), "Rock Library", "invalid_config", "bad config"),
-            "/missing": LibraryPath("missing", Path("/music/missing"), "Rock Library", "not_found", "missing"),
             "/storage": LibraryPath(
                 "storage",
                 Path("/music/storage"),
@@ -172,7 +170,7 @@ class TestRealReconcileLibraryPathsWorkflow:
             ),
         }
         with (
-            patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 3}),
+            patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 2}),
             patch("nomarr.components.library.reconcile_paths_comp.list_songs", side_effect=list_rows),
             patch(
                 "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
@@ -183,10 +181,9 @@ class TestRealReconcileLibraryPathsWorkflow:
 
         assert result["deleted_files"] == 1
         assert result["invalid_config"] == 1
-        assert result["not_found"] == 1
         assert result["unknown_status"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
-        assert [row.song.path for row in rows] == ["/missing", "/storage"]
+        assert [row.song.path for row in rows] == ["/storage"]
 
 
 class TestReconcileLibraryPathsWorkflow:

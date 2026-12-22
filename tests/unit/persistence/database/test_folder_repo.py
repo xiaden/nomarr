@@ -16,7 +16,6 @@ def _create_library(session) -> int:
             name="Folder Lib",
             path="/folder/lib",
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,

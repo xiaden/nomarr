@@ -74,7 +74,7 @@ class TestSearchFilesByTag:
     """Tests for ``TaggingFacade.search_songs_by_tag``."""
 
     @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_projects_typed_carriers_to_opaque_locator_dtos(self) -> None:

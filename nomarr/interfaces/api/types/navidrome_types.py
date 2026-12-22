@@ -267,37 +267,6 @@ class SyncSongsResponse(BaseModel):
     duration_ms: int = Field(..., description="Sync duration in milliseconds")
 
 
-class TrackPlayRequestItem(BaseModel):
-    """Play history entry provided by the Navidrome plugin for playlist generation.
-
-    ``file_id`` is the opaque ``nom1`` SongLocator token (never a generated
-    integer id) that the plugin resolves from a ``nomarr_file_key`` received in
-    prior descriptor responses.
-    """
-
-    file_id: str
-    playcount: int = Field(ge=0)
-    last_played: int | None = None
-
-
-class PersonalPlaylistsRequest(BaseModel):
-    """Request body for triggering personal playlist generation."""
-
-    top_plays: list[TrackPlayRequestItem] = Field(
-        ..., min_length=1, description="Play history entries provided by the Navidrome plugin"
-    )
-
-
-class TriggerPersonalPlaylistsResponse(BaseModel):
-    """Response after triggering personal playlist generation."""
-
-    status: str = Field(..., description="Outcome: 'ok' or 'no_data'")
-    message: str = Field("", description="Human-readable detail; empty on success")
-    playlists: list[PlaylistDescriptorEntry] = Field(
-        default_factory=list, description="Generated playlists with portable track descriptors"
-    )
-
-
 class PingResponse(BaseModel):
     """Response from the Navidrome connection test endpoint."""
 
@@ -323,17 +292,6 @@ class TrackDescriptorResponse(BaseModel):
     disc_number: int | None = None
     year: int | None = None
     nomarr_file_key: str | None = None
-
-
-class PlaylistDescriptorEntry(BaseModel):
-    """A named playlist with portable track descriptors."""
-
-    playlist_name: str = Field(..., description="Playlist display name")
-    playlist_type: str = Field("", description="Playlist type (e.g. 'top_tracks', 'genre')")
-    songs: list[TrackDescriptorResponse] = Field(
-        default_factory=list, description="Portable track descriptors for plugin-side resolution"
-    )
-    track_count: int = Field(..., description="Number of tracks in this playlist")
 
 
 class PushStaticPlaylistResponse(BaseModel):

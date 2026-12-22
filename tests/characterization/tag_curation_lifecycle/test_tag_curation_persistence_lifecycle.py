@@ -233,6 +233,7 @@ def test_storage_pk_120_is_not_selectable_by_natural_value_120(curation_db: Data
 
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_merge_uses_natural_identity_sources_removed(curation_db: Database) -> None:
     """merge_tags addresses canonical + sources by complete TagRef and drains sources."""
     _lib, identities, song_paths = _seed(curation_db)
@@ -241,8 +242,8 @@ def test_merge_uses_natural_identity_sources_removed(curation_db: Database) -> N
     _tag(curation_db, identities[2], [("genre", "blues")])  # canonical already exists with song2
 
     res = _svc(curation_db).merge_tags([GENRE, JAZZ], BLUES)
-    assert res["total_moved"] == 2  # rock song0+song1 -> blues
-    assert res["sources_removed"] == 2  # rock and jazz both drained
+    assert res["changed_song_tags"] == 2  # rock song0+song1 -> blues
+    assert res["removed_tags"] == 2  # rock and jazz both drained
     assert _songs_with(curation_db, BLUES) == {song_paths[0], song_paths[1], song_paths[2]}
     assert _songs_with(curation_db, GENRE) == set()
     assert _songs_with(curation_db, JAZZ) == set()
@@ -250,6 +251,7 @@ def test_merge_uses_natural_identity_sources_removed(curation_db: Database) -> N
 
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_split_moves_only_selected_songs_by_natural_identity(curation_db: Database) -> None:
     """split_tag restricts the move to the given songs, keyed off a natural source."""
     _lib, identities, song_paths = _seed(curation_db)
@@ -260,8 +262,8 @@ def test_split_moves_only_selected_songs_by_natural_identity(curation_db: Databa
     # split_tag's ``song_ids`` are opaque nom1 SongLocator tokens (ADR-048), not
     # integers: encode the selected song's semantic locator.
     res = _svc(curation_db).split_tag(GENRE, [encode_song_locator(identities[1])], "prog")
-    assert res["moved"] == 1
-    assert res["new_tag_created"] is True
+    assert res["changed_song_tags"] == 1
+    assert res["added_tags"] == 1
     assert _songs_with(curation_db, GENRE) == {song_paths[0], song_paths[2]}
     assert _songs_with(curation_db, TagRef(name="genre", value="prog", namespace="default")) == {song_paths[1]}
 
@@ -273,6 +275,7 @@ def test_split_moves_only_selected_songs_by_natural_identity(curation_db: Databa
 
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curation_db_url: str) -> None:
     """Renaming a source that already shares a song with the target deletes the
     collision before re-pointing the rest; no song ends with two edges to one tag."""
@@ -285,7 +288,10 @@ def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curatio
     try:
         res = _svc(curation_db).rename_tag(GENRE, "blues")
         # song0 rock edge collides with its existing blues edge -> skipped; song1 moved.
-        assert res["moved"] == 1
+        assert res["changed_song_tags"] == 1
+        assert res["removed_song_tags"] == 1
+        assert res["added_tags"] == 0  # blues already existed
+        assert res["removed_tags"] == 1  # rock lost its last song
         assert _songs_with(curation_db, BLUES) == {song_paths[0], song_paths[1], song_paths[2]}
         assert _songs_with(curation_db, GENRE) == set()
 
@@ -302,6 +308,7 @@ def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curatio
 
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> None:
     """After a full-move rename the source tag is gone straight away.
 
@@ -313,7 +320,9 @@ def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> Non
     _tag(curation_db, identities[1], [("genre", "rock")])
     svc = _svc(curation_db)
     res = svc.rename_tag(GENRE, "alternative")
-    assert res["moved"] == 2
+    assert res["changed_song_tags"] == 2
+    assert res["added_tags"] == 1
+    assert res["removed_tags"] == 1
     assert _songs_with(curation_db, GENRE) == set()
 
     assert curation_db.library.get_tag(GENRE) is None
@@ -354,6 +363,7 @@ def test_missing_source_target_raise_deterministic_errors_no_mutation(
 
 
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
 def test_idempotent_retry_rename_to_same_value_is_noop(curation_db: Database, curation_db_url: str) -> None:
     """Renaming a tag to its own value mutates nothing and reports moved=0."""
     _lib, identities, song_paths = _seed(curation_db)
@@ -362,8 +372,10 @@ def test_idempotent_retry_rename_to_same_value_is_noop(curation_db: Database, cu
     try:
         before = _edges_of_tag(engine, _tag_row_required(engine, GENRE)[0])
         res = _svc(curation_db).rename_tag(GENRE, "rock")
-        assert res["moved"] == 0
-        assert res["merged_into_existing"] is False
+        assert res["changed_song_tags"] == 0
+        assert res["added_tags"] == 0
+        assert res["removed_song_tags"] == 0
+        assert res["removed_tags"] == 0
         assert _songs_with(curation_db, GENRE) == {song_paths[0]}
         assert _edges_of_tag(engine, _tag_row_required(engine, GENRE)[0]) == before
     finally:
@@ -420,7 +432,7 @@ def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
 
     monkeypatch.undo()
     res = svc.rename_tag(GENRE, "alternative")
-    assert res["moved"] == 2
+    assert res["changed_song_tags"] == 2
     assert _songs_with(curation_db, alt) == {song_paths[0], song_paths[1]}
     for identity in identities[:2]:
         mem = curation_db.app.song_state_membership(identity)
@@ -536,7 +548,7 @@ def test_concurrent_same_target_renames_no_duplicate_edges_and_retry_converges(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-073410-a-tag-handle-stays-valid-across-restarts-pages-and-repeat-reads-and-is-d")
+@pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
 def test_handle_resolves_after_fresh_session_no_pk_cache(curation_db_url: str) -> None:
     """A listed tag's opaque handle resolves across a fresh Database/connection
     (simulated restart) with no in-memory PK cache, by complete natural identity."""
@@ -564,7 +576,7 @@ def test_handle_resolves_after_fresh_session_no_pk_cache(curation_db_url: str) -
         db2.close()
 
 
-@pytest.mark.spec("20261221-073410-after-a-rename-the-old-tag-handle-resolves-to-no-tag")
+@pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
 def test_after_rename_old_identity_not_found_and_refreshed_listing_emits_new(curation_db_url: str) -> None:
     """After rename, the old identity no longer selects songs and disappears from a
     refreshed listing after orphan cleanup; a fresh session sees the same thing."""
@@ -595,7 +607,7 @@ def test_after_rename_old_identity_not_found_and_refreshed_listing_emits_new(cur
         db2.close()
 
 
-@pytest.mark.spec("20261221-073410-a-tag-handle-stays-valid-across-restarts-pages-and-repeat-reads-and-is-d")
+@pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
 def test_handles_survive_pagination_boundaries_and_fresh_session(curation_db_url: str) -> None:
     """Handles are stable and resolve identically across page boundaries and after
     a fresh session (no dependence on a pagination cursor or in-memory PK)."""
@@ -628,3 +640,37 @@ def test_handles_survive_pagination_boundaries_and_fresh_session(curation_db_url
             assert db2.library.get_tag(identity) is not None
     finally:
         db2.close()
+
+
+@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+def test_add_remove_and_update_report_what_they_changed(curation_db: Database) -> None:
+    """Add, remove and a per-song edit count songs, tags and the skips, against real storage."""
+    _lib, identities, _paths = _seed(curation_db)
+    ghost = SongIdentity(library=identities[0].library, normalized_path="ghost.flac")
+    _tag(curation_db, identities[0], [("genre", "rock")])
+    svc = _svc(curation_db)
+
+    added = svc.add_tag(JAZZ, [encode_song_locator(identities[0]), encode_song_locator(ghost)])
+    assert added == {"added_song_tags": 1, "added_tags": 1, "unchanged_song_tags": 0, "missing_songs": 1}
+    again = svc.add_tag(JAZZ, [encode_song_locator(identities[0])])
+    assert again == {"added_song_tags": 0, "added_tags": 0, "unchanged_song_tags": 1, "missing_songs": 0}
+
+    updated = svc.update_song_tags(encode_song_locator(identities[0]), "genre", ["rock", "blues"])
+    assert {k: v for k, v in updated.items() if k != "tags"} == {
+        "file_id": encode_song_locator(identities[0]),
+        "name": "genre",
+        "added_song_tags": 1,
+        "removed_song_tags": 1,
+        "added_tags": 1,
+        "removed_tags": 1,
+        "missing_songs": 0,
+    }
+
+    removed = svc.remove_tag(BLUES, [encode_song_locator(identities[0]), encode_song_locator(identities[1])])
+    assert removed == {"removed_song_tags": 1, "removed_tags": 1, "missing_songs": 0, "missing_song_tags": 1}
+    assert svc.remove_tag(GENRE, [encode_song_locator(ghost)]) == {
+        "removed_song_tags": 0,
+        "removed_tags": 0,
+        "missing_songs": 1,
+        "missing_song_tags": 0,
+    }

@@ -1,2 +1,4 @@
 node_modules/
 dist/
+# Generated from openapi.json by `npm run api:types` (run before dev, build and typecheck)
+src/lib/api-schema.d.ts

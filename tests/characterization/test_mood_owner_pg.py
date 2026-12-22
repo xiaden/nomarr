@@ -1062,7 +1062,7 @@ class TestMoodConcurrencyAndReaddress:
         assert _marker(inference_session, song_id) == VERSION_B
         assert _mood_tags(inference_session, song_id) != {("nom:mood-strict", a1)}
 
-    @pytest.mark.spec("20261221-073410-adding-a-locator-after-its-removal-creates-a-new-song-carrying-nothing-o")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_delete_recreate_does_not_resurrect_old_marker(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:

@@ -63,7 +63,26 @@ def test_index_round_trips_through_its_file(tmp_path: Path) -> None:
     assert loaded.backbone == "effnet"
     assert loaded.signature == signature
     assert np.array_equal(loaded.neighbours, index.neighbours)
+    assert np.array_equal(loaded.similarity, index.similarity)
     assert loaded.position[songs[5]] == 5
+
+
+# Spec: the cached arrays come back memory-mapped (not read into RAM) and the file needs no pickle.
+@pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
+@pytest.mark.unit
+def test_the_neighbour_arrays_load_memory_mapped_from_a_pickle_free_file(tmp_path: Path) -> None:
+    songs = _songs(6)
+    signature = ColdVectorSignature(count=6, last_updated_ms=1)
+    index = build_sound_neighbour_index(songs, np.random.default_rng(4).standard_normal((6, 3)), "effnet", signature)
+    path = tmp_path / "sound-neighbours-effnet.npz"
+    save_sound_neighbour_index(path, index)
+
+    with np.load(path, allow_pickle=False) as data:  # raises if any member is a pickled object array
+        assert all(data[name] is not None for name in data.files)
+    loaded = load_sound_neighbour_index(path)
+
+    assert isinstance(loaded.neighbours, np.memmap)
+    assert isinstance(loaded.similarity, np.memmap)
 
 
 # Spec: stopping a build between blocks abandons it instead of finishing.
@@ -86,7 +105,7 @@ def test_an_older_format_file_is_refused(tmp_path: Path) -> None:
     index = build_sound_neighbour_index(songs, np.eye(3, dtype=np.float32), "effnet", signature)
     path = tmp_path / "sound-neighbours-effnet.npz"
     save_sound_neighbour_index(path, index)
-    with np.load(path, allow_pickle=True) as data:
+    with np.load(path, allow_pickle=False) as data:
         arrays = {name: data[name] for name in data.files}
     meta = json.loads(str(arrays["meta"]))
     meta["format"] = 1

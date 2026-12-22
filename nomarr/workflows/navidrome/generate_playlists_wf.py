@@ -19,6 +19,7 @@ from nomarr.components.navidrome.playlist_builder_comp import (
     build_universal_playlist,
 )
 from nomarr.components.navidrome.taste_profile_comp import compute_taste_profile
+from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_DEFAULT
 from nomarr.helpers.dto.navidrome_dto import (
     NavidromePersonalPlaylistContext,
     NavidromePersonalPlaylistEntry,
@@ -47,11 +48,9 @@ def generate_playlists(
     backbone_id: str,
     enabled_types: list[str],
     half_life_days: float,
-    top_n: int,
     max_songs: int,
-    min_play_count: int,
     min_songs: int,
-    max_genre_playlists: int = 5,
+    max_genre_playlists: int = GENRE_PLAYLISTS_DEFAULT,
     pp_max_clusters: int = 10,
     artist_repeat_step: float = DEFAULT_ARTIST_REPEAT_STEP,
     genre_families: str = DEFAULT_GENRE_FAMILIES,
@@ -60,7 +59,7 @@ def generate_playlists(
 
     Pipeline:
         1. Compute taste profile (multi-cluster) from caller-provided play history.
-        2. Filter provided plays by ``min_play_count``.
+        2. Keep the provided plays as given (validated and ranked by the API).
         3. Build ``NavidromePersonalPlaylistContext``.
         4. Dispatch each enabled playlist type to its component builder.
         5. Filter out playlists below ``min_songs``.
@@ -71,13 +70,11 @@ def generate_playlists(
         db: Database instance.
         user_id: Navidrome user identifier.
         top_plays: Play history provided by the caller (e.g. Navidrome plugin).
-            Each entry must include ``file_id``, ``playcount``, and ``last_played``.
+            Each entry must include ``file_id``, ``playcount``, and ``last_played``, in rank order.
         backbone_id: Vector backbone identifier.
         enabled_types: Which playlist types to generate.
         half_life_days: Recency half-life for taste profile.
-        top_n: Max tracks to consider for taste profile.
         max_songs: Maximum tracks per playlist.
-        min_play_count: Minimum plays for a track to count.
         min_songs: Minimum tracks for a playlist to be kept.
         max_genre_playlists: Maximum genre-specific playlists to generate (hard cap: 25).
         pp_max_clusters: Maximum number of genre clusters for taste profile computation.
@@ -108,11 +105,8 @@ def generate_playlists(
         )
         return []
 
-    # Step 2: Use caller-provided play data (sliced to top_n) and filter by min_play_count
-    plays = list(top_plays[:top_n])
-    played_tracks: list[TrackPlayData] = [
-        p for p in plays if p["file_id"] is not None and p["playcount"] >= min_play_count
-    ]
+    # Step 2: Use the caller's plays as given: the API validated and ranked them (most played first).
+    played_tracks: list[TrackPlayData] = [p for p in top_plays if p["file_id"] is not None]
     # ``file_id`` is already the opaque ``nom1`` SongLocator token; it crosses
     # the boundary unchanged (no str()/int() conversion, no generated id).
     played_file_ids: list[str] = [p["file_id"] for p in played_tracks if p["file_id"] is not None]

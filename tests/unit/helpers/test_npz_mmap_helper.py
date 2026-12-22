@@ -74,4 +74,8 @@ def test_section_index_vectors_stay_mapped(tmp_path: Path) -> None:
 
     _info, _keys, loaded = load_section_index(path)
     assert _is_mapped(loaded.vectors)
+    assert _is_mapped(loaded.weights)
+    with np.load(path, allow_pickle=False) as data:  # raises if any member is a pickled object array
+        assert all(data[name] is not None for name in data.files)
+    assert _keys == keys
     assert np.array_equal(loaded.scores(sections[1]), index.scores(sections[1]))

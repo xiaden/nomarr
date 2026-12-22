@@ -88,21 +88,6 @@ tonal, and it called 71% of the library atonal. Essentia's effnet version of the
 trained on the same 345 excerpts, read every clip as atonal.
 """
 
-# Labels shipped before 2026-11-17 that named the wrong class: four heads list the negative
-# class first upstream (non_party, non_relaxed, non_sad, "not approachable"), and
-# mood_aggressive's "not_aggressive" was called "Relaxed", the same name as mood_relaxed's
-# positive class. Checked on the shipped files: across 600 songs mood_relaxed's index 0
-# rises with mood_aggressive's "aggressive" (r = +0.74) and mood_party's index 0 falls with
-# "danceable" (r = -0.59). Registration renames a stored label that still equals one of
-# these old defaults; a label someone set by hand is kept.
-SUPERSEDED_LABELS: dict[str, dict[int, str]] = {
-    "approachability_2c-discogs-effnet-1": {0: "Mainstream", 1: "Fringe"},
-    "mood_aggressive-msd-musicnn-1": {1: "Relaxed"},
-    "mood_party-msd-musicnn-1": {0: "Party-like", 1: "Not party-like"},
-    "mood_relaxed-msd-musicnn-1": {0: "Relaxed", 1: "Not relaxed"},
-    "mood_sad-msd-musicnn-1": {0: "Sad", 1: "Not sad"},
-}
-
 
 def get_known_outputs(
     model_stem: str,

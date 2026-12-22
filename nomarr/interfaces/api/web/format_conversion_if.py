@@ -158,7 +158,7 @@ class ReacquireDismissRequest(BaseModel):
 
 
 class ReacquireDismissResponse(BaseModel):
-    dismissed: bool
+    changed_songs: int
 
 
 async def _library(library_service: LibraryFacade, raw_name: str) -> Library:
@@ -295,7 +295,7 @@ async def dismiss_reacquire(
 ) -> ReacquireDismissResponse:
     """Keep a flagged song as it is: its re-acquire flag comes off."""
     try:
-        dismissed = await asyncio.to_thread(service.dismiss_reacquire, body.song_id)
+        changed_songs = await asyncio.to_thread(service.dismiss_reacquire, body.song_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return ReacquireDismissResponse(dismissed=dismissed)
+    return ReacquireDismissResponse(changed_songs=changed_songs)

@@ -71,7 +71,7 @@ class TaggingWriteMixin:
         if writing:
             raise LibraryOperationConflict("clean_nom_tags", scan_state="unknown", tag_write_state="writing")
         result = self.db.library.remove_unowned_namespace_tags("nom", NOMARR_OWNED_TAG_NAMES)
-        if result.songs_affected:
+        if result.changed_songs:
             for library in libraries:
                 if library.library_auto_write and library.file_write_mode != "none":
                     self._pipeline.handle_auto_write_enabled(library)

@@ -20,7 +20,7 @@ import logging
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.conversion.container_tags_comp import CLEANABLE_EXTENSIONS, clean_file
 from nomarr.components.conversion.format_plan_comp import songs_in_scope
@@ -28,6 +28,7 @@ from nomarr.components.infrastructure.path_comp import build_library_path_from_d
 from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
 from nomarr.components.tagging.safe_write_comp import safe_write_tags
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
+from nomarr.helpers.constants.concurrency_limits import CLEAN_CONCURRENCY
 from nomarr.helpers.dto.format_conversion_dto import ConversionFailure, TagCleanResult
 
 if TYPE_CHECKING:
@@ -40,9 +41,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Files cleaned at once; like tag writes (WRITE_CONCURRENCY), well under the app's
-# database pool, since each file holds a connection only for its own calls.
-CLEAN_CONCURRENCY: Final[int] = 8
 _MAX_LISTED_FAILURES = 200
 
 

@@ -16,16 +16,26 @@ from nomarr.helpers.constants.file_states import (
     STATE_WRITTEN,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.dto.tag_curation_dto import AddResult, MergeResult, RemoveResult, RenameResult, SplitResult
 from nomarr.helpers.song_locator_codec import decode_song_locator
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from nomarr.persistence.db import Database
 
 # Tag curation uses the public carrier-to-locator projection and semantic
 # SongLocator values. Tag assignments use the public ``assignments_to_tags``
 # projection; tag persistence remains owned by the tagging facade.
+
+
+def _carrying(assignments: Iterable[SongTagAssignment], tag: TagRef) -> bool:
+    """Whether the assignments include ``tag`` (same name, namespace and value text)."""
+    return any(
+        a.name == tag.name and (a.namespace or "default") == tag.namespace and str(a.value) == str(tag.value)
+        for a in assignments
+    )
 
 
 class TaggingCurationMixin:
@@ -124,7 +134,10 @@ class TaggingCurationMixin:
             new_value: New value for the tag
 
         Returns:
-            RenameResult with moved count and whether it merged into existing
+            RenameResult counts: ``added_tags`` (1 when the new value was a new tag),
+            ``changed_song_tags`` (songs moved to it), ``removed_song_tags`` (songs
+            that already carried the new value, so only lost the old one) and
+            ``removed_tags`` (1 when the old value stopped existing).
 
         Raises:
             ValueError: If tag not found or has nom: prefix
@@ -134,7 +147,7 @@ class TaggingCurationMixin:
         self._reject_nom_prefix(identity=source_tag)
 
         target_ref = TagRef(name=source_tag.name, value=new_value, namespace="default")
-        merged_into_existing = target_ref != source_tag and self.db.library.get_tag(target_ref) is not None
+        creates_target = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
         target_identity = self.db.library.ensure_tag(target_ref)
 
         # Queue the rewrite before relinking: a failure then leaves a harmless extra
@@ -142,7 +155,12 @@ class TaggingCurationMixin:
         self._mark_matched_songs_write_pending(source_tag)
         relink = relink_tag_edges(self.db, source_tag, target_identity)
 
-        return RenameResult(moved=relink.moved, merged_into_existing=merged_into_existing)
+        return RenameResult(
+            added_tags=int(creates_target),
+            changed_song_tags=relink.moved,
+            removed_song_tags=relink.skipped,
+            removed_tags=int(relink.source_orphaned),
+        )
 
     def merge_tags(self, source_tags: list[TagRef], canonical_tag: TagRef) -> MergeResult:
         """Merge multiple source tags into a canonical tag.
@@ -155,7 +173,9 @@ class TaggingCurationMixin:
             canonical_tag: Complete natural identity of the tag to merge INTO.
 
         Returns:
-            MergeResult with total_moved and sources_removed counts
+            MergeResult counts: ``changed_song_tags`` (songs moved to the canonical
+            tag), ``removed_song_tags`` (songs that already carried it) and
+            ``removed_tags`` (source values that stopped existing).
 
         Raises:
             ValueError: If any tag not found or has nom: prefix
@@ -164,8 +184,9 @@ class TaggingCurationMixin:
         canonical_tag = self._get_tag_or_error(canonical_tag)
         self._reject_nom_prefix(identity=canonical_tag)
 
-        total_moved = 0
-        sources_removed = 0
+        changed_song_tags = 0
+        removed_song_tags = 0
+        removed_tags = 0
 
         # Check every source before moving any: a refused merge changes nothing.
         sources = [self._get_tag_or_error(tag) for tag in source_tags if tag != canonical_tag]
@@ -175,11 +196,15 @@ class TaggingCurationMixin:
         for source_tag in sources:
             self._mark_matched_songs_write_pending(source_tag)
             relink = relink_tag_edges(self.db, source_tag, canonical_tag)
-            total_moved += relink.moved
-            if relink.source_orphaned:
-                sources_removed += 1
+            changed_song_tags += relink.moved
+            removed_song_tags += relink.skipped
+            removed_tags += int(relink.source_orphaned)
 
-        return MergeResult(total_moved=total_moved, sources_removed=sources_removed)
+        return MergeResult(
+            changed_song_tags=changed_song_tags,
+            removed_song_tags=removed_song_tags,
+            removed_tags=removed_tags,
+        )
 
     def split_tag(self, source_tag: TagRef, song_ids: list[str], new_value: str) -> SplitResult:
         """Split selected songs from a tag into a new tag value.
@@ -197,7 +222,10 @@ class TaggingCurationMixin:
             new_value: Value for the new tag
 
         Returns:
-            SplitResult with moved count and whether a new tag was created
+            SplitResult counts: ``added_tags``, ``changed_song_tags``,
+            ``removed_song_tags``, ``removed_tags`` as for a rename, plus
+            ``missing_songs`` (requested songs not in the library) and
+            ``missing_song_tags`` (requested songs that do not carry the source value).
 
         Raises:
             ValueError: If tag not found, has nom: prefix, or a token names an
@@ -208,10 +236,13 @@ class TaggingCurationMixin:
         self._reject_nom_prefix(identity=source_tag)
 
         # Resolve every song before creating anything: a refused split changes nothing.
-        song_identities = [self._song_identity_from_token(token) for token in song_ids]
+        song_identities = list(dict.fromkeys(self._song_identity_from_token(token) for token in song_ids))
+        current = self.db.library.list_song_tags_for_songs(song_identities, name_starts_with=source_tag.name)
+        missing_songs = sum(1 for song in song_identities if song not in current)
+        missing_song_tags = sum(1 for song, assigned in current.items() if not _carrying(assigned, source_tag))
 
         target_ref = TagRef(name=source_tag.name, value=new_value, namespace="default")
-        new_tag_created = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
+        creates_target = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
         target_identity = self.db.library.ensure_tag(target_ref)
 
         self._mark_songs_write_pending(song_identities)
@@ -222,7 +253,14 @@ class TaggingCurationMixin:
             song_identities=song_identities,
         )
 
-        return SplitResult(moved=relink.moved, new_tag_created=new_tag_created)
+        return SplitResult(
+            added_tags=int(creates_target),
+            changed_song_tags=relink.moved,
+            removed_song_tags=relink.skipped,
+            removed_tags=int(relink.source_orphaned),
+            missing_songs=missing_songs,
+            missing_song_tags=missing_song_tags,
+        )
 
     def remove_tag(self, tag: TagRef, song_ids: list[str] | None = None) -> RemoveResult:
         """Take a tag value off songs, leaving their other values of that tag.
@@ -240,49 +278,72 @@ class TaggingCurationMixin:
             songs = [locator for locator in locators_for_carriers(self.db, carriers) if locator is not None]
         else:
             songs = [self._song_identity_from_token(token) for token in song_ids]
+        songs = list(dict.fromkeys(songs))
         current = self.db.library.list_song_tags_for_songs(songs, name_starts_with=tag.name)
+        missing_songs = 0
+        missing_song_tags = 0
         removed: list[SongIdentity] = []
         entries: list[dict[str, Any]] = []
         for song in songs:
+            if song not in current:
+                missing_songs += 1
+                continue
             assignments = [
-                a for a in current.get(song, ()) if a.name == tag.name and (a.namespace or "default") == tag.namespace
+                a for a in current[song] if a.name == tag.name and (a.namespace or "default") == tag.namespace
             ]
-            if not any(str(a.value) == str(tag.value) for a in assignments):
+            if not _carrying(assignments, tag):
+                missing_song_tags += 1
                 continue
             remaining = [a.value for a in assignments if str(a.value) != str(tag.value)]
             entries.append({"song": song, "name": tag.name, "values": remaining})
             removed.append(song)
         set_song_tags_batch(self.db, entries)
         # The value is gone from songs that carried it last (orphan-tag invariant).
-        self.db.library.admin_cleanup_orphaned_tags()
+        cleanup = self.db.library.admin_cleanup_orphaned_tags()
         self._mark_songs_write_pending(removed)
-        return RemoveResult(removed_from=len(removed))
+        return RemoveResult(
+            removed_song_tags=len(removed),
+            removed_tags=cleanup.deleted,
+            missing_songs=missing_songs,
+            missing_song_tags=missing_song_tags,
+        )
 
     def add_tag(self, tag: TagRef, song_ids: list[str]) -> AddResult:
         """Give songs a tag value, keeping their other values of that tag.
 
         ``song_ids`` are opaque ``nom1`` tokens. Songs that already carry the
-        value are left alone. Changed songs are marked for writing, like any
-        curation edit. Rejects nom: tags (ADR-009).
+        value are counted as unchanged (left alone); tokens naming songs not in the
+        library are counted as missing. Changed songs are marked for writing,
+        like any curation edit. Rejects nom: tags (ADR-009).
         """
         self._reject_nom_prefix(identity=tag)
-        songs = [self._song_identity_from_token(token) for token in song_ids]
+        songs = list(dict.fromkeys(self._song_identity_from_token(token) for token in song_ids))
         current = self.db.library.list_song_tags_for_songs(songs, name_starts_with=tag.name)
+        creates_tag = self.db.library.get_tag(tag) is None
+        missing_songs = 0
+        unchanged_song_tags = 0
         added: list[SongIdentity] = []
         entries: list[dict[str, Any]] = []
         for song in songs:
+            if song not in current:
+                missing_songs += 1
+                continue
             values = [
-                a.value
-                for a in current.get(song, ())
-                if a.name == tag.name and (a.namespace or "default") == tag.namespace
+                a.value for a in current[song] if a.name == tag.name and (a.namespace or "default") == tag.namespace
             ]
             if any(str(value) == str(tag.value) for value in values):
+                unchanged_song_tags += 1
                 continue
             entries.append({"song": song, "name": tag.name, "values": [*values, tag.value]})
             added.append(song)
         set_song_tags_batch(self.db, entries)
         self._mark_songs_write_pending(added)
-        return AddResult(added_to=len(added))
+        return AddResult(
+            added_song_tags=len(added),
+            added_tags=int(creates_tag and bool(added)),
+            unchanged_song_tags=unchanged_song_tags,
+            missing_songs=missing_songs,
+        )
 
     def update_song_tags(self, song_id: str, name: str, values: list[str]) -> dict:
         """Update the value of a single tag on a song.
@@ -293,15 +354,37 @@ class TaggingCurationMixin:
             values: The new values to assign.
 
         Returns:
-            An API wire-shaped dict with ``file_id``, ``name``, and ``tags``.
+            An API wire-shaped dict with ``file_id``, ``name``, ``tags`` and the
+            counts ``added_song_tags``, ``removed_song_tags``, ``added_tags`` (values
+            no song carried before) and ``removed_tags`` (values no song carries now) and ``missing_songs`` (1 when the
+            song is not in the library, in which case nothing is written).
             The ``file_id`` value is the same opaque ``nom1`` token supplied in
             ``song_id``; it is a wire field name, not an integer identity.
         """
         self._reject_nom_prefix(name=name)
         song = self._song_identity_from_token(song_id)
+        known = self.db.library.list_song_tags_for_songs([song], name_starts_with=name)
+        if song not in known:
+            return {
+                "file_id": song_id,
+                "name": name,
+                "tags": [],
+                "added_song_tags": 0,
+                "removed_song_tags": 0,
+                "added_tags": 0,
+                "removed_tags": 0,
+                "missing_songs": 1,
+            }
+        before = {(a.namespace or "default", str(a.value)) for a in known[song] if a.name == name}
+        after = {("default", str(value)) for value in values}
+        added_tags = sum(
+            1
+            for namespace, value in after - before
+            if self.db.library.get_tag(TagRef(name=name, value=value, namespace=namespace)) is None
+        )
         set_song_tags(self.db, song, name, list(values))
         # Values this edit took off the song's last carrier stop existing (orphan-tag invariant).
-        self.db.library.admin_cleanup_orphaned_tags()
+        cleanup = self.db.library.admin_cleanup_orphaned_tags()
         self._mark_song_write_pending(song)
         assignments = self.db.library.list_tags_for_song(song)
         matching = [assignment for assignment in assignments if assignment.name == name]
@@ -323,4 +406,9 @@ class TaggingCurationMixin:
             "file_id": song_id,
             "name": name,
             "tags": tags_list,
+            "added_song_tags": len(after - before),
+            "removed_song_tags": len(before - after),
+            "added_tags": added_tags,
+            "removed_tags": cleanup.deleted,
+            "missing_songs": 0,
         }

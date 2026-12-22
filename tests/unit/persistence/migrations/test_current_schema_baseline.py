@@ -65,7 +65,7 @@ class TestCurrentSchemaBaseline:
     """Validate that Alembic has one complete, current baseline."""
 
     @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
-    @pytest.mark.spec("20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority")
+    @pytest.mark.spec("20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea")
     def test_migrations_form_one_linear_chain_from_the_baseline(self) -> None:
         """``alembic upgrade head`` has exactly one path (docs/dev/migrations.md)."""
         from alembic.config import Config
@@ -77,13 +77,13 @@ class TestCurrentSchemaBaseline:
         chain = list(script.walk_revisions())
         assert all(len(rev._normalized_down_revisions) <= 1 for rev in chain)
 
-    @pytest.mark.spec("20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority")
+    @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
     def test_creates_expected_tables_without_historical_navidrome_tables(self) -> None:
         assert _created_tables() == _EXPECTED_TABLES
         source = _baseline_source()
         assert "navidrome_" not in source
 
-    @pytest.mark.spec("20261221-061019-preserve-the-postgresql-baseline-as-the-persistence-schema-authority")
+    @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_contains_final_schema_constraints(self) -> None:
         source = _baseline_source()

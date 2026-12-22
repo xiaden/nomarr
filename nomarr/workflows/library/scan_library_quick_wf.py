@@ -81,7 +81,6 @@ def _check_cancelled(stop_event: threading.Event | None) -> None:
 def scan_library_quick_workflow(
     db: Database,
     library: Library,
-    tagger_version: str,  # noqa: ARG001 - retained public signature; version gate retired
     stop_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Run a quick (incremental) library scan.
@@ -120,8 +119,6 @@ def scan_library_quick_workflow(
     Args:
         db: Database instance
         library: Domain ``Library`` (natural identity) to scan
-        tagger_version: Retained for public signature compatibility; the version
-            gate is retired and the value is unused.
         stop_event: Cooperative cancellation signal. When set, the scan aborts
             at the next folder checkpoint and raises ``ScanCancelledError``.
 

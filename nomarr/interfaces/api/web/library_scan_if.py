@@ -164,8 +164,7 @@ async def reconcile_library_paths(
         Query(
             description=(
                 "Policy for invalid paths: mark_invalid (report only), delete_invalid; "
-                "delete_invalid removes only config/semantic invalidity, while "
-                "not_found rows are reported and preserved"
+                "delete_invalid removes only config/semantic invalidity"
             )
         ),
     ] = "mark_invalid",
@@ -275,9 +274,8 @@ async def update_write_mode(
     library_name: str,
     file_write_mode: Annotated[str, Query(description="New write mode: 'none', 'minimal', or 'full'")],
     library_service: Annotated["LibraryFacade", Depends(get_library_service)],
-    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
 ) -> UpdateWriteModeResponse:
-    """Update the file write mode for a library."""
+    """Update the file write mode for a library; reports the songs it marked for a tag rewrite."""
     library = await _resolve_library(library_service, library_name)
     if library is None:
         raise HTTPException(status_code=404, detail="Library not found")
@@ -287,13 +285,8 @@ async def update_write_mode(
         # The mode change and the tag-freshness invalidation are one atomic
         # persistence intent: on failure neither half is committed, so the
         # request cannot leave a new policy with stale reconciliation state.
-        await asyncio.to_thread(library_service.update_write_mode, library, file_write_mode)
-        status = await asyncio.to_thread(tagging_service.get_reconcile_status, library)
-        return UpdateWriteModeResponse(
-            file_write_mode=file_write_mode,
-            requires_reconciliation=status["pending_count"] > 0,
-            affected_file_count=status["pending_count"],
-        )
+        changed_songs = await asyncio.to_thread(library_service.update_write_mode, library, file_write_mode)
+        return UpdateWriteModeResponse(file_write_mode=file_write_mode, changed_songs=changed_songs)
     except LibraryOperationConflict as error:
         raise _library_conflict_response(error) from error
     except ValueError:

@@ -45,6 +45,7 @@ def _write_noise_wav(path: Path) -> None:
             out.writeframes(one_second)
 
 
+@pytest.mark.spec("20261222-024306-a-song-decode-does-not-stop-the-worker-s-other-threads-and-several-decod")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 def test_other_threads_keep_running_while_a_song_decodes(tmp_path: Path) -> None:
@@ -95,6 +96,7 @@ def _write_damaged_flac(path: Path) -> None:
     path.write_bytes(bytes(data))
 
 
+@pytest.mark.spec("20261222-024306-a-song-decode-does-not-stop-the-worker-s-other-threads-and-several-decod")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs the ffmpeg CLI to build a damaged FLAC")

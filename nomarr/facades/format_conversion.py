@@ -107,8 +107,8 @@ class FormatConversionFacade:
             group.songs.sort(key=lambda s: s.path)
         return sorted(by_reason.values(), key=lambda g: -g.total)
 
-    def dismiss_reacquire(self, song_token: str) -> bool:
-        """Keep a flagged song as it is: take its flag off.
+    def dismiss_reacquire(self, song_token: str) -> int:
+        """Keep a flagged song as it is: take its flag off; returns the songs changed (1, or 0 when it had none).
 
         Raises:
             ValueError: The token is malformed or names an unknown library.
@@ -123,4 +123,4 @@ class FormatConversionFacade:
             library=LibraryIdentity(library_uuid=payload.library_uuid, name=library.name, root_path=library.root_path),
             normalized_path=payload.path,
         )
-        return clear_reacquire(self._db, song)
+        return int(clear_reacquire(self._db, song))

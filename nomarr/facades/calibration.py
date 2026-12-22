@@ -318,7 +318,7 @@ class CalibrationFacade:
         not-vectors-extracted states.
 
         Returns:
-            Summary: {files_updated, bookkeeping_values_cleared}
+            Summary: {changed_songs, bookkeeping_values_cleared}
 
         Raises:
             RuntimeError: If calibration generation is currently running.

@@ -61,7 +61,6 @@ def test_sync_fast_path_preserves_lifecycle_conflict() -> None:
             db,
             "/music/song.mp3",
             _metadata(),
-            namespace="nom",
             tagged_version=None,
             library=None,
             song=_identity(),

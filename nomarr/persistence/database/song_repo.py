@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 from sqlalchemy import Table, and_, case, delete, func, null, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.song import Song
@@ -31,7 +32,11 @@ if TYPE_CHECKING:
 _T = cast("Table", Song.__table__)
 _TAGS = cast("Table", Tag.__table__)
 _SONG_TAGS = cast("Table", SongTag.__table__)
-_RESOLVE_CHUNK = 5000  # paths per IN list when resolving song ids
+# Columns an upsert of an existing song never overwrites: its key, when Nomarr first saw
+# it, and its audio fingerprint. A rescan of a modified file re-reads only its tags, so
+# the stored fingerprint still describes its audio; fingerprints are written only by
+# ``set_chromaprint``.
+_KEEP_ON_RESCAN = frozenset({"library_id", "path", "created_at", "chromaprint"})
 
 
 def _row_to_dto(row: Row) -> SongRow:
@@ -221,7 +226,7 @@ class SongRepository:
                     .values(**payload)
                     .on_conflict_do_update(
                         constraint="uq_songs_library_path",
-                        set_={k: v for k, v in payload.items() if k not in ("library_id", "path")},
+                        set_={k: v for k, v in payload.items() if k not in _KEEP_ON_RESCAN},
                     )
                     .returning(_T)
                 )
@@ -258,7 +263,7 @@ class SongRepository:
                 columns = set().union(*(row.keys() for row in rows_data))
                 rows_data = [{column: row.get(column) for column in columns} for row in rows_data]
                 insert_stmt = pg_insert(_T).values(rows_data)
-                set_clause = {col: insert_stmt.excluded[col] for col in columns if col not in ("library_id", "path")}
+                set_clause = {col: insert_stmt.excluded[col] for col in columns if col not in _KEEP_ON_RESCAN}
                 stmt = insert_stmt.on_conflict_do_update(
                     constraint="uq_songs_library_path",
                     set_=set_clause,
@@ -645,10 +650,10 @@ class SongRepository:
         found: dict[tuple[int, str], int] = {}
         for library_id, paths in by_library.items():
             unique = list(dict.fromkeys(paths))
-            for start in range(0, len(unique), _RESOLVE_CHUNK):
+            for start in range(0, len(unique), SONG_RESOLVE_BATCH):
                 stmt = select(_T.c.normalized_path, _T.c.id).where(
                     _T.c.library_id == library_id,
-                    _T.c.normalized_path.in_(unique[start : start + _RESOLVE_CHUNK]),
+                    _T.c.normalized_path.in_(unique[start : start + SONG_RESOLVE_BATCH]),
                 )
                 with map_persistence_exceptions(self._session):
                     rows = self._session.execute(stmt).all()

@@ -64,7 +64,7 @@ class TestTagWriterWrite:
             relative="song.mp3",
             absolute=Path("/music/song.mp3"),
             library_id=1,
-            status="not_found",
+            status="invalid_config",
             reason="missing on disk",
         )
         with pytest.raises(ValueError, match="invalid path"):
@@ -101,7 +101,7 @@ class TestTagWriterWriteSafe:
             relative="song.mp3",
             absolute=Path("/music/song.mp3"),
             library_id=1,
-            status="not_found",
+            status="invalid_config",
             reason="missing on disk",
         )
         result = writer.write_safe(lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000)
@@ -120,7 +120,7 @@ class TestTagWriterWriteSafe:
             relative="song.mp3",
             absolute=Path("/music/song.mp3"),
             library_id=None,
-            status="not_found",
+            status="invalid_config",
             reason="missing on disk",
         )
         result = writer.write_safe(lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000)

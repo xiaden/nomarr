@@ -200,6 +200,7 @@ class TestClearAllCalibrationData:
     """Tests for clear_all_calibration_data."""
 
     @pytest.mark.spec("20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     def test_truncates_collections_and_clears_states(self) -> None:
         mock_db = MagicMock()
@@ -215,10 +216,11 @@ class TestClearAllCalibrationData:
         mock_db.ml.maintenance.truncate_calibration_states.assert_called_once_with()
         mock_db.ml.maintenance.truncate_calibration_history.assert_called_once_with()
         mock_bulk_set_not_calibrated.assert_called_once_with(mock_db)
-        assert result["files_updated"] == 10
+        assert result["changed_songs"] == 10
         assert result["bookkeeping_values_cleared"] == 2
 
     @pytest.mark.spec("20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     def test_clears_bookkeeping_values_atomically(self) -> None:
         """The calibration bookkeeping clear is delegated to one atomic clear and its count is returned."""
@@ -232,7 +234,7 @@ class TestClearAllCalibrationData:
         ):
             result = clear_all_calibration_data(mock_db)
 
-        assert result["bookkeeping_values_cleared"] == 1
+        assert result == {"changed_songs": 0, "bookkeeping_values_cleared": 1}
         mock_db.app.clear_calibration_metadata.assert_called_once_with()
 
 

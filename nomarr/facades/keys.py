@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import bcrypt
 
+from nomarr.helpers.constants.navidrome_limits import ENROLMENT_CODE_TTL_SECONDS
 from nomarr.helpers.dataclasses.session_dataclass import AuthSession
 from nomarr.helpers.time_helper import now_s
 
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
 
     from nomarr.persistence.db import Database
 SESSION_TIMEOUT_SECONDS = 86400
-ENROLMENT_CODE_TTL_SECONDS = 900
 _CLIENT_CREDENTIAL_PREFIX = "nmc1"
 _session_cache: dict[str, float] = {}
 

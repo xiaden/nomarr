@@ -130,7 +130,7 @@ class TestSongMoveAtomicIntent:
         row = _row(inference_session, target_id)
         return target_id, _source_identity(lib1, row["normalized_path"])
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_move_updates_in_place_and_keeps_associations(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:
@@ -164,7 +164,7 @@ class TestSongMoveAtomicIntent:
         # Associations stayed attached to the unchanged row.
         assert _tag_assignment_count(inference_session, target) == association_before
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_path_uniqueness_conflict_raises_and_leaves_no_partial_state(
         self, db: Database, inference_session: Session, seed_data: dict
@@ -205,7 +205,7 @@ class TestSongMoveAtomicIntent:
             assert after[col] == before[col], f"'{col}' must roll back on uniqueness conflict"
         assert _tag_assignment_count(inference_session, target) == association_before
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
     def test_normalized_path_uniqueness_conflict_rolls_back(
         self, db: Database, inference_session: Session, seed_data: dict
@@ -230,7 +230,7 @@ class TestSongMoveAtomicIntent:
         assert after["normalized_path"] == before["normalized_path"]
         assert after["path"] == before["path"]
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_stale_source_returns_none_without_replacement(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:

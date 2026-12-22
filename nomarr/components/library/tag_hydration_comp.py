@@ -42,7 +42,7 @@ def extract_canonical_metadata(song_tags: Sequence[SongTagAssignment]) -> dict[s
         song_tags: ``SongTagAssignment`` entries for one song.
 
     Returns:
-        Dict with keys: artist, album, title, artists, labels, genres, year.
+        Dict with keys: artist, album, album_artist, title, artists, labels, genres, year.
         Scalar fields (artist, album, title, year) are None when absent.
         List fields (artists, labels, genres) are None when absent.
 
@@ -62,9 +62,15 @@ def extract_canonical_metadata(song_tags: Sequence[SongTagAssignment]) -> dict[s
     album = str(album_raw[0]) if album_raw else None
     title = str(title_raw[0]) if title_raw else None
 
-    artists = sorted([str(a) for a in artists_raw]) if artists_raw else None
-    labels = sorted([str(lbl) for lbl in label_raw]) if label_raw else None
-    genres = sorted([str(g) for g in genre_raw]) if genre_raw else None
+    # Stored order is file order (song_tags.id): dedupe keeping first occurrence, never sort.
+    # artists: every ARTISTS value, else the ARTIST value(s) when the song has no ARTISTS field.
+    artists_all = _unique_in_order(artists_raw or artist_raw)
+    artists = artists_all or None
+    labels = _unique_in_order(label_raw) or None
+    genres = _unique_in_order(genre_raw) or None
+    # album artist: ALBUMARTIST when present, otherwise the first artist.
+    album_artist_raw = [str(v) for v in tags_by_name.get("album_artist", [])]
+    album_artist = album_artist_raw[0] if album_artist_raw else (artists_all[0] if artists_all else None)
 
     year = None
     if year_raw:
@@ -77,11 +83,17 @@ def extract_canonical_metadata(song_tags: Sequence[SongTagAssignment]) -> dict[s
         "artist": artist,
         "album": album,
         "title": title,
+        "album_artist": album_artist,
         "artists": artists,
         "labels": labels,
         "genres": genres,
         "year": year,
     }
+
+
+def _unique_in_order(values: Sequence[str]) -> list[str]:
+    """Drop repeats, keeping the first occurrence and the stored order."""
+    return list(dict.fromkeys(values))
 
 
 def hydrate_songs_with_metadata(

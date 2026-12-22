@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db, get_library_root
 from nomarr.components.library.tag_hydration_comp import hydrate_songs_with_metadata
 from nomarr.components.navidrome.m3u_comp import build_m3u, save_m3u
+from nomarr.helpers.constants.navidrome_limits import STATIC_PLAYLIST_MAX_TRACKS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.navidrome_dto import StaticPlaylistResult
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
@@ -27,8 +28,6 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
-
-_MAX_TRACKS = 200
 
 
 def generate_static_playlist_workflow(
@@ -62,8 +61,8 @@ def generate_static_playlist_workflow(
         ValueError: If file_ids exceeds the 200 track limit.
 
     """
-    if len(file_ids) > _MAX_TRACKS:
-        msg = f"Cannot generate playlist with {len(file_ids)} tracks (max {_MAX_TRACKS})"
+    if len(file_ids) > STATIC_PLAYLIST_MAX_TRACKS:
+        msg = f"Cannot generate playlist with {len(file_ids)} tracks (max {STATIC_PLAYLIST_MAX_TRACKS})"
         raise ValueError(msg)
 
     if not file_ids:

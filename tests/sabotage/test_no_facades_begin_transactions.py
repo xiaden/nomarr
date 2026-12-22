@@ -35,7 +35,7 @@ class TestWriteMethodsWorkWithoutTransaction:
     ``transaction()`` context. Calling them directly must succeed.
     """
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
     def test_write_method_succeeds_without_transaction(self, db, seed_data):
         """Calling a WRITE facade method without transaction() succeeds."""
@@ -57,7 +57,7 @@ class TestNoTransactionContract:
     have been removed from every facade. Facades must not expose them.
     """
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
     def test_facades_do_not_expose_transaction(self, db):
         """LibraryDb, AppDb, and MlDb must not expose a transaction() method."""
@@ -69,7 +69,7 @@ class TestNoTransactionContract:
                 f"{type(facade).__name__} must not have a _require_transaction guard (AR-SDR-4)."
             )
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
     def test_sub_facades_do_not_expose_transaction(self, db):
         """Sub-facades (songs, tags, scans, regions) must not expose transaction()."""
@@ -91,7 +91,7 @@ class TestReadMethodsWorkWithoutTransaction:
     the guard clause and do NOT require ``transaction()``.
     """
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
     def test_read_method_works_without_explicit_transaction(self, db, seed_data):
         """Calling a READ facade method without transaction() succeeds."""
@@ -119,7 +119,7 @@ class TestFacadeMethodsReturnDomainObjects:
     dict keys.
     """
 
-    @pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
     def test_facade_methods_return_domain_objects_not_raw_dicts(self, db, seed_data):
         """Facade methods return objects with expected domain field keys.
@@ -174,7 +174,7 @@ class TestFacadeMethodsAcceptDomainIdentifiers:
     not database-specific identifiers.
     """
 
-    @pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
     def test_facade_methods_accept_domain_identifiers(self, db, seed_data):
         """Facade methods accept domain-shaped payloads.

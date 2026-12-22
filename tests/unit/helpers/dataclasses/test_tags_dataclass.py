@@ -1,8 +1,6 @@
 """Unit tests for the canonical strict Tag/Tags value objects.
 
-The canonical implementation lives in ``nomarr.helpers.dataclasses.tags_dataclass``
-and is re-exported unchanged by ``nomarr.helpers.dto.tags_dto``. All tests import
-from the canonical module.
+The implementation lives in ``nomarr.helpers.dataclasses.tags_dataclass``.
 """
 
 from __future__ import annotations

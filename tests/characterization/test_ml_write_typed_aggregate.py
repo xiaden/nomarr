@@ -293,7 +293,7 @@ class TestTypedWriteRejectsStorageShapedInput:
                 streams=[],
             )
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_integer_song_key_rejected(self, db: Any, seed_data: dict) -> None:
         """An integer song storage key is rejected at the typed boundary (TypeError)."""
         with pytest.raises(TypeError):

@@ -21,6 +21,7 @@ import os
 import stat
 from pathlib import Path, PurePath
 
+from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.fs_contract import canonicalize, fact_from_error, probe_fact
 
@@ -237,12 +238,6 @@ def resolve_library_path(
                 raise ValueError(msg)
 
     return resolved_candidate
-
-
-# Supported audio file extensions (immutable)
-AUDIO_EXTENSIONS = frozenset(
-    {".mp3", ".m4a", ".mp4", ".flac", ".ogg", ".wav", ".aac", ".opus", ".wv", ".ape", ".aiff", ".aif"},
-)
 
 
 def collect_audio_files(paths: list[str] | str, recursive: bool = True) -> list[str]:

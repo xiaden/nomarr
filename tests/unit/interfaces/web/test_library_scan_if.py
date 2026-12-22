@@ -412,28 +412,24 @@ class TestLibraryWriteMode:
     """Tests for the write-mode endpoint."""
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
-    def test_update_write_mode_returns_reconciliation_status(
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.parametrize("marked", [5, 0])
+    def test_update_write_mode_reports_the_songs_it_marked_for_rewrite(
         self,
         client: TestClient,
         mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
+        marked: int,
     ) -> None:
-        """PATCH write-mode should project the pending-count reconciliation state."""
+        """PATCH write-mode reports how many songs the change marked for a tag rewrite, zero included."""
         library = make_library()
         mock_library_service.get_library_by_name.return_value = library
-        mock_library_service.update_write_mode.return_value = 5
-        mock_tagging_service.get_reconcile_status.return_value = {"pending_count": 5}
+        mock_library_service.update_write_mode.return_value = marked
 
         response = client.patch("/api/web/library/Test%20Library/write-mode", params={"file_write_mode": "minimal"})
 
         assert response.status_code == 200
-        assert response.json() == {
-            "file_write_mode": "minimal",
-            "requires_reconciliation": True,
-            "affected_file_count": 5,
-        }
+        assert response.json() == {"file_write_mode": "minimal", "changed_songs": marked}
         mock_library_service.update_write_mode.assert_called_once_with(library, "minimal")
-        mock_tagging_service.get_reconcile_status.assert_called_once_with(library)
 
     @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
     def test_update_write_mode_conflict_returns_409_when_tag_write_active(

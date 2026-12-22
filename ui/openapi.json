@@ -24,13 +24,28 @@
    },
    "AddTagResponse": {
     "properties": {
-     "added_to": {
-      "title": "Added To",
+     "added_song_tags": {
+      "title": "Added Song Tags",
+      "type": "integer"
+     },
+     "added_tags": {
+      "title": "Added Tags",
+      "type": "integer"
+     },
+     "missing_songs": {
+      "title": "Missing Songs",
+      "type": "integer"
+     },
+     "unchanged_song_tags": {
+      "title": "Unchanged Song Tags",
       "type": "integer"
      }
     },
     "required": [
-     "added_to"
+     "added_song_tags",
+     "added_tags",
+     "unchanged_song_tags",
+     "missing_songs"
     ],
     "title": "AddTagResponse",
     "type": "object"
@@ -401,23 +416,23 @@
    "CleanNomTagsResponse": {
     "description": "What a nom-tag clean removed.",
     "properties": {
-     "assignments_removed": {
-      "title": "Assignments Removed",
+     "changed_songs": {
+      "title": "Changed Songs",
       "type": "integer"
      },
-     "songs_affected": {
-      "title": "Songs Affected",
+     "removed_song_tags": {
+      "title": "Removed Song Tags",
       "type": "integer"
      },
-     "tags_removed": {
-      "title": "Tags Removed",
+     "removed_tags": {
+      "title": "Removed Tags",
       "type": "integer"
      }
     },
     "required": [
-     "assignments_removed",
-     "songs_affected",
-     "tags_removed"
+     "removed_song_tags",
+     "changed_songs",
+     "removed_tags"
     ],
     "title": "CleanNomTagsResponse",
     "type": "object"
@@ -429,13 +444,13 @@
       "title": "Bookkeeping Values Cleared",
       "type": "integer"
      },
-     "files_updated": {
-      "title": "Files Updated",
+     "changed_songs": {
+      "title": "Changed Songs",
       "type": "integer"
      }
     },
     "required": [
-     "files_updated",
+     "changed_songs",
      "bookkeeping_values_cleared"
     ],
     "title": "ClearCalibrationResponse",
@@ -1699,6 +1714,24 @@
     "title": "DismissRequest",
     "type": "object"
    },
+   "DismissResponse": {
+    "properties": {
+     "changed_songs": {
+      "title": "Changed Songs",
+      "type": "integer"
+     },
+     "unchanged_songs": {
+      "title": "Unchanged Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "changed_songs",
+     "unchanged_songs"
+    ],
+    "title": "DismissResponse",
+    "type": "object"
+   },
    "DominantVibeItemResponse": {
     "description": "Dominant mood vibe.",
     "properties": {
@@ -1768,12 +1801,6 @@
       ],
       "description": "Exact two-sided sign test over A/B answers",
       "title": "P Value"
-     },
-     "same": {
-      "default": 0,
-      "description": "The single tie answer of duels before 2026-11-29",
-      "title": "Same",
-      "type": "integer"
      },
      "sections": {
       "title": "Sections",
@@ -2403,22 +2430,9 @@
     "type": "object"
    },
    "GeneratePlaylistsRequest": {
-    "description": "Request body for personal playlist generation.",
+    "additionalProperties": false,
+    "description": "Request body for personal playlist generation: one playlist type from the user's ranked plays.",
     "properties": {
-     "enabled_types": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Enabled Types"
-     },
      "max_genre_playlists": {
       "anyOf": [
        {
@@ -2456,11 +2470,24 @@
       ],
       "title": "Min Songs"
      },
-     "top_plays": {
+     "playlist_type": {
+      "enum": [
+       "familiar",
+       "discovery",
+       "hidden_gems",
+       "universal",
+       "genre"
+      ],
+      "title": "Playlist Type",
+      "type": "string"
+     },
+     "plays": {
+      "description": "Most played first.",
       "items": {
-       "$ref": "#/components/schemas/TrackPlayInput"
+       "$ref": "#/components/schemas/Play"
       },
-      "title": "Top Plays",
+      "maxItems": 200,
+      "title": "Plays",
       "type": "array"
      },
      "user_id": {
@@ -2470,7 +2497,8 @@
     },
     "required": [
      "user_id",
-     "top_plays"
+     "playlist_type",
+     "plays"
     ],
     "title": "GeneratePlaylistsRequest",
     "type": "object"
@@ -2482,6 +2510,10 @@
       "default": "",
       "title": "Message",
       "type": "string"
+     },
+     "missing_songs": {
+      "title": "Missing Songs",
+      "type": "integer"
      },
      "playlists": {
       "items": {
@@ -2497,6 +2529,7 @@
      }
     },
     "required": [
+     "missing_songs",
      "playlists"
     ],
     "title": "GeneratePlaylistsResponse",
@@ -3150,13 +3183,18 @@
    },
    "KeepResponse": {
     "properties": {
-     "changed": {
-      "title": "Changed",
+     "changed_tags": {
+      "title": "Changed Tags",
+      "type": "integer"
+     },
+     "unchanged_tags": {
+      "title": "Unchanged Tags",
       "type": "integer"
      }
     },
     "required": [
-     "changed"
+     "changed_tags",
+     "unchanged_tags"
     ],
     "title": "KeepResponse",
     "type": "object"
@@ -3901,18 +3939,23 @@
    },
    "MergeTagsResponse": {
     "properties": {
-     "sources_removed": {
-      "title": "Sources Removed",
+     "changed_song_tags": {
+      "title": "Changed Song Tags",
       "type": "integer"
      },
-     "total_moved": {
-      "title": "Total Moved",
+     "removed_song_tags": {
+      "title": "Removed Song Tags",
+      "type": "integer"
+     },
+     "removed_tags": {
+      "title": "Removed Tags",
       "type": "integer"
      }
     },
     "required": [
-     "total_moved",
-     "sources_removed"
+     "changed_song_tags",
+     "removed_song_tags",
+     "removed_tags"
     ],
     "title": "MergeTagsResponse",
     "type": "object"
@@ -4409,7 +4452,7 @@
       "type": "integer"
      },
      "track": {
-      "$ref": "#/components/schemas/SeedTrackDescriptor"
+      "$ref": "#/components/schemas/PlayedTrack"
      }
     },
     "required": [
@@ -4505,6 +4548,20 @@
     "title": "MoodIndexStatus",
     "type": "object"
    },
+   "MoodMixRebuildStarted": {
+    "description": "Whether a build started (false: one is already running).",
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "MoodMixRebuildStarted",
+    "type": "object"
+   },
    "MoodMixSong": {
     "description": "One song of the mix.",
     "properties": {
@@ -4548,8 +4605,47 @@
     "type": "object"
    },
    "MoodMixStatus": {
-    "description": "Whether mood mixes can be made yet.",
+    "description": "Whether mood mixes can be made yet, and the state of the index behind them.",
     "properties": {
+     "building": {
+      "default": false,
+      "title": "Building",
+      "type": "boolean"
+     },
+     "built_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Built At Ms"
+     },
+     "done": {
+      "default": 0,
+      "title": "Done",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the last build failed",
+      "title": "Error"
+     },
+     "gave_up": {
+      "default": false,
+      "description": "Automatic builds stopped after repeated failures; Build starts them again",
+      "title": "Gave Up",
+      "type": "boolean"
+     },
      "moods": {
       "items": {
        "enum": [
@@ -4568,6 +4664,28 @@
      "ready": {
       "title": "Ready",
       "type": "boolean"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs"
+     },
+     "stale": {
+      "default": false,
+      "description": "Songs were analysed or re-analysed since the index was built",
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "total": {
+      "default": 0,
+      "title": "Total",
+      "type": "integer"
      }
     },
     "required": [
@@ -4804,25 +4922,6 @@
     "title": "PendingCountResponse",
     "type": "object"
    },
-   "PersonalPlaylistsRequest": {
-    "description": "Request body for triggering personal playlist generation.",
-    "properties": {
-     "top_plays": {
-      "description": "Play history entries provided by the Navidrome plugin",
-      "items": {
-       "$ref": "#/components/schemas/TrackPlayRequestItem"
-      },
-      "minItems": 1,
-      "title": "Top Plays",
-      "type": "array"
-     }
-    },
-    "required": [
-     "top_plays"
-    ],
-    "title": "PersonalPlaylistsRequest",
-    "type": "object"
-   },
    "PingResponse": {
     "description": "Response from the Navidrome connection test endpoint.",
     "properties": {
@@ -4939,6 +5038,32 @@
     "title": "PipelineStatusResponse",
     "type": "object"
    },
+   "Play": {
+    "additionalProperties": false,
+    "description": "One play from the plugin: the played track and how often and when it was played.",
+    "properties": {
+     "last_played": {
+      "description": "Unix time of the last play, in seconds.",
+      "title": "Last Played",
+      "type": "integer"
+     },
+     "playcount": {
+      "minimum": 3.0,
+      "title": "Playcount",
+      "type": "integer"
+     },
+     "track": {
+      "$ref": "#/components/schemas/PlayedTrack"
+     }
+    },
+    "required": [
+     "track",
+     "playcount",
+     "last_played"
+    ],
+    "title": "Play",
+    "type": "object"
+   },
    "PlayLinkResponse": {
     "description": "A signed, expiring URL the browser's audio player can stream directly.",
     "properties": {
@@ -4958,39 +5083,69 @@
     "title": "PlayLinkResponse",
     "type": "object"
    },
-   "PlaylistDescriptorEntry": {
-    "description": "A named playlist with portable track descriptors.",
+   "PlayedTrack": {
+    "additionalProperties": false,
+    "description": "A track the user played, as the plugin describes it: only what Nomarr matches on.",
     "properties": {
-     "playlist_name": {
-      "description": "Playlist display name",
-      "title": "Playlist Name",
-      "type": "string"
-     },
-     "playlist_type": {
+     "album": {
       "default": "",
-      "description": "Playlist type (e.g. 'top_tracks', 'genre')",
-      "title": "Playlist Type",
+      "title": "Album",
       "type": "string"
      },
-     "songs": {
-      "description": "Portable track descriptors for plugin-side resolution",
-      "items": {
-       "$ref": "#/components/schemas/TrackDescriptorResponse"
-      },
-      "title": "Songs",
-      "type": "array"
+     "album_artist": {
+      "default": "",
+      "title": "Album Artist",
+      "type": "string"
      },
-     "track_count": {
-      "description": "Number of tracks in this playlist",
-      "title": "Track Count",
-      "type": "integer"
+     "artist": {
+      "minLength": 1,
+      "title": "Artist",
+      "type": "string"
+     },
+     "disc_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disc Number"
+     },
+     "duration_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration Ms"
+     },
+     "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     },
+     "track_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Track Number"
      }
     },
     "required": [
-     "playlist_name",
-     "track_count"
+     "title",
+     "artist"
     ],
-    "title": "PlaylistDescriptorEntry",
+    "title": "PlayedTrack",
     "type": "object"
    },
    "PlaylistGenerateRequest": {
@@ -5360,13 +5515,13 @@
    },
    "ReacquireDismissResponse": {
     "properties": {
-     "dismissed": {
-      "title": "Dismissed",
-      "type": "boolean"
+     "changed_songs": {
+      "title": "Changed Songs",
+      "type": "integer"
      }
     },
     "required": [
-     "dismissed"
+     "changed_songs"
     ],
     "title": "ReacquireDismissResponse",
     "type": "object"
@@ -5555,10 +5710,6 @@
       "title": "Invalid Config",
       "type": "integer"
      },
-     "not_found": {
-      "title": "Not Found",
-      "type": "integer"
-     },
      "total_files": {
       "title": "Total Files",
       "type": "integer"
@@ -5576,7 +5727,6 @@
      "total_files",
      "valid_files",
      "invalid_config",
-     "not_found",
      "unknown_status",
      "deleted_files",
      "errors"
@@ -5613,13 +5763,28 @@
    },
    "RemoveTagResponse": {
     "properties": {
-     "removed_from": {
-      "title": "Removed From",
+     "missing_song_tags": {
+      "title": "Missing Song Tags",
+      "type": "integer"
+     },
+     "missing_songs": {
+      "title": "Missing Songs",
+      "type": "integer"
+     },
+     "removed_song_tags": {
+      "title": "Removed Song Tags",
+      "type": "integer"
+     },
+     "removed_tags": {
+      "title": "Removed Tags",
       "type": "integer"
      }
     },
     "required": [
-     "removed_from"
+     "removed_song_tags",
+     "removed_tags",
+     "missing_songs",
+     "missing_song_tags"
     ],
     "title": "RemoveTagResponse",
     "type": "object"
@@ -5644,18 +5809,28 @@
    },
    "RenameTagResponse": {
     "properties": {
-     "merged_into_existing": {
-      "title": "Merged Into Existing",
-      "type": "boolean"
+     "added_tags": {
+      "title": "Added Tags",
+      "type": "integer"
      },
-     "moved": {
-      "title": "Moved",
+     "changed_song_tags": {
+      "title": "Changed Song Tags",
+      "type": "integer"
+     },
+     "removed_song_tags": {
+      "title": "Removed Song Tags",
+      "type": "integer"
+     },
+     "removed_tags": {
+      "title": "Removed Tags",
       "type": "integer"
      }
     },
     "required": [
-     "moved",
-     "merged_into_existing"
+     "added_tags",
+     "changed_song_tags",
+     "removed_song_tags",
+     "removed_tags"
     ],
     "title": "RenameTagResponse",
     "type": "object"
@@ -5703,13 +5878,23 @@
    "RetryErroredResponse": {
     "description": "Response for retry errored files endpoint.",
     "properties": {
-     "retried": {
-      "title": "Retried",
+     "changed_songs": {
+      "title": "Changed Songs",
+      "type": "integer"
+     },
+     "missing_songs": {
+      "title": "Missing Songs",
+      "type": "integer"
+     },
+     "unchanged_songs": {
+      "title": "Unchanged Songs",
       "type": "integer"
      }
     },
     "required": [
-     "retried"
+     "changed_songs",
+     "unchanged_songs",
+     "missing_songs"
     ],
     "title": "RetryErroredResponse",
     "type": "object"
@@ -6435,18 +6620,38 @@
    },
    "SplitTagResponse": {
     "properties": {
-     "moved": {
-      "title": "Moved",
+     "added_tags": {
+      "title": "Added Tags",
       "type": "integer"
      },
-     "new_tag_created": {
-      "title": "New Tag Created",
-      "type": "boolean"
+     "changed_song_tags": {
+      "title": "Changed Song Tags",
+      "type": "integer"
+     },
+     "missing_song_tags": {
+      "title": "Missing Song Tags",
+      "type": "integer"
+     },
+     "missing_songs": {
+      "title": "Missing Songs",
+      "type": "integer"
+     },
+     "removed_song_tags": {
+      "title": "Removed Song Tags",
+      "type": "integer"
+     },
+     "removed_tags": {
+      "title": "Removed Tags",
+      "type": "integer"
      }
     },
     "required": [
-     "moved",
-     "new_tag_created"
+     "added_tags",
+     "changed_song_tags",
+     "removed_song_tags",
+     "removed_tags",
+     "missing_songs",
+     "missing_song_tags"
     ],
     "title": "SplitTagResponse",
     "type": "object"
@@ -6735,18 +6940,13 @@
    "TagCleanupResponse": {
     "description": "Response for tag cleanup endpoint.",
     "properties": {
-     "deleted_count": {
-      "title": "Deleted Count",
-      "type": "integer"
-     },
-     "orphaned_count": {
-      "title": "Orphaned Count",
+     "removed_tags": {
+      "title": "Removed Tags",
       "type": "integer"
      }
     },
     "required": [
-     "orphaned_count",
-     "deleted_count"
+     "removed_tags"
     ],
     "title": "TagCleanupResponse",
     "type": "object"
@@ -7230,114 +7430,6 @@
     "title": "TrackDescriptorResponse",
     "type": "object"
    },
-   "TrackPlayInput": {
-    "description": "Play history entry provided by the Navidrome plugin.\n\nThe played track is given either as ``file_id``, the opaque ``nom1``\nSongLocator token from a prior ``nomarr_file_key``, or as ``track``, a\nportable descriptor that Nomarr resolves to a token. Entries whose\ndescriptor resolves to no single song are dropped.",
-    "properties": {
-     "file_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "File Id"
-     },
-     "last_played": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Unix time of the last play, in seconds.",
-      "title": "Last Played"
-     },
-     "playcount": {
-      "minimum": 0.0,
-      "title": "Playcount",
-      "type": "integer"
-     },
-     "track": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/SeedTrackDescriptor"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    "required": [
-     "playcount"
-    ],
-    "title": "TrackPlayInput",
-    "type": "object"
-   },
-   "TrackPlayRequestItem": {
-    "description": "Play history entry provided by the Navidrome plugin for playlist generation.\n\n``file_id`` is the opaque ``nom1`` SongLocator token (never a generated\ninteger id) that the plugin resolves from a ``nomarr_file_key`` received in\nprior descriptor responses.",
-    "properties": {
-     "file_id": {
-      "title": "File Id",
-      "type": "string"
-     },
-     "last_played": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Last Played"
-     },
-     "playcount": {
-      "minimum": 0.0,
-      "title": "Playcount",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "file_id",
-     "playcount"
-    ],
-    "title": "TrackPlayRequestItem",
-    "type": "object"
-   },
-   "TriggerPersonalPlaylistsResponse": {
-    "description": "Response after triggering personal playlist generation.",
-    "properties": {
-     "message": {
-      "default": "",
-      "description": "Human-readable detail; empty on success",
-      "title": "Message",
-      "type": "string"
-     },
-     "playlists": {
-      "description": "Generated playlists with portable track descriptors",
-      "items": {
-       "$ref": "#/components/schemas/PlaylistDescriptorEntry"
-      },
-      "title": "Playlists",
-      "type": "array"
-     },
-     "status": {
-      "description": "Outcome: 'ok' or 'no_data'",
-      "title": "Status",
-      "type": "string"
-     }
-    },
-    "required": [
-     "status"
-    ],
-    "title": "TriggerPersonalPlaylistsResponse",
-    "type": "object"
-   },
    "UiPreferencesModel": {
     "description": "Simple/Expert mode, intros already seen, layers left open.",
     "properties": {
@@ -7496,13 +7588,33 @@
    },
    "UpdateFileTagsResponse": {
     "properties": {
+     "added_song_tags": {
+      "title": "Added Song Tags",
+      "type": "integer"
+     },
+     "added_tags": {
+      "title": "Added Tags",
+      "type": "integer"
+     },
      "file_id": {
       "title": "File Id",
       "type": "string"
      },
+     "missing_songs": {
+      "title": "Missing Songs",
+      "type": "integer"
+     },
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "removed_song_tags": {
+      "title": "Removed Song Tags",
+      "type": "integer"
+     },
+     "removed_tags": {
+      "title": "Removed Tags",
+      "type": "integer"
      },
      "tags": {
       "items": {
@@ -7515,7 +7627,12 @@
     "required": [
      "file_id",
      "name",
-     "tags"
+     "tags",
+     "added_song_tags",
+     "removed_song_tags",
+     "added_tags",
+     "removed_tags",
+     "missing_songs"
     ],
     "title": "UpdateFileTagsResponse",
     "type": "object"
@@ -7624,23 +7741,18 @@
    "UpdateWriteModeResponse": {
     "description": "Response for write mode update endpoint.",
     "properties": {
-     "affected_file_count": {
-      "title": "Affected File Count",
+     "changed_songs": {
+      "title": "Changed Songs",
       "type": "integer"
      },
      "file_write_mode": {
       "title": "File Write Mode",
       "type": "string"
-     },
-     "requires_reconciliation": {
-      "title": "Requires Reconciliation",
-      "type": "boolean"
      }
     },
     "required": [
      "file_write_mode",
-     "requires_reconciliation",
-     "affected_file_count"
+     "changed_songs"
     ],
     "title": "UpdateWriteModeResponse",
     "type": "object"
@@ -8555,7 +8667,7 @@
   },
   "/api/v1/navidrome/playlist/generate": {
    "post": {
-    "description": "Generate personal playlists for a Navidrome user.\n\nAccepts play history from the plugin as ``top_plays`` and returns\nportable track descriptors the plugin resolves to Navidrome mediafile IDs.",
+    "description": "Generate personal playlists for a Navidrome user.\n\nAccepts the plugin's ranked ``plays`` and one ``playlist_type`` and returns\nportable track descriptors the plugin resolves to Navidrome mediafile IDs.",
     "operationId": "navidrome_generate_playlists_api_v1_navidrome_playlist_generate_post",
     "requestBody": {
      "content": {
@@ -10177,7 +10289,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/KeepResponse"
+         "$ref": "#/components/schemas/DismissResponse"
         }
        }
       },
@@ -11138,18 +11250,6 @@
        "title": "Tag Key",
        "type": "string"
       }
-     },
-     {
-      "description": "Only show Nomarr tag values",
-      "in": "query",
-      "name": "nomarr_only",
-      "required": false,
-      "schema": {
-       "default": true,
-       "description": "Only show Nomarr tag values",
-       "title": "Nomarr Only",
-       "type": "boolean"
-      }
      }
     ],
     "responses": {
@@ -11697,13 +11797,13 @@
       }
      },
      {
-      "description": "Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved",
+      "description": "Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity",
       "in": "query",
       "name": "policy",
       "required": false,
       "schema": {
        "default": "mark_invalid",
-       "description": "Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity, while not_found rows are reported and preserved",
+       "description": "Policy for invalid paths: mark_invalid (report only), delete_invalid; delete_invalid removes only config/semantic invalidity",
        "enum": [
         "mark_invalid",
         "delete_invalid"
@@ -12071,7 +12171,7 @@
   },
   "/api/web/library/{library_name}/write-mode": {
    "patch": {
-    "description": "Update the file write mode for a library.",
+    "description": "Update the file write mode for a library; reports the songs it marked for a tag rewrite.",
     "operationId": "update_write_mode_api_web_library__library_name__write_mode_patch",
     "parameters": [
      {
@@ -12859,7 +12959,7 @@
   },
   "/api/web/metadata/{collection}/{entity_id}/song": {
    "get": {
-    "description": "List songs connected to an entity.\n\nExample: GET /metadata/artist/Metallica/song?name=artist\nReturns all songs where this artist is the primary credited artist.",
+    "description": "List songs connected to an entity.\n\nExample: GET /metadata/artist/Metallica/song\nReturns all songs where this artist is the primary credited artist.",
     "operationId": "list_songs_for_entity_api_web_metadata__collection___entity_id__song_get",
     "parameters": [
      {
@@ -12884,17 +12984,6 @@
       "required": true,
       "schema": {
        "title": "Entity Id",
-       "type": "string"
-      }
-     },
-     {
-      "description": "Relation type (artist, album, label, genre, year)",
-      "in": "query",
-      "name": "name",
-      "required": true,
-      "schema": {
-       "description": "Relation type (artist, album, label, genre, year)",
-       "title": "Name",
        "type": "string"
       }
      },
@@ -13002,9 +13091,36 @@
     ]
    }
   },
+  "/api/web/mood-mix/rebuild": {
+   "post": {
+    "description": "Build the mood mix index now (it also builds itself when missing or out of date).",
+    "operationId": "mood_mix_rebuild_api_web_mood_mix_rebuild_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodMixRebuildStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mood Mix Rebuild",
+    "tags": [
+     "Mood mix"
+    ]
+   }
+  },
   "/api/web/mood-mix/status": {
    "get": {
-    "description": "Whether the mood mix index is built, and the moods a mix can be made for.",
+    "description": "State of the mood mix index (ready, out of date, building, failed), and the moods a mix can be made for.",
     "operationId": "mood_mix_status_api_web_mood_mix_status_get",
     "responses": {
      "200": {
@@ -13051,53 +13167,6 @@
      }
     ],
     "summary": "Web Navidrome Config",
-    "tags": [
-     "Navidrome"
-    ]
-   }
-  },
-  "/api/web/navidrome/generate-personal-playlists": {
-   "post": {
-    "description": "Generate personal playlists and return portable track descriptors.\n\nAccepts play history from the Navidrome plugin and returns playlists\nwith track descriptors the plugin resolves to Navidrome mediafile IDs.",
-    "operationId": "web_generate_personal_playlists_api_web_navidrome_generate_personal_playlists_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/PersonalPlaylistsRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/TriggerPersonalPlaylistsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Web Generate Personal Playlists",
     "tags": [
      "Navidrome"
     ]
@@ -13367,31 +13436,6 @@
      }
     ],
     "summary": "Navidrome Status",
-    "tags": [
-     "Navidrome"
-    ]
-   }
-  },
-  "/api/web/navidrome/sync-song": {
-   "post": {
-    "description": "Removed: backend Navidrome song-map sync no longer exists. Returns 410 Gone. Use plugin-backed descriptor flows.",
-    "operationId": "web_navidrome_sync_songs_api_web_navidrome_sync_song_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Web Navidrome Sync Songs",
     "tags": [
      "Navidrome"
     ]

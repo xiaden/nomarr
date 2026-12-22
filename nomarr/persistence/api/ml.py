@@ -473,6 +473,11 @@ class MlDb:
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
         return self._calibration_repo.count_calibration_history(model_id, head_name, label)
 
+    def embedding_stream_signature(self, backbone: str) -> tuple[int, int]:
+        """Count and newest write time of *backbone*'s embedding streams; a cache key for indexes built from them."""
+        assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
+        return self._embedding_stream_repo.stream_signature(backbone)
+
     def get_embedding_stream(self, song: SongIdentity, backbone: str) -> EmbeddingStream | None:
         """The song's per-patch embedding stream for *backbone*, or ``None``."""
         assert self._embedding_stream_repo is not None, "EmbeddingStreamRepository not wired"
@@ -666,7 +671,7 @@ class MlDb:
             return self._vector_repo.get_embedding_stats(backbone_id)
         return self._vector_repo.get_embedding_stats(backbone_id, library_id=library_id)
 
-    def has_embedding_index(self, _backbone_id: str) -> bool:
+    def has_embedding_index(self) -> bool:
         """Return whether the backbone has an ANN index.
 
         The partial HNSW index is created once by the schema migration and
@@ -676,11 +681,10 @@ class MlDb:
         """
         return True
 
-    def index_backbone_embeddings(self, backbone_id: str, _embed_dim: int = 0, _nlists: int = 0) -> int:
+    def index_backbone_embeddings(self, backbone_id: str) -> int:
         """Drain hot embeddings to cold tier for a backbone.
 
-        ``embed_dim`` and ``nlists`` are accepted for backwards compatibility
-        but ignored — PostgreSQL manages the HNSW index automatically.
+        PostgreSQL manages the HNSW index automatically.
         Returns the number of rows drained.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"

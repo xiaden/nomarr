@@ -1,8 +1,10 @@
 """Current PostgreSQL schema baseline.
 
-This is the complete schema for fresh Nomarr installations. Before 1.0 the
-schema is kept flat: changes are folded into this baseline rather than stacked
-as revisions, and databases created from an older baseline must be recreated.
+This is the complete schema for fresh Nomarr installations. Until the 1.0
+release the schema is this one baseline revision, edited in place: changes are
+folded in rather than stacked as revisions. An existing database is brought to
+the current baseline by hand (schema edit plus restamp of ``alembic_version``);
+from 1.0 on, revisions stack on one head and are never edited.
 
 Cold-tier HNSW indexes are per backbone (embedding sizes differ) and are
 created at runtime by ``VectorRepo.ensure_cold_hnsw_index``.
@@ -40,7 +42,6 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=255), nullable=False),
         sa.Column("path", sa.Text(), nullable=False),
         sa.Column("library_type", sa.String(length=50), nullable=False),
-        sa.Column("auto_tag", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("auto_curate", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("watch_mode", sa.String(length=20), nullable=False, server_default=sa.text("'off'")),
         sa.Column("file_write_mode", sa.String(length=20), nullable=False, server_default=sa.text("'full'")),
@@ -85,6 +86,8 @@ def upgrade() -> None:
         sa.Column("is_valid", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("tagged", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("calibration_hash", sa.String(length=255), nullable=True),
+        sa.Column("conversion_source", sa.String(length=255), nullable=True),
+        sa.Column("reacquire_reason", sa.String(length=255), nullable=True),
         sa.Column("write_claimed_by", sa.String(length=255), nullable=True),
         sa.Column("last_tagged_at", sa.BigInteger(), nullable=True),
         sa.Column("scanned_at", sa.BigInteger(), nullable=True),
@@ -102,6 +105,7 @@ def upgrade() -> None:
     op.create_index("ix_songs_write_claimed_by", "songs", ["write_claimed_by"])
     op.create_index("ix_songs_needs_tagging_valid", "songs", ["needs_tagging", "is_valid"])
     op.create_index("ix_songs_library_tagged", "songs", ["library_id", "tagged"])
+    op.create_index("ix_songs_reacquire_reason", "songs", ["reacquire_reason"])
 
     # tags
     op.create_table(
@@ -495,6 +499,7 @@ def downgrade() -> None:
     op.drop_index("ix_embeddings_song_id", table_name="embeddings")
     op.drop_table("embeddings")
 
+    op.drop_index("ix_songs_reacquire_reason", table_name="songs")
     op.drop_index("ix_songs_library_tagged", table_name="songs")
     op.drop_index("ix_songs_needs_tagging_valid", table_name="songs")
     op.drop_index("ix_songs_write_claimed_by", table_name="songs")

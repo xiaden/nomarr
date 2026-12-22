@@ -76,7 +76,7 @@ class TestLibraryNaturalIdentityContract:
     """The frozen/slotted Library value must expose natural identity only."""
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_library_has_no_storage_primary_key_attribute(self) -> None:
         """The domain Library exposes no generated-ID storage attributes."""
         lib = _make_library("Rock Library")

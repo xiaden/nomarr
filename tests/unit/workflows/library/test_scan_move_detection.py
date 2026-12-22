@@ -431,7 +431,7 @@ def _cached_folder(rel_path: str, *, mtime: int = 100, file_count: int = 1) -> S
 class TestScanMoveDetection:
     def _run(self, module: Any, callable_: Any, db: MagicMock, **kwargs: Any) -> dict[str, Any]:
         assert module in (quick_wf, full_wf)
-        return cast("dict[str, Any]", callable_(db, _LIBRARY, tagger_version="v1"))
+        return cast("dict[str, Any]", callable_(db, _LIBRARY))
 
     @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_move_within_changed_folder_is_applied_not_deleted_and_added(self, workflow: tuple[Any, Any]) -> None:
@@ -584,7 +584,7 @@ class TestScanMoveDetection:
             chromaprint_by_path={new["path"]: "cp-a"},
             db_candidates=[old],
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         assert _scanned_paths(ctx.mocks.scan_folder_files) == {"/music/f1"}
         walked_folders = {call.args[2] for call in ctx.mocks.get_songs_in_exact_folder.call_args_list}
@@ -806,7 +806,7 @@ class TestFolderWalkRetry:
             batches={"/music/flaky": _batch(discovered=set())},
             folder_transient_errors={"/music/flaky": OSError("transient walk failure")},
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         # The walk was attempted twice: first failure, then success.
         assert ctx.mocks.scan_folder_files.call_count == 2
@@ -910,7 +910,7 @@ class TestDbCandidateGuardUnreconciledFolders:
             chromaprint_by_path={new["path"]: "cp-move"},
             db_candidates=[cached],
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert new["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -937,7 +937,7 @@ class TestDbCandidateGuardUnreconciledFolders:
             chromaprint_by_path={new["path"]: "cp-move"},
             db_candidates=[live],
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert new["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -950,7 +950,7 @@ class TestDbCandidateGuardUnreconciledFolders:
 @pytest.mark.mocked
 class TestLibraryRootRemap:
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_root_remap_rebases_same_locator_with_zero_chromaprint(self, workflow: tuple[Any, Any]) -> None:
         """A library-root/mount remap changes every absolute path while the
         normalized paths (the identities) stay fixed. Each row is rebased in place
@@ -981,7 +981,7 @@ class TestLibraryRootRemap:
 
     @staticmethod
     def _run_root_remap(callable_: Any, db: MagicMock) -> dict[str, Any]:
-        return cast("dict[str, Any]", callable_(db, _LIBRARY, tagger_version="v1"))
+        return cast("dict[str, Any]", callable_(db, _LIBRARY))
 
 
 @pytest.mark.unit
@@ -1006,7 +1006,7 @@ class TestSameLocatorRebaseFallthrough:
             ) as ctx,
             patch.object(module, "relocate_song", return_value=False),
         ):
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert remapped["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -1034,7 +1034,7 @@ class TestLiveDuplicate:
             chromaprint_by_path={new["path"]: "cp-dup"},
             present_paths={live.path, new["path"]},
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert new["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -1064,7 +1064,7 @@ class TestAmbiguousRelocation:
             db_candidates=[src_a, src_b],
             chromaprint_by_path={new["path"]: "cp-amb"},
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert new["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -1102,7 +1102,7 @@ class TestTruncatedCandidateWindow:
             chromaprint_by_path={new["path"]: "cp-many"},
             present_paths={c.path for c in visible_live} | {new["path"]},
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert new["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -1129,7 +1129,7 @@ class TestDeletionScoping:
             batches={"/music/f1": _batch(discovered=set())},
             cached_folders={"cached": _cached_folder("cached")},
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert changed_row.path in removed
@@ -1153,7 +1153,7 @@ class TestDeletionScoping:
             batches={"/music/f1": _batch(discovered=set())},
             folder_errors={"/music/broken": OSError("walk failed")},
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert changed_row.path in removed
@@ -1179,7 +1179,7 @@ class TestDeletionScoping:
             batches={"/music/parent": _batch(discovered=set())},
             cached_folders={"parent/child": _cached_folder("parent/child")},
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert parent_row.path in removed
@@ -1204,7 +1204,7 @@ class TestDeletionScoping:
             batches={"/music/parent": _batch(discovered=set())},
             folder_errors={"/music/parent/child": OSError("walk failed")},
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert parent_row.path in removed
@@ -1229,7 +1229,7 @@ class TestDeletionScoping:
             db_folder_paths={"gone"},
             present_paths=set(),
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         # Falsifiable regression: dropping ``vanished_folder_paths`` from the cleanup
         # loop at scan_library_quick_wf.py:319 / scan_library_full_wf.py:307 makes
@@ -1265,7 +1265,7 @@ class TestUnreadableFolderReconciliation:
             batches={},
             folder_errors={"/music/broken": OSError("denied")},
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert _removed_paths(ctx.mocks.remove_deleted) == set()
         assert ctx.mocks.save_folder_record.call_args_list == []
@@ -1287,7 +1287,7 @@ class TestUnreadableFolderReconciliation:
             batches={},
             real_scan_listdir_errors={"/music/broken": OSError("denied")},
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert _removed_paths(ctx.mocks.remove_deleted) == set()
         assert ctx.mocks.save_folder_record.call_args_list == []
@@ -1320,7 +1320,7 @@ class TestExactFolderWalkWorkingSet:
             cached_folders={"parent/child": _cached_folder("parent/child")},
             present_paths={parent_row.path},
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         walked = {rel: set(rows) for rel, rows in ctx.mocks.exact_returns}
         assert walked["parent"] == {parent_row.path}
@@ -1350,7 +1350,7 @@ class TestExactFolderWalkWorkingSet:
             chromaprint_by_path={new["path"]: "cp-move"},
             db_candidates=[child_row],
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         walked = {rel: set(rows) for rel, rows in ctx.mocks.exact_returns}
         assert walked["parent"] == set()
@@ -1381,7 +1381,7 @@ class TestExactFolderWalkWorkingSet:
             db_folder_paths={"gone"},
             present_paths=set(),
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert parent_gone.path in removed
@@ -1407,7 +1407,7 @@ class TestOrphanRecoverySweep:
             batches={"/music/scanned": _batch(discovered=set())},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         assert orphan.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
@@ -1422,7 +1422,7 @@ class TestOrphanRecoverySweep:
             batches={"/music/scanned": _batch(discovered=set())},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         assert deep.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
@@ -1443,7 +1443,7 @@ class TestOrphanRecoverySweep:
             batches={"/music/parent": _batch(discovered={parent_row.path})},
             present_paths={parent_row.path},
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert orphan.path in removed
@@ -1470,7 +1470,7 @@ class TestOrphanRecoverySweep:
             uninspected_paths={""},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         assert _removed_paths(ctx.mocks.remove_deleted) == set()
         ctx.mocks.remove_deleted.assert_not_called()
@@ -1495,7 +1495,7 @@ class TestOrphanRecoverySweep:
             folder_errors={"/music/failed": OSError("walk failed")},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert nested.path in removed
@@ -1512,7 +1512,7 @@ class TestOrphanRecoverySweep:
             batches={"/music/scanned": _batch(discovered=set())},
             present_paths=set(),
         ) as ctx:
-            quick_result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            quick_result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
         assert orphan.path not in _removed_paths(ctx.mocks.remove_deleted)
         ctx.mocks.get_songs_page.assert_not_called()
         assert quick_result["files_removed"] == 0
@@ -1524,7 +1524,7 @@ class TestOrphanRecoverySweep:
             batches={"/music/scanned": _batch(discovered=set())},
             present_paths=set(),
         ) as ctx_full:
-            full_result = full_wf.scan_library_full_workflow(ctx_full.db, _LIBRARY, tagger_version="v1")
+            full_result = full_wf.scan_library_full_workflow(ctx_full.db, _LIBRARY)
         assert orphan.path in _removed_paths(ctx_full.mocks.remove_deleted)
         assert full_result["files_removed"] == 1
 
@@ -1555,7 +1555,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1574,7 +1574,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1594,7 +1594,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1613,7 +1613,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1633,7 +1633,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
 
         ctx.mocks.cleanup_stale_folders.assert_called_once()
         preserved = set(ctx.mocks.cleanup_stale_folders.call_args.args[2])
@@ -1659,7 +1659,7 @@ class TestUninspectedDiscoveryScope:
             chromaprint_by_path={new["path"]: "cp-move"},
             db_candidates=[live],
         ) as ctx:
-            result = callable_(ctx.db, _LIBRARY, tagger_version="v1")
+            result = callable_(ctx.db, _LIBRARY)
 
         ctx.db.library.move_library_song.assert_not_called()
         assert new["path"] in _upsert_paths(ctx.mocks.upsert)
@@ -1691,7 +1691,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            result = full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1715,7 +1715,7 @@ class TestUninspectedDiscoveryScope:
             uninspected_paths={"bad"},
             present_paths=set(),
         ) as ctx:
-            full_wf.scan_library_full_workflow(ctx.db, _LIBRARY, tagger_version="v1")
+            full_wf.scan_library_full_workflow(ctx.db, _LIBRARY)
 
         ctx.mocks.cleanup_stale_folders.assert_called_once()
         preserved = set(ctx.mocks.cleanup_stale_folders.call_args.args[2])
@@ -1825,7 +1825,7 @@ class TestCorroboratedAbsenceEscalation:
             batches={"/music/f1": batch},
             present_paths=set(),
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert result["files_failed"] == 1
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
@@ -1842,7 +1842,7 @@ class TestCorroboratedAbsenceEscalation:
             batches={},
             folder_errors={"/music/f1": OSError(errno.EIO, "io error")},
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert dead.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1863,7 +1863,7 @@ class TestCorroboratedAbsenceEscalation:
             batches={"/music/f1": _batch(discovered=set(), enumerated={"failed.flac"})},
             present_paths=set(),
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         removed = _removed_paths(ctx.mocks.remove_deleted)
         assert dead.path in removed
@@ -1885,7 +1885,7 @@ class TestCorroboratedAbsenceEscalation:
             db_folder_paths={"gone"},
             present_paths=set(),
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert row.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
@@ -1903,7 +1903,7 @@ class TestCorroboratedAbsenceEscalation:
             enumerated_entries={},
             present_paths=set(),
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
@@ -1934,7 +1934,7 @@ class TestRealComponentAbsenceCorroboration:
         dead = _song(str(root / "f1" / "deleted.mp3"), "f1/deleted.mp3", None)
 
         with _real_scan_witness(module, root=root, existing={"f1": {dead.path: _carrier(dead)}}) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert str(root / "f1" / "song.mp3") in _upsert_paths(ctx.mocks.upsert)
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
@@ -1956,7 +1956,7 @@ class TestRealComponentAbsenceCorroboration:
             existing={"f2": {row.path: _carrier(row)}},
             stat_errors={str(target): OSError(errno.EIO, "io error")},
         ) as ctx:
-            result = run(ctx.db, _LIBRARY, tagger_version="v1")
+            result = run(ctx.db, _LIBRARY)
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0

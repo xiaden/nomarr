@@ -49,6 +49,20 @@ def pipeline_license(precision: str, *, time_convs_rewritten: bool) -> dict[str,
     }
 
 
+def mood_head_weights_license() -> dict[str, object]:
+    """Licence, attribution and the changes made, for the mood-head weights file derived from the mood heads."""
+    return {
+        "license": MODEL_LICENSE,
+        "license_url": MODEL_LICENSE_URL,
+        "attribution": MODEL_ATTRIBUTION,
+        "modified": True,
+        "changes": [
+            "The dense-layer weights and biases of six musicnn mood heads are copied out of their ONNX graphs "
+            "into one NumPy file; their values are unchanged.",
+        ],
+    }
+
+
 def head_output_name(stem: str) -> str:
     """Graph output name carrying the per-patch scores of the head with this model stem."""
     return f"head:{stem}"

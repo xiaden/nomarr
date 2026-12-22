@@ -57,8 +57,10 @@ Explore and Playlists also lay out properly on a phone.
 
 - React + TypeScript + Vite, Tailwind with design tokens, headless
   components (Radix primitives in shadcn-style local components).
-- API types generated from the backend OpenAPI schema (`ui/openapi.json`,
-  `ui/src/lib/api-schema.d.ts`); one shared query layer (TanStack Query);
+- API types generated from the committed backend OpenAPI schema
+  (`ui/openapi.json`) into `ui/src/lib/api-schema.d.ts` before every dev
+  run, build and typecheck; the generated file is never committed. One
+  shared query layer (TanStack Query);
   live status over server-sent events (`/api/web/events`).
 - UI preferences (mode, seen intros, open layers) stored server-side per
   account, with a "replay intros" option.

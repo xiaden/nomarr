@@ -48,13 +48,12 @@ def search_songs(
     )
 
 
-def get_unique_tag_values(db: Database, tag_key: str, _nomarr_only: bool = False) -> list[str]:
+def get_unique_tag_values(db: Database, tag_key: str) -> list[str]:
     """Get list of unique values for a specific tag key (name).
 
     Args:
         db: Database instance
         tag_key: The tag name to get values for
-        nomarr_only: Ignored (key already determines if it's nomarr)
 
     Returns:
         List of unique tag values

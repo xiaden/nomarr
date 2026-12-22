@@ -7,7 +7,6 @@ so they never touch persistence directly.
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_records_comp import list_library_records
@@ -24,8 +23,6 @@ from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
@@ -142,29 +139,6 @@ def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]
 
     logger.debug("[calibration_state] Loaded %d calibrations from database", len(calibrations))
     return calibrations
-
-
-def rename_calibration_labels(db: Database, model_id: str, head_name: str, renames: Mapping[str, str]) -> int:
-    """Move one head's calibration states and history from old label names to new ones.
-
-    ``renames`` maps old -> new and may swap names ("Relaxed" <-> "Not relaxed"): every
-    affected row is read first, then removed, then written back under its new name, so a
-    swap never overwrites the other side. Percentiles, histograms and snapshot times are
-    kept: they belong to the output, not to its name. Returns the states moved.
-    """
-    states = [s for s in db.ml.list_calibration_states() if s.model_id == model_id and s.head_name == head_name]
-    moving = [s for s in states if s.label in renames]
-    history = {old: db.ml.list_calibration_history(model_id, head_name, old) for old in renames}
-    for state in moving:
-        db.ml.remove_calibration_state(state)
-    for old in renames:
-        db.ml.remove_calibration_history(model_id, head_name, old, keep_count=0)
-    for state in moving:
-        db.ml.replace_calibration_state(replace(state, label=renames[state.label]))
-    for old, snapshots in history.items():
-        for snapshot in snapshots:
-            db.ml.add_calibration_history(replace(snapshot, label=renames[old]))
-    return len(moving)
 
 
 def delete_calibration_state(
@@ -386,7 +360,8 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
         db: Database instance
 
     Returns:
-        Summary containing ``files_updated`` and ``bookkeeping_values_cleared``.
+        Summary containing ``changed_songs`` (songs reset to not calibrated) and
+        ``bookkeeping_values_cleared``.
 
     """
     # Multi-domain thin sanctioned sequence (ADR-046): the destructive ML table
@@ -400,9 +375,9 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
     bookkeeping_values_cleared = db.app.clear_calibration_metadata()
 
     # Mark all files as not calibrated (their vectors stay, so does that state)
-    files_updated = bulk_set_not_calibrated(db)
+    changed_songs = bulk_set_not_calibrated(db)
 
-    return {"files_updated": files_updated, "bookkeeping_values_cleared": bookkeeping_values_cleared}
+    return {"changed_songs": changed_songs, "bookkeeping_values_cleared": bookkeeping_values_cleared}
 
 
 def load_head_thresholds(db: Database) -> dict[str, HeadThresholds]:

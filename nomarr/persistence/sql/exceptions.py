@@ -15,7 +15,7 @@ import logging
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from sqlalchemy.exc import IntegrityError, NoResultFound, OperationalError, ProgrammingError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, NoResultFound, OperationalError, ProgrammingError
 from sqlalchemy.orm import scoped_session
 
 from nomarr.helpers.exceptions import (
@@ -26,7 +26,6 @@ from nomarr.helpers.exceptions import (
     ReferentialIntegrityError,
     RetryableDatabaseError,
 )
-from nomarr.persistence.exceptions import DuplicateKeyError, PersistenceError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -117,35 +116,3 @@ def _translated() -> Iterator[None]:
         raise DatabaseStateError("Database operational error") from None
     except ProgrammingError as e:
         raise DatabaseStateError(f"Database programming error: {e}") from None
-
-
-# ---------------------------------------------------------------------------
-# Deprecated: use map_persistence_exceptions() instead.
-#
-# This synchronous function maps all IntegrityError to DuplicateKeyError
-# without pgcode discrimination, which is incorrect for foreign-key and
-# check-constraint violations.  It is retained only for callers that have
-# not yet migrated to the context manager above.
-# ---------------------------------------------------------------------------
-
-
-def map_sqlalchemy_error(exc: SQLAlchemyError) -> PersistenceError:
-    """Convert a SQLAlchemy exception into the appropriate domain exception.
-
-    .. deprecated::
-        Use :func:`map_persistence_exceptions` instead.  This function maps
-        *all* ``IntegrityError`` exceptions to ``DuplicateKeyError`` without
-        inspecting the PostgreSQL error code, which is incorrect for foreign-key
-        and check-constraint violations.
-
-    Args:
-        exc: The SQLAlchemy exception caught during a database operation.
-
-    Returns:
-        A ``DuplicateKeyError`` for integrity-constraint violations,
-        or a generic ``PersistenceError`` for all other SQLAlchemy errors.
-
-    """
-    if isinstance(exc, IntegrityError):
-        return DuplicateKeyError(str(exc))
-    return PersistenceError(str(exc))

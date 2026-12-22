@@ -36,6 +36,7 @@ from nomarr.facades.research_rankings import (
     songs_exist,
     whole_song_ranking,
 )
+from nomarr.helpers.constants.research_duels import DUEL_TARGET_VOTES_RANGE
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -51,10 +52,10 @@ TOP_DEPTH = 100  # a top pick is outside the other method's best TOP_DEPTH songs
 MODES = ("top", "outlier")
 PICK_ATTEMPTS = 5
 ANSWERS = ("a", "b", "both", "neither")
-TIES = ("both", "neither", "same")  # "same": the single tie answer before 2026-11-29
+TIES = ("both", "neither")
 QUESTIONS = ("closer", "next")
 DEFAULTS = {"target_votes": 75}
-LIMITS = {"target_votes": (20, 500)}
+LIMITS = {"target_votes": DUEL_TARGET_VOTES_RANGE}
 HISTORY_KEEP = 20
 
 
@@ -201,7 +202,6 @@ class DuelFacade:
                 "whole_song": t.whole_song,
                 "both_fit": answers.count("both"),
                 "neither_fits": answers.count("neither"),
-                "same": answers.count("same"),
                 "skipped": skipped,
                 "p_value": t.p_value,
             }

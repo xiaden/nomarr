@@ -38,8 +38,8 @@ async def web_remove_tags(
     """Remove all namespaced tags from an audio file (web UI proxy)."""
     try:
         namespace = tagging_service.namespace
-        count = await asyncio.to_thread(tagging_service.remove_file_tags, path, namespace)
-        return {"path": path, "namespace": namespace, "removed": count}
+        removed_tags = await asyncio.to_thread(tagging_service.remove_file_tags, path, namespace)
+        return {"path": path, "namespace": namespace, "removed_tags": removed_tags}
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid file path") from None
     except RuntimeError as e:

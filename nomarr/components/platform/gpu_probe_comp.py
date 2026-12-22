@@ -16,12 +16,10 @@ import logging
 import subprocess
 from typing import TypedDict
 
+from nomarr.helpers.constants.resource_limits import NVIDIA_SMI_TIMEOUT_SECONDS
 from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
-
-# Probe constants
-NVIDIA_SMI_TIMEOUT_SECONDS = 5.0  # Hard timeout for nvidia-smi subprocess
 
 # State tracking for logging (only log on state changes)
 _last_gpu_state: dict[str, bool | str | None] = {

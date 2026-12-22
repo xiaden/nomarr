@@ -12,6 +12,8 @@ import logging
 import acoustid
 import numpy as np
 
+from nomarr.helpers.constants.move_detection import CHROMAPRINT_SPAN_SECONDS
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,8 +38,8 @@ def compute_chromaprint(waveform: np.ndarray, sample_rate: int) -> str:
 
     """
     try:
-        # Use first 60 seconds for fingerprinting (balance speed vs accuracy)
-        max_samples = 60 * sample_rate
+        # Fingerprint the start of the song only (see CHROMAPRINT_SPAN_SECONDS)
+        max_samples = CHROMAPRINT_SPAN_SECONDS * sample_rate
         audio_chunk = waveform[:max_samples] if len(waveform) > max_samples else waveform
 
         if len(audio_chunk) == 0:

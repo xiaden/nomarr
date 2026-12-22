@@ -11,6 +11,11 @@ if TYPE_CHECKING:
     import argparse
 
 
+def format_cleanup_counts(result: dict[str, int]) -> str:
+    """One line per count, zeros included."""
+    return "\n".join(f"[bold]{name}:[/bold] {count}" for name, count in result.items())
+
+
 def cmd_cleanup(_args: argparse.Namespace) -> int:
     """Delete tag definitions no song uses. Runs standalone without the app running."""
     # Get standalone service instance (no running Application required)
@@ -18,12 +23,7 @@ def cmd_cleanup(_args: argparse.Namespace) -> int:
 
     try:
         result = service.cleanup_orphaned_entities()
-        if result["deleted_count"]:
-            InfoPanel.show(
-                "Tag Cleanup Complete", f"[bold]Deleted:[/bold] {result['deleted_count']} unused tags", "green"
-            )
-        else:
-            print_error("No unused tags found")
+        InfoPanel.show("Tag Cleanup Complete", format_cleanup_counts(result), "green")
         return 0
     except Exception as e:
         print_error(f"Error during cleanup: {e}")

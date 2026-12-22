@@ -80,7 +80,6 @@ _LIBRARY_ROW: dict = {
     "library_type": "music",
     "watch_mode": "off",
     "file_write_mode": "full",
-    "auto_tag": 0,
     "auto_curate": 0,
     "created_at": 1,
     "updated_at": 1,
@@ -193,7 +192,7 @@ def _assignment(**overrides: object) -> SongTagAssignment:
 # ── Library CRUD ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_create_library_delegates_and_returns_domain() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -270,7 +269,7 @@ def test_get_library_returns_none_when_missing() -> None:
     library_repo.get_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_get_library_by_name_delegates() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -283,7 +282,7 @@ def test_get_library_by_name_delegates() -> None:
     library_repo.get_library_by_name.assert_called_once_with("TestLib")
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_list_libraries_delegates() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -296,7 +295,7 @@ def test_list_libraries_delegates() -> None:
     library_repo.list_libraries.assert_called_once_with(enabled_only=False)
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_update_library_delegates() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -320,7 +319,7 @@ def test_remove_library_returns_false_when_not_found() -> None:
     library_repo.remove_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_remove_library_returns_true_when_found() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -356,7 +355,7 @@ def test_get_pipeline_state_returns_domain_value() -> None:
 # ── Song read operations ──────────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.unit
 def test_get_song_by_locator_delegates() -> None:
@@ -426,7 +425,7 @@ def test_get_song_by_path_delegates_with_library_scope() -> None:
     song_repo.get_song_by_path.assert_called_once_with("/music/song.mp3", 1)
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.unit
 def test_get_song_by_normalized_path_locator_delegates() -> None:
@@ -465,7 +464,7 @@ def test_find_song_by_path_any_library_delegates() -> None:
     song_repo.get_song_by_path_unscoped.assert_called_once_with("/music/song.mp3")
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.unit
 def test_list_songs_by_identity_delegates_order_preserving() -> None:
@@ -543,8 +542,8 @@ def test_list_songs_unknown_library_raises() -> None:
 # ── Song mutations ────────────────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_add_song_to_library_delegates_typed_command() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -666,7 +665,7 @@ def test_add_song_to_library_state_init_exception_propagates_without_exposing_id
 
 
 @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
 def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
     """Re-upserting the same natural path + library updates the one row in place.
@@ -798,7 +797,7 @@ def test_add_song_to_library_retry_after_state_init_failure_succeeds() -> None:
     assert song_state_repo.initialize_song_states.call_count == 2
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
 def test_remove_song_by_command_deletes_privately() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -924,7 +923,7 @@ def test_domain_tag_identities_hide_storage_ids() -> None:
 
 
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_tag_returns_domain_songs() -> None:
     db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
@@ -939,7 +938,7 @@ def test_find_songs_with_tag_returns_domain_songs() -> None:
 
 
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_tag_contains_returns_domain_songs() -> None:
     db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
@@ -955,7 +954,7 @@ def test_find_songs_with_tag_contains_returns_domain_songs() -> None:
 
 
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_tag_pattern_returns_domain_songs() -> None:
     db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
@@ -971,7 +970,7 @@ def test_find_songs_with_tag_pattern_returns_domain_songs() -> None:
 
 
 @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_numeric_tag_returns_domain_matches() -> None:
     db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
@@ -989,7 +988,7 @@ def test_find_songs_with_numeric_tag_returns_domain_matches() -> None:
     )
 
 
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
 @pytest.mark.unit
 def test_list_tags_returns_domain_tag_identities() -> None:
@@ -1004,7 +1003,7 @@ def test_list_tags_returns_domain_tag_identities() -> None:
     tag_repo.list_tags.assert_called_once_with(name="artist", search=None, limit=10, offset=0)
 
 
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
 @pytest.mark.unit
 def test_list_tags_with_song_count_returns_tag_usage() -> None:
@@ -1386,7 +1385,7 @@ def test_maintenance_prune_orphaned_songs_empty_returns_zero() -> None:
     song_repo.delete_song.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_library_maintenance_exposes_no_transaction_surface() -> None:
     """The library maintenance surface exposes no transaction()/begin helper
@@ -1435,7 +1434,7 @@ class TestMoveLibrarySong:
             scan=SongScanUpdate(**scan_defaults),  # type: ignore[arg-type]
         )
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_songs_intent_resolves_source_privately_and_maps_to_single_repo_call(self) -> None:
         db, library_repo, song_repo, *_ = _make_library_db()
         song_repo.move_song.return_value = True
@@ -1462,7 +1461,7 @@ class TestMoveLibrarySong:
         # The intent returns the destination SongIdentity locator on success.
         assert result == SongIdentity(library=_TEST_LIBRARY, normalized_path="sub/b.mp3")
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_stale_source_returns_none_without_replacement(self) -> None:
         """A missing/stale source row is a None miss (ADR-048) — not a
         LookupError, and never an integer fallback or fabricated replacement."""
@@ -1476,7 +1475,7 @@ class TestMoveLibrarySong:
         # No replacement row is created by a stale-source miss.
         song_repo.add_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_missing_owning_library_is_a_none_miss(self) -> None:
         """A source locator whose library cannot be resolved is a stale source ->
         None miss; no repo write occurs and nothing is fabricated."""
@@ -1488,7 +1487,7 @@ class TestMoveLibrarySong:
         assert result is None
         song_repo.move_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_unknown_uuid_source_is_a_none_miss_without_repo_call(self) -> None:
         """A source locator whose UUID is not registered is a stale source ->
         None miss; the uuid is looked up once and no repo write occurs."""
@@ -1518,7 +1517,7 @@ class TestMoveLibrarySong:
 
         song_repo.move_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_repository_failure_propagates_and_intent_issues_single_call(self) -> None:
         """A repository uniqueness/rollback failure propagates unchanged; the
         facade issues exactly one repo call (no retry, no second partial write,
@@ -1533,7 +1532,7 @@ class TestMoveLibrarySong:
 
         song_repo.move_song.assert_called_once()
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_two_call_surface_and_no_session_mechanics_exposed(self) -> None:
         """The retired path + scan-metadata two-call choreography is gone and the
         facade exposes no transaction/begin/commit surface (AR-SDR-4)."""
@@ -1546,7 +1545,7 @@ class TestMoveLibrarySong:
         assert hasattr(db, "move_library_song")
         assert hasattr(db._songs, "move_library_song")
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_move_intent_issues_only_the_single_update_call(self) -> None:
         """The move intent performs a single UPDATE — it never issues a delete,
         insert, replace-songs, or second metadata write, so associations
@@ -1799,7 +1798,7 @@ class TestUnknownAndMalformedLibraryUuidRejection:
         library_repo.get_library_by_uuid.assert_called_once_with("not-a-uuid")
         song_repo.get_song_by_normalized_path.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_list_songs_unknown_uuid_raises_without_integer_fallback(self) -> None:
         db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
         library_repo.get_library_by_uuid.return_value = None

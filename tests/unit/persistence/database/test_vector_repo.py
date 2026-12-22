@@ -33,7 +33,6 @@ def _create_library_and_song(session) -> tuple[int, int]:
             name=f"Vector Lib {next(_LIBRARY_NAMES)}",
             path="/vector/lib",
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,
@@ -458,7 +457,7 @@ class TestSearchSimilarVectorsPipeline:
         # keep distance order and clamped scores.
         assert [m.score for m in matches] == pytest.approx([1.0, 0.8, 0.5, 0.1])
 
-    @pytest.mark.spec("20261221-073412-a-vector-match-carries-its-locator-and-backbone-and-the-stored-vector-on")
+    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
     def test_include_vector_false_yields_none_payload(self) -> None:
         rows = [self._match(distance=0.2)]
         repo = self._repo_that_returns(rows)
@@ -468,7 +467,7 @@ class TestSearchSimilarVectorsPipeline:
         assert len(matches) == 1
         assert matches[0].vector is None
 
-    @pytest.mark.spec("20261221-073412-a-vector-match-carries-its-locator-and-backbone-and-the-stored-vector-on")
+    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
     def test_include_vector_true_carries_ordered_stored_vector(self) -> None:
         rows = [self._match(distance=0.2, embedding=[0.7, 0.1, 0.4])]
         repo = self._repo_that_returns(rows)
@@ -483,7 +482,7 @@ class TestSearchSimilarVectorsPipeline:
         assert len(matches) == 1
         assert matches[0].vector == (0.7, 0.1, 0.4)
 
-    @pytest.mark.spec("20261221-073412-a-vector-match-carries-its-locator-and-backbone-and-the-stored-vector-on")
+    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
     def test_no_results_returns_empty_tuple(self) -> None:
         repo = self._repo_that_returns([])
 
@@ -562,7 +561,6 @@ class TestVectorRepoTypedReads:
                 path=path,
                 library_uuid=library_uuid,
                 library_type="music",
-                auto_tag=0,
                 auto_curate=0,
                 created_at=1000,
                 updated_at=1000,
@@ -639,7 +637,7 @@ class TestVectorRepoTypedReads:
         assert repo.get_song_vector(_BACKBONE, identity) is not None
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_search_similar_vectors_cosine_order_cold_only_and_identities(self, pg_session) -> None:
         identity0, song0, lib_id = self._create_song_with_identity(pg_session)
         lib_name = identity0.library.name

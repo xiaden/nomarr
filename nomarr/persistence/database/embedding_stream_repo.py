@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, select
+from sqlalchemy import Table, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
@@ -42,7 +42,10 @@ def upsert_statement(song_id: int, stream: EmbeddingStream) -> Insert:
     insert_stmt = pg_insert(_T).values(
         song_id=song_id, backbone_id=stream.backbone, created_at=now_ms().value, **values
     )
-    return insert_stmt.on_conflict_do_update(constraint="uq_ml_embedding_streams_song_backbone", set_=values)
+    # created_at is refreshed on replacement: it is the stream's write time, which indexes built from streams compare.
+    return insert_stmt.on_conflict_do_update(
+        constraint="uq_ml_embedding_streams_song_backbone", set_={**values, "created_at": now_ms().value}
+    )
 
 
 def _row_to_stream(row: Row[*tuple[Any, ...]]) -> EmbeddingStream:
@@ -80,6 +83,14 @@ class EmbeddingStreamRepository:
             return None
         row = self._song_repo.get_song_by_normalized_path(int(library["id"]), song.normalized_path)
         return int(row["id"]) if row is not None else None
+
+    def stream_signature(self, backbone: str) -> tuple[int, int]:
+        """Count and newest write time of *backbone*'s streams: a cache key for indexes built from them."""
+        with map_persistence_exceptions(self._session):
+            row = self._session.execute(
+                select(func.count(), func.coalesce(func.max(_T.c.created_at), 0)).where(_T.c.backbone_id == backbone)
+            ).one()
+            return int(row[0]), int(row[1])
 
     def get_stream(self, song: SongIdentity, backbone: str) -> EmbeddingStream | None:
         """The song's stream for *backbone*, or ``None`` when absent or the song is unknown."""

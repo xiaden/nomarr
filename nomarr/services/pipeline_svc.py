@@ -225,7 +225,6 @@ class LibraryPipelineService:
                 scan_library_full_workflow,
                 db=self.db,
                 library=library,
-                tagger_version=self.cfg.tagger_version,
                 stop_event=stop_event,
             )
         else:
@@ -233,7 +232,6 @@ class LibraryPipelineService:
                 scan_library_quick_workflow,
                 db=self.db,
                 library=library,
-                tagger_version=self.cfg.tagger_version,
                 stop_event=stop_event,
             )
         # Repair scans re-extract tags only; they must not restart the ML pass.

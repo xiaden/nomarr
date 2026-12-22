@@ -71,6 +71,23 @@ class TestTagsEndpoints:
         assert response.status_code == 400
         assert response.json() == {"detail": "Invalid file path"}
 
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.parametrize("removed", [3, 0])
+    def test_remove_tags_reports_the_tags_removed(
+        self,
+        client: TestClient,
+        mock_tagging_service: MagicMock,
+        removed: int,
+    ) -> None:
+        """DELETE /tag/remove reports how many tags it took off the file, zero included."""
+        mock_tagging_service.namespace = "nomarr"
+        mock_tagging_service.remove_file_tags.return_value = removed
+
+        response = client.delete("/tag/remove", params={"path": "/music/a.flac"})
+
+        assert response.status_code == 200
+        assert response.json() == {"path": "/music/a.flac", "namespace": "nomarr", "removed_tags": removed}
+
     @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
     def test_remove_tags_returns_400_for_invalid_path(
         self,

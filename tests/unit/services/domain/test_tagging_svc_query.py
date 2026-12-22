@@ -79,7 +79,7 @@ class TestGetTagSongs:
     """Tests for ``TaggingQueryMixin.get_tag_songs``."""
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_threads_natural_identity_without_integer_conversion(self) -> None:

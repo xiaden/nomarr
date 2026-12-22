@@ -155,7 +155,7 @@ def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
     assert watcher.observers == {}
 
 
-@pytest.mark.spec("20261221-073410-looking-up-a-song-within-a-library-by-path-accepts-absolute-relative-and")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("path", "expected"),

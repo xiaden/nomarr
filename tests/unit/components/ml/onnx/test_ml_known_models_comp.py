@@ -19,7 +19,6 @@ import pytest
 from nomarr.components.ml.onnx.ml_known_models_comp import (
     KNOWN_MODELS,
     OPPONENT_MAP,
-    SUPERSEDED_LABELS,
     get_known_outputs,
 )
 
@@ -99,13 +98,6 @@ class TestKnownModelsLabelOrdering:
         """Metadata: ["not approachable", "approachable"]."""
         assert self._label_at("approachability_2c-discogs-effnet-1", 0) == "Fringe"
         assert self._label_at("approachability_2c-discogs-effnet-1", 1) == "Mainstream"
-
-    @pytest.mark.spec("20261221-073411-registration-renames-outputs-whose-labels-name-the-wrong-class-and-moves")
-    def test_superseded_labels_are_the_old_defaults_and_differ_from_the_new(self) -> None:
-        """Each superseded label is what that index used to be called, never what it is now."""
-        for stem, by_index in SUPERSEDED_LABELS.items():
-            for index, old in by_index.items():
-                assert self._label_at(stem, index) != old, (stem, index)
 
     # -- other models --------------------------------------------------------
 

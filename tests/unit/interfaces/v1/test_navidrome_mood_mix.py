@@ -113,8 +113,8 @@ def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClien
     assert (mood, count, now) == ("party", 5, 1_700_000_000)
     assert history == [
         {
-            "track": {**{k: v for k, v in song.items() if k != "nomarr_file_key"}, "title": "Seed", "artist": "Artist",
-                      "album": "", "nomarr_file_key": None},
+            "track": {"title": "Seed", "artist": "Artist", "album": "", "album_artist": "", "duration_ms": None,
+                      "track_number": None, "disc_number": None},
             "play_times": [1_699_990_000],
             "playcount": 4,
         }

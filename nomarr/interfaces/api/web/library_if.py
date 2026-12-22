@@ -289,8 +289,8 @@ async def get_library_vector_stats(
 ) -> BackboneVectorStatsResponse:
     """Get vector statistics across all backbones for the requested library."""
     try:
-        library = await _resolve_library(library_service, library_name)
-        stats = await asyncio.to_thread(vector_maintenance_service.get_backbone_vector_stats, library)
+        await _resolve_library(library_service, library_name)
+        stats = await asyncio.to_thread(vector_maintenance_service.get_backbone_vector_stats)
     except HTTPException:
         raise
     except Exception as e:

@@ -145,7 +145,7 @@ class TestRemoveTagsFromFileGuards:
             relative="song.flac",
             absolute=target,
             library_id=1,
-            status="not_found",
+            status="invalid_config",
             reason="missing on disk",
         )
 

@@ -21,6 +21,7 @@ import numpy as np
 from nomarr.components.navidrome.artist_rerank_comp import artist_repeat_step, rerank_by_artist
 from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
+from nomarr.helpers.constants.navidrome_limits import GENRE_MIN_SONGS, GENRE_PLAYLISTS_MAX
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.navidrome_dto import (
     NavidromePersonalPlaylistContext,
@@ -37,8 +38,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_GENRE_MIN_SONGS: int = 100
-_MAX_GENRE_PLAYLISTS_CAP: int = 25
 _MS_PER_DAY: float = 86_400_000.0
 
 
@@ -278,7 +277,7 @@ def build_hidden_gems_playlist(
         loc for loc in (_resolve_token(db, token) for token in ctx["played_file_ids"]) if loc is not None
     ]
     known_artists: set[str] = set()
-    for values in _tag_values_for_locators(db, played_locators, "artist").values():
+    for values in _tag_values_for_locators(db, played_locators, "artists").values():
         known_artists |= values
     if not known_artists:
         logger.debug("[navidrome] No known artists for hidden gems, falling back to discovery-style")
@@ -290,7 +289,7 @@ def build_hidden_gems_playlist(
     candidates = _match_tokens(db, raw_results)
 
     if known_artists:
-        candidate_artists = _tag_values_for_locators(db, [match.song for match, _ in candidates], "artist")
+        candidate_artists = _tag_values_for_locators(db, [match.song for match, _ in candidates], "artists")
         candidates = [
             (match, token)
             for match, token in candidates
@@ -414,7 +413,7 @@ def build_genre_playlists(
         logger.debug("[navidrome] No genre affinities found for user; skipping genre playlists")
         return []
 
-    effective_max = min(ctx["max_genre_playlists"], _MAX_GENRE_PLAYLISTS_CAP)
+    effective_max = min(ctx["max_genre_playlists"], GENRE_PLAYLISTS_MAX)
     genre_affinity = {g: sum(w for w, _ in wv) for g, wv in genre_data.items()}
     top_genres = sorted(genre_affinity, key=lambda g: genre_affinity[g], reverse=True)[:effective_max]
 
@@ -442,12 +441,12 @@ def build_genre_playlists(
             limit=fetch_limit,
         )
 
-        if len(raw_results) < _GENRE_MIN_SONGS:
+        if len(raw_results) < GENRE_MIN_SONGS:
             logger.debug(
                 "[navidrome] Genre %r returned only %d results (<%d); skipping",
                 genre,
                 len(raw_results),
-                _GENRE_MIN_SONGS,
+                GENRE_MIN_SONGS,
             )
             continue
 

@@ -45,6 +45,7 @@ from nomarr.helpers.constants.head_shares import HEAD_SHARE_CLASSES
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import OutdatedCacheError
+from nomarr.helpers.npz_mmap_helper import npz_member, read_npz_meta
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -56,7 +57,7 @@ if TYPE_CHECKING:
 BACKBONE = "musicnn"
 MOOD_DIMS: tuple[str, ...] = ("danceable", "aggressive", "happy", "party", "relaxed", "sad", "vocals")
 PLAYLIST_MOODS: tuple[str, ...] = ("happy", "sad", "aggressive", "relaxed", "party", "danceable")
-MOOD_INDEX_FORMAT = 1
+MOOD_INDEX_FORMAT = 2  # 2: arrays memory-mapped, song paths in the JSON meta (no pickle); older files are rebuilt
 _HEAD_OF: dict[str, tuple[str, int]] = {slug: (head, index) for head, (index, slug) in HEAD_SHARE_CLASSES.items()}
 
 
@@ -217,7 +218,7 @@ def build_mood_index(
 
 
 def save_mood_index(path: Path, index: MoodIndex, raw_sections: tuple[list[np.ndarray], list[np.ndarray]]) -> None:
-    """Write *index* (with its raw section scores, so a load can re-centre them) atomically."""
+    """Write *index* (with its raw section scores, so a load can re-centre them) atomically, uncompressed."""
     scores, weights = raw_sections
     libraries = sorted({k.library.library_uuid for k in index.keys})
     library_ids = {uuid: i for i, uuid in enumerate(libraries)}
@@ -227,6 +228,7 @@ def save_mood_index(path: Path, index: MoodIndex, raw_sections: tuple[list[np.nd
         "built_at_ms": index.built_at_ms,
         "dims": list(MOOD_DIMS),
         "libraries": libraries,
+        "song_paths": [k.normalized_path for k in index.keys],
     }
     tmp = path.with_name(path.name + ".tmp.npz")
     np.savez(
@@ -238,21 +240,26 @@ def save_mood_index(path: Path, index: MoodIndex, raw_sections: tuple[list[np.nd
         section_weights=np.concatenate(weights) if weights else np.zeros(0),
         counts=np.array([s.shape[0] for s in scores], dtype=np.int64),
         song_library=np.array([library_ids[k.library.library_uuid] for k in index.keys], dtype=np.int32),
-        song_path=np.array([k.normalized_path for k in index.keys], dtype=object),
         meta=np.array(json.dumps(meta)),
     )
     os.replace(tmp, path)
 
 
+def is_current_mood_index(path: Path) -> bool:
+    """Whether *path* is a mood index file :func:`load_mood_index` would accept (reads only its meta)."""
+    meta = read_npz_meta(path)
+    return meta is not None and meta.get("format") == MOOD_INDEX_FORMAT and tuple(meta.get("dims", ())) == MOOD_DIMS
+
+
 def load_mood_index(path: Path) -> MoodIndex:
-    """Read an index written by :func:`save_mood_index`.
+    """Read an index written by :func:`save_mood_index`; its numeric arrays are memory-mapped.
 
     Raises:
         FileNotFoundError: no index at *path*.
         OutdatedCacheError: another format version, or other dimensions (rebuild it).
 
     """
-    with np.load(path, allow_pickle=True) as data:
+    with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != MOOD_INDEX_FORMAT or tuple(meta.get("dims", ())) != MOOD_DIMS:
             msg = f"Mood index {path.name} is from another version; rebuild it"
@@ -260,19 +267,19 @@ def load_mood_index(path: Path) -> MoodIndex:
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         keys = [
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))
-            for lib, p in zip(data["song_library"], data["song_path"], strict=True)
+            for lib, p in zip(data["song_library"], meta["song_paths"], strict=True)
         ]
         offsets = np.concatenate([[0], np.cumsum(data["counts"])]).astype(np.int64)
-        flat, flat_w = data["section_scores"], data["section_weights"]
-        scores = [flat[offsets[i] : offsets[i + 1]] for i in range(len(keys))]
-        weights = [flat_w[offsets[i] : offsets[i + 1]] for i in range(len(keys))]
-        return assemble_mood_index(
-            keys,
-            data["whole"],
-            data["share"],
-            data["cutoff"],
-            scores,
-            weights,
-            threshold=float(meta["threshold"]),
-            built_at_ms=int(meta["built_at_ms"]),
-        )
+    flat, flat_w = npz_member(path, "section_scores"), npz_member(path, "section_weights")
+    scores = [flat[offsets[i] : offsets[i + 1]] for i in range(len(keys))]
+    weights = [flat_w[offsets[i] : offsets[i + 1]] for i in range(len(keys))]
+    return assemble_mood_index(
+        keys,
+        npz_member(path, "whole"),
+        npz_member(path, "share"),
+        npz_member(path, "cutoff"),
+        scores,
+        weights,
+        threshold=float(meta["threshold"]),
+        built_at_ms=int(meta["built_at_ms"]),
+    )

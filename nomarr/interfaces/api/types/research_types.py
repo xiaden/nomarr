@@ -116,7 +116,6 @@ class DuelCounts(BaseModel):
     whole_song: int
     both_fit: int = 0
     neither_fits: int = 0
-    same: int = Field(0, description="The single tie answer of duels before 2026-11-29")
     skipped: int
     p_value: float | None = Field(None, description="Exact two-sided sign test over A/B answers")
 

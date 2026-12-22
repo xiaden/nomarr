@@ -1,14 +1,7 @@
-"""Unit tests for the all-or-nothing LibraryResetRepo aggregate.
+"""The library data reset on PostgreSQL: what it clears, what it keeps, and that it is all-or-nothing.
 
-The shared repository-test ``pg_session`` fixture builds a SQLite engine that
-excludes the ``embeddings`` table (HALFVEC/pgvector columns cannot compile for
-SQLite — see ``tests/unit/persistence/database/conftest.py``). The reset
-aggregate clears ``embeddings`` with a table-wide DELETE, so these tests
-materialise a minimal SQLite-compatible ``embeddings`` table (id/song_id/
-backbone_id) that the aggregate's delete operates on. Vector contents are
-irrelevant to reset correctness — only row presence/absence matters — so this
-faithfully exercises the aggregate's clear + preserve boundary and its
-rollback choreography without needing a real pgvector server.
+The reset truncates its tables, so it runs against the real database; a rolled-back
+session per test leaves no residue.
 """
 
 from __future__ import annotations
@@ -19,6 +12,10 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 from sqlalchemy import func, insert, select, text
 
+from nomarr.helpers.constants.db_batches import LIBRARY_CLEAR_LOCK_TIMEOUT_MS
+from nomarr.helpers.exceptions import RetryableDatabaseError
+from nomarr.helpers.time_helper import internal_s
+from nomarr.persistence.database import library_reset_repo
 from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
 from nomarr.persistence.database.library_reset_repo import LibraryResetRepo
 from nomarr.persistence.models.calibration_history import CalibrationHistory
@@ -45,15 +42,6 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 _LIBRARY_NAMES = count(1)
-
-# Minimal SQLite-compatible stand-in for the pgvector ``embeddings`` table.
-_EMBEDDINGS_DDL = """
-CREATE TABLE IF NOT EXISTS embeddings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    song_id INTEGER NOT NULL,
-    backbone_id VARCHAR(100) NOT NULL
-)
-"""
 
 # Tables the reset must fully clear.
 _CLEARED_TABLES = {
@@ -82,13 +70,6 @@ _PRESERVED_TABLES = {
 }
 
 
-@pytest.fixture
-def embeddings_table(pg_engine) -> None:
-    """Ensure the SQLite ``embeddings`` table exists for the aggregate delete."""
-    with pg_engine.begin() as conn:
-        conn.execute(text(_EMBEDDINGS_DDL))
-
-
 def _count(session: Session, table) -> int:
     """Return the current row count of *table*."""
     return int(session.execute(select(func.count()).select_from(table)).scalar_one())
@@ -107,7 +88,6 @@ def _seed_library(session: Session, path: str = "/reset/lib") -> int:
             name=f"Reset Lib {next(_LIBRARY_NAMES)}",
             path=path,
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,
@@ -168,8 +148,15 @@ def _seed_scan(session: Session, library_id: int, *, status: str = "in_progress"
 
 def _seed_embedding(session: Session, song_id: int, backbone_id: str) -> None:
     session.execute(
-        text("INSERT INTO embeddings (song_id, backbone_id) VALUES (:song_id, :backbone_id)"),
-        {"song_id": song_id, "backbone_id": backbone_id},
+        insert(Embedding).values(
+            song_id=song_id,
+            backbone_id=backbone_id,
+            embed_dim=2,
+            embedding=[0.1, 0.2],
+            model_suite_hash="suite",
+            created_at=1000,
+            updated_at=1000,
+        ),
     )
 
 
@@ -206,7 +193,7 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
     session.execute(insert(SongTag).values(song_id=song_b, tag_id=tag_b, confidence=0.8, source="ml", created_at=1000))
 
     # One canonical song-state row (preserved) plus edges for both songs.
-    state_id = _insert_pk(session, insert(SongState).values(name="processed", description=None))
+    state_id = _insert_pk(session, insert(SongState).values(name="reset-test-state", description=None))
     session.execute(insert(SongStateAssignment).values(song_id=song_a, state_id=state_id, created_at=1000))
     session.execute(insert(SongStateAssignment).values(song_id=song_b, state_id=state_id, created_at=1000))
 
@@ -310,13 +297,12 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
     return lib_id, empty_lib_id
 
 
-@pytest.mark.unit
 @pytest.mark.integration
 class TestLibraryResetRepoReset:
     """End-to-end clear/preserve boundary of the atomic reset aggregate."""
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
-    def test_successful_reset_clears_targets_and_preserves_boundary(self, pg_session, embeddings_table) -> None:
+    def test_successful_reset_clears_targets_and_preserves_boundary(self, pg_session) -> None:
         """Full reset clears every target table and preserves every boundary table."""
         _seed_full_world(pg_session)
         before = {name: _count(pg_session, tbl) for name, tbl in _PRESERVED_TABLES.items()}
@@ -334,8 +320,9 @@ class TestLibraryResetRepoReset:
         assert set(pg_session.execute(select(Meta.key)).scalars()) == {"config"}
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
-    def test_empty_library_pipeline_state_and_scans_removed(self, pg_session, embeddings_table) -> None:
+    def test_empty_library_pipeline_state_and_scans_removed(self, pg_session) -> None:
         """A library with no songs still loses its pipeline-state and scan rows."""
+        libraries_before = _count(pg_session, Library.__table__)
         empty_lib_id = _seed_library(pg_session, "/reset/empty-only")
         _seed_state(pg_session, empty_lib_id, "scan_state")
         _seed_scan(pg_session, empty_lib_id)
@@ -344,14 +331,15 @@ class TestLibraryResetRepoReset:
         repo.reset_library_data()
 
         # The library itself survives the reset...
-        assert _count(pg_session, Library.__table__) == 1
+        assert _count(pg_session, Library.__table__) == libraries_before + 1
         # ...but its pipeline state and scan records do not.
         assert _count(pg_session, PipelineState.__table__) == 0
         assert _count(pg_session, LibraryScan.__table__) == 0
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
-    def test_reset_is_idempotent(self, pg_session, embeddings_table) -> None:
+    def test_reset_is_idempotent(self, pg_session) -> None:
         """Calling reset twice leaves the boundary intact and tables clear."""
+        libraries_before = _count(pg_session, Library.__table__)
         _seed_full_world(pg_session)
         repo = LibraryResetRepo(pg_session)
         repo.reset_library_data()
@@ -359,51 +347,52 @@ class TestLibraryResetRepoReset:
 
         for tbl in _CLEARED_TABLES.values():
             assert _count(pg_session, tbl) == 0
-        assert _count(pg_session, Library.__table__) == 2
+        assert _count(pg_session, Library.__table__) == libraries_before + 2
 
 
-@pytest.mark.unit
 @pytest.mark.integration
 class TestLibraryResetRepoAtomicity:
     """Mid-operation failures roll the whole reset back — no partial success."""
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
-    def test_failure_rolls_back_earlier_deletes(self, pg_session, embeddings_table, monkeypatch) -> None:
-        """An injected failure after several clears undoes every earlier delete."""
+    def test_a_failure_after_the_truncate_restores_every_table(self, pg_session, monkeypatch) -> None:
+        """The last step (calibration meta keys) fails after the tables were emptied: all of it comes back."""
         _seed_full_world(pg_session)
         repo = LibraryResetRepo(pg_session)
 
-        def _boom(self) -> None:
+        def _boom(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("injected mid-reset failure")
 
-        # The last statement in the aggregate (tags) is the injection seam.
-        monkeypatch.setattr(LibraryResetRepo, "_delete_tags", _boom)
-
+        monkeypatch.setattr(library_reset_repo, "delete", _boom)
         with pytest.raises(RuntimeError, match="injected mid-reset failure"):
             repo.reset_library_data()
 
-        # Nothing was partially applied: every target table still holds its rows.
         for name, tbl in _CLEARED_TABLES.items():
             assert _count(pg_session, tbl) > 0, f"table '{name}' lost rows after a failed reset (partial success)"
-        # Preserved rows likewise untouched.
         for tbl in _PRESERVED_TABLES.values():
             assert _count(pg_session, tbl) > 0
 
-    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
-    def test_session_usable_after_failure(self, pg_session, embeddings_table, monkeypatch) -> None:
-        """After a failed reset the session remains usable for a clean retry."""
-        _seed_full_world(pg_session)
-        repo = LibraryResetRepo(pg_session)
-
-        def _boom(self) -> None:
-            raise RuntimeError("injected")
-
-        monkeypatch.setattr(LibraryResetRepo, "_delete_tags", _boom)
-        with pytest.raises(RuntimeError):
-            repo.reset_library_data()
-
         monkeypatch.undo()
-        # A clean retry now succeeds and commits the full clear.
+        # The session is still usable: a clean retry commits the full clear.
         repo.reset_library_data()
         for tbl in _CLEARED_TABLES.values():
             assert _count(pg_session, tbl) == 0
+
+    @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
+    @pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
+    def test_a_clear_that_cannot_get_its_locks_gives_up_and_changes_nothing(self, pg_session, pg_engine) -> None:
+        """Another transaction reading songs: the clear stops waiting after the limit instead of queueing queries."""
+        _seed_full_world(pg_session)
+        repo = LibraryResetRepo(pg_session)
+        with pg_engine.connect() as other:
+            other.begin()
+            other.execute(text("LOCK TABLE songs IN ACCESS SHARE MODE"))
+            started = internal_s().value
+            with pytest.raises(RetryableDatabaseError):
+                repo.reset_library_data()
+            waited = internal_s().value - started
+            other.rollback()
+
+        assert waited < LIBRARY_CLEAR_LOCK_TIMEOUT_MS / 1000 + 1
+        for name, tbl in _CLEARED_TABLES.items():
+            assert _count(pg_session, tbl) > 0, f"table '{name}' lost rows after a refused reset"

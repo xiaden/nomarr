@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from nomarr.helpers.constants.analytics_limits import TAG_MATRIX_MAX_AXIS_SPECS
+
 if TYPE_CHECKING:
     from nomarr.helpers.dto.analytics_dto import (
         MoodDistributionItem,
@@ -125,8 +127,22 @@ class TagCoOccurrenceRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    x_axis: Annotated[list[TagSpecRequest], Field(alias="x", description="X-axis tags (max 16)", max_length=16)]
-    y_axis: Annotated[list[TagSpecRequest], Field(alias="y", description="Y-axis tags (max 16)", max_length=16)]
+    x_axis: Annotated[
+        list[TagSpecRequest],
+        Field(
+            alias="x",
+            description=f"X-axis tags (max {TAG_MATRIX_MAX_AXIS_SPECS})",
+            max_length=TAG_MATRIX_MAX_AXIS_SPECS,
+        ),
+    ]
+    y_axis: Annotated[
+        list[TagSpecRequest],
+        Field(
+            alias="y",
+            description=f"Y-axis tags (max {TAG_MATRIX_MAX_AXIS_SPECS})",
+            max_length=TAG_MATRIX_MAX_AXIS_SPECS,
+        ),
+    ]
 
 
 class TagCoOccurrencesResponse(BaseModel):
