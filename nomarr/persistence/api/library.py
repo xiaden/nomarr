@@ -303,12 +303,21 @@ class LibraryDb:
         return self._songs.search_song_page(text=text, artist=artist, album=album, limit=limit, offset=offset)
 
     def list_songs_in_any_state(
-        self, states: Sequence[str], *, library: LibraryIdentity, limit: int | None = None
+        self,
+        states: Sequence[str],
+        *,
+        library: LibraryIdentity,
+        excluding_states: Sequence[str] = (),
+        limit: int | None = None,
     ) -> list[SongStateCandidate]:
-        return self._songs.list_songs_in_any_state(states, library=library, limit=limit)
+        return self._songs.list_songs_in_any_state(
+            states, library=library, excluding_states=excluding_states, limit=limit
+        )
 
-    def count_songs_in_any_state(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
-        return self._songs.count_songs_in_any_state(states, library=library)
+    def count_songs_in_any_state(
+        self, states: Sequence[str], *, library: LibraryIdentity, excluding_states: Sequence[str] = ()
+    ) -> int:
+        return self._songs.count_songs_in_any_state(states, library=library, excluding_states=excluding_states)
 
     def list_songs_with_state_among(
         self,
@@ -424,6 +433,13 @@ class LibraryDb:
 
     def remove_library_folder(self, library: Library, folder_path: str) -> None:
         return self._songs.remove_library_folder(library, folder_path)
+
+    def advance_folder_mtime(
+        self, library: Library, folder_path: str, *, expected_mtime: int, file_count: int, new_mtime: int
+    ) -> bool:
+        return self._songs.advance_folder_mtime(
+            library, folder_path, expected_mtime=expected_mtime, file_count=file_count, new_mtime=new_mtime
+        )
 
     def replace_library_folders(self, library: Library, folders: list[LibraryFolder]) -> None:
         return self._songs.replace_library_folders(library, folders)

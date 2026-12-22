@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.helpers.constants.file_states import (
+    STATE_NOT_HYDRATED,
     STATE_NOT_WRITTEN,
     STATE_TAGS_CURRENT,
     STATE_TAGS_NOT_FRESH,
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
 
 # Songs whose file tags need (re)writing.
 _PENDING_STATES = (STATE_TAGS_NOT_FRESH, STATE_NOT_WRITTEN)
+# A song is written only from hydrated tags; one whose hydration errored waits for Retry errored.
+_NOT_WRITABLE_STATES = (STATE_NOT_HYDRATED,)
 
 
 def claim_files_for_reconciliation(
@@ -50,6 +53,7 @@ def claim_files_for_reconciliation(
     candidates = db.library.list_songs_in_any_state(
         _PENDING_STATES,
         library=LibraryIdentity(library.library_uuid, library.name, library.root_path),
+        excluding_states=_NOT_WRITABLE_STATES,
         limit=batch_size + len(exclusion),
     )
     claimed: list[SongStateCandidate] = []
@@ -96,9 +100,13 @@ def count_files_needing_reconciliation(
     if library.library_uuid is None:
         return 0
     library_identity = LibraryIdentity(library.library_uuid, library.name, library.root_path)
-    total = db.library.count_songs_in_any_state(_PENDING_STATES, library=library_identity)
+    total = db.library.count_songs_in_any_state(
+        _PENDING_STATES, library=library_identity, excluding_states=_NOT_WRITABLE_STATES
+    )
     if not exclude_locators:
         return total
     memberships = db.app.song_state_memberships(list(set(exclude_locators)))
-    excluded_pending = sum(1 for states in memberships.values() if states & set(_PENDING_STATES))
+    excluded_pending = sum(
+        1 for states in memberships.values() if states & set(_PENDING_STATES) and not states & set(_NOT_WRITABLE_STATES)
+    )
     return total - excluded_pending

@@ -21,7 +21,7 @@ from .file_states import (
     STATE_WRITTEN,
 )
 from .lookups import WIKI_HOSTS, WIKI_MAX_REDIRECTS
-from .navidrome_plugin_api import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
+from .navidrome_plugin_api import PLAYLIST_TOP_PLAYS
 from .pipeline_states import (
     CAL_AXIS,
     CAL_COMPLETE,
@@ -71,7 +71,6 @@ __all__ = [
     "PIPELINE_AXIS_FIELDS",
     "PIPELINE_DEFAULTS",
     "PLAYLIST_FETCH_TIMEOUT_S",
-    "PLAYLIST_MIN_PLAY_COUNT",
     "PLAYLIST_TOP_PLAYS",
     "SCAN_AXIS",
     "SCAN_COMPLETE",

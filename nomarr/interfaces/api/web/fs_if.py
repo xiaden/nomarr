@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.files_helper import resolve_library_path
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
@@ -64,6 +65,16 @@ async def list_directory(
         if relative_path == ".":
             relative_path = ""
         return {"path": relative_path, "entries": entries}
+    except FilesystemError as e:
+        # Before ValueError (its base): the fact tells a vanished folder from a traversal rejection.
+        kind = e.fact.kind
+        if kind in ("resource_missing", "unconfirmed_missing"):
+            logger.warning(f"[FS Browser] Directory not found for {path!r}: {e.fact.detail}")
+            raise HTTPException(status_code=404, detail="Directory not found") from e
+        if kind == "permission_denied":
+            logger.warning(f"[FS Browser] Permission denied for {path!r}: {e.fact.detail}")
+            raise HTTPException(status_code=403, detail="Permission denied") from e
+        raise  # other kinds: the app-level FilesystemError handler maps them
     except ValueError as e:
         error_message = str(e)
         if "not configured" in error_message:

@@ -306,3 +306,41 @@ class TestDiscoverLibraryFoldersParallel:
         result = discover_library_folders(root, [root])
 
         assert [f.rel_path for f in result.folders] == ["first", "last"]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.spec("20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa")
+def test_discovery_reports_a_growing_found_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _make_library(tmp_path)
+    for index in range(4):
+        folder = root / f"album{index}"
+        folder.mkdir()
+        for track in range(3):
+            (folder / f"{track}.flac").write_bytes(b"x")
+    monkeypatch.setattr(comp, "DISCOVERY_PROGRESS_INTERVAL_MS", 0)
+    reports: list[tuple[int, str]] = []
+
+    discover_library_folders(
+        root, [root], on_found=lambda found: reports.append((found, threading.current_thread().name))
+    )
+
+    counts = [found for found, _ in reports]
+    assert counts == sorted(counts)
+    assert counts[-1] == 12
+    assert {name for _, name in reports} == {threading.current_thread().name}
+
+
+# Other programs keep temp copies in /music/.ignore; a quick scan must not turn them into songs.
+@pytest.mark.unit
+@pytest.mark.spec("20261222-072230-scans-never-walk-the-tag-writer-s-temp-folder-at-the-library-root")
+def test_discovery_skips_the_writer_temp_folder_but_not_other_dot_folders(tmp_path: Path) -> None:
+    root = _make_library(tmp_path)
+    for rel in (".ignore", ".Uzu/My Gamecube Broke. (2019)", "Album/.ignore"):
+        folder = root / rel
+        folder.mkdir(parents=True)
+        (folder / "1.opus").write_bytes(b"x")
+
+    result = discover_library_folders(root, [root])
+
+    assert {f.rel_path for f in result.folders} == {".Uzu/My Gamecube Broke. (2019)", "Album/.ignore"}

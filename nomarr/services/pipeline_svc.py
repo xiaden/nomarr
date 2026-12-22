@@ -21,6 +21,7 @@ import logging
 import threading
 from collections import Counter
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from nomarr.components.analytics.mood_analysis_comp import get_mood_value_counts
@@ -40,6 +41,7 @@ from nomarr.components.library.scan_lifecycle_comp import (
     transition_pipeline_axis,
     update_scan_progress,
 )
+from nomarr.components.library.work_dir_comp import clear_work_dir
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     compute_reconciliation_info,
     count_recent_calibration_states,
@@ -52,6 +54,7 @@ from nomarr.helpers.constants.pipeline_states import (
     CAL_IN_PROGRESS,
     CAL_NOT_CALIBRATED,
     CAL_STATE_FIELD,
+    ML_COMPLETE,
     ML_IN_PROGRESS,
     ML_STATE_FIELD,
     SCAN_IN_PROGRESS,
@@ -713,6 +716,25 @@ class LibraryPipelineService:
         logger.info("Generating calibration for %s libraries", calibrating_count)
         self.start_calibration_generation()
 
+    def resume_owed_calibration(self) -> bool:
+        """At startup, start calibration for analysed libraries that are not calibrated.
+
+        Calibration is otherwise only triggered when a worker sees a library's analysis finish, so a restart
+        during Apply (recovered to not calibrated) would leave it stranded. Returns whether calibration was
+        triggered.
+        """
+        analysed = {lib.library_uuid for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE)}
+        owed = [
+            lib
+            for lib in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
+            if lib.library_uuid in analysed
+        ]
+        if not owed:
+            return False
+        logger.info("Calibration owed for %s analysed libraries after startup", len(owed))
+        self.trigger_calibration()
+        return True
+
     def start_calibration_generation(self) -> bool:
         """Start histogram calibration generation. Returns False if already running."""
         if self._is_task_running(CALIBRATION_GENERATE_TASK_ID):
@@ -1116,6 +1138,20 @@ class LibraryPipelineService:
             logger.info("Recovered stale writing library %s to not_written", library.name)
 
         return recovery_counts
+
+    def clear_work_dirs(self) -> int:
+        """Empty every library's Nomarr work folder; call at startup, before any write starts.
+
+        Whatever is there was left by a write or conversion that never finished. Backups
+        whose original is missing are kept (see ``clear_work_dir``). Returns files removed.
+        """
+        removed = 0
+        for library in self.db.library.list_libraries():
+            cleared = clear_work_dir(Path(library.root_path))
+            if cleared.removed:
+                logger.info("Removed %d unfinished-write files from %s's work folder", cleared.removed, library.name)
+            removed += cleared.removed
+        return removed
 
     def recover_stale_heartbeats(self, timeout_ms: int = 300000) -> int:
         """Recover scanning libraries with stale heartbeats.

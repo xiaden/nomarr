@@ -94,6 +94,28 @@ class FolderRepository:
                 )
             self._session.commit()
 
+    def advance_folder_mtime(
+        self, library_id: int, path: str, *, expected_mtime: int, file_count: int, new_mtime: int
+    ) -> bool:
+        """Move a cached folder's mtime from ``expected_mtime`` to ``new_mtime`` in one statement.
+
+        Only a row that still holds ``expected_mtime`` and ``file_count`` changes, so a
+        cache another writer or scan already moved is left alone. Returns whether it changed.
+        """
+        with map_persistence_exceptions(self._session):
+            result = self._session.execute(
+                update(_T)
+                .where(
+                    _T.c.library_id == library_id,
+                    _T.c.path == path,
+                    _T.c.mtime == expected_mtime,
+                    _T.c.file_count == file_count,
+                )
+                .values(mtime=new_mtime)
+            )
+            self._session.commit()
+            return bool(cast("Any", result).rowcount)
+
     def get_folder_id_by_path(self, library_id: int, path: str) -> int | None:
         """Resolve a folder's storage id by path (id never leaves persistence).
 

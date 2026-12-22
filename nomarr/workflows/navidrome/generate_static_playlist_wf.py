@@ -81,9 +81,12 @@ def generate_static_playlist_workflow(
     locators: list[SongIdentity] = []
     resolved_tokens: list[str] = []
     missing_ids: list[str] = []
+    seen: set[str] = set()
     for token in file_ids:
-        if token in resolved_tokens:
+        # A playlist lists each song once (#205): a repeated token keeps only its first place.
+        if token in seen:
             continue
+        seen.add(token)
         try:
             payload = decode_song_locator(token)
         except SongLocatorFormatError:
@@ -130,7 +133,7 @@ def generate_static_playlist_workflow(
             library_root = str(root)
 
     # Step 3: Build M3U content (relative paths)
-    m3u_content = build_m3u(playlist_name, files, file_ids, library_root=library_root)
+    m3u_content = build_m3u(playlist_name, files, resolved_tokens, library_root=library_root)
 
     # Step 4: Server-side save when configured
     saved_path: str | None = None

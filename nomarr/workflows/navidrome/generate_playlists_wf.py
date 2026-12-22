@@ -59,7 +59,7 @@ def generate_playlists(
 
     Pipeline:
         1. Compute taste profile (multi-cluster) from caller-provided play history.
-        2. Keep the provided plays as given (validated and ranked by the API).
+        2. Every play counts as already played, in rank order.
         3. Build ``NavidromePersonalPlaylistContext``.
         4. Dispatch each enabled playlist type to its component builder.
         5. Filter out playlists below ``min_songs``.
@@ -105,7 +105,7 @@ def generate_playlists(
         )
         return []
 
-    # Step 2: Use the caller's plays as given: the API validated and ranked them (most played first).
+    # Step 2: Every play counts as already played, in the rank order the API received (most played first).
     played_tracks: list[TrackPlayData] = [p for p in top_plays if p["file_id"] is not None]
     # ``file_id`` is already the opaque ``nom1`` SongLocator token; it crosses
     # the boundary unchanged (no str()/int() conversion, no generated id).

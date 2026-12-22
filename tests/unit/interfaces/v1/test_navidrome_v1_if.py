@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nomarr.facades.navidrome import DescriptorResolution
-from nomarr.helpers.constants import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
+from nomarr.helpers.constants import PLAYLIST_TOP_PLAYS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
 from nomarr.helpers.exceptions import MisconfiguredError
@@ -452,15 +452,29 @@ class TestGeneratePlaylistsEndpoint:
 
         assert response.status_code == 422
 
-    # Proves: a play below the plugin API's minimum play count is refused.
-    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
-    def test_playcount_below_minimum_is_rejected(self, client: TestClient) -> None:
+    # Proves: a play with no plays is refused.
+    @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
+    def test_playcount_zero_is_rejected(self, client: TestClient) -> None:
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json=_generate_body(plays=[{**_PLAY, "playcount": PLAYLIST_MIN_PLAY_COUNT - 1}]),
+            json=_generate_body(plays=[{**_PLAY, "playcount": 0}]),
         )
 
         assert response.status_code == 422
+
+    # Proves: a play played once is accepted.
+    @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
+    def test_playcount_of_one_is_accepted(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
+        mock_navidrome_service.generate_playlists.return_value = NavidromeGeneratePlaylistsResult(
+            status="no_data", message="", playlists=[]
+        )
+        response = client.post(
+            "/api/v1/navidrome/playlist/generate",
+            json=_generate_body(plays=[{**_PLAY, "playcount": 1}]),
+        )
+
+        assert response.status_code == 200
+        mock_navidrome_service.generate_playlists.assert_called_once()
 
     # Proves: more plays than the plugin API's maximum are refused.
     @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")

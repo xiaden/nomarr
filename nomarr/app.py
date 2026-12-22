@@ -357,6 +357,8 @@ class Application:
         from nomarr.facades.preferences import PreferencesFacade
 
         self.register_service("preferences", PreferencesFacade(self.db))
+        cleared = pipeline_svc.clear_work_dirs()
+        logger.debug("[Application] Cleared %d files from library work folders on startup", cleared)
         recovery_counts = pipeline_svc.recover_stale_states()
         logger.debug("[Application] Recovered pipeline stale states on startup: %s", recovery_counts)
         recovered_scans = pipeline_svc.recover_stale_heartbeats()
@@ -439,6 +441,7 @@ class Application:
             self.worker_system.start_all_workers()
         else:
             logger.debug("[Application] Worker system disabled, not starting workers")
+        pipeline_svc.resume_owed_calibration()
         self._config_service.subscribe("tagger_worker_count", self._on_tagger_worker_count_changed)
         logger.debug("[Application] Subscribed to tagger_worker_count changes")
         logger.debug("[Application] Initializing InfoService...")

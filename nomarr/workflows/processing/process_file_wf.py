@@ -28,7 +28,6 @@ from nomarr.components.ml.inference.ml_backbone_embed_comp import (
 from nomarr.components.ml.inference.ml_embedding_stream_comp import build_embedding_stream
 from nomarr.components.ml.inference.ml_head_pipeline_comp import run_heads
 from nomarr.components.ml.inference.ml_output_stream_store_comp import cached_model_output_index_map
-from nomarr.components.ml.onnx.ml_discovery_comp import compute_model_suite_hash
 from nomarr.components.ml.resources.ml_timing_comp import build_timing_summary
 from nomarr.components.ml.vectors.ml_vector_persist_comp import persist_backbone_vector
 from nomarr.components.tagging.tagging_aggregation_comp import collect_mood_outputs
@@ -116,8 +115,9 @@ def process_file_workflow(
     # Backbone -> typed vector commands, persisted later via the deferred-
     # write aggregate (``db.ml.replace_song_inference_results``) scoped by backbone.
     backbone_vector_commands: dict[str, list[BackboneVectorWrite]] = {}
-    # Compute model suite hash once for vector persistence (not per backbone)
-    model_suite_hash = compute_model_suite_hash(config.models_dir)
+    # The suite hash is the startup-computed tagger_version (same function over the same
+    # models_dir, see ConfigService.make_processor_config); never rescan the model tree per song.
+    model_suite_hash = config.tagger_version
 
     # Load audio ONCE before the backbone loop (both backbones use same sample rate)
     # This eliminates redundant fork-isolated loads + chromaprint computations

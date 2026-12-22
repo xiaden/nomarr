@@ -14,9 +14,14 @@ thread.
 from __future__ import annotations
 
 import logging
+import posixpath
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
+from nomarr.components.library.folder_analysis_comp import measure_folder
+from nomarr.components.library.library_scan_file_ops_comp import keep_folder_cache_after_own_writes
 from nomarr.components.library.reconciliation_comp import (
     claim_files_for_reconciliation,
     count_files_needing_reconciliation,
@@ -177,11 +182,28 @@ def reconcile_tags_batch(
         finally:
             db.release_thread_session()
 
+    # Our renames move each written folder's mtime. Read every folder before its first
+    # write and after its last, then carry the scan cache over, so the next quick scan
+    # still skips folders that only we changed.
+    library_root = Path(current_library.root_path)
+    folder_of = {candidate.identity: posixpath.dirname(candidate.song.normalized_path) for candidate in claimed_files}
+    writes_left = Counter(folder_of.values())
+    folder_before = {folder: measure_folder(library_root / folder) for folder in writes_left if folder}
+
+    def _folder_done(file_key: SongIdentity) -> None:
+        folder = folder_of[file_key]
+        writes_left[folder] -= 1
+        if writes_left[folder] == 0 and folder:
+            keep_folder_cache_after_own_writes(
+                db, library, folder, folder_before[folder], measure_folder(library_root / folder)
+            )
+
     conflict: LibraryOperationConflict | None = None
     with ThreadPoolExecutor(max_workers=WRITE_CONCURRENCY, thread_name_prefix="tag-write") as pool:
         futures = {pool.submit(_write_one, candidate.identity): candidate.identity for candidate in claimed_files}
         for future in as_completed(futures):
             file_key = futures[future]
+            _folder_done(file_key)
             if future.cancelled():
                 # Never started after a conflict: hand its claim back.
                 try:

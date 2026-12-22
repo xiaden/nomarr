@@ -95,7 +95,11 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     with (
         caplog.at_level(logging.WARNING, logger="nomarr.workflows.processing.process_file_wf"),
         patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
+        # The suite hash is the startup tagger_version: a per-file rescan of the model tree must not happen.
+        patch(
+            "nomarr.components.ml.onnx.ml_discovery_comp.compute_model_suite_hash",
+            side_effect=AssertionError("model tree rescanned per file"),
+        ),
         patch(
             "nomarr.workflows.processing.process_file_wf.load_audio_mono",
             return_value=LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=120.0),
@@ -125,7 +129,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     mock_db.ml.model_output_index_map.assert_called_once_with()
     persist_vector_mock.assert_called_once()
     assert persist_vector_mock.call_args.args[0] == "bb1"
-    assert persist_vector_mock.call_args.args[2] == "suite-hash"
+    assert persist_vector_mock.call_args.args[2] == config.tagger_version
     assert result.tags is not None
     assert result.tags.to_dict() == {"tagger_version": ("v-test",)}
     assert result.deferred_writes is not None
@@ -188,7 +192,6 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
 
     with (
         patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
         patch(
             "nomarr.workflows.processing.process_file_wf.load_audio_mono",
             side_effect=AudioLoadCrashError("decoder unavailable"),
@@ -235,7 +238,6 @@ def test_all_heads_skipped_returns_tags_none() -> None:
 
     with (
         patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
         patch(
             "nomarr.workflows.processing.process_file_wf.load_audio_mono",
             return_value=LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0),
@@ -339,7 +341,6 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
 
     with (
         patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
         patch("nomarr.workflows.processing.process_file_wf.load_audio_mono") as load,
     ):
         result = process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
@@ -362,7 +363,6 @@ def test_the_worker_fingerprints_only_songs_without_a_stored_fingerprint(stored:
 
     with (
         patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.compute_model_suite_hash", return_value="suite-hash"),
         patch("nomarr.workflows.processing.process_file_wf.stored_chromaprint", return_value=stored),
         patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp") as fingerprint,
         patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
@@ -421,7 +421,6 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
     wf = "nomarr.workflows.processing.process_file_wf"
     with (
         patch(f"{wf}.build_library_path_from_db", return_value=library_path),
-        patch(f"{wf}.compute_model_suite_hash", return_value="suite-hash"),
         patch(f"{wf}.stored_chromaprint", return_value="fp"),
         patch(f"{wf}.compute_backbone_embeddings", return_value=separate_result) as separate,
         patch(f"{wf}.run_heads", return_value=heads_result) as heads,

@@ -53,6 +53,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 HEALTH_FRAME_INTERVAL_S = 3.0  # Send health frame every 3 seconds (faster than 5s staleness check)
 IDLE_SLEEP_S = 1.0  # Sleep when no work available
+# Minimum gap between idle pipeline-completion DB checks per worker. The first idle poll
+# after work (or after start) always checks, so completion is detected promptly.
+IDLE_PIPELINE_CHECK_INTERVAL_S = 30.0
 HEALTH_FRAME_PREFIX = "HEALTH|"
 IDLE_FRAME_PREFIX = "IDLE|"  # Frame prefix for idle/active state signals
 PREFETCH_SHUTDOWN_WAIT_S = 120.0  # A started decode cannot be interrupted; wait for it on stop
@@ -105,6 +108,25 @@ def _validate_database_url(database_url: str) -> None:
     parsed_url = make_url(database_url)
     if not parsed_url.drivername.startswith("postgresql") or not parsed_url.database:
         raise ValueError("database URL must be a PostgreSQL URL with a database name")
+
+
+class _IdleCheckLimiter:
+    """Rate-limits the idle pipeline-completion check with a monotonic clock."""
+
+    def __init__(self, interval_s: float = IDLE_PIPELINE_CHECK_INTERVAL_S) -> None:
+        self._interval_s = interval_s
+        self._next_due: float | None = None  # None: check on the next idle poll
+
+    def due(self, now: float) -> bool:
+        """Return True (and arm the next deadline) when a check should run now."""
+        if self._next_due is not None and now < self._next_due:
+            return False
+        self._next_due = now + self._interval_s
+        return True
+
+    def reset(self) -> None:
+        """Work was done: the next idle poll checks immediately."""
+        self._next_due = None
 
 
 def _check_idle_pipeline_completion(db: Database, health_pipe: multiprocessing.connection.Connection | None) -> int:
@@ -575,9 +597,11 @@ class DiscoveryWorker(multiprocessing.Process):
             self._record_time("write_wait", internal_ms().value - started)
             pending_write = None
         if result.head_results.get("_crash", {}).get("status") == "crash":
-            logger.warning(
-                "[%s] Decoder crash while processing %s; leaving unprocessed for retry", self.worker_id, file_path
-            )
+            # Errored keeps the song and its data but takes it out of the queue until the
+            # file changes on disk or errored songs are retried; releasing it alone would
+            # re-claim the same undecodable file at once, hundreds of times a minute.
+            logger.warning("[%s] Decoder crash while processing %s; marked errored", self.worker_id, file_path)
+            transition_song_state(db, [song], STATE_NOT_ERRORED, STATE_ERRORED)
             release_claim(db, song, self.worker_id)
             return None, False
         if result.heads_processed == 0 and result.tags_written == 0:
@@ -700,6 +724,7 @@ class DiscoveryWorker(multiprocessing.Process):
         recovering_until: float | None = None
         idle_consecutive_polls = 0
         idle_frame_sent: bool = False
+        idle_check_limiter = _IdleCheckLimiter()
         # Named at the OS level; with NOMARR_IO_THREAD_NICE they also take their own priority.
         io_nice = io_thread_nice()
         write_executor = ThreadPoolExecutor(
@@ -742,7 +767,8 @@ class DiscoveryWorker(multiprocessing.Process):
                         logger.debug("[%s] Sent idle frame to main process", self.worker_id)
                     logger.debug("[%s] No work found, sleeping %.1fs", self.worker_id, IDLE_SLEEP_S)
                     onnx_cache, cache_warmed = self._evict_idle_cache(onnx_cache, last_work_time, cache_warmed)
-                    _check_idle_pipeline_completion(db, self._health_pipe)
+                    if idle_check_limiter.due(internal_s().value):
+                        _check_idle_pipeline_completion(db, self._health_pipe)
                     time.sleep(IDLE_SLEEP_S)
                     continue
 
@@ -751,6 +777,7 @@ class DiscoveryWorker(multiprocessing.Process):
                     self._send_idle_frame(False)
                     idle_frame_sent = False
                 idle_consecutive_polls = 0
+                idle_check_limiter.reset()  # first idle poll after work checks immediately
                 last_work_time = internal_s().value
                 loop_started = internal_ms().value
                 recovering_until = self._check_resource_headroom(db, song, rm_config)

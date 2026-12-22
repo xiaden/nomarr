@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, ChevronDown, GitMerge, Minus, Plus, RefreshCw, Trash2, Undo2, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { SOUND_HOW, SOUND_INTRO } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
@@ -28,6 +28,9 @@ type FixAlbum = components["schemas"]["AlbumGenreFixesResponse"];
 type FixSong = components["schemas"]["SongGenreFixesResponse"];
 
 const PAGE = 30;
+
+/** Shown for a song the index does not hold while the index is still updating (new or moved songs). */
+const NOT_IN_INDEX_YET = "Waiting for the sound index to finish updating.";
 
 function percent(share: number) {
   return `${Math.round(share * 100)}%`;
@@ -104,19 +107,42 @@ function ErrorText({ error }: { error: Error | null }) {
   return error ? <Status kind="error">{error.message}</Status> : null;
 }
 
-function SoundIndex() {
-  const queryClient = useQueryClient();
-  const status = useQuery({
+/** The sound index's status, shared by the header and the rows (one request). */
+function useSoundIndexStatus() {
+  return useQuery({
     queryKey: ["curate", "sound", "status"],
     queryFn: async () => unwrap(await api.GET("/api/web/genre-sound/status")),
-    refetchInterval: (query) => (query.state.data?.building || query.state.data?.ready === false ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.building || query.state.data?.stale || query.state.data?.ready === false ? 2000 : false,
   });
+}
+
+/** Whether the sound index is up to date; while it is not, a song missing from it may just be new or moved. */
+function useSoundIndexSettled() {
+  const data = useSoundIndexStatus().data;
+  return Boolean(data?.ready && !data.building && !data.error && !data.stale);
+}
+
+function SoundIndex() {
+  const queryClient = useQueryClient();
+  const status = useSoundIndexStatus();
   const rebuild = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/genre-sound/rebuild")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["curate", "sound"] }),
   });
   const data = status.data;
-  const settled = data?.ready && !data.building && !data.error && !data.stale;
+  const settled = Boolean(data?.ready && !data.building && !data.error && !data.stale);
+  // When an update Nomarr started on its own finishes, the lists were read from the old index: read them again.
+  const wasSettled = useRef(settled);
+  useEffect(() => {
+    if (settled && !wasSettled.current) {
+      void queryClient.invalidateQueries({
+        queryKey: ["curate", "sound"],
+        predicate: (query) => query.queryKey[2] !== "status",
+      });
+    }
+    wasSettled.current = settled;
+  }, [settled, queryClient]);
   const texts = {
     name: "sound index",
     buildingText: "Comparing every song with every other one (about a minute)…",
@@ -136,7 +162,10 @@ function SoundIndex() {
       )}
       {/* Rebuilding is a power tool: it lives behind Advanced, never in the way of the list. */}
       <Advanced id="curate.sound-index" title="Sound index">
-        <IndexState {...texts} status={data} onBuild={() => rebuild.mutate()} pending={rebuild.isPending} />
+        {/* While it is updating, the progress above already says so; here it would only repeat. */}
+        {settled && (
+          <IndexState {...texts} status={data} onBuild={() => rebuild.mutate()} pending={rebuild.isPending} />
+        )}
         {rebuild.isError && <Status kind="error">{rebuild.error.message}</Status>}
       </Advanced>
     </>
@@ -514,6 +543,7 @@ function songKey(value: SmallValue, song: SmallSong) {
 }
 
 function SmallSongRow({ song, value, targets }: { song: SmallSong; value: SmallValue; targets: string[] }) {
+  const indexSettled = useSoundIndexSettled();
   const refresh = useCurateRefresh();
   const undo = useUndo();
   // The song's own sound-alikes first, then the genre's.
@@ -553,7 +583,7 @@ function SmallSongRow({ song, value, targets }: { song: SmallSong; value: SmallV
             <TellingList votes={song.telling} />
           </span>
         ) : (
-          <span className="text-sm text-muted">Not analysed yet.</span>
+          <span className="text-sm text-muted">{indexSettled ? "Not analysed yet." : NOT_IN_INDEX_YET}</span>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {options.length > 0 && (
@@ -603,6 +633,7 @@ function SmallSongRow({ song, value, targets }: { song: SmallSong; value: SmallV
 }
 
 function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boolean; onGone: () => void }) {
+  const indexSettled = useSoundIndexSettled();
   const refresh = useCurateRefresh();
   const undo = useUndo();
   const [open, setOpen] = useState(value.members.length <= 5);
@@ -649,7 +680,9 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
           <TellingList votes={value.values.slice(0, 4)} />
         </div>
       ) : (
-        <p className="text-sm text-muted">Not analysed yet, so nothing to compare with.</p>
+        <p className="text-sm text-muted">
+          {indexSettled ? "Not analysed yet, so nothing to compare with." : NOT_IN_INDEX_YET}
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!kept && value.values.length > 0 && (

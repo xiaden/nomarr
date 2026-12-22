@@ -46,11 +46,14 @@ export function describeLibrary(
     const scan = status?.scan;
     return {
       headline: "Reading your files",
-      // Until the folder listing is done there is no total: say so and show a moving bar.
-      detail: scan?.files_found
+      // While the folder walk runs, files_found counts up and nothing is checked yet:
+      // show the growing count and a moving bar, then "X of Y checked" once checking starts.
+      detail: scan?.files_processed
         ? `${n(scan.files_processed)} of ${n(scan.files_found)} files checked`
-        : "Finding your files…",
-      progress: scan?.files_found
+        : scan?.files_found
+          ? `Finding your files… ${n(scan.files_found)} found`
+          : "Finding your files…",
+      progress: scan?.files_processed
         ? { done: scan.files_processed, total: scan.files_found }
         : { done: 0, total: 0, unknown: true },
       steps,

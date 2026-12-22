@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
+from nomarr.components.library.work_dir_comp import work_dir
 from nomarr.components.tagging import safe_write_comp
 from nomarr.components.tagging.safe_write_comp import (
     SafeWriteResult,
@@ -544,8 +545,9 @@ class TestSafeWriteHardlinkAtomicity:
         assert backup.exists()
         assert backup.read_bytes() == _OLD_BYTES
         assert not original.exists()
-        ignore_dir = tmp_path / ".ignore"
-        assert not ignore_dir.exists() or not any(ignore_dir.iterdir())
+        # Only the backup is left, and it sits in the work folder, never beside the song.
+        assert [p for p in work_dir(tmp_path).rglob("*") if p.is_file()] == [backup]
+        assert backup.is_relative_to(work_dir(tmp_path))
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
 
 
@@ -590,7 +592,8 @@ class TestSafeWriteStaleBackupProvenance:
         original = tmp_path / "song.mp3"
         original.write_bytes(_OLD_BYTES)
         monkeypatch.setattr(safe_write_comp.uuid, "uuid4", lambda: SimpleNamespace(hex="deadbeef"))
-        exact_backup = tmp_path / ".song.mp3.deadbeef.nomarr-bak"
+        exact_backup = work_dir(tmp_path) / "bak" / "song.mp3.deadbeef.nomarr-bak"
+        exact_backup.parent.mkdir(parents=True)
         exact_backup.write_bytes(b"pre-existing backup")
         library_path = _make_library_path(original)
         real_stat = os.stat
@@ -808,9 +811,7 @@ class TestSafeWriteNonOSErrorContainment:
     @staticmethod
     def _leftover_artifacts(base: Path) -> list[str]:
         names = _leftover_names(base, ".nomarr-tmp") + _leftover_names(base, ".nomarr-bak")
-        ignore = base / ".ignore"
-        if ignore.is_dir():
-            names += [p.name for p in ignore.iterdir()]
+        names += [p.name for p in work_dir(base).rglob("*") if p.is_file()]
         return names
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
@@ -981,3 +982,50 @@ class TestProbeAudioProperties:
         assert result.fs_fact is None
         # The probe fails before any copy/write, so the original is untouched on disk.
         assert target.read_bytes() == _OLD_BYTES
+
+
+class TestHardlinkProbeCache:
+    """The work-folder link probe runs once per filesystem, not once per song (#176)."""
+
+    @pytest.fixture(autouse=True)
+    def _empty_probe_cache(self) -> None:
+        safe_write_comp._hardlink_probes.clear()
+
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    def test_many_songs_probe_the_work_folder_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Deciding the write strategy for five songs probes hard links once.
+
+        """
+        work = tmp_path / "work"
+        work.mkdir()
+        probes: list[Path] = []
+        real_probe = safe_write_comp._probe_hardlinks
+        monkeypatch.setattr(
+            safe_write_comp, "_probe_hardlinks", lambda folder: probes.append(folder) or real_probe(folder)
+        )
+        songs = [tmp_path / f"{n}.flac" for n in range(5)]
+
+        answers = {safe_write_comp._supports_hardlinks(song, work) for song in songs}
+
+        assert len(probes) == 1
+        assert len(answers) == 1
+        assert list(work.iterdir()) == []
+
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    def test_a_refused_backup_link_makes_the_next_write_probe_again(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A backup link the filesystem refuses fails that write and drops the cached probe.
+
+        """
+        work = tmp_path / "work"
+        work.mkdir()
+        monkeypatch.setattr(safe_write_comp, "_probe_hardlinks", lambda _folder: True)
+        song = tmp_path / "song.flac"
+        assert safe_write_comp._supports_hardlinks(song, work) is True
+        assert safe_write_comp._hardlink_probes
+
+        safe_write_comp._forget_hardlink_probe(work)
+
+        assert safe_write_comp._hardlink_probes == {}
+        assert errno.EXDEV in safe_write_comp._LINK_UNSUPPORTED_ERRNOS

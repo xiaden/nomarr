@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, cast
 
-from sqlalchemy import BigInteger, Table, delete, exists, func, literal, select
+from sqlalchemy import BigInteger, Table, and_, delete, exists, func, literal, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.file_states import (
@@ -33,11 +33,25 @@ from nomarr.persistence.sql.primitives import insert_one
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from sqlalchemy import Select
+    from sqlalchemy import ColumnElement, Select
     from sqlalchemy.orm import Session, scoped_session
 
 _A: Table = SongStateAssignment.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
 _S: Table = SongState.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
+
+
+def _song_ids_in_states(names: Sequence[str]) -> Select[int]:
+    return select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(names)))
+
+
+def _library_songs_in_states(
+    songs: Table, library_id: int, states: Sequence[str], excluding_states: Sequence[str]
+) -> ColumnElement[bool]:
+    """The library's songs in any of *states* and none of *excluding_states*."""
+    condition = and_(songs.c.library_id == library_id, songs.c.id.in_(_song_ids_in_states(states)))
+    if excluding_states:
+        condition = and_(condition, songs.c.id.not_in(_song_ids_in_states(excluding_states)))
+    return condition
 
 
 def next_song_in_state_statement(
@@ -58,10 +72,7 @@ def next_song_in_state_statement(
     libraries = cast("Table", Library.__table__)
     claims = cast("Table", WorkerClaim.__table__)
 
-    def in_states(names: Sequence[str]) -> Select[int]:
-        return select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(names)))
-
-    candidates = in_states([state]).distinct().cte("candidates").prefix_with("MATERIALIZED")
+    candidates = _song_ids_in_states([state]).distinct().cte("candidates").prefix_with("MATERIALIZED")
     stmt = (
         select(songs.c.id)
         .select_from(candidates)
@@ -69,7 +80,7 @@ def next_song_in_state_statement(
         .join(libraries, libraries.c.id == songs.c.library_id)
     )
     if excluding_states:
-        stmt = stmt.where(songs.c.id.not_in(in_states(excluding_states)))
+        stmt = stmt.where(songs.c.id.not_in(_song_ids_in_states(excluding_states)))
     if exclude_claimed:
         claimed = exists().where(claims.c.value["file_id"].astext.cast(BigInteger) == songs.c.id)
         stmt = stmt.where(~claimed)
@@ -218,28 +229,35 @@ class SongStateRepository:
             return {(int(r[0]), str(r[1])): int(r[2]) for r in self._session.execute(stmt).all()}
 
     def list_library_song_ids_in_states(
-        self, library_id: int, states: Sequence[str], *, limit: int | None = None
+        self,
+        library_id: int,
+        states: Sequence[str],
+        *,
+        excluding_states: Sequence[str] = (),
+        limit: int | None = None,
     ) -> list[int]:
-        """Distinct ids of the library's songs in any of *states*, ordered by normalized path."""
+        """Distinct ids of the library's songs in any of *states* and none of *excluding_states*, by path."""
         songs = cast("Table", Song.__table__)
         with map_persistence_exceptions(self._session):
-            inner = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(states)))
             stmt = (
                 select(songs.c.id)
-                .where(songs.c.library_id == library_id, songs.c.id.in_(inner))
+                .where(_library_songs_in_states(songs, library_id, states, excluding_states))
                 .order_by(songs.c.normalized_path)
             )
             if limit is not None:
                 stmt = stmt.limit(limit)
             return [row[0] for row in self._session.execute(stmt).all()]
 
-    def count_library_songs_in_states(self, library_id: int, states: Sequence[str]) -> int:
-        """Count the library's distinct songs in any of *states*."""
+    def count_library_songs_in_states(
+        self, library_id: int, states: Sequence[str], *, excluding_states: Sequence[str] = ()
+    ) -> int:
+        """Count the library's distinct songs in any of *states* and none of *excluding_states*."""
         songs = cast("Table", Song.__table__)
         with map_persistence_exceptions(self._session):
-            inner = select(_A.c.song_id).join(_S, _S.c.id == _A.c.state_id).where(_S.c.name.in_(list(states)))
             stmt = (
-                select(func.count()).select_from(songs).where(songs.c.library_id == library_id, songs.c.id.in_(inner))
+                select(func.count())
+                .select_from(songs)
+                .where(_library_songs_in_states(songs, library_id, states, excluding_states))
             )
             return int(self._session.execute(stmt).scalar() or 0)
 
