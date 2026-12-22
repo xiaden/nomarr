@@ -8,15 +8,17 @@ The Deezer API returns track data including ISRC codes when available.
 
 import logging
 from typing import Any
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
+from nomarr.helpers.constants import DEEZER_HOST, DEEZER_MAX_REDIRECTS, PLAYLIST_FETCH_TIMEOUT_S
 from nomarr.helpers.dto.playlist_import_dto import PlaylistMetadata, PlaylistTrackInput
 
 logger = logging.getLogger(__name__)
 
 _DEEZER_API_BASE = "https://api.deezer.com"
-_REQUEST_TIMEOUT = 30  # seconds
+_REQUEST_TIMEOUT = PLAYLIST_FETCH_TIMEOUT_S
 
 
 class DeezerFetchError(Exception):
@@ -38,22 +40,40 @@ def resolve_short_link(short_url: str) -> str:
         DeezerFetchError: If the short link cannot be resolved
 
     """
+    url = f"https://{short_url.split('://', 1)[-1]}"  # short links are always fetched over HTTPS
     try:
-        # Follow redirects but don't download full response
-        response = requests.head(short_url, allow_redirects=True, timeout=_REQUEST_TIMEOUT)
-        final_url = response.url
-
-        # Extract playlist ID from final URL (e.g., deezer.com/playlist/12345)
-        if "/playlist/" in final_url:
-            parts = final_url.split("/playlist/")
-            if len(parts) >= 2:
-                # Remove any query params
-                return parts[1].split("?")[0].split("/")[0]
-
-        raise DeezerFetchError(f"Short link did not resolve to a playlist URL: {final_url}")
-
+        for _ in range(DEEZER_MAX_REDIRECTS + 1):
+            if not _is_deezer_https(url):
+                raise DeezerFetchError("Short link redirected outside Deezer")
+            response = requests.head(url, allow_redirects=False, timeout=_REQUEST_TIMEOUT)
+            if not response.is_redirect:
+                return _playlist_id_from(url)
+            url = urljoin(url, response.headers["location"])
     except requests.RequestException as e:
         raise DeezerFetchError(f"Failed to resolve short link: {e}") from e
+    raise DeezerFetchError("Short link redirected too many times")
+
+
+def _is_deezer_https(url: str) -> bool:
+    """Whether *url* is HTTPS on deezer.com or one of its subdomains, with no credentials or port."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    return (
+        parts.scheme == "https"
+        and parts.username is None
+        and parts.port is None
+        and (host == DEEZER_HOST or host.endswith(f".{DEEZER_HOST}"))
+    )
+
+
+def _playlist_id_from(url: str) -> str:
+    """The numeric playlist id in a deezer.com playlist URL (e.g. /us/playlist/12345)."""
+    segments = urlsplit(url).path.split("/")
+    if "playlist" in segments:
+        index = segments.index("playlist") + 1
+        if index < len(segments) and segments[index].isdigit():
+            return segments[index]
+    raise DeezerFetchError(f"Short link did not resolve to a playlist URL: {url}")
 
 
 def fetch_deezer_playlist(
@@ -73,11 +93,15 @@ def fetch_deezer_playlist(
         DeezerFetchError: If the API request fails or playlist not found
 
     """
+    if not playlist_id.isdigit():
+        raise DeezerFetchError(f"Deezer playlist id is not numeric: {playlist_id!r}")
     url = f"{_DEEZER_API_BASE}/playlist/{playlist_id}"
 
     try:
-        response = requests.get(url, timeout=_REQUEST_TIMEOUT)
+        response = requests.get(url, allow_redirects=False, timeout=_REQUEST_TIMEOUT)
         response.raise_for_status()
+        if response.is_redirect:
+            raise DeezerFetchError("Deezer API redirected; not followed")
         data = response.json()
 
     except requests.RequestException as e:
@@ -109,8 +133,11 @@ def fetch_deezer_playlist(
             logger.warning("[deezer] Ignoring next-page link outside the Deezer API")
             break
         try:
-            response = requests.get(next_url, timeout=_REQUEST_TIMEOUT)
+            response = requests.get(next_url, allow_redirects=False, timeout=_REQUEST_TIMEOUT)
             response.raise_for_status()
+            if response.is_redirect:
+                logger.warning("[deezer] Next page redirected; not followed")
+                break
             page_data = response.json()
             tracks.extend(_extract_tracks(page_data.get("data", [])))
             next_url = page_data.get("next")

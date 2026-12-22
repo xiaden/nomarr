@@ -107,12 +107,9 @@ class LibrarySongsMixin:
         return result
 
     def cleanup_orphaned_tags(self) -> TagCleanupResult:
-        """Delete tag definitions no song uses; returns orphaned_count and deleted_count."""
+        """Delete tag definitions no song uses; returns removed_tags."""
         result = cleanup_orphaned_tags_workflow(self.db)
-        return TagCleanupResult(
-            orphaned_count=result["orphaned_count"],
-            deleted_count=result["deleted_count"],
-        )
+        return TagCleanupResult(removed_tags=result["removed_tags"])
 
     def get_song_tags(self, song: SongIdentity, nomarr_only: bool = False) -> FileTagsResult:
         """Get all tags for a specific song.
@@ -162,7 +159,7 @@ class LibrarySongsMixin:
                 - "mark_invalid": Keep files but log warnings (default)
                 - "delete_invalid": Remove only genuine config/semantic invalidity
                   (``status == "invalid_config"`` with no filesystem fact); filesystem
-                  absence, including not-found rows, is reported and preserved because
+                  absence is reported and preserved because
                   scanner reconciliation owns absence-based deletion
             batch_size: Number of files to process per batch (default: 1000)
 
@@ -171,10 +168,6 @@ class LibrarySongsMixin:
                 - total_files: Total files checked
                 - valid_files: Files that passed validation
                 - invalid_config: Files outside current library roots
-                - not_found: Retained for wire compatibility; resolution no longer
-                  produces this status (a missing file resolves to ``valid`` because
-                  resolution performs no disk probe; ``fs_fact`` is recorded only when
-                  a filesystem operation fails)
                 - unknown_status: Config mapping looks okay but a filesystem fact was observed
                 - deleted_files: Config/semantic-invalid files removed when
                   ``policy="delete_invalid"``; filesystem-absence rows are preserved
@@ -239,19 +232,26 @@ class LibrarySongsMixin:
                 If None, retries all errored songs.
 
         Returns:
-            RetryErroredResult with count of retried songs
+            RetryErroredResult: ``changed_songs`` (errored songs reset for retry),
+            ``unchanged_songs`` (requested songs that are not errored, so left alone)
+            and ``missing_songs`` (requested songs not in the library).
 
         Raises:
             ValueError: If library does not exist
 
         """
         self._get_library_or_error(library)
-        errored = get_errored_song_ids(self.db, library)
+        errored = get_errored_song_ids(self.db, library, limit=None)
+        missing = 0
+        unchanged = 0
         if songs:
-            allowed = set(songs)
+            requested = list(dict.fromkeys(songs))
+            allowed = set(requested)
             errored = [locator for locator in errored if locator in allowed]
+            found = {song.normalized_path for song in self.db.library.list_songs_by_identity(requested)}
+            missing = sum(1 for locator in requested if locator.normalized_path not in found)
+            unchanged = len(requested) - missing - len(errored)
         if errored:
             transition_song_state(self.db, errored, STATE_ERRORED, STATE_NOT_ERRORED)
             transition_song_state(self.db, errored, STATE_PROCESSED, STATE_NOT_PROCESSED)
-        cleared = len(errored)
-        return RetryErroredResult(retried=cleared)
+        return RetryErroredResult(changed_songs=len(errored), unchanged_songs=unchanged, missing_songs=missing)

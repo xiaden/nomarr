@@ -24,6 +24,7 @@ from nomarr.helpers.config_schema import (
     DynamicConfig,
     StaticConfig,
 )
+from nomarr.helpers.constants.worker_limits import TAGGER_WORKER_COUNT_MAX, TAGGER_WORKER_COUNT_MIN
 from nomarr.helpers.database_url_helper import database_url
 from nomarr.helpers.dto.config_dto import ConfigResult, GetInternalInfoResult, WebConfigResult
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
@@ -60,7 +61,6 @@ INTERNAL_WORKER_ENABLED = True  # Start worker on startup
 INTERNAL_LIBRARY_SCAN_POLL_INTERVAL = 10  # Library scanner poll interval (seconds)
 
 # Calibration automation settings
-INTERNAL_CALIBRATION_MIN_FILES = 100  # Min files before auto-calibration
 INTERNAL_CALIBRATION_QUALITY_THRESHOLD = 0.85  # Don't recalibrate if quality > this
 
 # Calibration drift thresholds
@@ -304,7 +304,7 @@ class ConfigService:
         if pool_key in cfg and cfg[pool_key] not in (None, ""):
             count = int(cfg[pool_key])
             self._logger.debug(f"[ConfigService] Using {pool_key}={count}")
-            return max(1, min(8, count))
+            return max(TAGGER_WORKER_COUNT_MIN, min(TAGGER_WORKER_COUNT_MAX, count))
 
         # Default to 1
         self._logger.debug(f"[ConfigService] No {pool_key} configured, defaulting to 1 for {kind} pool")

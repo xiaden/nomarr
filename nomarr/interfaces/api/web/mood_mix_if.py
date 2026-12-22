@@ -13,7 +13,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from nomarr.facades.library import LibraryFacade  # FastAPI resolves Annotated[...] at route registration
 from nomarr.facades.mood_mix import MoodMixFacade, MoodMixUnavailableError
 from nomarr.interfaces.api.auth import verify_session
-from nomarr.interfaces.api.types.mood_mix_types import MoodMixRequest, MoodMixResponse, MoodMixSong, MoodMixStatus
+from nomarr.interfaces.api.types.mood_mix_types import (
+    MoodMixRebuildStarted,
+    MoodMixRequest,
+    MoodMixResponse,
+    MoodMixSong,
+    MoodMixStatus,
+)
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_mood_mix_service, resolve_song_locator
 
 if TYPE_CHECKING:
@@ -27,10 +33,15 @@ Library = Annotated[LibraryFacade, Depends(get_library_service)]
 
 @router.get("/status", dependencies=[Depends(verify_session)])
 async def mood_mix_status(service: Service) -> MoodMixStatus:
-    """Whether the mood mix index is built, and the moods a mix can be made for."""
-    return MoodMixStatus(
-        ready=await asyncio.to_thread(service.ready), moods=cast("list[MoodName]", list(service.moods))
-    )
+    """State of the mood mix index (ready, out of date, building, failed), and the moods a mix can be made for."""
+    state = await asyncio.to_thread(service.status)
+    return MoodMixStatus(moods=cast("list[MoodName]", list(service.moods)), **state)
+
+
+@router.post("/rebuild", dependencies=[Depends(verify_session)])
+async def mood_mix_rebuild(service: Service) -> MoodMixRebuildStarted:
+    """Build the mood mix index now (it also builds itself when missing or out of date)."""
+    return MoodMixRebuildStarted(started=await asyncio.to_thread(service.rebuild))
 
 
 @router.post("", dependencies=[Depends(verify_session)])

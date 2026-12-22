@@ -222,18 +222,17 @@ class TaggingQueryMixin:
             tags=list(carrier.tags) if isinstance(carrier, TaggedSong) else [],
         )
 
-    def get_unique_tag_values(self, tag_key: str, nomarr_only: bool = False) -> UniqueTagKeysResult:
+    def get_unique_tag_values(self, tag_key: str) -> UniqueTagKeysResult:
         """Get all unique values for a specific tag key.
 
         Args:
             tag_key: Tag key to query (e.g., "genre", "nom:mood-strict").
-            nomarr_only: If True, only return Nomarr-generated tag values.
 
         Returns:
             UniqueTagKeysResult DTO with tag_keys list and total count.
 
         """
-        values = get_unique_tag_values(self.db, tag_key, nomarr_only)
+        values = get_unique_tag_values(self.db, tag_key)
         return UniqueTagKeysResult(tag_keys=values, count=len(values), calibration=None, library_id=None)
 
     def get_unique_mood_values(self, mood_tier: str = "mood-strict", limit: int = 100) -> UniqueTagKeysResult:
@@ -251,12 +250,9 @@ class TaggingQueryMixin:
         return UniqueTagKeysResult(tag_keys=values, count=len(values), calibration=None, library_id=None)
 
     def cleanup_orphaned_tags(self) -> TagCleanupResult:
-        """Delete tag definitions no song uses; returns orphaned_count and deleted_count."""
+        """Delete tag definitions no song uses; returns removed_tags."""
         result = cleanup_orphaned_tags_workflow(self.db)
-        return TagCleanupResult(
-            orphaned_count=result["orphaned_count"],
-            deleted_count=result["deleted_count"],
-        )
+        return TagCleanupResult(removed_tags=result["removed_tags"])
 
     def search_songs_by_tag(
         self,

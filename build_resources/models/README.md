@@ -75,6 +75,10 @@ in the graph's own ONNX metadata (`license`, `license_url`, `attribution`, `modi
 `changes`), so they travel with the file. Both are written by
 `scripts/tools/build_pipeline_models.py`.
 
+The graphs are derived, so they are not committed: the image build's `pipelines` stage
+(`dockerfile`) makes them from the models in this directory and ships them in `/app/models`.
+In a checkout, run the script (see its docstring) to make them.
+
 `frontend/log-mel-*.onnx` is Nomarr's own log-mel spectrogram (`scripts/tools/build_mel_frontend.py`).
 It contains no Essentia model weights. It is part of Nomarr, which is also CC BY-NC-SA 4.0.
 
@@ -89,7 +93,7 @@ models/
 ├── effnet/
 │   ├── embeddings/     # discogs-effnet backbone (.onnx)
 │   ├── heads/softmax/  # classification heads (.onnx)
-│   └── pipeline/       # fused graph (adaptation, see above) + pipeline.json
+│   └── pipeline/       # fused graph (adaptation, see above) + pipeline.json; built, not committed
 ├── musicnn/
 │   ├── embeddings/     # msd-musicnn backbone (.onnx)
 │   ├── heads/softmax/

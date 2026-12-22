@@ -79,7 +79,7 @@ class TestReadTagsFromFile:
             relative="song.mp3",
             absolute=Path("/music/song.mp3"),
             library_id=1,
-            status="not_found",
+            status="invalid_config",
             reason="missing on disk",
         )
         with pytest.raises(ValueError, match="invalid path"):

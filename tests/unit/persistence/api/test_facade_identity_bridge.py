@@ -70,13 +70,13 @@ class TestLibraryIdentityBoundary:
 class TestNoFacadeTransactionApi:
     """The bridge adds no facade transaction context (AR-SDR-4)."""
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_song_bridge_exposes_no_transaction_api(self) -> None:
         songs, _, _ = _make_songs_db()
         assert not hasattr(songs, "transaction")
         assert not hasattr(songs, "_require_transaction")
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_root_database_exposes_no_transaction_api(self) -> None:
         assert not hasattr(Database, "transaction")
         assert not hasattr(Database, "_require_transaction")
@@ -96,7 +96,7 @@ class TestSealedTagSurfaceNoIntegerParams:
     )
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_library_tags_db_methods_take_no_song_id_or_tag_id(self) -> None:
         for name in self._SEALED:
             params = inspect.signature(getattr(LibraryTagsDb, name)).parameters
@@ -104,7 +104,7 @@ class TestSealedTagSurfaceNoIntegerParams:
             assert "tag_id" not in params, f"{name} must not take tag_id"
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_library_db_tag_forwarders_take_no_song_id_or_tag_id(self) -> None:
         for name in self._SEALED:
             params = inspect.signature(getattr(LibraryDb, name)).parameters

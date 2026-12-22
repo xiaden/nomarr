@@ -17,11 +17,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import (
-    compute_promotion_ef_construction,
-    list_hot_vector_targets,
-)
+from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import list_hot_vector_targets
 from nomarr.components.platform import locks_comp
+from nomarr.helpers.constants.vector_promotion import PROMOTION_LOCK_TTL_SECONDS, PROMOTION_STALE_LOCK_MS
 from nomarr.workflows.platform.promote_and_rebuild_vectors_wf import promote_and_rebuild_workflow
 
 if TYPE_CHECKING:
@@ -40,7 +38,7 @@ def idle_promotion_vectors_workflow(db: Database, worker_id: str, models_dir: st
     1. Find backbones with pending hot vectors.
     2. Reap stale locks (crashed workers, >10 min).
     3. For each target, attempt to acquire lock.
-    4. If acquired, compute nlists, promote and rebuild (lock always released).
+    4. If acquired, promote and rebuild (lock always released).
 
     Args:
         db: Database instance (thread-safe via SQLAlchemy connection pooling).
@@ -64,11 +62,11 @@ def idle_promotion_vectors_workflow(db: Database, worker_id: str, models_dir: st
     )
 
     # Step 2: Reap stale locks (crashed workers, >10 minutes)
-    locks_comp.reap_stale_locks(db, worker_id, stale_after_ms=600_000)
+    locks_comp.reap_stale_locks(db, worker_id, stale_after_ms=PROMOTION_STALE_LOCK_MS)
 
-    # Step 3-4: Acquire lock, compute nlists, promote and rebuild
+    # Step 3-4: Acquire lock, promote and rebuild
     promoted = 0
-    ttl_seconds = 1800  # 30 minutes
+    ttl_seconds = PROMOTION_LOCK_TTL_SECONDS
     for backbone_id in targets:
         resource_id = f"{backbone_id}"
         if not locks_comp.acquire_distributed_lock(db, "vector_promotion", resource_id, worker_id, ttl_seconds):
@@ -80,15 +78,8 @@ def idle_promotion_vectors_workflow(db: Database, worker_id: str, models_dir: st
             continue
 
         try:
-            # TODO(S4): compute_promotion_ef_construction backbone_id should be str, not int
-            nlists = compute_promotion_ef_construction(db, backbone_id)  # type: ignore[arg-type]
-            logger.info(
-                "[%s] Promoting %s (nlists=%d)",
-                worker_id,
-                backbone_id,
-                nlists,
-            )
-            promote_and_rebuild_workflow(db, backbone_id, nlists, models_dir)
+            logger.info("[%s] Promoting %s", worker_id, backbone_id)
+            promote_and_rebuild_workflow(db, backbone_id)
             promoted += 1
         except Exception:
             logger.exception(

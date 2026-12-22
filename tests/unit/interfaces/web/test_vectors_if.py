@@ -127,7 +127,7 @@ class TestVectorSearchContract:
         assert response.status_code == 503
         assert "No vector index available" in response.json()["detail"]
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_success_maps_results_to_opaque_locators(
         self,
         client: TestClient,

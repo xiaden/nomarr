@@ -38,6 +38,7 @@ import numpy as np
 from scipy.stats import binom
 
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist
+from nomarr.helpers.constants.genre_sound import VOTERS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -45,17 +46,12 @@ if TYPE_CHECKING:
     from nomarr.components.ml.vectors.ml_sound_neighbour_comp import SoundNeighbourIndex
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
-# Voters per song: a guess, not a measured number. The index keeps more neighbours (NEIGHBOURS) so that
-# skipping same-artist and untagged ones still leaves the full count for nearly every song. Measured on 42,881
-# genre-tagged songs: 60 neighbours gave 1.6% of songs all 60 voters (median 49); 200 neighbours give 99.3%
-# (median 60, none under 5).
-VOTERS = 60
 SUGGESTIONS_PER_SONG = 3
 SONGS_PER_SMALL_VALUE = 50
 EXAMPLES_PER_GENRE = 5
 # A chance below 1e-300 underflows to 0, whose -log10 is infinite (not valid JSON); report it as 300.
 SURPRISE_CEILING = 300.0
-LABEL_TAGS = ("genre", "artist", "album", "album_artist", "albumartist", "title")
+LABEL_TAGS = ("genre", "artist", "artists", "album", "album_artist", "title")
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,13 +189,13 @@ def song_labels(values_by_song: Mapping[SongIdentity, Mapping[str, tuple[str, ..
         def first(*names: str, values: Mapping[str, tuple[str, ...]] = values) -> str:
             return next((v for name in names for v in values.get(name, ()) if v), "")
 
-        artist = first("artist", "album_artist", "albumartist")
+        artist = first("artist", "artists", "album_artist")
         out[song] = SongLabels(
             genres=tuple(dict.fromkeys(v for v in values.get("genre", ()) if v)),
             artist_key=normalize_artist(artist) if artist else "",
             artist=artist,
             album=first("album"),
-            album_artist=first("album_artist", "albumartist", "artist"),
+            album_artist=first("album_artist", "artists", "artist"),
             title=first("title"),
         )
     return out

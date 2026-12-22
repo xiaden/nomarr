@@ -168,7 +168,7 @@ class TestGetEntity:
 
 class TestListSongsForEntity:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_song_ids_and_count_via_flat_api(self) -> None:
@@ -180,7 +180,7 @@ class TestListSongsForEntity:
             "nomarr.facades.metadata.locators_for_carriers",
             return_value=[_S1, _S2],
         ):
-            result = service.list_songs_for_entity("artist", "Metallica", "artist", limit=10, offset=0)
+            result = service.list_songs_for_entity("artist", "Metallica", limit=10, offset=0)
         assert result["song_ids"] == [encode_song_locator(_S1), encode_song_locator(_S2)]
         assert all(isinstance(song_id, str) for song_id in result["song_ids"])
         assert result["total"] == 5
@@ -198,7 +198,7 @@ class TestListSongsForEntity:
         mock_db = MagicMock()
         service = _make_service(db=mock_db)
         mock_db.library.find_songs_with_tag.side_effect = [[], [MagicMock() for _ in range(100)]]
-        result = service.list_songs_for_entity("genre", "Electronic", "genre", limit=25, offset=50)
+        result = service.list_songs_for_entity("genre", "Electronic", limit=25, offset=50)
         assert result["limit"] == 25
         assert result["offset"] == 50
         assert mock_db.library.find_songs_with_tag.call_args_list == [

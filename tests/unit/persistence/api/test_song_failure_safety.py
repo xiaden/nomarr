@@ -229,7 +229,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
     injected failure or stale source (ADR-048 §4).
     """
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_destination_conflict_propagates_and_no_other_write(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         # A (library_id, path|normalized_path) destination collision surfaces as a
@@ -243,7 +243,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         song_repo.delete_song.assert_not_called()
         song_repo.upsert_songs_for_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_stale_source_returns_none_without_fabrication(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         # A stale/missing source is a repo ``False`` miss: the facade returns None
@@ -255,7 +255,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         song_repo.delete_song.assert_not_called()
         song_repo.upsert_songs_for_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_unresolvable_source_library_returns_none_without_write(self) -> None:
         songs, _, song_repo_unused, library_repo = _make_songs()
         _ = song_repo_unused
@@ -264,7 +264,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         assert songs.move_library_song(_move_command()) is None
         # No repo write is reached when the owning library cannot be resolved.
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_move_is_one_in_place_update_addressed_by_source_locator(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         song_repo.move_song.return_value = True
@@ -346,7 +346,7 @@ class TestMapperIsolation:
 
     # The raw storage row never crosses to the caller as a fallback.
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_get_song_stale_locator_is_none_miss(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         song_repo.get_song_by_normalized_path.return_value = None
@@ -368,7 +368,7 @@ class TestSongFacadeNoTransactionSurface:
     source-visible invariant for the seams characterized by this contract.
     """
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_library_songs_db_exposes_no_transaction_api(self) -> None:
         songs, _, _, _ = _make_songs()
         for name in ("transaction", "_require_transaction", "begin_transaction", "begin", "commit", "rollback"):
@@ -470,7 +470,7 @@ class TestNoResurrectionAfterRemoval:
         song_repo.delete_song.assert_called_once_with(5)
         song_repo.upsert_songs_for_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-adding-a-locator-after-its-removal-creates-a-new-song-carrying-nothing-o")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_add_after_remove_is_a_new_upsert_not_a_resurrection(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         _removable_song(song_repo)
@@ -495,8 +495,8 @@ class TestNoResurrectionAfterRemoval:
         # deletes, it inserts a NEW row via the canonical upsert.
         song_repo.delete_song.assert_called_once_with(5)
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_remove_returns_boolean_never_storage_id(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         _removable_song(song_repo, song_id=5)
@@ -522,7 +522,7 @@ class TestRestartSafeReDerivation:
     fabricated row.
     """
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_stale_locator_read_misses_without_numeric_fallback(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         song_repo.get_song_by_normalized_path.return_value = None
@@ -533,7 +533,7 @@ class TestRestartSafeReDerivation:
         # no fallback numeric/row-id resolver was consulted.
         assert [m[0] for m in song_repo.method_calls] == ["get_song_by_normalized_path"]
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_restart_stale_mutations_miss_without_fabrication(self) -> None:
         songs, song_repo, state_repo, library_repo = _make_songs()
         song_repo.get_song_by_normalized_path.return_value = None

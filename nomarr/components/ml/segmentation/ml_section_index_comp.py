@@ -22,7 +22,7 @@ from nomarr.components.ml.segmentation.ml_section_similarity_comp import Section
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import OutdatedCacheError
-from nomarr.helpers.npz_mmap_helper import npz_member
+from nomarr.helpers.npz_mmap_helper import npz_member, read_npz_meta
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-INDEX_FORMAT = 1
+INDEX_FORMAT = 2  # 2: arrays memory-mapped, song paths in the JSON meta (no pickle); older files are rebuilt
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ def build_section_index(
 def save_section_index(
     path: Path, backbone: str, threshold: float, keys: list[SongIdentity], index: SectionIndex
 ) -> None:
-    """Write the index atomically (a reader never sees a half-written file)."""
+    """Write the index atomically (a reader never sees a half-written file), uncompressed so it can be mapped."""
     path.parent.mkdir(parents=True, exist_ok=True)
     vectors, weights, counts = index.to_arrays()
     libraries = sorted({k.library.library_uuid for k in keys})
@@ -107,6 +107,7 @@ def save_section_index(
         "threshold": threshold,
         "built_at_ms": now_ms().value,
         "libraries": libraries,
+        "song_paths": [k.normalized_path for k in keys],
     }
     library_ids = {uuid: i for i, uuid in enumerate(libraries)}
     tmp = path.with_name(path.name + ".tmp.npz")
@@ -116,10 +117,15 @@ def save_section_index(
         weights=weights,
         counts=counts,
         song_library=np.array([library_ids[k.library.library_uuid] for k in keys], dtype=np.int32),
-        song_path=np.array([k.normalized_path for k in keys], dtype=object),
         meta=np.array(json.dumps(meta)),
     )
     os.replace(tmp, path)
+
+
+def is_current_section_index(path: Path) -> bool:
+    """Whether *path* is a section index file :func:`load_section_index` would accept (reads only its meta)."""
+    meta = read_npz_meta(path)
+    return meta is not None and meta.get("format") == INDEX_FORMAT
 
 
 def load_section_index(path: Path) -> tuple[SectionIndexInfo, list[SongIdentity], SectionIndex]:
@@ -130,7 +136,7 @@ def load_section_index(path: Path) -> tuple[SectionIndexInfo, list[SongIdentity]
         OutdatedCacheError: the file is from another format version (rebuild it).
 
     """
-    with np.load(path, allow_pickle=True) as data:
+    with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != INDEX_FORMAT:
             msg = f"Section index {path.name} has format {meta.get('format')}, expected {INDEX_FORMAT}"
@@ -138,12 +144,12 @@ def load_section_index(path: Path) -> tuple[SectionIndexInfo, list[SongIdentity]
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         keys = [
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))
-            for lib, p in zip(data["song_library"], data["song_path"], strict=True)
+            for lib, p in zip(data["song_library"], meta["song_paths"], strict=True)
         ]
-        weights, counts = data["weights"], data["counts"]
+        counts = data["counts"]
     # The vectors (about 1.3 GB for effnet over 46k songs) are mapped, not read: the page cache holds them,
     # and the process keeps no private copy.
-    index = SectionIndex.from_arrays(keys, npz_member(path, "vectors"), weights, counts)
+    index = SectionIndex.from_arrays(keys, npz_member(path, "vectors"), npz_member(path, "weights"), counts)
     info = SectionIndexInfo(
         backbone=meta["backbone"],
         threshold=float(meta["threshold"]),

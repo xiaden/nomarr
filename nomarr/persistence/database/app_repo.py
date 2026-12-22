@@ -180,7 +180,7 @@ class AppRepository:
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {"key": resource_id, "value": payload["value"]}
-                upsert_by_field(_L, "key", resource_id, data, session=self._session)
+                upsert_by_field(_L, "key", data, session=self._session)
             self._session.commit()
 
     def release_lock(self, resource_id: str) -> None:
@@ -282,7 +282,7 @@ class AppRepository:
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {**payload, "key": key}
-                upsert_by_field(_M, "key", key, data, session=self._session)
+                upsert_by_field(_M, "key", data, session=self._session)
             self._session.commit()
 
     def _delete_meta(self, key: str) -> None:
@@ -971,7 +971,7 @@ class AppRepository:
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {**fields, "name": name}
-                upsert_by_field(_AM, "name", name, data, session=self._session)
+                upsert_by_field(_AM, "name", data, session=self._session)
             self._session.commit()
 
     def list_migrations(self) -> list[dict[str, Any]]:
@@ -1143,7 +1143,7 @@ class AppRepository:
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 data = {"component_id": component_id, "policy_data": {**fields}}
-                upsert_by_field(_WRP, "component_id", component_id, data, session=self._session)
+                upsert_by_field(_WRP, "component_id", data, session=self._session)
             self._session.commit()
 
     # ── maintenance ─────────────────────────────────────────────

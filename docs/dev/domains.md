@@ -323,7 +323,6 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 **Key components:**
 
-- `migration_runner_comp.py` — Alembic migration execution
 - `locks_comp.py` — Operational locks
 - `gpu_probe_comp.py` — GPU hardware detection
 - `gpu_monitor_comp.py` — GPU health monitoring
@@ -439,7 +438,7 @@ Jobs are orchestrated by `workflows/library/convert_library_format_wf.py` and `c
  | Where does "normalize tag label" belong? | `components/tagging/tag_normalization_comp.py` — enforces tagging invariants |
  | Where does "discover next file to process" belong? | `components/workers/worker_discovery_comp.py` — queries the song state graph |
  | Where does "load audio file" belong? | `components/ml/audio/ml_audio_comp.py` — ML domain audio I/O |
- | Where does "bootstrap database" belong? | `components/platform/migration_runner_comp.py` — infrastructure |
+ | Where does "bootstrap database" belong? | `workflows/platform/prepare_database_wf.py` — runs `alembic upgrade head` |
  | Where does "match Spotify tracks" belong? | `components/playlist_import/track_matcher_comp.py` — playlist_import domain |
 
 ---

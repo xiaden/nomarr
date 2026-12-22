@@ -17,7 +17,6 @@ def _create_library(session) -> int:
             name="Scan Lib",
             path="/scan/lib",
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,

@@ -34,7 +34,7 @@ from nomarr.components.ml.segmentation.ml_section_index_comp import processed_so
 from nomarr.components.ml.segmentation.ml_segmentation_comp import silence_mask
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import OutdatedCacheError
-from nomarr.helpers.npz_mmap_helper import npz_member
+from nomarr.helpers.npz_mmap_helper import npz_member, read_npz_meta
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 MOODS: tuple[str, ...] = PLAYLIST_MOODS
-SUBSPACE_FORMAT = 1
+SUBSPACE_FORMAT = 2  # 2: song paths live in the JSON meta (no pickled array); a format-1 file is rebuilt
 UNITS = 100
 WEIGHTS_FILE = "mood_head_weights.npz"
 BACKBONE = "musicnn"
@@ -124,6 +124,8 @@ class MoodSubspaceIndex:
     keys: list[SongIdentity]
     medoids: np.ndarray  # [songs, 6, 100] float16 (memory-mapped when loaded)
     built_at_ms: int
+    # (stream count, newest stream write time) of the musicnn streams it was built from; None if the file records none.
+    signature: tuple[int, int] | None = None
     position: dict[SongIdentity, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -173,7 +175,9 @@ def build_mood_subspace_index(
     return keys, medoids
 
 
-def save_mood_subspace_index(path: Path, keys: list[SongIdentity], medoids: np.ndarray) -> None:
+def save_mood_subspace_index(
+    path: Path, keys: list[SongIdentity], medoids: np.ndarray, signature: tuple[int, int] | None = None
+) -> None:
     """Write the index atomically, uncompressed so the medoids can be memory-mapped on load."""
     path.parent.mkdir(parents=True, exist_ok=True)
     libraries = sorted({k.library.library_uuid for k in keys})
@@ -183,16 +187,23 @@ def save_mood_subspace_index(path: Path, keys: list[SongIdentity], medoids: np.n
         "moods": list(MOODS),
         "built_at_ms": now_ms().value,
         "libraries": libraries,
+        "song_paths": [k.normalized_path for k in keys],
+        "signature": list(signature) if signature is not None else None,
     }
     tmp = path.with_name(path.name + ".tmp.npz")
     np.savez(
         tmp,
         medoids=medoids.astype(np.float16),
         song_library=np.array([library_ids[k.library.library_uuid] for k in keys], dtype=np.int32),
-        song_path=np.array([k.normalized_path for k in keys], dtype=object),
         meta=np.array(json.dumps(meta)),
     )
     os.replace(tmp, path)
+
+
+def is_current_mood_subspace_index(path: Path) -> bool:
+    """Whether *path* is an index file :func:`load_mood_subspace_index` would accept (reads only its meta)."""
+    meta = read_npz_meta(path)
+    return meta is not None and meta.get("format") == SUBSPACE_FORMAT and tuple(meta.get("moods", ())) == MOODS
 
 
 def load_mood_subspace_index(path: Path) -> MoodSubspaceIndex:
@@ -203,7 +214,7 @@ def load_mood_subspace_index(path: Path) -> MoodSubspaceIndex:
         OutdatedCacheError: another format version or other moods (rebuild it).
 
     """
-    with np.load(path, allow_pickle=True) as data:
+    with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != SUBSPACE_FORMAT or tuple(meta.get("moods", ())) != MOODS:
             msg = f"Mood subspace index {path.name} is from another version; rebuild it"
@@ -211,6 +222,12 @@ def load_mood_subspace_index(path: Path) -> MoodSubspaceIndex:
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         keys = [
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))
-            for lib, p in zip(data["song_library"], data["song_path"], strict=True)
+            for lib, p in zip(data["song_library"], meta["song_paths"], strict=True)
         ]
-    return MoodSubspaceIndex(keys=keys, medoids=npz_member(path, "medoids"), built_at_ms=int(meta["built_at_ms"]))
+    recorded = meta.get("signature")
+    return MoodSubspaceIndex(
+        keys=keys,
+        medoids=npz_member(path, "medoids"),
+        built_at_ms=int(meta["built_at_ms"]),
+        signature=(int(recorded[0]), int(recorded[1])) if recorded else None,
+    )

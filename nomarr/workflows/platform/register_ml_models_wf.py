@@ -3,9 +3,7 @@
 Walks the models directory for ``*.onnx`` files under
 ``<backbone>/heads/<type>/``, introspects each session for output shape,
 upserts model and output vertices, and seeds missing labels for known shipped
-models without clobbering existing user edits. A stored label that still equals
-a superseded shipped default (``SUPERSEDED_LABELS``: it named the wrong class) is
-renamed to the current default, with its calibration. At the end the calibration
+models without clobbering existing user edits. At the end the calibration
 version is refreshed: when labels, calibration or what apply writes changed,
 calibrated songs go back to not_calibrated and the next apply rebuilds their tags.
 
@@ -22,10 +20,9 @@ from typing import TYPE_CHECKING
 
 from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     refresh_calibration_version,
-    rename_calibration_labels,
 )
 from nomarr.components.ml.onnx.ml_head import head_parts_from_path
-from nomarr.components.ml.onnx.ml_known_models_comp import SUPERSEDED_LABELS, get_known_outputs
+from nomarr.components.ml.onnx.ml_known_models_comp import get_known_outputs
 from nomarr.components.ml.onnx.ml_model_registry_comp import (
     ensure_model_outputs,
     list_fully_labeled_model_outputs,
@@ -70,7 +67,6 @@ def register_ml_models_workflow(
         return
 
     logger.info("Registering %d ONNX head model(s)", len(onnx_paths))
-    relabeled = False
 
     for onnx_path in onnx_paths:
         # Step 1: Parse path metadata
@@ -97,31 +93,17 @@ def register_ml_models_workflow(
         # Step 4: Ensure output vertices exist (model-scoped metadata — no song context)
         outputs = ensure_model_outputs(db, model_id=model_id, output_count=output_count)
 
-        # Step 5: Seed missing labels for known shipped models; correct superseded defaults
+        # Step 5: Seed missing labels for known shipped models
         if known_outputs is not None:
-            superseded = SUPERSEDED_LABELS.get(model_stem, {})
-            renames: dict[str, str] = {}
             for output_index, label in known_outputs:
                 output_doc = outputs[output_index]
                 if output_doc.fully_labeled:
-                    old = output_doc.label
-                    if old is None or old == label or superseded.get(output_index) != old:
-                        continue  # current, or set by hand
-                    renames[old] = label
+                    continue  # current, or set by hand
                 update_model_output_label(
                     db,
                     model_id=model_id,
                     output_id=output_doc.output_id,
                     label=label,
-                )
-            if renames:
-                moved = rename_calibration_labels(db, model_id, model_stem, renames)
-                relabeled = True
-                logger.warning(
-                    "Model %s: corrected labels %s (they named the wrong class); moved %d calibration state(s)",
-                    model_stem,
-                    ", ".join(f"{old!r} -> {new!r}" for old, new in renames.items()),
-                    moved,
                 )
             fully_labeled = list_fully_labeled_model_outputs(db, model_id)
             if len(fully_labeled) == output_count:
@@ -166,8 +148,7 @@ def register_ml_models_workflow(
     requeued = refresh_calibration_version(db)
     if requeued is not None:
         logger.warning(
-            "Calibration version changed%s; %d song(s) queued to rebuild their mood tags",
-            " (label corrections)" if relabeled else "",
+            "Calibration version changed; %d song(s) queued to rebuild their mood tags",
             requeued,
         )
 

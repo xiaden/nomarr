@@ -41,13 +41,6 @@ def set_stop_event(event: Any) -> None:
     _stop_event = event
 
 
-def shutdown_audio_loader() -> None:
-    """No-op — retained for API compatibility.
-
-    Essentia (no-TF build) has no persistent subprocess to stop.
-    """
-
-
 def load_audio_mono(path: LibraryPath | str, target_sr: int = 16000) -> LoadAudioMonoResult:
     """Load an audio file as mono float32 in [-1, 1] at target_sr.
 

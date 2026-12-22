@@ -95,6 +95,6 @@ export const MOOD_MIX_HOW: ReactNode = (
     Each mood has its own detector that scores a song by weighing about a hundred small signals. A mood mix compares
     which signals drove the score, not the score itself, using the most typical moment of each song. Only songs that
     carry the mood in their <code>mood regular</code> tags (or stronger) are offered, and the seed needn't carry it.
-    Songs analysed after the last index build join the mixes at the next build (Research &rarr; Moods).
+    Nomarr builds the index by itself when it is missing or songs have changed; you can also rebuild it here.
   </>
 );

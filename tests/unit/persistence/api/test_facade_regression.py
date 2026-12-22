@@ -116,7 +116,7 @@ class TestReplaceIdempotence:
 
 @pytest.mark.unit
 class TestRelinkDuplicateSafe:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261222-023510-relinking-a-tag-is-duplicate-safe-and-reports-moved-skipped-and-orphaned")
     def test_maps_moved_skipped_orphaned_counts(self) -> None:
         db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
@@ -209,7 +209,7 @@ class TestRemoveAndOrphanCleanup:
 @pytest.mark.unit
 class TestSearchesAndStatistics:
     @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_find_songs_with_numeric_tag_returns_domain_matches(self) -> None:
         db, _, song_tag_repo, _, _ = _make_tags_db()
         song_tag_repo.search_songs_by_numeric_tag.return_value = [
@@ -246,7 +246,7 @@ class TestSearchesAndStatistics:
             "nom:bpm", "118", namespace="default", limit=5, offset=0
         )
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_returns_domain_identities(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()
@@ -258,7 +258,7 @@ class TestSearchesAndStatistics:
         assert isinstance(result[0], TagRef)
         tag_repo.list_tags.assert_called_once_with(name="genre", search=None, limit=None, offset=0)
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_with_song_count_returns_usage(self) -> None:
         db, tag_repo, _, _, _ = _make_tags_db()

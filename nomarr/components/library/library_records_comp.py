@@ -78,28 +78,21 @@ def create_library_record(
 def get_library_record(
     db: Database,
     library: Library,
-    *,
-    include_scan: bool = True,
 ) -> Library | None:
     """Get one library by its natural ``(name, root_path)`` identity.
 
-    Returns the domain ``Library`` value. ``include_scan`` is retained for
-    signature stability but the domain return carries no scan fields — the
-    scan/stat transport projection is built separately (see
+    Returns the domain ``Library`` value.  The domain return carries no
+    scan fields — the scan/stat transport projection is built separately (see
     ``_project_library_dict``).
     """
-    del include_scan
     return db.library.get_library(library)
 
 
 def get_library_by_name(
     db: Database,
     name: str,
-    *,
-    include_scan: bool = False,
 ) -> Library | None:
     """Get one library by its natural name."""
-    del include_scan
     return db.library.get_library_by_name(name)
 
 
@@ -216,14 +209,13 @@ def find_library_containing_path(db: Database, file_path: str) -> Library | None
     return None
 
 
-def find_ml_complete_libraries(db: Database, min_files: int) -> list[dict[str, Any]]:
+def find_ml_complete_libraries(db: Database) -> list[dict[str, Any]]:
     """Return ML-running libraries whose file set is fully tagged.
 
     Each result dict contains the domain ``Library`` value and ``tagged_count``.
     The domain value is retained so downstream pipeline operations can resolve
     the library's complete natural identity (name and root path).
     """
-    del min_files
     libraries = db.library.list_libraries()
     completed: list[dict[str, Any]] = []
 

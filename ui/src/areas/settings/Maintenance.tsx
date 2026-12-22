@@ -79,7 +79,7 @@ export function Maintenance() {
               <h3 className="font-medium">Clean up old nom: tags</h3>
               <p className="text-sm text-muted">
                 {clean.data
-                  ? `Removed ${clean.data.assignments_removed} tags from ${clean.data.songs_affected} songs; their files will be rewritten.`
+                  ? `Removed ${clean.data.removed_song_tags} tags from ${clean.data.changed_songs} songs; their files will be rewritten.`
                   : leftovers
                     ? `${leftovers} leftover tags on ${preview.data?.songs} songs.`
                     : "Nothing to clean."}

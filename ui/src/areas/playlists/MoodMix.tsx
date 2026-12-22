@@ -1,5 +1,5 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { MOOD_MIX_HOW, MOOD_MIX_INTRO } from "@/copy/playlists";
@@ -11,13 +11,66 @@ import { Card, CardTitle } from "@/ui/Card";
 import { Select } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
+import { ProgressBar } from "@/ui/Progress";
 
 type Mood = components["schemas"]["MoodMixStatus"]["moods"][number];
+
+/** The mood mix index: ready, building, not built or failed, with a rebuild button. */
+function IndexState({ status }: { status: components["schemas"]["MoodMixStatus"] | undefined }) {
+  const queryClient = useQueryClient();
+  const rebuild = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/web/mood-mix/rebuild")),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["mood-mix", "status"] }),
+  });
+  if (!status) return null;
+  const button = (label: string) => (
+    <Button size="sm" onClick={() => rebuild.mutate()} disabled={rebuild.isPending}>
+      <RefreshCw className="size-4" /> {label}
+    </Button>
+  );
+  if (status.building) {
+    return (
+      <div className="mt-2 flex flex-col gap-2 text-sm text-muted">
+        {status.ready ? "Updating the mood mix index for new or re-analysed songs…" : "Building the mood mix index…"}
+        <ProgressBar done={status.done ?? 0} total={status.total ?? 0} />
+      </div>
+    );
+  }
+  if (status.error) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-alert">
+        Building the mood mix index failed: {status.error}
+        {status.gave_up ? (
+          button("Try again")
+        ) : (
+          <span className="text-muted">Nomarr tries again with the next mood mix.</span>
+        )}
+      </div>
+    );
+  }
+  if (!status.ready) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
+        The mood mix index isn&apos;t built yet. Nomarr builds it once songs are analysed. {button("Build it now")}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-faint">
+      {status.stale
+        ? "Some songs changed since the index was built; it updates by itself."
+        : `Index ready · ${status.songs?.toLocaleString() ?? 0} songs`}
+      {button("Rebuild")}
+    </div>
+  );
+}
 
 export function MoodMix() {
   const status = useQuery({
     queryKey: ["mood-mix", "status"],
     queryFn: async () => unwrap(await api.GET("/api/web/mood-mix/status")),
+    // A missing index starts building by itself, so keep asking until it is ready.
+    refetchInterval: (query) => (query.state.data?.building || query.state.data?.ready === false ? 2000 : false),
   });
   const [text, setText] = useState("");
   const deferred = useDeferredValue(text);
@@ -87,11 +140,7 @@ export function MoodMix() {
             {mix.isPending ? "Mixing…" : "Make mix"}
           </Button>
         </div>
-        {status.data?.ready === false && (
-          <p className="mt-2 text-sm text-muted">
-            The mood mix index isn't built yet. Build the mood index in Research &rarr; Moods, then come back.
-          </p>
-        )}
+        <IndexState status={status.data} />
         <Explain id="playlists.mood-mix" title="How does it work?">
           {MOOD_MIX_HOW}
         </Explain>

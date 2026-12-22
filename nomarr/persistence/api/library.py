@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.constants.move_detection import CHROMAPRINT_MATCH_LIMIT
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
@@ -348,7 +350,7 @@ class LibraryDb:
         library: Library,
         chromaprint: str,
         *,
-        limit: int = 50,
+        limit: int = CHROMAPRINT_MATCH_LIMIT,
     ) -> ChromaprintSongMatches:
         """Forward bounded chromaprint matches with explicit completeness."""
         return self._songs.list_library_songs_by_chromaprint(library, chromaprint, limit=limit)

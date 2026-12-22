@@ -1,4 +1,4 @@
-"""Playlist URLs: only the real Deezer short-link host is ever fetched."""
+"""Playlist URLs: a Deezer short link is recognised only on the real link.deezer.com host."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ _HOSTILE = [
 ]
 
 
-@pytest.mark.spec("20261221-073412-only-the-real-deezer-short-link-host-is-ever-fetched")
+@pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
 @pytest.mark.parametrize("url", _HOSTILE)
 def test_hostile_urls_are_not_short_links(url: str) -> None:
     """Spec: SECURITY (release review, SSRF): a URL that only contains the text link.deezer.com is rejected.

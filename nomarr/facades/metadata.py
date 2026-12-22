@@ -124,7 +124,6 @@ class MetadataFacade:
         self,
         collection: EntityCollection,
         entity_id: str,
-        name: str,  # noqa: ARG002 (intentionally unused; kept for API compatibility)
         limit: int = 100,
         offset: int = 0,
     ) -> SongListForEntityResult:
@@ -133,7 +132,6 @@ class MetadataFacade:
         Args:
             collection: Entity collection containing the tag
             entity_id: Natural tag value
-            name: Ignored (kept for API compatibility)
             limit: Maximum results
             offset: Skip first N results
 
@@ -263,5 +261,5 @@ class MetadataFacade:
         }
 
     def cleanup_orphaned_entities(self) -> dict[str, int]:
-        """Delete tag definitions no song uses; returns orphaned_count and deleted_count."""
+        """Delete tag definitions no song uses; returns removed_tags."""
         return cleanup_orphaned_tags_workflow(self.db)

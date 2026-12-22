@@ -52,13 +52,13 @@ class TestClaimRemovalRequest:
 
 @pytest.mark.unit
 class TestWorkerClaimPersistenceAbsence:
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_persistence_owned_fields(self) -> None:
         for value in (_identity(), _claim(), ClaimRemovalRequest(worker_ids=("w1",))):
             for attr in PERSISTENCE_FIELDS:
                 assert not hasattr(value, attr), f"{type(value).__name__} must not expose {attr!r}"
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_storage_encoded_key_or_song_id(self) -> None:
         # The deterministic key (``claim_<song_id>``) and storage song id are
         # repository-private encodings; the domain values expose only natural

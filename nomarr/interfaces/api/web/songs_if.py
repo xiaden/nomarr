@@ -163,7 +163,6 @@ async def get_unique_tag_keys(
 @router.get("/file/tag/values", dependencies=[Depends(verify_session)])
 async def get_unique_tag_values(
     tag_key: Annotated[str, Query(description="Tag key to get values for")],
-    nomarr_only: Annotated[bool, Query(description="Only show Nomarr tag values")] = True,
     tagging_service: "TaggingFacade" = Depends(get_tagging_service),
 ) -> UniqueTagKeysResponse:
     """Get list of unique values for a specific tag key.
@@ -171,9 +170,7 @@ async def get_unique_tag_values(
     Returns all distinct values for the given tag key.
     """
     try:
-        result = await asyncio.to_thread(
-            tagging_service.get_unique_tag_values, tag_key=tag_key, nomarr_only=nomarr_only
-        )
+        result = await asyncio.to_thread(tagging_service.get_unique_tag_values, tag_key=tag_key)
         return UniqueTagKeysResponse.from_dto(result)
     except Exception as e:
         logger.exception("[Web API] Error getting unique tag values")

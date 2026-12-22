@@ -29,6 +29,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
     STATE_NOT_ERRORED,
 )
+from nomarr.helpers.constants.worker_limits import MAX_CONSECUTIVE_ERRORS
 from nomarr.helpers.exceptions import LibraryOperationConflict
 
 if TYPE_CHECKING:
@@ -38,7 +39,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 IDLE_SLEEP_S = 1.0
-MAX_CONSECUTIVE_ERRORS = 10
 
 
 def _process_file(db: Database, song: SongIdentity) -> None:

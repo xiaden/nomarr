@@ -54,7 +54,7 @@ class TestNavidromeServiceGeneratePlaylists:
             "nomarr.facades.navidrome.generate_playlists",
             return_value=[],
         ):
-            result = service.generate_playlists("user-1", top_plays=[])
+            result = service.generate_playlists("user-1", top_plays=[], enabled_types=["familiar"])
 
         assert isinstance(result, NavidromeGeneratePlaylistsResult)
         assert result.status == "no_data"
@@ -70,7 +70,7 @@ class TestNavidromeServiceGeneratePlaylists:
             "nomarr.facades.navidrome.generate_playlists",
             return_value=[_playlist_entry()],
         ) as mock_generate:
-            service.generate_playlists("user-1", top_plays=[], max_genre_playlists=30)
+            service.generate_playlists("user-1", top_plays=[], max_genre_playlists=30, enabled_types=["genre"])
 
         assert mock_generate.call_args.kwargs["max_genre_playlists"] == 25
 

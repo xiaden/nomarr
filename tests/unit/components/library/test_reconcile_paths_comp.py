@@ -117,7 +117,6 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
                 "unknown",
             )
         ],
-        SimpleNamespace(status="not_found", reason="missing", fs_fact=None, is_valid=lambda: False),
         SimpleNamespace(
             status="unknown",
             reason="absent",
@@ -173,9 +172,7 @@ def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(li
     db.library.remove_song_by_path.assert_not_called()
     assert rows == [row]
     key = (
-        "not_found"
-        if library_path.status == "not_found"
-        else "invalid_config"
+        "invalid_config"
         if library_path.status == "invalid_config"
         else "valid_files"
         if library_path.is_valid()
@@ -212,7 +209,12 @@ def test_mark_invalid_never_deletes_invalid_rows() -> None:
             return SimpleNamespace(
                 status="invalid_config", reason="invalid config", fs_fact=None, is_valid=lambda: False
             )
-        return SimpleNamespace(status="not_found", reason="file missing", fs_fact=None, is_valid=lambda: False)
+        return SimpleNamespace(
+            status="unknown",
+            reason="file missing",
+            fs_fact=SimpleNamespace(kind="resource_missing", presence="absent"),
+            is_valid=lambda: False,
+        )
 
     with (
         patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 2}),
@@ -226,6 +228,6 @@ def test_mark_invalid_never_deletes_invalid_rows() -> None:
 
     assert result["deleted_files"] == 0
     assert result["invalid_config"] == 1
-    assert result["not_found"] == 1
+    assert result["unknown_status"] == 1
     assert [row.song.path for row in rows] == ["/invalid/config", "/missing/file"]
     db.library.remove_song_by_path.assert_not_called()

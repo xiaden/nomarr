@@ -3,7 +3,7 @@
 Built from the stored cold vectors (no models run): every song's ``NEIGHBOURS``
 most similar songs by cosine, most similar first, the song itself left out.
 The whole library takes about two minutes on CPU, so it is built in the
-background and cached as an ``.npz``; reading a song's neighbours is then a
+background and cached as one uncompressed ``.npz`` that loads memory-mapped (``npz_member``); reading a song's neighbours is then a
 lookup. The index records the vectors' signature at build time, so a caller can
 tell when songs were added, re-analysed or removed since.
 """
@@ -17,19 +17,18 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.helpers.constants.genre_sound import NEIGHBOURS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import ColdVectorSignature
 from nomarr.helpers.exceptions import OutdatedCacheError
+from nomarr.helpers.npz_mmap_helper import npz_member
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-# Enough that VOTERS (60) remain after genre_sound skips same-artist and untagged neighbours (the maintainer
-# 2026-12-21: 200 for now, then measure). Format 2: an older 60-neighbour file is rebuilt.
-NEIGHBOURS = 200
-FORMAT = 2
+FORMAT = 3  # 3: arrays memory-mapped, song paths in the JSON meta (no pickle); older files are rebuilt
 _BLOCK = 1024
 
 
@@ -93,7 +92,7 @@ def sound_neighbour_file(cache_dir: Path, backbone: str) -> Path:
 
 
 def save_sound_neighbour_index(path: Path, index: SoundNeighbourIndex) -> None:
-    """Write the index atomically."""
+    """Write the index atomically, uncompressed so the arrays can be memory-mapped on load."""
     path.parent.mkdir(parents=True, exist_ok=True)
     libraries = sorted({song.library.library_uuid for song in index.songs})
     library_ids = {uuid: i for i, uuid in enumerate(libraries)}
@@ -103,6 +102,7 @@ def save_sound_neighbour_index(path: Path, index: SoundNeighbourIndex) -> None:
         "built_at_ms": index.built_at_ms,
         "libraries": libraries,
         "signature": [index.signature.count, index.signature.last_updated_ms],
+        "song_paths": [s.normalized_path for s in index.songs],
     }
     tmp = path.with_name(path.name + ".tmp.npz")
     np.savez(
@@ -110,21 +110,20 @@ def save_sound_neighbour_index(path: Path, index: SoundNeighbourIndex) -> None:
         neighbours=index.neighbours.astype(np.int32),
         similarity=index.similarity.astype(np.float16),
         song_library=np.array([library_ids[s.library.library_uuid] for s in index.songs], dtype=np.int32),
-        song_path=np.array([s.normalized_path for s in index.songs], dtype=object),
         meta=np.array(json.dumps(meta)),
     )
     os.replace(tmp, path)
 
 
 def load_sound_neighbour_index(path: Path) -> SoundNeighbourIndex:
-    """Read an index written by :func:`save_sound_neighbour_index`.
+    """Read an index written by :func:`save_sound_neighbour_index`; the neighbour arrays are memory-mapped.
 
     Raises:
         FileNotFoundError: no index at *path*.
         OutdatedCacheError: written by another format version (rebuild it).
 
     """
-    with np.load(path, allow_pickle=True) as data:
+    with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"]))
         if meta.get("format") != FORMAT:
             msg = f"Sound neighbour index {path.name} is from another version; rebuild it"
@@ -132,16 +131,14 @@ def load_sound_neighbour_index(path: Path) -> SoundNeighbourIndex:
         libraries = [LibraryIdentity(library_uuid=uuid) for uuid in meta["libraries"]]
         songs = tuple(
             SongIdentity(library=libraries[int(lib)], normalized_path=str(p))
-            for lib, p in zip(data["song_library"], data["song_path"], strict=True)
+            for lib, p in zip(data["song_library"], meta["song_paths"], strict=True)
         )
-        neighbours = np.asarray(data["neighbours"], dtype=np.int32)
-        similarity = np.asarray(data["similarity"], dtype=np.float16)
     count, updated = meta["signature"]
     return SoundNeighbourIndex(
         backbone=str(meta["backbone"]),
         songs=songs,
-        neighbours=neighbours,
-        similarity=similarity,
+        neighbours=npz_member(path, "neighbours"),
+        similarity=npz_member(path, "similarity"),
         signature=ColdVectorSignature(count=int(count), last_updated_ms=int(updated)),
         built_at_ms=int(meta["built_at_ms"]),
     )

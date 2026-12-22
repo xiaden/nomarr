@@ -156,4 +156,4 @@ def test_sync_workflow_re_raises_lifecycle_conflict(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(sync_workflow, "_sync_tags_and_entities", MagicMock(side_effect=conflict))
 
     with pytest.raises(LibraryOperationConflict):
-        sync_workflow.sync_file_to_library(MagicMock(), "/music/a/song.flac", {}, "nom", None, _LIB_A, object())
+        sync_workflow.sync_file_to_library(MagicMock(), "/music/a/song.flac", {}, None, _LIB_A, object())

@@ -114,9 +114,7 @@ class TestGeneratePlaylistsWorkflow:
                     # library_key removed per ADR-036
                     enabled_types=["familiar"],
                     half_life_days=30.0,
-                    top_n=200,
                     max_songs=50,
-                    min_play_count=3,
                     min_songs=2,
                     pp_max_clusters=10,
                 )
@@ -171,9 +169,7 @@ class TestGeneratePlaylistsWorkflow:
                 backbone_id=backbone,
                 enabled_types=["familiar"],
                 half_life_days=30.0,
-                top_n=200,
                 max_songs=50,
-                min_play_count=3,
                 min_songs=1,
                 pp_max_clusters=10,
             )
@@ -204,11 +200,40 @@ class TestGeneratePlaylistsWorkflow:
                 # library_key removed per ADR-036
                 enabled_types=["familiar"],
                 half_life_days=30.0,
-                top_n=200,
                 max_songs=50,
-                min_play_count=3,
                 min_songs=10,
                 pp_max_clusters=10,
             )
 
         assert result == []
+
+
+@pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
+def test_plays_reach_builders_in_request_order_unfiltered() -> None:
+    """Proves: the workflow passes plays on as given (rank order, no re-sort, no count filter or slice)."""
+    db = _make_db()
+    plays = [
+        {"file_id": "nom1-b", "playcount": 3, "last_played": 1},
+        {"file_id": "nom1-a", "playcount": 90, "last_played": 2},
+        {"file_id": "nom1-c", "playcount": 1, "last_played": 3},
+    ]
+    builder = MagicMock(return_value=[])
+
+    with (
+        patch("nomarr.workflows.navidrome.generate_playlists_wf.compute_taste_profile", return_value=_profile()),
+        patch.dict("nomarr.workflows.navidrome.generate_playlists_wf._BUILDERS", {"familiar": builder}, clear=False),
+    ):
+        generate_playlists(
+            db,
+            user_id="user-1",
+            top_plays=plays,
+            backbone_id="effnet-discogs",
+            enabled_types=["familiar"],
+            half_life_days=30.0,
+            max_songs=50,
+            min_songs=1,
+        )
+
+    ctx = builder.call_args.args[1]
+    assert ctx["played_file_ids"] == ["nom1-b", "nom1-a", "nom1-c"]
+    assert ctx["played_tracks"] == plays

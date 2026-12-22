@@ -52,7 +52,7 @@ def _song_row(**overrides: Any) -> dict[str, Any]:
 @pytest.mark.unit
 class TestSongRowToDomain:
     @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_maps_semantic_fields_and_drops_generated_ids(self) -> None:
         song = song_row_to_domain(_song_row())
         assert isinstance(song, Song)
@@ -76,7 +76,7 @@ class TestSongRowToIdentity:
     _LIBRARY = LibraryIdentity(library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", name="TestLib", root_path="/music")
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_builds_locator_from_library_scoped_row(self) -> None:
         identity = song_row_to_identity(
             _song_row(library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd", library_name="TestLib", root_path="/music")
@@ -100,7 +100,7 @@ class TestSongRowToIdentity:
 @pytest.mark.unit
 class TestMapperIsolationPathNormalization:
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_same_normalized_path_in_different_libraries_is_distinct(self) -> None:
         loc_a = song_row_to_identity(
             _song_row(normalized_path="a.mp3", library_uuid="de131b32-af5c-5a84-8874-58e3dc0e2dcd")

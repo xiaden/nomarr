@@ -27,6 +27,15 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
+from nomarr.helpers.constants.worker_limits import (
+    CACHE_IDLE_TIMEOUT_S,
+    INTERNAL_CALIBRATION_MIN_FILES,
+    MAX_CONSECUTIVE_ERRORS,
+    RESOURCE_EXHAUSTED_BACKOFF_S,
+    WORKER_PENDING_WRITE_TIMEOUT_S,
+    WORKER_RAM_ESTIMATE_MB,
+    WORKER_VRAM_ESTIMATE_MB,
+)
 from nomarr.helpers.thread_name_helper import thread_initializer
 from nomarr.helpers.time_helper import internal_ms, internal_s, now_ms
 
@@ -44,8 +53,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 HEALTH_FRAME_INTERVAL_S = 3.0  # Send health frame every 3 seconds (faster than 5s staleness check)
 IDLE_SLEEP_S = 1.0  # Sleep when no work available
-MAX_CONSECUTIVE_ERRORS = 10  # Shutdown after this many consecutive failures
-CACHE_IDLE_TIMEOUT_S = 40  # Evict cache after 40 seconds of no work (matches default)
 HEALTH_FRAME_PREFIX = "HEALTH|"
 IDLE_FRAME_PREFIX = "IDLE|"  # Frame prefix for idle/active state signals
 PREFETCH_SHUTDOWN_WAIT_S = 120.0  # A started decode cannot be interrupted; wait for it on stop
@@ -111,9 +118,8 @@ def _check_idle_pipeline_completion(db: Database, health_pipe: multiprocessing.c
         ML_STATE_FIELD,
     )
     from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
-    from nomarr.services.config_svc import INTERNAL_CALIBRATION_MIN_FILES
 
-    completed = find_ml_complete_libraries(db, INTERNAL_CALIBRATION_MIN_FILES)
+    completed = find_ml_complete_libraries(db)
     transitions_fired = 0
     for result in completed:
         library = result["library"]
@@ -508,8 +514,8 @@ class DiscoveryWorker(multiprocessing.Process):
         resource_status = check_resource_headroom(
             vram_budget_mb=rm_config.vram_budget_mb,
             ram_budget_mb=rm_config.ram_budget_mb,
-            vram_estimate_mb=8192,
-            ram_estimate_mb=2048,
+            vram_estimate_mb=WORKER_VRAM_ESTIMATE_MB,
+            ram_estimate_mb=WORKER_RAM_ESTIMATE_MB,
             ram_detection_mode=rm_config.ram_detection_mode,
         )
         if not resource_status.vram_ok and not resource_status.ram_ok:
@@ -521,7 +527,7 @@ class DiscoveryWorker(multiprocessing.Process):
             )
             release_claim(db, song, self.worker_id)
             self._current_status = "recovering"
-            return internal_s().value + 30.0
+            return internal_s().value + RESOURCE_EXHAUSTED_BACKOFF_S
         if not resource_status.vram_ok and resource_status.ram_ok:
             logger.info(
                 "[%s] VRAM pressure, spilling to CPU (RAM=%dMB available)", self.worker_id, resource_status.ram_used_mb
@@ -800,7 +806,7 @@ class DiscoveryWorker(multiprocessing.Process):
             prefetch_executor.shutdown(wait=True, cancel_futures=True)
             if pending_write is not None:
                 try:
-                    pending_write.result(timeout=30)
+                    pending_write.result(timeout=WORKER_PENDING_WRITE_TIMEOUT_S)
                 except Exception:
                     logger.exception("[%s] Pending write failed during shutdown", self.worker_id)
             write_executor.shutdown(wait=True)
@@ -812,11 +818,9 @@ class DiscoveryWorker(multiprocessing.Process):
                 release_worker_promises(db, self.worker_id)
             except Exception:
                 logger.warning("[%s] Failed to release VRAM promises on shutdown", self.worker_id, exc_info=True)
-            from nomarr.components.ml.audio.ml_audio_comp import shutdown_audio_loader
             from nomarr.components.ml.inference.ml_backbone_embed_comp import shutdown_backbone_pool
             from nomarr.components.ml.inference.ml_head_pipeline_comp import shutdown_head_pool
 
-            shutdown_audio_loader()
             shutdown_head_pool()
             shutdown_backbone_pool()
             if self._health_pipe is not None:

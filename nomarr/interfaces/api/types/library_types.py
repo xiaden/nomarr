@@ -379,15 +379,14 @@ class UniqueTagKeysResponse(BaseModel):
 class TagCleanupResponse(BaseModel):
     """Response for tag cleanup endpoint."""
 
-    orphaned_count: int
-    deleted_count: int
+    removed_tags: int
 
     @classmethod
     def from_dto(cls, result) -> TagCleanupResponse:
         """Transform TagCleanupResult DTO to API response."""
         assert isinstance(result, TagCleanupResult)
 
-        return cls(orphaned_count=result.orphaned_count, deleted_count=result.deleted_count)
+        return cls(removed_tags=result.removed_tags)
 
 
 class ReconcilePathsResponse(BaseModel):
@@ -396,7 +395,6 @@ class ReconcilePathsResponse(BaseModel):
     total_files: int
     valid_files: int
     invalid_config: int
-    not_found: int
     unknown_status: int
     deleted_files: int
     errors: int
@@ -408,7 +406,6 @@ class ReconcilePathsResponse(BaseModel):
             total_files=result["total_files"],
             valid_files=result["valid_files"],
             invalid_config=result["invalid_config"],
-            not_found=result["not_found"],
             unknown_status=result["unknown_status"],
             deleted_files=result["deleted_files"],
             errors=result["errors"],
@@ -514,8 +511,7 @@ class UpdateWriteModeResponse(BaseModel):
     """Response for write mode update endpoint."""
 
     file_write_mode: str
-    requires_reconciliation: bool
-    affected_file_count: int
+    changed_songs: int
 
 
 class ErroredFileItemResponse(BaseModel):
@@ -544,4 +540,6 @@ class RetryErroredRequest(BaseModel):
 class RetryErroredResponse(BaseModel):
     """Response for retry errored files endpoint."""
 
-    retried: int
+    changed_songs: int
+    unchanged_songs: int
+    missing_songs: int

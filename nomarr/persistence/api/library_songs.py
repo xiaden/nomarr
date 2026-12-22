@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.constants.move_detection import CHROMAPRINT_MATCH_LIMIT
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     ChromaprintValue,
     FieldWriteResult,
@@ -650,7 +651,7 @@ class LibrarySongsDb:
         library: Library,
         chromaprint: str,
         *,
-        limit: int = 50,
+        limit: int = CHROMAPRINT_MATCH_LIMIT,
     ) -> ChromaprintSongMatches:
         """Return bounded semantic matches and whether the population is complete.
 

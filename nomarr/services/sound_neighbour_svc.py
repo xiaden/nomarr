@@ -5,12 +5,15 @@ pair, about two minutes for a large library, so it runs as a background task.
 The cached index records which vectors it was built from; when songs are
 added, re-analysed or removed, the old index keeps answering while a fresh
 one is built.
+
+It is self-maintained: when the index is missing, from another format or out of date, one
+background build starts, at startup and whenever a request asks for the index. A build that
+fails is retried by the policy in ``constants/retry_policy.py``, never in a tight loop.
 """
 
 from __future__ import annotations
 
 import logging
-import pickle
 import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -22,6 +25,7 @@ from nomarr.components.ml.vectors.ml_sound_neighbour_comp import (
     save_sound_neighbour_index,
     sound_neighbour_file,
 )
+from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 
@@ -60,6 +64,18 @@ class SoundNeighbourService:
         self._load_lock = threading.Lock()
         self._build = _Build()
         self._stop = threading.Event()
+        self._retry = AutoBuildRetry()
+
+    def start_maintenance(self) -> None:
+        """At startup, check the index in the background and start a build if it is missing or out of date."""
+
+        def check() -> None:
+            try:
+                self.ensure_fresh()
+            except Exception:  # a background convenience: never take the app down
+                logger.warning("[sound] Checking the sound neighbour index at startup failed", exc_info=True)
+
+        threading.Thread(target=check, name="sound-neighbour-startup", daemon=True).start()
 
     def get(self) -> SoundNeighbourIndex | None:
         """The index for the current backbone, loading the cached file if needed; ``None`` if never built."""
@@ -75,7 +91,7 @@ class SoundNeighbourService:
             except OutdatedCacheError as outdated:
                 logger.info("[sound] %s", outdated)
                 return None
-            except (OSError, ValueError, KeyError, pickle.UnpicklingError):  # a damaged file reads as a bad pickle
+            except (OSError, ValueError, KeyError):  # a damaged file
                 logger.warning("[sound] Could not read %s; it will be rebuilt", path, exc_info=True)
                 return None
             return self._index
@@ -87,8 +103,12 @@ class SoundNeighbourService:
     def ensure_fresh(self) -> SoundNeighbourIndex | None:
         """The index to answer with now, starting a rebuild when it is missing or out of date."""
         index = self.get()
-        if index is None or self.is_stale(index):
-            self.start_build()
+        if index is None:
+            # Nothing to build from (a new install, a cleared library): not an error, and not worth a build.
+            if self._db.ml.cold_vector_signature(self._backbone()).count > 0 and self._retry.allowed():
+                self.start_build(automatic=True)
+        elif self.is_stale(index) and self._retry.allowed():
+            self.start_build(automatic=True)
         return index
 
     def status(self) -> dict[str, Any]:
@@ -101,6 +121,7 @@ class SoundNeighbourService:
                 "total": self._build.total,
                 "error": self._build.error,
             }
+        build["gave_up"] = self._retry.exhausted
         return {
             "ready": index is not None,
             "stale": index is not None and self.is_stale(index),
@@ -109,14 +130,19 @@ class SoundNeighbourService:
             "build": build,
         }
 
-    def start_build(self) -> bool:
-        """Rebuild the index in the background; False if a build is already running."""
+    def start_build(self, *, automatic: bool = False) -> bool:
+        """Rebuild the index in the background; False if a build is already running.
+
+        A build someone asked for (not ``automatic``) starts the retry count again.
+        """
         with self._build.lock:
             if self._build.running:
                 return False
             self._build.running = True
             self._build.error = None
             self._build.done = self._build.total = 0
+        if not automatic:
+            self._retry.reset()
         self._stop.clear()
         try:
             self._bts.start_task(
@@ -166,11 +192,16 @@ class SoundNeighbourService:
             save_sound_neighbour_index(path, index)
             with self._load_lock:
                 self._index = index
+            self._retry.reset()
             logger.info("[sound] Built sound neighbour index: %d songs -> %s", len(index.songs), path)
         except InterruptedError:
             logger.info("[sound] Sound neighbour index build stopped")
         except Exception as error:
-            logger.exception("[sound] Sound neighbour index build failed")
+            self._retry.record_failure()
+            if self._retry.exhausted:
+                logger.exception("[sound] Sound neighbour index build failed; giving up until someone presses Build")
+            else:
+                logger.exception("[sound] Sound neighbour index build failed; it will be retried")
             with self._build.lock:
                 self._build.error = str(error)
         finally:

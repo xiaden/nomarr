@@ -220,14 +220,14 @@ class NomTagCleanPreview:
 class NomTagCleanResult:
     """Outcome of removing ``nom:`` tags that Nomarr did not generate."""
 
-    assignments_removed: int = 0
-    songs_affected: int = 0
-    tags_removed: int = 0
+    removed_song_tags: int = 0
+    changed_songs: int = 0
+    removed_tags: int = 0
 
     def __post_init__(self) -> None:
-        _validate_count(self.assignments_removed, "assignments_removed")
-        _validate_count(self.songs_affected, "songs_affected")
-        _validate_count(self.tags_removed, "tags_removed")
+        _validate_count(self.removed_song_tags, "removed_song_tags")
+        _validate_count(self.changed_songs, "changed_songs")
+        _validate_count(self.removed_tags, "removed_tags")
 
 
 @dataclass(frozen=True, slots=True)

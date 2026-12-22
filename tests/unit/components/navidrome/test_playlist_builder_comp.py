@@ -20,7 +20,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from nomarr.components.navidrome.playlist_builder_comp import (
-    _GENRE_MIN_SONGS,
     build_discovery_playlist,
     build_familiar_playlist,
     build_genre_playlists,
@@ -28,6 +27,7 @@ from nomarr.components.navidrome.playlist_builder_comp import (
     build_universal_playlist,
 )
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
+from nomarr.helpers.constants.navidrome_limits import GENRE_MIN_SONGS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts, SongVector, VectorMatch
@@ -360,7 +360,7 @@ def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_hidden_gems_known_artists_excludes_artist_tracks() -> None:
-    """Tracks by known artists are excluded from results."""
+    """Tracks by known artists are excluded from results (matched on the artists field)."""
     ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
 
     ann_c1 = [_make_result(10), _make_result(11), _make_result(12)]
@@ -369,11 +369,11 @@ def test_hidden_gems_known_artists_excludes_artist_tracks() -> None:
         cold_count=1000,
         search_results=[ann_c1, ann_c2, [], []],
         tags_by_song_id={
-            1: {"artist": "Known Artist"},
-            10: {"artist": "Unknown Artist"},
-            11: {"artist": "Known Artist"},
-            12: {"artist": "Another Unknown"},
-            13: {"artist": "Yet Another"},
+            1: {"artist": "Known Artist", "artists": "Known Artist"},
+            10: {"artist": "Unknown Artist", "artists": "Unknown Artist"},
+            11: {"artist": "Known Artist", "artists": "Known Artist"},
+            12: {"artist": "Another Unknown", "artists": "Another Unknown"},
+            13: {"artist": "Yet Another", "artists": "Yet Another"},
         },
     )
 
@@ -400,11 +400,11 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
         cold_count=1000,
         search_results=[ann_c1, ann_c2, [], []],
         tags_by_song_id={
-            1: {"artist": "Known Artist"},
-            2: {"artist": "Known Artist"},
-            10: {"artist": "Known Artist"},
-            11: {"artist": "Unknown"},
-            12: {"artist": "Other Unknown"},
+            1: {"artist": "Known Artist", "artists": "Known Artist"},
+            2: {"artist": "Known Artist", "artists": "Known Artist"},
+            10: {"artist": "Known Artist", "artists": "Known Artist"},
+            11: {"artist": "Unknown", "artists": "Unknown"},
+            12: {"artist": "Other Unknown", "artists": "Other Unknown"},
         },
     )
 
@@ -622,8 +622,8 @@ def test_genre_builds_playlist_from_played_tracks() -> None:
     )
     vectors = {fid: _make_song_vector(fid, seed=fid) for fid in played}
     tags_by_song_id = {fid: {"genre": "Rock"} for fid in played}
-    # > _GENRE_MIN_SONGS matches from the cold search.
-    search = [_make_result(i) for i in range(1000, 1000 + _GENRE_MIN_SONGS + 20)]
+    # > GENRE_MIN_SONGS matches from the cold search.
+    search = [_make_result(i) for i in range(1000, 1000 + GENRE_MIN_SONGS + 20)]
     db = _make_db(cold_count=1000, search_results=[search], vectors=vectors, tags_by_song_id=tags_by_song_id)
 
     result = build_genre_playlists(db, ctx)
@@ -667,7 +667,7 @@ def test_genre_mix_spreads_out_an_artists_songs() -> None:
     """
     # Ranked: 10 songs by Big first, then 110 songs by 110 different artists.
     artist_of = {1000 + i: "Big" for i in range(10)}
-    artist_of.update({1010 + i: f"Artist {i}" for i in range(_GENRE_MIN_SONGS + 10)})
+    artist_of.update({1010 + i: f"Artist {i}" for i in range(GENRE_MIN_SONGS + 10)})
 
     file_ids = _genre_case(artist_of, max_songs=20)
 
@@ -684,7 +684,7 @@ def test_genre_mix_of_one_artist_still_fills() -> None:
     """Requirement: re-ranking drops nothing: a genre held by one artist still fills, in rank order.
 
     """
-    artist_of = {1000 + i: "Solo" for i in range(_GENRE_MIN_SONGS + 10)}
+    artist_of = {1000 + i: "Solo" for i in range(GENRE_MIN_SONGS + 10)}
 
     file_ids = _genre_case(artist_of, max_songs=20)
 
@@ -695,7 +695,7 @@ def test_genre_mix_of_one_artist_still_fills() -> None:
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_below_min_songs_is_skipped() -> None:
-    """A genre whose search returns fewer than _GENRE_MIN_SONGS is skipped."""
+    """A genre whose search returns fewer than GENRE_MIN_SONGS is skipped."""
     played = [1, 2, 3]
     played_tokens = [_token_for(fid) for fid in played]
     ctx = _make_ctx(
@@ -705,7 +705,7 @@ def test_genre_below_min_songs_is_skipped() -> None:
     )
     vectors = {fid: _make_song_vector(fid, seed=fid) for fid in played}
     tags_by_song_id = {fid: {"genre": "Rock"} for fid in played}
-    # Far fewer than _GENRE_MIN_SONGS matches.
+    # Far fewer than GENRE_MIN_SONGS matches.
     search = [_make_result(i) for i in range(1000, 1005)]
     db = _make_db(cold_count=1000, search_results=[search], vectors=vectors, tags_by_song_id=tags_by_song_id)
 
@@ -736,10 +736,10 @@ def test_genre_mixes_are_one_per_family() -> None:
         3: {"genre": "Metal"},
         4: {"genre": "Symphonic Metal"},
     }
-    tags.update({1000 + i: {"artist": f"Artist {i}"} for i in range(_GENRE_MIN_SONGS + 10)})
+    tags.update({1000 + i: {"artist": f"Artist {i}"} for i in range(GENRE_MIN_SONGS + 10)})
     db = _make_db(
         cold_count=1000,
-        search_results=[[_make_result(1000 + i) for i in range(_GENRE_MIN_SONGS + 10)]],
+        search_results=[[_make_result(1000 + i) for i in range(GENRE_MIN_SONGS + 10)]],
         vectors={fid: _make_song_vector(fid, seed=fid) for fid in played},
         tags_by_song_id=tags,
     )

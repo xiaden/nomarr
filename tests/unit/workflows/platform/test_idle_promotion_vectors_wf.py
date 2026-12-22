@@ -16,10 +16,8 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
     def test_promotes_when_lock_acquired(
         self,
-        mock_nlists: MagicMock,
         mock_targets: MagicMock,
         mock_workflow: MagicMock,
     ) -> None:
@@ -29,7 +27,6 @@ class TestIdlePromotionVectorsWorkflow:
         )
 
         mock_targets.return_value = ["effnet", "musicnn"]
-        mock_nlists.return_value = 100
 
         db = MagicMock()
 
@@ -44,8 +41,8 @@ class TestIdlePromotionVectorsWorkflow:
 
         assert result == 2
         assert mock_workflow.call_count == 2
-        mock_workflow.assert_any_call(db, "effnet", 100, "/models")
-        mock_workflow.assert_any_call(db, "musicnn", 100, "/models")
+        mock_workflow.assert_any_call(db, "effnet")
+        mock_workflow.assert_any_call(db, "musicnn")
         mock_reap.assert_called_once_with(db, "worker:tag:0", stale_after_ms=600_000)
         assert mock_acquire.call_args_list == [
             call(db, "vector_promotion", "effnet", "worker:tag:0", 1800),
@@ -59,10 +56,8 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
     def test_skips_when_lock_not_acquired(
         self,
-        mock_nlists: MagicMock,
         mock_targets: MagicMock,
         mock_workflow: MagicMock,
     ) -> None:
@@ -72,7 +67,6 @@ class TestIdlePromotionVectorsWorkflow:
         )
 
         mock_targets.return_value = ["effnet"]
-        mock_nlists.return_value = 100
 
         db = MagicMock()
 
@@ -95,10 +89,8 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
     def test_releases_lock_on_workflow_failure(
         self,
-        mock_nlists: MagicMock,
         mock_targets: MagicMock,
         mock_workflow: MagicMock,
     ) -> None:
@@ -108,7 +100,6 @@ class TestIdlePromotionVectorsWorkflow:
         )
 
         mock_targets.return_value = ["effnet"]
-        mock_nlists.return_value = 100
         mock_workflow.side_effect = RuntimeError("drain failed")
 
         db = MagicMock()
@@ -128,13 +119,11 @@ class TestIdlePromotionVectorsWorkflow:
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0")
 
-    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.spec("20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @patch(f"{MODULE_UNDER_TEST}.compute_promotion_ef_construction")
     def test_reaps_stale_locks(
         self,
-        mock_nlists: MagicMock,
         mock_targets: MagicMock,
         mock_workflow: MagicMock,
     ) -> None:
@@ -144,7 +133,6 @@ class TestIdlePromotionVectorsWorkflow:
         )
 
         mock_targets.return_value = ["effnet"]
-        mock_nlists.return_value = 100
 
         db = MagicMock()
 
@@ -162,4 +150,4 @@ class TestIdlePromotionVectorsWorkflow:
         mock_reap.assert_called_once_with(db, "worker:tag:0", stale_after_ms=600_000)
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0")
-        mock_workflow.assert_called_once_with(db, "effnet", 100, "/models")
+        mock_workflow.assert_called_once_with(db, "effnet")

@@ -176,8 +176,14 @@ class KeepRequest(BaseModel):
     kept: bool = True
 
 
+class DismissResponse(BaseModel):
+    changed_songs: int
+    unchanged_songs: int
+
+
 class KeepResponse(BaseModel):
-    changed: int
+    changed_tags: int
+    unchanged_tags: int
 
 
 def _genre_handle(value: str) -> str:
@@ -339,19 +345,19 @@ async def genre_about(
     )
 
 
-@router.post("/dismiss", dependencies=[Depends(verify_session)], response_model=KeepResponse)
+@router.post("/dismiss", dependencies=[Depends(verify_session)], response_model=DismissResponse)
 async def dismiss_fix(
     service: Annotated[GenreSoundFacade, Depends(get_genre_sound_service)],
     request: DismissRequest,
-) -> KeepResponse:
+) -> DismissResponse:
     """Stop suggesting a genre fix for some songs, or suggest it again."""
     try:
-        changed = await asyncio.to_thread(
+        counts = await asyncio.to_thread(
             service.dismiss, request.direction, request.genre, request.song_ids, dismissed=request.dismissed
         )
     except Exception as e:
         raise _fail(e, "dismiss genre suggestion") from e
-    return KeepResponse(changed=changed)
+    return DismissResponse(**counts)
 
 
 @router.post("/keep", dependencies=[Depends(verify_session)], response_model=KeepResponse)
@@ -361,9 +367,7 @@ async def keep_results(
 ) -> KeepResponse:
     """Keep a small genre value out of the small-genres list, or list it again."""
     try:
-        changed = await asyncio.to_thread(
-            service.keep, request.kind, request.subject, request.song_ids, kept=request.kept
-        )
+        counts = await asyncio.to_thread(service.keep_value, request.subject, kept=request.kept)
     except Exception as e:
         raise _fail(e, "keep sound-check results") from e
-    return KeepResponse(changed=changed)
+    return KeepResponse(**counts)

@@ -40,14 +40,17 @@ from nomarr.components.tagging.genre_sound_comp import (
 )
 from nomarr.components.tagging.genre_wiki_comp import GenreWikiUnavailableError, fetch_genre_wiki
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
+from nomarr.helpers.constants.genre_sound import WIKI_UNREACHABLE_RETRY_MS
 from nomarr.helpers.dto.genre_sound_dto import (
     AlbumGenreFixes,
+    DismissCounts,
     FamilySummary,
     GenreAbout,
     GenreExample,
     GenreFixes,
     GenreFixView,
     GenreWikiView,
+    KeepCounts,
     SmallGenreSong,
     SmallGenreValue,
     SmallGenreValues,
@@ -85,7 +88,11 @@ Direction = Literal["add", "remove"]
 Filter = Literal["both", "add", "remove"]
 
 _DAY_MS = 86_400_000
-_WIKI_FRESH_MS: dict[WikiState, int] = {"found": 90 * _DAY_MS, "none": 30 * _DAY_MS, "unavailable": 10 * 60_000}
+_WIKI_FRESH_MS: dict[WikiState, int] = {
+    "found": 90 * _DAY_MS,
+    "none": 30 * _DAY_MS,
+    "unavailable": WIKI_UNREACHABLE_RETRY_MS,
+}
 _OFTEN_WITH = 6
 _GROUPINGS_KEPT = 8  # filter and dismissed views kept per reading
 # Once a reading exists, requests answer from it and changed tags are picked up in the
@@ -286,39 +293,48 @@ class GenreSoundFacade:
     def _kept(self) -> set[str]:
         return set(self._db.app.get_sound_check_kept())
 
-    def keep(self, kind: KeepKind, subject: str, song_ids: list[str], *, kept: bool) -> int:
-        """Mark results as kept (``kept=True``) or list them again; returns how many changed.
+    def _set_kept(self, kind: KeepKind, subject: str, song_ids: list[str], *, kept: bool) -> set[str]:
+        """Mark results as kept (``kept=True``) or list them again; returns the song ids whose state changed.
 
-        ``kind`` "value" keeps the genre value *subject* itself; *song_ids* is ignored.
+        ``kind`` "value" keeps the genre value *subject* itself; *song_ids* is ignored
+        and the one result is addressed by the empty song id.
         """
         with self._keep_lock:
             stored = self._db.app.get_sound_check_kept()
             present = set(stored)
             # A kept genre value is the whole value, not some of its songs.
-            keys = {keep_key(kind, subject, song_id) for song_id in (song_ids if kind != "value" else [""])}
+            by_key = {keep_key(kind, subject, song_id): song_id for song_id in (song_ids if kind != "value" else [""])}
             if kept:
-                new = sorted(keys - present)
+                new = sorted(set(by_key) - present)
                 updated = stored + new
-                changed = len(new)
+                changed = {by_key[key] for key in new}
             else:
-                updated = [key for key in stored if key not in keys]
-                changed = len(stored) - len(updated)
+                updated = [key for key in stored if key not in by_key]
+                changed = {by_key[key] for key in set(stored) & set(by_key)}
             if changed:
                 self._db.app.set_sound_check_kept(updated)
             return changed
 
-    def dismiss(self, direction: Direction, genre: str, song_ids: list[str], *, dismissed: bool) -> int:
-        """Stop suggesting a fix for *song_ids* (``dismissed=True``) or suggest it again; returns how many changed.
+    def keep_value(self, subject: str, *, kept: bool) -> KeepCounts:
+        """Keep the genre value *subject* out of the small-genres list (``kept=True``), or list it again."""
+        changed = len(self._set_kept("value", subject, [], kept=kept))
+        return KeepCounts(changed_tags=changed, unchanged_tags=1 - changed)
+
+    def dismiss(self, direction: Direction, genre: str, song_ids: list[str], *, dismissed: bool) -> DismissCounts:
+        """Stop suggesting a fix for *song_ids* (``dismissed=True``) or suggest it again.
 
         Suggesting a removal again also drops an old per-family keep of those songs.
+        A song already in the asked state is counted as unchanged (left alone).
         """
+        requested = list(dict.fromkeys(song_ids))
         if direction == "add":
-            return self.keep("genre", genre, song_ids, kept=dismissed)
-        changed = self.keep("keep_on", genre, song_ids, kept=dismissed)
-        if not dismissed:
-            _labels, family_of = self._labels()
-            changed += self.keep("family", family_of.get(genre, genre), song_ids, kept=False)
-        return changed
+            changed = self._set_kept("genre", genre, requested, kept=dismissed)
+        else:
+            changed = self._set_kept("keep_on", genre, requested, kept=dismissed)
+            if not dismissed:
+                _labels, family_of = self._labels()
+                changed |= self._set_kept("family", family_of.get(genre, genre), requested, kept=False)
+        return DismissCounts(changed_songs=len(changed), unchanged_songs=len(requested) - len(changed))
 
     # ── readings ─────────────────────────────────────────────────
 

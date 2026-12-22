@@ -123,6 +123,7 @@ def _assert_matches(waveform: np.ndarray, backbone: str) -> None:
     assert ours <= max(essentias, float32_steps)
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.parametrize("backbone", BACKBONES)
@@ -130,6 +131,7 @@ def test_real_music_matches_the_per_frame_chain(backbone: str) -> None:
     _assert_matches(_probe_audio(), backbone)
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.parametrize("backbone", BACKBONES)
@@ -140,6 +142,7 @@ def test_loud_noise_and_silence_match_the_per_frame_chain(backbone: str) -> None
     _assert_matches(np.concatenate([noise, silence, noise * 1e-4]), backbone)
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.parametrize("backbone", BACKBONES)
@@ -150,6 +153,7 @@ def test_frame_count_follows_whole_frames_only(backbone: str) -> None:
         _assert_matches(rng.standard_normal(length).astype(np.float32) * 0.1, backbone)
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 def test_long_songs_cross_block_boundaries_unchanged() -> None:

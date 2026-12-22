@@ -20,6 +20,7 @@ from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
 from nomarr.components.navidrome.subsonic_client_comp import SubsonicClient
 from nomarr.components.navidrome.templates_comp import generate_template_files, get_template_summary
 from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
+from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_DEFAULT, GENRE_PLAYLISTS_MAX
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
 from nomarr.helpers.dto.navidrome_dto import (
@@ -31,7 +32,6 @@ from nomarr.helpers.dto.navidrome_dto import (
     TemplateSummaryItem,
     TrackPlayData,
 )
-from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 from nomarr.workflows.navidrome import (
     generate_navidrome_config_workflow,
@@ -384,7 +384,7 @@ class NavidromeFacade:
         user_id: str,
         top_plays: list[TrackPlayData],
         *,
-        enabled_types: list[str] | None = None,
+        enabled_types: list[str],
         max_songs: int | None = None,
         min_songs: int | None = None,
         max_genre_playlists: int | None = None,
@@ -401,7 +401,7 @@ class NavidromeFacade:
             user_id: Navidrome user identifier.
             top_plays: Play history provided by the caller (e.g. the Navidrome plugin).
                 Each entry must include ``file_id``, ``playcount``, and ``last_played``.
-            enabled_types: Override for playlist types. Falls back to config.
+            enabled_types: Playlist types to build (the plugin asks for one per call).
             max_songs: Override for max songs per playlist. Falls back to config.
             min_songs: Override for min songs per playlist. Falls back to config.
             max_genre_playlists: Override for max genre playlists (1-25). Falls back to config.
@@ -413,19 +413,13 @@ class NavidromeFacade:
         """
         backbone_id: str = self._config_service.get("pp_backbone_id", "effnet")
 
-        type_flag_keys = ["familiar", "discovery", "hidden_gems", "genre", "universal"]
-        resolved_enabled_types = (
-            enabled_types
-            if enabled_types is not None
-            else [t for t in type_flag_keys if self._config_service.get(f"pp_type_{t}", True)]
-        )
         resolved_max_songs = max_songs if max_songs is not None else self._config_service.get("pp_max_songs", 50)
         resolved_min_songs = min_songs if min_songs is not None else self._config_service.get("pp_min_songs", 10)
         resolved_max_genre_playlists = min(
             max_genre_playlists
             if max_genre_playlists is not None
-            else self._config_service.get("pp_max_genre_playlists", 5),
-            25,
+            else self._config_service.get("pp_max_genre_playlists", GENRE_PLAYLISTS_DEFAULT),
+            GENRE_PLAYLISTS_MAX,
         )
         resolved_max_clusters: int = (
             max_clusters if max_clusters is not None else self._config_service.get("pp_max_clusters", 10)
@@ -436,11 +430,9 @@ class NavidromeFacade:
             user_id=user_id,
             top_plays=top_plays,
             backbone_id=backbone_id,
-            enabled_types=resolved_enabled_types,
+            enabled_types=enabled_types,
             half_life_days=self._config_service.get("pp_half_life_days", 30.0),
-            top_n=self._config_service.get("pp_top_n", 200),
             max_songs=resolved_max_songs,
-            min_play_count=self._config_service.get("pp_min_play_count", 3),
             min_songs=resolved_min_songs,
             max_genre_playlists=resolved_max_genre_playlists,
             pp_max_clusters=resolved_max_clusters,
@@ -514,28 +506,3 @@ class NavidromeFacade:
             root_path=library.root_path,
         )
         return SongIdentity(library=identity, normalized_path=payload.path)
-
-    def generate_personal_playlists(
-        self,
-        top_plays: list[TrackPlayData],
-    ) -> NavidromeGeneratePlaylistsResult:
-        """Generate personal playlists for the configured Navidrome API user.
-
-        Uses ``navidrome_api_user`` from config as the user ID and accepts
-        play history from the caller (e.g. the Navidrome plugin).
-
-        Args:
-            top_plays: Play history provided by the caller.
-                Each entry must include ``file_id``, ``playcount``, and ``last_played``.
-
-        Returns:
-            NavidromeGeneratePlaylistsResult with status and playlist entries.
-
-        Raises:
-            MisconfiguredError: If ``navidrome_api_user`` is not configured.
-
-        """
-        _, api_user, _ = self._get_api_credentials()
-        if not api_user:
-            raise MisconfiguredError("navidrome_api_user not configured")
-        return self.generate_playlists(user_id=api_user, top_plays=top_plays)

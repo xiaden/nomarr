@@ -1,4 +1,4 @@
-"""Extract the six musicnn mood heads' weights from their ONNX files into one small ``.npz``.
+"""Extract the six musicnn mood heads' weights from their ONNX files into one small ``.npz``, with its licence.
 
 
 The runtime has onnxruntime but not the ``onnx`` package, so a head's dense layers cannot be read from its
@@ -6,16 +6,23 @@ graph there. This script reads the initializers with a minimal protobuf reader (
 only) and writes ``mood_head_weights.npz`` next to the heads. Each mood head is
 ``200 -> dense 100 + ReLU -> dense 2 -> softmax``. Keys are ``<mood>:dense/kernel`` [200, 100],
 ``<mood>:dense/bias`` [100], ``<mood>:dense_1/kernel`` [100, 2], ``<mood>:dense_1/bias`` [2].
+Beside it, ``mood_head_weights.json`` states the licence, attribution and changes (the weights are a
+derived Essentia artifact, CC BY-NC-SA 4.0) and the SHA-256 of each head it was read from.
 
-Usage: ``python scripts/tools/extract_mood_head_weights.py [heads_dir]`` (default: the bundled heads).
+The image build runs this on the heads it ships; the files are never committed.
+Usage: ``PYTHONPATH=. python scripts/tools/extract_mood_head_weights.py [heads_dir]`` (default: the bundled heads).
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 from pathlib import Path
 
 import numpy as np
+
+from nomarr.components.ml.onnx.ml_pipeline_manifest import mood_head_weights_license
 
 MOODS = ("happy", "sad", "aggressive", "relaxed", "party", "danceable")
 HEAD_FILES = {
@@ -27,7 +34,7 @@ HEAD_FILES = {
     "danceable": "danceability-msd-musicnn-1.onnx",
 }
 WEIGHTS_FILE = "mood_head_weights.npz"
-DEFAULT_DIR = Path(__file__).resolve().parents[2] / "build_resources/models/musicnn/heads/softmax"
+NOTICE_FILE = "mood_head_weights.json"
 _FLOAT = 1  # onnx TensorProto.DataType.FLOAT
 
 
@@ -127,8 +134,20 @@ def extract(heads_dir: Path) -> Path:
             arrays[f"{mood}:{short}"] = array
     out = heads_dir / WEIGHTS_FILE
     np.savez(out, **arrays)  # uncompressed, about 0.5 MB
+    notice = {
+        "file": WEIGHTS_FILE,
+        "license": mood_head_weights_license(),
+        "sources": {
+            name: hashlib.sha256((heads_dir / name).read_bytes()).hexdigest() for name in sorted(HEAD_FILES.values())
+        },
+    }
+    (heads_dir / NOTICE_FILE).write_text(json.dumps(notice, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return out
 
 
 if __name__ == "__main__":
-    print(extract(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DIR))
+    if len(sys.argv) > 1:
+        heads = Path(sys.argv[1])
+    else:
+        heads = Path(__file__).resolve().parents[2] / "build_resources/models/musicnn/heads/softmax"
+    print(extract(heads))

@@ -71,18 +71,17 @@ async def get_entity(
 async def list_songs_for_entity(
     collection: EntityCollection,  # FastAPI path param name is part of the URL contract
     entity_id: str,
-    name: Annotated[str, Query(description="Relation type (artist, album, label, genre, year)")],
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
     metadata_service: MetadataFacade = Depends(get_metadata_service),
 ) -> SongListResponse:
     """List songs connected to an entity.
 
-    Example: GET /metadata/artist/Metallica/song?name=artist
+    Example: GET /metadata/artist/Metallica/song
     Returns all songs where this artist is the primary credited artist.
     """
     result = await asyncio.to_thread(
-        metadata_service.list_songs_for_entity, collection, entity_id, name, limit=limit, offset=offset
+        metadata_service.list_songs_for_entity, collection, entity_id, limit=limit, offset=offset
     )
     return SongListResponse.from_dto(result)
 

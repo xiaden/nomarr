@@ -118,18 +118,11 @@ Personal mix settings are under **Settings**, in the **Personal mixes** group (a
 | `pp_enabled` | `false` | Enable personal playlist generation |
 | `pp_backbone_id` | `effnet` | Embedding backbone used for similarity calculations |
 | `pp_half_life_days` | `30` | Half-life in days for time-decay weighting of play history |
-| `pp_top_n` | `200` | Number of top-played songs to consider when building taste profiles |
-| `pp_min_play_count` | `3` | Minimum play count for a song to count toward the taste profile |
 | `pp_max_songs` | `50` | Maximum songs per generated playlist |
 | `pp_min_songs` | `10` | Minimum songs required for a playlist to be kept |
 | `pp_max_genre_playlists` | `5` | Maximum number of genre-focused playlists per run (max: 25) |
 | `pp_max_clusters` | `10` | Maximum number of genre clusters per taste profile. Caps ANN query count to clusters x 4 builders. |
 | `pp_overwrite_playlists` | `true` | Replace existing playlists instead of appending |
-| `pp_type_familiar` | `true` | Generate the familiar playlist |
-| `pp_type_discovery` | `true` | Generate the discovery playlist |
-| `pp_type_hidden_gems` | `true` | Generate the hidden gems playlist |
-| `pp_type_genre` | `true` | Generate genre-focused playlists |
-| `pp_type_universal` | `true` | Generate the universal mix playlist |
 | `pp_artist_repeat_step` | `0.18` | How far each song already taken from an artist pushes that artist's next song back, as a share of the playlist length; `0` keeps pure similarity order |
 | `pp_genre_families` | built-in list | How genre mixes are grouped: `Family: keyword, keyword | Family: ...`; empty means one mix per genre tag |
 
@@ -145,14 +138,14 @@ Request body:
 
  | Field | Type | Description |
  | ------- | ------ | ------------- |
- | `user_id` | string | Navidrome user identifier |
- | `top_plays` | object[] | Play history entries supplied by the Navidrome plugin (required). Each entry has `playcount` (int >= 0), `last_played` (int or null, Unix seconds), and either `file_id` (an opaque `nom1` SongLocator token) or `track` (a portable descriptor Nomarr resolves) |
- | `enabled_types` | string[] or null | Override which playlist types to generate; `null` uses config |
+ | `user_id` | string | Navidrome user identifier (logged only) |
+ | `playlist_type` | string | Exactly one of `familiar`, `discovery`, `hidden_gems`, `universal`, `genre` (required) |
+ | `plays` | object[] | Up to 200 plays, most played first (required). Each has `track` (`title` and `artist` required; `album`, `album_artist`, `duration_ms`, `track_number`, `disc_number` optional), `playcount` (int >= 3) and `last_played` (Unix seconds). Nomarr resolves each track to a song; plays that match no song are counted in `missing_songs` |
  | `max_songs` | int or null | Override max songs per playlist; `null` uses config |
  | `min_songs` | int or null | Override min songs per playlist; `null` uses config |
- | `max_genre_playlists` | int or null | Override max genre playlists (1-25); `null` uses config |
+ | `max_genre_playlists` | int or null | Override max genre playlists (1-25); only with `playlist_type` `genre`, else HTTP 422; `null` uses config |
 
-Returns `status: "ok"` with a list of generated playlists, or `status: "no_data"` when there is insufficient play history. Returns HTTP 422 with `status: "misconfigured"` when the Navidrome API user (`navidrome_api_user`) is not configured.
+Returns `status: "ok"` with a list of generated playlists and `missing_songs`, the number of plays that matched no song (0 when all matched), or `status: "no_data"` when there is insufficient play history. Returns HTTP 422 with `status: "misconfigured"` when the Navidrome API user (`navidrome_api_user`) is not configured.
 
 ---
 
@@ -209,11 +202,9 @@ For programmatic access, Nomarr provides a REST API. Visit `http://localhost:835
  | `/api/web/navidrome/playlist/generate` | POST | Generate `.nsp` playlist structure |
  | `/api/web/navidrome/playlist/static` | POST | Generate static M3U playlist from `nom1` song tokens |
  | `/api/web/navidrome/playlist/push` | POST | Resolve opaque `nom1` SongLocator tokens (request `file_ids`) to portable track descriptors (the plugin pushes to Navidrome) |
- | `/api/web/navidrome/generate-personal-playlists` | POST | Generate personal playlists from supplied play history; returns `status` (`ok` / `no_data`), `message`, and `playlists` of portable track descriptors |
  | `/api/web/navidrome/template` | GET | List available templates |
  | `/api/web/navidrome/template` | POST | Batch generate from templates |
- | `/api/web/navidrome/sync-song` | POST | Removed (410 Gone) |
- | `/api/web/navidrome/ping` | POST | Test Navidrome connectivity |
+  | `/api/web/navidrome/ping` | POST | Test Navidrome connectivity |
  | `/api/web/navidrome/status` | GET | Check if Navidrome is configured |
  | `/api/v1/navidrome/similar-track` | POST | Plugin: tracks similar to a seed descriptor |
  | `/api/v1/navidrome/mood-mix` | POST | Plugin: songs carrying a mood, seeded from a song or play history |

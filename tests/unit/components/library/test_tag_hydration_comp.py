@@ -1,7 +1,7 @@
 """Tests for ``nomarr.components.library.tag_hydration_comp``.
 
 These assert the typed hydration boundary: metadata-only ADR-045 mappings carried in
-``HydratedSong`` (never merged into a song document), artist fallback, sorted list
+``HydratedSong`` (never merged into a song document), artist fallback, stored-order list
 fields, invalid-year warning (never raise), empty metadata for no-tag/missing/
 unresolvable songs, and non-mutation of the semantic input ``Song``.
 """
@@ -21,7 +21,7 @@ from nomarr.components.library.tag_hydration_comp import (
 from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
-CANONICAL_KEYS = {"artist", "album", "title", "artists", "labels", "genres", "year"}
+CANONICAL_KEYS = {"artist", "album", "album_artist", "title", "artists", "labels", "genres", "year"}
 
 
 def _assignment(name: str, value: object, namespace: str = "default") -> SongTagAssignment:
@@ -73,17 +73,45 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
-    def test_list_fields_sorted_case_preserved(self) -> None:
+    def test_list_fields_keep_stored_order_and_drop_repeats(self) -> None:
+        # Proves: multi-valued fields read back in file order (never sorted); genre is one many-valued field.
         tags = [
             _assignment("label", "z"),
             _assignment("label", "A"),
+            _assignment("label", "z"),
             _assignment("genre", "b"),
             _assignment("genre", "a"),
         ]
         out = extract_canonical_metadata(tags)
-        assert out["labels"] == ["A", "z"]
-        assert out["genres"] == ["a", "b"]
+        assert out["labels"] == ["z", "A"]
+        assert out["genres"] == ["b", "a"]
         assert out["artists"] is None
+
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.unit
+    def test_artists_are_every_artists_value_in_stored_order(self) -> None:
+        # Proves: a song's artists are every value of its ARTISTS field, in file order.
+        tags = [_assignment("artist", "Zed & Amy"), _assignment("artists", "Zed"), _assignment("artists", "Amy")]
+        out = extract_canonical_metadata(tags)
+        assert out["artists"] == ["Zed", "Amy"]
+        assert out["artist"] == "Zed & Amy"
+
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.unit
+    def test_artists_fall_back_to_the_artist_value_without_artists_field(self) -> None:
+        # Proves: with no ARTISTS field the single ARTIST value is the song's artist.
+        out = extract_canonical_metadata([_assignment("artist", "Solo")])
+        assert out["artists"] == ["Solo"]
+
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.unit
+    def test_album_artist_is_albumartist_else_first_artist(self) -> None:
+        # Proves: album artist is ALBUMARTIST when present, otherwise the first artist.
+        with_tag = extract_canonical_metadata([_assignment("album_artist", "Various"), _assignment("artists", "B")])
+        assert with_tag["album_artist"] == "Various"
+        without = extract_canonical_metadata([_assignment("artists", "B"), _assignment("artists", "A")])
+        assert without["album_artist"] == "B"
+        assert extract_canonical_metadata([_assignment("album", "X")])["album_artist"] is None
 
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
@@ -158,7 +186,13 @@ class TestHydrateSongsWithMetadata:
             }
         )
         hyd = hydrate_songs_with_metadata(db, [song], [identity])[0]
-        assert hyd.metadata == {"artist": "A", "album": "B", "genres": ["rock"]}
+        assert hyd.metadata == {
+            "artist": "A",
+            "album": "B",
+            "album_artist": "A",
+            "artists": ["A"],
+            "genres": ["rock"],
+        }
         assert set(hyd.metadata) <= CANONICAL_KEYS
         assert "year" not in hyd.metadata  # None keys omitted, never injected
 

@@ -403,6 +403,7 @@ class Application:
         genre_sound = GenreSoundFacade(db=self.db, neighbours=sound_neighbours, config_service=self._config_service)
         self.register_service("genre_sound", genre_sound)
         genre_sound.preload()
+        sound_neighbours.start_maintenance()
         from nomarr.facades.format_conversion import FormatConversionFacade
 
         self.register_service(
@@ -544,6 +545,8 @@ class Application:
             logger.info("[Application] Worker processes stopped")
         if "sound_neighbours" in self.services:
             self.services["sound_neighbours"].stop()
+        if "section_index" in self.services:
+            self.services["section_index"].stop()
         if "info" in self.services:
             logger.info("[Application] Stopping InfoService (GPU monitor)...")
             self.services["info"].stop()

@@ -184,3 +184,10 @@ v2/
 
 # Your own research data root (scripts/segmentation_research/research_paths.py)
 scripts/segmentation_research/research_paths.local.toml
+
+# Derived from the musicnn mood heads at image build time (scripts/tools/extract_mood_head_weights.py)
+build_resources/models/musicnn/heads/softmax/mood_head_weights.npz
+build_resources/models/musicnn/heads/softmax/mood_head_weights.json
+
+# Derived at image build (dockerfile `pipelines` stage) by scripts/tools/build_pipeline_models.py
+build_resources/models/*/pipeline/

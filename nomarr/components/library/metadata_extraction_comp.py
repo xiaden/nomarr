@@ -274,6 +274,7 @@ def _apply_common_tag_fields(metadata: dict[str, Any], namespace: str) -> None:
     metadata["artist"] = artist_value
     metadata["artists"] = artists_value
     metadata["album"] = _parse_single_value(metadata["all_tags"].get("album"))
+    metadata["album_artist"] = _parse_single_value(metadata["all_tags"].get("album_artist"))
     metadata["genre"] = _parse_multi_values(metadata["all_tags"].get("genre"))
     year_str = _parse_single_value(metadata["all_tags"].get("year")) or _parse_single_value(
         metadata["all_tags"].get("date"),

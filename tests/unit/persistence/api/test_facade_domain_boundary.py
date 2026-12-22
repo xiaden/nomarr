@@ -207,7 +207,7 @@ class TestTagDomainBaseline:
 class TestTagReadRowLeaks:
     """Documented row/raw-dict leaks in tag reads (song-tag slice)."""
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_returns_domain_tags_not_tag_rows(self) -> None:
         tags, tag_repo, _ = _make_tags_db()
@@ -216,7 +216,7 @@ class TestTagReadRowLeaks:
         assert result, "spec: list_tags must return at least one domain value"
         assert not isinstance(result[0], dict), "spec: list_tags must not leak TagRow"
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_tags_name_filter_returns_domain_tags_not_tag_rows(self) -> None:
         # list_tags_by_name was folded into list_tags(name=...) per the binding.
@@ -225,7 +225,7 @@ class TestTagReadRowLeaks:
         result = tags.list_tags(name="artist", limit=10)
         assert not isinstance(result[0], dict), "spec: list_tags must not leak TagRow"
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     def test_list_genre_tags_for_songs_returns_domain_assignments(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
@@ -264,7 +264,7 @@ class TestTagReadRowLeaks:
 class TestForwarderDomainIdentity:
     """The LibraryDb forwarder must accept/return domain identity, not int PKs."""
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_forwarder_get_tag_accepts_tag_identity(self) -> None:
         db, _, tag_repo, _ = _make_library_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
@@ -281,7 +281,7 @@ class TestForwarderDomainIdentity:
 class TestSongCommandContracts:
     """The new domain command/value objects behave as the adopted contracts."""
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_song_identity_natural_key(self) -> None:
         identity = _song()
@@ -294,7 +294,7 @@ class TestSongCommandContracts:
             SongIdentity(library=_TEST_LIBRARY, normalized_path="   ")
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_song_upsert_input_carries_natural_library_identity(self) -> None:
         # The command is scoped by natural LibraryIdentity, not a storage ID.
         upsert = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
@@ -305,8 +305,8 @@ class TestSongCommandContracts:
         assert upsert.scan is None
         assert upsert.last_tagged_at is None
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_song_upsert_input_rejects_storage_shaped_fields(self) -> None:
         upsert = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3")
         # No SQL-column key, library_id, song_id, or folder_id is part of the command.
@@ -321,7 +321,7 @@ class TestSongCommandContracts:
         with pytest.raises(ValueError):
             SongUpsertInput(library=_TEST_LIBRARY, path="   ")
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_song_path_update_and_removal_carry_identity(self) -> None:
         # SongPathUpdate is the atomic move command addressed by the SOURCE
         # locator ``SongIdentity(library, normalized_path)`` (ADR-048) — a
@@ -345,7 +345,7 @@ class TestSongCommandContracts:
         identity = _song()
         assert SongRemoval(song_identity=identity).song_identity == identity
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_song_path_update_addresses_by_source_locator_not_stable_id(self) -> None:
         # The command addresses the existing row by its current source locator
         # (library + source normalized_path). No generated id / row / library_id
@@ -388,8 +388,8 @@ class TestSongCommandContracts:
                 scan=SongScanUpdate(normalized_path="   ", file_size=1, modified_time=1),
             )
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_song_path_update_does_not_leak_storage_row_beyond_source_locator(self) -> None:
         # The command carries only the natural source locator identity; no
         # repository row, library_id, folder_id, song_id, or SQL payload shape is

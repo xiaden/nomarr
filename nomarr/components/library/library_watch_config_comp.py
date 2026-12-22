@@ -27,7 +27,7 @@ def get_library_watch_config(db: Database, library: Library) -> dict[str, Any] |
 
     Returns ``{"root_path", "watch_mode", "is_enabled"}``.
     """
-    resolved = get_library_record(db, library, include_scan=False)
+    resolved = get_library_record(db, library)
     if resolved is None:
         return None
     return {

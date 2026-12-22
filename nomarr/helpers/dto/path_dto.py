@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
     from nomarr.helpers.fs_contract import FsFact
 
-PathStatus = Literal["valid", "invalid_config", "not_found", "unknown"]
+PathStatus = Literal["valid", "invalid_config", "unknown"]
 
 
 @dataclass(frozen=True)
@@ -27,7 +27,7 @@ class LibraryPath:
       failure, else ``None``
 
     **Single-producer derivation (D-B1, SEAM-3).** ``status``/``reason`` are a
-    legacy config/semantic projection produced *only* by the factories in
+    config/semantic projection produced *only* by the factories in
     ``nomarr.components.infrastructure.path_comp``. ``fs_fact`` is the structured
     fact; never branch on ``reason``.
 
@@ -35,8 +35,6 @@ class LibraryPath:
     - "valid": Path is within the configured library root and no filesystem fact applies
     - "invalid_config": Path is outside current library boundaries or config changed
       (a config/semantic judgment, provable without touching the filesystem)
-    - "not_found": Retained for wire compatibility only; resolution no longer
-      produces this status (D-B2)
     - "unknown": Config mapping looks okay but a filesystem fact was observed
 
     **IMPORTANT**: Do NOT construct LibraryPath directly. Use factory functions:

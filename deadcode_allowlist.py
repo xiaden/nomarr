@@ -931,7 +931,6 @@ ambiguous_matches = None  # TypedDict field
 applied_at = None  # TypedDict field
 artist_distribution = None  # TypedDict field
 auto_curate = None  # TypedDict field
-auto_tag = None  # TypedDict field
 avg_tags_per_file = None  # TypedDict field
 avg_track_length_ms = None  # TypedDict field
 backbone_cache_size = None  # TypedDict field

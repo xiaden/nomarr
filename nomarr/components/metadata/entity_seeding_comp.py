@@ -11,7 +11,7 @@ from typing import Any
 
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
-_ENTITY_TAG_KEYS = ("artist", "artists", "album", "title", "label", "genre", "year")
+_ENTITY_TAG_KEYS = ("artist", "artists", "album", "album_artist", "title", "label", "genre", "year")
 
 
 def _extract_entity_tags(metadata: dict[str, Any]) -> dict[str, Any]:
@@ -69,6 +69,12 @@ def _build_song_tag_entries(tags: dict[str, Any]) -> list[dict[str, Any]]:
     if album_raw:
         album_str = album_raw[0] if isinstance(album_raw, list) else album_raw
         tag_payloads.append({"name": "album", "value": album_str})
+
+    # — album artist (singular) —
+    album_artist_raw = tags.get("album_artist")
+    if album_artist_raw:
+        album_artist_str = album_artist_raw[0] if isinstance(album_artist_raw, list) else album_artist_raw
+        tag_payloads.append({"name": "album_artist", "value": album_artist_str})
 
     # — title (singular) —
     title_raw = tags.get("title")

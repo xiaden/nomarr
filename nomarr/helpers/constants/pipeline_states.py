@@ -136,22 +136,6 @@ VALID_PIPELINE_TRANSITIONS: dict[str, dict[str, set[str]]] = {
     WRITE_STATE_FIELD: VALID_WRITE_TRANSITIONS,
 }
 
-# ---------------------------------------------------------------------------
-#  Backwards-compatible state keys (for UI and DTOs)
-# ---------------------------------------------------------------------------
-# Legacy single-value states are no longer stored, but the UI still references
-# these keys for display.  Kept as string literals for migration mapping only.
-LEGACY_STATE_IDLE = "idle"
-LEGACY_STATE_SCANNING = "scanning"
-LEGACY_STATE_ML_RUNNING = "ml_running"
-LEGACY_STATE_TOO_SMALL = "too_small"
-LEGACY_STATE_AWAITING_CALIBRATION = "awaiting_calibration"
-LEGACY_STATE_CALIBRATING = "calibrating"
-LEGACY_STATE_APPLYING = "applying"
-LEGACY_STATE_WRITE_READY = "write_ready"
-LEGACY_STATE_WRITING = "writing"
-LEGACY_STATE_DONE = "done"
-
 __all__ = [
     "CAL_AXIS",
     "CAL_COMPLETE",
@@ -159,8 +143,6 @@ __all__ = [
     # calibration axis
     "CAL_NOT_CALIBRATED",
     "CAL_STATE_FIELD",
-    # legacy
-    "LEGACY_STATE_IDLE",
     "ML_AXIS",
     "ML_COMPLETE",
     "ML_IN_PROGRESS",

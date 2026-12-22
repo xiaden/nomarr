@@ -302,7 +302,7 @@ def test_examples_are_the_songs_whose_voters_carry_the_genre_most() -> None:
 
 # Spec: the genre popover scores "often with" over thousands of songs, where the chance of a
 # count underflows to 0; the score stays finite (JSON has no infinity) instead of failing the request.
-@pytest.mark.spec("20261221-073412-a-fix-score-stays-finite-when-the-chance-underflows-to-0")
+@pytest.mark.spec("20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin")
 @pytest.mark.unit
 def test_telling_values_stay_finite_when_the_chance_underflows() -> None:
     [told] = telling_values([({"Rock": 5000}, 5000)], {"Rock": 0.001}, limit=1)

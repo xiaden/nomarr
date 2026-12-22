@@ -91,14 +91,12 @@ class ONNXHeadModel(BaseONNXModel):
         path: str,
         *,
         meta: HeadInfo | None = None,
-        labels: list[str] | None = None,
     ) -> None:
         """Initialise the head model wrapper.
 
         Args:
             path: Absolute path to the head ``.onnx`` file.
             meta: Head metadata describing labels, backbone, and model identity.
-            labels: Optional list of label names (backward-compat alias for meta.labels).
 
         """
         super().__init__(path)
@@ -111,7 +109,7 @@ class ONNXHeadModel(BaseONNXModel):
             is_reg = "regression" in self.head_type.lower()
             self.meta = HeadInfo(
                 name=self.model_name,
-                labels=list(labels) if labels is not None else [],
+                labels=[],
                 backbone=self.backbone_name,
                 head_type=self.head_type,
                 model_stem=self.model_name,

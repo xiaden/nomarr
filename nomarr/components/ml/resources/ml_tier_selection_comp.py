@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.constants.resource_limits import MIN_RAM_FOR_CPU_ONLY_MB
+
 if TYPE_CHECKING:
     from nomarr.components.ml.resources.ml_capacity_probe_comp import CapacityEstimate
 
@@ -106,10 +108,6 @@ TIER_CONFIGS: dict[ExecutionTier, TierConfig] = {
         description="Refuse: insufficient resources for any tier",
     ),
 }
-
-# Minimum RAM required for Tier 3 (CPU-only)
-# One backbone + heads + Python overhead
-MIN_RAM_FOR_CPU_ONLY_MB = 4096
 
 
 @dataclass

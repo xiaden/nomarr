@@ -9,6 +9,7 @@ import pytest
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3, TCON, TIT2, TPE1
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
 
 from nomarr.components.library.metadata_extraction_comp import extract_metadata
 from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
@@ -70,7 +71,24 @@ def _flac(tmp_path: Path) -> Path:
     return path
 
 
-_MAKERS = [pytest.param(_mp3, id="mp3"), pytest.param(_m4a, id="m4a"), pytest.param(_flac, id="flac")]
+def _opus(tmp_path: Path) -> Path:
+    path = tmp_path / "song.opus"
+    shutil.copy2(_FIXTURE_DIR / "cooltrack.opus", path)
+    opus = OggOpus(str(path))
+    assert opus.tags is not None
+    opus.tags["GENRE"] = ["Rock; Artcore"]
+    opus.tags["ARTIST"] = ["Earth, Wind & Fire"]
+    opus.tags["TITLE"] = ["September"]
+    opus.save()
+    return path
+
+
+_MAKERS = [
+    pytest.param(_mp3, id="mp3"),
+    pytest.param(_m4a, id="m4a"),
+    pytest.param(_flac, id="flac"),
+    pytest.param(_opus, id="opus"),
+]
 
 
 class TestStandardTagChanges:
@@ -82,12 +100,23 @@ class TestStandardTagChanges:
         assert standard_tag_changes(read, read) == {}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
-    def test_order_and_repeats_are_not_changes(self) -> None:
-        # Spec: the database keeps no value order, so order alone never rewrites a file.
-        assert standard_tag_changes({"genre": ["Pop", "Rock"]}, {"genre": ["Rock", "Pop", "Rock"]}) == {}
+    def test_repeats_are_not_changes(self) -> None:
+        # Spec: repeated values are not changes.
+        assert standard_tag_changes({"genre": ["Rock", "Pop"]}, {"genre": ["Rock", "Pop", "Rock"]}) == {}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
-    def test_removed_genre_rewrites_genre_keeping_file_order(self) -> None:
+    def test_reorder_rewrites_the_field_in_database_order(self) -> None:
+        # Spec: multi-valued fields compare in order, so a reorder made in Curate reaches the file.
+        assert standard_tag_changes({"genre": ["Pop", "Rock"]}, {"genre": ["Rock", "Pop"]}) == {
+            "genre": ["Pop", "Rock"]
+        }
+        changes = standard_tag_changes(
+            {"artist": ["B"], "artists": ["B", "A"]}, {"artist": ["B"], "artists": ["A", "B"]}
+        )
+        assert changes == {"artists": ["B", "A"], "artist": ["B"]}
+
+    @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    def test_removed_genre_rewrites_genre_in_database_order(self) -> None:
         # Spec: Curate's Remove reaches the file.
         changes = standard_tag_changes({"genre": ["Pop", "Folk"]}, {"genre": ["Rock", "Pop", "Folk"]})
         assert changes == {"genre": ["Pop", "Folk"]}
@@ -141,8 +170,10 @@ class TestCuratedEditsReachTheFile:
             assert ID3(str(path)).getall("TCON")[0].text == ["Rock; Artcore"]
         elif path.suffix == ".m4a":
             assert MP4(str(path)).tags["\xa9gen"] == ["Rock; Artcore"]  # type: ignore[index]
-        else:
+        elif path.suffix == ".flac":
             assert FLAC(str(path)).tags["GENRE"] == ["Rock; Artcore"]  # type: ignore[index]
+        else:
+            assert OggOpus(str(path)).tags["GENRE"] == ["Rock; Artcore"]  # type: ignore[index]
         assert _read(path)["title"] == ["Another Title"]
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
@@ -153,3 +184,13 @@ class TestCuratedEditsReachTheFile:
         db_values = {name: values for name, values in before.items() if name != "genre"}
         _write(path, standard_tag_changes(db_values, before))
         assert "genre" not in _read(path)
+
+    @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    def test_reordered_genres_read_back_in_database_order(self, tmp_path: Path, make) -> None:
+        # Spec: a reorder made in Curate reaches the file and reads back in the database's order.
+        path = make(tmp_path)
+        _write(path, {"genre": ["Rock", "Pop", "Folk"]})
+        db_values = {**_read(path), "genre": ["Folk", "Rock", "Pop"]}
+        _write(path, standard_tag_changes(db_values, _read(path)))
+        assert _read(path)["genre"] == ["Folk", "Rock", "Pop"]
+        assert standard_tag_changes(db_values, _read(path)) == {}

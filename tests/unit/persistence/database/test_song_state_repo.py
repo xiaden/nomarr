@@ -25,7 +25,6 @@ def _create_library_and_song(session) -> tuple[int, int]:
             name="State Lib",
             path="/state/lib",
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,

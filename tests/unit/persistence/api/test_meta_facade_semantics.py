@@ -72,7 +72,7 @@ def app_db(
 
 
 class TestUserConfigSemantics:
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.unit
     def test_set_config_option_rejects_storage_payload_dict(self, app_db: AppDb) -> None:
         """The legacy ``{"value": ...}`` storage payload is not a valid write value."""
@@ -112,8 +112,8 @@ class TestUserConfigSemantics:
 
 
 class TestNoTransactionSessionSurface:
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.unit
     def test_facade_exposes_no_transaction_or_session_handles(self, app_db: AppDb) -> None:
         """AppDb meta intents never leak a transaction/session to callers."""

@@ -54,13 +54,13 @@ def _match(**kwargs: object) -> VectorMatch:
 
 @pytest.mark.unit
 class TestNoPersistenceLeakage:
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_persistence_owned_fields(self) -> None:
         for value in (_song_vector(), _match(), EmbeddingCounts(1, 2)):
             for attr in PERSISTENCE_FIELDS:
                 assert not hasattr(value, attr), f"vector domain value must not expose {attr!r}"
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_db_row_factories_or_projections(self) -> None:
         for cls in (SongVector, VectorMatch, EmbeddingCounts):
             for name in FACTORIES:
@@ -121,13 +121,13 @@ def _backbone_write(**kwargs: object) -> object:
 class TestBackboneVectorWriteSpec:
     """Spec: frozen/slotted vector-write command with NO storage fields."""
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_storage_fields(self) -> None:
         write = _backbone_write()
         for attr in BACKBONE_WRITE_STORAGE_FIELDS:
             assert not hasattr(write, attr), f"BackboneVectorWrite must not expose storage field {attr!r}"
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_no_embed_dim_attribute(self) -> None:
         # Persistence derives embed_dim=len(vector); the command never carries it.
         write = _backbone_write()

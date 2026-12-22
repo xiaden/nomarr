@@ -189,7 +189,7 @@ def test_existing_song_reupsert_preserves_existing_states(database, engine) -> N
         _delete_library(engine, library_uuid)
 
 
-@pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 def test_batch_failure_rolls_back_all_documents(database, engine, monkeypatch) -> None:
     library_uuid, name = _insert_library(engine)
     identity = _identity(library_uuid, name)

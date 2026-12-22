@@ -409,35 +409,6 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-    @pytest.mark.unit
-    def test_real_workflow_not_found_preserves_song_row(self):
-        """The real worker and workflow preserve a row on a not-found result."""
-        from pathlib import Path
-
-        from nomarr.helpers.dto.path_dto import LibraryPath
-        from nomarr.services.workers.discovery_worker import DiscoveryWorker
-
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-        mock_db.library.get_song.return_value = self._located_song()
-        missing_path = LibraryPath(
-            relative="song.flac",
-            absolute=Path("/music/song.flac"),
-            library_id="music",
-            status="not_found",
-            reason="file missing on disk",
-        )
-        config = SimpleNamespace()
-        with patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=missing_path):
-            returned = DiscoveryWorker._process_claimed_file(
-                mock_self, mock_db, _song(), config, MagicMock(), None, MagicMock()
-            )
-
-        assert returned[1] is True
-        assert returned[0] is None
-        mock_db.library.remove_song_by_path.assert_not_called()
-
     @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
@@ -644,7 +615,7 @@ class TestExecuteDeferredWrites:
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
     @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_no_integer_song_key_or_raw_storage_dict_reaches_ml_facade(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -836,7 +807,6 @@ class TestRunShutdownLifecycle:
     """
 
     _PATCH_DISCOVER = "nomarr.components.workers.worker_discovery_comp.discover_and_claim_file"
-    _PATCH_SHUTDOWN_AUDIO = "nomarr.components.ml.audio.ml_audio_comp.shutdown_audio_loader"
     _PATCH_SHUTDOWN_HEADS = "nomarr.components.ml.inference.ml_head_pipeline_comp.shutdown_head_pool"
     _PATCH_RELEASE_PROMISES = "nomarr.components.ml.resources.ml_vram_coordinator_comp.release_worker_promises"
 
@@ -846,13 +816,12 @@ class TestRunShutdownLifecycle:
         mock_self._preflight_and_connect.return_value = setup
         with (
             patch(f"{_MODULE}.ThreadPoolExecutor") as mock_executor_cls,
-            patch(self._PATCH_SHUTDOWN_AUDIO) as mock_shutdown_audio,
             patch(self._PATCH_SHUTDOWN_HEADS) as mock_shutdown_heads,
             patch(self._PATCH_RELEASE_PROMISES) as mock_release_promises,
             patch(self._PATCH_DISCOVER, return_value=discover_result) as mock_discover,
         ):
             DiscoveryWorker.run(mock_self)
-        return mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_audio, mock_shutdown_heads
+        return mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_heads
 
     @pytest.mark.spec("20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre")
     @pytest.mark.unit
@@ -862,7 +831,7 @@ class TestRunShutdownLifecycle:
         mock_self._stop_event.is_set.return_value = True
         db = MagicMock()
 
-        mock_executor_cls, mock_discover, _release_promises, _shutdown_audio, _shutdown_heads = self._run(
+        mock_executor_cls, mock_discover, _release_promises, _shutdown_heads = self._run(
             mock_self, (db, MagicMock(), None)
         )
 
@@ -884,7 +853,7 @@ class TestRunShutdownLifecycle:
         mock_self._process_claimed_file.return_value = (pending_write, True)
         db = MagicMock()
 
-        mock_executor_cls, mock_discover, _release_promises, _shutdown_audio, _shutdown_heads = self._run(
+        mock_executor_cls, mock_discover, _release_promises, _shutdown_heads = self._run(
             mock_self, (db, MagicMock(), None), discover_result=_song()
         )
 
@@ -910,7 +879,7 @@ class TestRunShutdownLifecycle:
         mock_self._process_claimed_file.return_value = (pending_write, True)
         db = MagicMock()
 
-        mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_audio, mock_shutdown_heads = self._run(
+        mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_heads = self._run(
             mock_self, (db, MagicMock(), None), discover_result=_song()
         )
 
@@ -921,7 +890,6 @@ class TestRunShutdownLifecycle:
         db.app.update_health.assert_called_once()
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         mock_release_promises.assert_called_once_with(db, "worker:tag:0")
-        mock_shutdown_audio.assert_called_once_with()
         mock_shutdown_heads.assert_called_once_with()
 
 
@@ -959,7 +927,6 @@ class TestPrefetch:
         mock_self._preflight_and_connect.return_value = (db, MagicMock(), None)
         with (
             patch(f"{_MODULE}.ThreadPoolExecutor") as executor_cls,
-            patch("nomarr.components.ml.audio.ml_audio_comp.shutdown_audio_loader"),
             patch("nomarr.components.ml.inference.ml_head_pipeline_comp.shutdown_head_pool"),
             patch("nomarr.components.ml.resources.ml_vram_coordinator_comp.release_worker_promises"),
             patch(

@@ -9,53 +9,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from nomarr.components.ml.onnx.ml_discovery_comp import _resolve_embedding_graph
-
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
-
-
-def derive_embed_dim(models_dir: str, backbone_id: str) -> int:
-    """Derive embedding dimension by probing the backbone ONNX model.
-
-    Opens the backbone embedding graph with ``onnxruntime`` and inspects
-    the output named ``"embeddings"`` for its last dimension.
-
-    Args:
-        models_dir: Path to ML models directory.
-        backbone_id: Backbone identifier (e.g., ``"discogs_effnet"``).
-
-    Returns:
-        Embedding dimension (e.g., 1280 for effnet).
-
-    Raises:
-        ValueError: If backbone ONNX file not found or embed_dim cannot be determined.
-
-    """
-    embedding_graph = _resolve_embedding_graph(models_dir, backbone_id)
-    if not embedding_graph:
-        raise ValueError("No embedding graph found")
-
-    try:
-        import onnxruntime as ort
-
-        session = ort.InferenceSession(embedding_graph, providers=["CPUExecutionProvider"])
-        for output in session.get_outputs():
-            if output.name == "embeddings":
-                shape = output.shape
-                if isinstance(shape, list) and len(shape) >= 2:
-                    dim = shape[-1]
-                    if isinstance(dim, int) and dim > 0:
-                        return dim
-    except (ImportError, RuntimeError) as exc:
-        raise ValueError(f"Failed to probe embedding graph '{embedding_graph}'") from exc
-
-    raise ValueError(
-        f"Cannot determine embed_dim for backbone '{backbone_id}'. "
-        "Ensure backbone ONNX model has output named 'embeddings' with valid shape."
-    )
 
 
 def drain_hot_to_cold(db: Database, backbone_id: str) -> int:

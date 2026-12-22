@@ -14,7 +14,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.facades.keys import ENROLMENT_CODE_TTL_SECONDS, KeyFacade
+from nomarr.facades.keys import KeyFacade
+from nomarr.helpers.constants.navidrome_limits import ENROLMENT_CODE_TTL_SECONDS
 from nomarr.helpers.time_helper import now_s
 
 if TYPE_CHECKING:

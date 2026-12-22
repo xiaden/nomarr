@@ -9,7 +9,6 @@ and Tier-2 implementation internals remain private to this package.
 Key exports (lazy-imported via ``__getattr__`` for boot-time performance):
 
 - ``Database`` — Top-level database handle (connections, version management)
-- ``DuplicateKeyError`` — Custom exception for unique-constraint violations (deprecated)
 - ``EntityNotFoundError`` — Raised when a query returns no result (pgcode 02000)
 - ``DuplicateEntityError`` — Raised on uniqueness violations (pgcode 23505)
 - ``ReferentialIntegrityError`` — Raised on foreign-key violations (pgcode 23503)
@@ -31,7 +30,6 @@ __all__ = [
     "Database",
     "DatabaseStateError",
     "DuplicateEntityError",
-    "DuplicateKeyError",
     "EntityNotFoundError",
     "ReferentialIntegrityError",
 ]
@@ -42,10 +40,6 @@ def __getattr__(name: str) -> Any:
         from .db import Database
 
         return Database
-    if name == "DuplicateKeyError":
-        from .exceptions import DuplicateKeyError
-
-        return DuplicateKeyError
     if name == "DuplicateEntityError":
         from nomarr.helpers.exceptions import DuplicateEntityError
 

@@ -68,7 +68,7 @@ def test_an_unchanged_version_requeues_nothing(db, calibrated_song) -> None:
 
 @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
 def test_an_old_version_is_replaced_and_its_songs_requeued(db, calibrated_song) -> None:
-    """An upgrade (new share inputs in the version) or a label correction looks like this."""
+    """An upgrade (new share inputs in the version) or a label change looks like this."""
     db.app.set_calibration_version("0" * 32)
     assert refresh_calibration_version(db) == 1
     assert db.app.get_calibration_version() == current_calibration_version(db)

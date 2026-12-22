@@ -8,8 +8,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.navidrome_dto import NavidromeGeneratePlaylistsResult, NavidromePersonalPlaylistEntry
-from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_navidrome_service
@@ -21,20 +19,6 @@ if TYPE_CHECKING:
 _LIB = LibraryIdentity(library_uuid="123e4567-e89b-42d3-a456-426614174000")
 _TOKEN_A = encode_song_locator(SongIdentity(library=_LIB, normalized_path="track-a.flac"))
 _TOKEN_B = encode_song_locator(SongIdentity(library=_LIB, normalized_path="track-b.flac"))
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestNavidromeLegacySyncEndpoint:
-    """sync-song endpoint is disabled (410)."""
-
-    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
-    def test_sync_song_endpoint_returns_410(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
-        response = client.post("/api/web/navidrome/sync-song")
-
-        assert response.status_code == 410
-        assert "removed" in response.json()["detail"]
-        mock_navidrome_service.sync_navidrome.assert_not_called()
 
 
 @pytest.mark.unit
@@ -97,91 +81,6 @@ class TestNavidromePushPlaylistEndpoint:
 
         assert response.status_code == 400
         mock_navidrome_service.resolve_files_to_descriptors.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestNavidromeGeneratePersonalPlaylistsEndpoint:
-    """generate-personal-playlists endpoint returns playlist descriptors."""
-
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-    def test_generate_personal_playlists_returns_descriptors(
-        self, client: TestClient, mock_navidrome_service: MagicMock
-    ) -> None:
-        mock_navidrome_service.generate_personal_playlists = MagicMock(
-            return_value=NavidromeGeneratePlaylistsResult(
-                status="ok",
-                message="",
-                playlists=[
-                    NavidromePersonalPlaylistEntry(
-                        playlist_type="top_tracks",
-                        playlist_name="Your Top Tracks",
-                        file_ids=[_TOKEN_A],
-                    )
-                ],
-            )
-        )
-        mock_navidrome_service.resolve_files_to_descriptors.return_value = {
-            _TOKEN_A: {
-                "title": "Top Track",
-                "artist": "Some Artist",
-                "album": "Some Album",
-                "album_artist": "Some Artist",
-                "duration_ms": 180000,
-                "track_number": 1,
-                "disc_number": 1,
-                "year": 2021,
-                "nomarr_file_key": "f1",
-            }
-        }
-
-        response = client.post(
-            "/api/web/navidrome/generate-personal-playlists",
-            json={"top_plays": [{"file_id": _TOKEN_A, "playcount": 5}]},
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "ok"
-        assert len(data["playlists"]) == 1
-        assert data["playlists"][0]["playlist_name"] == "Your Top Tracks"
-        assert len(data["playlists"][0]["songs"]) == 1
-        assert data["playlists"][0]["songs"][0]["title"] == "Top Track"
-
-    @pytest.mark.spec("20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist")
-    def test_generate_personal_playlists_422_when_misconfigured(
-        self, client: TestClient, mock_navidrome_service: MagicMock
-    ) -> None:
-        mock_navidrome_service.generate_personal_playlists = MagicMock(
-            side_effect=MisconfiguredError("navidrome_api_user not configured")
-        )
-
-        response = client.post(
-            "/api/web/navidrome/generate-personal-playlists",
-            json={"top_plays": [{"file_id": _TOKEN_A, "playcount": 1}]},
-        )
-
-        assert response.status_code == 422
-
-    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
-    def test_generate_personal_playlists_no_data(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
-        mock_navidrome_service.generate_personal_playlists = MagicMock(
-            return_value=NavidromeGeneratePlaylistsResult(
-                status="no_data",
-                message="Not enough play history",
-                playlists=[],
-            )
-        )
-
-        response = client.post(
-            "/api/web/navidrome/generate-personal-playlists",
-            json={"top_plays": [{"file_id": _TOKEN_A, "playcount": 1}]},
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "no_data"
-        assert data["playlists"] == []
 
 
 @pytest.fixture

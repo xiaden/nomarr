@@ -14,6 +14,7 @@ from pgvector.sqlalchemy import HALFVEC
 from sqlalchemy import Float, Table, delete, func, insert, select, text, update
 from sqlalchemy import cast as sa_cast
 
+from nomarr.helpers.constants.db_batches import VECTOR_DRAIN_BATCH
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import (
     ColdVectors,
@@ -43,7 +44,6 @@ _T = cast("Table", Embedding.__table__)
 _HNSW_PREFIX = "ix_embeddings_cold_hnsw_"
 
 # Rows per drain statement: ~4 s of HNSW inserts for effnet, well under the 30 s statement timeout.
-_DRAIN_CHUNK = 1000
 
 
 def _hnsw_index_name(backbone_id: str) -> str:
@@ -261,7 +261,7 @@ class VectorRepo:
 
     # ── tier lifecycle ──────────────────────────────────────────
 
-    def drain_hot_to_cold(self, backbone_id: str, chunk: int = _DRAIN_CHUNK) -> int:
+    def drain_hot_to_cold(self, backbone_id: str, chunk: int = VECTOR_DRAIN_BATCH) -> int:
         """Move all hot-tier embeddings to cold for a given backbone.
 
         Every row that turns cold is inserted into the backbone's partial HNSW

@@ -21,8 +21,7 @@ from typing import TYPE_CHECKING, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-DEFAULT_ARTIST_REPEAT_STEP = 0.18
-"""Places per song already taken, as a share of the playlist length (9 places in a 50-song list)."""
+from nomarr.helpers.constants.navidrome_limits import DEFAULT_ARTIST_REPEAT_STEP
 
 T = TypeVar("T")
 

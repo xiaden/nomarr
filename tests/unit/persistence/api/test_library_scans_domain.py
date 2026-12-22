@@ -33,7 +33,6 @@ def _library_row(**overrides: object) -> LibraryRow:
         "name": "main",
         "path": "/music",
         "library_type": "music",
-        "auto_tag": 0,
         "auto_curate": 0,
         "watch_mode": "off",
         "file_write_mode": "full",

@@ -21,7 +21,7 @@ def _derive_status(
 
     ``invalid_config`` is reserved for config/semantic conditions provable without
     touching the filesystem; any filesystem fact downgrades an otherwise-valid
-    config mapping to ``"unknown"``. ``"not_found"`` is never produced (D-B2).
+    config mapping to ``"unknown"``.
     """
     if config_status != "valid":
         return "invalid_config", config_reason

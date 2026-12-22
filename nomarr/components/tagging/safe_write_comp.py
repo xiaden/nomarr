@@ -226,8 +226,8 @@ def safe_write_tags(
     use_hardlink = _supports_hardlinks(original_path, temp_folder)
 
     if use_hardlink:
-        return _safe_write_hardlink(original_path, temp_folder, filename, original_props, write_fn, expected_mtime_ms)
-    return _safe_write_fallback(original_path, original_props, write_fn, expected_mtime_ms)
+        return _safe_write_hardlink(original_path, temp_folder, filename, original_props, write_fn)
+    return _safe_write_fallback(original_path, original_props, write_fn)
 
 
 def _safe_write_hardlink(
@@ -236,7 +236,6 @@ def _safe_write_hardlink(
     filename: str,
     original_props: _AudioProperties,
     write_fn: Callable[[Path], None],
-    _expected_mtime_ms: int,
 ) -> SafeWriteResult:
     """Safe write using the atomic hardlink backup-link swap."""
     temp_path = temp_folder / f"{uuid.uuid4().hex}_{filename}"
@@ -322,7 +321,6 @@ def _safe_write_fallback(
     original_path: Path,
     original_props: _AudioProperties,
     write_fn: Callable[[Path], None],
-    _expected_mtime_ms: int,
 ) -> SafeWriteResult:
     """Safe write using a same-directory temp file + atomic ``os.replace``."""
     temp_path = original_path.parent / f".{original_path.name}.{uuid.uuid4().hex}.nomarr-tmp"

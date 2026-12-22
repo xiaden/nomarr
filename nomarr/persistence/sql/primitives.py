@@ -75,7 +75,6 @@ def insert_one(
 def upsert_by_field(
     table: Table,
     field: str,
-    _match_val: Any,
     data: dict,
     *,
     session: scoped_session[Session],

@@ -7,6 +7,20 @@ from typing import Literal, TypedDict
 WikiState = Literal["found", "none", "unavailable"]
 
 
+class DismissCounts(TypedDict):
+    """Songs a dismiss (or un-dismiss) changed, and those already in the asked state."""
+
+    changed_songs: int
+    unchanged_songs: int
+
+
+class KeepCounts(TypedDict):
+    """Tags (genre values) a keep (or un-keep) changed, and those already in the asked state."""
+
+    changed_tags: int
+    unchanged_tags: int
+
+
 class VoteCount(TypedDict):
     """How many voters carry one genre value or family."""
 

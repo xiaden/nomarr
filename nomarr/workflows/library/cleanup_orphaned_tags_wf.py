@@ -20,9 +20,9 @@ def cleanup_orphaned_tags_workflow(db: Database) -> dict[str, int]:
     any song still carries is never touched. There is no preview mode.
 
     Returns:
-        ``orphaned_count`` (unused definitions found) and ``deleted_count``.
+        ``removed_tags``: how many unused definitions were deleted.
     """
     result = cleanup_orphaned_tags(db)
     log = logger.info if result.deleted else logger.debug
     log("[tag_cleanup] Deleted %d of %d orphaned tags", result.deleted, result.orphaned)
-    return {"orphaned_count": result.orphaned, "deleted_count": result.deleted}
+    return {"removed_tags": result.deleted}

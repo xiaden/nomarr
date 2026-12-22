@@ -41,7 +41,6 @@ def _insert_library(session) -> int:
             path="/music/test",
             library_uuid=_LIBRARY_UUID,
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,

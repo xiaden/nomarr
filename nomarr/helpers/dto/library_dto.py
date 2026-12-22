@@ -15,7 +15,6 @@ class ReconcileResult(TypedDict):
     total_files: int
     valid_files: int
     invalid_config: int
-    not_found: int
     unknown_status: int
     deleted_files: int
     errors: int
@@ -218,8 +217,7 @@ class UniqueTagKeysResult:
 class TagCleanupResult:
     """Result from library_service.cleanup_orphaned_tags."""
 
-    orphaned_count: int
-    deleted_count: int
+    removed_tags: int
 
 
 @dataclass
@@ -298,7 +296,9 @@ class ErroredFilesResult(TypedDict):
 class RetryErroredResult(TypedDict):
     """Result from library_service.retry_errored_files."""
 
-    retried: int
+    changed_songs: int
+    unchanged_songs: int
+    missing_songs: int
 
 
 __all__ = [

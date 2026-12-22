@@ -198,7 +198,7 @@ class TestLibraryFilesEndpoints:
             offset=5,
         )
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_get_files_by_ids_decodes_tokens_to_semantic_locators(
         self,
         client: TestClient,
@@ -223,7 +223,7 @@ class TestLibraryFilesEndpoints:
         assert response.json()["files"][0]["file_id"] == _REPLY_TOKEN
         mock_library_service.get_files_by_ids.assert_called_once_with([first, second])
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_get_files_by_ids_rejects_malformed_token(
         self,
         client: TestClient,
@@ -238,7 +238,7 @@ class TestLibraryFilesEndpoints:
         assert response.status_code == 400
         mock_library_service.get_files_by_ids.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_get_files_by_ids_propagates_404_when_locator_unknown(
         self,
         client: TestClient,

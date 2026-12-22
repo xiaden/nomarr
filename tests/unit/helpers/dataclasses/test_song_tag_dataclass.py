@@ -77,7 +77,7 @@ class TestSongTagAssignment:
 
 @pytest.mark.unit
 class TestSongNaturalIdentity:
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_song_identity_is_library_identity_plus_normalized_path(self) -> None:
         song = _song("a.mp3")
         assert song.library == _LIBRARY

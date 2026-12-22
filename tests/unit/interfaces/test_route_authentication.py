@@ -62,7 +62,7 @@ def test_playlist_sizes_must_be_positive(field: str) -> None:
     from nomarr.interfaces.api.v1.navidrome_v1_if import GeneratePlaylistsRequest
 
     with pytest.raises(ValidationError):
-        GeneratePlaylistsRequest(user_id="u", top_plays=[], **{field: 0})
+        GeneratePlaylistsRequest(user_id="u", playlist_type="familiar", plays=[], **{field: 0})
 
 
 @pytest.mark.spec("20261221-073412-ui-openapi-json-is-the-committed-api-contract-and-matches-the-running-ap")

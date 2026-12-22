@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.components.ml.segmentation.ml_mood_subspace_comp import MOODS
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
@@ -16,6 +16,7 @@ from nomarr.workflows.mood_mix import MoodMixUnavailableError as _NoTagLabelErro
 from nomarr.workflows.mood_mix import find_mood_mix, find_mood_mix_from_history
 
 if TYPE_CHECKING:
+    from nomarr.components.ml.segmentation.ml_mood_subspace_comp import MoodSubspaceIndex
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
@@ -58,10 +59,7 @@ class MoodMixFacade:
             ValueError: unknown mood, or no song carrying the mood was played in the last year.
 
         """
-        index = self._sections.get_mood_subspace()
-        if index is None:
-            msg = "The mood mix index is not built yet. Build it from Research -> Moods, then try again."
-            raise MoodMixUnavailableError(msg)
+        index = self._index()
         try:
             return find_mood_mix_from_history(
                 cast("list[MoodHistoryEntry]", history),
@@ -76,9 +74,38 @@ class MoodMixFacade:
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
 
+    def _index(self) -> MoodSubspaceIndex:
+        """The index to answer with; starts a background build when it is missing or out of date.
+
+        Raises:
+            MoodMixUnavailableError: there is no index yet (it is being built, or could not be).
+
+        """
+        index = self._sections.ensure_mood_subspace()
+        if index is None:
+            status = self._sections.mood_subspace_status()
+            if status["building"]:
+                msg = "The mood mix index is being built. Try again in a few minutes."
+            elif status["gave_up"]:
+                msg = (
+                    f"The mood mix index could not be built ({status['error']}). Rebuild it from Playlists -> Mood mix."
+                )
+            else:
+                msg = "The mood mix index is not built yet; it starts building when songs have been analysed."
+            raise MoodMixUnavailableError(msg)
+        return index
+
     def ready(self) -> bool:
         """Whether the mood subspace index is built."""
         return self._sections.mood_subspace_ready()
+
+    def status(self) -> dict[str, Any]:
+        """The mood mix index's state (ready, stale, building, failed); starts no build."""
+        return self._sections.mood_subspace_status()
+
+    def rebuild(self) -> bool:
+        """Start building the mood mix index now; False if a build is already running."""
+        return self._sections.start_build(subspace_only=True)
 
     def mix_for_locator(self, seed: SongIdentity, mood: str, count: int) -> list[SimilarTrackResult]:
         """The mix for a seed given by locator (web UI).
@@ -88,10 +115,7 @@ class MoodMixFacade:
             ValueError: unknown mood, or the seed is not in the index.
 
         """
-        index = self._sections.get_mood_subspace()
-        if index is None:
-            msg = "The mood mix index is not built yet. Build it from Research -> Moods, then try again."
-            raise MoodMixUnavailableError(msg)
+        index = self._index()
         try:
             return find_mood_mix(seed, mood, count, index, self._db, self._artist_repeat_share())
         except _NoTagLabelError as error:

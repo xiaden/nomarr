@@ -30,7 +30,6 @@ def _sync_tags_and_entities(
     song: SongIdentity,
     file_path: str,
     metadata: dict[str, Any],
-    _namespace: str,
     tagged_version: str | None,
 ) -> None:
     """Write tags, compute entity tag assignments, and update metadata for a known song.
@@ -44,7 +43,6 @@ def _sync_tags_and_entities(
         song: Semantic ``SongIdentity`` locator for the file
         file_path: Absolute path (for logging only)
         metadata: Pre-extracted metadata dict
-        _namespace: Unused tag namespace (retained for call-site signature stability)
         tagged_version: Tagger version if file was tagged
 
     """
@@ -101,7 +99,6 @@ def sync_file_to_library(
     db: Database,
     file_path: str,
     metadata: dict[str, Any],
-    namespace: str,
     tagged_version: str | None,
     library: Library | None,
     song: SongIdentity | None = None,
@@ -124,7 +121,6 @@ def sync_file_to_library(
         db: Database instance
         file_path: Absolute path to audio file
         metadata: Pre-extracted metadata dict from extract_metadata()
-        namespace: Tag namespace (e.g., "nom")
         tagged_version: Tagger version if file was tagged, None otherwise
         library: Optional domain ``Library`` (natural identity). When None,
             the owning library is auto-detected from the file path.
@@ -142,7 +138,7 @@ def sync_file_to_library(
         if song is not None:
             # Fast path: we already have the song locator (from worker flow)
             # Skip path-based upsert — the scanner already processed this track
-            _sync_tags_and_entities(db, song, file_path, metadata, namespace, tagged_version)
+            _sync_tags_and_entities(db, song, file_path, metadata, tagged_version)
             return
 
         # Slow path: no track identifier provided, need path-based lookup
@@ -173,7 +169,7 @@ def sync_file_to_library(
             duration_seconds=metadata.get("duration"),
         )
 
-        _sync_tags_and_entities(db, identity, file_path, metadata, namespace, tagged_version)
+        _sync_tags_and_entities(db, identity, file_path, metadata, tagged_version)
 
     except LibraryOperationConflict:
         raise

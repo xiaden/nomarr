@@ -31,7 +31,6 @@ def _row(**overrides: object) -> LibraryRow:
         "name": "main",
         "path": "/music",
         "library_type": "music",
-        "auto_tag": 0,
         "auto_curate": 0,
         "watch_mode": "off",
         "file_write_mode": "full",
@@ -73,7 +72,7 @@ def _main_library() -> Library:
 # ── row → domain mapping (no id / storage vocabulary leaks) ───────────────
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_get_library_maps_row_to_domain_without_id() -> None:
     regions, library_repo, _ = _make_regions()
@@ -95,7 +94,7 @@ def test_get_library_maps_row_to_domain_without_id() -> None:
     library_repo.get_library_by_natural_key.assert_called_once_with("main", "/music")
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_get_library_maps_disabled_library_type() -> None:
     regions, library_repo, _ = _make_regions()
@@ -107,7 +106,7 @@ def test_get_library_maps_disabled_library_type() -> None:
     assert result.is_enabled is False
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_list_libraries_returns_domain_values() -> None:
     regions, library_repo, _ = _make_regions()
@@ -125,7 +124,7 @@ def test_list_libraries_returns_domain_values() -> None:
 # ── create / update (typed commands, timestamps) ──────────────────────────
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_create_library_supplies_timestamps_and_returns_domain() -> None:
     regions, library_repo, _ = _make_regions()
@@ -139,7 +138,7 @@ def test_create_library_supplies_timestamps_and_returns_domain() -> None:
     payload = library_repo.add_library.call_args[0][0]
     assert payload["path"] == "/music"
     assert payload["library_type"] == "music"
-    assert payload["auto_tag"] == 0
+    assert "auto_tag" not in payload
     assert isinstance(payload["created_at"], int)  # persistence-supplied
     assert isinstance(payload["updated_at"], int)
     assert isinstance(result, Library)
@@ -150,7 +149,7 @@ def test_create_library_supplies_timestamps_and_returns_domain() -> None:
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
-def test_create_library_maps_watch_mode_to_auto_tag() -> None:
+def test_create_library_stores_watch_mode() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.add_library = MagicMock(return_value=7)
     library_repo.get_library = MagicMock(return_value=_row())
@@ -159,10 +158,10 @@ def test_create_library_maps_watch_mode_to_auto_tag() -> None:
 
     payload = library_repo.add_library.call_args[0][0]
     assert payload["watch_mode"] == "event"
-    assert payload["auto_tag"] == 1
+    assert "auto_tag" not in payload
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_update_library_applies_typed_update_and_returns_domain() -> None:
     regions, library_repo, _ = _make_regions()
@@ -182,7 +181,7 @@ def test_update_library_applies_typed_update_and_returns_domain() -> None:
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
-def test_update_library_watch_mode_sets_auto_tag_column() -> None:
+def test_update_library_watch_mode_updates_only_watch_mode() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
     library_repo.update_library = MagicMock()
@@ -192,7 +191,7 @@ def test_update_library_watch_mode_sets_auto_tag_column() -> None:
 
     library_repo.update_library.assert_called_once_with(
         7,
-        {"watch_mode": "poll", "auto_tag": 1},
+        {"watch_mode": "poll"},
     )
 
 
@@ -221,7 +220,7 @@ def test_remove_library_returns_false_when_missing() -> None:
     library_repo.remove_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-library-persistence-exposes-intent-shaped-records-through-a-namespaced-r")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_remove_library_returns_true_when_found() -> None:
     regions, library_repo, _ = _make_regions()
@@ -338,7 +337,7 @@ def test_change_write_mode_raises_when_natural_key_missing() -> None:
 # ── no caller-managed transactions (UoW lives inside persistence) ──────────
 
 
-@pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
     """Callers manage no transactions: the facade never surfaces a ``session``,

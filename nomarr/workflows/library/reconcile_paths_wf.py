@@ -35,7 +35,7 @@ def reconcile_library_paths_workflow(
             - "mark_invalid": Keep files but log warnings (default)
             - "delete_invalid": Remove only genuine config/semantic invalidity
               (``status == "invalid_config"`` with no filesystem fact); filesystem
-              absence, including not-found rows, is reported and preserved because
+              absence is reported and preserved because
               scanner reconciliation owns absence-based deletion
         batch_size: Number of files to process per batch (default: 1000)
 
@@ -44,10 +44,6 @@ def reconcile_library_paths_workflow(
             - total_files: Total files checked
             - valid_files: Files that passed validation
             - invalid_config: Files outside current library roots
-            - not_found: Retained for wire compatibility; resolution no longer
-              produces this status (a missing file resolves to ``valid`` because
-              resolution performs no disk probe; ``fs_fact`` is recorded only when
-              a filesystem operation fails)
             - unknown_status: Config mapping looks okay but a filesystem fact was observed
             - deleted_files: Config/semantic-invalid files removed when
               ``policy="delete_invalid"``; filesystem-absence rows are preserved

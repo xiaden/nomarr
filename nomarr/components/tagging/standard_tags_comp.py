@@ -33,18 +33,18 @@ def standard_tag_changes(
     """Fields to rewrite, each with its new values (an empty list removes the field).
 
     *db_values* are the song's ``default``-namespace tags; *file_values* are the
-    same names as the reader reads the file now. Multi-valued fields compare as
-    sets, so order and repeats never cause a rewrite; a rewritten multi-valued
-    field keeps the file's order for values it keeps. ``artist`` and ``artists``
-    are written together, because the reader derives each from the other.
+    same names as the reader reads the file now. Multi-valued fields compare in
+    order, so a reorder reaches the file, but repeats never cause a rewrite; a
+    rewritten multi-valued field takes the database's order. ``artist`` and
+    ``artists`` are written together, because the reader derives each from the other.
     """
     changes: dict[str, list[str]] = {}
     for name in STANDARD_TAG_NAMES:
         want = list(dict.fromkeys(str(value) for value in db_values.get(name, ())))
         have = list(dict.fromkeys(str(value) for value in file_values.get(name, ())))
         if name in _MULTI_VALUED:
-            if set(want) != set(have):
-                changes[name] = [v for v in have if v in want] + [v for v in want if v not in have]
+            if want != have:
+                changes[name] = want
         elif want[:1] != have[:1]:
             changes[name] = want[:1]
     if "artist" in changes or "artists" in changes:

@@ -83,7 +83,7 @@ class TestCompleteTagRefResolved:
         assert tags.get_tag(TagRef(name="artist", value="X", namespace="nom")) == TagRef("artist", "X", "nom")
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_ensure_tag_returns_identity_never_id(self) -> None:
         tags, tag_repo, _, _, _ = _make_tags_db()
         identity = TagRef(name="artist", value="X", namespace="nom")
@@ -157,7 +157,7 @@ class TestTypedResultsAndUoW:
         assert isinstance(result, TagCleanupResult)
         assert (result.deleted, result.orphaned) == (2, 2)
 
-    @pytest.mark.spec("20261221-061019-keep-persistence-callers-on-injected-intent-facades-and-domain-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_find_songs_with_tag_returns_domain_songs(self) -> None:
         tags, _, song_tag_repo, _, _ = _make_tags_db()
         song_tag_repo.search_songs_by_tag.return_value = [
@@ -190,7 +190,7 @@ class TestTypedResultsAndUoW:
 class TestNoFacadeTransactionContext:
     """AR-SDR-4: the sealed tag facade exposes no transaction context."""
 
-    @pytest.mark.spec("20261221-061019-persistence-callers-use-intent-sub-facades-and-domain-shaped-contracts")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_tags_db_exposes_no_transaction_api(self) -> None:
         tags, _, _, _, _ = _make_tags_db()
         assert not hasattr(tags, "transaction")

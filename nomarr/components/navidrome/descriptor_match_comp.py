@@ -17,6 +17,7 @@ from nomarr.components.library.library_song_query_comp import (
 )
 from nomarr.components.library.song_query_types import TaggedSong, TrackSong
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
+from nomarr.helpers.constants.navidrome_limits import DESCRIPTOR_DURATION_TOLERANCE_MS
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
@@ -76,7 +77,9 @@ def _duration_ms(duration_seconds: object) -> int | None:
     return None
 
 
-def _duration_close(lhs_ms: int | None, rhs_ms: int | None, tolerance_ms: int = 2000) -> bool:
+def _duration_close(
+    lhs_ms: int | None, rhs_ms: int | None, tolerance_ms: int = DESCRIPTOR_DURATION_TOLERANCE_MS
+) -> bool:
     if lhs_ms is None or rhs_ms is None:
         return False
     return abs(lhs_ms - rhs_ms) <= tolerance_ms
@@ -99,7 +102,7 @@ def _descriptor_from_carrier(carrier: TaggedSong, locator: SongIdentity) -> Trac
         title=tags.get("title") or meta_str("title"),
         artist=tags.get("artist") or meta_str("artist"),
         album=tags.get("album") or meta_str("album"),
-        album_artist=tags.get("album_artist") or tags.get("albumartist") or meta_str("artist"),
+        album_artist=meta_str("album_artist") or tags.get("album_artist") or meta_str("artist"),
         duration_ms=_duration_ms(carrier.song.duration_seconds),
         track_number=_int_from(tags.get("track_number") or tags.get("tracknumber")),
         disc_number=_int_from(tags.get("disc_number") or tags.get("discnumber")),

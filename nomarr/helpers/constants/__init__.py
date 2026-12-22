@@ -20,6 +20,7 @@ from .file_states import (
     STATE_VECTORS_EXTRACTED,
     STATE_WRITTEN,
 )
+from .navidrome_plugin_api import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
 from .pipeline_states import (
     CAL_AXIS,
     CAL_COMPLETE,
@@ -49,6 +50,7 @@ from .pipeline_states import (
     ScanState,
     TagWriteState,
 )
+from .playlist_import import DEEZER_HOST, DEEZER_MAX_REDIRECTS, PLAYLIST_FETCH_TIMEOUT_S
 
 __all__ = [
     "ALL_STATE_VERTICES",
@@ -58,6 +60,8 @@ __all__ = [
     "CAL_IN_PROGRESS",
     "CAL_NOT_CALIBRATED",
     "CAL_STATE_FIELD",
+    "DEEZER_HOST",
+    "DEEZER_MAX_REDIRECTS",
     "ML_AXIS",
     "ML_COMPLETE",
     "ML_IN_PROGRESS",
@@ -65,6 +69,9 @@ __all__ = [
     "ML_STATE_FIELD",
     "PIPELINE_AXIS_FIELDS",
     "PIPELINE_DEFAULTS",
+    "PLAYLIST_FETCH_TIMEOUT_S",
+    "PLAYLIST_MIN_PLAY_COUNT",
+    "PLAYLIST_TOP_PLAYS",
     "SCAN_AXIS",
     "SCAN_COMPLETE",
     "SCAN_IN_PROGRESS",

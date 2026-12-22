@@ -2,11 +2,11 @@
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from nomarr.helpers.exceptions import MisconfiguredError, PlaylistQueryError
+from nomarr.helpers.exceptions import PlaylistQueryError
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.id_codec import decode_song_locator_or_400
@@ -17,9 +17,7 @@ from nomarr.interfaces.api.types.navidrome_types import (
     GetTemplateSummaryResponse,
     NavidromeConfigResponse,
     NavidromeStatusResponse,
-    PersonalPlaylistsRequest,
     PingResponse,
-    PlaylistDescriptorEntry,
     PlaylistGenerateRequest,
     PlaylistPreviewRequest,
     PlaylistPreviewResponse,
@@ -29,7 +27,6 @@ from nomarr.interfaces.api.types.navidrome_types import (
     StaticPlaylistResponse,
     TagValuesResponse,
     TrackDescriptorResponse,
-    TriggerPersonalPlaylistsResponse,
 )
 from nomarr.interfaces.api.web.dependencies import get_navidrome_service
 
@@ -208,86 +205,6 @@ async def web_navidrome_push_playlist(
         logger.exception("[Web API] Error resolving playlist descriptors")
         raise HTTPException(
             status_code=500, detail=sanitize_exception_message(e, "Failed to resolve playlist descriptors")
-        ) from e
-
-
-@router.post("/sync-song", dependencies=[Depends(verify_session)])
-async def web_navidrome_sync_songs(
-    _navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
-) -> None:
-    """Removed: backend Navidrome song-map sync no longer exists. Returns 410 Gone. Use plugin-backed descriptor flows."""
-    raise HTTPException(
-        status_code=410,
-        detail=(
-            "Backend Navidrome song-map sync has been removed for playlist/recommendation output paths. "
-            "Use plugin-backed descriptor flows."
-        ),
-    )
-
-
-@router.post("/generate-personal-playlists", dependencies=[Depends(verify_session)])
-async def web_generate_personal_playlists(
-    request: PersonalPlaylistsRequest,
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
-) -> TriggerPersonalPlaylistsResponse:
-    """Generate personal playlists and return portable track descriptors.
-
-    Accepts play history from the Navidrome plugin and returns playlists
-    with track descriptors the plugin resolves to Navidrome mediafile IDs.
-    """
-    from nomarr.helpers.dto.navidrome_dto import TrackPlayData
-
-    top_plays: list[TrackPlayData] = [
-        TrackPlayData(
-            file_id=p.file_id,
-            playcount=p.playcount,
-            last_played=p.last_played,
-        )
-        for p in request.top_plays
-    ]
-
-    try:
-        gen_result = await asyncio.to_thread(navidrome_service.generate_personal_playlists, top_plays)
-
-        if gen_result.status != "ok":
-            return TriggerPersonalPlaylistsResponse(
-                status=gen_result.status,
-                message=gen_result.message,
-                playlists=[],
-            )
-
-        all_file_ids = list({fid for playlist in gen_result.playlists for fid in playlist["file_ids"]})
-        descriptor_map: dict[str, Any] = (
-            await asyncio.to_thread(navidrome_service.resolve_files_to_descriptors, all_file_ids)
-            if all_file_ids
-            else {}
-        )
-
-        return TriggerPersonalPlaylistsResponse(
-            status=gen_result.status,
-            message=gen_result.message,
-            playlists=[
-                PlaylistDescriptorEntry(
-                    playlist_name=playlist["playlist_name"],
-                    playlist_type=playlist.get("playlist_type", ""),
-                    songs=[
-                        TrackDescriptorResponse(**descriptor_map[fid])
-                        for fid in playlist["file_ids"]
-                        if fid in descriptor_map
-                    ],
-                    track_count=len([fid for fid in playlist["file_ids"] if fid in descriptor_map]),
-                )
-                for playlist in gen_result.playlists
-            ],
-        )
-    except MisconfiguredError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("[Web API] Error generating personal playlists")
-        raise HTTPException(
-            status_code=500, detail=sanitize_exception_message(e, "Failed to generate personal playlists")
         ) from e
 
 

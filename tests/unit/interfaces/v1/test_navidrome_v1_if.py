@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from nomarr.helpers.constants import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
 from nomarr.helpers.exceptions import MisconfiguredError
@@ -27,9 +28,20 @@ _TOKEN = encode_song_locator(
 )
 
 
+_PLAY = {"track": {"title": "Song A", "artist": "Artist A"}, "playcount": 5, "last_played": 100}
+
+
+def _generate_body(**overrides: object) -> dict[str, object]:
+    """A valid playlist/generate request body, with *overrides* applied."""
+    return {"user_id": "user-1", "playlist_type": "familiar", "plays": [_PLAY], **overrides}
+
+
 @pytest.fixture
 def mock_navidrome_service() -> MagicMock:
-    return MagicMock()
+    service = MagicMock()
+    # Every play resolves to the canonical token unless a test says otherwise.
+    service.resolve_descriptors_to_tokens.side_effect = lambda descriptors: [_TOKEN] * len(descriptors)
+    return service
 
 
 @pytest.fixture
@@ -162,10 +174,7 @@ class TestGeneratePlaylistsEndpoint:
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [{"file_id": _TOKEN, "playcount": 5}],
-            },
+            json=_generate_body(),
         )
 
         assert response.status_code == 422
@@ -190,16 +199,14 @@ class TestGeneratePlaylistsEndpoint:
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [{"file_id": _TOKEN, "playcount": 5}],
-            },
+            json=_generate_body(),
         )
 
         assert response.status_code == 200
         assert response.json() == {
             "status": "no_data",
             "message": "No taste profile or no playlists generated",
+            "missing_songs": 0,
             "playlists": [],
         }
 
@@ -236,16 +243,14 @@ class TestGeneratePlaylistsEndpoint:
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [{"file_id": _TOKEN, "playcount": 5}],
-            },
+            json=_generate_body(),
         )
 
         assert response.status_code == 200
         assert response.json() == {
             "status": "ok",
             "message": "",
+            "missing_songs": 0,
             "playlists": [
                 {
                     "playlist_type": "familiar",
@@ -271,30 +276,11 @@ class TestGeneratePlaylistsEndpoint:
             [f"{'songs'}/track-1"],
         )
         mock_navidrome_service.resolve_files_to_nd.assert_not_called()
-        # Request-body file_id (opaque nom1 token) must reach the service
+        # The resolved opaque nom1 token must reach the service
         # unchanged, never coerced to a generated integer identity.
         top_plays = mock_navidrome_service.generate_playlists.call_args.kwargs["top_plays"]
         assert top_plays[0]["file_id"] == _TOKEN
         assert isinstance(top_plays[0]["file_id"], str)
-
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
-    def test_integer_file_id_is_rejected(
-        self,
-        client: TestClient,
-        mock_navidrome_service: MagicMock,
-    ) -> None:
-        """An integer identity on the wire is rejected before reaching the service."""
-        response = client.post(
-            "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [{"file_id": 1, "playcount": 5}],
-            },
-        )
-
-        assert response.status_code == 422
-        mock_navidrome_service.generate_playlists.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist")
     def test_misconfigured_status_on_result_returns_422(
@@ -310,10 +296,7 @@ class TestGeneratePlaylistsEndpoint:
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [{"file_id": _TOKEN, "playcount": 5}],
-            },
+            json=_generate_body(),
         )
 
         assert response.status_code == 422
@@ -360,68 +343,133 @@ class TestGeneratePlaylistsEndpoint:
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [{"file_id": _TOKEN, "playcount": 5}],
-            },
+            json=_generate_body(),
         )
 
         assert response.status_code == 200
         assert response.json()["playlists"][0]["track_count"] == 1
         assert len(response.json()["playlists"][0]["songs"]) == 1
 
-    # Spec: the Navidrome plugin (nomarr-navidrome-plugin repo, playlists.go) knows played
-    # tracks only from Navidrome's scrobble history, so it sends them as
-    # descriptors; the endpoint resolves each to a locator token before the
-    # workflow runs, and drops plays that match no single song.
+    # Proves: plays resolve to song tokens in one batch, in request order, and are not re-sorted.
     @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
-    def test_descriptor_plays_are_resolved_to_tokens_and_unresolved_dropped(
+    def test_plays_are_resolved_in_one_batch_in_request_order(
         self,
         client: TestClient,
         mock_navidrome_service: MagicMock,
     ) -> None:
         mock_navidrome_service.generate_playlists.return_value = NavidromeGeneratePlaylistsResult(
-            status="no_data",
-            message="",
-            playlists=[],
+            status="no_data", message="", playlists=[]
+        )
+        plays = [
+            {"track": {"title": "Low", "artist": "A", "duration_ms": 1000}, "playcount": 3, "last_played": 9},
+            {"track": {"title": "High", "artist": "B"}, "playcount": 40, "last_played": 5},
+        ]
+
+        response = client.post("/api/v1/navidrome/playlist/generate", json=_generate_body(plays=plays))
+
+        assert response.status_code == 200
+        assert mock_navidrome_service.resolve_descriptors_to_tokens.call_count == 1
+        sent = mock_navidrome_service.resolve_descriptors_to_tokens.call_args.args[0]
+        assert [d["title"] for d in sent] == ["Low", "High"]
+        assert sent[0]["duration_ms"] == 1000
+        kwargs = mock_navidrome_service.generate_playlists.call_args.kwargs
+        # last_played arrives in Unix seconds; the workflows weigh recency in ms.
+        assert kwargs["top_plays"] == [
+            {"file_id": _TOKEN, "playcount": 3, "last_played": 9000},
+            {"file_id": _TOKEN, "playcount": 40, "last_played": 5000},
+        ]
+        assert kwargs["enabled_types"] == ["familiar"]
+
+    # Proves: plays that match no song are counted in missing_songs and not passed to the workflow.
+    @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    def test_unmatched_plays_are_counted_as_missing_songs(
+        self,
+        client: TestClient,
+        mock_navidrome_service: MagicMock,
+    ) -> None:
+        mock_navidrome_service.generate_playlists.return_value = NavidromeGeneratePlaylistsResult(
+            status="no_data", message="", playlists=[]
         )
         mock_navidrome_service.resolve_descriptors_to_tokens.side_effect = lambda ds: [
             _TOKEN if d["title"] == "Known" else None for d in ds
         ]
+        plays = [
+            {"track": {"title": "Known", "artist": "A"}, "playcount": 4, "last_played": 9},
+            {"track": {"title": "Unknown", "artist": "B"}, "playcount": 3, "last_played": 8},
+            {"track": {"title": "Other", "artist": "C"}, "playcount": 3, "last_played": 7},
+        ]
 
-        response = client.post(
-            "/api/v1/navidrome/playlist/generate",
-            json={
-                "user_id": "user-1",
-                "top_plays": [
-                    {"track": {"title": "Known", "artist": "A", "duration_ms": 1000}, "playcount": 4, "last_played": 9},
-                    {"track": {"title": "Unknown", "artist": "B"}, "playcount": 3},
-                ],
-            },
-        )
+        response = client.post("/api/v1/navidrome/playlist/generate", json=_generate_body(plays=plays))
 
         assert response.status_code == 200
-        # Spec: all descriptor plays are resolved in one batch call, in request order.
-        assert mock_navidrome_service.resolve_descriptors_to_tokens.call_count == 1
-        sent = mock_navidrome_service.resolve_descriptors_to_tokens.call_args.args[0][0]
-        assert sent["title"] == "Known"
-        assert sent["duration_ms"] == 1000
-        top_plays = mock_navidrome_service.generate_playlists.call_args.kwargs["top_plays"]
-        # Spec: last_played arrives in Unix seconds (Navidrome scrobble time); workflows weigh recency in ms.
-        assert top_plays == [{"file_id": _TOKEN, "playcount": 4, "last_played": 9000}]
+        assert response.json()["missing_songs"] == 2
+        assert len(mock_navidrome_service.generate_playlists.call_args.kwargs["top_plays"]) == 1
 
-    # Spec: every play must name its track, by token or by descriptor.
-    @pytest.mark.spec("20261221-073412-the-navidrome-playlist-endpoint-requires-positive-sizes-and-a-named-trac")
-    def test_play_without_file_id_or_track_is_rejected(
+    # Proves: missing_songs is always present, 0 included (on the success path too).
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    def test_missing_songs_is_zero_when_every_play_matches(
         self,
         client: TestClient,
+        mock_navidrome_service: MagicMock,
     ) -> None:
+        mock_navidrome_service.generate_playlists.return_value = NavidromeGeneratePlaylistsResult(
+            status="ok",
+            message="",
+            playlists=[{"playlist_type": "familiar", "playlist_name": "F", "file_ids": []}],
+        )
+
+        response = client.post("/api/v1/navidrome/playlist/generate", json=_generate_body())
+
+        assert response.status_code == 200
+        assert response.json()["missing_songs"] == 0
+
+    # Proves: the plugin sends descriptors only; the removed file_id input is refused, not ignored.
+    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
+    def test_file_id_play_is_rejected(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
+        play = {"file_id": _TOKEN, "track": _PLAY["track"], "playcount": 5, "last_played": 1}
+
+        response = client.post("/api/v1/navidrome/playlist/generate", json=_generate_body(plays=[play]))
+
+        assert response.status_code == 422
+        mock_navidrome_service.generate_playlists.assert_not_called()
+
+    # Proves: nomarr receives only the fields it uses (no year, no nomarr_file_key on a played track).
+    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
+    def test_played_track_with_unused_fields_is_rejected(self, client: TestClient) -> None:
+        play = {**_PLAY, "track": {**_PLAY["track"], "year": 2020}}
+
+        response = client.post("/api/v1/navidrome/playlist/generate", json=_generate_body(plays=[play]))
+
+        assert response.status_code == 422
+
+    # Proves: a play below the plugin API's minimum play count is refused.
+    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
+    def test_playcount_below_minimum_is_rejected(self, client: TestClient) -> None:
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
-            json={"user_id": "user-1", "top_plays": [{"playcount": 5}]},
+            json=_generate_body(plays=[{**_PLAY, "playcount": PLAYLIST_MIN_PLAY_COUNT - 1}]),
         )
 
         assert response.status_code == 422
+
+    # Proves: more plays than the plugin API's maximum are refused.
+    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
+    def test_too_many_plays_are_rejected(self, client: TestClient) -> None:
+        response = client.post(
+            "/api/v1/navidrome/playlist/generate",
+            json=_generate_body(plays=[_PLAY] * (PLAYLIST_TOP_PLAYS + 1)),
+        )
+
+        assert response.status_code == 422
+
+    # Proves: the genre cap only applies to the genre playlist type.
+    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
+    def test_max_genre_playlists_needs_genre_type(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
+        response = client.post("/api/v1/navidrome/playlist/generate", json=_generate_body(max_genre_playlists=3))
+
+        assert response.status_code == 422
+        mock_navidrome_service.generate_playlists.assert_not_called()
 
 
 @pytest.mark.integration

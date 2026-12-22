@@ -9,9 +9,10 @@ holds what is read, and the process keeps no private copy. Compressed members (f
 
 from __future__ import annotations
 
+import json
 import struct
 import zipfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -21,10 +22,20 @@ if TYPE_CHECKING:
 _LOCAL_HEADER_SIZE = 30  # fixed part of a zip local file header
 
 
+def read_npz_meta(path: Path) -> dict[str, Any] | None:
+    """The JSON ``meta`` member of a cache ``.npz`` (only that member is read), or ``None`` if unreadable."""
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            meta = json.loads(str(data["meta"]))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return None
+    return meta if isinstance(meta, dict) else None
+
+
 def npz_member(path: Path, name: str) -> np.ndarray:
     """Member *name* of the ``.npz`` at *path*: memory-mapped read-only when stored, else loaded.
 
-    Object arrays (pickled) are never mapped; load those with ``np.load(..., allow_pickle=True)``.
+    Object arrays are refused (``ValueError``): caches hold no pickled data.
     """
     with zipfile.ZipFile(path) as archive:
         info = archive.getinfo(f"{name}.npy")

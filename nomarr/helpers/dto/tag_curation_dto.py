@@ -32,27 +32,54 @@ class TagListResult(TypedDict):
     total: int
 
 
+# Curation counts (ASR 20261221-173300): ``changed_song_tags`` are song-tag
+# links re-pointed to another tag; ``removed_song_tags`` are links dropped
+# because the song already carried the target tag (a merge) or because the edit
+# took the tag off the song; ``removed_tags`` are tag definitions that stopped
+# existing because no song carries them any more.
+
+
 class RenameResult(TypedDict):
-    moved: int
-    merged_into_existing: bool
+    added_tags: int
+    changed_song_tags: int
+    removed_song_tags: int
+    removed_tags: int
 
 
 class MergeResult(TypedDict):
-    total_moved: int
-    sources_removed: int
+    changed_song_tags: int
+    removed_song_tags: int
+    removed_tags: int
 
 
 class SplitResult(TypedDict):
-    moved: int
-    new_tag_created: bool
+    added_tags: int
+    changed_song_tags: int
+    removed_song_tags: int
+    removed_tags: int
+    missing_songs: int
+    missing_song_tags: int
 
 
 class RemoveResult(TypedDict):
-    removed_from: int
+    removed_song_tags: int
+    removed_tags: int
+    missing_songs: int
+    missing_song_tags: int
 
 
 class AddResult(TypedDict):
-    added_to: int
+    added_song_tags: int
+    added_tags: int
+    unchanged_song_tags: int
+    missing_songs: int
+
+
+class UpdateSongTagsCounts(TypedDict):
+    added_song_tags: int
+    removed_song_tags: int
+    added_tags: int
+    removed_tags: int
 
 
 class CommitResult(TypedDict):

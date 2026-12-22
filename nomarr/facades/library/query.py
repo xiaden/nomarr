@@ -308,18 +308,17 @@ class LibraryQueryMixin:
         keys = get_unique_names(self.db, nomarr_only)
         return UniqueTagKeysResult(tag_keys=keys, count=len(keys), calibration=None, library_id=None)
 
-    def get_unique_tag_values(self, tag_key: str, nomarr_only: bool = False) -> UniqueTagKeysResult:
+    def get_unique_tag_values(self, tag_key: str) -> UniqueTagKeysResult:
         """Get all unique values for a specific tag key.
 
         Args:
             tag_key: Tag key to query (e.g., "genre", "nom:mood-strict").
-            nomarr_only: If True, only return Nomarr-generated tag values.
 
         Returns:
             UniqueTagKeysResult DTO with tag_keys list and total count.
 
         """
-        values = get_unique_tag_values(self.db, tag_key, nomarr_only)
+        values = get_unique_tag_values(self.db, tag_key)
         return UniqueTagKeysResult(tag_keys=values, count=len(values), calibration=None, library_id=None)
 
     def get_unique_mood_values(self, mood_tier: str = "mood-strict", limit: int = 100) -> UniqueTagKeysResult:

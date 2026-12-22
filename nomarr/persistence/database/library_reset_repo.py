@@ -12,8 +12,8 @@ references ``songs`` goes with it; PostgreSQL would cascade them anyway.
 Calibration goes too: it was computed from the songs that are gone, so keeping it
 would calibrate a re-imported library against data that no longer exists.
 
-The repository owns the whole aggregate: physical table enumeration, delete
-ordering, set-based statements, foreign-key handling, batching, and the single
+The repository owns the whole aggregate: physical table enumeration, one
+``TRUNCATE`` of the reset tables, foreign-key handling, and the single
 transaction boundary. Callers never supply storage names, song ids, collection
 names, or a delete order, and no facade/caller opens a transaction around this
 primitive (AR-SDR-4).
@@ -29,8 +29,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from sqlalchemy import Table, delete
+from sqlalchemy import Table, delete, text
 
+from nomarr.helpers.constants.db_batches import LIBRARY_CLEAR_LOCK_TIMEOUT_MS
 from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
 from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
@@ -68,6 +69,23 @@ _T_CALIBRATION_STATES = cast("Table", CalibrationState.__table__)
 _T_CALIBRATION_HISTORY = cast("Table", CalibrationHistory.__table__)
 _T_META = cast("Table", Meta.__table__)
 
+# Everything the reset clears, children before parents.
+_RESET_TABLES = (
+    _T_EMBEDDINGS,
+    _T_OUTPUT_STREAMS,
+    _T_EMBEDDING_STREAMS,
+    _T_MOOD_MARKERS,
+    _T_SONG_STATE_ASSIGNMENTS,
+    _T_SONG_TAGS,
+    _T_SONGS,
+    _T_PIPELINE_STATES,
+    _T_LIBRARY_SCANS,
+    _T_LIBRARY_FOLDERS,
+    _T_TAGS,
+    _T_CALIBRATION_HISTORY,
+    _T_CALIBRATION_STATES,
+)
+
 
 class LibraryResetRepo:
     """Repository owning the all-or-nothing global library reset aggregate."""
@@ -78,79 +96,34 @@ class LibraryResetRepo:
     def reset_library_data(self) -> None:
         """Atomically clear the documented reset data set.
 
-        Runs every table-wide delete through private, no-commit statements
-        inside one repository-owned ``begin_nested`` savepoint and commits once
+        Truncates every reset table in one statement and deletes the
+        calibration meta keys, inside one repository-owned ``begin_nested``
+        savepoint, and commits once
         on success. On any failure the savepoint rolls back and the exception
         propagates, so no partial-success result is ever exposed. The method
         takes no caller-provided collections, song ids, library ids, or storage
         identifiers and returns ``None``.
 
-        Delete order is child-first so foreign keys are respected even without
-        relying on ``ON DELETE`` cascades, and tables whose parent (``libraries``)
-        is preserved (``pipeline_states``, ``library_scans``,
-        ``library_folders``) are always deleted explicitly, and so are the
-        calibration tables and calibration meta keys. ``song_states``,
+        Tables whose parent (``libraries``) is preserved (``pipeline_states``,
+        ``library_scans``, ``library_folders``) are listed explicitly, and so are
+        the calibration tables and calibration meta keys. If the table locks are
+        not free within ``LIBRARY_CLEAR_LOCK_TIMEOUT_MS`` the clear fails and
+        nothing changes. ``song_states``,
         ``libraries``, and every preserved-boundary table are never touched.
         """
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
-                # Children of ``songs`` (and of ``tags`` / ``song_states``) go
-                # first so bulk parent deletes cannot strand referencing rows.
-                self._delete_embeddings()
-                self._delete_output_streams()
-                self._session.execute(delete(_T_EMBEDDING_STREAMS))
-                self._session.execute(delete(_T_MOOD_MARKERS))
-                self._delete_song_state_assignments()
-                self._delete_song_tags()
-                self._delete_songs()
-                # Parents that survive the reset still have rows explicitly removed.
-                self._delete_pipeline_states()
-                self._delete_library_scans()
-                self._delete_library_folders()
-                self._delete_tags()
-                # Calibration was computed from the songs just removed.
-                self._session.execute(delete(_T_CALIBRATION_HISTORY))
-                self._session.execute(delete(_T_CALIBRATION_STATES))
+                # A table-wide DELETE rewrites every row (a library clear ran 41 s, near
+                # the 30 s statement timeout); TRUNCATE drops the rows in about 20 ms and
+                # is transactional. Every table that references one of these is in the
+                # list, so no CASCADE is needed and a new referencing table fails loudly.
+                # The lock timeout stops the clear queueing every other query behind it.
+                self._session.execute(text(f"SET LOCAL lock_timeout = {LIBRARY_CLEAR_LOCK_TIMEOUT_MS}"))
+                names = ", ".join(self._quoted(table) for table in _RESET_TABLES)
+                self._session.execute(text(f"TRUNCATE {names}"))
                 self._session.execute(delete(_T_META).where(_T_META.c.key.in_(CALIBRATION_META_KEYS)))
             self._session.commit()
 
-    # ── private no-commit, set-based table clears ─────────────────
-
-    def _delete_embeddings(self) -> None:
-        """Delete all vector rows (no commit)."""
-        self._session.execute(delete(_T_EMBEDDINGS))
-
-    def _delete_output_streams(self) -> None:
-        """Delete all output streams in one table-wide statement (no commit).
-
-        Replaces the legacy song-by-song (N+1) output-stream delete.
-        """
-        self._session.execute(delete(_T_OUTPUT_STREAMS))
-
-    def _delete_song_state_assignments(self) -> None:
-        """Delete all song→state edges (no commit). Preserves ``song_states``."""
-        self._session.execute(delete(_T_SONG_STATE_ASSIGNMENTS))
-
-    def _delete_song_tags(self) -> None:
-        """Delete the ``song_tags`` junction (no commit). Preserves ``tags`` rows."""
-        self._session.execute(delete(_T_SONG_TAGS))
-
-    def _delete_songs(self) -> None:
-        """Delete all song rows (no commit)."""
-        self._session.execute(delete(_T_SONGS))
-
-    def _delete_pipeline_states(self) -> None:
-        """Delete all pipeline-state rows, including for empty libraries (no commit)."""
-        self._session.execute(delete(_T_PIPELINE_STATES))
-
-    def _delete_library_scans(self) -> None:
-        """Delete all scan records (no commit)."""
-        self._session.execute(delete(_T_LIBRARY_SCANS))
-
-    def _delete_library_folders(self) -> None:
-        """Delete all folder rows, including nested ``parent_id`` chains (no commit)."""
-        self._session.execute(delete(_T_LIBRARY_FOLDERS))
-
-    def _delete_tags(self) -> None:
-        """Delete all tag rows (no commit)."""
-        self._session.execute(delete(_T_TAGS))
+    def _quoted(self, table: Table) -> str:
+        bind = self._session.get_bind()
+        return bind.dialect.identifier_preparer.format_table(table)

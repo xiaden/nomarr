@@ -16,8 +16,8 @@ from nomarr.helpers.constants.file_states import (
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
-from nomarr.helpers.dataclasses.song_tag_dataclass import RelinkResult, SongTagAssignment, TagRef
-from nomarr.helpers.dto.tag_curation_dto import MergeResult, RenameResult, SplitResult
+from nomarr.helpers.dataclasses.song_tag_dataclass import RelinkResult, SongTagAssignment, TagCleanupResult, TagRef
+from nomarr.helpers.dto.tag_curation_dto import AddResult, MergeResult, RemoveResult, RenameResult, SplitResult
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, encode_song_locator
 
 
@@ -87,6 +87,7 @@ class TestRenameTag:
     """Tests for ``TaggingCurationMixin.rename_tag``."""
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_rename_tag_success(self) -> None:
@@ -115,7 +116,7 @@ class TestRenameTag:
         ):
             result = service.rename_tag(source, "music_genre")
 
-        assert result == RenameResult(moved=5, merged_into_existing=False)
+        assert result == RenameResult(added_tags=1, changed_song_tags=5, removed_song_tags=0, removed_tags=1)
         # Both songs are marked not-written in one batched transition (none is tags-current here).
         assert mock_transition.call_count == 1
         assert mock_transition.call_args.args[1:] == (
@@ -212,6 +213,7 @@ class TestRenameTag:
         mock_relink.assert_not_called()
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_rename_target_collision_merges_into_existing(self) -> None:
@@ -235,13 +237,14 @@ class TestRenameTag:
         ):
             result = service.rename_tag(source, "new")
 
-        # merged_into_existing True: target pre-existed and relink is duplicate-safe
-        # (collision deletions are the facade's typed skipped/moved contract, ADR-014).
-        assert result == RenameResult(moved=2, merged_into_existing=True)
+        # No tag was added: the target pre-existed. The song that already carried it lost only the old
+        # value (collision deletions are the facade's typed skipped/moved contract, ADR-014).
+        assert result == RenameResult(added_tags=0, changed_song_tags=2, removed_song_tags=1, removed_tags=1)
         mock_relink.assert_called_once_with(service.db, source, existing)
         service.db.library.find_songs_with_tag.assert_called_once_with(source, limit=None)
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_rename_retry_same_value_is_idempotent(self) -> None:
@@ -261,7 +264,7 @@ class TestRenameTag:
         ):
             result = service.rename_tag(source, "rock")
 
-        assert result == RenameResult(moved=0, merged_into_existing=False)
+        assert result == RenameResult(added_tags=0, changed_song_tags=0, removed_song_tags=0, removed_tags=0)
 
     @pytest.mark.spec("20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move")
     @pytest.mark.unit
@@ -301,10 +304,11 @@ class TestMergeTags:
     """Tests for ``TaggingCurationMixin.merge_tags``."""
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_merge_tags_success(self) -> None:
-        """Successful merge should return total_moved and sources_removed counts."""
+        """A merge reports the songs moved, the songs that already had the canonical value, and the sources gone."""
         service = _make_service()
         canonical = TagRef(name="genre", value="genre", namespace="default")
         source = TagRef(name="genre", value="rock", namespace="default")
@@ -313,7 +317,7 @@ class TestMergeTags:
         with (
             patch(
                 "nomarr.facades.tagging.curation.relink_tag_edges",
-                return_value=RelinkResult(moved=3, skipped=0, source_orphaned=1),
+                return_value=RelinkResult(moved=3, skipped=2, source_orphaned=1),
             ),
             patch(
                 "nomarr.facades.tagging.curation.locators_for_carriers",
@@ -325,11 +329,12 @@ class TestMergeTags:
         ):
             result = service.merge_tags([source], canonical)
 
-        assert result == MergeResult(total_moved=3, sources_removed=1)
+        assert result == MergeResult(changed_song_tags=3, removed_song_tags=2, removed_tags=1)
         mock_transition.assert_called_once()
         service.db.library.get_tag.assert_has_calls([call(canonical), call(source)])
 
     @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_merge_tags_skips_self_reference(self) -> None:
@@ -348,7 +353,7 @@ class TestMergeTags:
         ):
             result = service.merge_tags([canonical], canonical)
 
-        assert result == MergeResult(total_moved=0, sources_removed=0)
+        assert result == MergeResult(changed_song_tags=0, removed_song_tags=0, removed_tags=0)
         # Canonical resolved once; the self-referencing source is skipped without relink.
         get_tag.assert_called_once_with(canonical)
         mock_relink.assert_not_called()
@@ -385,27 +390,42 @@ class TestSplitTag:
         return LibraryIdentity(library_uuid="2621ebfb-71ff-5168-a812-5342ca310e8c", name="music", root_path="/music")
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_split_tag_success(self) -> None:
-        """Successful split should return moved count and new_tag_created flag."""
+        """A split reports the move, the new tag, and requested songs that are missing or lack the value."""
         service = _make_service()
         _stub_song_lookup(service)
         source = TagRef(name="genre", value="genre", namespace="default")
         get_tag = _present(service, source)
+        # Song 10 carries the value, song 20 only another genre, song 30 is not in the library.
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={
+                _song_identity(10): (SongTagAssignment(name="genre", value="genre"),),
+                _song_identity(20): (SongTagAssignment(name="genre", value="other"),),
+            }
+        )
         service.db.library.ensure_tag = MagicMock(return_value=TagRef(name="genre", value="rock", namespace="default"))
         with (
             patch(
                 "nomarr.facades.tagging.curation.relink_tag_edges",
-                return_value=RelinkResult(moved=2, skipped=0, source_orphaned=0),
+                return_value=RelinkResult(moved=1, skipped=0, source_orphaned=0),
             ),
             patch(
                 "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
-            result = service.split_tag(source, [_token(10), _token(20)], "rock")
+            result = service.split_tag(source, [_token(10), _token(20), _token(30)], "rock")
 
-        assert result == SplitResult(moved=2, new_tag_created=True)
+        assert result == SplitResult(
+            added_tags=1,
+            changed_song_tags=1,
+            removed_song_tags=0,
+            removed_tags=0,
+            missing_songs=1,
+            missing_song_tags=1,
+        )
         # Both songs are marked not-written in one batched transition (none is tags-current here).
         assert mock_transition.call_count == 1
         get_tag.assert_any_call(source)
@@ -433,25 +453,36 @@ class TestSplitTag:
         mock_relink.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-split-and-rename-report-whether-a-target-tag-was-created-or-merged-into-")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_split_tag_existing_target_does_not_report_new_created(self) -> None:
-        """Splitting onto the source's own identity reports ``new_tag_created=False``."""
+        """Splitting onto the source's own identity adds no tag and moves nothing."""
         service = _make_service()
         _stub_song_lookup(service)
         source = TagRef(name="genre", value="rock", namespace="default")
         _present(service, source)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={_song_identity(10): (SongTagAssignment(name="genre", value="rock"),)}
+        )
         service.db.library.ensure_tag = MagicMock(return_value=source)
         with (
             patch(
                 "nomarr.facades.tagging.curation.relink_tag_edges",
-                return_value=RelinkResult(moved=1, skipped=0, source_orphaned=0),
+                return_value=RelinkResult(moved=0, skipped=0, source_orphaned=0),
             ),
             patch("nomarr.facades.tagging.curation.transition_song_state"),
         ):
             result = service.split_tag(source, [_token(10)], "rock")
 
-        assert result == SplitResult(moved=1, new_tag_created=False)
+        assert result == SplitResult(
+            added_tags=0,
+            changed_song_tags=0,
+            removed_song_tags=0,
+            removed_tags=0,
+            missing_songs=0,
+            missing_song_tags=0,
+        )
 
 
 class TestRenameTagWritePending:
@@ -511,6 +542,9 @@ class TestUpdateSongTags:
         si = _song_identity(1)
         token = _token(1)
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
+        service.db.library.list_song_tags_for_songs = MagicMock(return_value={si: ()})
+        service.db.library.get_tag = MagicMock(return_value=None)
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
         service.db.app.song_state_memberships = MagicMock(
             side_effect=lambda songs: {s: {STATE_WRITTEN, STATE_TAGS_CURRENT} for s in songs}
         )
@@ -526,16 +560,34 @@ class TestUpdateSongTags:
         ]
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_update_song_tags_success(self) -> None:
-        """Successful update should return file_id, name, and tag list."""
+        """An update returns the tag list and what it did: values added, values dropped, tags created and deleted."""
         service = _make_service()
         _stub_song_lookup(service)
         si = _song_identity(1)
         token = _token(1)
+        # Before: rock + jazz. After: rock + blues. "blues" is a new tag; "jazz" was its last carrier.
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={
+                si: (
+                    SongTagAssignment(name="genre", value="rock"),
+                    SongTagAssignment(name="genre", value="jazz"),
+                    SongTagAssignment(name="artist", value="Someone"),
+                )
+            }
+        )
+        service.db.library.get_tag = MagicMock(
+            side_effect=lambda ref: None if ref.value == "blues" else ref,
+        )
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=1, orphaned=1))
         service.db.library.list_tags_for_song = MagicMock(
-            return_value=[SongTagAssignment(name="genre", value="rock", namespace="default")]
+            return_value=[
+                SongTagAssignment(name="genre", value="rock", namespace="default"),
+                SongTagAssignment(name="genre", value="blues", namespace="default"),
+            ]
         )
         with (
             patch(
@@ -545,22 +597,69 @@ class TestUpdateSongTags:
                 "nomarr.facades.tagging.curation.transition_song_state",
             ) as mock_transition,
         ):
-            result = service.update_song_tags(token, "genre", ["rock"])
+            result = service.update_song_tags(token, "genre", ["rock", "blues"])
 
         assert result == {
             "file_id": token,
             "name": "genre",
             "tags": [
-                {
-                    "key": "genre",
-                    "value": "rock",
-                    "tag_type": "string",
-                    "is_nomarr": False,
-                },
+                {"key": "genre", "value": "rock", "tag_type": "string", "is_nomarr": False},
+                {"key": "genre", "value": "blues", "tag_type": "string", "is_nomarr": False},
             ],
+            "added_song_tags": 1,
+            "removed_song_tags": 1,
+            "added_tags": 1,
+            "removed_tags": 1,
+            "missing_songs": 0,
         }
-        mock_set.assert_called_once_with(service.db, si, "genre", ["rock"])
+        mock_set.assert_called_once_with(service.db, si, "genre", ["rock", "blues"])
         mock_transition.assert_called_once()
+
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_update_song_tags_with_the_same_values_changes_nothing(self) -> None:
+        """Saving the values a song already has reports zeros."""
+        service = _make_service()
+        _stub_song_lookup(service)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={_song_identity(1): (SongTagAssignment(name="genre", value="rock"),)}
+        )
+        service.db.library.get_tag = MagicMock(side_effect=lambda ref: ref)
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.list_tags_for_song = MagicMock(return_value=[])
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags"),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
+        ):
+            result = service.update_song_tags(_token(1), "genre", ["rock"])
+
+        assert {key: value for key, value in result.items() if key.endswith(("_tags", "_songs"))} == {
+            "added_song_tags": 0,
+            "removed_song_tags": 0,
+            "added_tags": 0,
+            "removed_tags": 0,
+            "missing_songs": 0,
+        }
+
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_update_song_tags_on_a_song_not_in_the_library_writes_nothing(self) -> None:
+        """A locator naming no song reports missing_songs and writes nothing."""
+        service = _make_service()
+        _stub_song_lookup(service)
+        service.db.library.list_song_tags_for_songs = MagicMock(return_value={})
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags") as mock_set,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
+        ):
+            result = service.update_song_tags(_token(1), "genre", ["rock"])
+
+        assert result["missing_songs"] == 1
+        assert result["added_song_tags"] == 0
+        mock_set.assert_not_called()
+        mock_transition.assert_not_called()
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
@@ -575,7 +674,7 @@ class TestUpdateSongTags:
 class TestSongIdentityFromToken:
     """Tests for ``TaggingCurationMixin._song_identity_from_token``."""
 
-    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_unknown_library_token_raises_value_error(self) -> None:
@@ -588,7 +687,7 @@ class TestSongIdentityFromToken:
 
         service.db.library.get_library_by_uuid.assert_called_once()
 
-    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_malformed_token_propagates_decode_error_without_fallback(self) -> None:
@@ -607,6 +706,7 @@ class TestRemoveTag:
 
     # Spec: Curate's "remove" takes one genre value off songs and keeps their other genres.
     @pytest.mark.spec("20261221-073411-removing-a-tag-value-from-chosen-songs-keeps-the-other-values-and-rewrit")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_remove_keeps_the_songs_other_values_and_marks_them_for_writing(self) -> None:
@@ -624,19 +724,21 @@ class TestRemoveTag:
                 )
             }
         )
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
         ):
             result = service.remove_tag(artcore, [_token(10)])
 
-        assert result == {"removed_from": 1}
+        assert result == RemoveResult(removed_song_tags=1, removed_tags=0, missing_songs=0, missing_song_tags=0)
         mock_set.assert_called_once_with(service.db, [{"song": song, "name": "genre", "values": ["Electronic"]}])
         service.db.library.admin_cleanup_orphaned_tags.assert_called_once()
         mock_transition.assert_any_call(service.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
 
     # Spec: songs that don't carry the value are left alone (not rewritten, not marked).
     @pytest.mark.spec("20261221-073411-removing-a-tag-value-from-chosen-songs-keeps-the-other-values-and-rewrit")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_remove_skips_songs_without_the_value(self) -> None:
@@ -647,13 +749,15 @@ class TestRemoveTag:
         service.db.library.list_song_tags_for_songs = MagicMock(
             return_value={_song_identity(10): (SongTagAssignment(name="genre", value="Rock"),)}
         )
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
         ):
-            result = service.remove_tag(artcore, [_token(10)])
+            # Song 10 lacks the value; song 20 is not in the library.
+            result = service.remove_tag(artcore, [_token(10), _token(20)])
 
-        assert result == {"removed_from": 0}
+        assert result == RemoveResult(removed_song_tags=0, removed_tags=0, missing_songs=1, missing_song_tags=1)
         mock_set.assert_called_once_with(service.db, [])
         mock_transition.assert_not_called()
 
@@ -675,6 +779,7 @@ class TestAddTag:
     # Spec: Curate's "add probable genre" gives songs one more genre value and keeps the ones
     # they have; songs already carrying it are left alone; changed songs are marked for writing.
     @pytest.mark.spec("20261221-073411-adding-a-tag-value-to-chosen-songs-keeps-existing-values-and-changes-onl")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_add_appends_the_value_and_marks_only_changed_songs(self) -> None:
@@ -688,13 +793,15 @@ class TestAddTag:
                 lacks_it: (SongTagAssignment(name="genre", value="Hip Hop"),),
             }
         )
+        _present(service, trap)
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
         ):
-            result = service.add_tag(trap, [_token(10), _token(20)])
+            # Song 10 already has it, song 20 gets it, song 30 is not in the library.
+            result = service.add_tag(trap, [_token(10), _token(20), _token(30)])
 
-        assert result == {"added_to": 1}
+        assert result == AddResult(added_song_tags=1, added_tags=0, unchanged_song_tags=1, missing_songs=1)
         mock_set.assert_called_once_with(
             service.db, [{"song": lacks_it, "name": "genre", "values": ["Hip Hop", "Trap"]}]
         )

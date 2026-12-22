@@ -333,7 +333,7 @@ class TestDeleteLibrary:
 class TestBuildSongLocator:
     """Tests for ``LibraryAdminMixin.build_song_locator``."""
 
-    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_stored_library_uuid_is_none(self) -> None:
@@ -346,7 +346,7 @@ class TestBuildSongLocator:
         with pytest.raises(ValueError, match="has no persisted library_uuid"):
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/track.flac")
 
-    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_library_uuid_unknown(self) -> None:
@@ -358,7 +358,7 @@ class TestBuildSongLocator:
         with pytest.raises(ValueError, match="Unknown library_uuid"):
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/track.flac")
 
-    @pytest.mark.spec("20261221-102010-building-or-decoding-an-application-song-locator-fails-when-the-library-")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_song_path_unknown(self) -> None:
@@ -376,7 +376,7 @@ class TestBuildSongLocator:
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/missing.flac")
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_returns_uuid_bearing_locator_for_known_song(self) -> None:

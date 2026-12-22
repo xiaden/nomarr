@@ -6,10 +6,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from nomarr.helpers.constants.worker_limits import INTERNAL_CALIBRATION_MIN_FILES
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
-from nomarr.services.config_svc import INTERNAL_CALIBRATION_MIN_FILES
 
 pytestmark = [pytest.mark.unit, pytest.mark.mocked]
 
@@ -72,7 +72,7 @@ class TestIdlePipelineCompletion:
             transitions = _check_idle_pipeline_completion(worker_db, health_pipe)
 
         assert transitions == 2
-        mock_find_ml_complete_libraries.assert_called_once_with(worker_db, INTERNAL_CALIBRATION_MIN_FILES)
+        mock_find_ml_complete_libraries.assert_called_once_with(worker_db)
         # Should transition ML axis to ML_processed and calibration axis to not_calibrated
         # Large library gets both ML and CAL transitions (3 calls total: 2 for large, 1 for small)
         assert mock_transition.call_count == 3

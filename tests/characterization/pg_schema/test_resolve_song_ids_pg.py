@@ -12,6 +12,7 @@ import time
 
 import pytest
 
+from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
@@ -19,11 +20,10 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongScanUpdate,
     SongUpsertInput,
 )
-from nomarr.persistence.database import song_repo
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
-BIG = 12_000  # more than two chunks of song_repo._RESOLVE_CHUNK
+BIG = 12_000  # more than two chunks of SONG_RESOLVE_BATCH
 
 
 def _remove_own(db) -> None:
@@ -60,9 +60,9 @@ def libraries(db):
     _remove_own(db)
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 def test_resolves_across_libraries_chunks_duplicates_and_unknown_paths(db, libraries) -> None:
-    assert song_repo._RESOLVE_CHUNK < BIG // 2
+    assert SONG_RESOLVE_BATCH < BIG // 2
     big, small = libraries
     wanted = [SongIdentity(big, f"{i:05d}.flac") for i in range(BIG)]
     wanted += [SongIdentity(small, "00001.flac"), SongIdentity(big, "00001.flac")]  # same path, both libraries

@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.helpers.constants.db_batches import MOOD_WRITE_BATCH
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
@@ -50,9 +51,6 @@ from nomarr.persistence.mappers.song_tag_mapper import (
     tag_usage_from_row,
 )
 from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
-
-#: Hard upper bound on one mood replacement batch, validated before any SQL.
-_MAX_MOOD_BATCH_COMMANDS = 1000
 
 
 def _ordinary_namespace(namespace: str) -> str:
@@ -561,7 +559,7 @@ class LibraryTagsDb:
         """
         if isinstance(commands, (str, bytes)) or not isinstance(commands, Sequence):
             raise TypeError("mood commands must be a sequence")
-        if len(commands) > _MAX_MOOD_BATCH_COMMANDS:
+        if len(commands) > MOOD_WRITE_BATCH:
             raise ValueError("mood batch exceeds bound")
         seen: set[SongIdentity] = set()
         normalized: list[MoodReplacementCommand] = []
@@ -698,7 +696,7 @@ class LibraryTagsDb:
             raise
         orphans = self.admin_cleanup_orphaned_tags()
         return NomTagCleanResult(
-            assignments_removed=len(deleted_for), songs_affected=len(song_ids), tags_removed=orphans.deleted
+            removed_song_tags=len(deleted_for), changed_songs=len(song_ids), removed_tags=orphans.deleted
         )
 
     def admin_truncate_tags(self) -> None:

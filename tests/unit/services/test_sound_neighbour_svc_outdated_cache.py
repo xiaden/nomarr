@@ -33,7 +33,7 @@ def _write_index(cache_dir: Path, *, format_version: int | None = None) -> Path:
     path = sound_neighbour_file(cache_dir, "effnet")
     save_sound_neighbour_index(path, index)
     if format_version is not None:
-        with np.load(path, allow_pickle=True) as data:
+        with np.load(path, allow_pickle=False) as data:
             arrays = {name: data[name] for name in data.files}
         meta = json.loads(str(arrays["meta"]))
         meta["format"] = format_version

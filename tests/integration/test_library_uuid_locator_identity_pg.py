@@ -116,7 +116,7 @@ def test_rename_preserves_immutable_library_uuid(engine) -> None:
 
 
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 def test_stored_uuid_round_trips_through_locator_codec(engine) -> None:
     library_uuid = _mint_uuid()
     name = _unique_name("p3-wire")

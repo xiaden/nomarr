@@ -4,8 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "npm run api:types",
     "dev": "vite",
+    "prebuild": "npm run api:types",
     "build": "tsc --noEmit && vite build",
+    "pretypecheck": "npm run api:types",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

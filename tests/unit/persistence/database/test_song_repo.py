@@ -24,7 +24,6 @@ def _create_library(session) -> int:
             name=f"Song Lib {next(_LIBRARY_NAMES)}",
             path="/song/lib",
             library_type="music",
-            auto_tag=0,
             auto_curate=0,
             created_at=1000,
             updated_at=1000,
@@ -179,7 +178,7 @@ class TestSongRepository:
         assert len(exact["songs"]) == 51
         assert exact["complete"] is True
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
     def test_list_songs_for_folder(self, pg_session) -> None:
         """list_songs_for_folder should return songs in a folder."""
         lib_id = _create_library(pg_session)
@@ -192,7 +191,7 @@ class TestSongRepository:
         assert all(s["path"].startswith("/music/folder/") for s in result)
         assert {s["normalized_path"] for s in result} == {"folder/file1.mp3", "folder/file2.mp3"}
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
     def test_list_songs_for_folder_handles_root_and_library_scope(self, pg_session) -> None:
         """Folder queries should include root files and exclude other libraries."""
         lib_id = _create_library(pg_session)
@@ -219,7 +218,7 @@ class TestSongRepository:
 
         assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
     def test_list_songs_in_exact_folder_returns_direct_members_only(self, pg_session) -> None:
         """Exact-folder returns direct members only while the recursive read includes nested rows."""
         lib_id = _create_library(pg_session)
@@ -234,7 +233,7 @@ class TestSongRepository:
         # Pins the contract difference: the subtree read still returns the nested row.
         assert {s["normalized_path"] for s in recursive} == {"folder/file1.mp3", "folder/nested/deep.mp3"}
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
     def test_list_songs_in_exact_folder_handles_root_and_library_scope(self, pg_session) -> None:
         """Root/dot queries return root-level direct members and exclude other libraries."""
         lib_id = _create_library(pg_session)
@@ -335,7 +334,7 @@ class TestMoveSongAtomic:
     facade-boundary mocks and the real-DB characterization suite.
     """
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_move_updates_all_fields_in_place_preserving_identity(self, pg_session) -> None:
         lib_id = _create_library(pg_session)
         song_id = _create_song(pg_session, lib_id, "/music/a.mp3")
@@ -357,7 +356,7 @@ class TestMoveSongAtomic:
         assert row["is_valid"] == 1
         assert row["scanned_at"] == 5555
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_move_returns_false_and_writes_nothing_when_source_stale(self, pg_session) -> None:
         lib_id = _create_library(pg_session)
         repo = SongRepository(pg_session)
@@ -371,7 +370,7 @@ class TestMoveSongAtomic:
         # No replacement row is fabricated for a stale/missing source locator.
         assert repo.get_song_by_path("/music/ghost.mp3", lib_id) is None
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_move_does_not_touch_unrelated_columns(self, pg_session) -> None:
         """A concurrent write to an unrelated column (e.g. chromaprint) is never
         clobbered by a move: the single UPDATE writes only the atomic columns."""
@@ -400,7 +399,7 @@ class TestMoveSongAtomic:
         ):
             assert row[col] == baseline[col], f"move must not overwrite '{col}'"
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_path_uniqueness_conflict_leaves_original_row_unchanged(self, pg_session) -> None:
         lib_id = _create_library(pg_session)
         song_a = _create_song(pg_session, lib_id, "/music/a.mp3")
@@ -426,7 +425,7 @@ class TestMoveSongAtomic:
         ):
             assert after[col] == before[col], f"'{col}' must roll back on uniqueness conflict"
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_normalized_path_uniqueness_conflict_rolls_back_whole_move(self, pg_session) -> None:
         lib_id = _create_library(pg_session)
         song_a = _create_song(pg_session, lib_id, "/music/a.mp3")
@@ -450,7 +449,7 @@ class TestMoveSongAtomic:
         assert after["file_size"] == before["file_size"]
         assert after["modified_time"] == before["modified_time"]
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_cross_library_path_collision_is_not_a_conflict(self, pg_session) -> None:
         """Uniqueness is scoped to (library_id, path): moving within the row's own
         library only conflicts with a sibling in THAT library."""
@@ -463,7 +462,7 @@ class TestMoveSongAtomic:
         repo = SongRepository(pg_session)
         assert repo.move_song(lib1, "/music/a.mp3", _move_payload(path="/music/b.mp3", normalized_path="b.mp3")) is True
 
-    @pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_reload_retry_old_source_stops_resolving_after_success(self, pg_session) -> None:
         """ADR-048 reload/retry + residual-reoccupation oracle on SQLite.
 

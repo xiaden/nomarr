@@ -94,30 +94,30 @@ _INVALID_CELLS: list[tuple[Presence, FsErrorKind | None]] = [cell for cell in _A
 class TestFsErrorKindTaxonomy:
     """The errno → FsErrorKind taxonomy is exact and errno-keyed only."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     @pytest.mark.parametrize(("errno_value", "expected_kind"), _ERRNO_KIND_CASES)
     def test_errno_maps_to_expected_kind(self, errno_value: int, expected_kind: str) -> None:
         """Each documented errno classifies to its documented kind."""
         assert classify_os_error(OSError(errno_value, "x")) == expected_kind
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     def test_errno_none_is_unknown(self) -> None:
         """An OSError with no errno is unknown."""
         assert classify_os_error(OSError()) == "unknown"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     def test_unmapped_errno_is_unknown(self) -> None:
         """Any errno outside the map is unknown."""
         assert classify_os_error(OSError(9999, "x")) == "unknown"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     def test_classifies_by_errno_not_isinstance(self) -> None:
         """Classification branches on exc.errno, never on the exception subclass."""
         assert classify_os_error(FileNotFoundError(errno.EIO, "x")) == "transient_io"
         assert classify_os_error(TimeoutError(errno.ETIMEDOUT, "x")) == "transient_io"
         assert classify_os_error(_EaccesOSError(errno.EACCES, "x")) == "permission_denied"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     def test_never_returns_resource_missing(self) -> None:
         """No errno in the mapped set can ever classify as resource_missing."""
         for errno_value in _MAPPED_ERRNOS:
@@ -153,7 +153,7 @@ class TestProbeFact:
         target.touch()
         assert probe_fact(target) == FsFact(presence="present", kind=None, errno=None, detail=None)
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     @pytest.mark.parametrize(("errno_value", "expected_kind"), _ERRNO_KIND_CASES)
     def test_mapped_oserror_is_unknown_with_kind(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, errno_value: int, expected_kind: str
@@ -170,7 +170,7 @@ class TestProbeFact:
         assert fact.errno == errno_value
         assert fact.presence != "absent"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     def test_oserror_without_errno_is_unknown(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """A stat OSError with errno None yields unknown with errno preserved as None."""
 

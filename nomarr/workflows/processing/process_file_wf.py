@@ -84,10 +84,6 @@ def process_file_workflow(
     Returns:
         ProcessFileResult with elapsed time, head outcomes, mood aggregations, and tags.
 
-    On a legacy ``not_found`` resolution status, returns a report-only result and
-    preserves the Song row; the scanner reconciliation path owns filesystem-absence
-    deletion after corroboration.
-
     Raises:
         ValueError: If path validation fails.
         RuntimeError: If no heads are found or all heads fail.
@@ -95,18 +91,6 @@ def process_file_workflow(
     """
     library_path = build_library_path_from_db(stored_path=path, db=db, library_id=None)
     if not library_path.is_valid():
-        if library_path.status == "not_found":
-            logger.warning(f"[process_file_workflow] File no longer exists on disk; preserving row: {path}")
-            return ProcessFileResult(
-                file_path=path,
-                elapsed=0,
-                duration=None,
-                heads_processed=0,
-                tags_written=0,
-                head_results={"_not_found": {"status": "not_found", "reason": library_path.reason}},
-                mood_aggregations=None,
-                tags=None,
-            )
         error_message = f"Path validation failed ({library_path.status}): {library_path.reason}"
         logger.error(f"[process_file_workflow] {error_message} - {path}")
         raise ValueError(error_message)

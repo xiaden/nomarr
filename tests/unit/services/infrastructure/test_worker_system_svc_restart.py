@@ -333,7 +333,7 @@ class TestDrainOldWorker:
 class TestAddRemoveWorkers:
     """Tests for add_workers() and remove_workers() dynamic scaling methods."""
 
-    @pytest.mark.spec("20261221-073411-adding-or-removing-workers-spawns-or-stops-the-difference-without-restar")
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_add_workers_normal(self, worker_service):
         """Normal path spawns workers and adds to pool."""
         worker_service._tier_selection = MagicMock()
@@ -357,7 +357,7 @@ class TestAddRemoveWorkers:
             assert mock_spawn.call_count == 3
             assert len(worker_service._workers) == 3
 
-    @pytest.mark.spec("20261221-073411-adding-or-removing-workers-spawns-or-stops-the-difference-without-restar")
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_scaling_down_does_not_bring_the_removed_workers_back(self, worker_service):
         """Spec: lowering tagger_worker_count must leave fewer workers running. Each stopped worker's exit
         reaches the health monitor as a death; a restart scheduled for it would swap a new worker into the
@@ -381,7 +381,7 @@ class TestAddRemoveWorkers:
         assert worker_service._pending_restart_timers == {}
         assert worker_service._removing == set()  # a later worker:tag:N may restart normally
 
-    @pytest.mark.spec("20261221-073411-adding-or-removing-workers-spawns-or-stops-the-difference-without-restar")
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_a_removed_workers_pending_restart_is_cancelled(self, worker_service):
         mock_workers = [MagicMock() for _ in range(2)]
         for i, mw in enumerate(mock_workers):
@@ -396,7 +396,7 @@ class TestAddRemoveWorkers:
         pending.cancel.assert_called_once()
         assert "worker:tag:1" not in worker_service._pending_restart_timers
 
-    @pytest.mark.spec("20261221-073411-adding-or-removing-workers-spawns-or-stops-the-difference-without-restar")
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_remove_workers_normal(self, worker_service):
         """Normal path stops workers, joins, unregisters, removes from pool."""
         mock_workers = [MagicMock() for _ in range(3)]

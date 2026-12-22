@@ -59,7 +59,7 @@ def carriers(*songs: Song) -> list[Any]:
     ]
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
 def test_projects_all_public_carriers_in_input_order_using_semantic_equality() -> None:
     values = [song(f"{letter}.flac") for letter in "abcdef"]
@@ -71,7 +71,7 @@ def test_projects_all_public_carriers_in_input_order_using_semantic_equality() -
     ]
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
 def test_unresolved_carrier_is_none_and_uuidless_library_is_skipped() -> None:
     present, missing = song("present.flac"), song("missing.flac")
@@ -87,7 +87,7 @@ def test_unresolved_carrier_is_none_and_uuidless_library_is_skipped() -> None:
     ]
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
 def test_rejects_rows_and_integer_inputs_without_compatibility_shim() -> None:
     db = MagicMock()
@@ -101,7 +101,7 @@ def test_rejects_rows_and_integer_inputs_without_compatibility_shim() -> None:
     db.library.list_songs_by_identity.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-song-application-references-use-mutable-library-scoped-locators-not-gene")
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 @pytest.mark.unit
 def test_resolves_against_uuid_bearing_library_not_path_prefix() -> None:

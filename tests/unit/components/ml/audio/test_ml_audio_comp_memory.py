@@ -56,6 +56,7 @@ def _m4a_with_cover(tmp_path: Path) -> Path:
     return song
 
 
+@pytest.mark.spec("20261222-024306-decoding-a-song-leaves-no-memory-behind-whatever-other-streams-the-file-")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg to build the m4a")

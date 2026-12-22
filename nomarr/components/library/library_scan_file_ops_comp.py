@@ -19,6 +19,7 @@ from nomarr.components.library.library_song_query_comp import (
 from nomarr.components.library.library_song_state_comp import (
     library_has_tagged_files,
 )
+from nomarr.helpers.constants.db_batches import SONG_INSERT_BATCH
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
@@ -69,10 +70,11 @@ def _library_identity(library: Library) -> LibraryIdentity:
 
 
 def _upsert_batch(db: Database, library: Library, file_docs: list[dict[str, Any]]) -> list[SongIdentity]:
-    """Batch-upsert scanned files through one typed atomic batch intent.
+    """Batch-upsert scanned files, ``SONG_INSERT_BATCH`` songs per atomic batch intent.
 
     Builds one :class:`SongUpsertInput` command per input document and calls
-    ``db.library.add_songs_to_library_batch(commands)`` exactly once. State
+    ``db.library.add_songs_to_library_batch`` once per ``SONG_INSERT_BATCH``
+    commands, so no batch holds its row locks past the load limit. State
     initialization for genuinely new rows is create-only and owned by
     persistence; this component neither reads nor repairs song state. Returns a
     :class:`SongIdentity` list in the same order as ``file_docs``.
@@ -96,7 +98,10 @@ def _upsert_batch(db: Database, library: Library, file_docs: list[dict[str, Any]
         )
         for doc in file_docs
     ]
-    return db.library.add_songs_to_library_batch(commands)
+    identities: list[SongIdentity] = []
+    for start in range(0, len(commands), SONG_INSERT_BATCH):
+        identities.extend(db.library.add_songs_to_library_batch(commands[start : start + SONG_INSERT_BATCH]))
+    return identities
 
 
 # ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from nomarr.helpers.constants.concurrency_limits import DISCOVERY_CONCURRENCY
 from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import classify_os_error
 
@@ -23,11 +24,6 @@ logger = logging.getLogger(__name__)
 # medium/storage is unavailable. They propagate so discovery records the folder
 # as uninspected rather than as an authoritative empty folder.
 _MOUNT_LEVEL_KINDS = frozenset({"storage_unavailable", "unconfirmed_missing", "transient_io"})
-
-# Folders measured at once. Measuring stats every audio file; on a network
-# mount each stat is a round trip, so one at a time took 6.5 minutes for 46k
-# files on the NAS. The walk itself stays in order.
-DISCOVERY_CONCURRENCY = 8
 
 
 # Component-local DTOs (not promoted to helpers/dto)

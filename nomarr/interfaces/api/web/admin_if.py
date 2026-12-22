@@ -66,9 +66,9 @@ class CleanNomTagsPreviewResponse(BaseModel):
 class CleanNomTagsResponse(BaseModel):
     """What a nom-tag clean removed."""
 
-    assignments_removed: int
-    songs_affected: int
-    tags_removed: int
+    removed_song_tags: int
+    changed_songs: int
+    removed_tags: int
 
 
 @router.get("/clean-nom-tags", dependencies=[Depends(verify_session)])
@@ -90,7 +90,7 @@ async def clean_nom_tags(
     except LibraryOperationConflict as e:
         raise HTTPException(status_code=409, detail="A tag write is running; try again when it finishes.") from e
     return CleanNomTagsResponse(
-        assignments_removed=result.assignments_removed,
-        songs_affected=result.songs_affected,
-        tags_removed=result.tags_removed,
+        removed_song_tags=result.removed_song_tags,
+        changed_songs=result.changed_songs,
+        removed_tags=result.removed_tags,
     )
