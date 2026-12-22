@@ -1,9 +1,15 @@
 import { Check, CircleStop, Plus, RefreshCw, Trash2, Wrench } from "lucide-react";
-import { Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
 
 import { AreaPage } from "@/areas/AreaPage";
-import { FULL_WRITE_PENDING, STAGE_EXPLAINERS, WATCH_EXPLAINER } from "@/copy/pipeline";
+import {
+  FULL_WRITE_PENDING,
+  STAGE_EXPLAINERS,
+  WATCH_EXPLAINER,
+  WATCH_LABELS,
+  WRITE_MODE_HINTS,
+  WRITE_MODE_LABELS,
+} from "@/copy/pipeline";
 import {
   type Library,
   type LibraryChanges,
@@ -16,11 +22,17 @@ import { useStatus } from "@/lib/status";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { ConfirmButton } from "@/ui/Confirm";
-import { Advanced, Explain } from "@/ui/Layers";
-import { StageSteps } from "@/ui/Progress";
+import { Advanced } from "@/ui/Layers";
 
 import { LibraryNow } from "./LibraryNow";
 import { Setup } from "./Setup";
+import { Steps } from "./Steps";
+import { WriteModeConfirm } from "./WriteModeConfirm";
+import { Status } from "@/ui/Status";
+import { Segmented } from "@/ui/Segmented";
+import { Checkbox } from "@/ui/Checkbox";
+import { Input } from "@/ui/Field";
+import { Sheet } from "@/ui/Sheet";
 
 const AUTHORITY: { value: WriteAuthority; label: string; hint: string }[] = [
   { value: "none", label: "Normal", hint: "Write pending tags; skip files changed outside Nomarr." },
@@ -36,41 +48,15 @@ const AUTHORITY: { value: WriteAuthority; label: string; hint: string }[] = [
   },
 ];
 
-function Choice<T extends string>({
-  value,
-  options,
-  onChange,
-  labels,
-  disabled = [],
-}: {
-  value: T;
-  options: readonly T[];
-  onChange: (v: T) => void;
-  labels?: Partial<Record<T, string>>;
-  disabled?: readonly T[];
-}) {
-  return (
-    <div className="inline-flex gap-1 rounded-lg bg-raised p-1">
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChange(option)}
-          disabled={disabled.includes(option)}
-          className={`rounded-md px-3 py-1 text-sm capitalize disabled:cursor-not-allowed disabled:opacity-40 ${value === option ? "bg-surface text-text shadow" : "text-muted hover:text-text"}`}
-        >
-          {labels?.[option] ?? option}
-        </button>
-      ))}
-    </div>
-  );
-}
+const WRITE_OPTIONS = ["none", "minimal", "full"] as const;
+const WATCH_OPTIONS = ["off", "poll", "event"] as const;
+type WriteOption = (typeof WRITE_OPTIONS)[number];
 
 type SavedField = keyof LibraryChanges;
 
 /** Shows that a setting is being saved, then briefly that it was saved. */
 function SaveMark({ field, saving, saved }: { field: SavedField; saving?: SavedField; saved?: SavedField }) {
-  if (saving === field) return <span className="text-xs text-faint">Saving…</span>;
+  if (saving === field) return <span className="text-xs text-muted">Saving…</span>;
   if (saved !== field) return null;
   return (
     <span className="inline-flex items-center gap-1 text-xs text-calm">
@@ -88,6 +74,7 @@ function LibraryCard({ library }: { library: Library }) {
   const [authority, setAuthority] = useState<WriteAuthority>("none");
   const [name, setName] = useState(library.name);
   const [saved, setSaved] = useState<SavedField>();
+  const [pendingMode, setPendingMode] = useState<WriteOption>();
   useEffect(() => {
     if (!saved) return;
     const timer = window.setTimeout(() => setSaved(undefined), 2500);
@@ -107,29 +94,36 @@ function LibraryCard({ library }: { library: Library }) {
 
   return (
     <Card>
-      <CardTitle aside={<span className="truncate text-sm text-faint">{library.root_path}</span>}>
+      <CardTitle aside={<span className="truncate text-sm text-muted">{library.root_path}</span>}>
         {library.name}
       </CardTitle>
-      <StageSteps steps={view.steps} selected={stage} onSelect={(key) => setStage(stage === key ? undefined : key)} />
+      <Steps steps={view.steps} selected={stage} onSelect={(key) => setStage(stage === key ? undefined : key)} />
       {stage && (
-        <div className="mt-3 rounded-lg border-l-2 border-accent/60 bg-raised/60 px-4 py-3 text-sm leading-relaxed text-muted">
+        <div className="mt-3 rounded-lg bg-raised px-4 py-3 text-sm leading-relaxed text-muted">
           <p className="mb-1 font-medium text-text">{STAGES.find((s) => s.key === stage)?.label}</p>
           {STAGE_EXPLAINERS[stage]}
         </div>
       )}
       <div className="mt-4">
-        <LibraryNow library={library} />
+        <LibraryNow library={library} withWrite />
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => actions.scan.mutate({ library, full: false })} disabled={view.busy}>
-          <RefreshCw className="size-4" /> Scan for changes
-        </Button>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {scanning ? (
+          <Button size="sm" onClick={() => actions.cancelScan.mutate(library)}>
+            <CircleStop className="size-4" /> Cancel scan
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => actions.scan.mutate({ library, full: false })} disabled={view.busy}>
+            <RefreshCw className="size-4" /> Scan for changes
+          </Button>
+        )}
+        <span className="text-sm text-muted">
+          {view.busy && !scanning
+            ? "Available when the current step finishes."
+            : "Checks for new or changed files. Steps run on their own after."}
+        </span>
       </div>
-      {!stage && (
-        <Explain id="pipeline.steps" title="What are these steps?">
-          Click any step above to see what it does. The steps run in order, on their own, whenever there is new work.
-        </Explain>
-      )}
+      <p className="mt-3 text-sm text-muted">Select a step to see what it does.</p>
 
       <Advanced id={`library.${library.library_uuid}`} title="Library controls">
         <div className="flex flex-col gap-4 text-sm">
@@ -137,9 +131,7 @@ function LibraryCard({ library }: { library: Library }) {
             <Button size="sm" onClick={() => actions.scan.mutate({ library, full: true })} disabled={view.busy}>
               <RefreshCw className="size-4" /> Full rescan
             </Button>
-            <Button size="sm" onClick={() => actions.cancelScan.mutate(library)} disabled={!scanning}>
-              <CircleStop className="size-4" /> Cancel scan
-            </Button>
+            <span className="text-muted">Re-reads every file, not only what changed.</span>
             <ConfirmButton
               tone="quiet"
               title="Re-read every file's tags?"
@@ -154,38 +146,51 @@ function LibraryCard({ library }: { library: Library }) {
 
           <div>
             <p className="mb-1 text-muted">Write tags into files</p>
-            <Choice
-              value={library.file_write_mode as "none" | "minimal" | "full"}
-              options={["none", "minimal", "full"] as const}
+            <Segmented
+              label="Write tags into files"
+              labels={WRITE_MODE_LABELS}
+              value={library.file_write_mode as WriteOption}
+              options={WRITE_OPTIONS}
               disabled={library.file_write_mode === "full" ? [] : (["full"] as const)}
-              onChange={(mode) => update({ file_write_mode: mode })}
+              onChange={(mode) => mode !== library.file_write_mode && setPendingMode(mode)}
             />
-            <label className="ml-4 inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                className="accent-[var(--accent)]"
-                checked={library.library_auto_write}
-                onChange={(event) => update({ library_auto_write: event.target.checked })}
-              />
-              automatically after analysis
-            </label>
+            <WriteModeConfirm
+              mode={pendingMode}
+              library={library.name}
+              onCancel={() => setPendingMode(undefined)}
+              onConfirm={(mode) => {
+                setPendingMode(undefined);
+                update({ file_write_mode: mode });
+              }}
+            />
+            <Checkbox
+              className="ml-4 inline-flex"
+              label="automatically after analysis"
+              checked={library.library_auto_write}
+              onChange={(event) => update({ library_auto_write: event.target.checked })}
+            />
             <span className="ml-3">
               {mark("file_write_mode")}
               {mark("library_auto_write")}
             </span>
-            <p className="mt-1 text-faint">{FULL_WRITE_PENDING}</p>
+            <p className="mt-1 text-muted">
+              {WRITE_MODE_HINTS[library.file_write_mode as WriteOption] ?? ""}{" "}
+              {library.file_write_mode !== "full" && FULL_WRITE_PENDING}
+            </p>
           </div>
 
           <div>
             <p className="mb-1 text-muted">Write now, with authority</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Choice
+              <Segmented
+                label="Write authority"
                 value={authority}
                 options={AUTHORITY.map((a) => a.value)}
                 onChange={setAuthority}
                 labels={Object.fromEntries(AUTHORITY.map((a) => [a.value, a.label]))}
               />
               <Button
+                tone="action"
                 size="sm"
                 onClick={() => actions.writeTags.mutate({ library, authority })}
                 disabled={library.file_write_mode === "none"}
@@ -193,28 +198,29 @@ function LibraryCard({ library }: { library: Library }) {
                 Write tags
               </Button>
             </div>
-            <p className="mt-1 text-faint">{AUTHORITY.find((a) => a.value === authority)?.hint}</p>
+            <p className="mt-1 text-muted">
+              {AUTHORITY.find((a) => a.value === authority)?.hint}
+              {library.file_write_mode === "none" && " Turn on writing above first."}
+            </p>
           </div>
 
           <div>
             <p className="mb-1 text-muted">Watch for changes</p>
-            <Choice
-              value={library.watch_mode as "off" | "poll" | "event"}
-              options={["off", "poll", "event"] as const}
+            <Segmented
+              label="Watch for changes"
+              labels={WATCH_LABELS}
+              value={library.watch_mode as (typeof WATCH_OPTIONS)[number]}
+              options={WATCH_OPTIONS}
               onChange={(mode) => update({ watch_mode: mode })}
             />
             <span className="ml-3">{mark("watch_mode")}</span>
-            <p className="mt-1 text-faint">{WATCH_EXPLAINER}</p>
+            <p className="mt-1 text-muted">{WATCH_EXPLAINER}</p>
           </div>
 
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-muted">
               Name
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className="ml-2 h-8 rounded-lg border border-line bg-bg px-2 text-text outline-none focus:border-accent"
-              />
+              <Input value={name} onChange={(event) => setName(event.target.value)} className="ml-2 h-8 w-auto px-2" />
             </label>
             <Button
               size="sm"
@@ -234,7 +240,7 @@ function LibraryCard({ library }: { library: Library }) {
               <Trash2 className="size-4" /> Remove
             </ConfirmButton>
           </div>
-          {failure && <p className="text-alert">{failure.message}</p>}
+          {failure && <Status kind="error">{failure.message}</Status>}
         </div>
       </Advanced>
     </Card>
@@ -245,24 +251,22 @@ export function Pipeline() {
   const libraries = useLibraries();
   const [adding, setAdding] = useState(false);
   return (
-    <AreaPage title="Pipeline" blurb="Libraries, scans, analysis and tag writing">
+    <AreaPage area="pipeline">
       <div>
-        <Dialog.Root open={adding} onOpenChange={setAdding}>
-          <Dialog.Trigger asChild>
-            <Button tone="primary">
+        <Sheet
+          open={adding}
+          onOpenChange={setAdding}
+          title="Add a library"
+          trigger={
+            <Button>
               <Plus className="size-4" /> Add library
             </Button>
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
-            <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-surface p-6">
-              <Dialog.Title className="mb-4 text-lg font-semibold">Add a library</Dialog.Title>
-              <Setup onDone={() => setAdding(false)} />
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
+          }
+        >
+          <Setup onDone={() => setAdding(false)} />
+        </Sheet>
       </div>
-      {libraries.isError && <p className="text-alert">{libraries.error.message}</p>}
+      {libraries.isError && <Status kind="error">{libraries.error.message}</Status>}
       {libraries.data?.map((library) => (
         <LibraryCard key={library.library_uuid} library={library} />
       ))}

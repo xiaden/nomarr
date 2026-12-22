@@ -152,6 +152,23 @@ class MoodDistributionItem:
 
 
 @dataclass
+class MoodTierCountItem:
+    """How many songs carry one mood in each tier (tiers are inclusive: strict songs are also regular and loose)."""
+
+    mood: str
+    strict: int
+    regular: int
+    loose: int
+
+
+@dataclass
+class MoodTierCountsResult:
+    """Wrapper result from analytics_svc.get_mood_tier_counts_with_result."""
+
+    mood_tier_counts: list[MoodTierCountItem]
+
+
+@dataclass
 class TagFrequenciesResult:
     """Wrapper result from analytics_svc.get_tag_frequencies_with_result."""
 

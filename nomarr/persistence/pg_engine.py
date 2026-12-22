@@ -4,7 +4,6 @@ PostgreSQL sync engine factory for Nomarr.
 """
 
 import re
-from collections.abc import Generator
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
@@ -116,23 +115,3 @@ def _is_plain_read(state: ORMExecuteState) -> bool:
         return False
     # SELECT ... FOR UPDATE/SHARE holds locks its caller relies on until it commits.
     return getattr(statement, "_for_update_arg", None) is None
-
-
-def get_session(
-    session_factory: sessionmaker[Session],
-) -> Generator[Session, None, None]:
-    """Yield a :class:`Session` with automatic cleanup.
-
-    Args:
-        session_factory: Pre-configured sessionmaker (from
-            :func:`session_factory`).
-
-    Yields:
-        Session bound to the engine.
-
-    """
-    session = session_factory()
-    try:
-        yield session
-    finally:
-        session.close()

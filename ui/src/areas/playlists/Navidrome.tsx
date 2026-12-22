@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { NAVIDROME_INTRO, NAVIDROME_TOML, PERSONAL, PLUGIN_ENROL } from "@/copy/playlists";
 import { api, unwrap } from "@/lib/api";
+import { timeOfDay } from "@/lib/format";
 import { useExpired } from "@/lib/expiry";
 import { useConfig, useSetConfig } from "@/lib/config";
 import { Button } from "@/ui/Button";
@@ -11,11 +12,12 @@ import { Card, CardTitle } from "@/ui/Card";
 import { ConfirmButton } from "@/ui/Confirm";
 import { Input, Label } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
+import { Status } from "@/ui/Status";
 
 const FIELDS = [
-  { key: "navidrome_api_url", label: "Navidrome address", placeholder: "http://navidrome:4533", secret: false },
-  { key: "navidrome_api_user", label: "User", placeholder: "admin", secret: false },
-  { key: "navidrome_api_password", label: "Password", placeholder: "••••••••", secret: true },
+  { key: "navidrome_api_url", label: "Navidrome address", placeholder: "e.g. http://navidrome:4533", secret: false },
+  { key: "navidrome_api_user", label: "User", placeholder: "e.g. admin", secret: false },
+  { key: "navidrome_api_password", label: "Password", placeholder: "Leave empty to keep the saved one", secret: true },
 ] as const;
 
 export function NavidromeConnection() {
@@ -69,7 +71,11 @@ export function NavidromeConnection() {
               </span>
             ))}
         </div>
-        {save.isError && <p className="mt-2 text-sm text-alert">{save.error.message}</p>}
+        {save.isError && (
+          <Status kind="error" className="mt-2">
+            {save.error.message}
+          </Status>
+        )}
       </Card>
       <PluginEnrolment />
       <Card>
@@ -82,7 +88,13 @@ export function NavidromeConnection() {
           {NAVIDROME_TOML}
         </Explain>
         <Advanced id="playlists.navidrome-toml-text" title="navidrome.toml">
-          <pre className="max-h-72 overflow-auto rounded-lg bg-bg p-3 text-xs">{toml.data ?? "Loading…"}</pre>
+          {toml.isLoading ? (
+            <Status kind="loading">Loading navidrome.toml…</Status>
+          ) : toml.isError ? (
+            <Status kind="error">{toml.error.message}</Status>
+          ) : (
+            <pre className="max-h-72 overflow-auto rounded-lg bg-bg p-3 text-xs">{toml.data}</pre>
+          )}
           <Button className="mt-2" size="sm" onClick={() => toml.data && navigator.clipboard.writeText(toml.data)}>
             <Copy className="size-4" /> Copy
           </Button>
@@ -91,10 +103,6 @@ export function NavidromeConnection() {
     </>
   );
 }
-function clock(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 /** One-time enrolment codes for the Navidrome plugin, and the plugins already signed in. */
 export function PluginEnrolment() {
   const queryClient = useQueryClient();
@@ -122,7 +130,7 @@ export function PluginEnrolment() {
     <Card>
       <CardTitle>Navidrome plugin</CardTitle>
       <div className="flex flex-wrap items-center gap-2">
-        <Button tone="primary" disabled={create.isPending} onClick={() => create.mutate()}>
+        <Button tone="action" disabled={create.isPending} onClick={() => create.mutate()}>
           <KeyRound className="size-4" /> {code ? "New enrolment code" : "Create enrolment code"}
         </Button>
         {code && (
@@ -137,12 +145,16 @@ export function PluginEnrolment() {
               <Copy className="size-4" />
             </Button>
             <span className="text-sm text-muted">
-              {expired ? "Expired; make a new one." : `Works once, until ${clock(code.expires_at)}.`}
+              {expired ? "Expired; make a new one." : `Works once, until ${timeOfDay(code.expires_at)}.`}
             </span>
           </>
         )}
       </div>
-      {create.isError && <p className="mt-2 text-sm text-alert">{create.error.message}</p>}
+      {create.isError && (
+        <Status kind="error" className="mt-2">
+          {create.error.message}
+        </Status>
+      )}
       <Explain id="playlists.plugin-enrol" title="How does it sign in?">
         {PLUGIN_ENROL}
       </Explain>
@@ -167,10 +179,16 @@ export function PluginEnrolment() {
             </li>
           ))}
         </ul>
+      ) : clients.isLoading ? (
+        <Status kind="loading">Loading signed-in plugins…</Status>
       ) : (
-        <p className="text-sm text-muted">{clients.isLoading ? "Loading…" : "None yet."}</p>
+        <Status kind="empty">None yet.</Status>
       )}
-      {revoke.isError && <p className="mt-2 text-sm text-alert">{revoke.error.message}</p>}
+      {revoke.isError && (
+        <Status kind="error" className="mt-2">
+          {revoke.error.message}
+        </Status>
+      )}
     </Card>
   );
 }

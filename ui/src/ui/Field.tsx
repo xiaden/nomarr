@@ -2,7 +2,7 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react
 
 import { cn } from "@/lib/cn";
 
-const control = "h-10 w-full rounded-lg border border-line bg-bg px-3 text-text outline-none focus:border-accent";
+const control = "h-10 w-full rounded-lg border border-edge bg-bg px-3 text-text focus:border-accent";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(control, className)} {...props} />;

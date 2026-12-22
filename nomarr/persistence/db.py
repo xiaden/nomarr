@@ -64,7 +64,6 @@ class Database:
 
         """
         self._url = url
-        self._echo = echo
 
         # Create engine and scoped session
         self._pg_engine = create_pg_engine(
@@ -215,7 +214,3 @@ class Database:
     def get_version(self) -> str | None:
         """Return the current schema version."""
         return self.app.get_schema_version()
-
-    def set_version(self, version: str) -> None:
-        """Persist the schema version."""
-        self.app.set_schema_version(version)

@@ -31,24 +31,37 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     queryKey: KEY,
     queryFn: async () => unwrap(await api.GET("/api/web/preferences")),
   });
+  // Every change is computed from the latest cached preferences, not from this
+  // render's snapshot, so two quick changes (opening two layers) both survive.
+  const latest = () => queryClient.getQueryData<Preferences>(KEY) ?? data;
   const save = useMutation({
+    mutationKey: KEY,
     mutationFn: async (changes: Partial<Preferences>) =>
       unwrap(await api.PATCH("/api/web/preferences", { body: changes })),
-    onMutate: (changes) => queryClient.setQueryData(KEY, { ...data, ...changes }),
-    onSuccess: (saved) => queryClient.setQueryData(KEY, saved),
+    onSuccess: (saved) => {
+      // While other saves are in flight their answers would roll the cache back; the last one settles it.
+      if (queryClient.isMutating({ mutationKey: KEY }) <= 1) queryClient.setQueryData(KEY, saved);
+    },
   });
+  const change = (make: (current: Preferences) => Partial<Preferences>) => {
+    const changes = make(latest());
+    queryClient.setQueryData(KEY, { ...latest(), ...changes });
+    save.mutate(changes);
+  };
 
   const value: PreferencesApi = {
     ...data,
-    setMode: (mode) => save.mutate({ mode }),
+    setMode: (mode) => change(() => ({ mode })),
     isLayerOpen: (id) => data.open_layers.includes(id),
     setLayerOpen: (id, open) =>
-      save.mutate({
-        open_layers: open ? [...data.open_layers, id] : data.open_layers.filter((layer) => layer !== id),
-      }),
+      change((current) => ({
+        open_layers: open
+          ? [...new Set([...current.open_layers, id])]
+          : current.open_layers.filter((layer) => layer !== id),
+      })),
     hasSeen: (intro) => data.seen_intros.includes(intro),
-    markSeen: (intro) => save.mutate({ seen_intros: [...data.seen_intros, intro] }),
-    replayIntros: () => save.mutate({ seen_intros: [] }),
+    markSeen: (intro) => change((current) => ({ seen_intros: [...new Set([...current.seen_intros, intro])] })),
+    replayIntros: () => change(() => ({ seen_intros: [] })),
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

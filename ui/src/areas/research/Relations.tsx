@@ -6,6 +6,7 @@ import { api, unwrap } from "@/lib/api";
 import { Card, CardTitle } from "@/ui/Card";
 import { Label, Select } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
+import { Status } from "@/ui/Status";
 
 const TIERS = ["strict", "regular", "loose"] as const;
 const COLUMNS = ["genre", "artist", "album", "year"];
@@ -60,6 +61,8 @@ function MoodsByTag() {
       ),
   });
   const max = Math.max(0, ...(matrix.data?.matrix ?? []).flat());
+  const waiting = moods.isLoading || values.isLoading || matrix.isLoading;
+  const failure = moods.error ?? values.error ?? matrix.error;
 
   return (
     <Card>
@@ -83,6 +86,16 @@ function MoodsByTag() {
       <Explain id="research.relations" title="Reading the grid">
         {RELATIONS_HOW}
       </Explain>
+      {waiting && (
+        <Status kind="loading" className="mt-4">
+          Counting songs for each pair. This can take up to 15 seconds on a large library.
+        </Status>
+      )}
+      {failure && (
+        <Status kind="error" className="mt-4">
+          Couldn't count the moods by tag: {failure.message}
+        </Status>
+      )}
       {matrix.data && (
         <div className="mt-4 overflow-x-auto">
           <table className="border-collapse text-sm">
@@ -136,13 +149,23 @@ function MoodPairs() {
       >,
   });
   const moods = useMemo(() => Object.keys(correlations.data ?? {}).sort(), [correlations.data]);
-  if (!moods.length) return null;
+  if (!moods.length && !correlations.isLoading && !correlations.error) return null;
   return (
     <Card>
       <CardTitle>Moods that travel together</CardTitle>
       <Explain id="research.mood-pairs" title="Reading the grid">
         {MOOD_PAIRS_HOW}
       </Explain>
+      {correlations.isLoading && (
+        <Status kind="loading" className="mt-4">
+          Comparing moods. This can take a while on a large library.
+        </Status>
+      )}
+      {correlations.error && (
+        <Status kind="error" className="mt-4">
+          Couldn't compare moods: {correlations.error.message}
+        </Status>
+      )}
       <div className="mt-4 overflow-x-auto">
         <table className="border-collapse text-sm">
           <thead>

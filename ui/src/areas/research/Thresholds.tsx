@@ -9,6 +9,7 @@ import { Button } from "@/ui/Button";
 import { ConfirmButton } from "@/ui/Confirm";
 import { Input } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
+import { Status } from "@/ui/Status";
 
 type Values = components["schemas"]["HeadThresholdValues"];
 type Head = components["schemas"]["HeadThresholdsItem"];
@@ -78,13 +79,17 @@ function HeadEditor({ head, defaults }: { head: Head; defaults: Values }) {
   );
   const error = save.error ?? reset.error;
   return (
-    <div className="mt-3 rounded-lg bg-raised/50 p-3">
-      <p className="mb-3 text-xs text-faint">Labels: {head.labels.join(" / ")}</p>
+    <div className="mt-3 rounded-lg bg-raised p-3">
+      <p className="mb-3 text-xs text-muted">Labels: {head.labels.join(" / ")}</p>
       <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
         <div className="flex flex-col gap-2">{CUTOFFS.map(field)}</div>
         <div className="flex flex-col gap-2">{CAPS.map(field)}</div>
       </div>
-      {issue && Object.keys(draft).length > 0 && <p className="mt-2 text-sm text-alert">{issue}</p>}
+      {issue && Object.keys(draft).length > 0 && (
+        <Status kind="error" className="mt-2">
+          {issue}
+        </Status>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
         <ConfirmButton
           tone="quiet"
@@ -114,7 +119,11 @@ function HeadEditor({ head, defaults }: { head: Head; defaults: Values }) {
           </ConfirmButton>
         )}
       </div>
-      {error && <p className="mt-2 text-sm text-alert">{error.message}</p>}
+      {error && (
+        <Status kind="error" className="mt-2">
+          {error.message}
+        </Status>
+      )}
     </div>
   );
 }
@@ -140,7 +149,7 @@ export function HeadThresholds() {
               onClick={() => setOpen(open === head.head ? null : head.head)}
             >
               <span className="font-medium">{head.head}</span>
-              <span className="text-xs tabular-nums text-faint">
+              <span className="text-xs tabular-nums text-muted">
                 {head.is_default ? "defaults" : <span className="text-accent">custom</span>} · {head.thresholds.loose} /{" "}
                 {head.thresholds.regular} / {head.thresholds.strict}
               </span>

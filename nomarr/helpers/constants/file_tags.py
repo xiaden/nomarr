@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from typing import Final
 
-NOM_NAMESPACE: Final = "nom"
-"""Database tag namespace of every Nomarr tag (``tags.namespace``)."""
-
 NOM_PREFIX: Final = "nom:"
 """Prefix of every Nomarr tag name, in the database and in files."""
 

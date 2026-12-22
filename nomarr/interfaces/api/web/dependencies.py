@@ -30,7 +30,6 @@ if TYPE_CHECKING:
     from nomarr.services.file_watcher_svc import FileWatcherService
     from nomarr.services.info_svc import InfoService
     from nomarr.services.pipeline_svc import LibraryPipelineService
-    from nomarr.services.worker_system_svc import WorkerSystemService
 
 
 def get_config() -> dict[str, Any]:
@@ -40,16 +39,6 @@ def get_config() -> dict[str, Any]:
     config_service = application.get_service("config")
     result = config_service.get_config()
     return cast("dict[str, Any]", result.config)
-
-
-def get_workers_coordinator() -> WorkerSystemService:
-    """Get WorkerSystemService instance."""
-    from nomarr.app import application
-
-    service = application.services.get("workers")
-    if not service:
-        raise HTTPException(status_code=503, detail="Worker system not available")
-    return cast("WorkerSystemService", service)
 
 
 def get_library_service() -> LibraryFacade:

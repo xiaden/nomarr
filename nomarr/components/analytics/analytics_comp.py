@@ -32,6 +32,7 @@ from nomarr.helpers.dto.analytics_dto import (
     ComputeTagFrequenciesParams,
     ComputeTagFrequenciesResult,
     MoodDistributionData,
+    MoodTierCountItem,
     TagCoOccurrenceData,
     TagCorrelationData,
 )
@@ -208,6 +209,35 @@ def compute_mood_distribution(mood_counts: Mapping[tuple[str, str], int]) -> Moo
         mood_loose=dict(mood_loose_counts.most_common(20)),
         top_moods=all_moods.most_common(30),
     )
+
+
+def compute_mood_tier_counts(mood_counts: Mapping[tuple[str, str], int]) -> list[MoodTierCountItem]:
+    """Count the songs that carry each mood in each tier.
+
+    A song holds one tag per mood and tier, so the stored per-value count is already a song
+    count; nothing is summed across tiers (that would count a song once per tier it is in).
+
+    Args:
+        mood_counts: ``{(mood_type, tag_value): songs}``, e.g. ``("nom:mood-strict", "Happy")``
+
+    Returns:
+        One item per mood, most songs in the loosest tier first, then by name.
+
+    """
+    per_mood: dict[str, dict[str, int]] = defaultdict(lambda: {"mood-strict": 0, "mood-regular": 0, "mood-loose": 0})
+    for (mood_type, tag_value), count in mood_counts.items():
+        tier = _tier_name(mood_type)
+        if tier not in ("mood-strict", "mood-regular", "mood-loose"):
+            continue
+        for mood in _tag_values(tag_value):
+            per_mood[mood][tier] += count
+    items = [
+        MoodTierCountItem(
+            mood=mood, strict=tiers["mood-strict"], regular=tiers["mood-regular"], loose=tiers["mood-loose"]
+        )
+        for mood, tiers in per_mood.items()
+    ]
+    return sorted(items, key=lambda item: (-item.loose, -item.regular, -item.strict, item.mood))
 
 
 def compute_artist_tag_profile(params: ComputeArtistTagProfileParams) -> ArtistTagProfile:

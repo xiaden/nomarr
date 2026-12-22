@@ -60,16 +60,6 @@ INTERNAL_WORKER_ENABLED = True  # Start worker on startup
 # Library scanner settings
 INTERNAL_LIBRARY_SCAN_POLL_INTERVAL = 10  # Library scanner poll interval (seconds)
 
-# Calibration automation settings
-INTERNAL_CALIBRATION_QUALITY_THRESHOLD = 0.85  # Don't recalibrate if quality > this
-
-# Calibration drift thresholds
-INTERNAL_CALIBRATION_APD_THRESHOLD = 0.01  # Max absolute percentile drift (1%)
-INTERNAL_CALIBRATION_SRD_THRESHOLD = 0.05  # Max scale range drift (5%)
-INTERNAL_CALIBRATION_JSD_THRESHOLD = 0.1  # Max Jensen-Shannon divergence
-INTERNAL_CALIBRATION_MEDIAN_THRESHOLD = 0.05  # Max median drift (5%)
-INTERNAL_CALIBRATION_IQR_THRESHOLD = 0.1  # Max IQR drift (10%)
-
 
 # Key sets derived from config_schema — see nomarr.helpers.config_schema
 # ALL_CONFIG_KEYS and WEB_EDITABLE_KEYS are imported at the top of this file.

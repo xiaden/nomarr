@@ -67,16 +67,6 @@ class FolderDiscovery:
     enumerated_entries: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
-@dataclass
-class FolderScanPlan:
-    """Plan describing which folders need scanning."""
-
-    all_folders: list[FolderMetadata]  # All folders with audio files
-    folders_to_scan: list[FolderMetadata]  # Folders that need scanning
-    folders_skipped: int  # Count of folders skipped due to cache
-    total_files_to_scan: int  # Total audio files in folders_to_scan
-
-
 def discover_library_folders(
     library_root: Path,
     scan_paths: list[Path],
@@ -159,68 +149,6 @@ def discover_library_folders(
         folders=folders,
         uninspected_rel_paths=uninspected,
         enumerated_entries=enumerated,
-    )
-
-
-def plan_incremental_scan(
-    all_folders: list[FolderMetadata],
-    cached_folders: dict[str, dict],
-) -> FolderScanPlan:
-    """Build a scan plan that skips unchanged folders.
-
-    Compares each discovered folder's mtime and file_count against the
-    DB cache.  Folders whose cache entry matches are skipped.
-
-    Args:
-        all_folders: Discovered folders from ``FolderDiscovery.folders`` (see
-            :func:`discover_library_folders`)
-        cached_folders: DB cache — ``rel_path -> {mtime, file_count}``
-
-    Returns:
-        :class:`FolderScanPlan` with changed folders in ``folders_to_scan``
-        and unchanged folders counted in ``folders_skipped``.
-
-    """
-    folders_to_scan: list[FolderMetadata] = []
-    folders_skipped = 0
-
-    for folder in all_folders:
-        cached = cached_folders.get(folder.rel_path)
-        if cached and cached["mtime"] == folder.mtime and cached["file_count"] == folder.file_count:
-            folders_skipped += 1
-            logger.debug("Skipping unchanged folder: %s", folder.rel_path)
-        else:
-            folders_to_scan.append(folder)
-
-    return FolderScanPlan(
-        all_folders=all_folders,
-        folders_to_scan=folders_to_scan,
-        folders_skipped=folders_skipped,
-        total_files_to_scan=sum(f.file_count for f in folders_to_scan),
-    )
-
-
-def plan_full_scan(
-    all_folders: list[FolderMetadata],
-) -> FolderScanPlan:
-    """Build a scan plan that includes every folder.
-
-    No cache comparison — all discovered folders are marked for scanning.
-
-    Args:
-        all_folders: Discovered folders from ``FolderDiscovery.folders`` (see
-            :func:`discover_library_folders`)
-
-    Returns:
-        :class:`FolderScanPlan` with all folders in ``folders_to_scan``
-        and ``folders_skipped == 0``.
-
-    """
-    return FolderScanPlan(
-        all_folders=all_folders,
-        folders_to_scan=list(all_folders),
-        folders_skipped=0,
-        total_files_to_scan=sum(f.file_count for f in all_folders),
     )
 
 

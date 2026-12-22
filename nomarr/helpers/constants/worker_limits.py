@@ -24,3 +24,8 @@ INTERNAL_CALIBRATION_MIN_FILES = 100
 #: The configured tagger worker count is clamped to this range.
 TAGGER_WORKER_COUNT_MIN = 1
 TAGGER_WORKER_COUNT_MAX = 8
+
+#: A tag extraction worker whose hydration a library lifecycle operation (a tag write)
+#: refused waits this long, doubling per refusal up to the maximum, before it claims again.
+HYDRATION_DEFER_INITIAL_S = 1.0
+HYDRATION_DEFER_MAX_S = 15.0

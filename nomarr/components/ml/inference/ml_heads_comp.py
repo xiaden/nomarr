@@ -21,14 +21,6 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 
-def _as_float_list(element: Any) -> list[float]:
-    if element is None:
-        return []
-    if isinstance(element, list | tuple | np.ndarray):
-        return [float(vec_element) for vec_element in element]
-    return [float(element)]
-
-
 def _to_prob(vector: np.ndarray, already_prob: bool) -> np.ndarray:
     if already_prob:
         clipped: np.ndarray = np.clip(vector, 0.0, 1.0)
@@ -67,8 +59,6 @@ class HeadSpec:
     cascade: Cascade = field(default_factory=Cascade)
     label_thresholds: dict[str, float] = field(default_factory=dict)
     min_conf: float = 0.15
-    max_classes: int = 5
-    top_ratio: float = 0.5
     prob_input: bool = True
     stability: StabilityThresholds | None = None
 

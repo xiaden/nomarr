@@ -1,19 +1,85 @@
 @import "tailwindcss";
 
-/* Warm instrument: dark by default, light on [data-theme="light"].
-   Components use only these tokens (bg-surface, text-muted, ...). */
+/* Themes. A theme is a named token set selected by <html data-theme="...">.
+   There are two: dark (also the :root default) and light. To add one, copy a
+   block, add it to THEMES in src/lib/theme.ts; src/lib/theme.test.ts checks
+   every theme's contrast pairs. */
+/* Visual direction: Warm Room (chosen 2026-12-22, docs/dev/ui-design.md). */
 :root {
+  /* Motion tokens. Durations, easings; 1 ms under prefers-reduced-motion (one block, below). */
+  --motion-press: 120ms; /* press feedback */
+  --motion-fast: 160ms; /* hover, colour fades, icon swaps */
+  --motion-base: 200ms; /* pop-ins, tab panel, list updates */
+  --motion-tab: 260ms; /* sliding tab indicator, page change */
+  --motion-layer: 260ms; /* Explain / Advanced open */
+  --motion-layer-out: 180ms;
+  --motion-slow: 320ms; /* song panel, drawer, player bar */
+  --motion-slow-out: 220ms;
+  --motion-progress: 700ms; /* live progress bar eases to its next value */
+  --motion-bar: 420ms; /* collection bars grow once */
+  --motion-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Travel distances. */
+  --shift-page: 8px;
+  --shift-tab: 4px;
+  --shift-panel: 28px;
+  --shift-sheet: 40px;
+}
+
+/* Reduced motion, handled in one place: durations collapse, no travel or scale,
+   opacity changes stay (they carry state), spinners and the unknown-total sweep stop. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press: 1ms;
+    --motion-fast: 1ms;
+    --motion-base: 1ms;
+    --motion-tab: 1ms;
+    --motion-layer: 1ms;
+    --motion-layer-out: 1ms;
+    --motion-slow: 1ms;
+    --motion-slow-out: 1ms;
+    --motion-progress: 1ms;
+    --motion-bar: 1ms;
+    --shift-page: 0px;
+    --shift-tab: 0px;
+    --shift-panel: 0px;
+    --shift-sheet: 0px;
+  }
+  .animate-spin,
+  .indeterminate-bar {
+    animation: none;
+  }
+  .indeterminate-bar {
+    width: 100%;
+    opacity: 0.4;
+  }
+  .motion-bar {
+    animation: none;
+  }
+}
+
+:root,
+[data-theme="dark"] {
   --bg: #14110f;
   --surface: #1c1815;
-  --raised: #25201b;
-  --line: #372f27;
-  --text: #efe6da;
-  --muted: #a89a8b;
-  --faint: #6f6458;
+  --raised: #262019;
+  --hover: #302921;
+  --line: #2f2822; /* row rules, decorative only */
+  --edge: #7a6b5a; /* component edges (inputs, checkboxes, switch track): 3:1 */
+  --text: #f1e8dc;
+  --muted: #b2a595;
+  --faint: #938677; /* disabled or decorative text; still 4.5:1 */
   --accent: #e2a656;
+  --accent-hover: #ebb468;
   --accent-ink: #1a140d;
-  --calm: #6fb3a2;
-  --alert: #d8694c;
+  --calm: #7cc0ae;
+  --alert: #ee7f64;
+  --scrim: rgb(8 6 5 / 0.55);
+  --elev-panel: -24px 0 48px -16px rgb(0 0 0 / 0.55); /* the one soft shadow: song panel and dialogs */
+  --elev-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6); /* popovers and toasts */
+  --elev-player: 0 -12px 32px -16px rgb(0 0 0 / 0.5); /* player bar, upward */
   color-scheme: dark;
 }
 
@@ -21,14 +87,21 @@
   --bg: #f7f2ea;
   --surface: #fffdf9;
   --raised: #f0e8dc;
-  --line: #e0d4c3;
+  --hover: #e8dece;
+  --line: #e9dfd0;
+  --edge: #8c7b68;
   --text: #2a231c;
-  --muted: #6e6153;
-  --faint: #a2958a;
-  --accent: #b9762a;
+  --muted: #6a5d4f;
+  --faint: #70675f;
+  --accent: #8d5a20;
+  --accent-hover: #7a4c19;
   --accent-ink: #fffdf9;
-  --calm: #2f7d6b;
-  --alert: #b44a30;
+  --calm: #2b705f;
+  --alert: #a63f27;
+  --scrim: rgb(42 35 28 / 0.35);
+  --elev-panel: -24px 0 48px -20px rgb(60 40 20 / 0.28);
+  --elev-pop: 0 12px 32px -10px rgb(60 40 20 / 0.3);
+  --elev-player: 0 -12px 32px -18px rgb(60 40 20 / 0.28);
   color-scheme: light;
 }
 
@@ -36,16 +109,37 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
+  --color-hover: var(--hover);
   --color-line: var(--line);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
+  --color-edge: var(--edge);
+  --color-scrim: var(--scrim);
+  --duration-press: var(--motion-press);
+  --duration-fast: var(--motion-fast);
+  --duration-base: var(--motion-base);
+  --duration-slow: var(--motion-slow);
+  --duration-tab: var(--motion-tab);
+  --duration-progress: var(--motion-progress);
+  --ease-standard: var(--motion-ease-standard);
+  --ease-enter: var(--motion-ease-enter);
+  --ease-exit: var(--motion-ease-exit);
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
   --color-calm: var(--calm);
   --color-alert: var(--alert);
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --radius-card: 0.9rem;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  /* Radii: card 16, control 10 (rounded-lg), panel 20; chips and pills use rounded-full. */
+  --radius-card: 1rem;
+  --radius-panel: 1.25rem;
+  --radius-lg: 0.625rem;
+  --radius-md: 0.5rem;
+  --shadow-panel: var(--elev-panel);
+  --shadow-pop: var(--elev-pop);
+  --shadow-player: var(--elev-player);
 }
 
 html,
@@ -59,4 +153,203 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* One visible focus ring for everything, offset so it also shows on filled controls. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Touch screens: bigger targets for the small controls. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The unknown-total bar sweeps three times, then rests as a static partial bar. Never an endless loop. */
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(240%);
+  }
+}
+
+.indeterminate-bar {
+  animation: indeterminate 1.4s var(--motion-ease-standard) 3;
+}
+
+/* State transitions on Radix data-state (dialogs, sheets, layers, tabs). One-shot, never looping.
+   Only transform (translate, scale), opacity, clip-path; height only on Explain and Advanced. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--shift-tab);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--shift-page);
+  }
+}
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    translate: var(--shift-panel) 0;
+  }
+}
+@keyframes slide-out-right {
+  to {
+    opacity: 0;
+    translate: var(--shift-panel) 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--shift-sheet);
+  }
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    translate: 0 var(--shift-sheet);
+  }
+}
+@keyframes slide-in-left {
+  from {
+    translate: -100% 0;
+  }
+}
+@keyframes slide-out-left {
+  to {
+    translate: -100% 0;
+  }
+}
+@keyframes player-in {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes icon-swap {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+@keyframes expand {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+@keyframes collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+@keyframes bar-in {
+  from {
+    clip-path: inset(0 100% 0 0 round 999px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 999px);
+  }
+}
+
+.motion-overlay[data-state="open"] {
+  animation: fade-in var(--motion-slow) var(--motion-ease-enter);
+}
+.motion-overlay[data-state="closed"] {
+  animation: fade-out var(--motion-slow-out) var(--motion-ease-exit);
+}
+.motion-pop[data-state="open"] {
+  animation: pop-in var(--motion-base) var(--motion-ease-enter);
+}
+.motion-pop[data-state="closed"] {
+  animation: pop-out var(--motion-fast) var(--motion-ease-exit);
+}
+/* The song panel: a side panel on desktop, a bottom sheet on a phone (Sheet side="right"). */
+.motion-slide-right[data-state="open"] {
+  animation: slide-in-right var(--motion-slow) var(--motion-ease-drawer);
+}
+.motion-slide-right[data-state="closed"] {
+  animation: slide-out-right var(--motion-slow-out) var(--motion-ease-drawer);
+}
+@media (max-width: 639px) {
+  .motion-slide-right[data-state="open"] {
+    animation-name: sheet-in;
+  }
+  .motion-slide-right[data-state="closed"] {
+    animation-name: sheet-out;
+  }
+}
+.motion-slide-left[data-state="open"] {
+  animation: slide-in-left var(--motion-slow) var(--motion-ease-drawer);
+}
+.motion-slide-left[data-state="closed"] {
+  animation: slide-out-left var(--motion-slow-out) var(--motion-ease-drawer);
+}
+.motion-collapse {
+  overflow: hidden;
+}
+.motion-collapse[data-state="open"] {
+  animation: expand var(--motion-layer) var(--motion-ease-enter);
+}
+.motion-collapse[data-state="closed"] {
+  animation: collapse var(--motion-layer-out) var(--motion-ease-enter);
+}
+.motion-tab[data-state="active"] {
+  animation: rise-in var(--motion-base) var(--motion-ease-enter);
+}
+.motion-page {
+  animation: page-in var(--motion-tab) var(--motion-ease-enter);
+}
+.motion-player {
+  animation: player-in var(--motion-slow) var(--motion-ease-drawer);
+}
+.motion-icon {
+  animation: icon-swap var(--motion-fast) var(--motion-ease-enter);
+}
+.motion-pill {
+  animation: pop-in var(--motion-base) var(--motion-ease-enter);
+}
+/* Collection bars grow from 0 once, 28 ms apart for the first eight (set --i on the bar). */
+.motion-bar {
+  animation: bar-in var(--motion-bar) var(--motion-ease-enter) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 28ms);
 }

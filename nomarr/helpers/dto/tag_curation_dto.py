@@ -75,13 +75,6 @@ class AddResult(TypedDict):
     missing_songs: int
 
 
-class UpdateSongTagsCounts(TypedDict):
-    added_song_tags: int
-    removed_song_tags: int
-    added_tags: int
-    removed_tags: int
-
-
 class CommitResult(TypedDict):
     started: bool
     pending_files: int

@@ -6,7 +6,6 @@ Cross-layer data contracts for calibration service operations (used by services 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 
 @dataclass
@@ -18,59 +17,6 @@ class WriteCalibratedTagsParams:
     namespace: str
     version_tag_key: str
     calibrate_heads: bool
-
-
-@dataclass
-class EnsureCalibrationsExistResult:
-    """Result from nomarr.facades.calibration.ensure_calibrations_exist."""
-
-    has_calibrations: bool
-    missing_count: int
-    missing_heads: list[dict[str, Any]]
-    action_required: str | None
-
-
-@dataclass
-class GenerateCalibrationResult:
-    """Result from calibration_svc.generate_calibration_with_tracking."""
-
-    version: int | None
-    library_size: int
-    heads: dict[str, Any]
-    saved_files: dict[str, Any]
-    reference_updates: dict[str, str]
-    summary: dict[str, Any]
-
-
-@dataclass
-class CalibrationStateDict:
-    """Calibration state for a single model head."""
-
-    calibration_key: str  # "model_key:head_name"
-    model_key: str
-    head_name: str
-    calibration_def_hash: str
-    version: int
-    histogram: dict[str, Any]  # {lo, hi, bins, bin_width}
-    p5: float
-    p95: float
-    sample_count: int
-    underflow_count: int
-    overflow_count: int
-    created_at: int
-    updated_at: int
-    last_computation_at: int
-
-
-@dataclass
-class HistogramCalibrationResult:
-    """Result from histogram-based calibration generation."""
-
-    version: int
-    heads_processed: int
-    heads_success: int
-    heads_failed: int
-    results: dict[str, dict[str, Any]]  # {head_key: {p5, p95, n, underflow_count, overflow_count}}
 
 
 @dataclass

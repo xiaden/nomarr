@@ -26,7 +26,7 @@ function OutputLabel({ modelId, output }: { modelId: string; output: components[
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["research", "models"] }),
   });
-  if (mode !== "expert") return <span>{output.label ?? <i className="text-faint">unlabelled</i>}</span>;
+  if (mode !== "expert") return <span>{output.label ?? <i className="text-muted">unlabelled</i>}</span>;
   return (
     <span className="flex gap-2">
       <Input
@@ -76,7 +76,7 @@ function ModelRow({ model }: { model: Model }) {
         onClick={() => setOpen(!open)}
       >
         <span className="font-medium">{model.model_stem}</span>
-        <span className="text-xs text-faint">
+        <span className="text-xs text-muted">
           {model.head_type} · {model.output_count} outputs · {model.fully_configured ? "configured" : "needs labels"}
         </span>
       </button>
@@ -84,7 +84,7 @@ function ModelRow({ model }: { model: Model }) {
         <ul className="mt-2 flex flex-col gap-1.5 pl-4 text-sm">
           {outputs.data?.map((output) => (
             <li key={output.output_id} className="flex items-center gap-3">
-              <span className="w-6 text-right tabular-nums text-faint">{output.output_index ?? "?"}</span>
+              <span className="w-6 text-right tabular-nums text-muted">{output.output_index ?? "?"}</span>
               <OutputLabel modelId={model.id} output={output} />
             </li>
           ))}

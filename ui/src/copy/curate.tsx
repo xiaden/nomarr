@@ -67,8 +67,8 @@ export const SOUND_HOW: ReactNode = (
 export const GENRES_INTRO: ReactNode = (
   <>
     Genres to remove (red) and to add (dashed), clearest first. Click a genre to apply it, <b>(i)</b> to see what the
-    genre is, <b>&times;</b> if the suggestion is wrong for that song or album. Nothing moves until you refresh, so
-    every change can be undone where you made it.
+    genre is, <b>&times;</b> if the suggestion is wrong for that song or album. Nothing moves until you refresh, and
+    every change can be undone for a few seconds before it is sent.
   </>
 );
 

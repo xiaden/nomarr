@@ -34,9 +34,6 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
     from nomarr.helpers.dto.library_dto import FileTag
 
-# ADR-045 canonical metadata key vocabulary (the only keys a metadata mapping may hold).
-CANONICAL_METADATA_KEYS = frozenset({"artist", "album", "album_artist", "title", "artists", "labels", "genres", "year"})
-
 __all__ = [
     "HydratedSong",
     "RecentSong",

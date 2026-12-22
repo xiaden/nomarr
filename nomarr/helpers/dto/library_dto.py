@@ -173,36 +173,6 @@ class SearchFilesResult:
     offset: int = 0
 
 
-def map_song_with_tags_to_dto(file_dict: dict[str, Any]) -> LibrarySongWithTags:
-    """Convert a raw file dictionary to a LibrarySongWithTags DTO.
-
-    ``file_dict["tags"]`` is expected to be a list of library-owned ``FileTag``
-    objects already projected by the shared row-to-``FileTag`` mapper
-    (``nomarr.components.library.tag_mapping_comp``); they are passed through
-    unchanged rather than built from raw dict rows here.
-    """
-    return LibrarySongWithTags(
-        file_id=file_dict["file_id"],
-        path=file_dict["path"],
-        library_uuid=file_dict.get("library_uuid"),
-        file_size=file_dict.get("file_size"),
-        modified_time=file_dict.get("modified_time"),
-        duration_seconds=file_dict.get("duration_seconds"),
-        artist=file_dict.get("artist"),
-        album=file_dict.get("album"),
-        title=file_dict.get("title"),
-        calibration_version=file_dict.get("calibration_hash"),
-        scanned_at=file_dict.get("scanned_at"),
-        last_tagged_at=file_dict.get("last_tagged_at"),
-        tagged=file_dict.get("tagged", False),
-        tagged_version=file_dict.get("tagged_version"),
-        skip_auto_tag=file_dict.get("skip_auto_tag", 0),
-        created_at=file_dict.get("created_at"),
-        updated_at=file_dict.get("updated_at"),
-        tags=list(file_dict.get("tags", [])),
-    )
-
-
 @dataclass
 class UniqueTagKeysResult:
     """Result from library_service.get_unique_tag_keys."""

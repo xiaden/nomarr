@@ -5,6 +5,7 @@ import { api, unwrap } from "@/lib/api";
 import { Card, CardTitle } from "@/ui/Card";
 import { ConfirmButton } from "@/ui/Confirm";
 import { Advanced, Explain } from "@/ui/Layers";
+import { Status } from "@/ui/Status";
 
 export function VectorsTab() {
   const queryClient = useQueryClient();
@@ -37,7 +38,7 @@ export function VectorsTab() {
         {VECTORS_HOW}
       </Explain>
       <table className="mt-3 w-full text-sm">
-        <thead className="text-left text-xs uppercase tracking-wide text-faint">
+        <thead className="text-left text-xs uppercase tracking-wide text-muted">
           <tr>
             <th className="py-2 font-medium">Backbone</th>
             <th className="font-medium">Hot</th>
@@ -89,7 +90,7 @@ export function VectorsTab() {
             </div>
           ))}
           {result && <p className="text-sm text-muted">{result.message}</p>}
-          {error && <p className="text-sm text-alert">{error.message}</p>}
+          {error && <Status kind="error">{error.message}</Status>}
         </div>
       </Advanced>
     </Card>

@@ -11,8 +11,6 @@ from .export_calibration_bundle_wf import (
     export_calibration_bundles_to_directory_wf,
 )
 from .generate_calibration_wf import (
-    CalculateHeadDriftResult,
-    CompareCalibrationsResult,
     ParseTagKeyResult,
     generate_histogram_calibration_wf,
 )
@@ -25,8 +23,6 @@ from .write_calibrated_tags_wf import BatchContext, write_calibrated_tags_wf
 __all__ = [
     "ApplyProgressCallback",
     "BatchContext",
-    "CalculateHeadDriftResult",
-    "CompareCalibrationsResult",
     "ParseTagKeyResult",
     "apply_calibration_wf",
     "export_calibration_bundle_wf",

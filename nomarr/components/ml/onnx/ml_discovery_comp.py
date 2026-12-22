@@ -101,20 +101,6 @@ class HeadInfo:
         return (model_key, calibration_id)
 
 
-def get_embedding_output_node(backbone: str) -> str:
-    """Return the ONNX output node name for embedding extractors.
-
-    All Essentia ONNX backbone models expose two outputs: 'activations'
-    (classification logits) and 'embeddings' (the penultimate dense layer).
-    This is consistent across effnet, musicnn, vggish, and yamnet exports.
-    """
-    _known = {"yamnet", "vggish", "effnet", "musicnn"}
-    if backbone not in _known:
-        msg = f"Unknown backbone {backbone!r}: no embedding output node defined"
-        raise ValueError(msg)
-    return "embeddings"
-
-
 # Known regression heads (output continuous values, not class labels)
 _REGRESSION_HEADS = {"approachability_regression", "engagement_regression"}
 
@@ -306,53 +292,6 @@ def discover_heads(
 
     """
     return _discover_heads_from_db(models_dir, db)
-
-
-def filter_configured_heads(
-    heads: list[HeadInfo],
-    model_config: dict[str, tuple[int, int]],
-) -> list[HeadInfo]:
-    """Filter heads to only those with fully-configured model registrations.
-
-    Compares each head's ``model_stem`` against the *model_config* lookup
-    built from ``ml_models`` documents.  Heads whose model is not
-    fully configured (missing labels) are dropped with a warning.
-
-    .. note::
-
-       When :func:`discover_heads` is called with a *db* handle the
-       returned heads are *already* filtered to ``fully_configured``.
-       This helper is only needed for the filesystem-fallback path.
-
-    Args:
-        heads: Discovered heads from :func:`discover_heads`.
-        model_config: Mapping of ``model_stem`` to
-            ``(fully_configured, output_count)`` built from
-            ``db.ml.list_models()``.
-
-    Returns:
-        Filtered list containing only heads with fully-configured models.
-
-    """
-    configured: list[HeadInfo] = []
-    for head in heads:
-        info = model_config.get(head.model_stem)
-        if info is None:
-            logger.warning(
-                "[discovery] Skipping head %s: no ml_models registration found",
-                head.name,
-            )
-            continue
-        fully_configured, output_count = info
-        if not fully_configured:
-            logger.warning(
-                "[discovery] Skipping head %s: model not fully configured (%d output(s) need labeling via UI)",
-                head.name,
-                output_count,
-            )
-            continue
-        configured.append(head)
-    return configured
 
 
 def compute_model_suite_hash(

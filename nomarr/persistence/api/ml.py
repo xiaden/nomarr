@@ -18,7 +18,6 @@ from nomarr.helpers.time_helper import now_ms
 # conversion here makes the table repository's storage DTOs unable to escape.
 from nomarr.persistence.mappers.calibration_mapper import (
     calibration_history_from_record,
-    calibration_history_payload,
     calibration_state_from_joined_record,
     calibration_state_from_record,
     calibration_state_payload,
@@ -48,7 +47,7 @@ if TYPE_CHECKING:
         VectorMatch,
     )
     from nomarr.helpers.dto.model_repo_dto import ModelRecord
-    from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
+    from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord
     from nomarr.persistence.database.calibration_repo import CalibrationRepo
     from nomarr.persistence.database.embedding_stream_repo import EmbeddingStreamRepository
     from nomarr.persistence.database.ml_inference_repo import MlInferenceRepo
@@ -177,34 +176,6 @@ class MlDb:
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
         return self._vector_repo.get_embeddings_for_song(song_id, collection_name, tier)
-
-    # Legacy dependency gate (RETAINED — NOT the corrected read surface):
-    # ``search_vectors`` is retained for backward compatibility; no production
-    # callers remain (all callers migrated to the typed intents). It is NOT a
-    # corrected caller contract — corrected callers use the typed
-    # ``search_similar_vectors`` intent below. It is a follow-up cleanup
-    # candidate.
-    def search_vectors(
-        self,
-        collection_name: str,
-        query_vector: list[float],
-        *,
-        limit: int,
-    ) -> list[SimilarResult]:
-        """Return nearest-neighbour vectors with cosine similarity scores.
-
-        The repository converts pgvector cosine distance using the canonical
-        ``score = clamp(1 - distance, -1, 1)`` formula. Results are ordered by
-        descending similarity (the same metric used by service thresholds).
-        Higher layers that need the corrected typed read contract should use
-        ``search_similar_vectors`` instead of this legacy method.
-
-        ``collection_name`` is repurposed as ``backbone_id`` — PostgreSQL uses a
-        single ``embeddings`` table partitioned by backbone rather than dynamic
-        PostgreSQL tables.
-        """
-        assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.find_nearest(query_vector, backbone_id=collection_name, limit=limit)
 
     # ------------------------------------------------------------------
     # Typed vector-read intents — the corrected caller-facing surface
@@ -400,12 +371,6 @@ class MlDb:
         assert self._output_repo is not None, "OutputRepo not wired"
         return [model_output_from_record(record) for record in self._output_repo.list_model_outputs(model_id)]
 
-    def get_calibration_state(self, model_id: str) -> CalibrationState | None:
-        """Return the calibration state owned by a stable model identity."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        record = self._calibration_repo.get_state(model_id)
-        return calibration_state_from_record(record) if record else None
-
     def get_calibration_state_view(self, model_id: str, head_name: str, label: str) -> CalibrationState | None:
         """Return a calibration state by its model, head, and label identity.
 
@@ -433,25 +398,6 @@ class MlDb:
             calibration_history_from_record(record)
             for record in self._calibration_repo.list_calibration_history(model_id, head_name, label)
         ]
-
-    def add_calibration_history(self, snapshot: CalibrationHistorySnapshot) -> None:
-        """Persist one calibration history snapshot under its natural identity.
-
-        Accepts the domain snapshot and returns ``None`` — no generated row id
-        or event/data envelope is ever returned to callers.  The metrics payload
-        is built here and the repository owns event/envelope construction and
-        persistence; callers never manage transactions or storage internals.  A
-        stable ``output_id`` in the snapshot is preserved verbatim (string-only).
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        metrics = calibration_history_payload(snapshot)
-        self._calibration_repo.add_calibration_history_snapshot(
-            model_id=snapshot.model_id,
-            head_name=snapshot.head_name,
-            label=snapshot.label,
-            snapshot_at=snapshot.snapshot_at,
-            metrics=metrics,
-        )
 
     def get_latest_calibration_history_snapshot(
         self,
@@ -605,11 +551,6 @@ class MlDb:
         )
         return model_output_from_record(record)
 
-    def remove_model_output(self, output_id: str) -> None:
-        """Delete one model output by stable output identity."""
-        assert self._output_repo is not None, "OutputRepo not wired"
-        self._output_repo.delete_output(output_id)
-
     def remove_model_outputs_for_model(self, model_id: str) -> list[str]:
         """Delete all model outputs for one model and return their stable output_ids."""
         assert self._output_repo is not None, "OutputRepo not wired"
@@ -635,11 +576,6 @@ class MlDb:
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
         record = self._calibration_repo.set_state(state.model_id, state_data=calibration_state_payload(state))
         return calibration_state_from_record(record)
-
-    def remove_calibration_state(self, state: CalibrationState) -> None:
-        """Delete a calibration state by stable model/head/label identity."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        self._calibration_repo.delete_state(state.model_id, state.head_name, state.label)
 
     def remove_calibration_history(
         self,
@@ -689,20 +625,6 @@ class MlDb:
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
         return self._vector_repo.drain_hot_to_cold(backbone_id)
-
-    def rebuild_backbone_embedding_index(
-        self,
-        backbone_id: str,
-    ) -> None:
-        """Rebuild the ANN index for a backbone.
-
-        PostgreSQL manages the partial HNSW index automatically — no manual
-        rebuild is needed.
-        """
-        logger.info(
-            "PostgreSQL-managed HNSW index for backbone %s — no manual rebuild needed",
-            backbone_id,
-        )
 
     # ------------------------------------------------------------------
     # Vector index management methods (consumer facade)

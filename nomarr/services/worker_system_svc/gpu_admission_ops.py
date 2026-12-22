@@ -6,7 +6,6 @@ import logging
 from typing import TYPE_CHECKING
 
 from nomarr.components.ml.resources.ml_capacity_probe_comp import (
-    CapacityEstimate,
     get_or_run_capacity_probe,
 )
 from nomarr.components.ml.resources.ml_tier_selection_comp import (
@@ -32,7 +31,6 @@ class GpuAdmissionOpsMixin:
     - ``self.processor_config`` (ProcessorConfig)
     - ``self.worker_count`` (int)
     - ``self._gpu_capable`` (bool | None)
-    - ``self._capacity_estimate`` (CapacityEstimate | None)
     - ``self._tier_selection`` (TierSelection | None)
     """
 
@@ -40,7 +38,6 @@ class GpuAdmissionOpsMixin:
     processor_config: ProcessorConfig
     worker_count: int
     _gpu_capable: bool | None
-    _capacity_estimate: CapacityEstimate | None
     _tier_selection: TierSelection | None
 
     def _check_gpu_capability(self) -> bool:
@@ -72,7 +69,6 @@ class GpuAdmissionOpsMixin:
             worker_id="worker_system_service",
             ram_detection_mode=rm_config.ram_detection_mode,
         )
-        self._capacity_estimate = capacity_estimate
         if capacity_estimate.is_conservative:
             logger.warning("[WorkerSystemService] Using conservative capacity estimates (probe failed or timed out)")
         tier_selection = select_execution_tier(

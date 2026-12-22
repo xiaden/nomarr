@@ -22,12 +22,12 @@ export function Explain({
   const open = prefs.isLayerOpen(`explain:${id}`);
   return (
     <Collapsible.Root open={open} onOpenChange={(next) => prefs.setLayerOpen(`explain:${id}`, next)}>
-      <Collapsible.Trigger className="group mt-3 inline-flex items-center gap-1.5 text-sm text-accent hover:underline">
-        <Sparkles className="size-4" />
+      <Collapsible.Trigger className="group mt-3 inline-flex min-h-8 items-center gap-1.5 rounded-lg text-sm text-muted transition-colors duration-fast ease-enter hover:text-text">
+        <Sparkles className="size-4 text-accent" />
         {title}
-        <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+        <ChevronDown className="size-4 transition-transform duration-base ease-enter group-data-[state=open]:rotate-180" />
       </Collapsible.Trigger>
-      <Collapsible.Content className="mt-2 rounded-lg border-l-2 border-accent/60 bg-raised/60 px-4 py-3 text-sm leading-relaxed text-muted">
+      <Collapsible.Content className="motion-collapse mt-2 rounded-lg bg-raised px-4 py-3 text-sm leading-relaxed text-muted">
         {children}
       </Collapsible.Content>
     </Collapsible.Root>
@@ -35,32 +35,49 @@ export function Explain({
 }
 
 /**
- * Power-tool layer. Shown in Expert mode; hidden in Simple unless pinned,
- * so a tool you opened on purpose stays where you left it.
+ * Power-tool layer. In Simple it is a collapsed "Advanced" row that owns its
+ * container (callers never wrap it in a Card, so there is no empty box).
+ * Opening it by hand is remembered per account and keeps it open in either
+ * mode. In Expert it is always open; "Show in Simple" keeps it open in Simple too.
  */
 export function Advanced({ id, title = "Advanced", children }: { id: string; title?: string; children: ReactNode }) {
   const prefs = usePreferences();
-  const pinned = prefs.isLayerOpen(`advanced:${id}`);
-  if (prefs.mode === "simple" && !pinned) return null;
-  return (
-    <div className="mt-4 rounded-lg border border-dashed border-line p-4">
-      <div className="mb-3 flex items-center justify-between text-xs uppercase tracking-wide text-faint">
-        <span className="inline-flex items-center gap-1.5">
-          <Wrench className="size-3.5" />
-          {title}
-        </span>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 normal-case tracking-normal hover:text-text"
-          onClick={() => prefs.setLayerOpen(`advanced:${id}`, !pinned)}
-          title={pinned ? "Stop showing in Simple mode" : "Keep showing in Simple mode"}
-        >
-          {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-          {pinned ? "Unpin" : "Pin"}
-        </button>
+  const layer = `advanced:${id}`;
+  const remembered = prefs.isLayerOpen(layer);
+  const label = title === "Advanced" ? "Advanced" : `Advanced · ${title}`;
+  const frame = "mt-4 rounded-lg border border-dashed border-edge";
+  if (prefs.mode === "expert") {
+    return (
+      <div className={cn(frame, "p-4")}>
+        <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <Wrench className="size-4" />
+            {title}
+          </span>
+          <button
+            type="button"
+            aria-pressed={remembered}
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 hover:bg-raised hover:text-text"
+            onClick={() => prefs.setLayerOpen(layer, !remembered)}
+            title={remembered ? "This section is open in Simple mode too" : "Keep this section open in Simple mode"}
+          >
+            {remembered ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+            {remembered ? "Shown in Simple" : "Show in Simple"}
+          </button>
+        </div>
+        {children}
       </div>
-      {children}
-    </div>
+    );
+  }
+  return (
+    <Collapsible.Root open={remembered} onOpenChange={(next) => prefs.setLayerOpen(layer, next)} className={frame}>
+      <Collapsible.Trigger className="group flex min-h-10 w-full items-center gap-2 px-4 text-left text-sm text-muted hover:text-text">
+        <Wrench className="size-4" />
+        {label}
+        <ChevronDown className="ml-auto size-4 transition-transform duration-base ease-enter group-data-[state=open]:rotate-180" />
+      </Collapsible.Trigger>
+      <Collapsible.Content className="motion-collapse px-4 pb-4 pt-1">{children}</Collapsible.Content>
+    </Collapsible.Root>
   );
 }
 
@@ -79,11 +96,11 @@ export function Intro({
   const prefs = usePreferences();
   if (!when || prefs.hasSeen(id)) return null;
   return (
-    <aside className={cn("relative rounded-card border border-accent/40 bg-accent/10 p-5 pr-12")}>
+    <aside className={cn("relative rounded-card bg-accent/10 p-5 pr-12")}>
       <button
         type="button"
         aria-label="Dismiss"
-        className="absolute right-3 top-3 rounded p-1 text-muted hover:text-text"
+        className="absolute right-2 top-2 grid size-8 place-items-center rounded-lg text-muted hover:text-text"
         onClick={() => prefs.markSeen(id)}
       >
         <X className="size-4" />

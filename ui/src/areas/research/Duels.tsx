@@ -12,6 +12,7 @@ import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 
 import { SongRow, verdict } from "./Compare";
+import { Status } from "@/ui/Status";
 
 type State = components["schemas"]["DuelState"];
 type Result = components["schemas"]["DuelResult"];
@@ -51,7 +52,7 @@ function AnswerRow({
   const option = (answer: Answer, label: string) => (
     <Button
       size="sm"
-      tone={value === answer ? "primary" : "quiet"}
+      tone={value === answer ? "action" : "quiet"}
       aria-pressed={value === answer}
       onClick={() => onChange(answer)}
     >
@@ -93,14 +94,14 @@ function DuelCard() {
       void queryClient.invalidateQueries({ queryKey: KEY });
     },
   });
-  if (duel.error) return <p className="text-sm text-muted">{duel.error.message}</p>;
-  if (!duel.data) return <p className="text-sm text-muted">Finding a disagreement…</p>;
+  if (duel.error) return <Status kind="error">{duel.error.message}</Status>;
+  if (!duel.data) return <Status kind="loading">Finding a disagreement…</Status>;
   const { seed, a, b } = duel.data;
   const ready = answers.closer !== null && answers.next !== null;
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg bg-raised/50 p-3">
-        <p className="mb-1 text-xs uppercase tracking-wide text-faint">Seed</p>
+      <div className="rounded-lg bg-raised p-3">
+        <p className="mb-1 text-xs uppercase tracking-wide text-muted">Seed</p>
         <ul>
           <SongRow song={seed} />
         </ul>
@@ -110,7 +111,7 @@ function DuelCard() {
           ["A", a],
           ["B", b],
         ].map(([label, song]) => (
-          <div key={label as string} className="rounded-lg border border-line p-3">
+          <div key={label as string} className="rounded-lg bg-raised p-3">
             <p className="mb-1 text-sm font-medium">{label as string}</p>
             <ul>
               <SongRow song={song as typeof a} />
@@ -136,7 +137,7 @@ function DuelCard() {
           Skip this duel
         </Button>
       </div>
-      {vote.error && <p className="text-sm text-alert">{vote.error.message}</p>}
+      {vote.error && <Status kind="error">{vote.error.message}</Status>}
     </div>
   );
 }
@@ -146,7 +147,7 @@ function ResultBlock({ result }: { result: Result }) {
     <div className="flex flex-col gap-3 text-sm">
       {QUESTIONS.map((q) => (
         <div key={q.key}>
-          <p className="text-faint">{q.text}</p>
+          <p className="text-muted">{q.text}</p>
           <p className="font-medium">{verdict(result[q.key].overall)}</p>
           <CountsLine c={result[q.key].overall} />
           {Object.entries(result[q.key].per_mode ?? {}).map(([mode, c]) => (
@@ -199,7 +200,11 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
       >
         Start a new experiment
       </ConfirmButton>
-      {start.error && <p className="w-full text-sm text-alert">{start.error.message}</p>}
+      {start.error && (
+        <Status kind="error" className="w-full">
+          {start.error.message}
+        </Status>
+      )}
     </div>
   );
 }
@@ -261,7 +266,7 @@ export function DuelsTab() {
               <li key={h.id} className="py-2">
                 <p>Closer: {verdict(h.result.closer.overall)}</p>
                 <p>Rather hear next: {verdict(h.result.next.overall)}</p>
-                <p className="text-xs text-faint">
+                <p className="text-xs text-muted">
                   {new Date(h.ended_at_ms).toLocaleDateString()}
                   {h.revealed_early && " · revealed early"}
                 </p>

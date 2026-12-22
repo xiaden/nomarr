@@ -17,12 +17,15 @@ export function PlayButton({ song, className }: { song: PlayableSong; className?
         player.toggle(song);
       }}
       className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-raised hover:text-accent",
+        "inline-flex size-8 shrink-0 [@media(pointer:coarse)]:size-10 items-center justify-center rounded-full text-muted transition-[color,background-color,scale] duration-fast ease-enter hover:bg-raised hover:text-accent motion-safe:active:scale-[0.94]",
         current && "bg-accent/15 text-accent",
         className,
       )}
     >
-      <Icon className={cn("size-4", current && player.loading && "animate-spin")} />
+      <Icon
+        key={String(current && player.playing)}
+        className={cn("motion-icon size-4", current && player.loading && "animate-spin")}
+      />
     </button>
   );
 }

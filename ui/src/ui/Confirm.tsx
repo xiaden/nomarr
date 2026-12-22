@@ -1,7 +1,8 @@
 import { AlertDialog } from "radix-ui";
 import type { ReactNode } from "react";
 
-import { Button } from "./Button";
+import { Button, IconButton, type ButtonTone } from "./Button";
+import { OVERLAY_CLASS } from "./Sheet";
 
 /** A button that asks before doing something hard to undo. */
 export function ConfirmButton({
@@ -12,25 +13,34 @@ export function ConfirmButton({
   children,
   tone = "danger",
   disabled,
+  label,
 }: {
   title: string;
   body: ReactNode;
   confirmLabel: string;
   onConfirm: () => void;
   children: ReactNode;
-  tone?: "danger" | "quiet";
+  tone?: "danger" | "quiet" | "ghostDanger";
   disabled?: boolean;
+  /** Makes the trigger an icon-only button with this accessible name (children are the icon). */
+  label?: string;
 }) {
   return (
     <AlertDialog.Root>
       <AlertDialog.Trigger asChild>
-        <Button tone={tone} size="sm" disabled={disabled}>
-          {children}
-        </Button>
+        {label ? (
+          <IconButton label={label} tone={tone as ButtonTone} disabled={disabled}>
+            {children}
+          </IconButton>
+        ) : (
+          <Button tone={tone} size="sm" disabled={disabled}>
+            {children}
+          </Button>
+        )}
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-line bg-surface p-6">
+        <AlertDialog.Overlay className={OVERLAY_CLASS} />
+        <AlertDialog.Content className="motion-pop fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-card bg-surface p-6 shadow-panel">
           <AlertDialog.Title className="text-lg font-semibold">{title}</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 text-sm text-muted">{body}</div>
@@ -40,7 +50,7 @@ export function ConfirmButton({
               <Button tone="ghost">Cancel</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
-              <Button tone={tone === "danger" ? "danger" : "primary"} onClick={onConfirm}>
+              <Button tone={tone === "quiet" ? "primary" : "danger"} onClick={onConfirm}>
                 {confirmLabel}
               </Button>
             </AlertDialog.Action>

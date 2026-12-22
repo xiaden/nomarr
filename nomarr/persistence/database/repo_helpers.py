@@ -9,13 +9,11 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from nomarr.helpers.dto.repo_dto import SongRow
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
 
@@ -46,27 +44,3 @@ def atomic_unit_of_work(session: scoped_session[Session]) -> Iterator[None]:
     except BaseException:
         session.rollback()
         raise
-
-
-def _song_row_to_dto(row: Row) -> SongRow:
-    """Convert a SQLAlchemy ``Row`` to a ``SongRow`` TypedDict."""
-    m = row._mapping
-    return SongRow(
-        id=m["id"],
-        library_id=m["library_id"],
-        folder_id=m["folder_id"],
-        path=m["path"],
-        normalized_path=m["normalized_path"],
-        file_size=m["file_size"],
-        modified_time=m["modified_time"],
-        duration_seconds=m["duration_seconds"],
-        chromaprint=m["chromaprint"],
-        needs_tagging=bool(m["needs_tagging"]),
-        is_valid=bool(m["is_valid"]),
-        tagged=bool(m["tagged"]),
-        calibration_hash=m["calibration_hash"],
-        write_claimed_by=m["write_claimed_by"],
-        last_tagged_at=m["last_tagged_at"],
-        scanned_at=m["scanned_at"],
-        created_at=m["created_at"],
-    )

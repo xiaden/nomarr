@@ -702,7 +702,7 @@
  "20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate": {
   "kind": "SPEC",
   "title": "Cleaning Nomarr-namespace tags removes only tags Nomarr did not generate and queues a rewrite",
-  "version": "4"
+  "version": "6"
  },
  "20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated": {
   "kind": "SPEC",
@@ -1546,7 +1546,12 @@
  },
  "20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-": {
   "kind": "SPEC",
-  "title": "Hydration takes only source metadata from a file's Nomarr namespace, and keeps the tags Nomarr's owners wrote",
+  "title": "Hydration reads nothing from a file's Nomarr namespace, and keeps the tags Nomarr's owners wrote",
+  "version": "2"
+ },
+ "20261222-063127-nomarr-ships-only-code-that-something-runs-checked-by-vulture-in-ci": {
+  "kind": "ASR",
+  "title": "Nomarr ships only code that something runs, checked by vulture in CI",
   "version": "1"
  }
 }

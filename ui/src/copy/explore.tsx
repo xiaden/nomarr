@@ -22,7 +22,10 @@ export const MOOD_WHY: ReactNode = (
   <>
     Each row is one head: a small model that scores one quality from the song's embedding. <b>Raw</b> is the head's own
     score, on its own scale. <b>Calibrated</b> places it on the scale shared by every head, built from your whole
-    library, and that calibrated score decides the tier. When two opposite moods both reach a tier, neither is written.
+    library, and that calibrated score decides the tier. <b>Cut-offs</b> are the head's loose, regular and strict
+    thresholds: a calibrated score at or above one reaches that tier. A score that clears a cut-off can still get no
+    tier when the head varies too much along the song or its opposite mood reaches the same tier; then neither is
+    written.
   </>
 );
 
@@ -45,7 +48,8 @@ export const BACKBONES: ReactNode = (
 
 export const INSIGHTS: ReactNode = (
   <>
-    These charts count what's in your library: how many songs carry each mood, which genres your files are tagged with,
-    and which years they come from. Genres and years come from your files' own tags; moods come from Nomarr.
+    These charts count what's in your library: how many songs carry each mood in the tier you pick (strict songs are
+    also in regular and loose), which genres your files are tagged with, and which years they come from. Genres and
+    years come from your files' own tags; moods come from Nomarr.
   </>
 );

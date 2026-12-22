@@ -69,7 +69,6 @@ class SourceAudio:
     channels: int | None
     bits_per_sample: int | None = None
     duration_seconds: float | None = None
-    estimated: bool = False  # True for the dry run's size-based guess
 
     @property
     def family(self) -> str:
@@ -241,7 +240,6 @@ def estimate_source(normalized_path: str, file_size: int, duration_seconds: floa
         sample_rate=None,
         channels=None,
         duration_seconds=duration_seconds,
-        estimated=True,
     )
 
 

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -7,15 +7,34 @@ import { AreaPage } from "@/areas/AreaPage";
 import { INSIGHTS, SEARCH_HELP } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
 import { token } from "@/lib/cn";
-import { moodsOf, PAGE_SIZE, type Song, useSongSearch } from "@/lib/songs";
+import { PAGE_SIZE, type Song, songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { BarList } from "@/ui/BarList";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Explain } from "@/ui/Layers";
+import { Segmented } from "@/ui/Segmented";
 import { Tabs } from "@/ui/Tabs";
 import { PlayButton } from "@/ui/PlayButton";
 
+import { rowMoods } from "./moods";
 import { SongPanel } from "./SongPanel";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
+import { SearchField } from "@/ui/SearchField";
+import { useThemeVersion } from "@/lib/theme";
+
+/** A song's moods for a list row: each once, strongest tier first (strict in accent, the rest plain). */
+function moodChips(song: Song) {
+  return rowMoods(song).map(({ mood, tier }) => (
+    <span
+      key={mood}
+      title={`${tier} tier`}
+      className={`rounded-full px-2 py-0.5 text-xs ${tier === "strict" ? "bg-accent/10 text-accent" : "bg-raised text-muted"}`}
+    >
+      {mood}
+    </span>
+  ));
+}
 
 function YourMusic() {
   const [text, setText] = useState("");
@@ -28,53 +47,38 @@ function YourMusic() {
   return (
     <>
       <div>
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 focus-within:border-accent">
-          <Search className="size-4 text-faint" />
-          <input
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              setPage(0);
-            }}
-            placeholder="Search songs, artists, albums…"
-            className="h-11 w-full bg-transparent outline-none"
-          />
-        </label>
+        <SearchField
+          label="Search songs, artists, albums"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setPage(0);
+          }}
+          placeholder="Search songs, artists, albums…"
+        />
         <Explain id="explore.search" title="Search tips">
           {SEARCH_HELP}
         </Explain>
       </div>
-      {search.isError && <p className="text-alert">{search.error.message}</p>}
-      <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+      {search.isError && <Status kind="error">{search.error.message}</Status>}
+      {search.isLoading && <Status kind="loading">Searching your music…</Status>}
+      <ul className="divide-y divide-line rounded-card bg-surface">
         {search.data?.files.map((song) => (
           <li key={song.file_id} className="flex items-center pl-2">
-            <PlayButton
-              song={{
-                fileId: song.file_id,
-                title: song.title ?? song.path.split("/").pop() ?? "",
-                artist: song.artist,
-              }}
-            />
+            <PlayButton song={toPlayable(song)} />
             <button
               type="button"
               onClick={() => setOpen(song)}
               className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-2 pr-4 text-left hover:bg-raised"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{song.title ?? song.path.split("/").pop()}</span>
+                <span className="block truncate">{songLabel(song)}</span>
                 <span className="block truncate text-sm text-muted">
                   {[song.artist, song.album].filter(Boolean).join(" · ")}
                 </span>
+                <span className="mt-1 flex flex-wrap gap-1 sm:hidden">{moodChips(song)}</span>
               </span>
-              <span className="hidden flex-wrap justify-end gap-1 sm:flex">
-                {moodsOf(song, "strict")
-                  .slice(0, 3)
-                  .map((mood) => (
-                    <span key={mood} className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
-                      {mood}
-                    </span>
-                  ))}
-              </span>
+              <span className="hidden flex-wrap justify-end gap-1 sm:flex">{moodChips(song)}</span>
             </button>
           </li>
         ))}
@@ -82,11 +86,23 @@ function YourMusic() {
       </ul>
       {total > PAGE_SIZE && (
         <div className="flex items-center justify-center gap-3 text-sm text-muted">
-          <Button size="sm" tone="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
+          <Button
+            size="sm"
+            tone="ghost"
+            aria-label="Previous page"
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          >
             <ChevronLeft className="size-4" />
           </Button>
-          {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total.toLocaleString()}
-          <Button size="sm" tone="ghost" disabled={(page + 1) * PAGE_SIZE >= total} onClick={() => setPage(page + 1)}>
+          {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {formatCount(total)}
+          <Button
+            size="sm"
+            tone="ghost"
+            aria-label="Next page"
+            disabled={(page + 1) * PAGE_SIZE >= total}
+            onClick={() => setPage(page + 1)}
+          >
             <ChevronRight className="size-4" />
           </Button>
         </div>
@@ -97,14 +113,21 @@ function YourMusic() {
 }
 
 function Collection() {
+  useThemeVersion(); // re-render on theme change so token() colours follow
   const overview = useQuery({
     queryKey: ["insights", "overview"],
     queryFn: async () => unwrap(await api.GET("/api/web/analytics/collection-overview")),
   });
+  const [tier, setTier] = useState<"strict" | "regular" | "loose">("regular");
   const moods = useQuery({
-    queryKey: ["insights", "moods"],
-    queryFn: async () => unwrap(await api.GET("/api/web/analytics/mood-distribution")),
+    queryKey: ["insights", "mood-tier-counts"],
+    queryFn: async () => unwrap(await api.GET("/api/web/analytics/mood-tier-counts")),
   });
+  const moodItems = (moods.data?.mood_tier_counts ?? [])
+    .map((item) => ({ label: item.mood, value: item[tier] }))
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+    .slice(0, 15);
   const stats = overview.data?.stats;
   const hours = stats ? Math.round(stats.total_duration_ms / 3_600_000) : 0;
   const years = (overview.data?.year_distribution ?? [])
@@ -116,8 +139,8 @@ function Collection() {
       {stats && (
         <div className="grid grid-cols-3 gap-3">
           {[
-            ["Songs", stats.file_count.toLocaleString()],
-            ["Hours of music", hours.toLocaleString()],
+            ["Songs", formatCount(stats.file_count)],
+            ["Hours of music", formatCount(hours)],
             ["On disk", `${(stats.total_file_size_bytes / 1e9).toFixed(1)} GB`],
           ].map(([label, value]) => (
             <Card key={label} className="p-4">
@@ -129,11 +152,16 @@ function Collection() {
       )}
       <Card>
         <CardTitle>Moods across your library</CardTitle>
-        <BarList
-          items={(moods.data?.mood_distribution ?? [])
-            .slice(0, 15)
-            .map((item) => ({ label: item.mood, value: item.count }))}
+        <Segmented
+          label="Mood tier"
+          value={tier}
+          options={["strict", "regular", "loose"] as const}
+          onChange={setTier}
+          className="mb-3"
         />
+        {moods.isLoading && <Status kind="loading">Counting moods…</Status>}
+        {moods.isError && <Status kind="error">{moods.error.message}</Status>}
+        <BarList items={moodItems} />
         <Explain id="explore.insights">{INSIGHTS}</Explain>
       </Card>
       <Card>
@@ -150,8 +178,8 @@ function Collection() {
           <div className="h-48">
             <ResponsiveContainer>
               <BarChart data={years}>
-                <XAxis dataKey="year" stroke={token("faint")} fontSize={11} tickLine={false} />
-                <YAxis stroke={token("faint")} fontSize={11} tickLine={false} allowDecimals={false} width={30} />
+                <XAxis dataKey="year" stroke={token("muted")} fontSize={12} tickLine={false} />
+                <YAxis stroke={token("muted")} fontSize={12} tickLine={false} allowDecimals={false} width={30} />
                 <Tooltip
                   cursor={{ fill: "var(--raised)" }}
                   contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)" }}
@@ -168,7 +196,7 @@ function Collection() {
 
 export function Explore() {
   return (
-    <AreaPage title="Explore" blurb="Browse, search, and find music that sounds alike">
+    <AreaPage area="explore">
       <Tabs
         tabs={[
           { value: "music", label: "Your music", content: <YourMusic /> },

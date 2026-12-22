@@ -165,11 +165,6 @@ class HealthMonitorService(StateTransitionOpsMixin, DeadlineOpsMixin):
             logger.info("[HealthMonitor] %s: %s -> failed (domain set)", component_id, old_status)
             self._emit_status_change(component_id, old_status, "failed", handler, state)
 
-    def get_component_ids(self) -> list[str]:
-        """Get list of all registered component IDs."""
-        with self._lock:
-            return list(self._components.keys())
-
     # ------------------------------ Status API -------------------------------
 
     def get_status(self, component_id: str) -> ComponentStatus | None:

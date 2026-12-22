@@ -108,25 +108,6 @@ def compute_calibration_def_hash(model_id: str, head_name: str, label: str) -> s
     return hashlib.md5(calib_def_str.encode()).hexdigest()
 
 
-def get_default_histogram_spec() -> dict[str, Any]:
-    """Get default histogram specification for a head type.
-
-    All heads use same histogram parameters:
-    - lo = 0.0 (minimum calibrated value)
-    - hi = 1.0 (maximum calibrated value)
-    - bins = 10000 (fixed resolution)
-    - bin_width = 0.0001 (computed: (hi - lo) / bins)
-
-    This provides consistent, memory-bounded histogram computation
-    regardless of head type (mood, genre, instrument, etc).
-
-    Returns:
-        {"lo": float, "hi": float, "bins": int}
-
-    """
-    return {"lo": 0.0, "hi": 1.0, "bins": 10000}
-
-
 def get_sparse_histogram(
     db: Database,
     *,

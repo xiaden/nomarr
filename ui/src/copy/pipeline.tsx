@@ -71,9 +71,29 @@ export const WRITE_MODES = [
   },
 ] as const;
 
-/** Why Full is not offered yet (shown on the disabled choice). */
+/** What each file-write mode does, shown under the mode control for the mode that is set. */
+export const WRITE_MODE_HINTS = {
+  none: "Files are never touched. Results stay inside Nomarr.",
+  minimal: "Writes the mood tiers into each file. Players and smart playlists can use them.",
+  full: "Writes every raw score as well as the mood tiers. Raw scores can still move when moods are re-calibrated, so files may be rewritten afterwards.",
+} as const;
+
+/** Why Full is greyed out (shown only while Full is not the current mode). */
 export const FULL_WRITE_PENDING =
-  "Full writes every raw score. It returns once calibration of the classification heads has settled; until then those values still move between calibrations.";
+  "Full (every raw score) isn't available yet: those scores still move each time moods are re-calibrated.";
+
+/** Labels for the write-mode control. */
+export const WRITE_MODE_LABELS = { none: "Don't write", minimal: "Mood tags", full: "Every score" } as const;
+
+/** Labels for the watch-mode control. The words match WATCH_EXPLAINER. */
+export const WATCH_LABELS = { off: "Off", poll: "Poll", event: "Event" } as const;
+
+/** Body of the confirmation shown before a write-mode change. */
+export const WRITE_MODE_CONFIRM = {
+  none: "Nomarr will stop writing tags into this library's files.",
+  minimal: "Nomarr will write the mood tiers into every file in this library at the next write.",
+  full: "Nomarr will write every raw score into every file in this library at the next write.",
+} as const;
 
 export const WATCH_EXPLAINER: ReactNode = (
   <>

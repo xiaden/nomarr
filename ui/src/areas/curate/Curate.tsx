@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { GitMerge, PenLine, Scissors, Search, Trash2 } from "lucide-react";
+import { GitMerge, PenLine, Scissors, Trash2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { AreaPage } from "@/areas/AreaPage";
-import { CURATE_HOW, CURATE_INTRO, PENDING } from "@/copy/curate";
+import { CURATE_HOW, CURATE_INTRO, GENRES_INTRO, PENDING } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { Button } from "@/ui/Button";
+import { Button, IconButton } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Input, Select } from "@/ui/Field";
 import { ConfirmButton } from "@/ui/Confirm";
@@ -14,9 +14,15 @@ import { Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 
 import { EditSong } from "./EditSong";
+import { UndoProvider, useUndo } from "./undo";
 import { Tabs } from "@/ui/Tabs";
 import { GenreFixes, SmallValues, SoundHeader } from "./GenreSound";
 import { Formats, Reacquire } from "./Formats";
+import { songLabel, toPlayable } from "@/lib/songs";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
+import { SearchField } from "@/ui/SearchField";
+import { Checkbox } from "@/ui/Checkbox";
 
 type TagValue = components["schemas"]["TagValueItemResponse"];
 const NAMES = ["artist", "album_artist", "album", "genre", "composer", "label", "year"];
@@ -39,34 +45,32 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [value, setValue] = useState("");
   const invalidate = useInvalidate();
+  const undo = useUndo();
   const split = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.POST("/api/web/tag-curation/split", {
-          body: { source_tag_id: tag.id, song_ids: [...picked], new_value: value.trim() },
-        }),
-      ),
-    onSuccess: () => {
-      void invalidate();
-      onDone();
-    },
+    mutationFn: async (body: { song_ids: string[]; new_value: string }) =>
+      unwrap(await api.POST("/api/web/tag-curation/split", { body: { source_tag_id: tag.id, ...body } })),
+    onSuccess: () => void invalidate(),
   });
+  const startSplit = () => {
+    const body = { song_ids: [...picked], new_value: value.trim() };
+    undo.schedule(
+      `split:${tag.id}:${Date.now()}`,
+      `Moved ${formatCount(body.song_ids.length)} song${body.song_ids.length === 1 ? "" : "s"} to “${body.new_value}”`,
+      () => split.mutateAsync(body),
+    );
+    onDone();
+  };
   return (
-    <div className="mt-3 rounded-lg bg-raised/50 p-3">
+    <div className="mt-3 rounded-lg bg-raised p-3">
       <ul className="max-h-64 overflow-y-auto text-sm">
         {songs.data?.songs.map((song) => (
           <li key={song.file_id} className="flex items-center gap-1">
-            <PlayButton
-              song={{
-                fileId: song.file_id,
-                title: song.title ?? song.path.split("/").pop() ?? "",
-                artist: song.artist,
-              }}
-            />
+            <PlayButton song={toPlayable(song)} />
             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5">
-              <input
-                type="checkbox"
-                className="accent-[var(--accent)]"
+              <Checkbox
+                label={`Move ${songLabel(song)} to the new value`}
+                hideLabel
+                className="min-h-0 py-0"
                 checked={picked.has(song.file_id)}
                 onChange={(event) => {
                   const next = new Set(picked);
@@ -76,7 +80,7 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
                 }}
               />
               <span className="truncate">
-                {song.title ?? song.path.split("/").pop()} <span className="text-muted">· {song.artist}</span>
+                {songLabel(song)} <span className="text-muted">· {song.artist}</span>
               </span>
             </label>
           </li>
@@ -91,13 +95,18 @@ function SongsOf({ tag, onDone }: { tag: TagValue; onDone: () => void }) {
         />
         <Button
           size="sm"
+          tone="action"
           disabled={picked.size === 0 || !value.trim() || split.isPending}
-          onClick={() => split.mutate()}
+          onClick={startSplit}
         >
-          <Scissors className="size-4" /> Split {picked.size || ""}
+          <Scissors className="size-4" /> Split {picked.size ? formatCount(picked.size) : ""}
         </Button>
       </div>
-      {split.isError && <p className="mt-2 text-sm text-alert">{split.error.message}</p>}
+      {split.isError && (
+        <Status kind="error" className="mt-2">
+          {split.error.message}
+        </Status>
+      )}
     </div>
   );
 }
@@ -114,6 +123,7 @@ function ValueRow({
   const [mode, setMode] = useState<"none" | "rename" | "songs">("none");
   const [value, setValue] = useState(tag.value);
   const invalidate = useInvalidate();
+  const undo = useUndo();
   const remove = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/tag-curation/remove", { body: { tag_id: tag.id } })),
     onSuccess: () => void invalidate(),
@@ -126,12 +136,14 @@ function ValueRow({
       void invalidate();
     },
   });
+  if (undo.isGone(`value:${tag.id}`)) return null;
   return (
     <li className="px-4 py-2">
       <div className="flex items-center gap-3">
-        <input
-          type="checkbox"
-          className="accent-[var(--accent)]"
+        <Checkbox
+          label={`Select ${tag.value}`}
+          hideLabel
+          className="min-h-0 py-0"
           checked={selected}
           onChange={(event) => onSelect(event.target.checked)}
         />
@@ -142,32 +154,36 @@ function ValueRow({
         >
           {tag.value}
         </button>
-        <span className="text-sm tabular-nums text-faint">{tag.song_count}</span>
-        <Button
-          size="sm"
-          tone="ghost"
-          onClick={() => setMode(mode === "rename" ? "none" : "rename")}
-          aria-label="Rename"
-        >
+        <span className="text-sm tabular-nums text-muted">{formatCount(tag.song_count)}</span>
+        <IconButton label={`Rename ${tag.value}`} onClick={() => setMode(mode === "rename" ? "none" : "rename")}>
           <PenLine className="size-4" />
-        </Button>
-        <ConfirmButton
-          title={`Remove “${tag.value}”?`}
-          body={`It comes off all ${tag.song_count} song${tag.song_count === 1 ? "" : "s"}; their other ${tag.name.replace("_", " ")} values stay.`}
-          confirmLabel="Remove"
-          onConfirm={() => remove.mutate()}
+        </IconButton>
+        <IconButton
+          label={`Remove ${tag.value} from every song`}
+          tone="ghostDanger"
           disabled={remove.isPending}
+          onClick={() =>
+            undo.schedule(
+              `value:${tag.id}`,
+              `Removed “${tag.value}” from ${formatCount(tag.song_count)} song${tag.song_count === 1 ? "" : "s"}`,
+              () => remove.mutateAsync(),
+            )
+          }
         >
           <Trash2 className="size-4" />
-        </ConfirmButton>
+        </IconButton>
       </div>
-      {remove.isError && <p className="pl-7 text-sm text-alert">{remove.error.message}</p>}
+      {remove.isError && (
+        <Status kind="error" className="pl-7">
+          {remove.error.message}
+        </Status>
+      )}
       {mode === "rename" && (
         <div className="mt-2 flex gap-2 pl-7">
           <Input className="h-8" value={value} onChange={(event) => setValue(event.target.value)} />
           <Button
             size="sm"
-            tone="primary"
+            tone="action"
             disabled={!value.trim() || value === tag.value || rename.isPending}
             onClick={() => rename.mutate()}
           >
@@ -175,7 +191,11 @@ function ValueRow({
           </Button>
         </div>
       )}
-      {rename.isError && <p className="pl-7 text-sm text-alert">{rename.error.message}</p>}
+      {rename.isError && (
+        <Status kind="error" className="pl-7">
+          {rename.error.message}
+        </Status>
+      )}
       {mode === "songs" && (
         <div className="pl-7">
           <SongsOf tag={tag} onDone={() => setMode("none")} />
@@ -202,30 +222,33 @@ function AllValues() {
         }),
       ),
   });
+  const undo = useUndo();
   const merge = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.POST("/api/web/tag-curation/merge", {
-          body: { canonical_tag_id: canonical, source_tag_ids: [...selected.keys()].filter((id) => id !== canonical) },
-        }),
-      ),
-    onSuccess: () => {
-      setSelected(new Map());
-      void invalidate();
-    },
+    mutationFn: async (body: { canonical_tag_id: string; source_tag_ids: string[] }) =>
+      unwrap(await api.POST("/api/web/tag-curation/merge", { body })),
+    onSuccess: () => void invalidate(),
   });
+  const startMerge = () => {
+    const sources = [...selected.keys()].filter((id) => id !== canonical);
+    const into = selected.get(canonical)?.value ?? "";
+    undo.schedule(
+      sources.map((id) => `value:${id}`),
+      `Merged ${formatCount(sources.length)} value${sources.length === 1 ? "" : "s"} into “${into}”`,
+      () => merge.mutateAsync({ canonical_tag_id: canonical, source_tag_ids: sources }),
+    );
+    setSelected(new Map());
+    setCanonical("");
+  };
   return (
     <>
-      <Card>
-        <p className="text-sm text-muted">Every value of one tag, most used first.</p>
-        <Explain id="curate.how" title="Rename, merge, split, remove">
-          {CURATE_HOW}
-        </Explain>
-      </Card>
+      <Explain id="curate.how" title="Every value of one tag, most used first: rename, merge, split, remove">
+        {CURATE_HOW}
+      </Explain>
       <Card className="p-0">
-        <div className="flex flex-wrap gap-2 border-b border-line p-4">
+        <div className="sticky top-16 z-10 flex flex-wrap gap-2 rounded-t-card border-b border-line bg-surface p-4">
           <Select
             className="w-44"
+            aria-label="Tag"
             value={name}
             onChange={(event) => {
               setName(event.target.value);
@@ -238,18 +261,16 @@ function AllValues() {
               </option>
             ))}
           </Select>
-          <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
-            <Search className="size-4 text-faint" />
-            <input
-              value={prefix}
-              onChange={(event) => setPrefix(event.target.value)}
-              placeholder="Search values…"
-              className="h-10 w-full bg-transparent outline-none"
-            />
-          </label>
+          <SearchField
+            className="flex-1"
+            label="Search values"
+            value={prefix}
+            onChange={(event) => setPrefix(event.target.value)}
+            placeholder="Search values…"
+          />
         </div>
         {selected.size > 1 && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/40 px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raised px-4 py-3 text-sm">
             Merge {selected.size} values into
             <Select className="h-8 w-56" value={canonical} onChange={(event) => setCanonical(event.target.value)}>
               <option value="">choose one…</option>
@@ -259,10 +280,9 @@ function AllValues() {
                 </option>
               ))}
             </Select>
-            <Button size="sm" tone="primary" disabled={!canonical || merge.isPending} onClick={() => merge.mutate()}>
+            <Button size="sm" tone="action" disabled={!canonical || merge.isPending} onClick={startMerge}>
               <GitMerge className="size-4" /> Merge
             </Button>
-            {merge.isError && <span className="text-alert">{merge.error.message}</span>}
           </div>
         )}
         <ul className="divide-y divide-line">
@@ -284,8 +304,9 @@ function AllValues() {
           )}
         </ul>
         {values.data && values.data.total > values.data.tags.length && (
-          <p className="border-t border-line px-4 py-2 text-center text-xs text-faint">
-            Showing {values.data.tags.length} of {values.data.total.toLocaleString()} — narrow it with a search.
+          <p className="border-t border-line px-4 py-2 text-center text-xs text-muted">
+            Showing {formatCount(values.data.tags.length)} of {formatCount(values.data.total)} — narrow it with a
+            search.
           </p>
         )}
       </Card>
@@ -308,76 +329,80 @@ export function Curate() {
   const changed = pending.data?.changed_on_disk ?? 0;
 
   return (
-    <AreaPage title="Curate" blurb="Tidy the tags your music came with">
-      <Card>
-        <p className="text-sm text-muted">{CURATE_INTRO}</p>
-      </Card>
-      {count > 0 && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {count.toLocaleString()} file{count === 1 ? "" : "s"} have edits not yet written into the file.
-          </span>
-          <Button tone="primary" disabled={commit.isPending} onClick={() => commit.mutate("none")}>
-            Write them now
-          </Button>
-          {changed > 0 && (
-            <div className="flex w-full flex-col gap-2 rounded-lg bg-raised/50 p-3 text-sm">
-              <span>
-                {changed.toLocaleString()} of them were changed by another app (a tag editor, Lidarr retagging) after
-                Nomarr read them, so Nomarr left them alone. Which tags should win?
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" tone="primary" disabled={commit.isPending} onClick={() => commit.mutate("files")}>
-                  Write Nomarr&rsquo;s tags over them
-                </Button>
-                <ConfirmButton
-                  title="Keep the files' tags?"
-                  body={`Nomarr takes the tags those ${changed.toLocaleString()} files have now. Edits you made to those songs here and haven't written yet are lost.`}
-                  confirmLabel="Keep the files' tags"
-                  tone="quiet"
-                  disabled={commit.isPending}
-                  onConfirm={() => commit.mutate("database")}
-                >
-                  Keep the files&rsquo; tags
-                </ConfirmButton>
+    <AreaPage area="curate" wide>
+      <UndoProvider>
+        <div className="-mb-2 -mt-3">
+          <Explain id="curate.intro" title="What Curate does">
+            {CURATE_INTRO}
+          </Explain>
+        </div>
+        {count > 0 && (
+          <Card className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <span>
+              {formatCount(count)} file{count === 1 ? "" : "s"} have edits not yet written into the file.
+            </span>
+            <Button size="sm" tone="primary" disabled={commit.isPending} onClick={() => commit.mutate("none")}>
+              Write them now
+            </Button>
+            {changed > 0 && (
+              <div className="flex w-full flex-col gap-2 rounded-lg bg-raised p-3 text-sm">
+                <span>
+                  {formatCount(changed)} of them were changed by another app (a tag editor, Lidarr retagging) after
+                  Nomarr read them, so Nomarr left them alone. Which tags should win?
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" tone="action" disabled={commit.isPending} onClick={() => commit.mutate("files")}>
+                    Write Nomarr&rsquo;s tags over them
+                  </Button>
+                  <ConfirmButton
+                    title="Keep the files' tags?"
+                    body={`Nomarr takes the tags those ${formatCount(changed)} files have now. Edits you made to those songs here and haven't written yet are lost.`}
+                    confirmLabel="Keep the files' tags"
+                    tone="quiet"
+                    disabled={commit.isPending}
+                    onConfirm={() => commit.mutate("database")}
+                  >
+                    Keep the files&rsquo; tags
+                  </ConfirmButton>
+                </div>
               </div>
+            )}
+            <div className="w-full">
+              <Explain id="curate.pending" title="Why write?">
+                {PENDING}
+              </Explain>
             </div>
-          )}
-          <div className="w-full">
-            <Explain id="curate.pending" title="Why write?">
-              {PENDING}
-            </Explain>
-          </div>
-        </Card>
-      )}
-      <Tabs
-        tabs={[
-          {
-            value: "genres",
-            label: "Genres",
-            content: (
-              <>
-                <SoundHeader />
-                <GenreFixes />
-              </>
-            ),
-          },
-          {
-            value: "small",
-            label: "Small genres",
-            content: (
-              <>
-                <SoundHeader />
-                <SmallValues />
-              </>
-            ),
-          },
-          { value: "values", label: "All values", content: <AllValues /> },
-          { value: "song", label: "Edit one song", content: <EditSong /> },
-          { value: "formats", label: "Formats", content: <Formats /> },
-          { value: "reacquire", label: "Re-acquire", content: <Reacquire /> },
-        ]}
-      />
+          </Card>
+        )}
+        <Tabs
+          tabs={[
+            {
+              value: "genres",
+              label: "Genres",
+              content: (
+                <>
+                  <SoundHeader usage={GENRES_INTRO} />
+                  <GenreFixes />
+                </>
+              ),
+            },
+            {
+              value: "small",
+              label: "Small genres",
+              content: (
+                <>
+                  <SoundHeader />
+                  <SmallValues />
+                </>
+              ),
+            },
+            { value: "values", label: "All values", content: <AllValues /> },
+            { value: "song", label: "Edit one song", content: <EditSong /> },
+            { value: "formats", label: "Formats", content: <Formats /> },
+            { value: "reacquire", label: "Re-acquire", content: <Reacquire /> },
+          ]}
+        />
+      </UndoProvider>
     </AreaPage>
   );
 }

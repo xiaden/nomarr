@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict
+from typing import Literal, TypedDict
 
 
 class ApplyCalibrationResultDict(TypedDict):
@@ -13,24 +13,6 @@ class ApplyCalibrationResultDict(TypedDict):
     failed: int
     total: int
     message: str
-
-
-class ApplyCalibrationStatusDict(TypedDict):
-    """Background apply lifecycle snapshot."""
-
-    status: Literal["idle", "running", "completed", "failed"]
-    result: ApplyCalibrationResultDict | None
-    error: str | None
-
-
-class ApplyCalibrationProgressDict(TypedDict):
-    """Background apply per-file progress snapshot."""
-
-    total_files: int
-    completed_files: int
-    current_file: str | None
-    is_running: bool
-    mood_changes: list[dict[str, Any]]
 
 
 class ApplyCalibrationCombinedStatusDict(TypedDict):

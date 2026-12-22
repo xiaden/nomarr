@@ -19,6 +19,8 @@ import { Card, CardTitle } from "@/ui/Card";
 import { Input, Label, Select } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
 
 let nextId = 1;
 const newRule = (): Rule => ({ id: nextId++, tag: "nom:mood-regular", op: "contains", value: "" });
@@ -30,18 +32,25 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (rule: Ru
   const ops = numeric ? NUMBER_OPS : STRING_OPS;
   const listId = `values-${rule.id}`;
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_9rem_1fr_auto]">
+    <div className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_9rem_1fr_auto]">
       <Select
+        className="order-1 sm:order-none"
+        aria-label="Tag to match"
         value={rule.tag}
         onChange={(event) => onChange({ ...rule, tag: event.target.value, value: "", op: ops[0] })}
       >
         {tags.data?.map((tag) => (
           <option key={tag.key} value={tag.key}>
-            {tag.label}
+            {tag.label.charAt(0).toUpperCase() + tag.label.slice(1)}
           </option>
         ))}
       </Select>
-      <Select value={rule.op} onChange={(event) => onChange({ ...rule, op: event.target.value })}>
+      <Select
+        className="order-3 col-span-2 sm:order-none sm:col-span-1"
+        aria-label="Condition"
+        value={rule.op}
+        onChange={(event) => onChange({ ...rule, op: event.target.value })}
+      >
         {ops.map((op) => (
           <option key={op} value={op}>
             {OP_LABELS[op]}
@@ -49,9 +58,11 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (rule: Ru
         ))}
       </Select>
       <Input
+        className="order-4 col-span-2 sm:order-none sm:col-span-1"
         list={listId}
+        aria-label="Value"
         value={rule.value}
-        placeholder="value"
+        placeholder="Type or pick a value"
         onChange={(event) => onChange({ ...rule, value: event.target.value })}
       />
       <datalist id={listId}>
@@ -59,7 +70,7 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (rule: Ru
           <option key={value} value={value} />
         ))}
       </datalist>
-      <Button tone="ghost" onClick={onRemove} aria-label="Remove rule">
+      <Button tone="ghostDanger" className="order-2 sm:order-none" onClick={onRemove} aria-label="Remove rule">
         <Trash2 className="size-4" />
       </Button>
     </div>
@@ -93,16 +104,17 @@ export function SmartPlaylists() {
         <CardTitle>Rules</CardTitle>
         <p className="mb-4 text-sm text-muted">{SMART_INTRO}</p>
         <div className="mb-3 flex items-center gap-2 text-sm">
-          Keep songs matching
+          Keep songs that match
           <Select
-            className="h-8 w-24"
+            className="h-8 w-28"
+            aria-label="Match all rules or any rule"
             value={match}
             onChange={(event) => setMatch(event.target.value as "all" | "any")}
           >
-            <option value="all">all</option>
-            <option value="any">any</option>
+            <option value="all">all of</option>
+            <option value="any">any of</option>
           </Select>
-          of these:
+          these rules:
         </div>
         <div className="flex flex-col gap-2">
           {rules.map((rule) => (
@@ -127,7 +139,7 @@ export function SmartPlaylists() {
             rows={3}
             className="w-full rounded-lg border border-line bg-bg p-3 font-mono text-xs outline-none focus:border-accent"
           />
-          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-faint">
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
             <span>{RAW_QUERY}</span>
             {raw !== null && (
               <Button size="sm" tone="ghost" onClick={() => setRaw(null)}>
@@ -141,15 +153,13 @@ export function SmartPlaylists() {
       <Card>
         <CardTitle
           aside={
-            preview.data && (
-              <span className="text-sm text-muted">{preview.data.total_count.toLocaleString()} songs</span>
-            )
+            preview.data && <span className="text-sm text-muted">{formatCount(preview.data.total_count)} songs</span>
           }
         >
           What matches
         </CardTitle>
-        {!query && <p className="text-sm text-faint">Add a rule with a value to see matching songs.</p>}
-        {preview.isError && <p className="text-sm text-alert">{preview.error.message}</p>}
+        {!query && <p className="text-sm text-muted">Add a rule with a value to see matching songs.</p>}
+        {preview.isError && <Status kind="error">{preview.error.message}</Status>}
         <ul className="flex flex-col gap-1 text-sm">
           {(preview.data?.sample_tracks as Record<string, string>[] | undefined)?.map((track, index) => (
             <li key={track.file_id ?? index} className="flex items-center gap-1">
@@ -185,7 +195,11 @@ export function SmartPlaylists() {
         <Button className="mt-4" tone="primary" disabled={!query || !name.trim() || generate.isPending} onClick={save}>
           <Download className="size-4" /> Download playlist file
         </Button>
-        {generate.isError && <p className="mt-2 text-sm text-alert">{generate.error.message}</p>}
+        {generate.isError && (
+          <Status kind="error" className="mt-2">
+            {generate.error.message}
+          </Status>
+        )}
         <Explain id="playlists.nsp" title="Where does this file go?">
           {NSP}
         </Explain>

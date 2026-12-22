@@ -12,6 +12,8 @@ import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 
 import { SongRow, verdict } from "./Compare";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
 
 type State = components["schemas"]["MoodState"];
 type Result = components["schemas"]["MoodResult"];
@@ -57,7 +59,7 @@ function Split({
   if (entries.length === 0) return null;
   return (
     <div>
-      <p className="text-faint">{title}</p>
+      <p className="text-muted">{title}</p>
       {entries.map(([name, c]) => (
         <p key={name} className="text-muted">
           {labels?.[name] ?? name}: {verdict(c)} <CountsLine c={c} />
@@ -100,13 +102,13 @@ function DuelCard() {
       void queryClient.invalidateQueries({ queryKey: KEY });
     },
   });
-  if (duel.error) return <p className="text-sm text-muted">{duel.error.message}</p>;
-  if (!duel.data) return <p className="text-sm text-muted">Finding a disagreement…</p>;
+  if (duel.error) return <Status kind="error">{duel.error.message}</Status>;
+  if (!duel.data) return <Status kind="loading">Finding a disagreement…</Status>;
   const { kind, mood, seed, a, b } = duel.data;
   const option = (value: Answer, label: string) => (
     <Button
       size="sm"
-      tone={answer === value ? "primary" : "quiet"}
+      tone={answer === value ? "action" : "quiet"}
       aria-pressed={answer === value}
       onClick={() => setAnswer(value)}
     >
@@ -117,8 +119,8 @@ function DuelCard() {
     <div className="flex flex-col gap-4">
       <p className="text-base font-medium">{question(kind, mood)}</p>
       {seed && (
-        <div className="rounded-lg bg-raised/50 p-3">
-          <p className="mb-1 text-xs uppercase tracking-wide text-faint">Seed</p>
+        <div className="rounded-lg bg-raised p-3">
+          <p className="mb-1 text-xs uppercase tracking-wide text-muted">Seed</p>
           <ul>
             <SongRow song={seed} />
           </ul>
@@ -131,7 +133,7 @@ function DuelCard() {
             ["B", b],
           ] as const
         ).map(([label, song]) => (
-          <div key={label} className="rounded-lg border border-line p-3">
+          <div key={label} className="rounded-lg bg-raised p-3">
             <p className="mb-1 text-sm font-medium">{label}</p>
             <ul>
               <SongRow song={song} />
@@ -153,7 +155,7 @@ function DuelCard() {
           Skip this duel
         </Button>
       </div>
-      {vote.error && <p className="text-sm text-alert">{vote.error.message}</p>}
+      {vote.error && <Status kind="error">{vote.error.message}</Status>}
     </div>
   );
 }
@@ -170,20 +172,34 @@ function IndexCard({ index }: { index: State["index"] }) {
       <CardTitle>Mood index</CardTitle>
       <p className="text-sm text-muted">
         {index.ready
-          ? `Ready${index.songs ? ` · ${index.songs.toLocaleString()} songs` : ""} (musicnn sections at ${index.threshold})`
+          ? `Ready${index.songs ? ` · ${formatCount(index.songs)} songs` : ""} (musicnn sections at ${index.threshold})`
           : "Not built yet. It reads each song's stored mood streams; nothing is re-analysed."}
       </p>
       {progress.running ? (
-        <div className="mt-3 text-sm text-muted">
-          Building {progress.backbone}… {progress.done.toLocaleString()} / {progress.total.toLocaleString()} songs
+        <div className="mt-3 text-sm text-muted" role="status" aria-live="polite">
+          Building {progress.backbone}… {formatCount(progress.done)} / {formatCount(progress.total)} songs
           <ProgressBar done={progress.done} total={progress.total} />
         </div>
+      ) : index.ready ? (
+        <Advanced id="research.moods.index" title="Rebuild the mood index">
+          <p className="text-sm text-muted">
+            Reads each song's stored mood streams again; nothing is re-analysed. Nomarr keeps the index current on its
+            own.
+          </p>
+          <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
+            Rebuild the mood index
+          </Button>
+        </Advanced>
       ) : (
         <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
-          {index.ready ? "Rebuild" : "Build"} the mood index
+          Build the mood index
         </Button>
       )}
-      {progress.error && <p className="mt-2 text-sm text-alert">Last build failed: {progress.error}</p>}
+      {progress.error && (
+        <Status kind="error" className="mt-2">
+          Last build failed: {progress.error}
+        </Status>
+      )}
     </Card>
   );
 }
@@ -222,7 +238,11 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
       >
         Start a new experiment
       </ConfirmButton>
-      {start.error && <p className="w-full text-sm text-alert">{start.error.message}</p>}
+      {start.error && (
+        <Status kind="error" className="w-full">
+          {start.error.message}
+        </Status>
+      )}
     </div>
   );
 }
@@ -291,7 +311,7 @@ export function MoodsTab() {
             {history.map((h) => (
               <li key={h.id} className="py-2">
                 <p>{verdict(h.result.overall)}</p>
-                <p className="text-xs text-faint">
+                <p className="text-xs text-muted">
                   {new Date(h.ended_at_ms).toLocaleDateString()}
                   {h.revealed_early && " · revealed early"}
                 </p>

@@ -29,7 +29,6 @@ from .gpu_admission_ops import GpuAdmissionOpsMixin
 from .worker_death_ops import WorkerDeathOpsMixin
 
 if TYPE_CHECKING:
-    from nomarr.components.ml.resources.ml_capacity_probe_comp import CapacityEstimate
     from nomarr.helpers.dto.processing_dto import ProcessorConfig
     from nomarr.persistence.db import Database
     from nomarr.services.health_monitor_svc import HealthMonitorService
@@ -73,7 +72,6 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         self._pending_restart_timers: dict[str, threading.Timer] = {}
         self._healthy_reset_timers: dict[str, threading.Timer] = {}
         self._gpu_capable: bool | None = None
-        self._capacity_estimate: CapacityEstimate | None = None
         self._tier_selection: TierSelection | None = None
         self._idle_workers: set[str] = set()
         self._promotion_suppressed: bool = False
@@ -159,18 +157,6 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
     def is_worker_system_enabled(self) -> bool:
         """Return whether the worker system is globally enabled (cached)."""
         return self._worker_enabled
-
-    def enable_worker_system(self) -> None:
-        """Enable worker system globally (persists worker_enabled=true)."""
-        self.db.app.set_worker_system_enabled(True)
-        self._worker_enabled = True
-        logger.info("[WorkerSystemService] Worker system globally enabled")
-
-    def disable_worker_system(self) -> None:
-        """Disable worker system globally (persists worker_enabled=false)."""
-        self.db.app.set_worker_system_enabled(False)
-        self._worker_enabled = False
-        logger.info("[WorkerSystemService] Worker system globally disabled")
 
     # ---------------------------- Worker Lifecycle ----------------------------
 
@@ -450,24 +436,6 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                 }
                 for worker in self._workers
             ],
-        }
-
-    def get_resource_status(self) -> dict[str, Any]:
-        """Get resource-management status."""
-        return {
-            "gpu_capable": self._gpu_capable,
-            "tier": self._tier_selection.tier.name if self._tier_selection else None,
-            "tier_description": self._tier_selection.config.description if self._tier_selection else None,
-            "calculated_workers": self._tier_selection.calculated_workers if self._tier_selection else None,
-            "reason": self._tier_selection.reason if self._tier_selection else None,
-            "capacity_estimate": {
-                "model_set_hash": self._capacity_estimate.model_set_hash,
-                "backbone_vram_mb": self._capacity_estimate.measured_backbone_vram_mb,
-                "worker_ram_mb": self._capacity_estimate.estimated_worker_ram_mb,
-                "is_conservative": self._capacity_estimate.is_conservative,
-            }
-            if self._capacity_estimate
-            else None,
         }
 
     # ---------------------------- Claim Cleanup ----------------------------

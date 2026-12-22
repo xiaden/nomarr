@@ -104,7 +104,6 @@ class HeadScore:
             raise ValueError("head score value must not be blank")
 
 
-MoodMarkerStatus = Literal["calibrated", "uncalibrated", "UNPROVEN"]
 MoodWriteStatus = Literal[
     "UPDATED",
     "UNCHANGED",

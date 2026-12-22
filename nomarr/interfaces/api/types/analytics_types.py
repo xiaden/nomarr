@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.analytics_dto import (
         MoodDistributionItem,
         MoodDistributionResult,
+        MoodTierCountItem,
+        MoodTierCountsResult,
         TagCoOccurrenceData,
         TagCorrelationData,
         TagFrequenciesResult,
@@ -92,6 +94,34 @@ class MoodDistributionResponse(BaseModel):
     def from_dto(cls, dto: MoodDistributionResult) -> MoodDistributionResponse:
         """Convert MoodDistributionResult DTO to Pydantic response model."""
         return cls(mood_distribution=[MoodDistributionItemResponse.from_dto(item) for item in dto.mood_distribution])
+
+
+class MoodTierCountItemResponse(BaseModel):
+    """Songs carrying one mood in each tier (inclusive: strict songs are also in regular and loose)."""
+
+    mood: str = Field(..., description="Mood tag value")
+    strict: int = Field(..., description="Songs with this mood in the strict tier")
+    regular: int = Field(..., description="Songs with this mood in the regular tier (strict ones included)")
+    loose: int = Field(..., description="Songs with this mood in the loose tier (strict and regular included)")
+
+    @classmethod
+    def from_dto(cls, dto: MoodTierCountItem) -> MoodTierCountItemResponse:
+        """Convert MoodTierCountItem DTO to Pydantic response model."""
+        return cls(mood=dto.mood, strict=dto.strict, regular=dto.regular, loose=dto.loose)
+
+
+class MoodTierCountsResponse(BaseModel):
+    """Response for the mood tier counts endpoint."""
+
+    mood_tier_counts: list[MoodTierCountItemResponse] = Field(
+        default_factory=list,
+        description="One item per mood, most songs first",
+    )
+
+    @classmethod
+    def from_dto(cls, dto: MoodTierCountsResult) -> MoodTierCountsResponse:
+        """Convert MoodTierCountsResult DTO to Pydantic response model."""
+        return cls(mood_tier_counts=[MoodTierCountItemResponse.from_dto(item) for item in dto.mood_tier_counts])
 
 
 class TagCorrelationsResponse(BaseModel):

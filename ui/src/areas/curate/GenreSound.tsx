@@ -2,18 +2,23 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowRight, Check, ChevronDown, GitMerge, Minus, Plus, RefreshCw, Trash2, Undo2, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { GENRES_INTRO, SOUND_HOW, SOUND_INTRO } from "@/copy/curate";
+import { SOUND_HOW, SOUND_INTRO } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Select } from "@/ui/Field";
-import { Explain } from "@/ui/Layers";
+import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
-import { ProgressBar } from "@/ui/Progress";
 
 import { GenreInfo } from "./GenreAbout";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
+import { IndexState } from "@/ui/IndexState";
+import { Segmented } from "@/ui/Segmented";
+
+import { useUndo } from "./undo";
 
 type SmallValue = components["schemas"]["SmallGenreValueResponse"];
 type SmallSong = components["schemas"]["SmallGenreSongResponse"];
@@ -38,14 +43,14 @@ function voteTitle(vote: Telling) {
 
 /** What a song's sound-alikes tell: genres that turn up more than their share of the library predicts. */
 function TellingList({ votes }: { votes: Telling[] }) {
-  if (votes.length === 0) return <span className="text-sm text-faint">nothing in particular.</span>;
+  if (votes.length === 0) return <span className="text-sm text-muted">nothing in particular.</span>;
   return (
     <span className="text-sm text-muted">
       {votes.map((vote, i) => (
         <span key={vote.name} title={voteTitle(vote)}>
           {i > 0 && " · "}
           {vote.name}{" "}
-          <span className="tabular-nums text-faint">
+          <span className="tabular-nums text-muted">
             {vote.votes}/{vote.voters}
           </span>
         </span>
@@ -88,14 +93,18 @@ function useKeep() {
 }
 
 function Waiting() {
-  return <p className="px-4 py-6 text-center text-sm text-muted">Comparing your genres with how the songs sound…</p>;
+  return (
+    <div className="flex justify-center px-4 py-6">
+      <Status kind="loading">Comparing your genres with how the songs sound…</Status>
+    </div>
+  );
 }
 
 function ErrorText({ error }: { error: Error | null }) {
-  return error ? <span className="text-sm text-alert">{error.message}</span> : null;
+  return error ? <Status kind="error">{error.message}</Status> : null;
 }
 
-function IndexState() {
+function SoundIndex() {
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: ["curate", "sound", "status"],
@@ -107,42 +116,49 @@ function IndexState() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["curate", "sound"] }),
   });
   const data = status.data;
-  if (!data) return null;
-  if (data.building) {
-    return (
-      <div className="flex flex-col gap-2 text-sm text-muted">
-        {data.ready
-          ? "Updating the sound index for new or re-analysed songs…"
-          : "Comparing every song with every other one (about a minute)…"}
-        <ProgressBar done={data.done} total={data.total} />
-      </div>
-    );
-  }
-  if (data.error) return <p className="text-sm text-alert">Building the sound index failed: {data.error}</p>;
-  if (!data.ready) {
-    return (
-      <Button size="sm" onClick={() => rebuild.mutate()} disabled={rebuild.isPending}>
-        <RefreshCw className="size-4" /> Build the sound index
-      </Button>
-    );
-  }
-  return data.stale ? (
-    <p className="text-xs text-faint">Some songs changed since the index was built; it updates when you next look.</p>
-  ) : null;
+  const settled = data?.ready && !data.building && !data.error && !data.stale;
+  const texts = {
+    name: "sound index",
+    buildingText: "Comparing every song with every other one (about a minute)…",
+    updatingText: "Updating the sound index for new or re-analysed songs…",
+    notBuiltText: "",
+  };
+  return (
+    <>
+      {!settled && (
+        // A build that gave up is a failure, not a power tool: its retry stays in view.
+        <IndexState
+          {...texts}
+          status={data}
+          onBuild={data?.error ? () => rebuild.mutate() : undefined}
+          pending={rebuild.isPending}
+        />
+      )}
+      {/* Rebuilding is a power tool: it lives behind Advanced, never in the way of the list. */}
+      <Advanced id="curate.sound-index" title="Sound index">
+        <IndexState {...texts} status={data} onBuild={() => rebuild.mutate()} pending={rebuild.isPending} />
+        {rebuild.isError && <Status kind="error">{rebuild.error.message}</Status>}
+      </Advanced>
+    </>
+  );
 }
 
-/** The sound check's explanation and index state, shown above each of its tabs. */
-export function SoundHeader({ children }: { children?: ReactNode }) {
+/**
+ * The sound check's explanation and index state, shown above each of its tabs. One line in Simple:
+ * everything it says is behind "How the sound check works".
+ */
+export function SoundHeader({ usage }: { usage?: ReactNode }) {
   return (
-    <Card>
-      <p className="text-sm text-muted">{children ?? SOUND_INTRO}</p>
-      <Explain id="curate.sound" title="How the vote works">
-        {SOUND_HOW}
-      </Explain>
-      <div className="mt-3 empty:hidden">
-        <IndexState />
+    <div className="flex flex-col gap-2">
+      <div className="-mt-3">
+        <Explain id="curate.sound" title="How the sound check works">
+          <p>{SOUND_INTRO}</p>
+          {usage && <p className="mt-3">{usage}</p>}
+          <p className="mt-3">{SOUND_HOW}</p>
+        </Explain>
       </div>
-    </Card>
+      <SoundIndex />
+    </div>
   );
 }
 
@@ -160,7 +176,7 @@ function KeptToggle({
   if (!kept && count === 0) return null;
   return (
     <Button size="sm" tone="ghost" onClick={() => onChange(!kept)}>
-      {kept ? "Back to the list" : `${label} (${count.toLocaleString()})`}
+      {kept ? "Back to the list" : `${label} (${formatCount(count)})`}
     </Button>
   );
 }
@@ -170,7 +186,7 @@ function ShowMore({ total, shown, onMore, what }: { total: number; shown: number
   return (
     <div className="border-t border-line p-2 text-center">
       <Button size="sm" tone="ghost" onClick={onMore}>
-        Show more ({total.toLocaleString()} {what})
+        Show more ({formatCount(total)} {what})
       </Button>
     </div>
   );
@@ -179,7 +195,6 @@ function ShowMore({ total, shown, onMore, what }: { total: number; shown: number
 // ── Genres: what to remove and what to add ─────────────────────
 
 type Direction = "both" | "add" | "remove";
-type PillState = "suggested" | "applied" | "dismissed" | "restored";
 
 function evidence(fix: Fix) {
   const what = fix.direction === "remove" ? fix.family : fix.genre;
@@ -196,10 +211,14 @@ function useOthersRefresh() {
     });
 }
 
-/** One suggested genre: click it to apply, (i) to read what it is, × to stop suggesting it here; every step can be undone. */
+/**
+ * One suggested genre: click it to apply (with a few seconds to undo), (i) to read what it is,
+ * × to stop suggesting it here. In the dismissed view a row starts dismissed, and "Suggest again" brings it back.
+ */
 function FixPill({ fix, where, dismissedView }: { fix: Fix; where?: string; dismissedView: boolean }) {
   const refresh = useOthersRefresh();
-  const [state, setState] = useState<PillState>(dismissedView ? "dismissed" : "suggested");
+  const undo = useUndo();
+  const [restored, setRestored] = useState(false);
   const edit = useMutation({
     mutationFn: async (add: boolean) =>
       unwrap(
@@ -220,76 +239,75 @@ function FixPill({ fix, where, dismissedView }: { fix: Fix; where?: string; dism
   });
   const busy = edit.isPending || dismiss.isPending;
   const remove = fix.direction === "remove";
-  const error = <ErrorText error={edit.error ?? dismiss.error} />;
-  const undo = (onClick: () => void) => (
-    <Button size="sm" tone="ghost" className="h-6 px-2" disabled={busy} onClick={onClick}>
-      <Undo2 className="size-3.5" /> Undo
-    </Button>
-  );
+  const key = `fix:${fix.direction}\u0000${fix.tag_id}\u0000${fix.song_ids.join(",")}`;
+  const here = where ? ` (${where})` : "";
+  if (undo.isGone(key)) return null;
 
-  if (state === "applied" || state === "dismissed" || state === "restored") {
-    const said =
-      state === "applied"
-        ? `${remove ? "Removed" : "Added"} ${fix.genre}`
-        : state === "dismissed"
-          ? `Won't suggest ${remove ? "removing" : "adding"} ${fix.genre}`
-          : `Will suggest ${fix.genre} again`;
-    const back =
-      state === "applied"
-        ? () => edit.mutate(remove, { onSuccess: () => setState("suggested") })
-        : state === "dismissed"
-          ? () => dismiss.mutate(false, { onSuccess: () => setState(dismissedView ? "restored" : "suggested") })
-          : () => dismiss.mutate(true, { onSuccess: () => setState("dismissed") });
+  if (dismissedView) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-raised py-0.5 pr-1 pl-3 text-sm text-muted">
-        {said}
-        {where && <span className="text-faint">· {where}</span>}
-        {/* In the dismissed view, the dismissed state is where a row starts: its way back is "Suggest again". */}
-        {state === "dismissed" && dismissedView ? (
-          <Button size="sm" tone="ghost" className="h-6 px-2" disabled={busy} onClick={back}>
+      <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-2xl bg-raised py-0.5 pr-1 pl-3 text-sm text-muted">
+        <span>
+          {restored
+            ? `Will suggest ${fix.genre} again`
+            : `Won't suggest ${remove ? "removing" : "adding"} ${fix.genre}`}
+          {where && ` · ${where}`}
+        </span>
+        {!restored && (
+          <Button
+            size="sm"
+            tone="ghost"
+            className="h-6 px-2"
+            disabled={busy}
+            onClick={() => dismiss.mutate(false, { onSuccess: () => setRestored(true) })}
+          >
             <Undo2 className="size-3.5" /> Suggest again
           </Button>
-        ) : (
-          undo(back)
         )}
-        {error}
+        {dismiss.isError && <Status kind="error">{dismiss.error.message}</Status>}
       </span>
     );
   }
 
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full border text-sm",
-        remove ? "border-alert/40 bg-alert/10 text-alert" : "border-dashed border-accent/60 text-accent",
-      )}
-    >
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => edit.mutate(!remove, { onSuccess: () => setState("applied") })}
-        className="inline-flex items-center gap-1 rounded-l-full py-1 pr-1 pl-2.5 hover:brightness-125 disabled:opacity-50"
-        title={`${remove ? "Remove" : "Add"} ${fix.genre}${where ? ` (${where})` : ""}. ${evidence(fix)}`}
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5">
+      <span
+        className={cn(
+          "motion-pill inline-flex max-w-full items-center rounded-full border text-sm",
+          remove ? "border-alert/40 bg-alert/10 text-alert" : "border-dashed border-accent/60 text-accent",
+        )}
       >
-        {remove ? <Minus className="size-3.5" /> : <Plus className="size-3.5" />}
-        {fix.genre}
-        <span className="tabular-nums opacity-70">
-          {fix.votes}/{fix.voters}
-        </span>
-        {where && <span className="opacity-70">· {where}</span>}
-      </button>
-      <GenreInfo genre={fix.genre} />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => dismiss.mutate(true, { onSuccess: () => setState("dismissed") })}
-        className="mr-0.5 grid size-6 place-items-center rounded-full text-faint hover:bg-raised hover:text-text disabled:opacity-50"
-        aria-label={`Don't suggest ${remove ? "removing" : "adding"} ${fix.genre} here`}
-        title={`Don't suggest ${remove ? "removing" : "adding"} ${fix.genre} here`}
-      >
-        <X className="size-3.5" />
-      </button>
-      {error}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            undo.schedule(key, `${remove ? "Removed" : "Added"} ${fix.genre}${here}`, () => edit.mutateAsync(!remove))
+          }
+          className="inline-flex min-h-7 min-w-0 items-center gap-1 rounded-l-full py-1 pr-1 pl-2.5 hover:brightness-125 disabled:opacity-50"
+          title={`${remove ? "Remove" : "Add"} ${fix.genre}${here}. ${evidence(fix)}`}
+        >
+          {remove ? <Minus className="size-3.5 shrink-0" /> : <Plus className="size-3.5 shrink-0" />}
+          <span className="truncate">{fix.genre}</span>
+          <span className="shrink-0 tabular-nums opacity-70">
+            {fix.votes}/{fix.voters}
+          </span>
+        </button>
+        <GenreInfo genre={fix.genre} />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            undo.schedule(key, `Won't suggest ${remove ? "removing" : "adding"} ${fix.genre}${here}`, () =>
+              dismiss.mutateAsync(true),
+            )
+          }
+          className="mr-0.5 grid size-6 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-text disabled:opacity-50"
+          aria-label={`Don't suggest ${remove ? "removing" : "adding"} ${fix.genre} here`}
+          title={`Don't suggest ${remove ? "removing" : "adding"} ${fix.genre} here`}
+        >
+          <X className="size-3.5" />
+        </button>
+      </span>
+      {where && <span className="whitespace-nowrap text-xs text-muted">{where}</span>}
     </span>
   );
 }
@@ -301,12 +319,12 @@ function FixSongRow({ song, dismissedView }: { song: FixSong; dismissedView: boo
         <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
         <span className="min-w-0 flex-1 truncate">
           {song.title}{" "}
-          <span className="text-faint">· {song.genres.map((genre) => genre.name).join(", ") || "no genre"}</span>
+          <span className="text-muted">· {song.genres.map((genre) => genre.name).join(", ") || "no genre"}</span>
         </span>
       </div>
       <div className="ml-8 flex flex-col gap-1.5">
         <span>
-          <span className="text-sm text-faint">Sounds like </span>
+          <span className="text-sm text-muted">Sounds like </span>
           <TellingList votes={song.telling} />
         </span>
         {song.fixes.length > 0 && (
@@ -326,7 +344,7 @@ function FixAlbumRow({ album, dismissedView }: { album: FixAlbum; dismissedView:
   const where = (fix: Fix) =>
     fix.song_ids.length >= album.songs_on_album
       ? "whole album"
-      : `${fix.song_ids.length} of ${album.songs_on_album} songs`;
+      : `${formatCount(fix.song_ids.length)} of ${formatCount(album.songs_on_album)} songs`;
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
       <button type="button" className="flex items-start gap-3 text-left" onClick={() => setOpen(!open)}>
@@ -352,7 +370,7 @@ function FixAlbumRow({ album, dismissedView }: { album: FixAlbum; dismissedView:
         </div>
       )}
       {open && (
-        <ul className="divide-y divide-line rounded-lg bg-raised/50 px-3 text-sm">
+        <ul className="divide-y divide-line rounded-lg bg-raised px-3 text-sm">
           {album.songs.map((song) => (
             <FixSongRow key={song.file_id} song={song} dismissedView={dismissedView} />
           ))}
@@ -409,27 +427,15 @@ export function GenreFixes() {
   if (first?.ready === false) return null;
   return (
     <Card className="p-0">
-      <div className="flex flex-col gap-3 border-b border-line px-4 py-3 text-sm">
-        <p className="text-muted">
-          {dismissed ? "Suggestions you said not to make. Bring one back with “Suggest again”." : GENRES_INTRO}
-        </p>
+      <div className="sticky top-16 z-10 flex flex-col gap-3 rounded-t-card border-b border-line bg-surface px-4 py-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg bg-raised p-0.5" role="group" aria-label="Show">
-            {DIRECTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={direction === option.value}
-                onClick={() => setDirection(option.value)}
-                className={cn(
-                  "h-7 rounded-md px-3",
-                  direction === option.value ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Show"
+            value={direction}
+            options={DIRECTIONS.map((option) => option.value)}
+            labels={Object.fromEntries(DIRECTIONS.map((option) => [option.value, option.label]))}
+            onChange={setDirection}
+          />
           <Select
             className="h-8 w-52"
             value={family}
@@ -439,15 +445,15 @@ export function GenreFixes() {
             <option value="">All families</option>
             {families.data?.map((option) => (
               <option key={option.family} value={option.family}>
-                {option.family} ({option.songs.toLocaleString()})
+                {option.family} ({formatCount(option.songs)})
               </option>
             ))}
           </Select>
-          {first && <span className="text-faint">{first.total_albums.toLocaleString()} albums</span>}
+          {first && <span className="text-muted">{formatCount(first.total_albums)} albums</span>}
           <span className="flex-1" />
           {first && (dismissed || first.dismissed > 0) && (
             <Button size="sm" tone="ghost" onClick={() => setDismissed(!dismissed)}>
-              {dismissed ? "Back to the list" : `Dismissed (${first.dismissed.toLocaleString()})`}
+              {dismissed ? "Back to the list" : `Dismissed (${formatCount(first.dismissed)})`}
             </Button>
           )}
           <Button
@@ -464,6 +470,11 @@ export function GenreFixes() {
       {!first && <Waiting />}
       {first && (
         <>
+          {dismissed && (
+            <p className="border-b border-line px-4 py-2 text-sm text-muted">
+              Suggestions you said not to make. Bring one back with “Suggest again”.
+            </p>
+          )}
           <ul className="divide-y divide-line">
             {albums.map((album) => (
               <FixAlbumRow
@@ -486,7 +497,7 @@ export function GenreFixes() {
                 disabled={list.isFetchingNextPage}
                 onClick={() => void list.fetchNextPage()}
               >
-                {list.isFetchingNextPage ? "Loading…" : `Show more (${first.total_albums.toLocaleString()} albums)`}
+                {list.isFetchingNextPage ? "Loading…" : `Show more (${formatCount(first.total_albums)} albums)`}
               </Button>
             </div>
           )}
@@ -498,32 +509,24 @@ export function GenreFixes() {
 
 // ── Small genres ──────────────────────────────────────────────
 
-function SmallSongRow({
-  song,
-  value,
-  targets,
-  onGone,
-}: {
-  song: SmallSong;
-  value: SmallValue;
-  targets: string[];
-  onGone: () => void;
-}) {
+function songKey(value: SmallValue, song: SmallSong) {
+  return `song:${value.tag_id}\u0000${song.file_id}`;
+}
+
+function SmallSongRow({ song, value, targets }: { song: SmallSong; value: SmallValue; targets: string[] }) {
   const refresh = useCurateRefresh();
+  const undo = useUndo();
   // The song's own sound-alikes first, then the genre's.
   const options = [...new Set([...song.telling.map((vote) => vote.name), ...targets])];
   const [target, setTarget] = useState(options[0] ?? "");
   const move = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (newValue: string) =>
       unwrap(
         await api.POST("/api/web/tag-curation/split", {
-          body: { source_tag_id: value.tag_id, song_ids: [song.file_id], new_value: target },
+          body: { source_tag_id: value.tag_id, song_ids: [song.file_id], new_value: newValue },
         }),
       ),
-    onSuccess: () => {
-      onGone();
-      refresh();
-    },
+    onSuccess: refresh,
   });
   const remove = useRemove();
   const busy = move.isPending || remove.isPending;
@@ -534,23 +537,23 @@ function SmallSongRow({
         <PlayButton song={{ fileId: song.file_id, title: song.title, artist: song.artist }} />
         <span className="min-w-0 flex-1 truncate">
           {song.title}{" "}
-          <span className="text-faint">
+          <span className="text-muted">
             · {song.artist}
             {song.album ? ` · ${song.album}` : ""}
           </span>
           {others.length > 0 && (
-            <span className="text-faint"> · also {others.map((genre) => genre.name).join(", ")}</span>
+            <span className="text-muted"> · also {others.map((genre) => genre.name).join(", ")}</span>
           )}
         </span>
       </div>
       <div className="ml-8 flex flex-col gap-1.5">
         {song.voters > 0 ? (
           <span>
-            <span className="text-sm text-faint">Sounds like </span>
+            <span className="text-sm text-muted">Sounds like </span>
             <TellingList votes={song.telling} />
           </span>
         ) : (
-          <span className="text-sm text-faint">Not analysed yet.</span>
+          <span className="text-sm text-muted">Not analysed yet.</span>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {options.length > 0 && (
@@ -567,20 +570,32 @@ function SmallSongRow({
                   </option>
                 ))}
               </Select>
-              <Button size="sm" tone="primary" disabled={!target || busy} onClick={() => move.mutate()}>
-                <ArrowRight className="size-4" /> {move.isPending ? "Moving…" : "Move this song"}
+              <Button
+                size="sm"
+                tone="action"
+                disabled={!target || busy}
+                onClick={() =>
+                  undo.schedule(songKey(value, song), `Moved “${song.title}” to ${target}`, () =>
+                    move.mutateAsync(target),
+                  )
+                }
+              >
+                <ArrowRight className="size-4" /> Move this song
               </Button>
             </>
           )}
           <Button
             size="sm"
-            tone="danger"
+            tone="ghostDanger"
             disabled={busy}
-            onClick={() => remove.mutate({ tagId: value.tag_id, songIds: [song.file_id] }, { onSuccess: onGone })}
+            onClick={() =>
+              undo.schedule(songKey(value, song), `Removed ${value.value} from “${song.title}”`, () =>
+                remove.mutateAsync({ tagId: value.tag_id, songIds: [song.file_id] }),
+              )
+            }
           >
             <Trash2 className="size-4" /> Remove from this song
           </Button>
-          <ErrorText error={move.error ?? remove.error} />
         </div>
       </div>
     </li>
@@ -589,27 +604,26 @@ function SmallSongRow({
 
 function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boolean; onGone: () => void }) {
   const refresh = useCurateRefresh();
-  const hidden = useHidden();
+  const undo = useUndo();
   const [open, setOpen] = useState(value.members.length <= 5);
   const [target, setTarget] = useState(value.values[0]?.tag_id ?? "");
   const merge = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (canonical: string) =>
       unwrap(
         await api.POST("/api/web/tag-curation/merge", {
-          body: { source_tag_ids: [value.tag_id], canonical_tag_id: target },
+          body: { source_tag_ids: [value.tag_id], canonical_tag_id: canonical },
         }),
       ),
-    onSuccess: () => {
-      onGone();
-      refresh();
-    },
+    onSuccess: refresh,
   });
   const remove = useRemove();
   const keep = useKeep();
   const busy = merge.isPending || remove.isPending || keep.isPending;
-  const members = value.members.filter((song) => !hidden.has(song.file_id));
+  const rowKey = `small:${value.tag_id}`;
+  const members = value.members.filter((song) => !undo.isGone(songKey(value, song)));
   const left = value.songs - (value.members.length - members.length);
-  if (left <= 0) return null;
+  if (left <= 0 || undo.isGone(rowKey)) return null;
+  const songs = `${formatCount(left)} song${left === 1 ? "" : "s"}`;
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -623,19 +637,19 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          <span className="text-sm text-faint">
-            {left} song{left === 1 ? "" : "s"} · {value.family}
+          <span className="text-sm text-muted">
+            {songs} · {value.family}
           </span>
           <ChevronDown className={`size-4 shrink-0 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
       {value.voters > 0 ? (
         <div>
-          <span className="text-sm text-faint">Sounds like </span>
+          <span className="text-sm text-muted">Sounds like </span>
           <TellingList votes={value.values.slice(0, 4)} />
         </div>
       ) : (
-        <p className="text-sm text-faint">Not analysed yet, so nothing to compare with.</p>
+        <p className="text-sm text-muted">Not analysed yet, so nothing to compare with.</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!kept && value.values.length > 0 && (
@@ -652,19 +666,34 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
                 </option>
               ))}
             </Select>
-            <Button size="sm" tone="primary" disabled={!target || busy} onClick={() => merge.mutate()}>
-              <GitMerge className="size-4" /> {merge.isPending ? "Merging…" : "Merge every song into it"}
+            <Button
+              size="sm"
+              tone="action"
+              disabled={!target || busy}
+              onClick={() =>
+                undo.schedule(
+                  rowKey,
+                  `Merged ${value.value} (${songs}) into ${value.values.find((option) => option.tag_id === target)?.name ?? "the other genre"}`,
+                  () => merge.mutateAsync(target),
+                )
+              }
+            >
+              <GitMerge className="size-4" /> Merge every song into it
             </Button>
           </>
         )}
         {!kept && (
           <Button
             size="sm"
-            tone="danger"
+            tone="ghostDanger"
             disabled={busy}
-            onClick={() => remove.mutate({ tagId: value.tag_id }, { onSuccess: onGone })}
+            onClick={() =>
+              undo.schedule(rowKey, `Removed ${value.value} from ${songs}`, () =>
+                remove.mutateAsync({ tagId: value.tag_id }),
+              )
+            }
           >
-            <Trash2 className="size-4" /> {remove.isPending ? "Removing…" : "Remove from every song"}
+            <Trash2 className="size-4" /> Remove from every song
           </Button>
         )}
         <Button
@@ -677,22 +706,22 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
         >
           {kept ? <Undo2 className="size-4" /> : <Check className="size-4" />} {kept ? "List it again" : "Keep it"}
         </Button>
-        <ErrorText error={merge.error ?? remove.error ?? keep.error} />
+        <ErrorText error={keep.error} />
       </div>
       {open && !kept && (
-        <ul className="divide-y divide-line rounded-lg bg-raised/50 px-3 text-sm">
+        <ul className="divide-y divide-line rounded-lg bg-raised px-3 text-sm">
           {members.map((song) => (
             <SmallSongRow
               key={song.file_id}
               song={song}
               value={value}
               targets={value.values.map((vote) => vote.name)}
-              onGone={() => hidden.hide([song.file_id])}
             />
           ))}
           {value.songs > value.members.length && (
-            <li className="py-2 text-center text-xs text-faint">
-              Showing the first {value.members.length} of {value.songs} songs; the rest appear as these are dealt with.
+            <li className="py-2 text-center text-xs text-muted">
+              Showing the first {formatCount(value.members.length)} of {formatCount(value.songs)} songs; the rest appear
+              as these are dealt with.
             </li>
           )}
         </ul>
@@ -718,7 +747,7 @@ export function SmallValues() {
   const data = values.data;
   return (
     <Card className="p-0">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 text-sm text-muted">
+      <div className="z-10 flex flex-wrap items-center gap-3 rounded-t-card sm:sticky sm:top-16 border-b border-line bg-surface px-4 py-3 text-sm text-muted">
         <span className="min-w-0 flex-1">
           {kept
             ? "Genres you kept as they are."

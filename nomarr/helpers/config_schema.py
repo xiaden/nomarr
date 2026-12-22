@@ -13,7 +13,7 @@ Architecture:
 
 import dataclasses
 from dataclasses import dataclass
-from typing import Literal, TypedDict, cast
+from typing import Literal, TypedDict
 
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
 
@@ -333,52 +333,3 @@ safely.
 # ---------------------------------------------------------------------------
 
 _VALID_WRITE_MODES = frozenset({"none", "minimal", "full"})
-
-
-class LibraryConfigFields(TypedDict, total=False):
-    """Per-library config fields stored on the library record.
-
-    Not all fields are required --- missing keys inherit the application default.
-    """
-
-    file_write_mode: Literal["none", "minimal", "full"]
-    vector_group_size: int
-    vector_search_thoroughness: int
-
-
-def validate_library_config(data: dict[str, object]) -> LibraryConfigFields:
-    """Validate and narrow a raw dict to LibraryConfigFields.
-
-    Args:
-        data: Raw config dict (e.g. from API request body).
-
-    Returns:
-        Validated LibraryConfigFields.
-
-    Raises:
-        ValueError: If any field value is invalid.
-
-    """
-    result: LibraryConfigFields = {}
-    if "file_write_mode" in data:
-        mode = data["file_write_mode"]
-        if mode not in _VALID_WRITE_MODES:
-            msg = f"Invalid file_write_mode: {mode!r} (must be one of {sorted(_VALID_WRITE_MODES)})"
-            raise ValueError(msg)
-        result["file_write_mode"] = cast("Literal['none', 'minimal', 'full']", mode)
-
-    if "vector_group_size" in data:
-        gs = data["vector_group_size"]
-        if not isinstance(gs, int) or not (5 <= gs <= 100):
-            msg = f"Invalid vector_group_size: {gs!r} (must be int in range 5-100)"
-            raise ValueError(msg)
-        result["vector_group_size"] = gs
-
-    if "vector_search_thoroughness" in data:
-        th = data["vector_search_thoroughness"]
-        if not isinstance(th, int) or not (1 <= th <= 100):
-            msg = f"Invalid vector_search_thoroughness: {th!r} (must be int in range 1-100)"
-            raise ValueError(msg)
-        result["vector_search_thoroughness"] = th
-
-    return result

@@ -107,10 +107,6 @@ class Tags:
         """Allow indexing."""
         return self.items[index]
 
-    def has_name(self, name: str) -> bool:
-        """Check if a name exists in tags."""
-        return any(tag.name == name for tag in self.items)
-
     def get_values(self, name: str) -> tuple[TagValue, ...]:
         """Get values for a name, raises KeyError if name not found."""
         for tag in self.items:

@@ -190,6 +190,18 @@ export const SETTING_GROUPS: SettingGroup[] = [
   },
 ];
 
+export const MODES_HOW: ReactNode = (
+  <>
+    Simple mode hides power tools such as thresholds, index rebuilds and raw scores, so the everyday controls stay
+    uncluttered. Expert mode shows them. Open an Advanced section in Simple mode and it stays open; in Expert mode,
+    &ldquo;Show in Simple&rdquo; does the same. Every area is reachable in both modes.
+  </>
+);
+
+export const DANGER_ZONE_INTRO: ReactNode = (
+  <>These are rarely needed and hard to take back. Each one asks you to confirm first.</>
+);
+
 export const API_KEY_HOW: ReactNode = (
   <>
     The API key lets other programs (scripts, other music tools) use Nomarr's <code>/api/v1</code> endpoints (similar

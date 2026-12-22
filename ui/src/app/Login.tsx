@@ -4,6 +4,8 @@ import { useNavigate } from "react-router";
 import { api, unwrap } from "@/lib/api";
 import { setSessionToken } from "@/lib/session";
 import { Button } from "@/ui/Button";
+import { Input, Label } from "@/ui/Field";
+import { Status } from "@/ui/Status";
 import { NomarrMark } from "@/ui/NomarrMark";
 
 export function Login() {
@@ -25,23 +27,25 @@ export function Login() {
 
   return (
     <div className="flex min-h-full items-center justify-center p-6">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-card border border-line bg-surface p-8">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-card bg-surface p-8">
         <div className="mb-8 flex flex-col items-center gap-3 text-2xl font-semibold tracking-tight">
           <NomarrMark grooves className="size-20 text-accent" />
           Nomarr
         </div>
-        <label className="mb-1 block text-sm text-muted" htmlFor="password">
-          Admin password
-        </label>
-        <input
-          id="password"
-          type="password"
-          autoFocus
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          className="mb-4 h-10 w-full rounded-lg border border-line bg-bg px-3 outline-none focus:border-accent"
-        />
-        {error && <p className="mb-4 text-sm text-alert">{error}</p>}
+        <Label text="Admin password" className="mb-4">
+          <Input
+            id="password"
+            type="password"
+            autoFocus
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Label>
+        {error && (
+          <Status kind="error" className="mb-4">
+            {error}
+          </Status>
+        )}
         <Button tone="primary" className="w-full" type="submit">
           Sign in
         </Button>

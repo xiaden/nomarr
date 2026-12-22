@@ -47,9 +47,6 @@ HEAD_SECTION_MODES: dict[str, tuple[Mode, float | None]] = {
     "gender-msd-musicnn-1": ("vocal", None),
 }
 TRIM = 0.1
-VOICE_HEAD = "voice_instrumental-msd-musicnn-1"
-VOICE_INDEX = 1  # "voice" in the metadata; a patch is sung when its calibrated score reaches
-VOCAL_CUTOFF = 0.5
 
 
 def head_mode(head: str) -> tuple[Mode, float | None]:

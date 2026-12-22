@@ -94,23 +94,6 @@ class ProcessorConfig:
     resource_management: ResourceManagementConfig | None = None
 
 
-@dataclass
-class WorkerEnabledResult:
-    """Result from worker_service pause_workers/resume_workers."""
-
-    worker_enabled: bool
-
-
-@dataclass
-class WorkerStatusResult:
-    """Result from worker_service.get_status/pause/resume."""
-
-    enabled: bool
-    worker_count: int
-    running: int
-    workers: list[dict[str, Any]]
-
-
 @dataclass(frozen=True)
 class DeferredOutputStreamWrite:
     """Deferred canonical stream write for one model output."""

@@ -8,10 +8,13 @@ import type { components } from "@/lib/api-schema";
 import { token } from "@/lib/cn";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
+import { useThemeVersion } from "@/lib/theme";
 import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 
 import { HeadThresholds } from "./Thresholds";
+import { Status } from "@/ui/Status";
+import { formatCount } from "@/lib/format";
 
 type Histogram = components["schemas"]["CalibrationHistogramItem"];
 const BUCKETS = 50;
@@ -26,14 +29,15 @@ function coarse(item: Histogram) {
 }
 
 function HistogramCard({ item }: { item: Histogram }) {
+  useThemeVersion(); // re-render on theme change so token() colours follow
   const data = useMemo(() => coarse(item), [item]);
   const p5 = item.p5 ?? 0;
   const p95 = item.p95 ?? 1;
   return (
-    <div className="rounded-lg border border-line p-3">
+    <div className="rounded-lg bg-raised p-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-medium">{item.label}</span>
-        <span className="text-xs tabular-nums text-faint">n = {item.n}</span>
+        <span className="text-xs tabular-nums text-muted">n = {formatCount(item.n)}</span>
       </div>
       {item.n > 0 ? (
         <>
@@ -106,7 +110,18 @@ export function CalibrationTab() {
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [histograms.data]);
   const empty = (histograms.data ?? []).filter((item) => item.n === 0).length;
-  const changes = (apply.data?.mood_changes ?? []).filter((change) => change.before !== change.after);
+  const changes = useMemo(
+    () =>
+      (apply.data?.mood_changes ?? [])
+        .filter((change) => change.before !== change.after)
+        .sort(
+          (a, b) =>
+            Math.abs(b.after - b.before) - Math.abs(a.after - a.before) ||
+            a.mood.localeCompare(b.mood) ||
+            a.tier.localeCompare(b.tier),
+        ),
+    [apply.data],
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -118,15 +133,17 @@ export function CalibrationTab() {
             : "Calibration hasn't been generated yet."}{" "}
           {status.data?.libraries?.map((library) => (
             <span key={library.library_id}>
-              {library.library_name}: {library.current_count} of {library.total_files} songs use the current
-              calibration.{" "}
+              {library.library_name}: {formatCount(library.current_count)} of {formatCount(library.total_files)} songs
+              use the current calibration.{" "}
             </span>
           ))}
         </p>
         {histograms.data && empty > 0 && (
           <p className="mt-2 text-sm text-accent">
-            {empty === histograms.data.length ? "No label" : `${empty} of ${histograms.data.length} labels`} had any
-            song scores to measure, so{" "}
+            {empty === histograms.data.length
+              ? "No label"
+              : `${formatCount(empty)} of ${formatCount(histograms.data.length)} labels`}{" "}
+            had any song scores to measure, so{" "}
             {empty === histograms.data.length
               ? "calibration currently changes nothing"
               : "those labels are left unscaled"}
@@ -167,37 +184,40 @@ export function CalibrationTab() {
             </Button>
           </div>
           {(generate.error ?? applyNow.error) && (
-            <p className="mt-2 text-sm text-alert">{(generate.error ?? applyNow.error)?.message}</p>
+            <Status kind="error" className="mt-2">
+              {(generate.error ?? applyNow.error)?.message}
+            </Status>
           )}
         </Advanced>
       </Card>
 
-      <Card>
-        <Advanced id="research.thresholds.edit" title="Tier thresholds per head">
-          <HeadThresholds />
-        </Advanced>
-      </Card>
+      <Advanced id="research.thresholds.edit" title="Tier thresholds per head">
+        <HeadThresholds />
+      </Advanced>
 
       <Card>
         <CardTitle>What calibration changed</CardTitle>
         {apply.data?.mood_changes?.length ? (
           changes.length ? (
-            <ul className="divide-y divide-line text-sm">
-              {changes.map((change) => (
-                <li key={`${change.mood}-${change.tier}`} className="flex justify-between py-1.5">
-                  <span>
-                    {change.mood} <span className="text-faint">· {change.tier}</span>
-                  </span>
-                  <span className="tabular-nums">
-                    {change.before} → {change.after}{" "}
-                    <span className={change.after > change.before ? "text-calm" : "text-alert"}>
-                      ({change.after > change.before ? "+" : ""}
-                      {change.after - change.before})
+            <>
+              <p className="mb-2 text-xs text-muted">Largest change first.</p>
+              <ul className="divide-y divide-line text-sm">
+                {changes.map((change) => (
+                  <li key={`${change.mood}-${change.tier}`} className="flex justify-between py-1.5">
+                    <span>
+                      {change.mood} <span className="text-muted">· {change.tier}</span>
                     </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    <span className="tabular-nums">
+                      {formatCount(change.before)} → {formatCount(change.after)}{" "}
+                      <span className={change.after > change.before ? "text-calm" : "text-alert"}>
+                        ({change.after > change.before ? "+" : ""}
+                        {formatCount(change.after - change.before)})
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : (
             <p className="text-sm text-muted">The last apply left every mood count where it was.</p>
           )
@@ -222,7 +242,10 @@ export function CalibrationTab() {
                 className="w-full text-left font-medium hover:text-accent"
                 onClick={() => setHead(head === name ? null : name)}
               >
-                {name} <span className="text-sm font-normal text-faint">· {items.length} labels</span>
+                {name}{" "}
+                <span className="text-sm font-normal text-muted">
+                  · {items.length} {items.length === 1 ? "label" : "labels"}
+                </span>
               </button>
               {head === name && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">

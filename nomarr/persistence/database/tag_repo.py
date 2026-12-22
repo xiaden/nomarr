@@ -20,7 +20,6 @@ from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
-    insert_one,
     select_by_key,
 )
 
@@ -228,28 +227,6 @@ class TagRepository:
             self._session.commit()
             return tag_id
 
-    def create_tag(self, payload: dict[str, Any]) -> int:
-        """Insert a new tag row and return its ``id``.
-
-        Accepts only the identity fields ``name`` / ``value`` / ``namespace``
-        (an omitted/empty ordinary namespace normalizes to ``"default"``);
-        removed metadata keys are rejected.
-        """
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                _reject_removed_tag_metadata(payload)
-                row = insert_one(
-                    _T,
-                    {
-                        "namespace": _normalize_namespace(payload.get("namespace")),
-                        "name": str(payload["name"]),
-                        "value": str(payload["value"]),
-                    },
-                    session=self._session,
-                )
-            self._session.commit()
-            return int(row._mapping["id"])
-
     def delete_tag(self, tag_id: int) -> None:
         """Delete a tag by primary key."""
         with map_persistence_exceptions(self._session):
@@ -313,8 +290,6 @@ class TagRepository:
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
-    # ── search ──────────────────────────────────────────────────
-
     def get_tag_value_frequencies(
         self,
         tag_name: str,
@@ -338,6 +313,8 @@ class TagRepository:
             )
             result = self._session.execute(stmt)
             return [(row[0], row[1], row[2]) for row in result.all()]
+
+    # ── search ──────────────────────────────────────────────────
 
     def get_tag_value_frequencies_batch(
         self,

@@ -50,7 +50,7 @@ GPU inference isn't optional if you value your time.
 
 ## What it looks like
 
-The web UI has seven areas, listed in the sidebar:
+The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at its right end:
 
 - **Home** — what is happening and what to do next; the first-run setup lives here until you add a library
 - **Pipeline** — add libraries, scan, watch analysis progress, write tags into files
@@ -58,16 +58,20 @@ The web UI has seven areas, listed in the sidebar:
 - **Playlists** — smart playlists, mood mixes, playlist import (Spotify/Deezer), Navidrome connection
 - **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags
 - **Research** — calibration, comparisons, moods, embeddings, models: how the tagging works under the hood
-- **Settings** — configuration, API key, maintenance (clean old `nom:` tags, re-measure GPU memory, restart), licences. A header switch toggles Simple and Expert mode; every area is reachable in both.
+- **Settings** — configuration, API key, maintenance (clean old `nom:` tags, re-measure GPU memory, restart), licences. A switch in the top bar toggles Simple and Expert mode; every area is reachable in both.
+
+<p align="center"><img src="docs/screenshots/motion.gif" alt="Short recording: switching between areas, opening a song and the explanation of its moods" width="720"></p>
 
 | | |
 | --- | --- |
-| ![Pipeline: one library's read, analyse, calibrate and write steps](docs/screenshots/pipeline.png) | ![Explore: search results with mood tags](docs/screenshots/explore.png) |
+| ![Pipeline: one library mid-way through writing tags, with the read, analyse, calibrate and write steps](docs/screenshots/pipeline.png) | ![Explore: a song's moods by tier, with the table that explains why it got them](docs/screenshots/explore.png) |
 | **Pipeline** | **Explore** |
-| ![Curate: converting the library to one format](docs/screenshots/curate.png) | ![Playlists: building a smart playlist from rules](docs/screenshots/playlists.png) |
-| **Curate** (Formats) | **Playlists** |
-| ![Home: current activity and where to go next](docs/screenshots/home.png) | ![Research: calibration and tier thresholds per model head](docs/screenshots/research.png) |
+| ![Curate: genre suggestions per album, with the sound check behind each](docs/screenshots/curate.png) | ![Playlists: a smart playlist built from two rules, with the matching songs](docs/screenshots/playlists.png) |
+| **Curate** (Genres) | **Playlists** |
+| ![Home: the next step and a library writing tags](docs/screenshots/home.png) | ![Research: calibration and the score spread of each model head](docs/screenshots/research.png) |
 | **Home** | **Research** |
+| ![Explore in the light theme](docs/screenshots/light.png) | ![Explore on a phone](docs/screenshots/phone.png) |
+| **Light theme** | **On a phone** |
 
 ---
 

@@ -1,0 +1,29 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { WriteModeConfirm } from "./WriteModeConfirm";
+
+afterEach(cleanup);
+
+describe("WriteModeConfirm", () => {
+  // A write-mode change applies only after the person confirms.
+  it("applies the new mode only after confirming, and not when cancelled", () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    const { rerender } = render(
+      <WriteModeConfirm mode={undefined} library="Music" onConfirm={onConfirm} onCancel={onCancel} />,
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    rerender(<WriteModeConfirm mode="full" library="Music" onConfirm={onConfirm} onCancel={onCancel} />);
+    expect(screen.getByRole("alertdialog").textContent).toContain("Every score");
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep current mode" }));
+    expect(onCancel).toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Change mode" }));
+    expect(onConfirm).toHaveBeenCalledWith("full");
+  });
+});

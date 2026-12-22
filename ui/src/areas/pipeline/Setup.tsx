@@ -7,6 +7,10 @@ import { useLibraryActions } from "@/lib/libraries";
 import { Button } from "@/ui/Button";
 import { Advanced, Explain } from "@/ui/Layers";
 import { FolderPicker } from "@/ui/FolderPicker";
+import { Status } from "@/ui/Status";
+import { Segmented } from "@/ui/Segmented";
+import { Checkbox } from "@/ui/Checkbox";
+import { Input, Label } from "@/ui/Field";
 
 type WriteMode = (typeof WRITE_MODES)[number]["value"];
 type WatchMode = "poll" | "event" | "off";
@@ -42,7 +46,7 @@ export function Setup({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <ol className="flex gap-2 text-xs text-faint">
+      <ol className="flex gap-2 text-xs text-muted">
         {["Your music", "Your files", "Keep watching"].map((label, index) => (
           <li
             key={label}
@@ -57,15 +61,9 @@ export function Setup({ onDone }: { onDone?: () => void }) {
         <div className="flex flex-col gap-3">
           <p>Which folder holds the music you want Nomarr to analyse?</p>
           <FolderPicker value={folder} onChange={setFolder} />
-          <label className="text-sm text-muted">
-            Call it
-            <input
-              value={name}
-              placeholder={defaultName}
-              onChange={(event) => setName(event.target.value)}
-              className="mt-1 h-10 w-full rounded-lg border border-line bg-bg px-3 text-text outline-none focus:border-accent"
-            />
-          </label>
+          <Label text="Call it">
+            <Input value={name} placeholder={defaultName} onChange={(event) => setName(event.target.value)} />
+          </Label>
         </div>
       )}
 
@@ -77,12 +75,13 @@ export function Setup({ onDone }: { onDone?: () => void }) {
               key={mode.value}
               className={cn(
                 "flex cursor-pointer gap-3 rounded-lg border p-3",
-                writeMode === mode.value ? "border-accent bg-accent/10" : "border-line hover:bg-raised",
+                writeMode === mode.value ? "border-accent bg-accent/10" : "border-transparent bg-raised hover:bg-hover",
               )}
             >
               <input
                 type="radio"
-                className="mt-1 accent-[var(--accent)]"
+                name="write-mode"
+                className="mt-1 size-5 accent-[var(--accent)]"
                 checked={writeMode === mode.value}
                 onChange={() => setWriteMode(mode.value)}
               />
@@ -98,29 +97,25 @@ export function Setup({ onDone }: { onDone?: () => void }) {
 
       {step === 2 && (
         <div className="flex flex-col gap-3">
-          <label className="flex cursor-pointer items-center gap-3">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--accent)]"
-              checked={watch !== "off"}
-              onChange={(event) => setWatch(event.target.checked ? "poll" : "off")}
-            />
-            Keep watching this folder and pick up new music on its own
-          </label>
+          <Checkbox
+            label="Keep watching this folder and pick up new music on its own"
+            checked={watch !== "off"}
+            onChange={(event) => setWatch(event.target.checked ? "poll" : "off")}
+          />
           <Explain id="setup.watch">{WATCH_EXPLAINER}</Explain>
           <Advanced id="setup.watch-mode" title="How to watch">
-            <div className="flex gap-2">
-              {(["poll", "event", "off"] as const).map((mode) => (
-                <Button key={mode} size="sm" tone={watch === mode ? "primary" : "quiet"} onClick={() => setWatch(mode)}>
-                  {mode === "poll" ? "Poll" : mode === "event" ? "Event" : "Off"}
-                </Button>
-              ))}
-            </div>
+            <Segmented
+              label="How to watch"
+              value={watch}
+              options={["poll", "event", "off"] as const}
+              labels={{ poll: "Poll", event: "Event", off: "Off" }}
+              onChange={setWatch}
+            />
           </Advanced>
         </div>
       )}
 
-      {error && <p className="text-sm text-alert">{error}</p>}
+      {error && <Status kind="error">{error}</Status>}
       <div className="flex justify-between">
         <Button tone="ghost" onClick={() => setStep(step - 1)} disabled={step === 0}>
           <ArrowLeft className="size-4" /> Back

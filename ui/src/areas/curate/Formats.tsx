@@ -14,6 +14,10 @@ import { Input, Label, Select } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 import { ProgressBar } from "@/ui/Progress";
+import { songLabel, toPlayable } from "@/lib/songs";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
+import { Checkbox } from "@/ui/Checkbox";
 
 type Plan = components["schemas"]["ConversionPlanResponse"];
 type Result = components["schemas"]["ConversionResultResponse"];
@@ -38,7 +42,7 @@ function bytes(count: number): string {
 }
 
 function plural(count: number, word: string): string {
-  return `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
+  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
 }
 
 function errorText(error: unknown, response: Response): string {
@@ -135,19 +139,13 @@ function PolicyRow({
   if (field.kind === "boolean") {
     const checked = draft !== undefined ? draft === "true" : value === true;
     return (
-      <label htmlFor={id} className="flex cursor-pointer items-start gap-3 py-2">
-        <input
-          id={id}
-          type="checkbox"
-          className="mt-1 accent-[var(--accent)]"
-          checked={checked}
-          onChange={(event) => onDraft(String(event.target.checked))}
-        />
-        <span>
-          <span className="block">{field.label}</span>
-          <span className="block text-sm text-muted">{field.help}</span>
-        </span>
-      </label>
+      <Checkbox
+        id={id}
+        label={field.label}
+        hint={field.help}
+        checked={checked}
+        onChange={(event) => onDraft(String(event.target.checked))}
+      />
     );
   }
   const shown = draft ?? (value == null ? "" : String(value));
@@ -225,7 +223,11 @@ function Policy({ disabled }: { disabled: boolean }) {
           {disabled && <span className="text-sm text-muted">Wait for the running conversion to finish.</span>}
         </div>
       )}
-      {save.isError && <p className="mt-2 text-sm text-alert">{save.error.message}</p>}
+      {save.isError && (
+        <Status kind="error" className="mt-2">
+          {save.error.message}
+        </Status>
+      )}
     </Card>
   );
 }
@@ -239,7 +241,7 @@ function PlanView({ plan }: { plan: Plan }) {
   return (
     <>
       <p>
-        <b>{plural(plan.convert, "file")}</b> of {plan.songs.toLocaleString()} would become {plan.target}
+        <b>{plural(plan.convert, "file")}</b> of {formatCount(plan.songs)} would become {plan.target}
         {plan.convert > 0 && (
           <>
             : about {bytes(plan.bytes_now)} → {bytes(plan.bytes_after)}
@@ -255,7 +257,7 @@ function PlanView({ plan }: { plan: Plan }) {
       </p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-faint">
+          <thead className="text-left text-muted">
             <tr>
               <th className="py-1 pr-3 font-normal">Now</th>
               <th className="py-1 pr-3 font-normal">Songs</th>
@@ -273,9 +275,9 @@ function PlanView({ plan }: { plan: Plan }) {
               >
                 <td className="py-1.5 pr-3">
                   {group.source}
-                  {group.lossless && <span className="ml-1 text-xs text-faint">lossless</span>}
+                  {group.lossless && <span className="ml-1 text-xs text-muted">lossless</span>}
                 </td>
-                <td className="py-1.5 pr-3 tabular-nums">{group.songs.toLocaleString()}</td>
+                <td className="py-1.5 pr-3 tabular-nums">{formatCount(group.songs)}</td>
                 <td className="py-1.5 pr-3">{group.action === "convert" ? group.reason : `kept: ${group.reason}`}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">{bytes(group.bytes_now)}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">
@@ -298,11 +300,15 @@ function PlanView({ plan }: { plan: Plan }) {
                 <span className="min-w-0 flex-1 truncate" title={file.path}>
                   {file.path}
                 </span>
-                <span className="shrink-0 text-faint">
+                <span className="shrink-0 text-muted">
                   {file.source}
                   {file.estimated_kbps != null && ` ~${file.estimated_kbps}k`}
                 </span>
-                {file.reacquire && <span className="shrink-0 text-alert">{file.reacquire}</span>}
+                {file.reacquire && (
+                  <Status kind="error" className="shrink-0">
+                    {file.reacquire}
+                  </Status>
+                )}
               </li>
             ))}
           </ul>
@@ -314,10 +320,10 @@ function PlanView({ plan }: { plan: Plan }) {
 
 function CleanResultView({ result }: { result: CleanResult }) {
   const parts = [
-    `${plural(result.cleaned, "file")} cleaned of ${result.files.toLocaleString()} checked`,
-    result.skipped > 0 && `${result.skipped.toLocaleString()} changed since the last scan (rescan, then run again)`,
-    result.failed > 0 && `${result.failed.toLocaleString()} failed`,
-    result.busy > 0 && `${result.busy.toLocaleString()} busy (the next run picks them up)`,
+    `${plural(result.cleaned, "file")} cleaned of ${formatCount(result.files)} checked`,
+    result.skipped > 0 && `${formatCount(result.skipped)} changed since the last scan (rescan, then run again)`,
+    result.failed > 0 && `${formatCount(result.failed)} failed`,
+    result.busy > 0 && `${formatCount(result.busy)} busy (the next run picks them up)`,
   ].filter(Boolean);
   return (
     <div className="text-sm">
@@ -328,16 +334,16 @@ function CleanResultView({ result }: { result: CleanResult }) {
         <p className="mt-1 text-muted">
           Removed:{" "}
           {Object.entries(result.removed)
-            .map(([name, count]) => `${name} (${count.toLocaleString()})`)
+            .map(([name, count]) => `${name} (${formatCount(count)})`)
             .join(", ")}
         </p>
       )}
       {result.failures.length > 0 && (
-        <Advanced id="curate.formats.clean-failures" title={`Failures (${result.failed.toLocaleString()})`}>
+        <Advanced id="curate.formats.clean-failures" title={`Failures (${formatCount(result.failed)})`}>
           <ul className="max-h-64 overflow-y-auto">
             {result.failures.map((failure) => (
               <li key={failure.path} className="py-0.5">
-                <span className="break-all">{failure.path}</span> <span className="text-alert">— {failure.reason}</span>
+                <span className="break-all">{failure.path}</span> <Status kind="error">— {failure.reason}</Status>
               </li>
             ))}
           </ul>
@@ -348,14 +354,14 @@ function CleanResultView({ result }: { result: CleanResult }) {
 }
 
 function ResultView({ result, error }: { result: Result | null | undefined; error: string | null | undefined }) {
-  if (error) return <p className="text-sm text-alert">The last run stopped with an error: {error}</p>;
+  if (error) return <Status kind="error">The last run stopped with an error: {error}</Status>;
   if (!result) return null;
   const parts = [
     `${plural(result.converted, "file")} converted`,
-    result.skipped > 0 && `${result.skipped.toLocaleString()} kept`,
-    result.failed > 0 && `${result.failed.toLocaleString()} failed`,
-    result.busy > 0 && `${result.busy.toLocaleString()} busy (the next run picks them up)`,
-    result.flagged > 0 && `${result.flagged.toLocaleString()} flagged to re-acquire`,
+    result.skipped > 0 && `${formatCount(result.skipped)} kept`,
+    result.failed > 0 && `${formatCount(result.failed)} failed`,
+    result.busy > 0 && `${formatCount(result.busy)} busy (the next run picks them up)`,
+    result.flagged > 0 && `${formatCount(result.flagged)} flagged to re-acquire`,
   ].filter(Boolean);
   return (
     <div className="text-sm">
@@ -367,17 +373,17 @@ function ResultView({ result, error }: { result: Result | null | undefined; erro
         <ul className="mt-1 text-muted">
           {Object.entries(result.skip_reasons).map(([reason, count]) => (
             <li key={reason}>
-              {count.toLocaleString()} · {reason}
+              {formatCount(count)} · {reason}
             </li>
           ))}
         </ul>
       )}
       {result.failures.length > 0 && (
-        <Advanced id="curate.formats.failures" title={`Failures (${result.failed.toLocaleString()})`}>
+        <Advanced id="curate.formats.failures" title={`Failures (${formatCount(result.failed)})`}>
           <ul className="max-h-64 overflow-y-auto">
             {result.failures.map((failure) => (
               <li key={failure.path} className="py-0.5">
-                <span className="break-all">{failure.path}</span> <span className="text-alert">— {failure.reason}</span>
+                <span className="break-all">{failure.path}</span> <Status kind="error">— {failure.reason}</Status>
               </li>
             ))}
           </ul>
@@ -506,16 +512,16 @@ export function Formats() {
               <ProgressBar done={progress?.done ?? 0} total={progress?.total ?? 0} />
               <p className="text-sm text-muted">
                 {progress?.total != null
-                  ? `${(progress.done ?? 0).toLocaleString()} of ${progress.total.toLocaleString()}`
+                  ? `${formatCount(progress.done)} of ${formatCount(progress.total)}`
                   : "Starting…"}
                 {progress?.kind === "clean" ? " checked" : ""}
-                {progress?.converted != null && ` · ${progress.converted.toLocaleString()} converted`}
-                {progress?.cleaned != null && ` · ${progress.cleaned.toLocaleString()} cleaned`}
-                {(progress?.failed ?? 0) > 0 && ` · ${progress?.failed} failed`}
-                {(progress?.flagged ?? 0) > 0 && ` · ${progress?.flagged} flagged`}
+                {progress?.converted != null && ` · ${formatCount(progress.converted)} converted`}
+                {progress?.cleaned != null && ` · ${formatCount(progress.cleaned)} cleaned`}
+                {(progress?.failed ?? 0) > 0 && ` · ${formatCount(progress?.failed)} failed`}
+                {(progress?.flagged ?? 0) > 0 && ` · ${formatCount(progress?.flagged)} flagged`}
               </p>
               {progress?.current && (
-                <p className="truncate text-xs text-faint" title={progress.current}>
+                <p className="truncate text-xs text-muted" title={progress.current}>
                   {progress.current}
                 </p>
               )}
@@ -524,9 +530,9 @@ export function Formats() {
               </Button>
             </div>
           ) : plan.isPending ? (
-            <p className="text-sm text-muted">Working out the plan…</p>
+            <Status kind="loading">Working out the plan…</Status>
           ) : plan.isError ? (
-            <p className="text-sm text-alert">{plan.error.message}</p>
+            <Status kind="error">{plan.error.message}</Status>
           ) : (
             <>
               <PlanView plan={plan.data} />
@@ -544,8 +550,16 @@ export function Formats() {
               </div>
             </>
           )}
-          {start.isError && <p className="mt-2 text-sm text-alert">{start.error.message}</p>}
-          {cancel.isError && <p className="mt-2 text-sm text-alert">{cancel.error.message}</p>}
+          {start.isError && (
+            <Status kind="error" className="mt-2">
+              {start.error.message}
+            </Status>
+          )}
+          {cancel.isError && (
+            <Status kind="error" className="mt-2">
+              {cancel.error.message}
+            </Status>
+          )}
         </div>
 
         {!running && (status.data?.result || status.data?.error) && (
@@ -575,7 +589,11 @@ export function Formats() {
             <Eraser className="size-4" /> Clean format-specific tags
           </ConfirmButton>
         </div>
-        {clean.isError && <p className="mt-2 text-sm text-alert">{clean.error.message}</p>}
+        {clean.isError && (
+          <Status kind="error" className="mt-2">
+            {clean.error.message}
+          </Status>
+        )}
         {!running && status.data?.clean_result && (
           <div className="mt-4 border-t border-line pt-3">
             <CleanResultView result={status.data.clean_result} />
@@ -590,13 +608,20 @@ export function Formats() {
 // Re-acquire
 // ---------------------------------------------------------------------------
 
+const REACQUIRE_PAGE = 200;
+const REACQUIRE_MAX = 2000;
+
 /** Songs flagged during conversion as worth finding a better copy of, grouped by why. */
 export function Reacquire() {
   const queryClient = useQueryClient();
+  // The endpoint lists the first `limit` songs of each reason (no offset, at most REACQUIRE_MAX), so
+  // "show more" asks for a longer list; each page of rows stays small until you ask.
+  const [limit, setLimit] = useState(REACQUIRE_PAGE);
   const list = useQuery({
-    queryKey: ["formats", "reacquire"],
+    queryKey: ["formats", "reacquire", limit],
     queryFn: async () =>
-      unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: 500 } } })),
+      unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit } } })),
+    placeholderData: (previous) => previous,
   });
   const dismiss = useMutation({
     mutationFn: async (songId: string) =>
@@ -614,46 +639,40 @@ export function Reacquire() {
       </Card>
       {list.isPending && (
         <Card>
-          <p className="text-muted">Loading…</p>
+          <Status kind="loading">Loading the flagged songs…</Status>
         </Card>
       )}
       {list.isError && (
         <Card>
-          <p className="text-alert">{list.error.message}</p>
+          <Status kind="error">{list.error.message}</Status>
         </Card>
       )}
       {list.isSuccess && list.data.groups.length === 0 && (
         <Card>
-          <p className="text-muted">Nothing flagged.</p>
+          <Status kind="empty">Nothing flagged.</Status>
         </Card>
       )}
       {dismiss.isError && (
         <Card>
-          <p className="text-sm text-alert">{dismiss.error.message}</p>
+          <Status kind="error">{dismiss.error.message}</Status>
         </Card>
       )}
       {list.data?.groups.map((group) => (
         <Card key={group.reason} className="p-0">
           <div className="border-b border-line px-4 py-3">
-            <CardTitle aside={<span className="text-sm text-faint">{group.total.toLocaleString()}</span>}>
+            <CardTitle aside={<span className="text-sm text-muted">{formatCount(group.total)}</span>}>
               {group.reason}
             </CardTitle>
           </div>
           <ul className="divide-y divide-line">
             {group.songs.map((song) => (
               <li key={song.file_id} className="flex items-center gap-2 px-4 py-2">
-                <PlayButton
-                  song={{
-                    fileId: song.file_id,
-                    title: song.title || (song.path.split("/").pop() ?? ""),
-                    artist: song.artist,
-                  }}
-                />
+                <PlayButton song={toPlayable(song)} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate">
-                    {song.title || song.path.split("/").pop()} <span className="text-muted">· {song.artist}</span>
+                    {songLabel(song)} <span className="text-muted">· {song.artist}</span>
                   </p>
-                  <p className="truncate text-xs text-faint" title={song.path}>
+                  <p className="truncate text-xs text-muted" title={song.path}>
                     {song.album && `${song.album} · `}
                     {song.source ?? ""}
                   </p>
@@ -661,19 +680,35 @@ export function Reacquire() {
                 <Button
                   size="sm"
                   tone="ghost"
+                  className="shrink-0"
                   disabled={dismiss.isPending}
                   onClick={() => dismiss.mutate(song.file_id)}
-                  aria-label="Dismiss"
+                  aria-label={`Dismiss ${songLabel(song)}`}
+                  title="Take it off this list"
                 >
-                  <Check className="size-4" /> Done
+                  <Check className="size-4" /> Dismiss
                 </Button>
               </li>
             ))}
           </ul>
           {group.total > group.songs.length && (
-            <p className="border-t border-line px-4 py-2 text-center text-xs text-faint">
-              Showing {group.songs.length} of {group.total.toLocaleString()}.
-            </p>
+            <div className="flex flex-col items-center gap-1 border-t border-line px-4 py-2 text-center text-sm text-muted">
+              Showing {formatCount(group.songs.length)} of {formatCount(group.total)}.
+              {limit < REACQUIRE_MAX ? (
+                <Button
+                  size="sm"
+                  tone="ghost"
+                  disabled={list.isFetching}
+                  onClick={() => setLimit(Math.min(limit + REACQUIRE_PAGE, REACQUIRE_MAX))}
+                >
+                  Show {formatCount(REACQUIRE_PAGE)} more
+                </Button>
+              ) : (
+                <span className="text-xs">
+                  The list stops at {formatCount(REACQUIRE_MAX)}; dismiss songs to reach the rest.
+                </span>
+              )}
+            </div>
           )}
         </Card>
       ))}

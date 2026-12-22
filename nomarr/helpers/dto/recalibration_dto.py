@@ -6,7 +6,6 @@ Cross-layer data contracts for recalibration service (used by services and inter
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 
 @dataclass
@@ -18,21 +17,3 @@ class ApplyCalibrationResult:
     total: int
     message: str
     cancelled: bool = False
-
-
-@dataclass
-class GenerateCalibrationResult:
-    """Result from calibration_service.generate_calibration_with_sidecars().
-
-    Contains calibration data and optionally saved sidecar file information.
-    """
-
-    status: str
-    method: str
-    library_size: int
-    min_samples: int
-    calibrations: dict[str, Any]
-    skipped_tags: int
-    saved_files: dict[str, dict[str, Any]] | None
-    total_files: int | None
-    total_labels: int | None

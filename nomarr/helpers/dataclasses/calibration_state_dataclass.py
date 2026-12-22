@@ -56,10 +56,5 @@ class CalibrationState:
         ):
             raise ValueError("CalibrationState.updated_at must be a non-negative int millisecond timestamp")
 
-    @property
-    def calibration_key(self) -> str:
-        """Return the stable logical head/label identity."""
-        return f"{self.head_name}:{self.label}"
-
 
 __all__ = ["CalibrationState"]

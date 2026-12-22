@@ -243,7 +243,6 @@ class HealthMonitorConfig:
  | `set_failed(id)` | Permanently mark as failed (terminal, idempotent) |
  | `get_status(id)` | Get current status for one component |
  | `get_all_statuses()` | Get all component statuses |
- | `get_component_ids()` | List registered component IDs |
  | `set_pipeline_callback(cb)` / `set_idle_callback(cb)` | Register handlers for `PIPELINE|` and `IDLE|` frames |
  | `start()` | Start monitoring background thread |
  | `stop()` | Stop monitoring background thread |

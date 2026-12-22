@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.components.library.library_records_comp import (
     get_library_record,
-    list_all_libraries,
     list_library_records,
 )
 from nomarr.components.library.library_scan_state_comp import get_libraries_in_axis_state
@@ -23,7 +22,6 @@ from nomarr.components.library.library_song_query_comp import (
     get_library_counts,
     get_library_stats,
     get_recently_processed,
-    get_tagged_file_paths,
     locators_for_carriers,
     search_songs_by_tag,
     tagged_songs_for_locators,
@@ -32,7 +30,6 @@ from nomarr.components.library.library_song_query_comp import (
 from nomarr.components.library.library_song_state_comp import (
     count_errored_songs,
     get_errored_song_ids,
-    get_uncalibrated_tagged_song_ids,
 )
 from nomarr.components.library.search_files_comp import (
     get_unique_tag_values,
@@ -169,34 +166,6 @@ class LibraryQueryMixin:
 
         """
         return get_all_library_paths(self.db)
-
-    def get_tagged_library_paths(self) -> list[str]:
-        """Get all file paths that have been tagged (have tags in database).
-
-        Returns:
-            List of absolute file paths that have been tagged
-
-        """
-        return get_tagged_file_paths(self.db)
-
-    def get_paths_needing_calibration(self) -> list[str]:
-        """Get tagged file paths that are not yet calibrated.
-
-        Iterates all enabled libraries and collects uncalibrated-but-tagged
-        SongLocators, then resolves each locator to its semantic song path.
-
-        Returns:
-            List of absolute file paths needing calibration.
-
-        """
-        libraries = [lib for lib in list_all_libraries(self.db) if lib.is_enabled]
-        locators = [locator for library in libraries for locator in get_uncalibrated_tagged_song_ids(self.db, library)]
-        paths: list[str] = []
-        for locator in locators:
-            song = self.db.library.get_song(locator)
-            if song is not None and song.path:
-                paths.append(song.path)
-        return paths
 
     def _tagged_song_dtos(self, carriers: Sequence[TaggedSong | TagMatchedSong]) -> list[LibrarySongWithTags]:
         """Project carriers to song DTOs, resolving every locator in one batch."""

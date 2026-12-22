@@ -277,12 +277,6 @@ def _normalize_path(path: str, root_path: str | None = None) -> str:
     return text.lstrip("/")
 
 
-def _matches_folder_rel_path(normalized_path: str, folder_rel_path: str) -> bool:
-    if folder_rel_path == "":
-        return "/" not in normalized_path
-    return normalized_path.startswith(f"{folder_rel_path}/")
-
-
 def _sort_key(value: object) -> tuple[int, Any]:
     if value is None:
         return (1, "")
@@ -353,19 +347,6 @@ def count_recently_tagged(db: Database, window_seconds: int = 300) -> int:
     return db.library.count_recently_tagged(cutoff_ms)
 
 
-def get_existing_file_paths(db: Database, library: Library, paths: list[str]) -> set[str]:
-    """Return paths that already exist in the target library's songs table."""
-    if not paths:
-        return set()
-    return set(db.library.list_existing_song_paths(library, paths))
-
-
-def get_song_modified_times(db: Database) -> dict[str, int]:
-    """Return absolute path to modified-time mapping for all files."""
-    pairs = _all_songs_with_libraries(db)
-    return {song.path: song.modified_time for song, _library_identity in pairs if isinstance(song.path, str)}
-
-
 def get_all_library_paths(db: Database) -> list[str]:
     """Return all absolute library-file paths."""
     paths: list[str] = []
@@ -377,39 +358,6 @@ def get_all_library_paths(db: Database) -> list[str]:
             if isinstance(song.path, str)
         )
     return paths
-
-
-def get_sample_normalized_path(db: Database) -> str | None:
-    """Return one normalized_path from the library for diagnostic purposes."""
-    for library in db.library.list_libraries():
-        library_identity = _library_identity(library)
-        for song in db.library.list_songs(library_identity, limit=1):
-            if isinstance(song.normalized_path, str) and song.normalized_path:
-                return song.normalized_path
-    return None
-
-
-def detect_nd_path_prefix(db: Database, nd_path: str) -> str | None:
-    """Detect the Navidrome prefix that should be stripped from absolute paths."""
-    normalized_paths: list[str] = []
-    for library in db.library.list_libraries():
-        library_identity = _library_identity(library)
-        normalized_paths.extend(
-            song.normalized_path
-            for song in db.library.list_songs(library_identity, limit=DEFAULT_LIMIT)
-            if isinstance(song.normalized_path, str) and song.normalized_path
-        )
-    best_match = next(
-        (
-            normalized_path
-            for normalized_path in sorted(normalized_paths, key=len, reverse=True)
-            if nd_path.endswith(normalized_path)
-        ),
-        None,
-    )
-    if best_match is None:
-        return None
-    return nd_path[: len(nd_path) - len(best_match)]
 
 
 def get_folder_rel_paths(db: Database, library: Library) -> set[str]:
@@ -433,18 +381,6 @@ def get_library_song(db: Database, path: str, library: Library | None = None) ->
         normalized_path = _normalize_path(path, library.root_path)
         return db.library.get_song_by_normalized_path(_library_identity(library), normalized_path)
     return db.library.find_song_by_path_any_library(path)
-
-
-def get_songs_by_paths_bulk(db: Database, paths: list[str]) -> dict[str, Song]:
-    """Get multiple semantic songs keyed only by the original input path."""
-    if not paths:
-        return {}
-    result: dict[str, Song] = {}
-    for path in paths:
-        song = get_library_song(db, path)
-        if song is not None:
-            result[path] = song
-    return result
 
 
 def find_move_candidates_by_chromaprint(db: Database, library: Library, chromaprint: str) -> ChromaprintSongMatches:
@@ -684,19 +620,6 @@ def count_songs_by_tag(db: Database, tag_key: str, target_value: float | str) ->
     return db.library.count_songs_by_tag(tag_key, str(target_value), namespace=namespace)
 
 
-def get_songs_by_chromaprint(db: Database, chromaprint: str, library: Library | None = None) -> list[Song]:
-    """Return semantic songs matching a chromaprint fingerprint."""
-    if library is not None:
-        library_identity = _library_identity(library)
-        return [song for song in db.library.list_songs(library_identity, limit=None) if song.chromaprint == chromaprint]
-    matches: list[Song] = []
-    for library in db.library.list_libraries():
-        match = db.library.find_library_song_by_chromaprint(library, chromaprint)
-        if match is not None:
-            matches.append(match)
-    return matches
-
-
 def get_tracks_for_matching(db: Database, library: Library | None = None) -> list[TrackSong]:
     """Enumerate the COMPLETE eligible track corpus for the requested library scope.
 
@@ -774,23 +697,6 @@ def _state_tagged_songs(
     return result
 
 
-def get_songs_for_folder(db: Database, library: Library, folder_rel_path: str) -> dict[str, StateTaggedSong]:
-    """Get ``StateTaggedSong`` values for a folder subtree, keyed by physical path.
-
-    Prefix-recursive for a non-root folder: nested descendant folders are
-    included. At the library root (``""`` or ``"."``) only root-level direct
-    members are returned. For direct members of exactly one folder use
-    :func:`get_songs_in_exact_folder`.
-    """
-    library_identity = _library_identity(library)
-    songs = db.library.list_songs_for_folder(library, folder_rel_path)
-    return {
-        state_tagged.candidate.song.path: state_tagged
-        for state_tagged in _state_tagged_songs(db, songs, library_identity)
-        if isinstance(state_tagged.candidate.song.path, str)
-    }
-
-
 def get_songs_in_exact_folder(
     db: Database,
     library: Library,
@@ -806,28 +712,6 @@ def get_songs_in_exact_folder(
     return {
         state_tagged.candidate.song.path: state_tagged
         for state_tagged in _state_tagged_songs(db, songs, library_identity)
-        if isinstance(state_tagged.candidate.song.path, str)
-    }
-
-
-def get_songs_for_folders(
-    db: Database,
-    library: Library,
-    folder_rel_paths: list[str],
-) -> dict[str, StateTaggedSong]:
-    """Batch-fetch ``StateTaggedSong`` values for multiple folders keyed by physical path."""
-    if not folder_rel_paths:
-        return {}
-    library_identity = _library_identity(library)
-    songs = db.library.list_songs(library_identity, limit=None)
-    folder_songs = [
-        song
-        for song in songs
-        if any(_matches_folder_rel_path(song.normalized_path, folder_rel_path) for folder_rel_path in folder_rel_paths)
-    ]
-    return {
-        state_tagged.candidate.song.path: state_tagged
-        for state_tagged in _state_tagged_songs(db, folder_songs, library_identity)
         if isinstance(state_tagged.candidate.song.path, str)
     }
 

@@ -1,17 +1,16 @@
-import { ArrowRight } from "lucide-react";
-import { Link } from "react-router";
-
-import { AREAS } from "@/app/Shell";
 import { AreaPage } from "@/areas/AreaPage";
 import { LibraryNow } from "@/areas/pipeline/LibraryNow";
 import { Setup } from "@/areas/pipeline/Setup";
 import { PIPELINE_OVERVIEW } from "@/copy/pipeline";
+import { formatCount } from "@/lib/format";
 import { useLibraries } from "@/lib/libraries";
 import { useStatus } from "@/lib/status";
 import { Card, CardTitle } from "@/ui/Card";
 import { Explain, Intro } from "@/ui/Layers";
+import { Status } from "@/ui/Status";
 
-const DOORS = ["/explore", "/playlists", "/research"] as const;
+import { nextStep } from "./nextStep";
+import { NextStepLine } from "./NextStepLine";
 
 export function Home() {
   const libraries = useLibraries();
@@ -20,14 +19,21 @@ export function Home() {
 
   if (libraries.isLoading)
     return (
-      <AreaPage title="Home" blurb="Loading…">
-        {null}
+      <AreaPage area="home">
+        <Status kind="loading">Loading your libraries…</Status>
+      </AreaPage>
+    );
+
+  if (libraries.isError)
+    return (
+      <AreaPage area="home">
+        <Status kind="error">{libraries.error.message}</Status>
       </AreaPage>
     );
 
   if (libraries.data?.length === 0) {
     return (
-      <AreaPage title="Welcome to Nomarr" blurb="Point it at your music and it does the rest.">
+      <AreaPage area="home" title="Welcome to Nomarr" blurb="Point it at your music and it does the rest.">
         <Card>
           <Setup />
         </Card>
@@ -39,18 +45,18 @@ export function Home() {
     );
   }
 
+  const step = nextStep(libraries.data, snapshot);
   return (
-    <AreaPage title="Home" blurb="What's happening, and what to do next">
+    <AreaPage area="home">
       <Intro id="moods-calibrated" when={calibrated} title="Your moods are calibrated">
         Nomarr has listened to your library and tuned its mood models to your collection, so a song tagged{" "}
         <i>relaxed</i> here is relaxed compared with <i>your</i> music, not the internet's. Curious how? Research shows
         the histograms behind it.
       </Intro>
+      <NextStepLine step={step} libraryCount={libraries.data?.length ?? 0} />
       {libraries.data?.map((library) => (
         <Card key={library.library_uuid}>
-          <CardTitle
-            aside={<span className="text-sm text-faint">{(library.file_count ?? 0).toLocaleString()} songs</span>}
-          >
+          <CardTitle aside={<span className="text-sm text-muted">{formatCount(library.file_count)} songs</span>}>
             {library.name}
           </CardTitle>
           <LibraryNow library={library} />
@@ -59,24 +65,6 @@ export function Home() {
           </Explain>
         </Card>
       ))}
-      <div className="grid gap-3 sm:grid-cols-3">
-        {DOORS.map((path) => {
-          const area = AREAS.find((candidate) => candidate.path === path)!;
-          const Icon = area.icon;
-          return (
-            <Link
-              key={path}
-              to={path}
-              className="group rounded-card border border-line bg-surface p-4 transition-colors hover:border-accent/60"
-            >
-              <Icon className="mb-2 size-5 text-accent" />
-              <p className="font-medium">{area.label}</p>
-              <p className="text-sm text-muted">{area.blurb}</p>
-              <ArrowRight className="mt-2 size-4 text-faint transition-transform group-hover:translate-x-1" />
-            </Link>
-          );
-        })}
-      </div>
     </AreaPage>
   );
 }

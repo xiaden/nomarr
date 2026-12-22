@@ -309,21 +309,6 @@ def get_unique_mood_values(db: Database, mood_tier: str = "mood-strict", limit: 
     return values[:limit]
 
 
-def get_distinct_tag_values_for_files(db: Database, locators: Sequence[SongIdentity], name: str) -> list[str]:
-    """Return distinct string values for one tag name across many song locators."""
-    if not locators:
-        return []
-
-    by_identity = db.library.list_song_tags_for_songs(list(locators))
-    values = {
-        str(assignment.value)
-        for assignments in by_identity.values()
-        for assignment in assignments
-        if assignment.name == name and isinstance(assignment.value, str)
-    }
-    return sorted(values)
-
-
 def get_tag_values_grouped_by_file(
     db: Database, locators: Sequence[SongIdentity], name: str
 ) -> dict[SongIdentity, set[str]]:
