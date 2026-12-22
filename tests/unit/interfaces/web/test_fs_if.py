@@ -133,6 +133,23 @@ class TestFileSystemList:
         assert response.status_code == 400
         assert response.json()["detail"] == "Invalid path: directory traversal not allowed"
 
+    @pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
+    def test_vanished_directory_is_404_not_a_traversal_error(
+        self,
+        client: TestClient,
+        config: dict[str, object],
+        tmp_path_factory: TempPathFactory,
+    ) -> None:
+        """A folder that no longer exists is 404, not the traversal 400 (#198).
+
+        """
+        config["library_root"] = str(tmp_path_factory.mktemp("fs-root-vanished"))
+
+        response = client.get("/api/web/file-system/list", params={"path": "gone-album"})
+
+        assert response.status_code == 404
+        assert "traversal" not in response.json()["detail"]
+
     @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
     def test_requires_session_auth_without_override(self, tmp_path_factory: TempPathFactory) -> None:
         """The endpoint must reject an unauthenticated request with 401."""

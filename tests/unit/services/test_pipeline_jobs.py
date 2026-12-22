@@ -267,3 +267,29 @@ def test_a_stopped_format_conversion_ends_cancelled_and_starts_no_tag_write() ->
     assert pipeline.bts.get_task_status(task_id)["status"] == "cancelled"
     transition.assert_called_once_with(pipeline.db, LIBRARY, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
     dispatch.assert_not_called()
+
+
+@pytest.mark.spec("20261222-091349-at-startup-a-library-whose-analysis-is-complete-but-which-is-not-calibra")
+@pytest.mark.unit
+def test_startup_resumes_calibration_only_for_analysed_uncalibrated_libraries() -> None:
+    """A restart during Apply leaves the library not calibrated, so Apply has to be started again."""
+    from nomarr.helpers.constants.pipeline_states import (
+        CAL_NOT_CALIBRATED,
+        CAL_STATE_FIELD,
+        ML_COMPLETE,
+        ML_STATE_FIELD,
+    )
+
+    analysing = Library(name="New", root_path="/new", library_uuid="22222222-2222-2222-2222-222222222222")
+    states = {(ML_STATE_FIELD, ML_COMPLETE): [LIBRARY], (CAL_STATE_FIELD, CAL_NOT_CALIBRATED): [analysing, LIBRARY]}
+    pipeline = _pipeline(MagicMock())
+    with (
+        patch(f"{_MODULE}.get_libraries_in_axis_state", side_effect=lambda _db, axis, state: states[(axis, state)]),
+        patch.object(pipeline, "trigger_calibration") as trigger,
+    ):
+        assert pipeline.resume_owed_calibration() is True
+        trigger.assert_called_once_with()
+
+        states[(CAL_STATE_FIELD, CAL_NOT_CALIBRATED)] = [analysing]
+        assert pipeline.resume_owed_calibration() is False
+        trigger.assert_called_once_with()

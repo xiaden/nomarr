@@ -124,8 +124,8 @@ def fetch_deezer_playlist(
 
     while next_url:
         if not str(next_url).startswith(f"{_DEEZER_API_BASE}/"):
-            logger.warning("[deezer] Ignoring next-page link outside the Deezer API")
-            break
+            logger.warning("[deezer] Next-page link points outside the Deezer API")
+            raise DeezerFetchError("Deezer returned a next-page link outside its API; the playlist is incomplete")
         try:
             response = requests.get(next_url, allow_redirects=False, timeout=_REQUEST_TIMEOUT)
             response.raise_for_status()
@@ -136,8 +136,7 @@ def fetch_deezer_playlist(
             tracks.extend(_extract_tracks(page_data.get("data", [])))
             next_url = page_data.get("next")
         except requests.RequestException as e:
-            logger.warning("[deezer] Failed to fetch next page: %s", e)
-            break
+            raise DeezerFetchError(f"Deezer API request failed on a later page; playlist is incomplete: {e}") from e
 
     return metadata, tracks
 

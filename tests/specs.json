@@ -911,8 +911,8 @@
  },
  "20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke": {
   "kind": "SPEC",
-  "title": "Undecodable audio ends as a retryable crash with no tags and the song kept",
-  "version": "3"
+  "title": "Undecodable audio ends as a crash with no tags; the song is kept and marked errored until it changes or is retried",
+  "version": "4"
  },
  "20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa": {
   "kind": "SPEC",
@@ -1022,7 +1022,7 @@
  "20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un": {
   "kind": "SPEC",
   "title": "A playlist request's plays resolve to songs in request order and report the ones that match none",
-  "version": "4"
+  "version": "6"
  },
  "20261221-073412-dismissing-a-suggestion-removes-it-from-the-list-into-a-dismissed-view-a": {
   "kind": "SPEC",
@@ -1552,6 +1552,46 @@
  "20261222-063127-nomarr-ships-only-code-that-something-runs-checked-by-vulture-in-ci": {
   "kind": "ASR",
   "title": "Nomarr ships only code that something runs, checked by vulture in CI",
+  "version": "1"
+ },
+ "20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa": {
+  "kind": "SPEC",
+  "title": "While a scan is still finding files, its count of audio files found so far grows and the UI shows it",
+  "version": "1"
+ },
+ "20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-": {
+  "kind": "SPEC",
+  "title": "A folder that only Nomarr's own tag writes changed keeps its quick-scan cache",
+  "version": "1"
+ },
+ "20261222-072230-scans-never-walk-the-tag-writer-s-temp-folder-at-the-library-root": {
+  "kind": "SPEC",
+  "title": "Scans never walk the shared .ignore folder at the library root",
+  "version": "2"
+ },
+ "20261222-073438-every-temp-file-nomarr-makes-in-a-library-goes-in-root-ignore-nomarr-whi": {
+  "kind": "SPEC",
+  "title": "Every temp file Nomarr makes in a library goes in <root>/.ignore/nomarr, which startup empties",
+  "version": "1"
+ },
+ "20261222-084702-a-batch-of-tag-identities-is-resolved-in-one-query-with-one-condition-pe": {
+  "kind": "SPEC",
+  "title": "A batch of tag identities is resolved in one query with one condition per tag name",
+  "version": "1"
+ },
+ "20261222-091349-at-startup-a-library-whose-analysis-is-complete-but-which-is-not-calibra": {
+  "kind": "SPEC",
+  "title": "At startup, a library whose analysis is complete but which is not calibrated starts calibration",
+  "version": "1"
+ },
+ "20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt": {
+  "kind": "SPEC",
+  "title": "A tag write removes its backup link and every work-folder folder it emptied, and a parallel write that loses its folder retries",
+  "version": "1"
+ },
+ "20261222-221213-a-song-whose-hydration-errored-does-not-hold-back-tag-writing-it-is-skip": {
+  "kind": "SPEC",
+  "title": "A song whose hydration errored does not hold back tag writing; it is skipped until it is hydrated",
   "version": "1"
  }
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 from types import SimpleNamespace
 from typing import Any
@@ -15,31 +16,40 @@ from nomarr.workflows.processing import reconcile_library_tags_wf as wf
 
 class _Db:
     def __init__(self) -> None:
-        self.library = SimpleNamespace(get_library=lambda library: library)
+        self.advanced: list[tuple[str, int, int, int]] = []
+        self.library = SimpleNamespace(get_library=lambda library: library, advance_folder_mtime=self._advance)
         self.app = SimpleNamespace(get_calibration_version=lambda: "calibrated")
         self.released = 0
         self._lock = threading.Lock()
+
+    def _advance(self, _library: Any, folder: str, *, expected_mtime: int, file_count: int, new_mtime: int) -> bool:
+        self.advanced.append((folder, expected_mtime, file_count, new_mtime))
+        return True
 
     def release_thread_session(self) -> None:
         with self._lock:
             self.released += 1
 
 
-_LIBRARY = SimpleNamespace(library_uuid="lib-uuid", name="Music", file_write_mode="full")
+_LIBRARY = SimpleNamespace(library_uuid="lib-uuid", name="Music", file_write_mode="full", root_path="/no-such-root")
 
 
-def _run(monkeypatch: pytest.MonkeyPatch, files: list[str], write: Any) -> tuple[Any, _Db, list[str], set[str]]:
+def _candidate(path: str) -> SimpleNamespace:
+    return SimpleNamespace(identity=path, song=SimpleNamespace(normalized_path=path))
+
+
+def _run(
+    monkeypatch: pytest.MonkeyPatch, files: list[str], write: Any, library: Any = _LIBRARY
+) -> tuple[Any, _Db, list[str], set[str]]:
     db = _Db()
     released_claims: list[str] = []
-    monkeypatch.setattr(
-        wf, "claim_files_for_reconciliation", lambda *_a, **_k: [SimpleNamespace(identity=f) for f in files]
-    )
+    monkeypatch.setattr(wf, "claim_files_for_reconciliation", lambda *_a, **_k: [_candidate(f) for f in files])
     monkeypatch.setattr(wf, "count_files_needing_reconciliation", lambda *_a, **_k: 0)
     monkeypatch.setattr(wf, "release_claim", lambda _db, file_key, _worker: released_claims.append(file_key))
     monkeypatch.setattr(wf, "write_file_tags_workflow", lambda **kw: write(kw["file_key"]))
     monkeypatch.setattr(wf, "load_file_tag_names", lambda _db: FileTagNames())
     exclude: set[str] = set()
-    result = wf.reconcile_tags_batch(db, _LIBRARY, exclude_locators=exclude, retry_counts={})  # type: ignore[arg-type]
+    result = wf.reconcile_tags_batch(db, library, exclude_locators=exclude, retry_counts={})  # type: ignore[arg-type]
     return result, db, released_claims, exclude
 
 
@@ -109,7 +119,7 @@ def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         wf,
         "claim_files_for_reconciliation",
-        lambda *_a, **_k: [SimpleNamespace(identity=f"{i}.m4a") for i in range(40)],
+        lambda *_a, **_k: [_candidate(f"{i}.m4a") for i in range(40)],
     )
     written: list[str] = []
 
@@ -124,3 +134,37 @@ def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
         wf.reconcile_tags_batch(_Db(), _LIBRARY, exclude_locators=set(), retry_counts={})  # type: ignore[arg-type]
     # Files never started give their claims back instead of staying claimed.
     assert sorted(set(released_claims)) == sorted({f"{i}.m4a" for i in range(40)} - set(written))
+
+
+# Spec: our own rename-replace writes must not cost the next quick scan a read of every folder.
+@pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
+@pytest.mark.unit
+def test_each_written_folder_moves_its_cache_once_after_its_last_write(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    files = [f"A/{i}.opus" for i in range(5)] + [f"B/{i}.opus" for i in range(3)]
+    for rel in files:
+        (tmp_path / rel).parent.mkdir(exist_ok=True)
+        (tmp_path / rel).write_bytes(b"x")
+    for folder in ("A", "B"):
+        os.utime(tmp_path / folder, ns=(0, 1_000_000_000))  # a cached-looking mtime, well in the past
+    written: list[str] = []
+    lock = threading.Lock()
+
+    def write(file_key: str) -> Any:
+        target = tmp_path / file_key
+        temp = target.with_name(f".{target.name}.nomarr-tmp")
+        temp.write_bytes(b"y")
+        temp.replace(target)
+        with lock:
+            written.append(file_key)
+        return _ok(file_key)
+
+    library = SimpleNamespace(library_uuid="lib-uuid", name="Music", file_write_mode="full", root_path=str(tmp_path))
+    _result, db, _released, _exclude = _run(monkeypatch, files, write, library)
+
+    moved = {folder: (before, count, after) for folder, before, count, after in db.advanced}
+    assert sorted(folder for folder, *_ in db.advanced) == ["A", "B"]
+    assert moved["A"] == (1000, 5, int((tmp_path / "A").stat().st_mtime * 1000))
+    assert moved["B"] == (1000, 3, int((tmp_path / "B").stat().st_mtime * 1000))
+    assert len(written) == len(files)

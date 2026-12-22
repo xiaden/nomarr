@@ -209,18 +209,22 @@ class TestGeneratePlaylistsWorkflow:
 
 
 @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
-def test_plays_reach_builders_in_request_order_unfiltered() -> None:
-    """Proves: the workflow passes plays on as given (rank order, no re-sort, no count filter or slice)."""
+@pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+def test_profile_and_already_played_use_every_play_in_rank_order() -> None:
+    """Proves: the taste profile and the builders get every play, once-played ones included, in rank order."""
     db = _make_db()
     plays = [
         {"file_id": "nom1-b", "playcount": 3, "last_played": 1},
         {"file_id": "nom1-a", "playcount": 90, "last_played": 2},
         {"file_id": "nom1-c", "playcount": 1, "last_played": 3},
+        {"file_id": "nom1-d", "playcount": 2, "last_played": 4},
     ]
     builder = MagicMock(return_value=[])
 
     with (
-        patch("nomarr.workflows.navidrome.generate_playlists_wf.compute_taste_profile", return_value=_profile()),
+        patch(
+            "nomarr.workflows.navidrome.generate_playlists_wf.compute_taste_profile", return_value=_profile()
+        ) as profile,
         patch.dict("nomarr.workflows.navidrome.generate_playlists_wf._BUILDERS", {"familiar": builder}, clear=False),
     ):
         generate_playlists(
@@ -234,6 +238,7 @@ def test_plays_reach_builders_in_request_order_unfiltered() -> None:
             min_songs=1,
         )
 
+    assert profile.call_args.kwargs["top_plays"] == plays
     ctx = builder.call_args.args[1]
-    assert ctx["played_file_ids"] == ["nom1-b", "nom1-a", "nom1-c"]
+    assert ctx["played_file_ids"] == ["nom1-b", "nom1-a", "nom1-c", "nom1-d"]
     assert ctx["played_tracks"] == plays

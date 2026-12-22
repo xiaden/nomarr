@@ -167,7 +167,11 @@ def scan_library_full_workflow(
         get_cached_folders(db, library)
 
         # Step 3 — Discover folders on disk and track uninspected scope
-        discovery = discover_library_folders(library_root, [library_root])
+        discovery = discover_library_folders(
+            library_root,
+            [library_root],
+            on_found=lambda found: update_scan_progress(db, library, total=found),
+        )
         all_folders = discovery.folders
         discovered_folder_paths = {f.rel_path for f in all_folders}
         uninspected_folder_paths = set(discovery.uninspected_rel_paths)

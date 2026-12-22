@@ -399,21 +399,32 @@ class LibrarySongsDb:
         return candidates
 
     def list_songs_in_any_state(
-        self, states: Sequence[str], *, library: LibraryIdentity, limit: int | None = None
+        self,
+        states: Sequence[str],
+        *,
+        library: LibraryIdentity,
+        excluding_states: Sequence[str] = (),
+        limit: int | None = None,
     ) -> list[SongStateCandidate]:
-        """The library's songs in any of *states*, by normalized path; limit applied in SQL."""
+        """The library's songs in any of *states* and none of *excluding_states*, by path; limit in SQL."""
         library_id = self._try_resolve_library_identity(library)
         if library_id is None:
             return []
-        song_ids = self._song_state_repo.list_library_song_ids_in_states(library_id, states, limit=limit)
+        song_ids = self._song_state_repo.list_library_song_ids_in_states(
+            library_id, states, excluding_states=excluding_states, limit=limit
+        )
         return self._candidates_for_song_ids(song_ids)
 
-    def count_songs_in_any_state(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
-        """Count the library's distinct songs in any of *states* (in SQL)."""
+    def count_songs_in_any_state(
+        self, states: Sequence[str], *, library: LibraryIdentity, excluding_states: Sequence[str] = ()
+    ) -> int:
+        """Count the library's distinct songs in any of *states* and none of *excluding_states* (in SQL)."""
         library_id = self._try_resolve_library_identity(library)
         if library_id is None:
             return 0
-        return self._song_state_repo.count_library_songs_in_states(library_id, states)
+        return self._song_state_repo.count_library_songs_in_states(
+            library_id, states, excluding_states=excluding_states
+        )
 
     def search_song_page(
         self,
@@ -1202,6 +1213,18 @@ class LibrarySongsDb:
         if self._folder_repo.get_folder_id_by_path(library_id, folder.path) is None:
             return self.add_library_folder(library, folder)
         return self.replace_library_folder(library, folder.path, folder)
+
+    def advance_folder_mtime(
+        self, library: Library, folder_path: str, *, expected_mtime: int, file_count: int, new_mtime: int
+    ) -> bool:
+        """Compare-and-set a cached folder mtime (see ``FolderRepository.advance_folder_mtime``)."""
+        return self._folder_repo.advance_folder_mtime(
+            self._resolve_library_id(library),
+            folder_path,
+            expected_mtime=expected_mtime,
+            file_count=file_count,
+            new_mtime=new_mtime,
+        )
 
     def replace_library_folders(self, library: Library, folders: list[LibraryFolder]) -> None:
         """Replace all folders linked to a library.

@@ -22,7 +22,7 @@ from nomarr.facades.mood_mix import (
 from nomarr.facades.navidrome import (
     NavidromeFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
 )
-from nomarr.helpers.constants import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
+from nomarr.helpers.constants import PLAYLIST_TOP_PLAYS
 from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_MAX
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
@@ -101,7 +101,8 @@ async def navidrome_similar_tracks(
         body.backbone_id,
     )
     try:
-        results = svc.get_similar_tracks(
+        results = await asyncio.to_thread(
+            svc.get_similar_tracks,
             seed_descriptor=body.seed.model_dump(),
             count=body.count,
             backbone_id=body.backbone_id,
@@ -240,7 +241,7 @@ class Play(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     track: PlayedTrack
-    playcount: int = Field(ge=PLAYLIST_MIN_PLAY_COUNT)
+    playcount: int = Field(ge=1)
     last_played: int = Field(description="Unix time of the last play, in seconds.")
 
 
@@ -293,7 +294,9 @@ async def navidrome_generate_playlists(
     portable track descriptors the plugin resolves to Navidrome mediafile IDs.
     """
     # Plays resolve to song tokens in request order; plays matching no song are counted, not sent on.
-    tokens = svc.resolve_descriptors_to_tokens([cast("TrackDescriptor", p.track.model_dump()) for p in body.plays])
+    tokens = await asyncio.to_thread(
+        svc.resolve_descriptors_to_tokens, [cast("TrackDescriptor", p.track.model_dump()) for p in body.plays]
+    )
     top_plays: list[TrackPlayData] = []
     missing_songs = 0
     for p, token in zip(body.plays, tokens, strict=True):
@@ -312,7 +315,8 @@ async def navidrome_generate_playlists(
         body.max_songs,
     )
     try:
-        result = svc.generate_playlists(
+        result = await asyncio.to_thread(
+            svc.generate_playlists,
             user_id=body.user_id,
             top_plays=top_plays,
             enabled_types=[body.playlist_type],
@@ -345,7 +349,7 @@ async def navidrome_generate_playlists(
     all_file_ids = list({fid for playlist in result.playlists for fid in playlist["file_ids"]})
     descriptor_map: dict[str, TrackDescriptor] = {}
     if all_file_ids:
-        resolution = svc.resolve_files_to_descriptors(all_file_ids)
+        resolution = await asyncio.to_thread(svc.resolve_files_to_descriptors, all_file_ids)
         descriptor_map = resolution.descriptors
         if resolution.missing_songs or resolution.refused_songs:
             # Songs removed between generation and resolution: the lists leave them out.

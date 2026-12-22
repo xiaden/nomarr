@@ -408,14 +408,17 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
+    # Releasing a crashed file without a mark re-claims it at once, ~750 retries an hour per undecodable file.
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+    @pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
     @pytest.mark.unit
+    @patch(_PATCH_TRANSITION)
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
-    def test_releases_decoder_crash_for_retry(
-        self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim
+    def test_marks_decoder_crash_errored_and_releases(
+        self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim, mock_transition
     ):
         mock_self = _make_worker_self()
         mock_db = MagicMock()
@@ -439,6 +442,7 @@ class TestProcessClaimedFile:
         )
 
         assert result == (None, False)
+        mock_transition.assert_called_once_with(mock_db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 

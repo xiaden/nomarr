@@ -10,13 +10,18 @@ Provides filesystem discovery and scan planning as separate concerns:
 import logging
 import os
 import stat
-from concurrent.futures import ThreadPoolExecutor
+import threading
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from nomarr.helpers.constants.concurrency_limits import DISCOVERY_CONCURRENCY
+from nomarr.helpers.constants.library_layout import SHARED_IGNORE_DIR_NAME
+from nomarr.helpers.constants.worker_limits import DISCOVERY_PROGRESS_INTERVAL_MS
 from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import classify_os_error
+from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +75,7 @@ class FolderDiscovery:
 def discover_library_folders(
     library_root: Path,
     scan_paths: list[Path],
+    on_found: Callable[[int], None] | None = None,
 ) -> FolderDiscovery:
     """Walk the filesystem and discover all folders containing audio files.
 
@@ -84,6 +90,10 @@ def discover_library_folders(
     Args:
         library_root: Absolute path to library root
         scan_paths: Paths to walk (typically ``[library_root]``)
+        on_found: Called on the calling thread, at most once per
+            ``DISCOVERY_PROGRESS_INTERVAL_MS``, with the number of audio files
+            counted so far, so a long walk can show a growing count, and
+            once more with the final count when the walk is done.
 
     Returns:
         :class:`FolderDiscovery` with :class:`FolderMetadata` for every folder
@@ -110,15 +120,41 @@ def discover_library_folders(
     def _measure(dirpath: str) -> tuple[int, FolderMeasurement]:
         return _get_folder_mtime(dirpath), _count_audio_files_in_folder(dirpath)
 
+    found = 0
+    found_lock = threading.Lock()
+    last_report = internal_ms().value
+
+    def _count_found(measured: Future[tuple[int, FolderMeasurement]]) -> None:
+        nonlocal found
+        if measured.exception() is None:
+            with found_lock:
+                found += measured.result()[1].file_count
+
+    def _report() -> None:
+        nonlocal last_report
+        if on_found is None or internal_ms().value - last_report < DISCOVERY_PROGRESS_INTERVAL_MS:
+            return
+        last_report = internal_ms().value
+        with found_lock:
+            so_far = found
+        on_found(so_far)
+
     # Walk in order, measure folders in parallel, then collect in walk order so
     # the result is the same as measuring one folder at a time.
     with ThreadPoolExecutor(max_workers=DISCOVERY_CONCURRENCY, thread_name_prefix="discover") as pool:
-        walked = [
-            (dirpath, frozenset(dirnames) | frozenset(filenames), pool.submit(_measure, dirpath))
-            for scan_path in scan_paths
-            for dirpath, dirnames, filenames in os.walk(str(scan_path), onerror=_on_walk_error)
-        ]
+        walked: list[tuple[str, frozenset[str], Future[tuple[int, FolderMeasurement]]]] = []
+        for scan_path in scan_paths:
+            for dirpath, dirnames, filenames in os.walk(str(scan_path), onerror=_on_walk_error):
+                if Path(dirpath) == library_root and SHARED_IGNORE_DIR_NAME in dirnames:
+                    dirnames.remove(
+                        SHARED_IGNORE_DIR_NAME
+                    )  # other programs' files and Nomarr's work folder, never songs
+                measured = pool.submit(_measure, dirpath)
+                measured.add_done_callback(_count_found)
+                walked.append((dirpath, frozenset(dirnames) | frozenset(filenames), measured))
+                _report()
         for dirpath, entries, measured in walked:
+            _report()
             try:
                 folder_mtime, measurement = measured.result()
             except OSError as e:
@@ -145,11 +181,22 @@ def discover_library_folders(
                 ),
             )
 
+    if on_found is not None:
+        on_found(found)
+
     return FolderDiscovery(
         folders=folders,
         uninspected_rel_paths=uninspected,
         enumerated_entries=enumerated,
     )
+
+
+def measure_folder(folder_path: Path) -> tuple[int, int] | None:
+    """Return one folder's ``(mtime_ms, audio_file_count)``, or ``None`` if it cannot be read."""
+    try:
+        return _get_folder_mtime(str(folder_path)), _count_audio_files_in_folder(str(folder_path)).file_count
+    except OSError:
+        return None
 
 
 # Component-private helpers

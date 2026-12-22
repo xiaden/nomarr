@@ -13,6 +13,7 @@ from sqlalchemy import and_, delete, distinct, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.file_states import (
+    STATE_ERRORED,
     STATE_NOT_HYDRATED,
     STATE_TAGS_CURRENT,
     STATE_TAGS_NOT_FRESH,
@@ -242,13 +243,22 @@ class PipelineRepository:
                     allowed = values[WRITE_STATE_FIELD] != WRITE_IN_PROGRESS
                     target_axis, target_value = SCAN_STATE_FIELD, SCAN_IN_PROGRESS
                 else:
+                    # Songs still waiting for hydration. An errored one is not waiting:
+                    # it is retried only by Retry errored, and the write skips it.
+                    errored = (
+                        select(_SSA.c.song_id).join(_SS, _SS.c.id == _SSA.c.state_id).where(_SS.c.name == STATE_ERRORED)
+                    )
                     not_hydrated_count = int(
                         self._session.execute(
                             select(func.count(distinct(_S.c.id)))
                             .select_from(
                                 _S.join(_SSA, _S.c.id == _SSA.c.song_id).join(_SS, _SS.c.id == _SSA.c.state_id)
                             )
-                            .where(_S.c.library_id == library_id, _SS.c.name == STATE_NOT_HYDRATED)
+                            .where(
+                                _S.c.library_id == library_id,
+                                _SS.c.name == STATE_NOT_HYDRATED,
+                                _S.c.id.not_in(errored),
+                            )
                         ).scalar()
                         or 0
                     )

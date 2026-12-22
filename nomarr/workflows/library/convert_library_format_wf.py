@@ -5,7 +5,7 @@ Per song, in this order, so a failure at any step leaves the original in place:
 1. Claim the song, so ML workers leave the file alone while it changes.
 2. Probe the file, decide (convert or skip), and assess the source: its format
    and, the first time only, whether it is worth re-acquiring.
-3. Encode into a hidden temp file next to the original, check it decodes, has
+3. Encode into a temp file in the library's work folder (``work_dir_comp``), check it decodes, has
    the target codec and the original's length, copy the cover art, and write
    the song's ``nom:`` tags and curated fields into it, as the tag-write job
    would, in the new format's own style.
@@ -45,6 +45,7 @@ from nomarr.components.library.library_song_mutation_comp import set_chromaprint
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
+from nomarr.components.library.work_dir_comp import temp_path_for
 from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, standard_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
@@ -73,7 +74,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_TEMP_SUFFIX = ".nomarr-convert"  # hidden, non-audio name: watchers and scans ignore it
+_TEMP_SUFFIX = ".nomarr-convert"  # non-audio name: watchers and scans ignore it
 _MAX_LISTED_FAILURES = 200
 
 
@@ -150,7 +151,7 @@ def convert_library_format_workflow(
                     result.busy += 1
                     done += 1
                     continue
-                in_flight[pool.submit(_work, item, policy, soxr)] = item
+                in_flight[pool.submit(_work, item, policy, soxr, Path(library.root_path))] = item
             if not in_flight:
                 break
             finished, _ = wait(in_flight, return_when=FIRST_COMPLETED)
@@ -213,7 +214,7 @@ def _prepare(
     )
 
 
-def _work(item: _Item, policy: FormatPolicy, soxr: bool) -> _Work:
+def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> _Work:
     """File work for one song (worker thread): probe, assess, decide, encode into a temp file."""
     song = item.song
     source_path = Path(song.path)
@@ -241,7 +242,10 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool) -> _Work:
     dest = Path(new_path)
     if dest != source_path and (dest.exists() or dest.is_symlink()):
         return _Work("skip", reason=f"{dest.name} already exists", source=source, reacquire=reacquire)
-    temp = source_path.with_name(f".{source_path.name}{_TEMP_SUFFIX}")
+    try:
+        temp = temp_path_for(library_root, dest, _TEMP_SUFFIX)
+    except OSError as exc:
+        return _Work("fail", reason=f"cannot prepare a temp file: {exc}")
     try:
         converted = transcode(source_path, temp, audio, policy, soxr=soxr)
         standard = standard_changes(item.assignments, item.library_path) if item.library_path is not None else {}

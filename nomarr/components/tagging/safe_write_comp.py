@@ -4,9 +4,13 @@ Implements copy-modify-verify-replace pattern to prevent file corruption
 during tag writing. If a crash occurs during write, the original file
 remains intact.
 
-Two strategies:
-1. Hardlink replacement (preferred): Uses temp folder, atomic backup-link swap
-2. Fallback replacement: Uses a same-directory temp file + os.replace (modifies folder mtime)
+Two strategies, both through the library's work folder (``work_dir_comp``):
+1. Hardlink replacement (preferred): temp copy and backup link in the work folder,
+   then an atomic swap onto the song
+2. Fallback replacement (no hard links): temp copy + os.replace; the temp copy sits
+   beside the song only when the song is on another mount than the work folder
+
+Either way the final rename moves the song folder's mtime.
 
 Verification: After writing to the temp copy, audio properties (duration,
 sample rate, channels) are probed using mutagen (header read only, no decode)
@@ -17,9 +21,11 @@ playable audio file with the same content shape.
 from __future__ import annotations
 
 import contextlib
+import errno
 import logging
 import os
 import shutil
+import threading
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -28,6 +34,13 @@ import mutagen
 from mutagen import MutagenError
 from mutagen.oggopus import OggOpusInfo
 
+from nomarr.components.library.work_dir_comp import (
+    discard_backup,
+    ensure_work_dir,
+    link_backup,
+    same_device,
+    temp_path_for,
+)
 from nomarr.helpers.fs_contract import FsFact, fact_from_error
 
 if TYPE_CHECKING:
@@ -38,9 +51,6 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.path_dto import LibraryPath
 
 logger = logging.getLogger(__name__)
-
-# Temp folder name - ignored by music libraries and git
-TEMP_FOLDER_NAME = ".ignore"
 
 # Tolerance for duration comparison — allows for container rounding differences
 DURATION_TOLERANCE_S = 1.0
@@ -124,33 +134,69 @@ def _check_audio_properties(original: _AudioProperties, after: _AudioProperties)
     )
 
 
-def _get_temp_folder(library_root: Path) -> Path:
-    """Get or create the temp folder in library root."""
-    temp_folder = library_root / TEMP_FOLDER_NAME
-    temp_folder.mkdir(exist_ok=True)
-    return temp_folder
+# errnos from ``os.link`` meaning "this filesystem makes no hard links"; seeing one on a
+# real backup link drops the cached probe so the next write probes again.
+_LINK_UNSUPPORTED_ERRNOS = frozenset({errno.EPERM, errno.EXDEV, errno.ENOSYS, errno.EOPNOTSUPP, errno.EMLINK})
+
+_probe_lock = threading.Lock()
+# (work folder, its st_dev) -> whether that filesystem makes hard links (#176)
+_hardlink_probes: dict[tuple[str, int], bool] = {}
+
+
+def _probe_key(temp_folder: Path) -> tuple[str, int] | None:
+    try:
+        return (str(temp_folder), os.stat(temp_folder).st_dev)
+    except OSError:
+        return None
 
 
 def _supports_hardlinks(source: Path, temp_folder: Path) -> bool:
-    """Check if filesystem supports hardlinks between source and temp folder."""
-    test_file = temp_folder / f".hardlink_test_{uuid.uuid4().hex}"
+    """Whether ``source`` can be backup-linked and swapped through the work folder.
+
+    True when the song shares the work folder's filesystem and that filesystem makes
+    hard links. The same-device check runs per song; the link probe runs once per work
+    folder and filesystem, since its answer does not change between songs (#176).
+    """
+    try:
+        if not same_device(source.parent, temp_folder):
+            return False
+    except OSError:
+        return False
+    key = _probe_key(temp_folder)
+    if key is not None:
+        with _probe_lock:
+            cached = _hardlink_probes.get(key)
+        if cached is not None:
+            return cached
+    result = _probe_hardlinks(temp_folder)
+    if key is not None:
+        with _probe_lock:
+            _hardlink_probes[key] = result
+    return result
+
+
+def _forget_hardlink_probe(temp_folder: Path) -> None:
+    key = _probe_key(temp_folder)
+    if key is not None:
+        with _probe_lock:
+            _hardlink_probes.pop(key, None)
+
+
+def _probe_hardlinks(temp_folder: Path) -> bool:
+    """Link two files inside the work folder only, so nothing is created in the song's folder."""
+    token = uuid.uuid4().hex
+    test_file = temp_folder / f".hardlink_test_{token}"
+    test_link = temp_folder / f".hardlink_test_{token}.link"
     try:
         test_file.touch()
-        test_link = source.parent / f".hardlink_test_{uuid.uuid4().hex}"
-        try:
-            os.link(test_file, test_link)
-            test_link.unlink()
-            return True
-        except OSError:
-            return False
-        finally:
-            if test_link.exists():
-                test_link.unlink()
+        os.link(test_file, test_link)
+        return True
     except OSError:
         return False
     finally:
-        if test_file.exists():
-            test_file.unlink()
+        for path in (test_link, test_file):
+            with contextlib.suppress(OSError):
+                path.unlink()
 
 
 def safe_write_tags(
@@ -212,22 +258,20 @@ def safe_write_tags(
 
     # Try hardlink approach first
     try:
-        temp_folder = _get_temp_folder(library_root)
+        temp_folder = ensure_work_dir(library_root)
     except OSError as exc:
-        logger.exception(f"[tagging] Failed to prepare temp folder: {exc}")
-        return SafeWriteResult(
-            success=False,
-            fs_fact=fact_from_error(exc, path=str(library_root / TEMP_FOLDER_NAME)),
-        )
+        logger.exception(f"[tagging] Failed to prepare the work folder: {exc}")
+        return SafeWriteResult(success=False, fs_fact=fact_from_error(exc, path=str(library_root)))
     use_hardlink = _supports_hardlinks(original_path, temp_folder)
 
     if use_hardlink:
-        return _safe_write_hardlink(original_path, temp_folder, filename, original_props, write_fn)
-    return _safe_write_fallback(original_path, original_props, write_fn)
+        return _safe_write_hardlink(original_path, library_root, temp_folder, filename, original_props, write_fn)
+    return _safe_write_fallback(original_path, library_root, original_props, write_fn)
 
 
 def _safe_write_hardlink(
     original_path: Path,
+    library_root: Path,
     temp_folder: Path,
     filename: str,
     original_props: _AudioProperties,
@@ -254,10 +298,11 @@ def _safe_write_hardlink(
         # Step 4: Atomic backup-link swap. Create a namespaced, non-audio backup hardlink
         # first so the original is never absent, then swap in the new content atomically,
         # then best-effort remove only this call's backup.
-        backup_path = original_path.parent / f".{original_path.name}.{uuid.uuid4().hex}.nomarr-bak"
         try:
-            os.link(original_path, backup_path)
+            backup_path = link_backup(library_root, original_path)
         except OSError as exc:
+            if exc.errno in _LINK_UNSUPPORTED_ERRNOS:
+                _forget_hardlink_probe(temp_folder)
             return SafeWriteResult(
                 success=False,
                 fs_fact=fact_from_error(exc, path=str(original_path)),
@@ -272,7 +317,7 @@ def _safe_write_hardlink(
             os.replace(temp_path, original_path)
         except OSError as exc:
             with contextlib.suppress(OSError):
-                backup_path.unlink()
+                discard_backup(library_root, backup_path)
             return SafeWriteResult(
                 success=False,
                 fs_fact=fact_from_error(exc, path=str(original_path)),
@@ -281,7 +326,7 @@ def _safe_write_hardlink(
 
         advisory_fact: FsFact | None = None
         try:
-            backup_path.unlink()
+            discard_backup(library_root, backup_path)
         except OSError as exc:
             # The write already succeeded; the backup cleanup failure is advisory only.
             advisory_fact = fact_from_error(exc, path=str(backup_path))
@@ -315,11 +360,15 @@ def _safe_write_hardlink(
 
 def _safe_write_fallback(
     original_path: Path,
+    library_root: Path,
     original_props: _AudioProperties,
     write_fn: Callable[[Path], None],
 ) -> SafeWriteResult:
-    """Safe write using a same-directory temp file + atomic ``os.replace``."""
-    temp_path = original_path.parent / f".{original_path.name}.{uuid.uuid4().hex}.nomarr-tmp"
+    """Safe write through a temp copy (work folder, or beside the song on another mount) + ``os.replace``."""
+    try:
+        temp_path = temp_path_for(library_root, original_path, ".nomarr-tmp")
+    except OSError as exc:
+        return SafeWriteResult(success=False, fs_fact=fact_from_error(exc, path=str(library_root)))
 
     try:
         # Step 1: Copy original to the same-directory temp

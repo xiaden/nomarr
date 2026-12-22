@@ -221,6 +221,28 @@ def save_folder_record(
     db.library.save_library_folder(library, _folder_value(rel_path, mtime, file_count))
 
 
+def keep_folder_cache_after_own_writes(
+    db: Database,
+    library: Library,
+    rel_path: str,
+    before: tuple[int, int] | None,
+    after: tuple[int, int] | None,
+) -> bool:
+    """Carry a folder's cache over Nomarr's own tag writes, so a quick scan still skips it.
+
+    A tag write replaces files by rename, which moves the folder's mtime. ``before`` and
+    ``after`` are ``(mtime_ms, audio_file_count)`` read just before the first and just
+    after the last write in the folder. The cache moves to ``after`` only when it still
+    holds ``before`` (nothing changed the folder since it was cached) and the audio file
+    count is unchanged; otherwise it is left alone and the next scan reads the folder.
+    """
+    if not rel_path or before is None or after is None or before[1] != after[1] or before[0] == after[0]:
+        return False
+    return db.library.advance_folder_mtime(
+        library, rel_path, expected_mtime=before[0], file_count=before[1], new_mtime=after[0]
+    )
+
+
 def cleanup_stale_folders(
     db: Database,
     library: Library,

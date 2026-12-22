@@ -29,3 +29,7 @@ TAGGER_WORKER_COUNT_MAX = 8
 #: refused waits this long, doubling per refusal up to the maximum, before it claims again.
 HYDRATION_DEFER_INITIAL_S = 1.0
 HYDRATION_DEFER_MAX_S = 15.0
+
+#: While a scan is still finding files, its running count of audio files found is
+#: written at most this often, so the UI can count up without a write per folder.
+DISCOVERY_PROGRESS_INTERVAL_MS = 1000
