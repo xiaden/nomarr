@@ -13,6 +13,7 @@ from nomarr.interfaces.api.types.analytics_types import (
     CollectionOverviewResponse,
     MoodAnalysisResponse,
     MoodDistributionResponse,
+    MoodTierCountsResponse,
     TagCoOccurrenceRequest,
     TagCoOccurrencesResponse,
     TagCorrelationsResponse,
@@ -63,6 +64,28 @@ async def web_analytics_mood_distribution(
         raise HTTPException(
             status_code=500,
             detail=sanitize_exception_message(e, "Failed to get mood distribution"),
+        ) from e
+
+
+@router.get("/mood-tier-counts", dependencies=[Depends(verify_session)])
+async def web_analytics_mood_tier_counts(
+    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
+    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_id: str | None = None,
+) -> MoodTierCountsResponse:
+    """Get how many songs carry each mood in each tier (strict, regular, loose).
+
+    Optionally filtered by library.
+    """
+    library = await resolve_optional_library(library_service, library_id)
+    try:
+        result = await asyncio.to_thread(analytics_service.get_mood_tier_counts_with_result, library=library)
+        return MoodTierCountsResponse.from_dto(result)
+    except Exception as e:
+        logger.exception("[Web API] Error getting mood tier counts")
+        raise HTTPException(
+            status_code=500,
+            detail=sanitize_exception_message(e, "Failed to get mood tier counts"),
         ) from e
 
 

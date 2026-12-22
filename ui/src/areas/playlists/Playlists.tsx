@@ -8,7 +8,7 @@ import { SmartPlaylists } from "./Smart";
 
 export function Playlists() {
   return (
-    <AreaPage title="Playlists" blurb="Smart playlists from your tags, imports, and Navidrome">
+    <AreaPage area="playlists">
       <Tabs
         tabs={[
           { value: "smart", label: "Smart playlists", content: <SmartPlaylists /> },

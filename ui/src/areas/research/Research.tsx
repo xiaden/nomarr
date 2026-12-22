@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
 
 import { AreaPage } from "@/areas/AreaPage";
 import { CLEAR_RESEARCH_BODY, RESEARCH_INTRO } from "@/copy/research";
 import { api } from "@/lib/api";
 import { Card } from "@/ui/Card";
 import { ConfirmButton } from "@/ui/Confirm";
+import { Advanced } from "@/ui/Layers";
 import { Tabs } from "@/ui/Tabs";
 
 import { CalibrationTab } from "./Calibration";
@@ -15,6 +17,7 @@ import { InspectTab } from "./Inspect";
 import { ModelsTab } from "./Models";
 import { RelationsTab } from "./Relations";
 import { VectorsTab } from "./Vectors";
+import { Status } from "@/ui/Status";
 
 /** Deletes every experiment's votes and history (Compare, Duels, Moods); library data is untouched. */
 function ClearResearch() {
@@ -28,7 +31,7 @@ function ClearResearch() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["research"] }),
   });
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <ConfirmButton
         title="Clear all research?"
         body={CLEAR_RESEARCH_BODY}
@@ -39,17 +42,24 @@ function ClearResearch() {
         Clear research data
       </ConfirmButton>
       {clear.isSuccess && <p className="text-sm text-muted">Research cleared.</p>}
-      {clear.error && <p className="text-sm text-alert">{clear.error.message}</p>}
+      {clear.error && <Status kind="error">{clear.error.message}</Status>}
     </div>
   );
 }
 
+/** Data views (the default Calibration tab and Relations) use the wide page. */
+const WIDE_TABS = ["calibration", "relations"];
+
 export function Research() {
+  const [params] = useSearchParams();
+  const tab = params.get("tab") ?? "calibration";
   return (
-    <AreaPage title="Research" blurb="Look under the hood">
+    <AreaPage area="research" wide={WIDE_TABS.includes(tab)}>
       <Card>
         <p className="text-sm text-muted">{RESEARCH_INTRO}</p>
-        <ClearResearch />
+        <Advanced id="research.clear" title="Clear research data">
+          <ClearResearch />
+        </Advanced>
       </Card>
       <Tabs
         tabs={[

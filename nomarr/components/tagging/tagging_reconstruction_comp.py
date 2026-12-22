@@ -305,21 +305,3 @@ def head_scores_from_outputs(head_outputs: list[HeadOutput]) -> tuple[HeadScore,
             continue
         scores[name] = HeadScore(name=name, value=str(float(output.value)))
     return tuple(scores.values())
-
-
-def reconstruct_head_outputs_from_stats(
-    *,
-    output_streams: list[LoadedOutputStream],
-    head_infos: list[HeadInfo],
-    calibrations: Mapping[tuple[str, str], dict[str, Any]] | None = None,
-    stability_thresholds: StabilityThresholds | None = None,
-    regression_thresholds: RegressionThresholds | None = None,
-) -> list[HeadOutput]:
-    """Compatibility alias for stream-based reconstruction (delegates to reconstruct_head_outputs_from_streams)."""
-    return reconstruct_head_outputs_from_streams(
-        output_streams=output_streams,
-        head_infos=head_infos,
-        calibrations=calibrations,
-        stability_thresholds=stability_thresholds,
-        regression_thresholds=regression_thresholds,
-    )

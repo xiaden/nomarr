@@ -176,10 +176,6 @@ class SongSyncResult:
     updated: int = 0
     removed: int = 0
 
-    @property
-    def created(self) -> int:
-        return self.added
-
 
 @dataclass(frozen=True, slots=True)
 class SongReplacementInput:

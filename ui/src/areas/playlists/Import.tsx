@@ -12,6 +12,8 @@ import { Select } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 import { PlayButton } from "@/ui/PlayButton";
+import { Status } from "@/ui/Status";
+import { SearchField } from "@/ui/SearchField";
 
 export function ImportPlaylist() {
   const libraries = useLibraries();
@@ -35,16 +37,19 @@ export function ImportPlaylist() {
         <CardTitle>Bring in a playlist</CardTitle>
         <p className="mb-4 text-sm text-muted">{IMPORT_INTRO}</p>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
-            <Link2 className="size-4 text-faint" />
-            <input
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              placeholder="https://open.spotify.com/playlist/… or https://www.deezer.com/playlist/…"
-              className="h-10 w-full bg-transparent outline-none"
-            />
-          </label>
-          <Button tone="primary" disabled={!url.trim() || convert.isPending} onClick={() => convert.mutate()}>
+          <SearchField
+            className="flex-1"
+            icon={Link2}
+            label="Playlist link"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://open.spotify.com/playlist/… or https://www.deezer.com/playlist/…"
+          />
+          <Button
+            tone={result ? "quiet" : "primary"}
+            disabled={!url.trim() || convert.isPending}
+            onClick={() => convert.mutate()}
+          >
             {convert.isPending ? "Matching…" : "Match tracks"}
           </Button>
         </div>
@@ -58,7 +63,11 @@ export function ImportPlaylist() {
             ))}
           </Select>
         </Advanced>
-        {convert.isError && <p className="mt-2 text-sm text-alert">{convert.error.message}</p>}
+        {convert.isError && (
+          <Status kind="error" className="mt-2">
+            {convert.error.message}
+          </Status>
+        )}
       </Card>
 
       {result && (
@@ -90,7 +99,7 @@ export function ImportPlaylist() {
               <summary className="cursor-pointer text-muted">Not in your library ({unmatched.length})</summary>
               <ul className="mt-2 flex flex-col gap-1">
                 {unmatched.map((track) => (
-                  <li key={track.position} className="text-faint">
+                  <li key={track.position} className="text-muted">
                     {track.title} · {track.artist}
                   </li>
                 ))}
@@ -99,10 +108,26 @@ export function ImportPlaylist() {
           )}
           <Advanced id="playlists.import-detail" title="Every match">
             <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-muted">
+                  <th scope="col" className="py-1 pr-2 font-medium">
+                    Result
+                  </th>
+                  <th scope="col" className="pr-2 font-medium">
+                    Track in the playlist
+                  </th>
+                  <th scope="col" className="font-medium">
+                    Song in your library
+                  </th>
+                  <th scope="col" className="pl-2 text-right font-medium">
+                    Match score
+                  </th>
+                </tr>
+              </thead>
               <tbody>
                 {matches.map((match) => (
                   <tr key={match.input_track.position} className="align-top">
-                    <td className="py-0.5 pr-2 text-faint">{match.status}</td>
+                    <td className="py-0.5 pr-2 text-muted">{match.status}</td>
                     <td className="pr-2">
                       {match.input_track.title} · {match.input_track.artist}
                     </td>
@@ -122,7 +147,7 @@ export function ImportPlaylist() {
                         "—"
                       )}
                     </td>
-                    <td className="pl-2 tabular-nums text-faint">{match.confidence.toFixed(2)}</td>
+                    <td className="pl-2 text-right tabular-nums text-muted">{match.confidence.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>

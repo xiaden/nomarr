@@ -75,6 +75,7 @@ dev = [
     "orjson>=3.13.0",
     "pre-commit>=4.7.0",
     "testcontainers[postgres]>=4.15.0",
+    "vulture>=2.16",
 ]
 # Image build stage only (dockerfile `pipelines` stage): builds the fused pipeline graphs from the
 # committed Essentia models. Never installed in the runtime image. PyPI "onnx" is the onnx/onnx
@@ -209,6 +210,8 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "debug_vram.py" = ["E722"]
+# Vulture allowlist: bare `_.name` expressions are the format (each counts as a use)
+"vulture_allowlist.py" = ["B018"]
 "nomarr/helpers/time_helper.py" = ["TID251"]
 "nomarr/components/workers/worker_crash_comp.py" = ["TID251"]
 # Evaluation harness scripts are standalone runners — not nomarr package code
@@ -388,3 +391,18 @@ source_modules = ["nomarr.components", "nomarr.workflows", "nomarr.facades", "no
 forbidden_modules = ["nomarr.persistence.database", "nomarr.persistence.sql", "nomarr.persistence.models", "nomarr.persistence.mappers"]
 allow_indirect_imports = true
 
+
+# Dead-code gate: tests/test_architecture_qc.py::test_no_dead_code runs `vulture` with these settings.
+# Patterns here cover what vulture cannot see through (framework dispatch, serialized fields); the few
+# names that remain are in vulture_allowlist.py, each with the reason it is used.
+[tool.vulture]
+paths = ["nomarr", "vulture_allowlist.py"]
+min_confidence = 60
+# FastAPI route/exception handlers, Pydantic validators and SQLAlchemy event listeners are registered
+# by decorator and called by the framework.
+ignore_decorators = ["@router.*", "@api_app.*", "@integration_router.*", "@model_validator*", "@event.listens_for*"]
+# Module `__getattr__` (PEP 562) is called by the import system.
+ignore_names = ["__getattr__"]
+# Pure data-shape modules: Pydantic response models, result DTOs and SQLAlchemy columns. Their fields are read by
+# serialization (model_dump, FastAPI response_model, the ORM), never by attribute access in our code.
+exclude = ["nomarr/interfaces/api/types/", "nomarr/persistence/models/", "nomarr/helpers/dto/", "nomarr/helpers/config_schema.py"]

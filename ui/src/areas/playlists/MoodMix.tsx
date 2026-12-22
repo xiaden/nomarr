@@ -1,67 +1,53 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { MOOD_MIX_HOW, MOOD_MIX_INTRO } from "@/copy/playlists";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { useSongSearch } from "@/lib/songs";
+import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Select } from "@/ui/Field";
-import { Explain } from "@/ui/Layers";
+import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
-import { ProgressBar } from "@/ui/Progress";
+import { Status } from "@/ui/Status";
+import { SearchField } from "@/ui/SearchField";
+import { IndexState } from "@/ui/IndexState";
 
 type Mood = components["schemas"]["MoodMixStatus"]["moods"][number];
 
-/** The mood mix index: ready, building, not built or failed, with a rebuild button. */
-function IndexState({ status }: { status: components["schemas"]["MoodMixStatus"] | undefined }) {
+/**
+ * The mood mix index. Simple shows it only when something needs saying (building, failed, not built; a missing
+ * index builds by itself). Rebuilding is a power tool, so it lives behind Advanced.
+ */
+function MixIndex({ status }: { status: components["schemas"]["MoodMixStatus"] | undefined }) {
   const queryClient = useQueryClient();
   const rebuild = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/mood-mix/rebuild")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["mood-mix", "status"] }),
   });
-  if (!status) return null;
-  const button = (label: string) => (
-    <Button size="sm" onClick={() => rebuild.mutate()} disabled={rebuild.isPending}>
-      <RefreshCw className="size-4" /> {label}
-    </Button>
-  );
-  if (status.building) {
-    return (
-      <div className="mt-2 flex flex-col gap-2 text-sm text-muted">
-        {status.ready ? "Updating the mood mix index for new or re-analysed songs…" : "Building the mood mix index…"}
-        <ProgressBar done={status.done ?? 0} total={status.total ?? 0} />
-      </div>
-    );
-  }
-  if (status.error) {
-    return (
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-alert">
-        Building the mood mix index failed: {status.error}
-        {status.gave_up ? (
-          button("Try again")
-        ) : (
-          <span className="text-muted">Nomarr tries again with the next mood mix.</span>
-        )}
-      </div>
-    );
-  }
-  if (!status.ready) {
-    return (
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
-        The mood mix index isn&apos;t built yet. Nomarr builds it once songs are analysed. {button("Build it now")}
-      </div>
-    );
-  }
+  const quiet = status?.ready && !status.building && !status.error;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-faint">
-      {status.stale
-        ? "Some songs changed since the index was built; it updates by itself."
-        : `Index ready · ${status.songs?.toLocaleString() ?? 0} songs`}
-      {button("Rebuild")}
-    </div>
+    <>
+      {!quiet && (
+        <div className="mt-3">
+          <IndexState name="mood mix index" status={status} />
+        </div>
+      )}
+      <Advanced id="playlists.mood-mix-index" title="Mood mix index">
+        <IndexState
+          name="mood mix index"
+          status={status}
+          onBuild={() => rebuild.mutate()}
+          pending={rebuild.isPending}
+        />
+        {rebuild.isError && (
+          <Status kind="error" className="mt-2">
+            {rebuild.error.message}
+          </Status>
+        )}
+      </Advanced>
+    </>
   );
 }
 
@@ -87,28 +73,19 @@ export function MoodMix() {
       <Card>
         <CardTitle>Mood mix</CardTitle>
         <p className="mb-4 text-sm text-muted">{MOOD_MIX_INTRO}</p>
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
-          <Search className="size-4 text-faint" />
-          <input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Find a seed song…"
-            className="h-10 w-full bg-transparent outline-none"
-          />
-        </label>
+        <SearchField
+          label="Find a seed song"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Find a seed song…"
+        />
         {deferred && (
           <ul className="mt-3 max-h-64 overflow-y-auto text-sm">
             {songs.data?.files.map((song) => {
-              const label = `${song.title ?? song.path.split("/").pop()} · ${song.artist ?? ""}`;
+              const label = `${songLabel(song)} · ${song.artist ?? ""}`;
               return (
                 <li key={song.file_id} className="flex items-center gap-1">
-                  <PlayButton
-                    song={{
-                      fileId: song.file_id,
-                      title: song.title ?? song.path.split("/").pop() ?? "",
-                      artist: song.artist,
-                    }}
-                  />
+                  <PlayButton song={toPlayable(song)} />
                   <button
                     type="button"
                     onClick={() => setSeed({ fileId: song.file_id, label })}
@@ -121,11 +98,16 @@ export function MoodMix() {
             })}
           </ul>
         )}
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <span className="min-w-0 flex-1 truncate text-sm">
-            {seed ? <>Seed: {seed.label}</> : <span className="text-faint">No seed song picked yet</span>}
-          </span>
-          <Select value={mood} onChange={(event) => setMood(event.target.value as Mood)} aria-label="Mood">
+        <p className="mt-4 break-words text-sm">
+          {seed ? <>Seed: {seed.label}</> : <span className="text-muted">No seed song picked yet. Search above.</span>}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Select
+            className="w-40"
+            value={mood}
+            onChange={(event) => setMood(event.target.value as Mood)}
+            aria-label="Mood"
+          >
             {(status.data?.moods ?? ["happy"]).map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -134,17 +116,22 @@ export function MoodMix() {
           </Select>
           <Button
             tone="primary"
+            className="shrink-0 whitespace-nowrap"
             disabled={!seed || status.data?.ready === false || mix.isPending}
             onClick={() => mix.mutate()}
           >
             {mix.isPending ? "Mixing…" : "Make mix"}
           </Button>
         </div>
-        <IndexState status={status.data} />
+        <MixIndex status={status.data} />
         <Explain id="playlists.mood-mix" title="How does it work?">
           {MOOD_MIX_HOW}
         </Explain>
-        {mix.isError && <p className="mt-2 text-sm text-alert">{mix.error.message}</p>}
+        {mix.isError && (
+          <Status kind="error" className="mt-2">
+            {mix.error.message}
+          </Status>
+        )}
       </Card>
 
       {mix.data && (
@@ -159,7 +146,7 @@ export function MoodMix() {
               <tbody className="divide-y divide-line">
                 {mix.data.songs.map((song, index) => (
                   <tr key={`${song.file_id ?? song.title}-${index}`}>
-                    <td className="w-8 py-1.5 text-faint">{index + 1}</td>
+                    <td className="w-8 py-1.5 text-muted">{index + 1}</td>
                     <td className="py-1.5">
                       <span className="flex items-center gap-1">
                         {song.file_id && (

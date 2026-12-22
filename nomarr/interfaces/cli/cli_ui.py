@@ -33,17 +33,6 @@ class InfoPanel:
         panel = Panel(content, title=f"[bold]{title}[/bold]", border_style=border_style, box=box.ROUNDED)
         console.print(panel)
 
-    @staticmethod
-    def show_multiple(panels: list[dict[str, str]]) -> None:
-        """Show multiple panels vertically."""
-        for panel_info in panels:
-            InfoPanel.show(
-                panel_info.get("title", "Info"),
-                panel_info.get("content", ""),
-                panel_info.get("border_style", COLOR_INFO),
-            )
-            console.print()  # Blank line between panels
-
 
 def show_spinner(message: str, task_fn: Callable, *args, **kwargs):
     """Show a spinner while executing a task.

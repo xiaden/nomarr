@@ -322,29 +322,6 @@ def _extract_mp3_metadata(file_path: LibraryPath, metadata: dict[str, Any]) -> N
         logger.warning("[metadata_extraction] Failed to extract MP3 tags from %s: %s", file_path, e, exc_info=True)
 
 
-def _get_first(tags: Any, key: str) -> str | None:
-    """Get first value from a tag dict.
-
-    Handles both mutagen tag dicts (which store values as lists) and regular dicts.
-
-    Args:
-        tags: Tag dictionary (supports .get() method)
-        key: Tag key
-
-    Returns:
-        First value as string, or None if not found
-
-    """
-    value = tags.get(key)
-    if value is None:
-        return None
-    if isinstance(value, list) and len(value) > 0:
-        return str(value[0])
-    if isinstance(value, str | int | float):
-        return str(value)
-    return None
-
-
 def compute_chromaprint_for_file(path: LibraryPath) -> str:
     """Compute chromaprint for an audio file.
 

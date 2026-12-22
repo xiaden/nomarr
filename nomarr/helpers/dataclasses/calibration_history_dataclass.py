@@ -73,10 +73,5 @@ class CalibrationHistorySnapshot:
         if self.p5 > self.p95:
             raise ValueError("CalibrationHistorySnapshot.p5 must not exceed p95")
 
-    @property
-    def calibration_key(self) -> str:
-        """Return the stable logical head/label identity."""
-        return f"{self.head_name}:{self.label}"
-
 
 __all__ = ["CalibrationHistorySnapshot"]

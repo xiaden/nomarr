@@ -94,29 +94,6 @@ class ModelRepo:
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
-    def get_models_by_ids(self, model_ids: list[str]) -> list[ModelRecord]:
-        """Return models whose ``id`` is in *model_ids*."""
-        with map_persistence_exceptions(self._session):
-            if not model_ids:
-                return []
-            stmt = select(_T).where(_T.c.id.in_(model_ids))
-            result = self._session.execute(stmt)
-            return [_row_to_dto(r) for r in result.all()]
-
-    def get_enabled_models(self) -> list[ModelRecord]:
-        """Return models where ``enabled = 1``."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T).where(_T.c.enabled == 1)
-            result = self._session.execute(stmt)
-            return [_row_to_dto(r) for r in result.all()]
-
-    def get_by_backbone(self, backbone_id: str) -> list[ModelRecord]:
-        """Return models for a given backbone."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T).where(_T.c.backbone_id == backbone_id)
-            result = self._session.execute(stmt)
-            return [_row_to_dto(r) for r in result.all()]
-
     # ── writes ──────────────────────────────────────────────────
 
     def upsert_model(self, data: dict[str, Any]) -> ModelRecord:

@@ -3,11 +3,13 @@ import { lazy, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
+import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { Login } from "@/app/Login";
 import { Shell } from "@/app/Shell";
 import { PlayerProvider } from "@/lib/player";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSessionToken } from "@/lib/session";
+import { applyStoredTheme } from "@/lib/theme";
 
 import "./styles.css";
 
@@ -20,7 +22,7 @@ const Curate = lazy(() => import("@/areas/curate/Curate").then((m) => ({ default
 const Research = lazy(() => import("@/areas/research/Research").then((m) => ({ default: m.Research })));
 const SettingsArea = lazy(() => import("@/areas/Settings").then((m) => ({ default: m.SettingsArea })));
 
-document.documentElement.dataset.theme = localStorage.getItem("nomarr_theme") === "light" ? "light" : "dark";
+applyStoredTheme();
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -30,32 +32,34 @@ function RequireSession({ children }: { children: ReactNode }) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route
-            element={
-              <RequireSession>
-                <PreferencesProvider>
-                  <PlayerProvider>
-                    <Shell />
-                  </PlayerProvider>
-                </PreferencesProvider>
-              </RequireSession>
-            }
-          >
-            <Route index element={<Home />} />
-            <Route path="pipeline" element={<Pipeline />} />
-            <Route path="explore" element={<Explore />} />
-            <Route path="playlists" element={<Playlists />} />
-            <Route path="curate" element={<Curate />} />
-            <Route path="research" element={<Research />} />
-            <Route path="settings" element={<SettingsArea />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route
+              element={
+                <RequireSession>
+                  <PreferencesProvider>
+                    <PlayerProvider>
+                      <Shell />
+                    </PlayerProvider>
+                  </PreferencesProvider>
+                </RequireSession>
+              }
+            >
+              <Route index element={<Home />} />
+              <Route path="pipeline" element={<Pipeline />} />
+              <Route path="explore" element={<Explore />} />
+              <Route path="playlists" element={<Playlists />} />
+              <Route path="curate" element={<Curate />} />
+              <Route path="research" element={<Research />} />
+              <Route path="settings" element={<SettingsArea />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

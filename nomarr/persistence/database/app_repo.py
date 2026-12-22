@@ -28,7 +28,6 @@ from nomarr.helpers.dataclasses.app_dataclasses import (
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.worker_claim_dataclass import (
-    ClaimRemovalRequest,
     WorkerClaim,
     WorkerClaimIdentity,
 )
@@ -70,6 +69,9 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
+    from nomarr.helpers.dataclasses.worker_claim_dataclass import (
+        ClaimRemovalRequest,
+    )
     from nomarr.persistence.database.library_repo import LibraryRepository
     from nomarr.persistence.database.song_repo import SongRepository
     from nomarr.persistence.database.song_state_repo import SongStateRepository
@@ -166,14 +168,6 @@ class AppRepository:
         self._song_state_repo = song_state_repo
 
     # ── Lock ────────────────────────────────────────────────────
-
-    def insert_lock(self, payload: dict[str, Any]) -> str:
-        """Insert a lock row and return the lock key."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                row = insert_one(_L, payload, session=self._session)
-            self._session.commit()
-            return str(row._mapping["key"])
 
     def upsert_lock(self, resource_id: str, payload: dict[str, Any]) -> None:
         """Insert-or-update a lock keyed on *resource_id*."""
@@ -941,12 +935,6 @@ class AppRepository:
             self._session.commit()
             return deleted
 
-    def _list_claim_rows(self) -> list[Row]:
-        """Return all private worker-claim storage rows."""
-        with map_persistence_exceptions(self._session):
-            result = self._session.execute(select(_WC))
-            return list(result.all())
-
     def _list_claims(self) -> list[WorkerClaim]:
         """Return all resolvable claims as domain values (orphans quarantined)."""
         with map_persistence_exceptions(self._session):
@@ -1147,17 +1135,6 @@ class AppRepository:
             self._session.commit()
 
     # ── maintenance ─────────────────────────────────────────────
-
-    def _delete_all_worker_claims(self) -> None:
-        """Delete all rows from ``worker_claims``.
-
-        Exposed only through the maintenance facade (``db.app.maintenance``); it
-        is deliberately not part of the routine claims intent surface.
-        """
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                self._session.execute(delete(_WC))
-            self._session.commit()
 
     def truncate_health(self) -> None:
         """Delete all rows from ``worker_health``."""

@@ -107,6 +107,26 @@ class TestAnalyticsLibraryScoping:
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=library)
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    def test_mood_tier_counts_returns_each_tier_and_scopes_to_library(
+        self,
+        client: TestClient,
+        mock_library_service: MagicMock,
+        mock_analytics_service: MagicMock,
+    ) -> None:
+        """The mood chart needs songs per mood in each tier."""
+        library = make_library()
+        mock_library_service.get_library_by_name.return_value = library
+        mock_analytics_service.get_mood_tier_counts_with_result.return_value = SimpleNamespace(
+            mood_tier_counts=[SimpleNamespace(mood="happy", strict=1, regular=2, loose=3)]
+        )
+
+        response = client.get("/api/web/analytics/mood-tier-counts", params={"library_id": "Test%20Library"})
+
+        assert response.status_code == 200
+        assert response.json() == {"mood_tier_counts": [{"mood": "happy", "strict": 1, "regular": 2, "loose": 3}]}
+        mock_analytics_service.get_mood_tier_counts_with_result.assert_called_once_with(library=library)
+
+    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     def test_mood_distribution_global_when_no_library_param(
         self,
         client: TestClient,

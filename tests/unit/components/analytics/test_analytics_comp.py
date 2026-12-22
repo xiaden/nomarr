@@ -9,6 +9,7 @@ import pytest
 
 from nomarr.components.analytics.analytics_comp import (
     compute_mood_distribution,
+    compute_mood_tier_counts,
     compute_tag_co_occurrence,
     compute_tag_correlation_matrix,
 )
@@ -206,3 +207,26 @@ class TestComputeTagCoOccurrence:
         params = ComputeTagCoOccurrenceParams(x_tags=x_tags, y_tags=y_tags, tag_data=tag_data)
         result = compute_tag_co_occurrence(params)
         assert result.matrix[0][0] == 0
+
+
+@pytest.mark.unit
+class TestComputeMoodTierCounts:
+    """Tests for ``compute_mood_tier_counts``."""
+
+    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+    def test_each_tier_keeps_its_own_count_ordered_by_count_then_name(self) -> None:
+        """A mood's songs per tier are shown as they are, never summed across tiers."""
+        counts = {
+            ("nom:mood-strict", "Happy"): 1,
+            ("nom:mood-regular", "Happy"): 2,
+            ("nom:mood-loose", "Happy"): 3,
+            ("nom:mood-loose", "Calm"): 3,
+            ("nom:mood-loose", "Dark"): 5,
+            ("nom:genre", "rock"): 9,
+        }
+        result = compute_mood_tier_counts(counts)
+        assert [(i.mood, i.strict, i.regular, i.loose) for i in result] == [
+            ("Dark", 0, 0, 5),
+            ("Happy", 1, 2, 3),
+            ("Calm", 0, 0, 3),
+        ]

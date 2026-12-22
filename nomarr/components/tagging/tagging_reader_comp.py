@@ -15,40 +15,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Default namespace for nomarr tags - must match INTERNAL_NAMESPACE in config_svc.py
-DEFAULT_NAMESPACE = "nom"
-
-
-def read_nomarr_namespace(path: LibraryPath, namespace: str = DEFAULT_NAMESPACE) -> set[str]:
-    """Return the set of nomarr-prefixed tag names found in the file."""
-    try:
-        if not path.is_valid():
-            return set()
-        tags = read_tags_from_file(path, namespace)
-        if tags is None:
-            return set()
-        return {tag.name for tag in tags}
-    except (OSError, ValueError, RuntimeError):
-        return set()
-
-
-# Mood-tier tag names - written in "minimal" mode
-MOOD_TIER_TAGS = {"mood-strict", "mood-regular", "mood-loose"}
-
-
-def infer_write_mode_from_tags(tag_names: set[str]) -> str | None:
-    """Infer write mode from tag names: "none" | "minimal" | "full" | None."""
-    if not tag_names:
-        return "none"
-
-    has_non_mood = any(name not in MOOD_TIER_TAGS for name in tag_names)
-
-    if has_non_mood:
-        return "full"
-    if tag_names & MOOD_TIER_TAGS:  # Has at least one mood tag
-        return "minimal"
-    return None
-
 
 def read_tags_from_file(path: LibraryPath, namespace: str) -> Tags | None:
     """Read namespaced tags from an audio file.

@@ -176,15 +176,6 @@ class LibraryAdminMixin:
             raise ValueError(msg)
         return result
 
-    def is_library_root_configured(self) -> bool:
-        """Check if library_root is configured.
-
-        Returns:
-            True if library_root is set in config
-
-        """
-        return self.cfg.library_root is not None
-
     def list_libraries(self, enabled_only: bool = False) -> list[Library]:
         """List all configured libraries as domain ``Library`` values.
 

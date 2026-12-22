@@ -10,10 +10,8 @@ import logging
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
 
-from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
 from nomarr.workflows.calibration.explain_song_moods_wf import explain_song_moods_workflow
 from nomarr.workflows.calibration.get_calibration_status_wf import get_calibration_status_workflow
-from nomarr.workflows.calibration.write_calibrated_tags_wf import write_calibrated_tags_wf
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -33,18 +31,6 @@ class TaggingApplyMixin:
     cfg: TaggingFacadeConfig
     _config_service: ConfigService
     _pipeline: LibraryPipelineService
-
-    def tag_file(self, file_path: str) -> None:
-        """Write calibrated tags to a single audio file."""
-        params = WriteCalibratedTagsParams(
-            file_path=file_path,
-            models_dir=self.cfg.models_dir,
-            namespace=self.cfg.namespace,
-            version_tag_key=self.cfg.version_tag_key,
-            calibrate_heads=self._config_service.get("calibrate_heads", False),
-        )
-        write_calibrated_tags_wf(db=self.db, params=params)
-        logger.info("Wrote calibrated tags: %s", file_path)
 
     def start_apply_calibration_background(self) -> bool:
         """Start applying calibration to every tagged song. Returns False if already running."""

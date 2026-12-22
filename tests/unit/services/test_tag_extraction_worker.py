@@ -100,3 +100,55 @@ def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
     submitted = db.library.songs.hydrate_song.call_args.args[1]
     assert dict(submitted.entity_tags) == {"isrc": ["GBAAA0000001"]}
     assert not hasattr(submitted, "parsed_nom_tags")
+
+
+# Spec: while a lifecycle operation (a tag write) holds the library, hydration is refused. The
+# worker backs off between attempts instead of claiming and re-reading a file every few
+# milliseconds, says so once per deferral period, and goes back to work when the refusal ends.
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+def test_a_deferred_hydration_backs_off_logs_once_and_resumes(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import threading
+    import time
+
+    from nomarr.helpers.exceptions import LibraryOperationConflict
+    from nomarr.helpers.time_helper import internal_s
+    from nomarr.services.workers import tag_extraction_worker as module
+
+    monkeypatch.setattr(module, "HYDRATION_DEFER_INITIAL_S", 0.05)
+    monkeypatch.setattr(module, "HYDRATION_DEFER_MAX_S", 0.2)
+    monkeypatch.setattr(module, "discover_and_claim_file_for_tags", lambda _db, _worker: _locator())
+    monkeypatch.setattr(module, "release_claim", lambda *_a: None)
+    writing = threading.Event()
+    writing.set()
+    attempts: list[bool] = []
+
+    def refuse_while_writing(_db: object, _song: object) -> None:
+        attempts.append(writing.is_set())
+        if writing.is_set():
+            raise LibraryOperationConflict("hydration", scan_state="not_scanned", tag_write_state="writing")
+
+    monkeypatch.setattr(module, "_process_file", refuse_while_writing)
+    stop = threading.Event()
+    worker = module.TagExtractionWorker(MagicMock(), stop_event=stop)
+    caplog.set_level("INFO")
+    worker.start()
+    try:
+        time.sleep(1.0)
+        deferred_attempts = len(attempts)
+        writing.clear()
+        deadline = internal_s().value + 3.0
+        while not any(not refused for refused in attempts) and internal_s().value < deadline:
+            time.sleep(0.02)
+    finally:
+        stop.set()
+        worker.join(timeout=5)
+
+    # 1 s of refusals at 0.05 s doubling to 0.2 s is about 8 attempts; spinning would be hundreds.
+    assert 2 <= deferred_attempts <= 12
+    messages = [r.getMessage() for r in caplog.records]
+    assert sum("Hydration deferred" in m for m in messages) == 1
+    assert sum("Hydration resumed" in m for m in messages) == 1
+    assert any(not refused for refused in attempts)

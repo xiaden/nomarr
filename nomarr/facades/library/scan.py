@@ -8,10 +8,9 @@ This module handles:
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from nomarr.components.library import (
-    get_library_scan_histories,
     resolve_library_for_scan,
 )
 from nomarr.components.library.library_scan_state_comp import (
@@ -105,18 +104,3 @@ class LibraryScanMixin:
             scanned_at=scanned_at,
             scan_error=scan_error,
         )
-
-    def get_scan_history(self, limit: int = 100) -> list[dict[str, Any]]:
-        """Get recent library scan history from library records.
-
-        Note: Queue-based job history removed in favor of library.scanned_at field.
-        Returns simplified scan info from library records.
-
-        Args:
-            limit: Maximum number of libraries to return
-
-        Returns:
-            List of scan info dicts with library_id (natural name), name, scanned_at, scan_status
-
-        """
-        return get_library_scan_histories(self.db, limit=limit)

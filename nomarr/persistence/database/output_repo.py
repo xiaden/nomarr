@@ -155,15 +155,6 @@ class OutputRepo:
             self._session.commit()
             return output_ids
 
-    def delete_output(self, output_id: str) -> None:
-        """Delete a single model output by stable output identity."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                self._session.execute(delete(_T_OUTPUT).where(_T_OUTPUT.c.output_id == output_id))
-            self._session.commit()
-
-    # ── output streams ──────────────────────────────────────────
-
     def store_output_stream(
         self,
         song_id: int,
@@ -189,6 +180,8 @@ class OutputRepo:
                 )
             self._session.commit()
             return _row_to_stream_record(row)
+
+    # ── output streams ──────────────────────────────────────────
 
     def list_output_streams_for_song(self, song: SongIdentity) -> list[OutputStreamRecord]:
         """Return canonical streams for a semantic song locator.

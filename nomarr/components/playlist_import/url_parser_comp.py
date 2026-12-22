@@ -132,11 +132,6 @@ def parse_playlist_url(url: str) -> ParsedPlaylistUrl:
     )
 
 
-def is_spotify_url(url: str) -> bool:
-    """Check if URL is a Spotify playlist URL."""
-    return bool(_SPOTIFY_WEB_PATTERN.search(url) or _SPOTIFY_URI_PATTERN.search(url))
-
-
 def is_deezer_url(url: str) -> bool:
     """Check if URL is a Deezer playlist URL."""
     return bool(_DEEZER_WEB_PATTERN.search(url) or _is_deezer_short_link(url))

@@ -1,5 +1,6 @@
 import type { Library } from "./libraries";
 import type { LibraryStatus, StatusSnapshot } from "./status";
+import { formatCount } from "@/lib/format";
 
 export type StageKey = "scan" | "analyse" | "calibrate" | "write";
 export type StepState = "waiting" | "active" | "done" | "skipped";
@@ -15,7 +16,7 @@ export interface StageView {
   busy: boolean;
 }
 
-const n = (value: number) => value.toLocaleString();
+const n = (value: number) => formatCount(value);
 
 /** Turn a library's live pipeline state into what the UI says about it. */
 export function describeLibrary(

@@ -1,13 +1,18 @@
-import { PenLine, RefreshCw } from "lucide-react";
+import { PenLine } from "lucide-react";
 
 import { type Library, useLibraryActions } from "@/lib/libraries";
 import { describeLibrary } from "@/lib/stage";
 import { useStatus } from "@/lib/status";
 import { Button } from "@/ui/Button";
 import { ProgressBar } from "@/ui/Progress";
+import { Status } from "@/ui/Status";
 
-/** One library's happy-path status: a sentence, a progress bar, and the obvious next action. */
-export function LibraryNow({ library }: { library: Library }) {
+/**
+ * One library's happy-path status: a sentence and a progress bar.
+ * `withWrite` adds the "Write tags" button when tags are waiting (Pipeline). Home leaves it off:
+ * its next-step line owns the action, so there is one button, not two.
+ */
+export function LibraryNow({ library, withWrite = false }: { library: Library; withWrite?: boolean }) {
   const snapshot = useStatus();
   const status = snapshot?.libraries.find((entry) => entry.library_uuid === library.library_uuid);
   const view = describeLibrary(library, status, snapshot);
@@ -21,19 +26,13 @@ export function LibraryNow({ library }: { library: Library }) {
         {view.detail && <p className="text-sm text-muted">{view.detail}</p>}
       </div>
       {view.progress && <ProgressBar {...view.progress} />}
-      {status?.scan?.error && !view.busy && <p className="text-sm text-alert">Last scan: {status.scan.error}</p>}
-      {error && <p className="text-sm text-alert">{error.message}</p>}
-      {view.next && (
+      {status?.scan?.error && !view.busy && <Status kind="error">Last scan: {status.scan.error}</Status>}
+      {error && <Status kind="error">{error.message}</Status>}
+      {withWrite && view.next === "write" && (
         <div>
-          {view.next === "scan" ? (
-            <Button tone="primary" size="sm" onClick={() => actions.scan.mutate({ library, full: true })}>
-              <RefreshCw className="size-4" /> Scan now
-            </Button>
-          ) : (
-            <Button tone="primary" size="sm" onClick={() => actions.writeTags.mutate({ library })}>
-              <PenLine className="size-4" /> Write tags
-            </Button>
-          )}
+          <Button tone="action" size="sm" onClick={() => actions.writeTags.mutate({ library })}>
+            <PenLine className="size-4" /> Write tags
+          </Button>
         </div>
       )}
     </div>

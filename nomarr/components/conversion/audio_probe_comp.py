@@ -163,13 +163,6 @@ def measure_cutoff_hz(path: Path, source: SourceAudio) -> int | None:
     return _cutoff_from_spectrum(spectrum, source.sample_rate)
 
 
-def lowpass_cutoff_hz(samples: np.ndarray, sample_rate: int) -> int | None:
-    """Frequency of a brick-wall lowpass in mono *samples*, or ``None`` when there is none."""
-    spectrum = _SpectrumSum()
-    spectrum.add(samples.astype(np.float32, copy=False))
-    return _cutoff_from_spectrum(spectrum, sample_rate)
-
-
 def _cutoff_from_spectrum(spectrum: _SpectrumSum, sample_rate: int) -> int | None:
     if spectrum.frames < _MIN_FRAMES or sample_rate <= 0:
         return None

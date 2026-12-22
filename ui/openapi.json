@@ -4777,6 +4777,54 @@
     "title": "MoodState",
     "type": "object"
    },
+   "MoodTierCountItemResponse": {
+    "description": "Songs carrying one mood in each tier (inclusive: strict songs are also in regular and loose).",
+    "properties": {
+     "loose": {
+      "description": "Songs with this mood in the loose tier (strict and regular included)",
+      "title": "Loose",
+      "type": "integer"
+     },
+     "mood": {
+      "description": "Mood tag value",
+      "title": "Mood",
+      "type": "string"
+     },
+     "regular": {
+      "description": "Songs with this mood in the regular tier (strict ones included)",
+      "title": "Regular",
+      "type": "integer"
+     },
+     "strict": {
+      "description": "Songs with this mood in the strict tier",
+      "title": "Strict",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "mood",
+     "strict",
+     "regular",
+     "loose"
+    ],
+    "title": "MoodTierCountItemResponse",
+    "type": "object"
+   },
+   "MoodTierCountsResponse": {
+    "description": "Response for the mood tier counts endpoint.",
+    "properties": {
+     "mood_tier_counts": {
+      "description": "One item per mood, most songs first",
+      "items": {
+       "$ref": "#/components/schemas/MoodTierCountItemResponse"
+      },
+      "title": "Mood Tier Counts",
+      "type": "array"
+     }
+    },
+    "title": "MoodTierCountsResponse",
+    "type": "object"
+   },
    "MoodVote": {
     "properties": {
      "answer": {
@@ -8983,6 +9031,61 @@
      }
     ],
     "summary": "Web Analytics Mood Distribution",
+    "tags": [
+     "Analytics"
+    ]
+   }
+  },
+  "/api/web/analytics/mood-tier-counts": {
+   "get": {
+    "description": "Get how many songs carry each mood in each tier (strict, regular, loose).\n\nOptionally filtered by library.",
+    "operationId": "web_analytics_mood_tier_counts_api_web_analytics_mood_tier_counts_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "library_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Library Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoodTierCountsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Web Analytics Mood Tier Counts",
     "tags": [
      "Analytics"
     ]

@@ -1,20 +1,44 @@
-import { X } from "lucide-react";
-import { Dialog } from "radix-ui";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { BACKBONES, MOOD_TIERS, MOOD_WHY, SIMILAR_WHY } from "@/copy/explore";
+import { api, unwrap } from "@/lib/api";
 import { usePreferences } from "@/lib/preferences";
-import { moodsOf, type Song, useBackbones, useMoodExplanation, useSimilar, valuesOf } from "@/lib/songs";
+import {
+  type Song,
+  moodsOf,
+  songLabel,
+  toPlayable,
+  useBackbones,
+  useMoodExplanation,
+  useSimilar,
+  valuesOf,
+} from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
+import { Status } from "@/ui/Status";
+import { Sheet } from "@/ui/Sheet";
+import { Segmented } from "@/ui/Segmented";
+
+import { strongestTierMoods } from "./moods";
 
 const TIERS = ["strict", "regular", "loose"] as const;
+
+/** Each head's loose / regular / strict cut-offs, by head name (the same query as Research's threshold editor). */
+function useCutoffs(enabled: boolean) {
+  return useQuery({
+    queryKey: ["research", "thresholds"],
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/web/calibration/thresholds")),
+    select: (data) => new Map(data.heads.map((head) => [head.head, head.thresholds])),
+  });
+}
 
 function Chip({ children, tone = "plain" }: { children: string; tone?: "plain" | "accent" }) {
   return (
     <span
-      className={`rounded-full px-2.5 py-0.5 text-xs ${tone === "accent" ? "bg-accent/15 text-accent" : "bg-raised text-muted"}`}
+      className={`rounded-full px-2.5 py-0.5 text-xs ${tone === "accent" ? "bg-accent/10 text-accent" : "bg-raised text-muted"}`}
     >
       {children}
     </span>
@@ -25,40 +49,57 @@ function MoodWhy({ song }: { song: Song }) {
   const prefs = usePreferences();
   const open = prefs.isLayerOpen("explain:explore.mood-why");
   const explanation = useMoodExplanation(song.file_id, open);
+  const cutoffs = useCutoffs(open);
   return (
     <Explain id="explore.mood-why" title="Why these moods?">
       <p className="mb-3">{MOOD_WHY}</p>
-      {explanation.isLoading && <p className="text-faint">Working it out…</p>}
+      {explanation.isLoading && <Status kind="loading">Working it out…</Status>}
+      {explanation.isError && <Status kind="error">{explanation.error.message}</Status>}
       {explanation.data && !explanation.data.available && <p>This song hasn't been analysed yet.</p>}
       {explanation.data?.available && explanation.data.heads.every((row) => row.raw === row.calibrated) && (
-        <p className="mb-2 text-xs text-faint">
+        <p className="mb-2 text-xs text-muted">
           Calibration hasn't moved any of these scores yet, so raw and calibrated match: the shared scale is still the
           heads' own.
         </p>
       )}
       {explanation.data?.available && (
-        <table className="w-full text-xs">
-          <thead className="text-left text-faint">
-            <tr>
-              <th className="py-1 font-normal">Quality</th>
-              <th className="font-normal">Raw</th>
-              <th className="font-normal">Calibrated</th>
-              <th className="font-normal">Tier</th>
-            </tr>
-          </thead>
-          <tbody>
-            {explanation.data.heads.map((row) => (
-              <tr key={`${row.head}:${row.label}`} className={row.tier ? "text-text" : "text-faint"}>
-                <td className="py-0.5 pr-2">
-                  {row.label} <span className="text-faint">· {row.backbone}</span>
-                </td>
-                <td className="tabular-nums">{row.raw?.toFixed(3) ?? "—"}</td>
-                <td className="tabular-nums">{row.calibrated.toFixed(3)}</td>
-                <td>{row.tier ?? "—"}</td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="py-1 font-normal">Quality</th>
+                <th className="pr-3 font-normal">Raw</th>
+                <th className="pr-3 font-normal">Calibrated</th>
+                <th className="pr-3 font-normal" title="loose / regular / strict">
+                  Cut-offs
+                </th>
+                <th className="font-normal">Tier</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {explanation.data.heads.map((row) => {
+                const cut = cutoffs.data?.get(row.head);
+                const held = !row.tier && cut !== undefined && row.calibrated >= cut.loose;
+                return (
+                  <tr key={`${row.head}:${row.label}`} className={row.tier ? "text-text" : "text-muted"}>
+                    <td className="py-0.5 pr-2">
+                      {row.label} <span className="text-muted">· {row.backbone}</span>
+                    </td>
+                    <td className="pr-3 tabular-nums">{row.raw?.toFixed(3) ?? "—"}</td>
+                    <td className="pr-3 tabular-nums">{row.calibrated.toFixed(3)}</td>
+                    <td className="pr-3 whitespace-nowrap tabular-nums">
+                      {cut ? `${cut.loose} / ${cut.regular} / ${cut.strict}` : "—"}
+                    </td>
+                    <td>
+                      {row.tier ?? "—"}
+                      {held && <span className="block text-muted">held back by variation cap or opposite mood</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </Explain>
   );
@@ -83,36 +124,40 @@ function Similar({ song }: { song: Song }) {
         )}
       </div>
       <Advanced id="explore.backbone" title="Which model listens">
-        <div className="flex flex-wrap gap-2">
-          {backbones.data?.backbones.map((name) => (
-            <Button key={name} size="sm" tone={name === backbone ? "primary" : "quiet"} onClick={() => setChosen(name)}>
-              {name}
-            </Button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-faint">{BACKBONES}</p>
+        {backbones.data && backbone && (
+          <Segmented
+            label="Which model listens"
+            value={backbone}
+            options={backbones.data.backbones}
+            onChange={setChosen}
+            className="flex-wrap"
+          />
+        )}
+        <p className="mt-2 text-xs text-muted">{BACKBONES}</p>
       </Advanced>
-      {similar.isLoading && <p className="mt-2 text-sm text-faint">Listening for neighbours…</p>}
-      {similar.isError && <p className="mt-2 text-sm text-alert">{similar.error.message}</p>}
+      {similar.isLoading && (
+        <Status kind="loading" className="mt-2">
+          Listening for neighbours…
+        </Status>
+      )}
+      {similar.isError && (
+        <Status kind="error" className="mt-2">
+          {similar.error.message}
+        </Status>
+      )}
       <ul className="mt-3 flex flex-col gap-2">
         {similar.data?.map(({ song: other, score }) => {
           const shared = [...new Set([...moodsOf(other), ...valuesOf(other, "genre")])].filter((value) =>
             mine.has(value),
           );
           return (
-            <li key={other.file_id} className="rounded-lg bg-raised/60 px-3 py-2">
+            <li key={other.file_id} className="rounded-lg bg-raised px-3 py-2">
               <div className="flex items-center justify-between gap-2">
-                <PlayButton
-                  song={{
-                    fileId: other.file_id,
-                    title: other.title ?? other.path.split("/").pop() ?? "",
-                    artist: other.artist,
-                  }}
-                />
+                <PlayButton song={toPlayable(other)} />
                 <span className="min-w-0 flex-1 truncate">
-                  {other.title ?? other.path.split("/").pop()} <span className="text-muted">· {other.artist}</span>
+                  {songLabel(other)} <span className="text-muted">· {other.artist}</span>
                 </span>
-                <span className="shrink-0 text-xs tabular-nums text-accent">{score.toFixed(2)}</span>
+                <span className="shrink-0 text-xs tabular-nums text-accent">{score.toFixed(3)}</span>
               </div>
               {shared.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -137,75 +182,55 @@ function Similar({ song }: { song: Song }) {
 /** Side panel for one song: its moods (and why), similar tracks, raw tags. */
 export function SongPanel({ song, onClose }: { song: Song | null; onClose: () => void }) {
   return (
-    <Dialog.Root open={song !== null} onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-50 w-[min(100vw,30rem)] overflow-y-auto border-l border-line bg-surface p-6">
-          {song && (
-            <>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <PlayButton
-                      song={{
-                        fileId: song.file_id,
-                        title: song.title ?? song.path.split("/").pop() ?? "",
-                        artist: song.artist,
-                      }}
-                    />
-                    <Dialog.Title className="text-lg font-semibold">
-                      {song.title ?? song.path.split("/").pop()}
-                    </Dialog.Title>
-                  </div>
-                  <Dialog.Description className="text-muted">
-                    {[song.artist, song.album].filter(Boolean).join(" · ")}
-                  </Dialog.Description>
+    <Sheet
+      open={song !== null}
+      onOpenChange={(open) => !open && onClose()}
+      side="right"
+      title={song ? songLabel(song) : ""}
+      titleAdornment={song && <PlayButton song={toPlayable(song)} />}
+      description={song ? [song.artist, song.album].filter(Boolean).join(" · ") : undefined}
+    >
+      {song && (
+        <>
+          <section className="mt-5">
+            <h3 className="mb-2 font-medium">Moods</h3>
+            {moodsOf(song).length === 0 && <p className="text-sm text-muted">No moods yet.</p>}
+            {TIERS.map((tier) => {
+              const moods = strongestTierMoods(song).get(tier) ?? [];
+              return moods.length ? (
+                <div key={tier} className="mb-2 flex flex-wrap items-center gap-1.5">
+                  <span className="w-16 text-xs text-muted">{tier}</span>
+                  {moods.map((mood) => (
+                    <Chip key={mood} tone={tier === "strict" ? "accent" : "plain"}>
+                      {mood}
+                    </Chip>
+                  ))}
                 </div>
-                <Dialog.Close className="rounded p-1 text-muted hover:text-text" aria-label="Close">
-                  <X className="size-5" />
-                </Dialog.Close>
-              </div>
-              <section className="mt-5">
-                <h3 className="mb-2 font-medium">Moods</h3>
-                {moodsOf(song).length === 0 && <p className="text-sm text-faint">No moods yet.</p>}
-                {TIERS.map((tier) => {
-                  const moods = moodsOf(song, tier);
-                  return moods.length ? (
-                    <div key={tier} className="mb-2 flex flex-wrap items-center gap-1.5">
-                      <span className="w-16 text-xs text-faint">{tier}</span>
-                      {moods.map((mood) => (
-                        <Chip key={mood} tone={tier === "strict" ? "accent" : "plain"}>
-                          {mood}
-                        </Chip>
-                      ))}
-                    </div>
-                  ) : null;
-                })}
-                <Explain id="explore.tiers" title="What are tiers?">
-                  {MOOD_TIERS}
-                </Explain>
-                <MoodWhy song={song} />
-              </section>
-              <Similar song={song} />
-              <Advanced id="explore.raw-tags" title="Everything Nomarr knows">
-                <p className="mb-2 break-all text-xs text-faint">{song.path}</p>
-                <table className="w-full text-xs">
-                  <tbody>
-                    {song.tags.map((tag, index) => (
-                      <tr key={`${tag.key}-${index}`}>
-                        <td className={`py-0.5 pr-3 align-top ${tag.is_nomarr ? "text-accent" : "text-muted"}`}>
-                          {tag.key}
-                        </td>
-                        <td className="break-all">{tag.value}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Advanced>
-            </>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+              ) : null;
+            })}
+            <Explain id="explore.tiers" title="What are tiers?">
+              {MOOD_TIERS}
+            </Explain>
+            <MoodWhy song={song} />
+          </section>
+          <Similar song={song} />
+          <Advanced id="explore.raw-tags" title="Everything Nomarr knows">
+            <p className="mb-2 break-all text-xs text-muted">{song.path}</p>
+            <table className="w-full text-xs">
+              <tbody>
+                {song.tags.map((tag, index) => (
+                  <tr key={`${tag.key}-${index}`}>
+                    <td className={`py-0.5 pr-3 align-top ${tag.is_nomarr ? "text-accent" : "text-muted"}`}>
+                      {tag.key}
+                    </td>
+                    <td className="break-all">{tag.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Advanced>
+        </>
+      )}
+    </Sheet>
   );
 }

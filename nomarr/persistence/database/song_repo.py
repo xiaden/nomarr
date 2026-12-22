@@ -69,8 +69,6 @@ class SongRepository:
     def __init__(self, session: scoped_session[Session]) -> None:
         self._session = session
 
-    # ── basic CRUD ──────────────────────────────────────────────
-
     def add_song(self, payload: dict[str, Any]) -> int:
         """Insert a new song row and return its ``id``."""
         with map_persistence_exceptions(self._session):
@@ -79,6 +77,8 @@ class SongRepository:
                 row = insert_one(_T, payload, session=self._session)
             self._session.commit()
             return int(row._mapping["id"])
+
+    # ── basic CRUD ──────────────────────────────────────────────
 
     def get_song(self, song_id: int) -> SongRow | None:
         """Fetch a single song by primary key."""
@@ -215,28 +215,6 @@ class SongRepository:
                 )
                 for r in self._session.execute(stmt)
             ]
-
-    def upsert_song(self, payload: dict[str, Any]) -> int:
-        """Insert or update a song, keyed on ``(library_id, path)`` unique constraint."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                payload = {**payload, "created_at": payload.get("created_at", now_ms().value)}
-                stmt = (
-                    pg_insert(_T)
-                    .values(**payload)
-                    .on_conflict_do_update(
-                        constraint="uq_songs_library_path",
-                        set_={k: v for k, v in payload.items() if k not in _KEEP_ON_RESCAN},
-                    )
-                    .returning(_T)
-                )
-                result = self._session.execute(stmt)
-                row = result.fetchone()
-                if row is None:
-                    msg = "upsert returned no row"
-                    raise RuntimeError(msg)
-            self._session.commit()
-            return int(row._mapping["id"])
 
     def upsert_songs_for_library(
         self,
@@ -570,24 +548,6 @@ class SongRepository:
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
-    def get_library_ids_for_songs(self, song_ids: list[int]) -> dict[int, int]:
-        """Return ``{song_id: library_id}`` mapping for the given song ids."""
-        with map_persistence_exceptions(self._session):
-            if not song_ids:
-                return {}
-            stmt = select(_T.c.id, _T.c.library_id).where(_T.c.id.in_(song_ids))
-            result = self._session.execute(stmt)
-            return {row[0]: row[1] for row in result.all()}
-
-    def list_library_song_ids(self, library_id: int, *, limit: int | None = None) -> list[int]:
-        """Return song ids belonging to a library."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T.c.id).where(_T.c.library_id == library_id)
-            if limit is not None:
-                stmt = stmt.limit(limit)
-            result = self._session.execute(stmt)
-            return [row[0] for row in result.all()]
-
     def list_songs(self, library_id: int, *, limit: int | None = None, with_chromaprint: bool = True) -> list[SongRow]:
         """Return full song rows belonging to a library.
 
@@ -785,16 +745,6 @@ class SongRepository:
             return [_row_to_dto(r) for r in result.all()]
 
     # ── mutation / maintenance ──────────────────────────────────
-
-    def remove_songs(self, song_ids: list[int]) -> None:
-        """Delete multiple songs by id.  FK CASCADE handles derived data."""
-        with map_persistence_exceptions(self._session):
-            if not song_ids:
-                return
-            with self._session.begin_nested():
-                stmt = delete(_T).where(_T.c.id.in_(song_ids))
-                self._session.execute(stmt)
-            self._session.commit()
 
     def list_orphaned_song_ids(self) -> list[int]:
         """Return song ids whose ``library_id`` has no matching library."""

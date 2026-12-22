@@ -33,7 +33,6 @@ Examples:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from nomarr.helpers.dto.navidrome_dto import (
     MAX_RULE_GROUP_DEPTH,
@@ -45,23 +44,6 @@ from nomarr.helpers.exceptions import PlaylistQueryError
 
 # Maximum query length to prevent ReDoS attacks
 MAX_QUERY_LENGTH = 4096
-
-
-@dataclass
-class TokenizedGroup:
-    """A tokenized group from parenthesis parsing."""
-
-    content: str
-    """Raw content inside this group (without outer parentheses)"""
-
-    depth: int
-    """Nesting depth (0 = root level)"""
-
-    start_pos: int
-    """Starting position in original query"""
-
-    end_pos: int
-    """Ending position in original query"""
 
 
 def _tokenize_parentheses(query: str, max_depth: int = MAX_RULE_GROUP_DEPTH) -> tuple[str, list[tuple[int, int, int]]]:
@@ -399,50 +381,6 @@ def parse_smart_playlist_query(query: str, namespace: str = "nom") -> SmartPlayl
         raise PlaylistQueryError(msg)
 
     return SmartPlaylistFilter(root=root_group)
-
-
-def _tokenize_query(query: str) -> tuple[list[str], list[str]]:
-    """Tokenize query into conditions and logic operators using linear-time algorithm.
-
-    This replaces re.split() to avoid ReDoS vulnerabilities from nested quantifiers.
-
-    Args:
-        query: Query string with AND/OR operators
-
-    Returns:
-        Tuple of (conditions, operators) where:
-            - conditions: List of condition strings
-            - operators: List of "AND"/"OR" operators (uppercase)
-
-    Example:
-        >>> _tokenize_query("tag:a > 1 AND tag:b < 2 OR tag:c = 3")
-        (["tag:a > 1", "tag:b < 2", "tag:c = 3"], ["AND", "OR"])
-
-    """
-    conditions = []
-    operators = []
-
-    # Use regex finditer for linear-time tokenization
-    # \b ensures word boundaries (prevents matching "BAND", "FORK", etc.)
-    pattern = re.compile(r"\b(AND|OR)\b", re.IGNORECASE)
-
-    last_pos = 0
-    for match in pattern.finditer(query):
-        # Extract condition between last position and current match
-        condition = query[last_pos : match.start()].strip()
-        if condition:
-            conditions.append(condition)
-
-        # Extract operator and normalize to uppercase
-        operators.append(match.group(1).upper())
-        last_pos = match.end()
-
-    # Extract final condition after last operator
-    final_condition = query[last_pos:].strip()
-    if final_condition:
-        conditions.append(final_condition)
-
-    return conditions, operators
 
 
 def _parse_condition(condition: str, namespace: str) -> TagCondition:

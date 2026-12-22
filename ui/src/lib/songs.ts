@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api, unwrap } from "./api";
+import type { PlayableSong } from "./player";
 import type { components } from "./api-schema";
 
 export type Song = components["schemas"]["LibraryFileWithTagsResponse"];
@@ -87,4 +88,19 @@ export function moodsOf(song: Song, tier?: "strict" | "regular" | "loose"): stri
 
 export function valuesOf(song: Song, key: string): string[] {
   return [...new Set(song.tags.filter((tag) => tag.key === key).map((tag) => tag.value))];
+}
+
+/** What to call a song: its title, or the file name when it has none. */
+export function songLabel(song: { title?: string | null; path: string }): string {
+  return song.title || song.path.split("/").pop() || "";
+}
+
+/** A library song as the player wants it. */
+export function toPlayable(song: {
+  file_id: string;
+  title?: string | null;
+  path: string;
+  artist?: string | null;
+}): PlayableSong {
+  return { fileId: song.file_id, title: songLabel(song), artist: song.artist };
 }

@@ -22,7 +22,6 @@ from nomarr.helpers.constants.file_states import (
     STATE_NOT_HYDRATED,
     STATE_PROCESSED,
 )
-from nomarr.helpers.dto.repo_dto import SongStateAssignmentRow, SongStateRow
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_state import SongState
@@ -35,7 +34,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sqlalchemy import Select
-    from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
 _A: Table = SongStateAssignment.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
@@ -103,27 +101,6 @@ _STATE_DESCRIPTIONS = {
     "errored": "Processing error occurred",
     "not_errored": "No processing error",
 }
-
-
-def _assignment_row_to_dto(row: Row) -> SongStateAssignmentRow:
-    """Convert a SQLAlchemy ``Row`` to a ``SongStateAssignmentRow``."""
-    m = row._mapping
-    return SongStateAssignmentRow(
-        id=m["id"],
-        song_id=m["song_id"],
-        state_id=m["state_id"],
-        created_at=m["created_at"],
-    )
-
-
-def _state_row_to_dto(row: Row) -> SongStateRow:
-    """Convert a SQLAlchemy ``Row`` to a ``SongStateRow``."""
-    m = row._mapping
-    return SongStateRow(
-        id=m["id"],
-        name=m["name"],
-        description=m["description"],
-    )
 
 
 class SongStateRepository:
@@ -298,34 +275,6 @@ class SongStateRepository:
                 insert_one(_A, payload, session=self._session)
             self._session.commit()
 
-    def assign_states(self, song_ids: list[int], state: str) -> None:
-        """Atomically and idempotently assign *state* to all *song_ids*.
-
-        A single transaction prevents a duplicate assignment from leaving a
-        batch partially applied.  Conflict-safe insertion also makes retries
-        and duplicate song ids harmless.
-        """
-        with map_persistence_exceptions(self._session):
-            if not song_ids:
-                return
-
-            with self._session.begin_nested():
-                state_stmt = select(_S.c.id).where(_S.c.name == state)
-                state_row = self._session.execute(state_stmt).fetchone()
-                if state_row is None:
-                    msg = f"Unknown song state: {state!r}"
-                    raise ValueError(msg)
-
-                unique_song_ids = list(dict.fromkeys(song_ids))
-                now_ms = int(time.time() * 1000)
-                rows = [
-                    {"song_id": song_id, "state_id": state_row[0], "created_at": now_ms} for song_id in unique_song_ids
-                ]
-                self._session.execute(
-                    pg_insert(_A).values(rows).on_conflict_do_nothing(index_elements=["song_id", "state_id"])
-                )
-            self._session.commit()
-
     def transition_state_for_songs(
         self,
         song_ids: list[int],
@@ -379,14 +328,6 @@ class SongStateRepository:
             raise ValueError(f"Unknown song state: {state!r}")
         opposite = axis_pair[1] if state == axis_pair[0] else axis_pair[0]
         self.transition_state_for_songs(song_ids, opposite, state)
-
-    def replace_state_for_songs(self, song_ids: list[int], state: str) -> None:
-        """Compatibility name for the axis-preserving state-set intent.
-
-        State replacement never removes unrelated axes.  New callers should
-        use :meth:`set_state_for_songs` or :meth:`transition_state_for_songs`.
-        """
-        self.set_state_for_songs(song_ids, state)
 
     def initialize_song_states(self, song_ids: list[int], *, commit: bool = True) -> None:
         """Ensure canonical state vertices and initial negative memberships exist.
@@ -477,19 +418,6 @@ class SongStateRepository:
                 pg_insert(_A).values(rows).on_conflict_do_nothing(index_elements=["song_id", "state_id"])
             )
 
-    def remove_states_for_songs(self, song_ids: list[int]) -> int:
-        """Delete all state assignments for the given song ids."""
-        with map_persistence_exceptions(self._session):
-            if not song_ids:
-                return 0
-            unique_song_ids = list(dict.fromkeys(song_ids))
-            with self._session.begin_nested():
-                count_stmt = select(func.count()).select_from(_A).where(_A.c.song_id.in_(unique_song_ids))
-                deleted_count = int(self._session.execute(count_stmt).scalar() or 0)
-                self._session.execute(delete(_A).where(_A.c.song_id.in_(unique_song_ids)))
-            self._session.commit()
-            return deleted_count
-
     def remove_state_for_songs(self, song_ids: list[int], state: str) -> None:
         """Delete one named state assignment from the given songs."""
         with map_persistence_exceptions(self._session):
@@ -538,20 +466,6 @@ class SongStateRepository:
                         }
                         insert_one(_A, payload, session=self._session)
             self._session.commit()
-
-    def count_for_song_and_state(self, song_id: int, state_tag_id: int) -> int:
-        """Count assignments for a specific song + state-id combination."""
-        with map_persistence_exceptions(self._session):
-            stmt = (
-                select(func.count())
-                .select_from(_A)
-                .where(
-                    _A.c.song_id == song_id,
-                    _A.c.state_id == state_tag_id,
-                )
-            )
-            result = self._session.execute(stmt)
-            return result.scalar() or 0
 
     def ensure_song_state(self, song_id: int, state: str) -> None:
         """Assign *state* to a song only if it has no state assignment yet.

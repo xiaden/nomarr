@@ -34,7 +34,7 @@ export function FolderPicker({ value, onChange }: { value: string; onChange: (pa
             </button>
           </li>
         )}
-        {listing.isLoading && <li className="px-3 py-1.5 text-faint">Loading…</li>}
+        {listing.isLoading && <li className="px-3 py-1.5 text-muted">Loading…</li>}
         {listing.isError && <li className="px-3 py-1.5 text-alert">{listing.error.message}</li>}
         {folders.map((folder) => (
           <li key={folder.name}>
@@ -48,7 +48,7 @@ export function FolderPicker({ value, onChange }: { value: string; onChange: (pa
             </button>
           </li>
         ))}
-        {listing.isSuccess && folders.length === 0 && <li className="px-3 py-1.5 text-faint">No sub-folders</li>}
+        {listing.isSuccess && folders.length === 0 && <li className="px-3 py-1.5 text-muted">No sub-folders</li>}
       </ul>
     </div>
   );

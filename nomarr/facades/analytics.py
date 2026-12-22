@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 
 from nomarr.components.analytics.analytics_comp import (
     compute_mood_distribution,
+    compute_mood_tier_counts,
     compute_tag_co_occurrence,
     compute_tag_frequencies,
 )
@@ -35,6 +36,7 @@ from nomarr.helpers.dto.analytics_dto import (
     ComputeTagFrequenciesParams,
     MoodDistributionItem,
     MoodDistributionResult,
+    MoodTierCountsResult,
     TagCoOccurrenceData,
     TagCorrelationData,
     TagFrequenciesResult,
@@ -187,6 +189,20 @@ class AnalyticsFacade:
         """
         mood_distribution = self.get_mood_distribution(library=library)
         return MoodDistributionResult(mood_distribution=mood_distribution)
+
+    def get_mood_tier_counts_with_result(self, library: Library | None = None) -> MoodTierCountsResult:
+        """Songs per mood in each of the strict, regular and loose tiers.
+
+        Args:
+            library: Optional domain ``Library`` (natural identity) to filter by.
+
+        Returns:
+            MoodTierCountsResult DTO, one item per mood.
+
+        """
+        return MoodTierCountsResult(
+            mood_tier_counts=compute_mood_tier_counts(get_mood_value_counts(self._db, library)),
+        )
 
     def get_tag_co_occurrence(
         self,

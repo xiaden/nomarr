@@ -109,15 +109,6 @@ def _numeric_value(value: object) -> float | None:
     return None
 
 
-def _coerce_sum_value(value: object) -> float:
-    """Return numeric values for aggregate sums, treating missing values as zero."""
-    if isinstance(value, bool):
-        return 0.0
-    if isinstance(value, int | float):
-        return float(value)
-    return 0.0
-
-
 def get_unique_names(db: Database, nomarr_only: bool = False) -> list[str]:
     """Return all unique tag name values."""
     total_tags = int(db.library.count_tags())

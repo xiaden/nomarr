@@ -137,26 +137,6 @@ def hydrate_songs_with_metadata(
     return result
 
 
-def hydrate_song_with_metadata(db: Database, song: Song, identity: SongIdentity) -> HydratedSong:
-    """Derive ADR-045 metadata for a single semantic song.
-
-    Convenience wrapper around :func:`hydrate_songs_with_metadata` for call sites
-    that have exactly one song and its locator.
-
-    Args:
-        db: Database instance.
-        song: Semantic song to hydrate.
-        identity: The song's mutable ``SongIdentity`` locator.
-
-    Returns:
-        A ``HydratedSong`` carrier. An unresolvable/no-tag song carries an empty
-        metadata mapping (pass-through, never error, never ``None`` injection).
-
-    """
-    result = hydrate_songs_with_metadata(db, [song], [identity])
-    return result[0]
-
-
 def _group_tags_by_name(song_tags: Sequence[SongTagAssignment]) -> dict[str, list[Any]]:
     """Group tag assignments by name, collecting all values per name.
 

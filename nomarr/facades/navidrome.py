@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, cast
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
 from nomarr.components.navidrome.descriptor_match_comp import (
     descriptor_for_locator,
-    resolve_seed_descriptor_to_file,
     resolve_seed_descriptors_to_files,
 )
 from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
@@ -495,16 +494,6 @@ class NavidromeFacade:
             else:
                 descriptors[token] = descriptor
         return DescriptorResolution(descriptors=descriptors, missing_songs=missing, refused_songs=refused)
-
-    def resolve_descriptor_to_token(self, descriptor: TrackDescriptor) -> str | None:
-        """Resolve a portable track descriptor to its opaque SongLocator token.
-
-        Used for play history sent by the Navidrome plugin, which knows tracks
-        only by title/artist/album/duration. Returns ``None`` when the
-        descriptor matches no song or more than one.
-        """
-        token, _status = resolve_seed_descriptor_to_file(self._db, descriptor)
-        return token
 
     def resolve_descriptors_to_tokens(self, descriptors: Sequence[TrackDescriptor]) -> list[str | None]:
         """``resolve_descriptor_to_token`` for many descriptors in input order, reading the library in batches."""

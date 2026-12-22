@@ -21,7 +21,6 @@ from nomarr.helpers.dataclasses.app_dataclasses import (
 from nomarr.helpers.dataclasses.session_dataclass import AuthSession
 from nomarr.helpers.dto.health_dto import WorkerHealth
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.mappers.song_mapper import song_row_to_domain
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -29,7 +28,6 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-    from nomarr.helpers.dataclasses.song_dataclass import Song
     from nomarr.helpers.dataclasses.worker_claim_dataclass import (
         ClaimRemovalRequest,
         WorkerClaim,
@@ -62,20 +60,14 @@ class AppMaintenanceDb:
     def __init__(self, app_repo: AppRepository) -> None:
         self._app_repo = app_repo
 
-    def delete_all_worker_claims(self) -> None:
-        """Delete every worker-claim row (all-claims maintenance reset)."""
-        self._app_repo._delete_all_worker_claims()
-
 
 class AppDb:
     """Persistence sub-facade for app-state, locks, claims, config, and admin helpers.
 
     Routine methods expose the normalized app-domain intent surface. The claims
     intent surface is the five canonical methods (``add_claim``, ``remove_claim``,
-    ``remove_claims``, ``list_claims``, ``count_claims``) plus the destructive
-    all-claims reset under ``maintenance.delete_all_worker_claims``.  Sibling
-    destructive resets (``truncate_health``, ``truncate_song_state_edges``)
-    remain directly on this facade.
+    ``remove_claims``, ``list_claims``, ``count_claims``).  Destructive resets
+    (``truncate_health``, ``truncate_song_state_edges``) remain directly on this facade.
     """
 
     def __init__(
@@ -100,13 +92,13 @@ class AppDb:
         self._session = session
         self.maintenance = AppMaintenanceDb(app_repo)
 
-    # ------------------------------------------------------------------
-    # Maintenance methods (destructive reset/repair)
-    # ------------------------------------------------------------------
-
     def truncate_song_state_edges(self) -> None:
         """Truncate all song-state assignments."""
         self._song_state_repo.truncate_assignments()
+
+    # ------------------------------------------------------------------
+    # Maintenance methods (destructive reset/repair)
+    # ------------------------------------------------------------------
 
     def truncate_health(self) -> None:
         """Truncate all health rows."""
@@ -143,20 +135,6 @@ class AppDb:
             for song_id in [resolved.get(song)]
         }
 
-    def songs_with_state(
-        self,
-        state: str,
-        *,
-        limit: int | None = None,
-        order_by_activity: bool = False,
-    ) -> list[Song]:
-        """Return domain songs currently in a state, optionally limited/sorted."""
-        query_kwargs: dict[str, Any] = {"limit": limit}
-        if order_by_activity:
-            query_kwargs["order_by_activity"] = True
-        rows = self._pipeline_repo.list_song_docs_in_state(state, **query_kwargs)
-        return [song_row_to_domain(row) for row in rows]
-
     def count_songs_with_state(self, state: str) -> int:
         """Count songs currently in the requested state."""
         return self._song_state_repo.count_songs_in_state(state)
@@ -169,17 +147,9 @@ class AppDb:
         """Ensure located songs have canonical initial state membership."""
         self._song_state_repo.initialize_song_states(self._resolve_state_song_ids(songs))
 
-    def clear_song_states(self, songs: Sequence[SongIdentity]) -> int:
-        """Remove all memberships for explicitly located songs."""
-        return self._song_state_repo.remove_states_for_songs(self._resolve_state_song_ids(list(dict.fromkeys(songs))))
-
     def set_song_state(self, songs: Sequence[SongIdentity], state: str) -> None:
         """Set one state axis for located songs without exposing row handles."""
         self._song_state_repo.set_state_for_songs(self._resolve_state_song_ids(songs), state)
-
-    def remove_song_state(self, songs: Sequence[SongIdentity], state: str) -> None:
-        """Remove one named state for located songs without disturbing other axes."""
-        self._song_state_repo.remove_state_for_songs(self._resolve_state_song_ids(songs), state)
 
     @staticmethod
     def _lock_key(lock_type: str, resource_id: str) -> str:
@@ -228,10 +198,6 @@ class AppDb:
         """Return lock state by its logical type and resource identity."""
         row = self._app_repo.get_lock(self._lock_key(lock_type, resource_id))
         return self._lock_from_row(row) if row is not None else None
-
-    def add_lock(self, lock: LockEntry) -> None:
-        """Create a lock from a domain lock value."""
-        self._app_repo.insert_lock(self._lock_payload(lock))
 
     def list_locks(self) -> list[LockEntry]:
         """Return all locks as domain values."""
@@ -329,27 +295,6 @@ class AppDb:
 
     def list_migrations(self) -> list[dict]:
         return self._app_repo.list_migrations()
-
-    def record_migration_started(
-        self,
-        migration_id: str,
-        *,
-        filename: str,
-        checksum: str | None = None,
-    ) -> None:
-        """Record that a migration has started."""
-        self.upsert_migration(
-            migration_id,
-            {
-                "filename": filename,
-                "checksum": checksum,
-                "status": "running",
-            },
-        )
-
-    def mark_migration_applied(self, migration_id: str) -> None:
-        """Mark a migration as successfully applied."""
-        self.upsert_migration(migration_id, {"status": "applied"})
 
     def promise_vram(
         self,
@@ -482,11 +427,6 @@ class AppDb:
     def delete_session(self, session_token: str) -> None:
         """Remove an authenticated session by its natural token key."""
         self._app_repo.delete_session(session_token)
-
-    def find_expired_sessions(self, now: float) -> list[AuthSession]:
-        """Return sessions whose domain expiry is before ``now``."""
-        rows = self._app_repo.get_sessions_expiring_before(int(now * 1000))
-        return [_session_row_to_domain(row) for row in rows]
 
     def delete_sessions(self, sessions: list[AuthSession]) -> None:
         """Remove authenticated sessions without exposing storage identifiers."""

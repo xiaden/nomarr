@@ -197,17 +197,6 @@ class SongTagRepository:
                 insert_one(_ST, payload, session=self._session)
             self._session.commit()
 
-    def remove_tag_from_song(self, song_id: int, tag_id: int) -> None:
-        """Delete the junction row for a specific song + tag pair."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                stmt = delete(_ST).where(
-                    _ST.c.song_id == song_id,
-                    _ST.c.tag_id == tag_id,
-                )
-                self._session.execute(stmt)
-            self._session.commit()
-
     def remove_tags_from_song(self, song_id: int, tag_ids: list[int]) -> None:
         """Delete several tag assignments for a song in one transaction."""
         if not tag_ids:
@@ -546,32 +535,6 @@ class SongTagRepository:
             self._session.rollback()
         with contextlib.suppress(Exception):
             self._session.remove()
-
-    def get_songs_for_tag(self, tag_id: int, limit: int | None = None) -> list[SongRow]:
-        """Return songs assigned to a tag via JOIN."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_S).join(_ST, _S.c.id == _ST.c.song_id).where(_ST.c.tag_id == tag_id)
-            if limit is not None:
-                stmt = stmt.limit(limit)
-            result = self._session.execute(stmt)
-            return [_row_to_dto(r) for r in result.all()]
-
-    def list_song_ids_for_tag(
-        self,
-        tag_id: int,
-        *,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> list[int]:
-        """Return song ids assigned to a tag with pagination, ordered by song id."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_ST.c.song_id).where(_ST.c.tag_id == tag_id).order_by(_ST.c.song_id)
-            if offset:
-                stmt = stmt.offset(offset)
-            if limit is not None:
-                stmt = stmt.limit(limit)
-            result = self._session.execute(stmt)
-            return [row[0] for row in result.all()]
 
     # ── batch queries ───────────────────────────────────────────
 

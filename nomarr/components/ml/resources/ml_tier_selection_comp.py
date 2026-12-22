@@ -49,8 +49,6 @@ class TierConfig:
     Attributes:
         tier: The execution tier
         max_workers: Maximum worker count for this tier
-        backbone_cache_size: Number of backbones to cache (0 = no cache)
-        head_cache_size: Number of heads to cache (0 = no cache)
         prefer_gpu: Whether to prefer GPU for backbone execution
         description: Human-readable description
 
@@ -58,8 +56,6 @@ class TierConfig:
 
     tier: ExecutionTier
     max_workers: int
-    backbone_cache_size: int
-    head_cache_size: int
     prefer_gpu: bool
     description: str
 
@@ -70,40 +66,30 @@ TIER_CONFIGS: dict[ExecutionTier, TierConfig] = {
     ExecutionTier.FAST_PATH: TierConfig(
         tier=ExecutionTier.FAST_PATH,
         max_workers=4,  # Will be calculated from budgets
-        backbone_cache_size=2,  # ~12GB VRAM for 2 backbones
-        head_cache_size=24,  # ~2GB RAM for 24 heads
         prefer_gpu=True,
         description="Fast Path: cached, multi-worker (2-3s/file)",
     ),
     ExecutionTier.REDUCED_CACHE: TierConfig(
         tier=ExecutionTier.REDUCED_CACHE,
         max_workers=2,  # Reduced from tier 0
-        backbone_cache_size=1,  # ~8GB VRAM for 1 backbone
-        head_cache_size=12,  # ~1GB RAM for 12 heads
         prefer_gpu=True,
         description="Reduced Cache: smaller caches, fewer workers (3-5s/file)",
     ),
     ExecutionTier.SEQUENTIAL_GPU: TierConfig(
         tier=ExecutionTier.SEQUENTIAL_GPU,
         max_workers=1,  # Single worker
-        backbone_cache_size=0,  # No persistent cache
-        head_cache_size=0,  # Load on demand
         prefer_gpu=True,
         description="Sequential GPU: no cache, single worker (5-10s/file)",
     ),
     ExecutionTier.SEQUENTIAL_CPU: TierConfig(
         tier=ExecutionTier.SEQUENTIAL_CPU,
         max_workers=1,  # Single worker
-        backbone_cache_size=0,  # No cache
-        head_cache_size=0,  # Load on demand
         prefer_gpu=False,  # Force CPU for backbone
         description="Sequential CPU: backbone on CPU, single worker (30-60s/file)",
     ),
     ExecutionTier.REFUSE: TierConfig(
         tier=ExecutionTier.REFUSE,
         max_workers=0,  # No workers
-        backbone_cache_size=0,
-        head_cache_size=0,
         prefer_gpu=False,
         description="Refuse: insufficient resources for any tier",
     ),
@@ -349,8 +335,3 @@ def _evaluate_cpu_only_tier(
         calculated_workers=0,
         reason=f"Tier 4: Refuse (need {min_ram_needed}MB RAM, have {ram_budget_mb}MB)",
     )
-
-
-def get_tier_description(tier: ExecutionTier) -> str:
-    """Get human-readable description for a tier."""
-    return TIER_CONFIGS[tier].description

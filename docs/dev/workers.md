@@ -208,8 +208,6 @@ song = discover_and_claim_file(db, worker_id="worker:tag:0")  # SongIdentity | N
  | List claims | `db.app.list_claims() -> list[WorkerClaim]` | All resolvable claims as domain `WorkerClaim` values (orphan rows quarantined) |
  | Count claims | `db.app.count_claims() -> int` | Direct count of persisted claim rows |
 
- All-claims reset (maintenance-only): `db.app.maintenance.delete_all_worker_claims()`.
-
  Callers pass frozen `WorkerClaim` / `WorkerClaimIdentity` / `ClaimRemovalRequest` values (from `nomarr/helpers/dataclasses/worker_claim_dataclass.py`). The `claim_<song_id>` / `claim_<claim_type>_<song_id>` key encoding and the JSONB payload are persistence-internal to `app_repo.py` and never cross the boundary.
 
  **Key properties:**
@@ -256,12 +254,7 @@ PIPELINE|calibration_trigger
 
 ### 5. Pause/Resume
 
-`WorkerSystemService` controls workers globally via the `worker_enabled` intent (`db.app.set_worker_system_enabled()`):
-
-```python
-worker_svc.disable_worker_system()  # Disables processing, stops workers
-worker_svc.enable_worker_system()  # Enables processing, starts workers
-```
+`WorkerSystemService` controls workers globally via the `worker_enabled` intent (`db.app.set_worker_system_enabled()`).
 
 ### 6. Graceful Termination
 
@@ -340,11 +333,8 @@ Manages the worker pool lifecycle and implements `ComponentLifecycleHandler` for
  | `stop_all_workers(timeout)` | Graceful shutdown with force-kill fallback |
  | `add_workers(n)` | Dynamically add n workers to the pool (no admission control re-run) |
  | `remove_workers(n)` | Dynamically drain and remove n workers from end of pool |
- | `disable_worker_system()` | Disable processing, stop workers |
- | `enable_worker_system()` | Enable processing, start workers |
  | `is_running()` | Check if any workers are running |
  | `get_workers_status()` | Worker pool status dict |
- | `get_resource_status()` | GPU/CPU tier and capacity info |
  | `cleanup_stale_claims()` | Remove stale/ineligible claims (cleanup intent) |
  | `on_status_change(...)` | Health callback → restart/fail decisions |
 

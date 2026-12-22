@@ -100,7 +100,6 @@ class Application:
         config_service = ConfigService()
         from nomarr.services.config_svc import (
             INTERNAL_HOST,
-            INTERNAL_LIBRARY_SCAN_POLL_INTERVAL,
             INTERNAL_NAMESPACE,
             INTERNAL_POLL_INTERVAL,
             INTERNAL_PORT,
@@ -111,14 +110,11 @@ class Application:
         # Static snapshots — infrastructure values that cannot change at runtime
         self.library_root: str | None = config_service.get("library_root")
         self.models_dir: str = str(config_service.get("models_dir", "/app/models"))
-        self.library_auto_tag: bool = bool(config_service.get("library_auto_tag", False))
-        self.library_ignore_patterns: str = str(config_service.get("library_ignore_patterns", ""))
         self.admin_password_config: str | None = config_service.get("admin_password")
         self.api_host: str = INTERNAL_HOST
         self.api_port: int = INTERNAL_PORT
         self.worker_enabled_default: bool = INTERNAL_WORKER_ENABLED
         self.worker_poll_interval: int = INTERNAL_POLL_INTERVAL
-        self.library_scan_poll_interval: int = INTERNAL_LIBRARY_SCAN_POLL_INTERVAL
         self.namespace: str = INTERNAL_NAMESPACE
         self.version_tag_key: str = INTERNAL_VERSION_TAG
         from nomarr.components.ml.onnx.ml_discovery_comp import compute_model_suite_hash
@@ -133,7 +129,6 @@ class Application:
         self.health_monitor: HealthMonitorService | None = None
         self._heartbeat_thread: threading.Thread | None = None
         self.api_key: str | None = None
-        self.admin_password: str | None = None
         self._running = False
 
     def register_service(self, name: str, service: Any) -> None:
@@ -244,7 +239,7 @@ class Application:
         cf_access_file = os.environ.get("NOMARR_NAVIDROME_CF_ACCESS_FILE")
         key_service = KeyFacade(self.db, cf_access_file=Path(cf_access_file) if cf_access_file else None)
         self.api_key = key_service.get_or_create_api_key()
-        self.admin_password = key_service.get_or_create_admin_password(self.admin_password_config)
+        key_service.get_or_create_admin_password(self.admin_password_config)
         key_service.load_sessions_from_db()
         self.register_service("keys", key_service)
         self.register_service("config", self._config_service)

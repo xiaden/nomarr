@@ -180,17 +180,6 @@ class CalibrationRepo:
             row = result.fetchone()
             return _row_to_state_record(row) if row else None
 
-    def get_state_by_head_label(self, head_name: str, label: str) -> CalibrationStateRecord | None:
-        """Fetch one state by its logical head and label identity."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T_STATE).where(
-                _T_STATE.c.state_data["head_name"].astext == head_name,
-                _T_STATE.c.state_data["label"].astext == label,
-            )
-            result = self._session.execute(stmt)
-            row = result.fetchone()
-            return _row_to_state_record(row) if row else None
-
     def list_states(self) -> list[CalibrationStateRecord]:
         """Return all calibration state rows."""
         with map_persistence_exceptions(self._session):
@@ -267,43 +256,6 @@ class CalibrationRepo:
                 self._session.execute(delete(_T_STATE))
             self._session.commit()
 
-    # ── calibration history ─────────────────────────────────────
-
-    def record_history(self, model_id: str, event: str, data: dict[str, Any]) -> CalibrationHistoryRecord:
-        """Insert a calibration history event and return it."""
-        with map_persistence_exceptions(self._session):
-            now = now_ms().value
-            with self._session.begin_nested():
-                row = insert_one(
-                    _T_HISTORY,
-                    {
-                        "model_id": model_id,
-                        "event": event,
-                        "data": data,
-                        "created_at": now,
-                    },
-                    session=self._session,
-                )
-            self._session.commit()
-            return _row_to_history_record(row)
-
-    def get_history(self, model_id: str) -> list[CalibrationHistoryRecord]:
-        """Return calibration history for a model, newest first."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T_HISTORY).where(_T_HISTORY.c.model_id == model_id).order_by(_T_HISTORY.c.created_at.desc())
-            result = self._session.execute(stmt)
-            return [_row_to_history_record(r) for r in result.all()]
-
-    # ── repository-owned snapshot intents (natural identity) ────
-    #
-    # The relational storage keeps the historical ``event``/``data`` envelope;
-    # these intents map the domain snapshot semantics onto it without exposing
-    # that envelope.  ``head_name``/``label``/``output_id`` are written INTO the
-    # ``data`` JSONB envelope (there are no dedicated columns) so scoped queries
-    # and stable output identity work; ``snapshot_at`` maps to the ``created_at``
-    # epoch-ms column (the same semantic instant).  No event/data envelope,
-    # JSONB internals, or generated integer id is ever surfaced to callers.
-
     def add_calibration_history_snapshot(
         self,
         model_id: str,
@@ -342,6 +294,18 @@ class CalibrationRepo:
                     session=self._session,
                 )
             self._session.commit()
+
+    # ── calibration history ─────────────────────────────────────
+
+    # ── repository-owned snapshot intents (natural identity) ────
+    #
+    # The relational storage keeps the historical ``event``/``data`` envelope;
+    # these intents map the domain snapshot semantics onto it without exposing
+    # that envelope.  ``head_name``/``label``/``output_id`` are written INTO the
+    # ``data`` JSONB envelope (there are no dedicated columns) so scoped queries
+    # and stable output identity work; ``snapshot_at`` maps to the ``created_at``
+    # epoch-ms column (the same semantic instant).  No event/data envelope,
+    # JSONB internals, or generated integer id is ever surfaced to callers.
 
     def list_calibration_history(
         self,
@@ -432,28 +396,4 @@ class CalibrationRepo:
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T_HISTORY))
-            self._session.commit()
-
-    def delete_history_for_model(self, model_id: str) -> None:
-        """Delete all calibration history entries for a model."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                stmt = delete(_T_HISTORY).where(_T_HISTORY.c.model_id == model_id)
-                self._session.execute(stmt)
-            self._session.commit()
-
-    def delete_history_entries(self, entry_ids: list[int]) -> None:
-        """Delete calibration history entries by primary key list.
-
-        .. note::
-           Repository-internal maintenance only.  Not part of the caller-facing
-           contract: the natural-identity retention intent
-           :meth:`remove_calibration_history` is the sanctioned path.  The
-           public facade does not call this primary-key helper; it remains
-           a repository-internal maintenance operation.
-        """
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                stmt = delete(_T_HISTORY).where(_T_HISTORY.c.id.in_(entry_ids))
-                self._session.execute(stmt)
             self._session.commit()

@@ -380,25 +380,6 @@ class KeyFacade:
         self._db.app.delete_session(session_token)
         logger.info("[KeyManagement] Session invalidated (logout)")
 
-    def cleanup_expired_sessions(self) -> int:
-        """Remove all expired sessions from both memory cache and DB.
-
-        Returns:
-            Number of sessions cleaned up from cache
-
-        """
-        now = now_s().value
-        expired = [token for token, expiry in _session_cache.items() if expiry < now]
-        for token in expired:
-            _session_cache.pop(token, None)
-        expired_sessions = self._db.app.find_expired_sessions(now)
-        if expired_sessions:
-            self._db.app.delete_sessions(expired_sessions)
-        db_count = len(expired_sessions)
-        if expired or db_count:
-            logger.info(f"[KeyManagement] Cleaned up {len(expired)} expired session(s) from cache, {db_count} from DB")
-        return len(expired)
-
     def load_sessions_from_db(self) -> int:
         """Load all non-expired sessions from DB into memory cache on startup.
 

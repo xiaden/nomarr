@@ -11,6 +11,8 @@ import { Input, Label } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 import { ProgressBar } from "@/ui/Progress";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
 
 type State = components["schemas"]["CompareState"];
 type Song = components["schemas"]["CompareSong"];
@@ -46,23 +48,37 @@ function IndexCard({ state }: { state: State }) {
             <span className="font-medium">{b.backbone}</span>
             <span className={b.ready ? "text-calm" : "text-accent"}>
               {b.ready
-                ? `ready at ${b.threshold}${b.songs ? ` · ${b.songs.toLocaleString()} songs, ${b.sections?.toLocaleString()} sections` : ""}`
+                ? `ready at ${b.threshold}${b.songs ? ` · ${formatCount(b.songs)} songs, ${formatCount(b.sections)} sections` : ""}`
                 : `not built for threshold ${b.threshold}`}
             </span>
           </li>
         ))}
       </ul>
       {progress.running ? (
-        <div className="mt-3 text-sm text-muted">
-          Building {progress.backbone}… {progress.done.toLocaleString()} / {progress.total.toLocaleString()} songs
+        <div className="mt-3 text-sm text-muted" role="status" aria-live="polite">
+          Building {progress.backbone}… {formatCount(progress.done)} / {formatCount(progress.total)} songs
           <ProgressBar done={progress.done} total={progress.total} />
         </div>
+      ) : backbones.some((b) => b.ready) ? (
+        <Advanced id="research.compare.index" title="Rebuild the index">
+          <p className="text-sm text-muted">
+            Reads every song's stored sections again. Nomarr keeps the index current on its own; rebuild it after
+            changing the threshold or the models.
+          </p>
+          <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
+            Rebuild the index
+          </Button>
+        </Advanced>
       ) : (
         <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
-          {backbones.some((b) => b.ready) ? "Rebuild" : "Build"} the index
+          Build the index
         </Button>
       )}
-      {progress.error && <p className="mt-2 text-sm text-alert">Last build failed: {progress.error}</p>}
+      {progress.error && (
+        <Status kind="error" className="mt-2">
+          Last build failed: {progress.error}
+        </Status>
+      )}
     </Card>
   );
 }
@@ -84,27 +100,27 @@ function TrialCard() {
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
-  if (trial.error) return <p className="text-sm text-muted">{trial.error.message}</p>;
-  if (!trial.data) return <p className="text-sm text-muted">Building a pair…</p>;
+  if (trial.error) return <Status kind="error">{trial.error.message}</Status>;
+  if (!trial.data) return <Status kind="loading">Building a pair…</Status>;
   const { seed, a, b } = trial.data;
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg bg-raised/50 p-3">
-        <p className="mb-1 text-xs uppercase tracking-wide text-faint">Seed</p>
+      <div className="rounded-lg bg-raised p-3">
+        <p className="mb-1 text-xs uppercase tracking-wide text-muted">Seed</p>
         <ul>
           <SongRow song={seed} />
         </ul>
       </div>
       <div>
         <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-x-3 border-b border-line pb-1 text-sm font-medium">
-          <span className="text-right text-xs text-faint">#</span>
+          <span className="text-right text-xs text-muted">#</span>
           <span>Playlist A</span>
           <span>Playlist B</span>
         </div>
         <ol className="divide-y divide-line">
           {a.map((songA, i) => (
             <li key={i} className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-x-3">
-              <span className="text-right text-xs tabular-nums text-faint">{i + 1}</span>
+              <span className="text-right text-xs tabular-nums text-muted">{i + 1}</span>
               <ul className="min-w-0">
                 <SongRow song={songA} />
               </ul>
@@ -114,10 +130,10 @@ function TrialCard() {
         </ol>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button tone="primary" disabled={vote.isPending} onClick={() => vote.mutate("a")}>
+        <Button tone="action" disabled={vote.isPending} onClick={() => vote.mutate("a")}>
           A fits better
         </Button>
-        <Button tone="primary" disabled={vote.isPending} onClick={() => vote.mutate("b")}>
+        <Button tone="action" disabled={vote.isPending} onClick={() => vote.mutate("b")}>
           B fits better
         </Button>
         <Button disabled={vote.isPending} onClick={() => vote.mutate("same")}>
@@ -127,7 +143,7 @@ function TrialCard() {
           Skip this pair
         </Button>
       </div>
-      {vote.error && <p className="text-sm text-alert">{vote.error.message}</p>}
+      {vote.error && <Status kind="error">{vote.error.message}</Status>}
     </div>
   );
 }
@@ -187,7 +203,11 @@ function NewExperiment({ current }: { current: State["experiment"] }) {
       >
         Start a new experiment
       </ConfirmButton>
-      {start.error && <p className="w-full text-sm text-alert">{start.error.message}</p>}
+      {start.error && (
+        <Status kind="error" className="w-full">
+          {start.error.message}
+        </Status>
+      )}
     </div>
   );
 }
@@ -265,7 +285,7 @@ export function CompareTab() {
             {history.map((h) => (
               <li key={h.id} className="py-2">
                 <p>{verdict(h.result.overall)}</p>
-                <p className="text-xs text-faint">
+                <p className="text-xs text-muted">
                   {new Date(h.ended_at_ms).toLocaleDateString()} · {h.length} songs
                   {h.artist_cap != null && `, at most ${h.artist_cap} per artist`}
                   {h.revealed_early && " · revealed early"}

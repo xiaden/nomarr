@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { api, unwrap } from "@/lib/api";
 import { PlayButton } from "@/ui/PlayButton";
+import { formatCount } from "@/lib/format";
+import { Status } from "@/ui/Status";
 
 /** An (i) button that opens, beside it, what a genre is: Wikipedia's account, its family and typical songs. */
 export function GenreInfo({ genre }: { genre: string }) {
@@ -14,7 +16,7 @@ export function GenreInfo({ genre }: { genre: string }) {
       <Popover.Trigger asChild>
         <button
           type="button"
-          className="grid size-6 place-items-center rounded-full text-faint hover:bg-raised hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="grid size-6 place-items-center rounded-full text-muted hover:bg-raised hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
           aria-label={`What is ${genre}?`}
           title={`What is ${genre}?`}
         >
@@ -27,7 +29,7 @@ export function GenreInfo({ genre }: { genre: string }) {
           align="start"
           sideOffset={8}
           collisionPadding={16}
-          className="z-50 flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-80 flex-col gap-3 overflow-y-auto rounded-card border border-line bg-surface p-4 text-sm shadow-xl"
+          className="z-50 flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-80 flex-col gap-3 overflow-y-auto rounded-card bg-surface p-4 text-sm shadow-pop"
         >
           {open && <AboutBody genre={genre} />}
         </Popover.Content>
@@ -48,19 +50,19 @@ function AboutBody({ genre }: { genre: string }) {
       <div>
         <p className="text-base font-semibold">{genre}</p>
         {data && (
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted">
             {data.family !== genre ? `${data.family} family · ` : ""}
-            {data.songs.toLocaleString()} of your songs
+            {formatCount(data.songs)} of your songs
           </p>
         )}
       </div>
       {about.isPending && <p className="text-muted">Looking it up…</p>}
-      {about.error && <p className="text-alert">{about.error.message}</p>}
+      {about.error && <Status kind="error">{about.error.message}</Status>}
       {data?.wiki && (
         <div className="flex flex-col gap-1.5">
           {data.wiki.description && <p className="italic text-muted">{data.wiki.description}</p>}
           <p className="line-clamp-[8] leading-relaxed">{data.wiki.extract}</p>
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
             <a
               className="inline-flex items-center gap-1 text-accent hover:underline"
               href={data.wiki.url}
@@ -79,7 +81,7 @@ function AboutBody({ genre }: { genre: string }) {
       )}
       {data && data.examples.length > 0 && (
         <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-faint">Most typical in your library</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">Most typical in your library</p>
           <ul className="flex flex-col gap-1">
             {data.examples.map((song) => (
               <li key={song.file_id} className="flex items-center gap-2">
@@ -88,7 +90,7 @@ function AboutBody({ genre }: { genre: string }) {
                   className="min-w-0 flex-1 truncate"
                   title={`${song.votes} of ${song.voters} sound-alikes are ${genre} too`}
                 >
-                  {song.title} <span className="text-faint">· {song.artist}</span>
+                  {song.title} <span className="text-muted">· {song.artist}</span>
                 </span>
               </li>
             ))}
@@ -97,7 +99,7 @@ function AboutBody({ genre }: { genre: string }) {
       )}
       {data && data.often_with.length > 0 && (
         <p className="text-muted">
-          <span className="text-xs font-medium uppercase tracking-wide text-faint">Often with </span>
+          <span className="text-xs font-medium uppercase tracking-wide text-muted">Often with </span>
           {data.often_with.map((vote) => vote.name).join(" · ")}
         </p>
       )}

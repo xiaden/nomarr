@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, and_, or_, select
+from sqlalchemy import Table, select
 
 from nomarr.helpers.constants.pipeline_states import PIPELINE_AXIS_FIELDS, PIPELINE_DEFAULTS
 from nomarr.helpers.dto.repo_dto import LibraryRow
@@ -128,22 +128,6 @@ class LibraryRepository:
             result = self._session.execute(stmt)
             return {row[0]: row[1] for row in result.all()}
 
-    def get_library_ids_by_natural_keys(self, rows: list[tuple[str, str]]) -> dict[tuple[str, str], int]:
-        """Resolve ``(name, root_path)`` natural keys to library IDs in one query.
-
-        Retained for library CRUD/non-Song routes only; SongLocator resolution now
-        goes through :meth:`get_library_ids_by_uuids`. Set-based: a single query
-        for the whole batch. Returns ``{(name, root_path): id}``; keys absent from
-        the table are omitted.
-        """
-        if not rows:
-            return {}
-        conditions = [and_(_T.c.name == name, _T.c.path == root_path) for (name, root_path) in rows]
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T.c.name, _T.c.path, _T.c.id).where(or_(*conditions))
-            result = self._session.execute(stmt)
-            return {(row[0], row[1]): row[2] for row in result.all()}
-
     def get_libraries_by_ids(self, library_ids: list[int]) -> list[LibraryRow]:
         """Fetch libraries by their primary keys in one set-based query.
 
@@ -166,13 +150,6 @@ class LibraryRepository:
                 stmt = stmt.where(_T.c.library_type != "disabled")
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
-
-    def list_library_keys(self) -> list[int]:
-        """Return all library primary-key ids."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T.c.id)
-            result = self._session.execute(stmt)
-            return [row[0] for row in result.all()]
 
     def update_library(self, library_id: int, fields: dict[str, Any]) -> None:
         """Update arbitrary fields on a library row."""

@@ -46,24 +46,3 @@ def tags_from_tag_rows(rows: Iterable[dict[str, Any]]) -> Tags:
         aggregated.setdefault(name, []).append(row["value"])
     items = tuple(Tag(name=name, values=tuple(values)) for name, values in aggregated.items())
     return Tags(items=items)
-
-
-def tag_rows_from_tags(
-    tags: Tags,
-    *,
-    namespace: str,
-) -> list[dict[str, Any]]:
-    """Convert canonical domain ``Tags`` into identity-only persistence payload rows.
-
-    Returns one row per tag value, shaped exactly ``{"name", "value",
-    "namespace"}`` — the complete ``(namespace, name, value)`` identity consumed
-    by the ``get_or_create_tags_batch`` writer. ``namespace`` is a persistence
-    concern supplied by the caller and is normalized: blank/missing ordinary
-    input becomes the literal ``default`` while an explicit ``nom`` is
-    preserved. This helper NEVER emits ``source`` or any removed tag metadata:
-    the storage writer ``get_or_create_tags_batch`` rejects removed-metadata
-    keys (see the identity-only storage contract), and assignment confidence /
-    source live only on ``song_tags`` edges, never on tag identity rows.
-    """
-    ns = "default" if not namespace or not namespace.strip() else namespace
-    return [{"name": tag.name, "value": value, "namespace": ns} for tag in tags.items for value in tag.values]

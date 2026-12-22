@@ -143,24 +143,3 @@ def normalize_title(title: str) -> str:
 
     """
     return normalize_for_matching(title)
-
-
-def normalize_album(album: str) -> str:
-    """Normalize an album name for matching.
-
-    Uses standard normalization with additional album-specific handling:
-    - Strip disc/CD number suffixes
-
-    Args:
-        album: Album name string
-
-    Returns:
-        Normalized album string
-
-    """
-    result = normalize_for_matching(album)
-
-    # Strip disc/CD suffixes like "(Disc 1)" or "[CD 2]"
-    result = re.sub(r"\s*(?:disc|cd)\s*\d+\s*$", "", result, flags=re.IGNORECASE)
-
-    return result.strip()

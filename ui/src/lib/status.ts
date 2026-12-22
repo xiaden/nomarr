@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { getSessionToken } from "./session";
 
@@ -33,6 +33,29 @@ export interface LibraryStatus {
 }
 
 const STATUS_KEY = ["status"] as const;
+
+/** Is the live event stream connected? "connecting" until the first answer. */
+export type Connection = "connecting" | "live" | "reconnecting";
+
+let connection: Connection = "connecting";
+const listeners = new Set<() => void>();
+
+function setConnection(next: Connection): void {
+  if (connection === next) return;
+  connection = next;
+  listeners.forEach((listener) => listener());
+}
+
+/** Whether the status shown is live, or stale because the stream dropped. */
+export function useConnection(): Connection {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => connection,
+  );
+}
 
 /** Parse server-sent events out of a text stream, calling onEvent for each complete event. */
 export function parseEvents(buffer: string, onEvent: (event: string, data: string) => void): string {
@@ -69,6 +92,7 @@ export function useStatusStream(): void {
           });
           if (!response.ok || !response.body) throw new Error(`events ${response.status}`);
           retry = 1000;
+          setConnection("live");
           const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
           let buffer = "";
           for (;;) {
@@ -85,13 +109,17 @@ export function useStatusStream(): void {
         } catch {
           if (controller.signal.aborted) return;
         }
+        setConnection("reconnecting");
         await new Promise((resolve) => setTimeout(resolve, retry));
         retry = Math.min(retry * 2, 15000);
       }
     }
 
     void connect();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      setConnection("connecting");
+    };
   }, [queryClient]);
 }
 

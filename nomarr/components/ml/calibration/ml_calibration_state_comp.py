@@ -17,12 +17,12 @@ from nomarr.components.library.library_song_state_comp import (
 )
 from nomarr.components.ml.calibration.ml_calibration_comp import compute_global_calibration_hash
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
-from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
@@ -40,16 +40,6 @@ def get_latest_calibration_state_updated_at(db: Database) -> int | None:
     states = db.ml.list_calibration_states()
     timestamps = [state.updated_at for state in states if state.updated_at is not None]
     return max(timestamps) if timestamps else None
-
-
-def load_calibration_state(
-    db: Database,
-    model_id: str,
-    head_name: str,
-    label: str,
-) -> CalibrationState | None:
-    """Load one calibration state by its logical (model, head, label) identity."""
-    return db.ml.get_calibration_state_view(model_id, head_name, label)
 
 
 # ---------------------------------------------------------------------------
@@ -141,52 +131,6 @@ def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]
     return calibrations
 
 
-def delete_calibration_state(
-    db: Database,
-    model_id: str,
-    head_name: str,
-    label: str,
-) -> None:
-    """Delete one calibration state record."""
-    calibration_doc = load_calibration_state(db, model_id, head_name, label)
-    if calibration_doc is None:
-        return
-
-    db.ml.remove_calibration_state(calibration_doc)
-
-
-def create_calibration_history_snapshot(
-    db: Database,
-    model_id: str,
-    head_name: str,
-    label: str,
-    p5: float,
-    p95: float,
-    sample_count: int,
-    underflow_count: int,
-    overflow_count: int,
-    p5_delta: float | None = None,
-    p95_delta: float | None = None,
-    n_delta: int | None = None,
-) -> None:
-    """Record one calibration history snapshot for a model/head/label identity."""
-    snapshot = CalibrationHistorySnapshot(
-        model_id=model_id,
-        head_name=head_name,
-        label=label,
-        snapshot_at=now_ms().value,
-        p5=p5,
-        p95=p95,
-        sample_count=sample_count,
-        underflow_count=underflow_count,
-        overflow_count=overflow_count,
-        p5_delta=p5_delta,
-        p95_delta=p95_delta,
-        n_delta=n_delta,
-    )
-    db.ml.add_calibration_history(snapshot)
-
-
 def get_latest_calibration_history_snapshot(
     db: Database,
     model_id: str,
@@ -195,22 +139,6 @@ def get_latest_calibration_history_snapshot(
 ) -> CalibrationHistorySnapshot | None:
     """Return the newest history snapshot for one model/head/label identity."""
     return db.ml.get_latest_calibration_history_snapshot(model_id, head_name, label)
-
-
-def delete_old_calibration_history_snapshots(
-    db: Database,
-    model_id: str,
-    head_name: str,
-    label: str,
-    keep_count: int = 100,
-) -> int:
-    """Delete old history snapshots, retaining the newest ``keep_count`` rows.
-
-    Delegates to the repository's natural-identity retention intent, which
-    removes everything beyond the newest ``keep_count`` snapshots for the
-    identity and returns the number of rows removed.
-    """
-    return db.ml.remove_calibration_history(model_id, head_name, label, keep_count)
 
 
 # ---------------------------------------------------------------------------

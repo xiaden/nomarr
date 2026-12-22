@@ -66,8 +66,6 @@ class FolderRepository:
         path_by_id = self._path_by_id(library_id)
         return _row_to_domain(row, self._resolve_parent_path(row, path_by_id))
 
-    # ── basic CRUD ──────────────────────────────────────────────
-
     def add_folder(self, payload: dict[str, Any]) -> int:
         """Insert a new folder row and return its ``id``."""
         with map_persistence_exceptions(self._session):
@@ -75,6 +73,8 @@ class FolderRepository:
                 row = insert_one(_T, payload, session=self._session)
             self._session.commit()
             return int(row._mapping["id"])
+
+    # ── basic CRUD ──────────────────────────────────────────────
 
     def add_library_folder(self, library_id: int, payload: dict[str, Any]) -> int:
         """Insert a folder linked to a specific library."""
@@ -140,26 +140,6 @@ class FolderRepository:
         with map_persistence_exceptions(self._session):
             stmt = select(func.count()).select_from(_T).where(_T.c.library_id == library_id, _T.c.file_count > 0)
             return int(self._session.execute(stmt).scalar_one())
-
-    def get_root_folders(self, library_id: int) -> list[LibraryFolder]:
-        """Return top-level folders (``parent_id IS NULL``) for a library."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T).where(
-                _T.c.library_id == library_id,
-                _T.c.parent_id.is_(None),
-            )
-            return [_row_to_domain(r) for r in self._session.execute(stmt).all()]
-
-    def get_by_parent(self, library_id: int, parent_id: int) -> list[LibraryFolder]:
-        """Return child folders of a given parent within a library."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T).where(
-                _T.c.library_id == library_id,
-                _T.c.parent_id == parent_id,
-            )
-            rows = self._session.execute(stmt).all()
-            path_by_id = self._path_by_id(library_id)
-            return [_row_to_domain(row, self._resolve_parent_path(row, path_by_id)) for row in rows]
 
     def remove_library_folder(self, library_id: int, folder_id: int) -> None:
         """Delete a folder by id, scoped to a library."""

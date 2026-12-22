@@ -29,8 +29,13 @@ from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
     STATE_NOT_ERRORED,
 )
-from nomarr.helpers.constants.worker_limits import MAX_CONSECUTIVE_ERRORS
+from nomarr.helpers.constants.worker_limits import (
+    HYDRATION_DEFER_INITIAL_S,
+    HYDRATION_DEFER_MAX_S,
+    MAX_CONSECUTIVE_ERRORS,
+)
 from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -144,10 +149,21 @@ class TagExtractionWorker(threading.Thread):
         """Go back to claiming files after :meth:`pause`."""
         self._pause_requested.clear()
 
+    def _wait_unless_interrupted(self, seconds: float) -> None:
+        """Sleep up to *seconds* in short slices, returning early on stop or a pause request."""
+        deadline = internal_s().value + seconds
+        while not self._stop_event.is_set() and not self._pause_requested.is_set():
+            remaining = deadline - internal_s().value
+            if remaining <= 0:
+                return
+            self._stop_event.wait(min(IDLE_SLEEP_S, remaining))
+
     def run(self) -> None:
         """Worker main loop: discover → process, repeat."""
         logger.info("[%s] Tag extraction worker started", self._worker_id)
         consecutive_errors = 0
+        deferral_started: float | None = None  # monotonic time of the first refusal of this deferral period
+        defer_wait_s = HYDRATION_DEFER_INITIAL_S
 
         while not self._stop_event.is_set():
             if self._pause_requested.is_set():
@@ -159,12 +175,31 @@ class TagExtractionWorker(threading.Thread):
             if song is None:
                 self._stop_event.wait(IDLE_SLEEP_S)
                 continue
+            deferred = False
             try:
                 _process_file(self._db, song)
                 consecutive_errors = 0
+                if deferral_started is not None:
+                    logger.info(
+                        "[%s] Hydration resumed after %.0f s deferred by a lifecycle operation",
+                        self._worker_id,
+                        internal_s().value - deferral_started,
+                    )
+                    deferral_started = None
+                    defer_wait_s = HYDRATION_DEFER_INITIAL_S
                 logger.debug("[%s] Extracted tags", self._worker_id)
-            except LibraryOperationConflict:
-                logger.info("[%s] Hydration deferred by lifecycle conflict", self._worker_id)
+            except LibraryOperationConflict as conflict:
+                # A library lifecycle operation (a tag write) holds the library: back off
+                # instead of claiming the next file at once, and say so once per period.
+                if deferral_started is None:
+                    deferral_started = internal_s().value
+                    logger.info(
+                        "[%s] Hydration deferred by lifecycle conflict (%s); waiting up to %.0f s between attempts",
+                        self._worker_id,
+                        conflict,
+                        HYDRATION_DEFER_MAX_S,
+                    )
+                deferred = True
             except Exception:
                 logger.exception("[%s] Error extracting tags", self._worker_id)
                 try:
@@ -184,5 +219,9 @@ class TagExtractionWorker(threading.Thread):
                     release_claim(self._db, song, self._worker_id)
                 except Exception:
                     logger.exception("[%s] Failed to release claim", self._worker_id)
+            if deferred:
+                # Wait after releasing the claim, so the file is not held while we back off.
+                self._wait_unless_interrupted(defer_wait_s)
+                defer_wait_s = min(defer_wait_s * 2, HYDRATION_DEFER_MAX_S)
 
         logger.info("[%s] Tag extraction worker stopped", self._worker_id)

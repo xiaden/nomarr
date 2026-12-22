@@ -91,20 +91,6 @@ def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
         )
 
 
-def add_song_tag(db: Database, song: SongIdentity, name: str, value: TagValue) -> None:
-    """Add one tag value to a song without replacing other values for the name."""
-    existing_tags = db.library.list_tags_for_song(song)
-    db.library.replace_song_tags(
-        song,
-        [*existing_tags, SongTagAssignment(name=name, value=value)],
-    )
-
-
-def delete_song_tags(db: Database, song: SongIdentity) -> None:
-    """Delete all tag edges for one song."""
-    db.library.remove_song_tags(song)
-
-
 def relink_tag_edges(
     db: Database,
     source: TagRef,

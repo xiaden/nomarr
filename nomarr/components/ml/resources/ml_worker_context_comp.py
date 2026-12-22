@@ -53,10 +53,3 @@ def get_worker_context() -> tuple[Any, str] | None:
     if _worker_db is None or _worker_id is None:
         return None
     return (_worker_db, _worker_id)
-
-
-def clear_worker_context() -> None:
-    """Clear the registered context (used in tests and on worker shutdown)."""
-    global _worker_db, _worker_id
-    _worker_db = None
-    _worker_id = None

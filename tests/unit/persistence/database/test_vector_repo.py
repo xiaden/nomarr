@@ -216,8 +216,6 @@ class TestVectorRepo:
         backbone_ids = {r["backbone_id"] for r in results}
         assert backbone_ids == {"backbone_a"}
 
-    # ── count_cold_embeddings ───────────────────────────────────
-
     # ── get_embedding_stats ─────────────────────────────────────
 
     @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
@@ -252,10 +250,6 @@ class TestVectorRepo:
         stats = repo.get_embedding_stats("nonexistent")
         assert stats["hot_count"] == 0
         assert stats["cold_count"] == 0
-
-    # ── delete_all_embeddings ───────────────────────────────────
-
-    # ── truncate_embeddings ────────────────────────────────────
 
     # ── delete_embeddings_for_song ──────────────────────────────
 

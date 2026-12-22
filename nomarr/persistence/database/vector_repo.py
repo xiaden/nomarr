@@ -165,8 +165,6 @@ class VectorRepo:
     def __init__(self, session: scoped_session[Session]) -> None:
         self._session = session
 
-    # ── insert ──────────────────────────────────────────────────
-
     def insert_embedding(
         self,
         song_id: int,
@@ -209,8 +207,6 @@ class VectorRepo:
             self._session.commit()
             assert row is not None  # RETURNING always yields a row on success
             return _row_to_embedding_record(row)
-
-    # ── ANN search ──────────────────────────────────────────────
 
     def find_nearest(
         self,
@@ -258,6 +254,10 @@ class VectorRepo:
             )
             result = self._session.execute(stmt)
             return [_row_to_similar_result(r) for r in result.all()]
+
+    # ── insert ──────────────────────────────────────────────────
+
+    # ── ANN search ──────────────────────────────────────────────
 
     # ── tier lifecycle ──────────────────────────────────────────
 
@@ -556,20 +556,6 @@ class VectorRepo:
                     cold_count = cnt
             return EmbeddingCounts(hot_count=hot_count, cold_count=cold_count)
 
-    def count_cold_embeddings(self, backbone_id: str) -> int:
-        """Count cold-tier embeddings for a given backbone."""
-        with map_persistence_exceptions(self._session):
-            stmt = (
-                select(func.count())
-                .select_from(_T)
-                .where(
-                    _T.c.tier == "cold",
-                    _T.c.backbone_id == backbone_id,
-                )
-            )
-            result = self._session.execute(stmt)
-            return result.scalar() or 0
-
     def get_embedding_stats(self, backbone_id: str, library_id: int | None = None) -> dict[str, int]:
         """Return hot and cold embedding counts, optionally scoped to a library."""
         with map_persistence_exceptions(self._session):
@@ -610,13 +596,6 @@ class VectorRepo:
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
                 connection.execute(text(f"REINDEX INDEX CONCURRENTLY {_hnsw_index_name(backbone_id)}"))
 
-    def count_missing_genres(self, backbone_id: str) -> int:
-        """Count embeddings missing genres for a backbone."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(func.count()).select_from(_T).where(_T.c.backbone_id == backbone_id, _T.c.genres.is_(None))
-            result = self._session.execute(stmt)
-            return int(result.scalar() or 0)
-
     def backfill_genres(self, backbone_id: str) -> int:
         """Populate missing cold embedding genres from the song genre tags."""
         with map_persistence_exceptions(self._session):
@@ -642,13 +621,6 @@ class VectorRepo:
 
     # ── delete / truncate ───────────────────────────────────────
 
-    def delete_all_embeddings(self) -> None:
-        """Delete all rows from the ``embeddings`` table."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                self._session.execute(delete(_T))
-            self._session.commit()
-
     def delete_embeddings_for_song(self, song_id: int, backbone_id: str) -> None:
         """Delete one song's embeddings for a specific backbone."""
         with map_persistence_exceptions(self._session):
@@ -658,15 +630,4 @@ class VectorRepo:
                     _T.c.backbone_id == backbone_id,
                 )
                 self._session.execute(stmt)
-            self._session.commit()
-
-    def truncate_embeddings(self) -> None:
-        """Truncate the ``embeddings`` table (full reset).
-
-        Uses ``TRUNCATE TABLE`` for performance on full resets — distinct
-        from ``delete_all_embeddings`` only in semantic intent.
-        """
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                self._session.execute(text("TRUNCATE TABLE embeddings"))
             self._session.commit()

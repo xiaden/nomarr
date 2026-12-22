@@ -45,3 +45,15 @@ def test_essentia_is_only_imported_where_audio_is_decoded() -> None:
         if path not in ESSENTIA_MODULES and pattern.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+@pytest.mark.code_smell
+@pytest.mark.spec("20261222-063127-nomarr-ships-only-code-that-something-runs-checked-by-vulture-in-ci")
+def test_no_dead_code() -> None:
+    """Settings and allowlist: [tool.vulture], vulture_allowlist.py."""
+    venv_vulture = PROJECT_ROOT / ".venv" / "bin" / "vulture"
+    binary = str(venv_vulture) if venv_vulture.exists() else shutil.which("vulture")
+    # A gate that skips when its tool is missing passes silently; vulture is a dev dependency, so require it.
+    assert binary is not None, "vulture is not installed; run uv sync (it is in the dev group)"
+    proc = subprocess.run([binary], cwd=PROJECT_ROOT, capture_output=True, text=True)
+    assert proc.returncode == 0, "dead code found:\n" + (proc.stdout + proc.stderr).strip()

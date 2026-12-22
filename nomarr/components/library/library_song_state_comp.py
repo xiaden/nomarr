@@ -16,11 +16,10 @@ from nomarr.helpers.constants.file_states import (
     STATE_NOT_PROCESSED,
     STATE_NOT_WRITTEN,
     STATE_PROCESSED,
-    STATE_TAGS_NOT_FRESH,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
@@ -117,37 +116,9 @@ def _library_song_identities(db: Database, library: Library) -> list[SongIdentit
     ]
 
 
-def _state_membership_for_songs(db: Database, songs: Sequence[SongIdentity]) -> Mapping[SongIdentity, set[str]]:
-    """Return the current state memberships for the given SongIdentities.
-
-    Delegates to the app facade's membership query, which resolves the
-    supplied song identities to their state vertices without a full state
-    scan.
-    """
-    if not songs:
-        return {}
-    return db.app.song_state_memberships(songs)
-
-
 def initialize_song_states(db: Database, song: SongIdentity) -> None:
     """Initialize all canonical negative state poles for one located song."""
     db.app.initialize_song_states([song])
-
-
-def initialize_song_states_batch(db: Database, songs: Sequence[SongIdentity]) -> None:
-    """Initialize canonical negative state poles for located songs."""
-    if songs:
-        db.app.initialize_song_states(list(dict.fromkeys(songs)))
-
-
-def clear_all_states(db: Database, song: SongIdentity) -> int:
-    """Remove all processing-state membership for one located song."""
-    return db.app.clear_song_states([song])
-
-
-def clear_all_states_batch(db: Database, songs: Sequence[SongIdentity]) -> int:
-    """Remove all processing-state membership for located songs."""
-    return db.app.clear_song_states(list(dict.fromkeys(songs)))
 
 
 def discover_next_untagged_file(
@@ -196,23 +167,11 @@ def count_errored_songs(db: Database, library: Library) -> int:
     return db.library.count_songs_with_state(STATE_ERRORED, library=library_identity)
 
 
-def mark_song_errored(db: Database, song: SongIdentity) -> None:
-    """Mark a located song errored while preserving unrelated state axes."""
-    transition_song_state(db, [song], STATE_NOT_ERRORED, STATE_ERRORED)
-    logger.info("Song at %s transitioned to errored", song.normalized_path)
-
-
 def get_uncalibrated_tagged_song_ids(db: Database, library: Library) -> list[SongIdentity]:
     """Return tagged, not-calibrated SongLocators for one library."""
     candidates = _state_candidates(db, STATE_PROCESSED, library)
     not_calibrated = {candidate.identity for candidate in _state_candidates(db, STATE_NOT_CALIBRATED, library)}
     return [candidate.identity for candidate in candidates if candidate.identity in not_calibrated]
-
-
-def get_stale_song_ids(db: Database, library: Library | None = None) -> list[SongIdentity]:
-    """Return SongLocators in the ``tags_not_fresh`` state."""
-    candidates = _state_candidates(db, STATE_TAGS_NOT_FRESH, library)
-    return [candidate.identity for candidate in candidates]
 
 
 def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
@@ -234,11 +193,6 @@ def library_has_tagged_files(db: Database, library: Library) -> bool:
     if library_identity is None:
         return False
     return db.library.next_song_with_state(STATE_PROCESSED, library=library_identity) is not None
-
-
-def song_has_tagged_state(db: Database, song: SongIdentity) -> bool:
-    """Return whether one located song is currently marked as processed."""
-    return STATE_PROCESSED in db.app.song_state_membership(song)
 
 
 def count_songs_in_state(db: Database, state: str, library: Library | None = None) -> int:

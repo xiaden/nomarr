@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 
 import { EDIT_SONG } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
-import { useSongSearch } from "@/lib/songs";
+import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Input } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
+import { Status } from "@/ui/Status";
+import { SearchField } from "@/ui/SearchField";
 
 const COMMON = ["title", "artist", "album_artist", "album", "genre", "year", "composer", "label"];
 
@@ -55,7 +56,7 @@ function TagEditor({ fileId }: { fileId: string }) {
   if (!tags.data) return null;
   return (
     <div className="mt-4">
-      <p className="mb-2 flex items-center gap-1 break-all text-xs text-faint">
+      <p className="mb-2 flex items-center gap-1 break-all text-xs text-muted">
         <PlayButton song={{ fileId, title: tags.data.path.split("/").pop() ?? "" }} />
         {tags.data.path}
       </p>
@@ -81,7 +82,11 @@ function TagEditor({ fileId }: { fileId: string }) {
           </Button>
         </div>
       )}
-      {save.isError && <p className="mt-2 text-sm text-alert">{save.error.message}</p>}
+      {save.isError && (
+        <Status kind="error" className="mt-2">
+          {save.error.message}
+        </Status>
+      )}
     </div>
   );
 }
@@ -94,15 +99,12 @@ export function EditSong() {
   return (
     <Card>
       <CardTitle>Edit one song</CardTitle>
-      <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
-        <Search className="size-4 text-faint" />
-        <input
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Find a song…"
-          className="h-10 w-full bg-transparent outline-none"
-        />
-      </label>
+      <SearchField
+        label="Find a song to edit"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="Find a song…"
+      />
       <Explain id="curate.edit-song" title="How editing works">
         {EDIT_SONG}
       </Explain>
@@ -110,19 +112,13 @@ export function EditSong() {
         <ul className="mt-2 max-h-56 overflow-y-auto text-sm">
           {songs.data?.files.map((song) => (
             <li key={song.file_id} className="flex items-center gap-1">
-              <PlayButton
-                song={{
-                  fileId: song.file_id,
-                  title: song.title ?? song.path.split("/").pop() ?? "",
-                  artist: song.artist,
-                }}
-              />
+              <PlayButton song={toPlayable(song)} />
               <button
                 type="button"
                 onClick={() => setFileId(song.file_id)}
                 className="w-full truncate rounded px-2 py-1 text-left hover:bg-raised"
               >
-                {song.title ?? song.path.split("/").pop()} <span className="text-faint">· {song.artist}</span>
+                {songLabel(song)} <span className="text-muted">· {song.artist}</span>
               </button>
             </li>
           ))}

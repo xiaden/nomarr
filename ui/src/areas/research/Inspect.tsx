@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { INSPECT_HOW } from "@/copy/research";
 import { api, unwrap } from "@/lib/api";
-import { useSongSearch } from "@/lib/songs";
+import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { Card, CardTitle } from "@/ui/Card";
 import { Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
+import { SearchField } from "@/ui/SearchField";
 
 function FileTags({ fileId }: { fileId: string }) {
   const tags = useQuery({
@@ -24,7 +24,7 @@ function FileTags({ fileId }: { fileId: string }) {
       <CardTitle aside={<PlayButton song={{ fileId, title: tags.data.path.split("/").pop() ?? "" }} />}>
         {tags.data.path.split("/").pop()}
       </CardTitle>
-      <p className="-mt-2 mb-3 break-all text-xs text-faint">{tags.data.path}</p>
+      <p className="-mt-2 mb-3 break-all text-xs text-muted">{tags.data.path}</p>
       <table className="w-full text-sm">
         <tbody className="divide-y divide-line">
           {sorted.map((tag, index) => (
@@ -49,15 +49,12 @@ export function InspectTab() {
   return (
     <div className="flex flex-col gap-5">
       <Card>
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 focus-within:border-accent">
-          <Search className="size-4 text-faint" />
-          <input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Find a song…"
-            className="h-10 w-full bg-transparent outline-none"
-          />
-        </label>
+        <SearchField
+          label="Find a song to inspect"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Find a song…"
+        />
         <Explain id="research.inspect" title="What you're seeing">
           {INSPECT_HOW}
         </Explain>
@@ -65,19 +62,13 @@ export function InspectTab() {
           <ul className="mt-3 max-h-64 overflow-y-auto text-sm">
             {songs.data?.files.map((song) => (
               <li key={song.file_id} className="flex items-center gap-1">
-                <PlayButton
-                  song={{
-                    fileId: song.file_id,
-                    title: song.title ?? song.path.split("/").pop() ?? "",
-                    artist: song.artist,
-                  }}
-                />
+                <PlayButton song={toPlayable(song)} />
                 <button
                   type="button"
                   onClick={() => setFileId(song.file_id)}
                   className={`w-full truncate rounded px-2 py-1 text-left hover:bg-raised ${song.file_id === fileId ? "text-accent" : ""}`}
                 >
-                  {song.title ?? song.path.split("/").pop()} <span className="text-faint">· {song.artist}</span>
+                  {songLabel(song)} <span className="text-muted">· {song.artist}</span>
                 </button>
               </li>
             ))}

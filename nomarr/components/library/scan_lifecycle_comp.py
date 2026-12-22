@@ -127,17 +127,6 @@ def get_scanning_library_ids(db: Database) -> list[Library]:
     return list(seen.values())
 
 
-def transition_to_scanning(db: Database, library: Library) -> None:
-    """Transition a library pipeline into the scanning state.
-
-    Args:
-        db: Database instance
-        library: Domain ``Library`` (natural identity)
-
-    """
-    transition_pipeline_axis(db, library, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)
-
-
 def get_library_scan_histories(
     db: Database,
     limit: int | None = None,
