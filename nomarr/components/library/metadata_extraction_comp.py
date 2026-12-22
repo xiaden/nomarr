@@ -186,19 +186,15 @@ def resolve_artists(all_tags: dict[str, str]) -> tuple[str | None, list[str] | N
     return (artist_str, deduplicated or None)
 
 
-def extract_metadata(file_path: LibraryPath, namespace: str = "nom") -> dict[str, Any]:
+def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
     """Extract metadata and tags from an audio file.
 
     Handles format-specific tag extraction based on file extension.
-    Extracts both standard metadata (artist, album, etc.) and namespace-specific
-    tags (e.g., nom:* or ab:* tags).
-
-    Namespace tags are stored WITHOUT the namespace prefix in the returned dict.
-    For example, "nom:mood-strict" becomes "mood-strict" in nom_tags.
+    Extracts the file's own source metadata (artist, album, ISRC, etc.). Nomarr's
+    ``nom:`` tags are not read back: they are projections of database truth.
 
     Args:
         file_path: LibraryPath to audio file (must be valid)
-        namespace: Tag namespace to extract (default: "nom")
 
     Returns:
         Dict with:
@@ -210,7 +206,7 @@ def extract_metadata(file_path: LibraryPath, namespace: str = "nom") -> dict[str
         - year: int | None
         - track_number: int | None
         - all_tags: dict[str, str] (all tags as strings)
-        - nom_tags: dict[str, str] (namespace tags WITHOUT prefix)
+        - isrc: str | None (the file's ISRC field)
 
     Raises:
         ValueError: If path is invalid
@@ -235,7 +231,7 @@ def extract_metadata(file_path: LibraryPath, namespace: str = "nom") -> dict[str
         "year": None,
         "track_number": None,
         "all_tags": {},
-        "nom_tags": {},
+        "isrc": None,
     }
     file_ext = os.path.splitext(path_str)[1].lower()
     try:
@@ -245,28 +241,27 @@ def extract_metadata(file_path: LibraryPath, namespace: str = "nom") -> dict[str
         if hasattr(audio.info, "length"):
             metadata["duration"] = audio.info.length
         if file_ext in (".m4a", ".mp4", ".m4p", ".m4b"):
-            _extract_mp4_metadata(audio, metadata, namespace)
+            _extract_mp4_metadata(audio, metadata)
         elif file_ext == ".flac":
-            _extract_flac_metadata(audio, metadata, namespace)
+            _extract_flac_metadata(audio, metadata)
         elif file_ext in (".ogg", ".opus"):
-            _extract_ogg_metadata(audio, metadata, namespace)
+            _extract_ogg_metadata(audio, metadata)
         elif file_ext in (".mp3", ".mp2", ".aac"):
-            _extract_mp3_metadata(file_path, metadata, namespace)
+            _extract_mp3_metadata(file_path, metadata)
     except OSError as e:
         logger.warning("[metadata_extraction] Failed to extract metadata from %s: %s", file_path, e, exc_info=True)
     return metadata
 
 
-def _apply_common_tag_fields(metadata: dict[str, Any], namespace: str) -> None:
-    """Populate artist, title, album, genre, year, track_number, and nom_tags from all_tags.
+def _apply_common_tag_fields(metadata: dict[str, Any]) -> None:
+    """Populate artist, title, album, genre, year, track_number and isrc from all_tags.
 
     Mutates *metadata* in place. Called after each format-specific normalizer
-    has populated ``metadata["all_tags"]``. ISRC is promoted from the canonical
-    ``isrc`` key to ``{namespace}:isrc`` so it persists as a namespaced tag.
+    has populated ``metadata["all_tags"]``. ISRC is the file's own standard
+    field; it is read like the other source metadata, never as a ``nom:`` tag.
 
     Args:
         metadata: In-progress metadata dict (must already have ``all_tags`` populated).
-        namespace: Tag namespace prefix used to partition nom tags (e.g. ``"nom"``).
 
     """
     artist_value, artists_value = resolve_artists(metadata["all_tags"])
@@ -290,53 +285,39 @@ def _apply_common_tag_fields(metadata: dict[str, Any], namespace: str) -> None:
         metadata["all_tags"]["artist"] = json.dumps([artist_value], ensure_ascii=False)
     if artists_value:
         metadata["all_tags"]["artists"] = json.dumps(artists_value, ensure_ascii=False)
-    # ISRC is a source metadata field, but it is persisted as a Nomarr tag so
-    # playlist matching can read the same authoritative tag namespace.
-    isrc_value = metadata["all_tags"].pop("isrc", None)
-    if isrc_value:
-        metadata["all_tags"][f"{namespace}:isrc"] = isrc_value
-    nom_tags: dict[str, str] = {}
-    keys_to_remove = []
-    for key, value in metadata["all_tags"].items():
-        if isinstance(key, str) and key.lower().startswith(f"{namespace.lower()}:"):
-            tag_key = key[len(namespace) + 1 :]
-            nom_tags[tag_key] = value
-            keys_to_remove.append(key)
-    for key in keys_to_remove:
-        del metadata["all_tags"][key]
-    metadata["nom_tags"] = nom_tags
+    metadata["isrc"] = _parse_single_value(metadata["all_tags"].get("isrc"))
 
 
-def _extract_mp4_metadata(audio: Any, metadata: dict[str, Any], namespace: str) -> None:
+def _extract_mp4_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     """Extract metadata from M4A/MP4 files using MP4 atoms."""
     if not isinstance(audio, MP4) or not audio.tags:
         return
     metadata["all_tags"] = normalize_mp4_tags(audio.tags)
-    _apply_common_tag_fields(metadata, namespace)
+    _apply_common_tag_fields(metadata)
 
 
-def _extract_flac_metadata(audio: Any, metadata: dict[str, Any], namespace: str) -> None:
+def _extract_flac_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     """Extract metadata from FLAC files using Vorbis comments."""
     if not isinstance(audio, FLAC):
         return
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio))
-    _apply_common_tag_fields(metadata, namespace)
+    _apply_common_tag_fields(metadata)
 
 
-def _extract_ogg_metadata(audio: Any, metadata: dict[str, Any], namespace: str) -> None:
+def _extract_ogg_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     """Extract metadata from Ogg Opus/Vorbis files (Vorbis comments, as FLAC)."""
     if not isinstance(audio, OggOpus | OggVorbis) or not audio.tags:
         return
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio.tags))
-    _apply_common_tag_fields(metadata, namespace)
+    _apply_common_tag_fields(metadata)
 
 
-def _extract_mp3_metadata(file_path: LibraryPath, metadata: dict[str, Any], namespace: str) -> None:
+def _extract_mp3_metadata(file_path: LibraryPath, metadata: dict[str, Any]) -> None:
     """Extract metadata from MP3 files using ID3 tags."""
     try:
         id3 = ID3(str(file_path.absolute))
         metadata["all_tags"] = normalize_id3_tags(dict(id3))
-        _apply_common_tag_fields(metadata, namespace)
+        _apply_common_tag_fields(metadata)
     except OSError as e:
         logger.warning("[metadata_extraction] Failed to extract MP3 tags from %s: %s", file_path, e, exc_info=True)
 

@@ -100,7 +100,7 @@ def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> No
     calls.clear.assert_not_called()
 
 
-@pytest.mark.spec("20261221-145102-a-library-clear-or-removal-discards-everything-built-from-the-songs-it-r")
+@pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.unit
 def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
     """See the record this names."""
@@ -121,7 +121,7 @@ def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
         assert order.index(forgotten) > order.index("clear")
 
 
-@pytest.mark.spec("20261221-145102-a-library-clear-or-removal-discards-everything-built-from-the-songs-it-r")
+@pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.unit
 def test_removing_a_library_stops_the_same_work_and_discards_what_was_built_from_its_songs() -> None:
     """See the record this names."""

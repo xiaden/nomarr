@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from nomarr.helpers.constants.move_detection import CHROMAPRINT_MATCH_LIMIT
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
 
     from sqlalchemy.orm import Session, scoped_session
 
@@ -646,11 +646,11 @@ class LibraryDb:
     # Maintenance forwarding (tags)
     # ------------------------------------------------------------------
 
-    def count_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
-        return self._tags.count_unowned_namespace_tags(namespace, keep_names)
+    def count_unowned_namespace_tags(self, namespace: str, keep: Callable[[str], bool]) -> tuple[int, int]:
+        return self._tags.count_unowned_namespace_tags(namespace, keep)
 
-    def remove_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> NomTagCleanResult:
-        return self._tags.remove_unowned_namespace_tags(namespace, keep_names)
+    def remove_unowned_namespace_tags(self, namespace: str, keep: Callable[[str], bool]) -> NomTagCleanResult:
+        return self._tags.remove_unowned_namespace_tags(namespace, keep)
 
     def admin_cleanup_orphaned_tags(self) -> TagCleanupResult:
         return self._tags.admin_cleanup_orphaned_tags()

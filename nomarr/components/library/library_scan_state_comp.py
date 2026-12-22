@@ -26,7 +26,7 @@ def _pipeline_state_to_scan_status(
     pipeline_state: LibraryPipelineState | None,
     scan_doc: LibraryScan | None,
 ) -> str:
-    """Derive legacy scan_status string from pipeline state and scan doc.
+    """Derive the scan status string (scanning, error, complete or idle) from pipeline state and scan.
 
     Rules:
         - scan_state == "scanning" -> "scanning"

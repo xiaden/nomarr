@@ -288,7 +288,7 @@ class TestSongCommandContracts:
         assert identity.library == _TEST_LIBRARY
         assert identity.normalized_path == "a.mp3"
 
-    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
     def test_song_identity_rejects_blank_path(self) -> None:
         with pytest.raises(ValueError):
             SongIdentity(library=_TEST_LIBRARY, normalized_path="   ")
@@ -314,7 +314,7 @@ class TestSongCommandContracts:
         assert not hasattr(upsert, "library_id")
         assert not hasattr(upsert, "song_id")
 
-    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
     def test_song_upsert_input_rejects_invalid_shape(self) -> None:
         with pytest.raises(TypeError):
             SongUpsertInput(library="not-a-library", path="/music/a.mp3")  # type: ignore[arg-type]
@@ -359,7 +359,7 @@ class TestSongCommandContracts:
         assert field_names == {"song_identity", "new_path", "scan"}
         assert not (field_names & {"song_id", "library_id", "folder_id"})
 
-    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
     def test_song_path_update_rejects_non_source_song_identity(self) -> None:
         # The source field must be a SongIdentity locator — not an int/bool/str
         # row-id stand-in (a regression back to stable song_id addressing).
@@ -370,7 +370,7 @@ class TestSongCommandContracts:
                 scan=SongScanUpdate(normalized_path="b.mp3", file_size=1, modified_time=1),
             )
 
-    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
     def test_song_path_update_rejects_blank_destination_and_scan_shape(self) -> None:
         with pytest.raises(ValueError, match="new_path"):
             SongPathUpdate(
@@ -415,7 +415,7 @@ class TestSongCommandContracts:
 class TestUnknownLibraryUuidGuard:
     """A SongIdentity whose library_uuid is unknown is guarded in scalar + batch paths."""
 
-    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_scalar_resolution_omits_unknown_library_uuid(self) -> None:
         tags, tag_repo, song_tag_repo = _make_tags_db()
         tags._library_repo.get_library_by_uuid.return_value = None
@@ -433,7 +433,7 @@ class TestUnknownLibraryUuidGuard:
         tag_repo.list_tags.assert_not_called()
         song_tag_repo.get_tags_for_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_batch_resolution_skips_unknown_library_uuid_songs(self) -> None:
         tags, _, song_tag_repo = _make_tags_db()
         with_path = _song("a.mp3")

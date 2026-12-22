@@ -55,7 +55,7 @@ def _authorize(
 class TestAuthorizeAbsentOutcomes:
     """The immediate-parent rule: present iff enumerated, absent iff corroborated."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_present_when_basename_is_enumerated_in_immediate_parent(self) -> None:
         fact = _authorize("f1/a.flac", reconciled={"f1": frozenset({"a.flac", "b.flac"})})
@@ -64,7 +64,7 @@ class TestAuthorizeAbsentOutcomes:
         assert fact.kind is None
         assert fact.errno is None
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_absent_with_resource_missing_when_basename_missing_from_enumerated_parent(self) -> None:
         fact = _authorize("f1/a.flac", reconciled={"f1": frozenset({"b.flac"})})
@@ -73,7 +73,7 @@ class TestAuthorizeAbsentOutcomes:
         assert fact.kind == "resource_missing"
         assert fact.errno is None
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unknown_when_immediate_parent_is_unreconciled(self) -> None:
         fact = _authorize(
@@ -86,7 +86,7 @@ class TestAuthorizeAbsentOutcomes:
         assert fact.kind is not None
         assert fact.kind != "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unknown_when_uninspected_ancestor_shadows_the_parent(self) -> None:
         fact = _authorize(
@@ -99,7 +99,7 @@ class TestAuthorizeAbsentOutcomes:
         assert fact.kind is not None
         assert fact.kind != "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unknown_when_chain_reaches_root_with_no_enumerated_ancestor(self) -> None:
         # Fail-closed: no ancestor (not even the root "") was enumerated this pass.
@@ -109,7 +109,7 @@ class TestAuthorizeAbsentOutcomes:
         assert fact.kind is not None
         assert fact.kind != "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_root_level_file_is_authorized_only_by_the_root_listing(self) -> None:
         assert _authorize("track.flac", reconciled={"": frozenset({"track.flac"})}).presence == "present"
@@ -122,7 +122,7 @@ class TestAuthorizeAbsentOutcomes:
 class TestFolderLevelWitness:
     """A vanished folder is authorized via the enumeration of an enumerated ancestor."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_vanished_top_level_folder_is_absent_via_enumerated_root(self) -> None:
         fact = _authorize(
@@ -134,7 +134,7 @@ class TestFolderLevelWitness:
         assert fact.presence == "absent"
         assert fact.kind == "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_vanished_nested_folder_is_absent_via_enumerated_parent(self) -> None:
         fact = _authorize(
@@ -146,7 +146,7 @@ class TestFolderLevelWitness:
         assert fact.presence == "absent"
         assert fact.kind == "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_present_but_unenumerated_ancestor_folder_fails_closed(self) -> None:
         # The ancestor "a" is enumerated in the root, but "a" itself was not
@@ -156,7 +156,7 @@ class TestFolderLevelWitness:
         assert fact.presence == "unknown"
         assert fact.kind is not None
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_untracked_orphan_parent_fails_closed_without_enumerated_ancestor(self) -> None:
         fact = _authorize("untracked/x.flac", reconciled={})
@@ -186,7 +186,7 @@ class TestScopeUninspected:
 class TestZeroSyscallWitness:
     """The witness is set membership: no filesystem probe may be issued."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_every_outcome_resolves_with_all_fs_probes_disabled(self) -> None:
         def _boom(*_args: object, **_kwargs: object) -> object:
             raise AssertionError("the witness must not touch the filesystem")

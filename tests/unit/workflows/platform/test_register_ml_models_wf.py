@@ -34,7 +34,7 @@ def _fake_onnxruntime_module(output_count: int) -> SimpleNamespace:
 class TestRegisterMlModelsWorkflow:
     """Tests for ``register_ml_models_workflow``."""
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_preserves_existing_known_labels_and_only_seeds_missing_outputs(
         self,
         tmp_path: Path,
@@ -113,7 +113,7 @@ class TestRegisterMlModelsWorkflow:
         db.ml.mark_model_known.assert_called_once_with(model_id, value=True)
         db.ml.remove_model.assert_not_called()
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_seeds_all_known_outputs_when_model_is_new(
         self,
         tmp_path: Path,

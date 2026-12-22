@@ -195,7 +195,7 @@ def test_update_library_watch_mode_updates_only_watch_mode() -> None:
     )
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_update_library_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
@@ -208,7 +208,7 @@ def test_update_library_raises_when_natural_key_missing() -> None:
 # ── natural-key determinism ───────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_library_returns_false_when_missing() -> None:
     regions, library_repo, _ = _make_regions()
@@ -321,7 +321,7 @@ def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
     pipeline_repo.change_write_mode.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_change_write_mode_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()

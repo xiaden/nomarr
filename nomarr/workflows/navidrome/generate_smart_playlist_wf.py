@@ -13,11 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from nomarr.helpers.exceptions import PlaylistQueryError
-from nomarr.helpers.tag_key_mapping import (
-    is_versioned_ml_key,
-    make_navidrome_field_name,
-    make_short_tag_name,
-)
+from nomarr.helpers.tag_key_mapping import FileTagNames, navidrome_field_name
 from nomarr.workflows.navidrome.parse_smart_playlist_query_wf import (
     parse_smart_playlist_query,
 )
@@ -47,6 +43,7 @@ def generate_smart_playlist_workflow(
     namespace: str = "nom",
     sort: str | None = None,
     limit: int | None = None,
+    file_names: FileTagNames | None = None,
 ) -> dict[str, Any]:
     """Generate a Navidrome Smart Playlist (.nsp) structure.
 
@@ -63,6 +60,8 @@ def generate_smart_playlist_workflow(
         namespace: Tag namespace (default: "nom")
         sort: Sort order string (e.g., "-rating,title")
         limit: Maximum number of tracks
+        file_names: Database-name to file-name mapping; field names in the rules are
+            the file names, as in the generated Navidrome configuration
 
     Returns:
         Dictionary representing .nsp structure with keys:
@@ -84,7 +83,7 @@ def generate_smart_playlist_workflow(
     playlist_filter = parse_smart_playlist_query(query, namespace)
 
     # Convert filter to .nsp rules format
-    nsp_rules = _convert_filter_to_nsp_rules(playlist_filter, namespace)
+    nsp_rules = _convert_filter_to_nsp_rules(playlist_filter, namespace, file_names or FileTagNames())
 
     # Build .nsp structure
     nsp: dict[str, Any] = {
@@ -108,7 +107,7 @@ def generate_smart_playlist_workflow(
     return nsp
 
 
-def _convert_rule_group_to_nsp(rule_group: RuleGroup, namespace: str) -> dict[str, Any]:
+def _convert_rule_group_to_nsp(rule_group: RuleGroup, namespace: str, file_names: FileTagNames) -> dict[str, Any]:
     """Convert RuleGroup to .nsp format recursively.
 
     Args:
@@ -120,11 +119,11 @@ def _convert_rule_group_to_nsp(rule_group: RuleGroup, namespace: str) -> dict[st
 
     """
     rules: list[dict[str, Any]] = [
-        _tag_condition_to_nsp_rule(condition, namespace) for condition in rule_group.conditions
+        _tag_condition_to_nsp_rule(condition, namespace, file_names) for condition in rule_group.conditions
     ]
 
     # Recursively convert nested groups
-    rules.extend(_convert_rule_group_to_nsp(nested_group, namespace) for nested_group in rule_group.groups)
+    rules.extend(_convert_rule_group_to_nsp(nested_group, namespace, file_names) for nested_group in rule_group.groups)
 
     # Wrap in all/any based on logic
     if rule_group.logic == "AND":
@@ -136,6 +135,7 @@ def _convert_rule_group_to_nsp(rule_group: RuleGroup, namespace: str) -> dict[st
 def _convert_filter_to_nsp_rules(
     playlist_filter: SmartPlaylistFilter,
     namespace: str,
+    file_names: FileTagNames,
 ) -> dict[str, list[dict[str, Any]]]:
     """Convert SmartPlaylistFilter to .nsp rules format.
 
@@ -147,22 +147,23 @@ def _convert_filter_to_nsp_rules(
         Dictionary with either {"all": [...]}, {"any": [...]}, or nested structure
 
     """
-    return _convert_rule_group_to_nsp(playlist_filter.root, namespace)  # type: ignore[return-value]
+    return _convert_rule_group_to_nsp(playlist_filter.root, namespace, file_names)  # type: ignore[return-value]
 
 
-def _tag_condition_to_nsp_rule(condition: TagCondition, namespace: str) -> dict[str, Any]:
+def _tag_condition_to_nsp_rule(condition: TagCondition, namespace: str, file_names: FileTagNames) -> dict[str, Any]:
     """Convert a single TagCondition to a Navidrome .nsp rule.
 
-    Uses short, user-friendly field names that match the generated Navidrome config.
-    Versioned keys like "nom:happy_essentia21-beta6-dev_..." become "nom_happy_raw".
+    The field name is the tag's file name, as in the generated Navidrome config:
+    a versioned key like "nom:happy_musicnn_mood_happy-msd-musicnn-1" becomes "nom_happy".
 
     Args:
         condition: TagCondition with tag_key, operator, value
         namespace: Tag namespace to strip from field names
+        file_names: Database-name to file-name mapping
 
     Returns:
         Dictionary like {nsp_op: {field_name: value}}
-        Example: {"gt": {"nom_happy_raw": 0.7}}
+        Example: {"gt": {"nom_happy": 0.7}}
 
     """
     tag_key = condition.tag_key
@@ -171,13 +172,7 @@ def _tag_condition_to_nsp_rule(condition: TagCondition, namespace: str) -> dict[
     if not tag_key.startswith(f"{namespace}:"):
         tag_key = f"{namespace}:{tag_key}"
 
-    # Convert to short name if this is a versioned ML key
-    # Check if numeric (versioned keys are typically numeric)
-    is_numeric = is_versioned_ml_key(tag_key)
-    short_name = make_short_tag_name(tag_key, is_numeric=is_numeric)
-
-    # Convert to TOML-safe field name (hyphens to underscores)
-    field_name = make_navidrome_field_name(short_name)
+    field_name = navidrome_field_name(file_names.file_name(tag_key))
 
     # Map operator to .nsp format
     nsp_op = NSP_OPERATORS[condition.operator]

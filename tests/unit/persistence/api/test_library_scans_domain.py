@@ -110,7 +110,7 @@ def test_get_scan_resolves_natural_key_and_maps_domain() -> None:
     scan_repo.get_scan_record.assert_called_once_with(7)  # resolved id internal
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_get_scan_returns_none_when_no_record() -> None:
     scans, scan_repo, library_repo = _make_scans()
@@ -135,7 +135,7 @@ def test_get_latest_successful_scan_maps_domain() -> None:
     scan_repo.get_latest_successful_scan.assert_called_once_with(7)
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_scan_raises_when_library_unknown() -> None:
     scans, _, library_repo = _make_scans()
@@ -250,7 +250,7 @@ def test_complete_scan_rejects_stale_write() -> None:
 # ── remove_scan (no id, no payload leaks) ──────────────────────────────────
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_scan_is_noop_when_no_record() -> None:
     scans, scan_repo, library_repo = _make_scans()

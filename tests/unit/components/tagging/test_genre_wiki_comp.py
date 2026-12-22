@@ -7,12 +7,15 @@ from typing import Any
 import pytest
 
 from nomarr.components.tagging.genre_wiki_comp import GenreWikiUnavailableError, fetch_genre_wiki
+from nomarr.helpers.constants import WIKI_MAX_REDIRECTS
 
 
 class _Response:
     def __init__(self, status: int, body: Any) -> None:
         self.status_code = status
         self._body = body
+        self.is_redirect = False
+        self.headers: dict[str, str] = {}
 
     def json(self) -> Any:
         return self._body
@@ -26,8 +29,10 @@ class _Session:
         self.titles = titles
         self.status = status
         self.searched: list[str] = []
+        self.urls: list[str] = []
 
     def get(self, url: str, params: dict[str, str] | None = None, **_kwargs: Any) -> _Response:
+        self.urls.append(url)
         if self.status != 200:
             return _Response(self.status, {})
         if params and params["action"] == "wbsearchentities":
@@ -107,3 +112,65 @@ def test_falls_back_to_name_music_then_to_no_article() -> None:
 def test_rate_limit_raises_unavailable() -> None:
     with pytest.raises(GenreWikiUnavailableError):
         fetch_genre_wiki("House", _Session({}, {}, status=429))  # type: ignore[arg-type]
+
+
+class _RedirectingSession:
+    """Answers every URL in *chain* with a redirect to its value; any other URL with a 200 empty JSON body."""
+
+    def __init__(self, chain: dict[str, str]) -> None:
+        self.chain = chain
+        self.urls: list[str] = []
+
+    def get(self, url: str, **kwargs: Any) -> _Response:
+        assert kwargs.get("allow_redirects") is False
+        self.urls.append(url)
+        response = _Response(302 if url in self.chain else 200, {})
+        if url in self.chain:
+            response.is_redirect = True
+            response.headers["location"] = self.chain[url]
+        return response
+
+
+_WIKIDATA = "https://www.wikidata.org/w/api.php"
+
+
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "target",
+    [
+        "http://169.254.169.254/latest/meta-data/",
+        "https://www.wikidata.org.evil.example/w/api.php",
+        "http://www.wikidata.org/w/api.php",
+        "https://user@www.wikidata.org/w/api.php",
+        "https://www.wikidata.org:8443/w/api.php",
+        "https://fr.wikipedia.org/w/api.php",
+    ],
+)
+def test_redirect_outside_the_wiki_hosts_is_refused_unfetched(target: str) -> None:
+    """Spec: a redirect off www.wikidata.org / en.wikipedia.org (other host, HTTP, credentials, port) is refused unfetched."""
+    session = _RedirectingSession({_WIKIDATA: target})
+    with pytest.raises(GenreWikiUnavailableError):
+        fetch_genre_wiki("Rock", session)  # type: ignore[arg-type]
+    assert session.urls == [_WIKIDATA]
+
+
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.unit
+def test_redirect_loop_is_bounded() -> None:
+    """Spec: redirects are followed by hand, a bounded number of hops."""
+    other = "https://www.wikidata.org/w/other"
+    session = _RedirectingSession({_WIKIDATA: other, other: _WIKIDATA})
+    with pytest.raises(GenreWikiUnavailableError):
+        fetch_genre_wiki("Rock", session)  # type: ignore[arg-type]
+    assert len(session.urls) == WIKI_MAX_REDIRECTS + 1
+
+
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.unit
+def test_redirect_within_the_wiki_hosts_is_followed() -> None:
+    """Spec: a redirect to the other allowed host is followed."""
+    moved = "https://en.wikipedia.org/w/moved"
+    session = _RedirectingSession({_WIKIDATA: moved})
+    assert fetch_genre_wiki("Rock", session) is None  # type: ignore[arg-type]
+    assert session.urls[:2] == [_WIKIDATA, moved]

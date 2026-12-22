@@ -300,10 +300,13 @@ class VectorRepo:
         backbone's embedding size, with the same cosine ops and build
         parameters for every backbone.
         """
+        # The size is read in its own short transaction, which ends before the build:
+        # the build can take minutes, and the session must not sit in a transaction.
         with map_persistence_exceptions(self._session):
             dim = self._session.execute(select(_T.c.embed_dim).where(_T.c.backbone_id == backbone_id).limit(1)).scalar()
-            if dim is None:
-                return
+        if dim is None:
+            return
+        with map_persistence_exceptions(self._session):
             name = _hnsw_index_name(backbone_id)
             engine = cast("Engine", self._session.get_bind())
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:

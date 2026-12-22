@@ -19,6 +19,7 @@ from nomarr.components.navidrome.descriptor_match_comp import (
 from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
 from nomarr.components.navidrome.subsonic_client_comp import SubsonicClient
 from nomarr.components.navidrome.templates_comp import generate_template_files, get_template_summary
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
 from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_DEFAULT, GENRE_PLAYLISTS_MAX
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -44,6 +45,17 @@ from nomarr.workflows.navidrome.find_similar_tracks_wf import find_similar_track
 from nomarr.workflows.navidrome.generate_playlists_wf import generate_playlists
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class DescriptorResolution:
+    """Track descriptors keyed by token, plus counts of the tokens that resolved to none."""
+
+    descriptors: dict[str, TrackDescriptor]
+    missing_songs: int
+    refused_songs: int
+
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -128,7 +140,7 @@ class NavidromeFacade:
             String containing Navidrome configuration (TOML format).
 
         """
-        return generate_navidrome_config_workflow(self._db, namespace=self.cfg.namespace)
+        return generate_navidrome_config_workflow(self._db)
 
     def preview_playlist(
         self,
@@ -180,6 +192,7 @@ class NavidromeFacade:
             namespace=self.cfg.namespace,
             sort=sort,
             limit=limit,
+            file_names=load_file_tag_names(self._db),
         )
         return GeneratePlaylistResult(playlist_structure=playlist_structure)
 
@@ -451,31 +464,37 @@ class NavidromeFacade:
 
         return result
 
-    def resolve_files_to_descriptors(self, file_ids: list[str]) -> dict[str, TrackDescriptor]:
+    def resolve_files_to_descriptors(self, file_ids: list[str]) -> DescriptorResolution:
         """Resolve opaque SongLocator tokens to portable track descriptors.
 
         Each token is strictly decoded to a UUID-bearing ``SongIdentity`` through
         the canonical codec and the library UUID is resolved against the owning
-        facade. Malformed tokens and unknown libraries are skipped; each returned
-        descriptor is keyed by its original token. Generated integer IDs are
-        never produced or accepted.
+        facade. Each returned descriptor is keyed by its original token; the
+        tokens that resolve to none are counted: ``refused_songs`` for malformed
+        tokens, ``missing_songs`` for well-formed tokens naming no library or song.
+        An error while building a descriptor propagates.
         """
-        if not file_ids:
-            return {}
-
         token_by_locator: dict[SongIdentity, str] = {}
-        for token in file_ids:
-            locator = self._locator_for_token(token)
-            if locator is None or locator in token_by_locator:
+        refused = missing = 0
+        for token in dict.fromkeys(file_ids):
+            try:
+                locator = self._locator_for_token(token)
+            except SongLocatorFormatError:
+                refused += 1
                 continue
-            token_by_locator[locator] = token
+            if locator is None:
+                missing += 1
+                continue
+            token_by_locator.setdefault(locator, token)
 
         descriptors: dict[str, TrackDescriptor] = {}
         for locator, token in token_by_locator.items():
             descriptor = descriptor_for_locator(self._db, locator)
-            if descriptor is not None:
+            if descriptor is None:
+                missing += 1
+            else:
                 descriptors[token] = descriptor
-        return descriptors
+        return DescriptorResolution(descriptors=descriptors, missing_songs=missing, refused_songs=refused)
 
     def resolve_descriptor_to_token(self, descriptor: TrackDescriptor) -> str | None:
         """Resolve a portable track descriptor to its opaque SongLocator token.
@@ -492,11 +511,8 @@ class NavidromeFacade:
         return [token for token, _status in resolve_seed_descriptors_to_files(self._db, descriptors)]
 
     def _locator_for_token(self, token: str) -> SongIdentity | None:
-        """Strictly decode a locator token and resolve its owning library."""
-        try:
-            payload = decode_song_locator(token)
-        except SongLocatorFormatError:
-            return None
+        """Strictly decode a locator token and resolve its owning library (None when the library is unknown)."""
+        payload = decode_song_locator(token)  # SongLocatorFormatError for a malformed token
         library = self._db.library.get_library_by_uuid(payload.library_uuid)
         if library is None:
             return None

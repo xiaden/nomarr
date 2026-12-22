@@ -12,6 +12,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
+from nomarr.helpers.checked_redirect_helper import is_https_on_hosts
 from nomarr.helpers.constants import DEEZER_HOST, DEEZER_MAX_REDIRECTS, PLAYLIST_FETCH_TIMEOUT_S
 from nomarr.helpers.dto.playlist_import_dto import PlaylistMetadata, PlaylistTrackInput
 
@@ -56,14 +57,7 @@ def resolve_short_link(short_url: str) -> str:
 
 def _is_deezer_https(url: str) -> bool:
     """Whether *url* is HTTPS on deezer.com or one of its subdomains, with no credentials or port."""
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    return (
-        parts.scheme == "https"
-        and parts.username is None
-        and parts.port is None
-        and (host == DEEZER_HOST or host.endswith(f".{DEEZER_HOST}"))
-    )
+    return is_https_on_hosts(url, (DEEZER_HOST,), subdomains=True)
 
 
 def _playlist_id_from(url: str) -> str:
@@ -71,7 +65,7 @@ def _playlist_id_from(url: str) -> str:
     segments = urlsplit(url).path.split("/")
     if "playlist" in segments:
         index = segments.index("playlist") + 1
-        if index < len(segments) and segments[index].isdigit():
+        if index < len(segments) and segments[index].isascii() and segments[index].isdigit():
             return segments[index]
     raise DeezerFetchError(f"Short link did not resolve to a playlist URL: {url}")
 
@@ -93,7 +87,7 @@ def fetch_deezer_playlist(
         DeezerFetchError: If the API request fails or playlist not found
 
     """
-    if not playlist_id.isdigit():
+    if not (playlist_id.isascii() and playlist_id.isdigit()):
         raise DeezerFetchError(f"Deezer playlist id is not numeric: {playlist_id!r}")
     url = f"{_DEEZER_API_BASE}/playlist/{playlist_id}"
 

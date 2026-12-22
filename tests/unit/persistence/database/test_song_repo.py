@@ -206,7 +206,7 @@ class TestSongRepository:
         assert [song["normalized_path"] for song in result] == ["root.mp3"]
         assert [song["normalized_path"] for song in repo.list_songs_for_folder(lib_id, ".")] == ["root.mp3"]
 
-    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
+    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
     def test_list_songs_for_folder_escapes_like_wildcards(self, pg_session) -> None:
         """Folder wildcard characters should be matched literally."""
         lib_id = _create_library(pg_session)
@@ -246,7 +246,7 @@ class TestSongRepository:
         assert [song["normalized_path"] for song in repo.list_songs_in_exact_folder(lib_id, "")] == ["root.mp3"]
         assert [song["normalized_path"] for song in repo.list_songs_in_exact_folder(lib_id, ".")] == ["root.mp3"]
 
-    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
+    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
     def test_list_songs_in_exact_folder_escapes_like_wildcards(self, pg_session) -> None:
         """Wildcard characters match literally and nested rows are excluded."""
         lib_id = _create_library(pg_session)
@@ -259,7 +259,7 @@ class TestSongRepository:
 
         assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
 
-    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
+    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
     def test_list_songs_in_exact_folder_escapes_backslash(self, pg_session) -> None:
         """A literal backslash in the folder name is matched literally, not as LIKE's escape char."""
         lib_id = _create_library(pg_session)
@@ -505,7 +505,7 @@ class TestMoveSongPersistenceBoundary:
     def _repo(self, session) -> SongRepository:
         return SongRepository(session)
 
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_statement_execution_failure_aborts_before_commit(self) -> None:
         session = MagicMock()
         session.execute.side_effect = IntegrityError("stmt", {}, Exception("dup"))

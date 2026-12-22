@@ -1732,27 +1732,6 @@
     "title": "DismissResponse",
     "type": "object"
    },
-   "DominantVibeItemResponse": {
-    "description": "Dominant mood vibe.",
-    "properties": {
-     "mood": {
-      "description": "Mood value",
-      "title": "Mood",
-      "type": "string"
-     },
-     "percentage": {
-      "description": "Percentage of tracks",
-      "title": "Percentage",
-      "type": "number"
-     }
-    },
-    "required": [
-     "mood",
-     "percentage"
-    ],
-    "title": "DominantVibeItemResponse",
-    "type": "object"
-   },
    "Duel": {
     "properties": {
      "a": {
@@ -4094,14 +4073,6 @@
       "$ref": "#/components/schemas/MoodCoverageResponse",
       "description": "Mood coverage statistics"
      },
-     "dominant_vibes": {
-      "description": "Dominant mood vibes",
-      "items": {
-       "$ref": "#/components/schemas/DominantVibeItemResponse"
-      },
-      "title": "Dominant Vibes",
-      "type": "array"
-     },
      "top_pairs_by_tier": {
       "additionalProperties": {
        "items": {
@@ -5450,10 +5421,22 @@
    "PushStaticPlaylistResponse": {
     "description": "Response for a static playlist prepared for plugin-side push.",
     "properties": {
+     "missing_songs": {
+      "default": 0,
+      "description": "Requested songs that are no longer in the library",
+      "title": "Missing Songs",
+      "type": "integer"
+     },
      "playlist_name": {
       "description": "Display name for the playlist",
       "title": "Playlist Name",
       "type": "string"
+     },
+     "refused_songs": {
+      "default": 0,
+      "description": "Requested song tokens that are malformed",
+      "title": "Refused Songs",
+      "type": "integer"
      },
      "songs": {
       "description": "Portable track descriptors for plugin-side resolution",
@@ -8897,7 +8880,7 @@
   },
   "/api/web/analytics/mood-analysis": {
    "get": {
-    "description": "Get mood analysis statistics.\n\nReturns mood coverage, balance, top pairs by tier, and dominant vibes.\nOptionally filtered by library name.",
+    "description": "Get mood analysis statistics.\n\nReturns mood coverage, balance, and top pairs by tier.\nOptionally filtered by library name.",
     "operationId": "web_analytics_mood_analysis_api_web_analytics_mood_analysis_get",
     "parameters": [
      {

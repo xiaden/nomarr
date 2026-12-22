@@ -150,7 +150,7 @@ def _removal_request() -> ClaimRemovalRequest:
 
 
 class TestAppDbVramPromiseMethods:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
     def test_promise_vram_inserts_end_to_end(self, sqlite_app_db: AppDb) -> None:
         sqlite_app_db.promise_vram(
@@ -174,7 +174,7 @@ class TestAppDbVramPromiseMethods:
             )
         ]
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
     def test_release_vram_removes_promise_end_to_end(self, sqlite_app_db: AppDb) -> None:
         sqlite_app_db.promise_vram(
@@ -208,7 +208,7 @@ class TestAppDbVramPromiseMethods:
         assert len(remaining) == 1
         assert remaining[0].worker_id == "worker:2"
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
     def test_release_all_for_worker_removes_matching_end_to_end(self, sqlite_app_db: AppDb) -> None:
         for worker_id, model_path in (

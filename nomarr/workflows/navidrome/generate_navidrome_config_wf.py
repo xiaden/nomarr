@@ -1,7 +1,8 @@
 """Navidrome configuration generation workflow.
 
 Generates navidrome.toml custom tag configuration from tags data.
-Uses short, user-friendly field names while preserving full versioned keys as aliases.
+Field names and aliases are the names files carry: a head's score is ``nom:{label}``
+(the backbone is appended only for a label two registered heads share).
 """
 
 from __future__ import annotations
@@ -10,29 +11,26 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.navidrome.tag_query_comp import get_nomarr_tag_names
-from nomarr.helpers.tag_key_mapping import (
-    is_versioned_ml_key,
-    make_navidrome_field_name,
-    make_short_tag_name,
-)
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
+from nomarr.helpers.constants.file_tags import ITUNES_FREEFORM_PREFIX, NAVIDROME_FLOAT_TYPE
+from nomarr.helpers.tag_key_mapping import is_head_score, navidrome_field_name, vorbis_key
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
-def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> str:
+def generate_navidrome_config_workflow(db: Database) -> str:
     """Generate Navidrome TOML configuration for custom tags.
 
     Queries the tags table to discover all nomarr tags, detects their types,
     and generates proper TOML configuration with user-friendly field names.
 
-    The field names are short (e.g., nom_happy_raw) while the aliases point to
-    the full versioned storage keys for all three tag formats (ID3, iTunes, Vorbis).
+    Each file name is listed once, as a field name (e.g., nom_happy) with its three
+    format aliases (ID3, iTunes, Vorbis). Head scores are numeric (``Type = "float"``).
 
     Args:
         db: Database instance
-        namespace: Tag namespace (default: "nom")
 
     Returns:
         TOML configuration string ready to paste into navidrome.toml
@@ -41,7 +39,7 @@ def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> 
         >>> from nomarr.persistence.db import Database
         >>> from nomarr.workflows.navidrome.generate_navidrome_config_wf import generate_navidrome_config_workflow
         >>> db = Database("/path/to/library.db")
-        >>> toml_config = generate_navidrome_config_workflow(db=db, namespace="nom")
+        >>> toml_config = generate_navidrome_config_workflow(db=db)
         >>> print(toml_config)
 
     """
@@ -60,67 +58,39 @@ def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> 
         "#",
         "# Add this to your navidrome.toml file, then run a FULL scan (not quick scan)",
         "#",
-        "# Field names are user-friendly short names.",
-        "# Aliases map to the full versioned storage keys.",
+        "# Field names and aliases are the names the files carry (nom:happy, NOM_HAPPY).",
         "",
     ]
 
     # Distinct values and song assignments per tag name, in one query.
     summaries = db.library.list_tag_name_summaries(name_prefix="nom:")
 
-    # Group by short name to detect collisions (multiple versions of same label)
-    short_name_to_names: dict[str, list[str]] = {}
-    for name in filtered_names:
-        is_numeric = _compute_tag_stats(*summaries.get(name, (0, 0)))["type"] in ("number", "integer")
-        short_name = make_short_tag_name(name, is_numeric=is_numeric)
-        if short_name not in short_name_to_names:
-            short_name_to_names[short_name] = []
-        short_name_to_names[short_name].append(name)
+    # One entry per file name: several versioned database keys can share one.
+    names_by_file_name = load_file_tag_names(db).group(filtered_names)
 
-    # Sort by short name for consistent output
-    for short_name in sorted(short_name_to_names.keys()):
-        names = short_name_to_names[short_name]
-        field_name = make_navidrome_field_name(short_name)
+    for file_name in sorted(names_by_file_name):
+        names = names_by_file_name[file_name]
+        field_name = navidrome_field_name(file_name)
 
-        # Collect stats and aliases from all names that share this short name
         total_count = 0
-        aliases_list: list[str] = []
-        tag_type = "string"
+        tag_type = NAVIDROME_FLOAT_TYPE if any(is_head_score(name) for name in names) else "string"
         is_multivalue = False
-
         for name in names:
             stats = _compute_tag_stats(*summaries.get(name, (0, 0)))
             total_count += stats["total_count"]
-            if stats["type"] != "string":
-                tag_type = stats["type"]
             if stats["is_multivalue"]:
                 is_multivalue = True
-            # Generate aliases for this tag name
-            aliases_list.extend(_generate_alias_list(name, namespace))
 
-        # Deduplicate aliases while preserving order
-        seen: set[str] = set()
-        unique_aliases: list[str] = []
-        for alias in aliases_list:
-            if alias not in seen:
-                seen.add(alias)
-                unique_aliases.append(alias)
+        aliases_json = _format_aliases_json(_generate_alias_list(file_name))
 
-        aliases_json = _format_aliases_json(unique_aliases)
-
-        # Comment showing mapped names (helpful when short name maps to versioned key)
-        if len(names) == 1 and is_versioned_ml_key(names[0]):
-            config_lines.append(f"# {short_name} -> {names[0]} ({total_count} files)")
-        else:
-            name_list = ", ".join(names)
-            config_lines.append(f"# {short_name} ({total_count} files)")
-            if len(names) > 1:
-                config_lines.append(f"#   Maps to: {name_list}")
+        config_lines.append(f"# {file_name} ({total_count} files)")
+        if names != [file_name]:
+            config_lines.append(f"#   Stored as: {', '.join(names)}")
 
         config_lines.append(f"Tags.{field_name}.Aliases = {aliases_json}")
         if tag_type != "string":
             config_lines.append(f'Tags.{field_name}.Type = "{tag_type}"')
-        if is_multivalue:
+        elif is_multivalue:
             config_lines.append(f'Tags.{field_name}.Split = ["; "]')
         config_lines.append("")
 
@@ -131,27 +101,23 @@ def generate_navidrome_config_workflow(db: Database, namespace: str = "nom") -> 
 def _compute_tag_stats(distinct_values: int, songs: int) -> dict[str, Any]:
     """Compute tag statistics from a name's distinct values and song assignments.
 
-    Tag values are stored and returned as text, so every tag is a ``string`` tag.
+    Tag values are stored and returned as text, so the statistics call every tag a ``string``;
+    the config types head scores as numbers from their names.
     """
     return {"type": "string", "is_multivalue": distinct_values > 1, "total_count": songs}
 
 
-def _generate_alias_list(tag_key: str, namespace: str) -> list[str]:
-    """Generate the three tag format aliases for a tag key.
+def _generate_alias_list(file_name: str) -> list[str]:
+    """The three tag format aliases for a file name.
 
     Args:
-        tag_key: Full tag key (e.g., "nom:mood-strict")
-        namespace: Namespace portion (e.g., "nom")
+        file_name: The name a file carries (e.g., "nom:happy")
 
     Returns:
         List of three aliases: [ID3, iTunes, Vorbis]
 
     """
-    id3_alias = tag_key
-    itunes_alias = f"----:com.apple.iTunes:{tag_key}"
-    tag_name = tag_key.replace(f"{namespace}:", "")
-    vorbis_alias = f"{namespace.upper()}_{tag_name.upper()}".replace("-", "_").replace(":", "_")
-    return [id3_alias, itunes_alias, vorbis_alias]
+    return [file_name, f"{ITUNES_FREEFORM_PREFIX}{file_name}", vorbis_key(file_name)]
 
 
 def _format_aliases_json(aliases: list[str]) -> str:

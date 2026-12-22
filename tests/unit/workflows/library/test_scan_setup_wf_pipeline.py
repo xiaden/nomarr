@@ -15,7 +15,7 @@ def _make_library() -> Library:
     return Library(name="Main Library", root_path="/music")
 
 
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> None:

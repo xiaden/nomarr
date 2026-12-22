@@ -55,7 +55,6 @@ from nomarr.helpers.dto.ml_dto import (
     GenerateMinmaxCalibrationResult,
     LoadAudioMonoResult,
     ProcessHeadPredictionsResult,
-    SaveCalibrationSidecarsResult,
     SegmentWaveformParams,
     SingleHeadResult,
 )
@@ -124,7 +123,6 @@ __all__ = [
     "ProcessorConfig",
     "RelinkResult",
     "RenameResult",
-    "SaveCalibrationSidecarsResult",
     "SegmentWaveformParams",
     "SingleHeadResult",
     "SmartPlaylistFilter",

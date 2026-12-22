@@ -185,23 +185,30 @@ class PipelineRepository:
         self._assert_axis_available(library_id, operation="hydration", require_clear=WRITE_STATE_FIELD)
 
     def assert_physical_write_allowed(self, library_id: int) -> None:
-        """Lock lifecycle state and reject physical writes while scanning.
+        """Reject a physical tag write while scanning, without holding any lock.
 
-        Locks the parent library and lifecycle rows before checking the scan
-        axis. A physical tag write is rejected with
-        :class:`LibraryOperationConflict` while scanning is active.
+        Every physical write runs inside an admitted tag-write job, and scan
+        admission is refused while that job runs, so this per-file check only
+        reads the scan axis. It takes no row lock: a lock kept until the write's
+        commit would span the file write itself, and the job's concurrent
+        writers would queue on the library row one file at a time.
+        A physical tag write is rejected with :class:`LibraryOperationConflict`
+        while scanning is active.
         """
-        self._assert_axis_available(library_id, operation="physical_write", require_clear=SCAN_STATE_FIELD)
+        self._assert_axis_available(library_id, operation="physical_write", require_clear=SCAN_STATE_FIELD, lock=False)
 
-    def _assert_axis_available(self, library_id: int, *, operation: str, require_clear: str) -> None:
+    def _assert_axis_available(self, library_id: int, *, operation: str, require_clear: str, lock: bool = True) -> None:
         with map_persistence_exceptions(self._session), self._session.begin_nested():
-            # Lock the parent row so the guard shares the admission boundary even
-            # when no pipeline-state rows exist yet.  The surrounding repository
-            # intent retains this lock through its mutation commit.
-            self._session.execute(select(_L.c.id).where(_L.c.id == library_id).with_for_update()).scalar_one()
-            rows = self._session.execute(
-                select(_T.c.state_key, _T.c.state_data).where(_T.c.library_id == library_id).with_for_update()
-            ).all()
+            # With lock, the parent row is locked so the guard shares the admission
+            # boundary even when no pipeline-state rows exist yet, and the surrounding
+            # repository intent retains the lock through its mutation commit. Without
+            # it, this is a read that ends its own transaction.
+            library_row = select(_L.c.id).where(_L.c.id == library_id)
+            state_rows = select(_T.c.state_key, _T.c.state_data).where(_T.c.library_id == library_id)
+            if lock:
+                library_row, state_rows = library_row.with_for_update(), state_rows.with_for_update()
+            self._session.execute(library_row).scalar_one()
+            rows = self._session.execute(state_rows).all()
             values = PIPELINE_DEFAULTS.copy()
             for row in rows:
                 values[row._mapping["state_key"]] = (row._mapping["state_data"] or {}).get(

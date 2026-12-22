@@ -58,7 +58,7 @@ def _valid_path_mock() -> MagicMock:
     return path
 
 
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_process_file_preserves_lifecycle_conflict() -> None:
@@ -69,7 +69,7 @@ def test_process_file_preserves_lifecycle_conflict() -> None:
     conflict = LibraryOperationConflict("hydrate", scan_state="not_scanned", tag_write_state="writing")
     db.library.songs.hydrate_song.side_effect = conflict
     path_mock = _valid_path_mock()
-    metadata = {"duration": 1.0, "nom_tags": {}}
+    metadata = {"duration": 1.0}
 
     with (
         patch("nomarr.components.infrastructure.path_comp.build_library_path_from_input", return_value=path_mock),
@@ -80,3 +80,23 @@ def test_process_file_preserves_lifecycle_conflict() -> None:
         pytest.raises(LibraryOperationConflict),
     ):
         _process_file(db, _locator())
+
+
+@pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
+@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
+    """A file's ISRC hydrates as ``isrc``; its head scores, mood tiers and version tag are not read."""
+    db = _make_db()
+    metadata = {"duration": 1.0, "isrc": "GBAAA0000001"}
+
+    with (
+        patch(
+            "nomarr.components.infrastructure.path_comp.build_library_path_from_input", return_value=_valid_path_mock()
+        ),
+        patch("nomarr.components.library.metadata_extraction_comp.extract_metadata", return_value=metadata),
+    ):
+        _process_file(db, _locator())
+
+    submitted = db.library.songs.hydrate_song.call_args.args[1]
+    assert dict(submitted.entity_tags) == {"isrc": ["GBAAA0000001"]}
+    assert not hasattr(submitted, "parsed_nom_tags")

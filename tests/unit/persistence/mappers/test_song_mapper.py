@@ -51,7 +51,7 @@ def _song_row(**overrides: Any) -> dict[str, Any]:
 
 @pytest.mark.unit
 class TestSongRowToDomain:
-    @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_maps_semantic_fields_and_drops_generated_ids(self) -> None:
         song = song_row_to_domain(_song_row())

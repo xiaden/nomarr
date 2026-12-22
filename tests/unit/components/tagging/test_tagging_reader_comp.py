@@ -180,7 +180,7 @@ class TestReadVorbisRoundTrip:
         assert result is not None
         assert result.to_dict() == {"genre": ("rock",)}
 
-    @pytest.mark.spec("20261221-073412-in-vorbis-family-files-a-tag-is-nomarr-s-when-its-key-starts-with-the-na")
+    @pytest.mark.spec("20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
@@ -207,7 +207,7 @@ class TestReadVorbisRoundTrip:
         assert result is not None
         assert result.to_dict() == {"mood-happy": ("1",)}
 
-    @pytest.mark.spec("20261221-073412-in-vorbis-family-files-a-tag-is-nomarr-s-when-its-key-starts-with-the-na")
+    @pytest.mark.spec("20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])

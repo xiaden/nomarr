@@ -206,7 +206,7 @@ class TestRunSingleHeadWithRealObjects:
 class TestRunHeads:
     """Tests for run_heads() — dispatches multiple heads in parallel."""
 
-    @pytest.mark.spec("20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre")
+    @pytest.mark.spec("20261222-034800-inference-runs-on-bounded-long-lived-thread-pools")
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_run_heads_aggregates_raw_output_streams_by_model_path(self) -> None:
         sigmoid_head_info = _make_sigmoid_head_info()

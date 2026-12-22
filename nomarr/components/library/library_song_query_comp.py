@@ -728,7 +728,7 @@ def get_tracks_for_matching(db: Database, library: Library | None = None) -> lis
     for (song, library_identity), song_metadata in zip(pairs, metadata, strict=True):
         identity = _song_identity(song, library_identity)
         song_assignments = assignments.get(identity, ())
-        isrc = next((str(a.value) for a in song_assignments if a.name == "nom:isrc"), None)
+        isrc = next((str(a.value) for a in song_assignments if a.name == "isrc" and a.namespace == "default"), None)
         result.append(TrackSong(song=song, metadata=song_metadata, isrc=isrc))
     return result
 

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.tag_key_mapping import FileTagNames
 from nomarr.workflows.processing import reconcile_library_tags_wf as wf
 
 
@@ -36,6 +37,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, files: list[str], write: Any) -> tuple
     monkeypatch.setattr(wf, "count_files_needing_reconciliation", lambda *_a, **_k: 0)
     monkeypatch.setattr(wf, "release_claim", lambda _db, file_key, _worker: released_claims.append(file_key))
     monkeypatch.setattr(wf, "write_file_tags_workflow", lambda **kw: write(kw["file_key"]))
+    monkeypatch.setattr(wf, "load_file_tag_names", lambda _db: FileTagNames())
     exclude: set[str] = set()
     result = wf.reconcile_tags_batch(db, _LIBRARY, exclude_locators=exclude, retry_counts={})  # type: ignore[arg-type]
     return result, db, released_claims, exclude
@@ -93,7 +95,7 @@ def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) ->
 # Spec: a lifecycle conflict (e.g. a scan taking the library) still stops the run: it
 # propagates out of the batch after the writes already in flight finish, and files not yet
 # started are released for a later run.
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.unit
 def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -116,6 +118,7 @@ def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
         return write(file_key)
 
     monkeypatch.setattr(wf, "write_file_tags_workflow", lambda **kw: counting(kw["file_key"]))
+    monkeypatch.setattr(wf, "load_file_tag_names", lambda _db: FileTagNames())
 
     with pytest.raises(LibraryOperationConflict):
         wf.reconcile_tags_batch(_Db(), _LIBRARY, exclude_locators=set(), retry_counts={})  # type: ignore[arg-type]

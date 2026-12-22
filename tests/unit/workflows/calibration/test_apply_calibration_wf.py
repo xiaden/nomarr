@@ -32,13 +32,15 @@ def _song_identity(index: int) -> SongIdentity:
 class TestApplyCalibrationWorkflow:
     """Tests for chunk-limited calibration apply."""
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_flushes_deferred_writes_per_chunk_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Chunk size should bound each deferred batch flush even without read prefetching."""
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
-        db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult("UPDATED")
+        db.library.tags.replace_mood_tags_batch.side_effect = lambda commands: MoodBatchResult(
+            "UPDATED", len(commands), len(commands), changed_songs=tuple(command.song for command in commands)
+        )
         update_file_calibration_hashes_batch = MagicMock()
         transition_song_state = MagicMock()
         write_calls: list[str] = []
@@ -96,7 +98,7 @@ class TestApplyCalibrationWorkflow:
             apply_module.STATE_TAGS_NOT_FRESH,
         )
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_mood_flush_failure_reports_files_and_skips_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
@@ -138,7 +140,7 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_invalid_value_batch_reports_files_without_hashes_or_transition(
         self, monkeypatch: pytest.MonkeyPatch
@@ -184,7 +186,7 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_missing_locator_batch_reports_files_without_retry_or_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A typed MISSING_LOCATOR batch is a failure for the whole chunk and is not retried."""
@@ -228,6 +230,49 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    def test_only_songs_whose_generated_tags_changed_are_queued_for_a_file_rewrite(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        changed, unchanged = _song_identity(1), _song_identity(2)
+        db = MagicMock()
+        db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult(
+            "UPDATED", 2, 1, changed_songs=(changed,)
+        )
+        transition_song_state = MagicMock()
+        monkeypatch.setattr(apply_module, "discover_heads", MagicMock(return_value=[{"head": "mood"}]))
+        monkeypatch.setattr(apply_module, "load_calibration_lookup", MagicMock(return_value={}))
+        monkeypatch.setattr(apply_module, "get_calibration_version", MagicMock(return_value=_CALIBRATION_VERSION))
+        monkeypatch.setattr(apply_module, "update_file_calibration_hashes_batch", MagicMock())
+        monkeypatch.setattr(apply_module, "transition_song_state", transition_song_state)
+
+        def _write(*, params: Any, batch_ctx: Any, **_: Any) -> bool:
+            song = changed if params.file_path.endswith("changed.flac") else unchanged
+            with batch_ctx._lock:
+                batch_ctx.pending_mood_commands.append(
+                    MoodReplacementCommand(
+                        song=song, assignments=None, marker=CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION)
+                    )
+                )
+            return True
+
+        monkeypatch.setattr(apply_module, "write_calibrated_tags_wf", _write)
+        result = apply_module.apply_calibration_wf(
+            db=db,
+            paths=["/music/changed.flac", "/music/unchanged.flac"],
+            models_dir="/models",
+            namespace="nom",
+            version_tag_key="nom_version",
+            calibrate_heads=False,
+            max_write_workers=1,
+            prefetch_chunk_size=2,
+        )
+
+        assert (result.processed, result.failed) == (2, 0)
+        assert [call.args[1] for call in transition_song_state.call_args_list] == [[changed]]
+
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_songs_missing_from_the_library_fail_and_get_no_hash_while_the_rest_publish(
         self, monkeypatch: pytest.MonkeyPatch
@@ -236,7 +281,7 @@ class TestApplyCalibrationWorkflow:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult(
-            "UPDATED", 2, 1, missing_songs=(missing_song,)
+            "UPDATED", 2, 1, missing_songs=(missing_song,), changed_songs=(found_song,)
         )
         hashed_songs: list[SongIdentity] = []
         update_hashes = MagicMock(side_effect=lambda _db, pending: hashed_songs.extend(song for song, _ in pending))
@@ -274,7 +319,7 @@ class TestApplyCalibrationWorkflow:
         assert hashed_songs == [found_song]
         assert [call.args[1] for call in transition_song_state.call_args_list] == [[found_song]]
 
-    @pytest.mark.spec("20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand")
+    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     def test_a_stopped_apply_saves_the_files_finished_and_skips_the_rest(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """See the record this names."""
         import threading
@@ -323,7 +368,7 @@ class TestApplyCalibrationWorkflow:
         assert written == ["/music/a.flac"]
         assert hashed_songs == [_song_identity(1)]
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     def test_hash_flush_failure_reports_files_after_mood_flush(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}

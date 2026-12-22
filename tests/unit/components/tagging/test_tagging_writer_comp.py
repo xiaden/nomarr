@@ -19,9 +19,12 @@ from nomarr.components.tagging.safe_write_comp import (
     DURATION_TOLERANCE_S,
     _AudioProperties,
 )
+from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode
 from nomarr.components.tagging.tagging_writer_comp import TagWriter, _MP3Writer, _MP4Writer, _VorbisWriter
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
 from nomarr.helpers.dto.path_dto import LibraryPath
+from nomarr.helpers.tag_key_mapping import FileTagNames
 
 _GOOD_PROPS = _AudioProperties(duration=180.0, sample_rate=44100, channels=2)
 
@@ -45,6 +48,7 @@ class TestTagWriterWrite:
     """Tests for ``TagWriter.write()``."""
 
     @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_write_raises_runtime_error_for_unsupported_extension(self) -> None:
@@ -570,3 +574,89 @@ class TestWriterRealRoundTripPerContainer:
         assert tags is not None
         assert tags["NOM_GENRE"] == ["[1,2]"]
         assert tags["NOM_GENRE"] != ["1", "2"]
+
+
+class TestFileTagNamesRealWrite:
+    """A song's versioned database tag lands in the file as ``nom:{label}`` (real write, real fixtures).
+
+    """
+
+    _LONG = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
+    _LONG_VORBIS = "NOM_HAPPY_MUSICNN_MOOD_HAPPY_MSD_MUSICNN_1"
+
+    @staticmethod
+    def _plan() -> Tags:
+        assignments = [
+            SongTagAssignment(name="nom:happy_musicnn_mood_happy-msd-musicnn-1", value="0.83", namespace="nom"),
+            SongTagAssignment(name="nom:mood-strict", value="happy", namespace="nom"),
+        ]
+        planned = filter_tags_for_mode(assignments, FileTagNames(), "full", has_calibration=True)
+        assert planned is not None
+        return planned
+
+    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.integration
+    @pytest.mark.requires_audio
+    @pytest.mark.parametrize(
+        ("source_ext", "constructor"),
+        [("m4a", MP4), ("flac", FLAC), ("ogg", OggVorbis)],
+    )
+    def test_score_lands_under_its_label_old_long_names_are_replaced_and_a_rewrite_is_a_no_op(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        source_ext: str,
+        constructor: type[mutagen.FileType],
+    ) -> None:
+        original = tmp_path / f"cooltrack.{source_ext}"
+        shutil.copy2(_FIXTURE_DIR / f"cooltrack.{source_ext}", original)
+        lib_path = LibraryPath(relative=original.name, absolute=original, library_id=1, status="valid")
+        monkeypatch.setattr("nomarr.components.tagging.safe_write_comp._supports_hardlinks", lambda *_a, **_k: True)
+        # An earlier write left the score under its long versioned name.
+        TagWriter().write(lib_path, Tags(items=(Tag(name=self._LONG, values=("0.5",)),)))
+
+        def write_again() -> dict[str, list[str]]:
+            mtime_ms = int(original.stat().st_mtime * 1000)
+            result = TagWriter().write_safe(lib_path, self._plan(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+            assert result.success is True
+            tags = constructor(str(original)).tags
+            assert tags is not None
+            keys = list(tags.keys())
+            if source_ext == "m4a":
+                return {
+                    key: [bytes(v).decode() for v in tags[key]]
+                    for key in keys
+                    if key.startswith("----:com.apple.iTunes:nom")
+                }
+            return {key: list(tags[key]) for key in keys if key.upper().startswith("NOM_")}
+
+        first = write_again()
+        if source_ext == "m4a":
+            assert first == {
+                "----:com.apple.iTunes:nom:happy": ["0.83"],
+                "----:com.apple.iTunes:nom:mood-strict": ["happy"],
+            }
+        else:
+            assert {key.upper(): value for key, value in first.items()} == {
+                "NOM_HAPPY": ["0.83"],
+                "NOM_MOOD_STRICT": ["happy"],
+            }
+        assert write_again() == first
+
+    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+    @pytest.mark.unit
+    def test_mp3_score_lands_as_txxx_nom_label(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        original = tmp_path / "song.mp3"
+        original.write_bytes(b"headerless audio bytes")
+        lib_path = LibraryPath(relative="song.mp3", absolute=original, library_id=1, status="valid")
+        monkeypatch.setattr("nomarr.components.tagging.safe_write_comp._probe_audio_properties", lambda _p: _GOOD_PROPS)
+        monkeypatch.setattr("nomarr.components.tagging.safe_write_comp._supports_hardlinks", lambda *_a, **_k: True)
+        TagWriter().write(lib_path, Tags(items=(Tag(name=self._LONG, values=("0.5",)),)))
+        mtime_ms = int(original.stat().st_mtime * 1000)
+
+        result = TagWriter().write_safe(lib_path, self._plan(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+
+        assert result.success is True
+        written = {str(f.desc): list(f.text) for f in ID3(str(original)).values() if hasattr(f, "desc")}
+        assert written == {"nom:happy": ["0.83"], "nom:mood-strict": ["happy"]}

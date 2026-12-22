@@ -19,7 +19,7 @@ class _ConcreteModel(BaseONNXModel):
 
 @pytest.mark.unit
 class TestBaseONNXModelLoadWithWorkerContext:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session")
     @patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=True)
     def test_load_gpu_with_worker_context_reads_vram_and_registers_promise(
@@ -40,7 +40,7 @@ class TestBaseONNXModelLoadWithWorkerContext:
         mock_register.assert_called_once()
         mock_create_session.assert_called_once_with("/models/effnet/model.onnx", "gpu", 1048576)
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session")
     @patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=False)
     def test_load_gpu_raises_vram_fit_error_when_coordinator_rejects(
@@ -59,7 +59,7 @@ class TestBaseONNXModelLoadWithWorkerContext:
 
         mock_create_session.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session")
     def test_load_gpu_raises_vram_fit_error_when_probe_marked_incompatible(
         self, mock_create_session: MagicMock
@@ -82,7 +82,7 @@ class TestBaseONNXModelLoadWithWorkerContext:
 
 @pytest.mark.unit
 class TestBaseONNXModelUnload:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @patch("nomarr.components.ml.onnx.ml_base._coordinator.release_vram_promise")
     def test_unload_on_gpu_releases_vram_promise(self, mock_release: MagicMock) -> None:
         db = MagicMock()
@@ -102,7 +102,7 @@ class TestBaseONNXModelUnload:
 
 @pytest.mark.unit
 class TestBaseONNXModelRunBfcOom:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_bfc_oom_self_heals_and_succeeds_on_second_attempt(self) -> None:
         class FailingOnceModel(BaseONNXModel):
             call_count = 0
@@ -160,7 +160,7 @@ def _ctx(stored: int | None) -> tuple[MagicMock, str]:
 
 @pytest.mark.unit
 class TestGpuPlacementDesign:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.parametrize("stored", [None, 0])
     def test_an_unsettled_model_loads_with_the_small_reservation_not_uncapped(self, stored: int | None) -> None:
         from nomarr.components.ml.resources.ml_vram_oom_helper_comp import MIN_GPU_RESERVATION_BYTES
@@ -176,7 +176,7 @@ class TestGpuPlacementDesign:
         create.assert_called_once_with(_PATH, "gpu", MIN_GPU_RESERVATION_BYTES)
         assert promise.call_args.args[4] == MIN_GPU_RESERVATION_BYTES / (1024 * 1024)
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_a_cap_too_small_to_initialise_grows_and_retries(self) -> None:
         db, worker = _ctx(None)
         model = _ConcreteModel(_PATH)
@@ -197,7 +197,7 @@ class TestGpuPlacementDesign:
         assert promise.call_count == 2
         assert model.device == "gpu"
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_a_full_gpu_at_load_releases_the_promise_and_asks_for_cpu(self) -> None:
         db, worker = _ctx(500_000_000)
         model = _ConcreteModel(_PATH)
@@ -213,7 +213,7 @@ class TestGpuPlacementDesign:
         release.assert_called_once_with(db, worker, _PATH)
         db.app.set_model_vram_limit.assert_not_called()  # not this model's cap: do not grow it
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_the_device_setter_puts_a_model_that_does_not_fit_on_cpu(self) -> None:
         model = _ConcreteModel(_PATH)
         with (
@@ -227,7 +227,7 @@ class TestGpuPlacementDesign:
         assert model.device == "cpu"
         create.assert_called_once_with(_PATH, "cpu", None)
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_a_full_gpu_during_inference_moves_the_model_to_cpu_and_answers(self) -> None:
         class FullGpuOnce(BaseONNXModel):
             calls = 0

@@ -14,14 +14,16 @@ from mutagen.mp4 import MP4
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
+from nomarr.helpers.dto.tagging_dto import FileTagsRemovalResult
+
 if TYPE_CHECKING:
     from nomarr.helpers.dto.path_dto import LibraryPath
 
 logger = logging.getLogger(__name__)
 
 
-def remove_tags_from_file(path: LibraryPath, namespace: str) -> int:
-    """Remove all namespaced tags from an audio file."""
+def remove_tags_from_file(path: LibraryPath, namespace: str) -> FileTagsRemovalResult:
+    """Remove all namespaced tags from an audio file; ``removed_tags`` counts values taken out (0 when none)."""
     if not path.is_valid():
         msg = f"Cannot remove tags from invalid path ({path.status}): {path.absolute} - {path.reason}"
         raise ValueError(msg)
@@ -31,11 +33,11 @@ def remove_tags_from_file(path: LibraryPath, namespace: str) -> int:
         ext = Path(path_str).suffix.lower()
 
         if ext == ".mp3":
-            return _remove_id3_tags(path_str, namespace)
+            return FileTagsRemovalResult(removed_tags=_remove_id3_tags(path_str, namespace))
         if ext in (".m4a", ".mp4", ".m4b", ".m4p"):
-            return _remove_mp4_tags(path_str, namespace)
+            return FileTagsRemovalResult(removed_tags=_remove_mp4_tags(path_str, namespace))
         if ext in (".flac", ".ogg", ".opus"):
-            return _remove_vorbis_tags(path_str, namespace)
+            return FileTagsRemovalResult(removed_tags=_remove_vorbis_tags(path_str, namespace))
         msg = f"Unsupported audio format: {ext}"
         raise ValueError(msg)
 
@@ -55,14 +57,15 @@ def _remove_id3_tags(path: str, namespace: str) -> int:
     txxx_prefix = f"{namespace}:"
     keys_to_remove = [key for key in audio if key.startswith("TXXX:") and key[5:].startswith(txxx_prefix)]
 
+    removed = sum(len(audio[key].text) for key in keys_to_remove)  # one frame can hold several values
     for key in keys_to_remove:
         del audio[key]
 
     if keys_to_remove:
         audio.save()
-        logger.info("[tagging] Removed %s ID3 tags from %s", len(keys_to_remove), path)
+        logger.info("[tagging] Removed %s ID3 tags from %s", removed, path)
 
-    return len(keys_to_remove)
+    return removed
 
 
 def _remove_mp4_tags(path: str, namespace: str) -> int:
@@ -75,14 +78,15 @@ def _remove_mp4_tags(path: str, namespace: str) -> int:
         atom_prefix = f"----:com.apple.iTunes:{namespace}:"
         keys_to_remove = [key for key in audio.tags if isinstance(key, str) and key.startswith(atom_prefix)]
 
+        removed = sum(len(audio.tags[key]) for key in keys_to_remove)  # one atom can hold several values
         for key in keys_to_remove:
             del audio.tags[key]
 
         if keys_to_remove:
             audio.save()
-            logger.info("[tagging] Removed %s MP4 tags from %s", len(keys_to_remove), path)
+            logger.info("[tagging] Removed %s MP4 tags from %s", removed, path)
 
-        return len(keys_to_remove)
+        return removed
 
     except (OSError, MutagenError) as e:
         msg = f"MP4 tag removal failed: {e}"
@@ -108,18 +112,21 @@ def _remove_vorbis_tags(path: str, namespace: str) -> int:
 
         vorbis_prefix = f"{namespace.upper()}_"
         audio_tags = audio.tags
-        keys_to_remove = [
-            key for key, _ in audio_tags.items() if isinstance(key, str) and key.upper().startswith(vorbis_prefix)
-        ]
+        keys_to_remove = list(
+            dict.fromkeys(
+                key for key, _ in audio_tags.items() if isinstance(key, str) and key.upper().startswith(vorbis_prefix)
+            )
+        )
 
+        removed = sum(len(audio_tags[key]) for key in keys_to_remove)  # one key can repeat for several values
         for key in keys_to_remove:
             del audio_tags[key]
 
         if keys_to_remove:
             audio.save()
-            logger.info("[tagging] Removed %s Vorbis tags from %s", len(keys_to_remove), path)
+            logger.info("[tagging] Removed %s Vorbis tags from %s", removed, path)
 
-        return len(keys_to_remove)
+        return removed
 
     except (OSError, MutagenError) as e:
         msg = f"Vorbis tag removal failed: {e}"

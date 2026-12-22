@@ -257,7 +257,7 @@ def test_uuidless_library_resolves_by_natural_key() -> None:
     library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_get_library_returns_none_when_missing() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -307,7 +307,7 @@ def test_update_library_delegates() -> None:
     library_repo.update_library.assert_called_once_with(1, {"name": "renamed"})
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_library_returns_false_when_not_found() -> None:
     db, library_repo, *_ = _make_library_db()
@@ -356,7 +356,7 @@ def test_get_pipeline_state_returns_domain_value() -> None:
 
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_get_song_by_locator_delegates() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -371,7 +371,7 @@ def test_get_song_by_locator_delegates() -> None:
     song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_get_song_by_locator_missing_library_is_none() -> None:
     # A locator whose owning library cannot be resolved is a deterministic
@@ -384,7 +384,7 @@ def test_get_song_by_locator_missing_library_is_none() -> None:
     song_repo.get_song_by_normalized_path.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_get_song_by_locator_unknown_uuid_is_none() -> None:
     # A locator whose UUID is not registered is a deterministic ``None`` miss;
@@ -402,7 +402,7 @@ def test_get_song_by_locator_unknown_uuid_is_none() -> None:
     song_repo.get_song_by_normalized_path.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_get_song_by_locator_missing_song_is_none() -> None:
     db, _, song_repo, *_ = _make_library_db()
@@ -411,7 +411,7 @@ def test_get_song_by_locator_missing_song_is_none() -> None:
     assert db.get_song(_song()) is None
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_get_song_by_path_delegates_with_library_scope() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -426,7 +426,7 @@ def test_get_song_by_path_delegates_with_library_scope() -> None:
 
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_get_song_by_normalized_path_locator_delegates() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -440,7 +440,7 @@ def test_get_song_by_normalized_path_locator_delegates() -> None:
     song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_get_song_by_normalized_path_missing_library_is_none() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -451,7 +451,7 @@ def test_get_song_by_normalized_path_missing_library_is_none() -> None:
     song_repo.get_song_by_normalized_path.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_song_by_path_any_library_delegates() -> None:
     db, _, song_repo, *_ = _make_library_db()
@@ -465,7 +465,7 @@ def test_find_song_by_path_any_library_delegates() -> None:
 
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_list_songs_by_identity_delegates_order_preserving() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -486,7 +486,7 @@ def test_list_songs_by_identity_delegates_order_preserving() -> None:
     song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_list_songs_by_identity_omits_missing_library_and_song() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -509,7 +509,7 @@ def test_list_songs_by_identity_omits_missing_library_and_song() -> None:
     song_repo.get_song_ids_by_normalized_paths.assert_called_once_with([(1, "a.mp3"), (1, "missing.mp3")])
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_list_songs_delegates_with_library_scope() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -524,7 +524,7 @@ def test_list_songs_delegates_with_library_scope() -> None:
     song_repo.list_songs.assert_called_once_with(1, limit=None, with_chromaprint=True)
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_list_songs_unknown_library_raises() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -610,7 +610,7 @@ def test_add_song_to_library_initializes_states_with_private_id() -> None:
     song_state_repo.initialize_song_states.assert_called_once_with([42], commit=False)
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_add_song_to_library_missing_library_raises_lookup_error() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -622,7 +622,7 @@ def test_add_song_to_library_missing_library_raises_lookup_error() -> None:
     song_repo.upsert_songs_for_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_add_song_to_library_unknown_uuid_is_unresolvable() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -735,7 +735,7 @@ def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
     assert song_state_repo.initialize_song_states.call_count == 1
 
 
-@pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
 @pytest.mark.unit
 def test_add_song_to_library_rejects_scanless_command() -> None:
     """A scan-less ``SongUpsertInput`` cannot satisfy the songs row contract.
@@ -754,7 +754,7 @@ def test_add_song_to_library_rejects_scanless_command() -> None:
     song_repo.upsert_songs_for_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
 @pytest.mark.unit
 def test_add_song_to_library_rejects_blank_identity_and_path_at_command_boundary() -> None:
     """Invalid path/identity values are rejected by the frozen value objects
@@ -812,7 +812,7 @@ def test_remove_song_by_command_deletes_privately() -> None:
     song_repo.delete_song.assert_called_once_with(10)
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_song_missing_is_false() -> None:
     # A removal whose locator no longer resolves returns a deterministic
@@ -825,7 +825,7 @@ def test_remove_song_missing_is_false() -> None:
     song_repo.delete_song.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_song_missing_library_is_false() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
@@ -836,7 +836,7 @@ def test_remove_song_missing_library_is_false() -> None:
     song_repo.delete_song.assert_not_called()
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_song_by_path_returns_silently_when_not_found() -> None:
     db, _, song_repo, *_ = _make_library_db()
@@ -922,7 +922,6 @@ def test_domain_tag_identities_hide_storage_ids() -> None:
     assert result[0].namespace == "default"
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_tag_returns_domain_songs() -> None:
@@ -937,7 +936,6 @@ def test_find_songs_with_tag_returns_domain_songs() -> None:
     song_tag_repo.search_songs_by_tag.assert_called_once_with("genre", "Rock", namespace="default", limit=10, offset=0)
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_tag_contains_returns_domain_songs() -> None:
@@ -953,7 +951,6 @@ def test_find_songs_with_tag_contains_returns_domain_songs() -> None:
     )
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_tag_pattern_returns_domain_songs() -> None:
@@ -969,7 +966,6 @@ def test_find_songs_with_tag_pattern_returns_domain_songs() -> None:
     )
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_find_songs_with_numeric_tag_returns_domain_matches() -> None:
@@ -1116,7 +1112,7 @@ def test_replace_song_tags_resolves_set_based() -> None:
     )
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_replace_song_tags_noop_when_song_missing() -> None:
     db, _, song_repo, _, _, _, song_tag_repo, *_ = _make_library_db()
@@ -1292,7 +1288,7 @@ def test_record_scan_progress_raises_when_scan_is_no_longer_current() -> None:
         db.record_scan_progress(_LIB, heartbeat_at=123, progress=5)
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_scan_noop_when_not_exists() -> None:
     db, _, _, _, scan_repo, *_ = _make_library_db()
@@ -1508,7 +1504,7 @@ class TestMoveLibrarySong:
         library_repo.get_library_by_uuid.assert_called_once_with("f517e48b-30ab-5e01-8094-623b0fb245b7")
         song_repo.move_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-102010-malformed-song-commands-are-rejected-before-anything-reaches-the-databas")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
     def test_none_normalized_path_rejected_before_any_write(self) -> None:
         db, _, song_repo, *_ = _make_library_db()
 
@@ -1787,7 +1783,7 @@ class TestUnknownAndMalformedLibraryUuidRejection:
     resolve to an empty result.
     """
 
-    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_get_song_unknown_uuid_is_none_and_queries_the_uuid(self) -> None:
         db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
         library_repo.get_library_by_uuid.return_value = None
@@ -1810,7 +1806,7 @@ class TestUnknownAndMalformedLibraryUuidRejection:
         library_repo.get_library_by_natural_key.assert_not_called()
         song_repo.get_songs_by_ids.assert_not_called()
 
-    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_list_songs_by_identity_unresolved_uuid_is_empty(self) -> None:
         db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
         library_repo.get_library_ids_by_uuids.return_value = {}

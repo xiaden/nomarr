@@ -77,7 +77,7 @@ def _real_regions(*, rows: list[dict[str, object]] | None = None, hydrated: int 
     return regions, session
 
 
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     regions, session = _real_regions(
@@ -91,7 +91,7 @@ def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     assert session.commits == 1
 
 
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     regions, _ = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
 
@@ -103,7 +103,7 @@ def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     assert exc_info.value.not_hydrated_count == 0
 
 
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     regions, _ = _real_regions(hydrated=2)
 
@@ -113,7 +113,7 @@ def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     assert exc_info.value.not_hydrated_count == 2
 
 
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
     """Worker lifecycle conflicts defer hydration instead of publishing errored."""
     from unittest.mock import MagicMock
@@ -142,18 +142,3 @@ def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.
     instance.run()
 
     assert transitioned == []
-
-
-@pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
-def test_sync_workflow_re_raises_lifecycle_conflict(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fast-locator sync must not turn a lifecycle conflict into a warning."""
-    from unittest.mock import MagicMock
-
-    from nomarr.helpers.exceptions import LibraryOperationConflict
-    from nomarr.workflows.library import sync_file_to_library_wf as sync_workflow
-
-    conflict = LibraryOperationConflict("hydration", scan_state="scanned", tag_write_state="writing")
-    monkeypatch.setattr(sync_workflow, "_sync_tags_and_entities", MagicMock(side_effect=conflict))
-
-    with pytest.raises(LibraryOperationConflict):
-        sync_workflow.sync_file_to_library(MagicMock(), "/music/a/song.flac", {}, None, _LIB_A, object())

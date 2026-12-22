@@ -67,14 +67,10 @@ class SafeWriteResult:
 
         ``error`` is not an independently settable field: it is a pure function of
         ``success``/``outcome``/``fs_fact``, so no duplicate truth channel can drift.
-        ``outcome == "modified_externally"`` renders the legacy ``"file_modified_externally"``
-        token for backward-compatible textual reporting and logging; every other outcome
-        maps to its own name.
+        Every outcome maps to its own name.
         """
         if self.success:
             return None
-        if self.outcome == "modified_externally":
-            return "file_modified_externally"
         if self.outcome is not None:
             return self.outcome
         if self.fs_fact is not None:

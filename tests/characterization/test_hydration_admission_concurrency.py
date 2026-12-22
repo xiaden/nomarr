@@ -26,15 +26,13 @@ def _identity(library: Library, library_uuid: str) -> SongIdentity:
 
 
 def _input() -> HydrateSongInput:
-    return HydrateSongInput(
-        parsed_nom_tags={}, entity_tags={"genre": ["test"]}, metadata_cache={}, duration_seconds=None
-    )
+    return HydrateSongInput(entity_tags={"genre": ["test"]}, metadata_cache={}, duration_seconds=None)
 
 
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestHydrationAdmissionConcurrency:
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     def test_tag_write_admission_blocks_while_hydration_holds_parent_lock(
         self, db: Database, pg_engine, test_db_url: str
     ) -> None:

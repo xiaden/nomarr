@@ -11,71 +11,72 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES, standard_tag_changes
+from nomarr.helpers.dataclasses.song_tag_dataclass import MOOD_TIER_NAMES
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
+from nomarr.helpers.tag_key_mapping import is_head_score
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
     from nomarr.helpers.dto.path_dto import LibraryPath
+    from nomarr.helpers.tag_key_mapping import FileTagNames
 
 logger = logging.getLogger(__name__)
 
 _READABLE_EXTENSIONS = frozenset({"mp3", "mp2", "aac", "m4a", "mp4", "m4p", "m4b", "flac", "ogg", "opus"})
 
 
-def nom_tags(assignments: Sequence[SongTagAssignment]) -> Tags | None:
-    """The song's ``nom`` namespace tags grouped by name; ``None`` when it has none."""
+def nom_tags(assignments: Sequence[SongTagAssignment], names: FileTagNames) -> Tags | None:
+    """The song's ``nom`` namespace tags grouped by the name a file carries; ``None`` when it has none.
+
+    A head's score is named for its label (``nom:happy``), not its versioned database key;
+    ``names`` decides each name. Tags whose file names coincide are merged into one tag.
+    """
     grouped: dict[str, list[TagValue]] = {}
     for assignment in assignments:
         if assignment.namespace == "nom":
             # SongTagAssignment.value is typed ``object`` but is always a scalar
             # TagValue at runtime; the canonical ``Tag`` validates the type.
-            grouped.setdefault(assignment.name, []).append(cast("TagValue", assignment.value))
+            grouped.setdefault(names.file_name(assignment.name), []).append(cast("TagValue", assignment.value))
     if not grouped:
         return None
     return Tags(items=tuple(Tag(name=name, values=tuple(values)) for name, values in grouped.items()))
 
 
-def filter_tags_for_mode(db_tags: Tags | None, target_mode: str, has_calibration: bool) -> Tags | None:
-    """Filter tags based on target mode and calibration state.
+def filter_tags_for_mode(
+    assignments: Sequence[SongTagAssignment], names: FileTagNames, target_mode: str, has_calibration: bool
+) -> Tags | None:
+    """The ``nom`` tags a file gets for *target_mode*, named as files carry them.
+
+    Filtering is by database name (a head score is recognised by its versioned key, which
+    the file name no longer shows), then ``nom_tags`` names what is left.
 
     Args:
-        db_tags: All tags from database (Tags DTO), or ``None`` when no nomarr
-            tags exist for the file.
-        target_mode: "none", "minimal", or "full"
-        has_calibration: Whether calibration exists
+        assignments: The song's tag assignments from the database.
+        names: The database-name to file-name mapping.
+        target_mode: ``"none"``, ``"minimal"`` or ``"full"``.
+        has_calibration: Whether the library has a calibration. Mood tiers and head scores
+            come from calibration, so without one neither is written.
 
     Returns:
-        Filtered ``Tags`` for file writing, or ``None`` when nothing should be
-        written. ``None`` is the strict representation of "clear/remove all
-        tags" — an empty ``Tags`` collection is invalid in the strict model,
-        so the empty result is expressed as ``None`` instead.
+        The ``Tags`` to write, or ``None`` when nothing should be written. ``None`` is the
+        strict representation of "clear all nomarr tags": an empty ``Tags`` is invalid.
 
     """
-    # "none" mode clears the namespace entirely.
     if target_mode == "none":
         return None
 
-    # No nomarr tags in DB -> nothing to write; clear to stay consistent.
-    if db_tags is None:
-        return None
-
-    # Filter out mood tags if uncalibrated (applies to ALL modes)
-    if not has_calibration:
-        filtered_items = tuple(tag for tag in db_tags.items if not tag.name.startswith("mood-"))
-    else:
-        filtered_items = db_tags.items  # Already a tuple
-
-    if target_mode == "minimal":
-        # Only mood-tier tags
-        filtered_items = tuple(tag for tag in filtered_items if tag.name.startswith("mood-"))
-
-    if not filtered_items:
-        return None
-
-    # "full" mode - return all tags (already mood-filtered if uncalibrated)
-    return Tags(items=filtered_items)
+    kept: list[SongTagAssignment] = []
+    for assignment in assignments:
+        is_mood = assignment.name in MOOD_TIER_NAMES
+        is_score = is_head_score(assignment.name)
+        if (is_mood or is_score) and not has_calibration:
+            continue
+        if target_mode == "minimal" and not is_mood:
+            continue
+        kept.append(assignment)
+    return nom_tags(kept, names)
 
 
 def standard_changes(assignments: Sequence[SongTagAssignment], library_path: LibraryPath) -> dict[str, list[str]]:

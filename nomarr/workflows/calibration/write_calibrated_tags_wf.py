@@ -65,6 +65,7 @@ from nomarr.components.ml.inference.ml_output_stream_store_comp import (
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.components.tagging.tagging_aggregation_comp import aggregate_mood_tags
 from nomarr.components.tagging.tagging_reconstruction_comp import (
+    head_scores_from_outputs,
     reconstruct_head_outputs_from_streams,
 )
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
@@ -232,6 +233,7 @@ def write_calibrated_tags_wf(
         logger.warning("[calibrated_tags] No calibrated outputs reconstructed for %s", file_path)
         return False
     mood_tags = aggregate_mood_tags(head_outputs)
+    head_scores = head_scores_from_outputs(head_outputs)
     # mood_tags may be None when all labels conflict or scores are below threshold.
     # None is a valid calibration result — the owner clears all mood tiers while
     # still applying the marker, and the hash is updated so the file is not
@@ -249,7 +251,7 @@ def write_calibrated_tags_wf(
         if global_version is not None
         else CalibrationMoodMarker.uncalibrated()
     )
-    command = MoodReplacementCommand(song=song, assignments=assignments, marker=marker)
+    command = MoodReplacementCommand(song=song, assignments=assignments, marker=marker, head_scores=head_scores)
 
     # Mood publication (assignments + marker) precedes the separate locator
     # hash/state update. Batch mode defers one all-or-none owner transaction;
@@ -265,7 +267,7 @@ def write_calibrated_tags_wf(
         # publication may advance to the separate locator hash/state step and
         # the STATE_TAGS_NOT_FRESH reconciliation marking. The owner retries
         # failures itself, so the caller does not.
-        mood_result = db.library.tags.replace_mood_tags(song, assignments, marker)
+        mood_result = db.library.tags.replace_mood_tags(song, assignments, marker, head_scores)
         if mood_result.status not in ("UPDATED", "UNCHANGED"):
             logger.warning(
                 "[calibrated_tags] Mood publication did not complete (%s)",
@@ -274,7 +276,7 @@ def write_calibrated_tags_wf(
             return False
         if global_version:
             update_file_calibration_hash(db, song, global_version)
-        if STATE_TAGS_CURRENT in db.app.song_state_membership(song):
+        if mood_result.status == "UPDATED" and STATE_TAGS_CURRENT in db.app.song_state_membership(song):
             transition_song_state(db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
         logger.debug("[calibrated_tags] Updated mood tags in DB for %s", file_path)
     return True

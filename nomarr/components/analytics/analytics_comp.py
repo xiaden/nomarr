@@ -20,11 +20,10 @@ import contextlib
 import json
 import logging
 from collections import Counter, defaultdict
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from nomarr.helpers.constants.analytics_limits import DOMINANT_VIBES_TOP
 from nomarr.helpers.dto.analytics_dto import (
     ArtistTagProfile,
     ComputeArtistTagProfileParams,
@@ -280,38 +279,3 @@ def compute_tag_co_occurrence(params: ComputeTagCoOccurrenceParams) -> TagCoOccu
             row.append(intersection_count)
         matrix.append(row)
     return TagCoOccurrenceData(x_tags=params.x_tags, y_tags=params.y_tags, matrix=matrix)
-
-
-class DominantVibeResult(TypedDict):
-    """Computed dominant vibe with percentage."""
-
-    mood: str
-    percentage: float
-
-
-def compute_dominant_vibes(balance: dict[str, list[dict[str, Any]]]) -> list[DominantVibeResult]:
-    """Compute dominant mood vibes from balance data.
-
-    Aggregates mood counts across all tiers, sorts by frequency,
-    and returns the top 5 moods with percentages.
-    """
-    mood_totals: dict[str, int] = {}
-    for tier_moods in balance.values():
-        for item in tier_moods:
-            mood = item["mood"]
-            count = item["count"]
-            mood_totals[mood] = mood_totals.get(mood, 0) + count
-
-    if not mood_totals:
-        return []
-
-    total = sum(mood_totals.values())
-    sorted_moods = sorted(mood_totals.items(), key=lambda x: x[1], reverse=True)[:DOMINANT_VIBES_TOP]
-
-    return [
-        {
-            "mood": mood,
-            "percentage": round((count / total) * 100, 1) if total > 0 else 0.0,
-        }
-        for mood, count in sorted_moods
-    ]

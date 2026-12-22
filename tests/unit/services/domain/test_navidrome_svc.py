@@ -124,34 +124,51 @@ class TestNavidromeServiceDescriptorResolution:
             "nomarr.facades.navidrome.descriptor_for_locator",
             return_value=descriptor,
         ) as mock_build:
-            descriptors = service.resolve_files_to_descriptors([token])
+            result = service.resolve_files_to_descriptors([token])
 
-        assert descriptors == {token: descriptor}
+        assert result.descriptors == {token: descriptor}
+        assert (result.missing_songs, result.refused_songs) == (0, 0)
         mock_build.assert_called_once()
         resolved_locator = mock_build.call_args.args[1]
         assert resolved_locator.normalized_path == "songs/a.mp3"
 
     @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
-    def test_resolve_files_to_descriptors_ignores_malformed_tokens(self) -> None:
+    def test_resolve_files_to_descriptors_counts_malformed_tokens_as_refused(self) -> None:
+        """Spec: a malformed token resolves to no descriptor and is counted in refused_songs."""
         service, _ = _make_service()
         self._configure_library(service)
 
         with patch("nomarr.facades.navidrome.descriptor_for_locator") as mock_build:
-            descriptors = service.resolve_files_to_descriptors(["not-a-valid-token"])
+            result = service.resolve_files_to_descriptors(["not-a-valid-token"])
 
-        assert descriptors == {}
+        assert result.descriptors == {}
+        assert (result.missing_songs, result.refused_songs) == (0, 1)
         mock_build.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
-    def test_resolve_files_to_descriptors_ignores_unknown_library(self) -> None:
+    def test_resolve_files_to_descriptors_counts_unknown_library_as_missing(self) -> None:
+        """Spec: a well-formed token naming no library is counted in missing_songs."""
         service, _ = _make_service()
         self._configure_library(service, present=False)
 
         with patch("nomarr.facades.navidrome.descriptor_for_locator") as mock_build:
-            descriptors = service.resolve_files_to_descriptors([self._token()])
+            result = service.resolve_files_to_descriptors([self._token()])
 
-        assert descriptors == {}
+        assert result.descriptors == {}
+        assert (result.missing_songs, result.refused_songs) == (1, 0)
         mock_build.assert_not_called()
+
+    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
+    def test_resolve_files_to_descriptors_counts_unknown_song_as_missing(self) -> None:
+        """Spec: a well-formed token whose song is gone is counted in missing_songs."""
+        service, _ = _make_service()
+        self._configure_library(service)
+
+        with patch("nomarr.facades.navidrome.descriptor_for_locator", return_value=None):
+            result = service.resolve_files_to_descriptors([self._token()])
+
+        assert result.descriptors == {}
+        assert (result.missing_songs, result.refused_songs) == (1, 0)
 
     @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
     def test_resolve_files_to_descriptors_propagates_descriptor_errors(self) -> None:

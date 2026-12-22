@@ -45,7 +45,8 @@ from nomarr.components.library.library_song_mutation_comp import set_chromaprint
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
-from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, nom_tags, standard_changes
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
+from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, standard_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
 from nomarr.helpers.constants.file_states import (
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
     from nomarr.helpers.dataclasses.tags_dataclass import Tags
     from nomarr.helpers.dto.path_dto import LibraryPath
+    from nomarr.helpers.tag_key_mapping import FileTagNames
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -123,6 +125,7 @@ def convert_library_format_workflow(
     soxr = ffmpeg_has_soxr()
     write_mode = library.file_write_mode
     has_calibration = bool(db.app.get_calibration_version())
+    file_names = load_file_tag_names(db)
     progress(total=len(songs), done=0, current=None)
     logger.info(
         "[convert] %s: %d songs to %s with %d workers (%d already done, left out)",
@@ -142,7 +145,7 @@ def convert_library_format_workflow(
                 song = next(pending, None)
                 if song is None:
                     break
-                item = _prepare(db, library, song, worker_id, write_mode, has_calibration)
+                item = _prepare(db, library, song, worker_id, write_mode, has_calibration, file_names)
                 if item is None:
                     result.busy += 1
                     done += 1
@@ -178,7 +181,13 @@ def convert_library_format_workflow(
 
 
 def _prepare(
-    db: Database, library: Library, song: Song, worker_id: str, write_mode: str, has_calibration: bool
+    db: Database,
+    library: Library,
+    song: Song,
+    worker_id: str,
+    write_mode: str,
+    has_calibration: bool,
+    file_names: FileTagNames,
 ) -> _Item | None:
     """Claim one song for this job; ``None`` when another worker holds it."""
     identity = song_identity_for(library, song.normalized_path)
@@ -199,7 +208,7 @@ def _prepare(
         identity=identity,
         assessed=assessed,
         assignments=assignments,
-        tags=filter_tags_for_mode(nom_tags(assignments), write_mode, has_calibration),
+        tags=filter_tags_for_mode(assignments, file_names, write_mode, has_calibration),
         library_path=library_path if library_path is not None and library_path.is_valid() else None,
     )
 

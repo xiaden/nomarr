@@ -60,7 +60,7 @@ class TestEmptyGroupRejection:
 class TestUnmatchedParentheses:
     """Parser should reject unmatched parentheses."""
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_unclosed_opening_paren(self) -> None:
@@ -68,7 +68,7 @@ class TestUnmatchedParentheses:
         with pytest.raises(PlaylistQueryError, match="unclosed"):
             parse_smart_playlist_query("(tag:mood > 0.5 AND tag:energy > 0.7")
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_extra_closing_paren(self) -> None:
@@ -76,7 +76,7 @@ class TestUnmatchedParentheses:
         with pytest.raises(PlaylistQueryError, match="closing"):
             parse_smart_playlist_query("tag:mood > 0.5) AND tag:energy > 0.7")
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_closing_before_opening(self) -> None:
@@ -84,7 +84,7 @@ class TestUnmatchedParentheses:
         with pytest.raises(PlaylistQueryError, match="closing"):
             parse_smart_playlist_query(")tag:mood > 0.5(")
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_multiple_unclosed_parens(self) -> None:
@@ -92,7 +92,7 @@ class TestUnmatchedParentheses:
         with pytest.raises(PlaylistQueryError, match="unclosed"):
             parse_smart_playlist_query("((tag:mood > 0.5")
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_mismatched_in_complex_expression(self) -> None:
@@ -104,7 +104,7 @@ class TestUnmatchedParentheses:
 class TestMaxDepthEnforcement:
     """Parser should reject queries exceeding max depth."""
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.unit
     def test_exceeds_max_depth_in_tokenizer(self) -> None:
         """Queries exceeding max depth should raise error in tokenizer."""
@@ -116,7 +116,7 @@ class TestMaxDepthEnforcement:
         with pytest.raises(PlaylistQueryError, match=r"exceeds maximum|exceeded"):
             _tokenize_parentheses(inner)
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.unit
     def test_max_depth_enforced_in_parse_group(self) -> None:
         """Recursive parsing should enforce max depth."""
@@ -128,7 +128,7 @@ class TestMaxDepthEnforcement:
         with pytest.raises(PlaylistQueryError, match=r"exceeded|exceeds maximum"):
             parse_smart_playlist_query(inner)
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
     def test_at_max_depth_succeeds(self) -> None:
@@ -195,7 +195,7 @@ class TestDeeplyNestedValidExpressions:
         # Verify condition tag_key includes namespace
         assert result.root.conditions[0].tag_key == "nom:d"
 
-    @pytest.mark.spec("20261221-061057-navidrome-smart-playlist-input-is-bounded-quoted-and-depth-limited")
+    @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.unit
     def test_quoted_values_can_contain_boolean_words(self) -> None:
         """AND/OR inside a quoted value must not split the query."""

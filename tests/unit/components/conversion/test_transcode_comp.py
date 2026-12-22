@@ -161,7 +161,7 @@ def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path:
     assert "language" not in keys  # the stream's "und" says nothing
 
 
-@pytest.mark.spec("20261221-061057-conversion-preserves-audio-and-database-consistency-across-path-changes")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
     source = tmp_path / "broken.flac"
@@ -176,7 +176,6 @@ def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
 def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -187,10 +186,6 @@ def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path)
     flac.save()
     dest = tmp_path / "song.opus"
     transcode(source, dest, probe_audio(source), FormatPolicy(), soxr=False)
-    opus = OggOpus(str(dest))
-    assert opus.tags is not None
-    opus.tags["NOM_SOURCE"] = "flac 16-bit 44.1kHz"
-    opus.save()
 
     metadata = extract_metadata(LibraryPath(relative=dest.name, absolute=dest, library_id=1, status="valid"))
 
@@ -198,7 +193,6 @@ def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path)
     assert metadata["artist"] == "Band"
     assert metadata["genre"] == ["Rock"]
     assert metadata["duration"] == pytest.approx(20.0, abs=0.1)
-    assert "source" in metadata["nom_tags"]
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")

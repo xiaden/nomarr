@@ -98,7 +98,7 @@ class TestAppRepository:
 
     # ── Lock ────────────────────────────────────────────────────
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_release_lock(self, pg_session) -> None:
         """release_lock should delete the lock."""
         repo = AppRepository(pg_session)
@@ -107,14 +107,14 @@ class TestAppRepository:
         result = repo.get_lock("resource3")
         assert result is None
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_acquire_lock_success(self, pg_session) -> None:
         """acquire_lock should return True on success."""
         repo = AppRepository(pg_session)
         result = repo.acquire_lock("resource4", {"value": {"holder": "worker1"}})
         assert result is True
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_acquire_lock_failure(self, pg_session) -> None:
         """acquire_lock should return False if lock already exists.
 
@@ -165,13 +165,13 @@ class TestAppRepository:
 
     # ── Capacity estimates ──────────────────────────────────────
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_get_capacity_estimate_nonexistent(self, pg_session) -> None:
         """get_capacity_estimate should return None when absent."""
         repo = AppRepository(pg_session)
         assert repo.get_capacity_estimate("hash1") is None
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_set_and_get_capacity_estimate(self, pg_session) -> None:
         """capacity estimate round-trips under the ``capacity_estimate:`` prefix."""
         repo = AppRepository(pg_session)
@@ -187,7 +187,7 @@ class TestAppRepository:
         result = repo.get_capacity_estimate("hash1")
         assert result == estimate
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_remove_capacity_estimate(self, pg_session) -> None:
         """remove_capacity_estimate should delete the row."""
         repo = AppRepository(pg_session)
@@ -204,13 +204,13 @@ class TestAppRepository:
 
     # ── GPU resource snapshot ───────────────────────────────────
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     def test_get_gpu_resource_snapshot_nonexistent(self, pg_session) -> None:
         """get_gpu_resource_snapshot should return None when absent."""
         repo = AppRepository(pg_session)
         assert repo.get_gpu_resource_snapshot() is None
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     def test_set_and_get_gpu_resource_snapshot(self, pg_session) -> None:
         """GPU snapshot round-trips under the fixed ``gpu_resources`` key."""
         repo = AppRepository(pg_session)
@@ -218,7 +218,7 @@ class TestAppRepository:
         result = repo.get_gpu_resource_snapshot()
         assert result == GpuResourceSnapshot(gpu_available=True, error_summary=None)
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     def test_set_and_get_gpu_resource_snapshot_with_error(self, pg_session) -> None:
         """GPU snapshot retains an error summary when the probe failed."""
         repo = AppRepository(pg_session)
@@ -297,7 +297,7 @@ class TestAppRepository:
 
     # ── Worker claims ───────────────────────────────────────────
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_acquire_claim_inserts_new_claim(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -311,7 +311,7 @@ class TestAppRepository:
         assert claims[0].claimed_at_ms == 5000
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_acquire_claim_active_contention_returns_false(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -322,7 +322,7 @@ class TestAppRepository:
         assert repo._acquire_claim(other, now_ms=5000, lease_ms=1000) is False
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_acquire_claim_replaces_expired_claim(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -335,7 +335,7 @@ class TestAppRepository:
         assert claims[0].identity.worker_id == "worker2"
         assert claims[0].claimed_at_ms == 5000
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_acquire_claim_enforces_single_active_across_typed_and_untyped(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -349,7 +349,7 @@ class TestAppRepository:
         assert repo._acquire_claim(typed, now_ms=5000, lease_ms=1000) is False
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_acquire_claim_cross_type_replaces_expired_claim(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -365,7 +365,7 @@ class TestAppRepository:
         assert claims[0].identity.claim_type == "reconcile"
         assert claims[0].identity.worker_id == "worker2"
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claim_exact_ownership(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -376,7 +376,7 @@ class TestAppRepository:
         assert repo._remove_claim(identity) is False
         assert repo._count_claims() == 0
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claim_wrong_worker_leaves_claim(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -386,7 +386,7 @@ class TestAppRepository:
         assert repo._remove_claim(wrong) is False
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_by_worker(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -421,7 +421,7 @@ class TestAppRepository:
         song_repo.get_song_ids_by_normalized_paths.assert_called_once()
         song_repo.get_song_by_normalized_path.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_by_song(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -440,7 +440,7 @@ class TestAppRepository:
         assert deleted == 1
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_stale_workers(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -460,7 +460,7 @@ class TestAppRepository:
         assert deleted == 1
         assert {c.identity.worker_id for c in repo._list_claims()} == {"active"}
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_remove_missing_songs(self, pg_session) -> None:
         repo, register, unregister = _claim_env(pg_session)
         s1 = register(1)
@@ -474,7 +474,7 @@ class TestAppRepository:
         assert deleted == 1
         assert repo._count_claims() == 0
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_remove_completed_songs(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -488,7 +488,7 @@ class TestAppRepository:
         assert deleted == 1
         assert repo._count_claims() == 0
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_remove_errored_songs(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -502,7 +502,7 @@ class TestAppRepository:
         assert deleted == 1
         assert repo._count_claims() == 0
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_remove_claims_preserves_active_reconcile_claims(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -520,7 +520,7 @@ class TestAppRepository:
 
     # ── VRAM promises ───────────────────────────────────────────
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_insert_vram_promise(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         repo.insert_vram_promise(
@@ -535,7 +535,7 @@ class TestAppRepository:
         result = repo.get_vram_promises()
         assert any(p.worker_id == "worker1" and p.model_path == "/models/test.pt" for p in result)
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_get_vram_promises(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         repo.insert_vram_promise(
@@ -551,7 +551,7 @@ class TestAppRepository:
         assert len(result) >= 1
         assert all(not hasattr(p, "id") for p in result)
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_delete_vram_promise_by_worker_model(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         for worker_id, model_path in (
@@ -575,7 +575,7 @@ class TestAppRepository:
         assert not any(p.worker_id == "worker1" for p in result)
         assert any(p.worker_id == "worker2" for p in result)
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_delete_vram_promises_by_worker(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         for worker_id in ("worker1", "worker1", "worker2"):

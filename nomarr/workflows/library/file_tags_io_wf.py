@@ -9,6 +9,7 @@ from nomarr.components.tagging.tagging_reader_comp import read_tags_from_file
 from nomarr.components.tagging.tagging_remove_comp import remove_tags_from_file
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dto.tagging_dto import FileTagsRemovalResult
     from nomarr.persistence.db import Database
 
 
@@ -44,7 +45,7 @@ def read_file_tags_workflow(db: Database, path: str, namespace: str) -> dict[str
     return tags.to_dict()
 
 
-def remove_file_tags_workflow(db: Database, path: str, namespace: str) -> int:
+def remove_file_tags_workflow(db: Database, path: str, namespace: str) -> FileTagsRemovalResult:
     """Remove all namespaced tags from an audio file.
 
     Args:
@@ -53,7 +54,7 @@ def remove_file_tags_workflow(db: Database, path: str, namespace: str) -> int:
         namespace: Tag namespace to remove
 
     Returns:
-        Number of tags removed
+        The removed_tags count (0 when the file held none)
 
     Raises:
         ValueError: If path is outside library_root or invalid

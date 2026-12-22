@@ -18,6 +18,7 @@ import os
 from typing import TYPE_CHECKING
 
 from nomarr.helpers.exceptions import DatabaseStateError
+from nomarr.helpers.tag_key_mapping import build_head_key
 
 if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_backbone import ONNXBackboneModel
@@ -95,7 +96,7 @@ class HeadInfo:
             Tuple of ``(model_tag_key, calibration_id)``
 
         """
-        model_key = f"{label}_{self.backbone}_{self.model_stem}"
+        model_key = build_head_key(label, self.backbone, self.model_stem)
         calibration_id = f"{calib_method}_{calib_version}"
         return (model_key, calibration_id)
 

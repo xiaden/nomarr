@@ -52,7 +52,7 @@ def _song(path: str) -> SimpleNamespace:
     return SimpleNamespace(library=SimpleNamespace(library_uuid="u", root_path=None), normalized_path=path)
 
 
-@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
 def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
     (tmp_path / "Artist").mkdir()
     (tmp_path / "Artist" / "song.flac").write_bytes(b"fLaC")
@@ -60,7 +60,7 @@ def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
     assert (path, media_type) == (tmp_path / "Artist" / "song.flac", "audio/flac")
 
 
-@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
 @pytest.mark.parametrize("relative", ["../outside.flac", "Artist/missing.flac"])
 def test_paths_outside_the_library_or_missing_files_are_refused(tmp_path, relative: str) -> None:
     (tmp_path.parent / "outside.flac").write_bytes(b"x")
@@ -68,7 +68,7 @@ def test_paths_outside_the_library_or_missing_files_are_refused(tmp_path, relati
         _facade(tmp_path).audio_file(_song(relative))  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-073410-a-song-that-is-not-in-the-database-is-refused-for-playback")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 def test_unknown_songs_are_refused(tmp_path) -> None:
     (tmp_path / "song.flac").write_bytes(b"x")
     with pytest.raises(LookupError):

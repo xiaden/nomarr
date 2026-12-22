@@ -60,6 +60,7 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
+    HeadScore,
     MoodAssignments,
     MoodReplacementCommand,
     SongTagAssignment,
@@ -630,7 +631,7 @@ class TestMoodReplacementOutcomes:
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
 
-    @pytest.mark.spec("20261221-101950-a-song-s-derived-mood-tags-are-published-as-one-whole-set")
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_a_replacement_removing_thousands_of_tags_succeeds(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -674,6 +675,33 @@ class TestMoodReplacementOutcomes:
         assert _share_tags(inference_session, song_id) == set()
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
         assert ("nom:genre", "rock") in _non_mood_tags(inference_session, song_id)
+
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
+    def test_head_scores_replace_every_stale_score_and_leave_foreign_nom_tags(
+        self, db: Database, inference_session: Session, mood_world: dict
+    ) -> None:
+        """The owner replaces the song's whole set of head scores (old files' scores, heads no longer
+        registered); a score unchanged by the next publication leaves the song UNCHANGED."""
+        song_id = mood_world["song_ids"][0]
+        identity = mood_world["identities"][0]
+        happy = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
+        retired = "nom:sad_musicnn_mood_sad-msd-musicnn-0"
+        db.library.replace_song_tags(
+            identity,
+            [
+                SongTagAssignment(name=retired, value="0.9", namespace="nom", source="ml"),
+                SongTagAssignment(name=happy, value="0.1", namespace="nom", source="ml"),
+                SongTagAssignment(name="nom:source", value="flac", namespace="nom", source="ml"),
+            ],
+        )
+        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        scores = (HeadScore(happy, "0.7"),)
+
+        result = db.library.tags.replace_mood_tags(identity, None, marker, scores)
+
+        assert result.status == "UPDATED"
+        assert _non_mood_tags(inference_session, song_id) == {(happy, "0.7"), ("nom:source", "flac")}
+        assert db.library.tags.replace_mood_tags(identity, None, marker, scores).status == "UNCHANGED"
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_stale_locator_is_typed_missing_without_id_disclosure(
@@ -819,6 +847,7 @@ class TestMoodConcurrencyAndReaddress:
     writer's complete state -- no union, no foreign/undefined edge.
     """
 
+    @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
     @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     def test_same_locator_concurrent_writers_are_single_winner(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str

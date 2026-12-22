@@ -443,6 +443,25 @@ class TestAddRemoveWorkers:
         mock_release_promises.assert_not_called()
         worker_service.health_monitor.unregister_component.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
+    @patch("nomarr.services.worker_system_svc.main.release_worker_promises")
+    def test_stop_all_workers_keeps_worker_tracked_if_kill_fails(self, mock_release_promises, worker_service):
+        """Spec: on stop-all, a worker still alive after kill stays in the pool with its promises and registration."""
+        mock_workers = [MagicMock() for _ in range(2)]
+        for i, worker in enumerate(mock_workers):
+            worker.worker_id = f"worker_{i}"
+            worker.is_alive.return_value = i == 1
+        worker_service._workers = list(mock_workers)
+
+        worker_service.stop_all_workers(timeout_sec=0.0)
+
+        stuck = mock_workers[1]
+        stuck.terminate.assert_called_once()
+        stuck.kill.assert_called_once()
+        assert worker_service._workers == [stuck]
+        mock_release_promises.assert_called_once_with(worker_service.db, "worker_0")
+        worker_service.health_monitor.unregister_component.assert_called_once_with("worker_0")
+
     @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
     @patch(
         "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",

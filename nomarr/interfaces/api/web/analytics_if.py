@@ -156,7 +156,7 @@ async def web_analytics_mood_analysis(
 ) -> MoodAnalysisResponse:
     """Get mood analysis statistics.
 
-    Returns mood coverage, balance, top pairs by tier, and dominant vibes.
+    Returns mood coverage, balance, and top pairs by tier.
     Optionally filtered by library name.
     """
     library = await resolve_optional_library(library_service, library_id)

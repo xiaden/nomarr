@@ -96,7 +96,7 @@ class TestGPUMonitorRestartFlow:
 
             yield service, mock_health_monitor, created_monitors, GPU_MONITOR_COMPONENT_ID
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     @pytest.mark.unit
     def test_restart_on_dead_status(self, info_service_with_fake_monitor: tuple) -> None:
         """When GPU monitor transitions to dead, InfoService should restart it exactly once."""
@@ -132,7 +132,7 @@ class TestGPUMonitorRestartFlow:
         # This depends on implementation - currently restart will happen
         # but the monitor is None after stop, so _stop_gpu_monitor is a no-op
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     @pytest.mark.unit
     def test_restart_reregisters_with_health_monitor(self, info_service_with_fake_monitor: tuple) -> None:
         """Restart should re-register new monitor with HealthMonitorService."""
@@ -155,7 +155,7 @@ class TestGPUMonitorRestartFlow:
         # Unregister should also have been called (during stop before restart)
         assert mock_health_monitor.unregister_component.call_count >= 1
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     @pytest.mark.unit
     def test_non_dead_status_does_not_restart(self, info_service_with_fake_monitor: tuple) -> None:
         """Transitions to non-dead status should not trigger restart."""

@@ -264,6 +264,25 @@ class TestRecentAndTracks:
         # Explicit exhaustive contract: the scoped branch must pass no bound at all.
         assert db.library.list_tracks_for_matching.call_args.kwargs.get("limit", "absent") is None
 
+    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.unit
+    def test_a_songs_isrc_for_matching_is_its_default_namespace_isrc_tag(self) -> None:
+        db = _db()
+        song = _song("track.flac")
+        db.library.list_libraries.return_value = [MUSIC_LIB]
+        db.library.list_tracks_for_matching.return_value = [song]
+        identity = SongIdentity(library=MUSIC, normalized_path="track.flac")
+        db.library.list_song_tags_for_songs.return_value = {
+            identity: (
+                SongTagAssignment(name="isrc", value="GBAAA0000001", namespace="default"),
+                SongTagAssignment(name="isrc", value="OLD", namespace="nom"),
+            )
+        }
+
+        result = get_tracks_for_matching(db)
+
+        assert [track.isrc for track in result] == ["GBAAA0000001"]
+
 
 # ─────────────────────────────────────────────────────────────────────────
 # folder / state-annotation carriers
@@ -309,7 +328,7 @@ class TestAggregatesAndResilience:
         assert counts["music"] == {"file_count": 46464, "folder_count": 10231}
         db.library.list_songs.assert_not_called()
 
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     @pytest.mark.unit
     def test_database_state_error_propagates_typed_and_never_becomes_row(self, song_state_contract) -> None:
         # Facade raising the canonical typed error must not be swallowed into a

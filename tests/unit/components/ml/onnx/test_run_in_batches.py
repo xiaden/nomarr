@@ -14,7 +14,7 @@ from nomarr.components.ml.onnx.ml_session_comp import _run_in_batches
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.spec("20261221-061019-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-all-")
+@pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
 def test_every_call_has_the_full_batch_shape_and_padding_is_dropped() -> None:
     seen: list[int] = []
 
@@ -29,7 +29,7 @@ def test_every_call_has_the_full_batch_shape_and_padding_is_dropped() -> None:
     assert np.array_equal(out, inputs * 2)
 
 
-@pytest.mark.spec("20261221-061019-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-all-")
+@pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
 def test_inputs_shorter_than_one_batch_are_padded_too() -> None:
     seen: list[int] = []
     out = _run_in_batches(lambda b: (seen.append(b.shape[0]), b)[1], np.ones((5, 2), dtype=np.float32), 32)

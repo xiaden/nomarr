@@ -38,38 +38,24 @@ if TYPE_CHECKING:
     from nomarr.persistence.database.song_tag_repo import SongTagRepository
     from nomarr.persistence.database.tag_repo import TagRepository
 
-# Tag namespace for parsed ``nom:`` ML tags: ``name`` stores the full
-# namespaced key, ``namespace`` is ``'nom'`` for ML.
-_NOM_NAMESPACE = "nom"
 # Entity / canonical-metadata tags (artist, album, genre, year, …) live in the
 # ordinary default namespace, stored as the literal ``"default"``.
 _DEFAULT_NAMESPACE = "default"
 logger = logging.getLogger(__name__)
 
 
-def _expand_tag_rows(
-    parsed_nom_tags: Mapping[str, Sequence[Any]] | None,
-    entity_tags: Mapping[str, Sequence[Any]] | None,
-) -> list[dict[str, Any]]:
-    """Flatten parsed/entity tag mappings into ``(name, value, namespace)`` rows.
+def _expand_tag_rows(entity_tags: Mapping[str, Sequence[Any]] | None) -> list[dict[str, Any]]:
+    """Flatten the entity tag mapping into ``(name, value, namespace)`` rows.
 
     Each mapping value is a sequence of values for a tag name; one row is
-    produced per ``(name, value)`` pair.  Parsed ``nom:`` tags get the
-    ``nom`` namespace, entity/canonical tags get the literal ``default``
-    namespace.
+    produced per ``(name, value)`` pair, all in the literal ``default``
+    namespace. Nothing from a file's ``nom:`` namespace is imported.
     """
-    rows: list[dict[str, Any]] = []
-    rows.extend(
-        {"name": str(name), "value": str(value), "namespace": _NOM_NAMESPACE}
-        for name, values in (parsed_nom_tags or {}).items()
-        for value in values
-    )
-    rows.extend(
+    return [
         {"name": str(name), "value": str(value), "namespace": _DEFAULT_NAMESPACE}
         for name, values in (entity_tags or {}).items()
         for value in values
-    )
-    return rows
+    ]
 
 
 class SongHydrationRepository:
@@ -126,13 +112,13 @@ class SongHydrationRepository:
                 self.assert_hydration_allowed(song)
             resolved = self._resolve_song_id(song)
             song_id = int(resolved["id"])
-            tag_rows = _expand_tag_rows(input.parsed_nom_tags, input.entity_tags)
+            tag_rows = _expand_tag_rows(input.entity_tags)
             tag_ids = self._tag_repo.get_or_create_tags_batch(tag_rows) if tag_rows else {}
             edges = [
                 {"song_id": song_id, "tag_id": tag_ids[(row["namespace"], str(row["name"]), str(row["value"]))]}
                 for row in tag_rows
             ]
-            self._song_tag_repo.replace_song_tags_batch(edges, song_ids=[song_id])
+            self._song_tag_repo.replace_song_tags_batch(edges, song_ids=[song_id], keep_nomarr_owned=True)
             if input.metadata_cache:
                 self._song_repo.update_song_metadata_fields(song_id, dict(input.metadata_cache))
             if input.duration_seconds is not None:
@@ -144,7 +130,7 @@ class SongHydrationRepository:
 
         Sequence (state transition LAST = commit point):
           1. Verify the song exists (raises :class:`EntityNotFoundError`).
-          2. Resolve/create all tags (parsed nom + entity) and replace the
+          2. Resolve/create all tags (entity) and replace the
              song's tag edges (full-replace, idempotent on retry).
           3. Update the supplied metadata-cache fields (no-op on the current
              schema — the songs table has no cache columns, per ADR-045).
@@ -159,7 +145,7 @@ class SongHydrationRepository:
 
          Args:
             song: Locator-addressed identity of the song to hydrate.
-            input: The hydration payload (parsed nom tags, entity tags,
+            input: The hydration payload (entity tags,
                    metadata-cache fields, optional duration).
 
         """
@@ -169,7 +155,7 @@ class SongHydrationRepository:
             resolved = self._resolve_song_id(song)
             song_id = int(resolved["id"])
 
-            tag_rows = _expand_tag_rows(input.parsed_nom_tags, input.entity_tags)
+            tag_rows = _expand_tag_rows(input.entity_tags)
             if tag_rows:
                 tag_ids = self._tag_repo.get_or_create_tags_batch(tag_rows)
                 edges = [
@@ -179,7 +165,7 @@ class SongHydrationRepository:
                     }
                     for r in tag_rows
                 ]
-                self._song_tag_repo.replace_song_tags_batch(edges)
+                self._song_tag_repo.replace_song_tags_batch(edges, keep_nomarr_owned=True)
 
             if input.metadata_cache:
                 self._song_repo.update_song_metadata_fields(song_id, dict(input.metadata_cache))
@@ -301,7 +287,7 @@ class SongHydrationRepository:
             all_tag_rows: list[dict[str, Any]] = []
             tag_rows_by_song: dict[int, list[dict[str, Any]]] = {}
             for song_id, (_, input) in zip(song_ids, inputs, strict=True):
-                rows = _expand_tag_rows(input.parsed_nom_tags, input.entity_tags)
+                rows = _expand_tag_rows(input.entity_tags)
                 tag_rows_by_song.setdefault(song_id, []).extend(rows)
                 all_tag_rows.extend(rows)
 
@@ -319,7 +305,7 @@ class SongHydrationRepository:
                         }
                         for r in rows
                     )
-            self._song_tag_repo.replace_song_tags_batch(edges, song_ids=song_ids)
+            self._song_tag_repo.replace_song_tags_batch(edges, song_ids=song_ids, keep_nomarr_owned=True)
 
             # Metadata-cache updates (no-op on current schema per ADR-045).
             cache_by_song: dict[int, dict[str, Any]] = {

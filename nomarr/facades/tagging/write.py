@@ -8,15 +8,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    NOMARR_OWNED_TAG_NAMES,
     NomTagCleanPreview,
     NomTagCleanResult,
+    is_nomarr_owned_tag,
 )
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.workflows.library.file_tags_io_wf import read_file_tags_workflow, remove_file_tags_workflow
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dto.tagging_dto import FileTagsRemovalResult
     from nomarr.persistence.db import Database
     from nomarr.services.pipeline_svc import LibraryPipelineService
 
@@ -31,8 +32,8 @@ class TaggingWriteMixin:
         """Read one audio file's tags in ``namespace``."""
         return read_file_tags_workflow(db=self.db, path=path, namespace=namespace)
 
-    def remove_file_tags(self, path: str, namespace: str) -> int:
-        """Remove one audio file's tags in ``namespace``; returns how many were removed."""
+    def remove_file_tags(self, path: str, namespace: str) -> FileTagsRemovalResult:
+        """Remove one audio file's tags in ``namespace``; the result carries removed_tags."""
         return remove_file_tags_workflow(db=self.db, path=path, namespace=namespace)
 
     def start_write_tags_background(
@@ -49,18 +50,17 @@ class TaggingWriteMixin:
 
     def preview_clean_nom_tags(self) -> NomTagCleanPreview:
         """How many ``nom:`` tag assignments (and songs) a clean would remove."""
-        assignments, songs = self.db.library.count_unowned_namespace_tags("nom", NOMARR_OWNED_TAG_NAMES)
+        assignments, songs = self.db.library.count_unowned_namespace_tags("nom", is_nomarr_owned_tag)
         return NomTagCleanPreview(assignments=assignments, songs=songs)
 
     def clean_nom_tags(self) -> NomTagCleanResult:
         """Remove ``nom:`` tags Nomarr did not generate and queue those files for rewrite.
 
-        Nomarr writes only the mood tiers. Other ``nom:`` tags were imported
-        from files: keys written by older Nomarr versions (including the old
-        ``nom:source`` / ``nom:reacquire`` conversion tags), or source metadata
-        such as ISRC. Affected songs are marked for a tag rewrite, which clears
-        the ``nom:`` namespace in the file; auto-write libraries start it now,
-        others on their next tag write.
+        Nomarr writes only the mood tiers and its head scores. Other ``nom:`` tags were imported
+        from files by older Nomarr versions (including the old ``nom:source`` /
+        ``nom:reacquire`` conversion tags and ``nom:isrc``). Affected songs are marked for a
+        tag rewrite, which clears the ``nom:`` namespace in the file; auto-write libraries
+        start it now, others on their next tag write.
 
         Raises:
             LibraryOperationConflict: A library is writing tags right now.
@@ -70,7 +70,7 @@ class TaggingWriteMixin:
         writing = [library for library in libraries if self._pipeline.is_write_running(library)]
         if writing:
             raise LibraryOperationConflict("clean_nom_tags", scan_state="unknown", tag_write_state="writing")
-        result = self.db.library.remove_unowned_namespace_tags("nom", NOMARR_OWNED_TAG_NAMES)
+        result = self.db.library.remove_unowned_namespace_tags("nom", is_nomarr_owned_tag)
         if result.changed_songs:
             for library in libraries:
                 if library.library_auto_write and library.file_write_mode != "none":

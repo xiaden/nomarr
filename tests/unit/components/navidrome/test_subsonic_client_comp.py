@@ -37,6 +37,7 @@ def _mock_response(json_data: dict, status_code: int = 200) -> MagicMock:
     resp.status_code = status_code
     resp.json.return_value = json_data
     resp.raise_for_status.return_value = None
+    resp.is_redirect = False
     return resp
 
 
@@ -204,3 +205,17 @@ class TestSubsonicErrorHandling:
 
         with pytest.raises(requests.HTTPError):
             client.get_album("al-1")
+
+
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.unit
+def test_redirect_from_navidrome_is_refused_not_followed() -> None:
+    """Spec: Subsonic calls go to the configured URL plus /rest/{endpoint}; a redirect does not move them."""
+    client = SubsonicClient("http://navidrome.lan:4533", "u", "p")
+    redirect = _mock_response({}, status_code=302)
+    redirect.is_redirect = True
+    with patch.object(client._http, "get", return_value=redirect) as get, pytest.raises(requests.HTTPError):
+        client.get_playlists()
+    assert get.call_count == 1
+    assert get.call_args.kwargs["allow_redirects"] is False
+    assert get.call_args.args[0] == "http://navidrome.lan:4533/rest/getPlaylists.view"

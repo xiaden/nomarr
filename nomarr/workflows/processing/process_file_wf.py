@@ -288,13 +288,11 @@ def process_file_workflow(
 
     # Build deferred DB writes (executed synchronously by worker)
     tags_accum[config.version_tag_key] = config.tagger_version
-    db_tags = dict(tags_accum)
     deferred: DeferredFileWrites | None = None
     if song is not None:
         deferred = DeferredFileWrites(
             song=song,
             path=path,
-            db_tags=db_tags,
             namespace=config.namespace,
             tagger_version=config.tagger_version,
             chromaprint=shared_chromaprint,

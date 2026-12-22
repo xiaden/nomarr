@@ -277,7 +277,7 @@ class TestTypedWritePreservation:
 class TestTypedWriteRejectsStorageShapedInput:
     """Negative paths: semantic identity only, typed commands only, no storage fields."""
 
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_unknown_song_identity_raises_persistence_error(self, db: Any, seed_data: dict) -> None:
         """Resolution failure surfaces as EntityNotFoundError (repo-owned mapping)."""
         from nomarr.helpers.exceptions import EntityNotFoundError
@@ -306,7 +306,7 @@ class TestTypedAggregateSessionNeutrality:
     """A failed typed aggregate rolls back cleanly; the outer session stays usable."""
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_failed_aggregate_leaves_no_partial_rows(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """R10: an insert violation inside the aggregate rolls back both tables."""
         from nomarr.helpers.exceptions import DuplicateEntityError

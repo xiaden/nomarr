@@ -25,14 +25,14 @@ from nomarr.helpers.exceptions import (
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_no_result_found_maps_to_entity_not_found():
     """NoResultFound is translated to EntityNotFoundError."""
     with pytest.raises(EntityNotFoundError, match="Entity not found"), map_persistence_exceptions():
         raise NoResultFound("no rows")
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_integrity_error_unique_violation_maps_to_duplicate_entity():
     """IntegrityError with pgcode 23505 (unique_violation) maps to DuplicateEntityError."""
     exc = IntegrityError("duplicate", params=None, orig=Mock())
@@ -41,7 +41,7 @@ def test_integrity_error_unique_violation_maps_to_duplicate_entity():
         raise exc
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_integrity_error_fk_violation_maps_to_referential_integrity():
     """IntegrityError with pgcode 23503 (foreign_key_violation) maps to ReferentialIntegrityError."""
     exc = IntegrityError("fk violation", params=None, orig=Mock())
@@ -53,7 +53,7 @@ def test_integrity_error_fk_violation_maps_to_referential_integrity():
         raise exc
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_operational_error_maps_to_database_state_error():
     """OperationalError is translated to DatabaseStateError."""
     exc = OperationalError("connection lost", params=None, orig=Mock())
@@ -61,7 +61,7 @@ def test_operational_error_maps_to_database_state_error():
         raise exc
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_programming_error_maps_to_database_state_error():
     """ProgrammingError is translated to DatabaseStateError."""
     exc = ProgrammingError("invalid SQL", params=None, orig=Mock())
@@ -69,7 +69,7 @@ def test_programming_error_maps_to_database_state_error():
         raise exc
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_integrity_error_unknown_pgcode_maps_to_database_state_error(caplog):
     """IntegrityError with unrecognized pgcode maps to DatabaseStateError and logs a warning."""
     exc = IntegrityError("unknown", params=None, orig=Mock())
@@ -83,7 +83,7 @@ def test_integrity_error_unknown_pgcode_maps_to_database_state_error(caplog):
     assert any("unexpected pgcode" in record.message for record in caplog.records)
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_integrity_error_no_pgcode_maps_to_database_state_error():
     """IntegrityError where orig has no pgcode attribute maps to DatabaseStateError."""
     orig = Mock(spec=[])  # spec=[] ensures no attributes exist on the mock
@@ -92,7 +92,7 @@ def test_integrity_error_no_pgcode_maps_to_database_state_error():
         raise exc
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 def test_integrity_error_null_orig_maps_to_database_state_error():
     """IntegrityError with orig=None maps to DatabaseStateError."""
     exc = IntegrityError("null orig", params=None, orig=None)

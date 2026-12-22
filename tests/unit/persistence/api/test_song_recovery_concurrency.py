@@ -71,7 +71,7 @@ def _repo_with_scalar_session(
     return repo, session
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 @pytest.mark.unit
 @pytest.mark.parametrize("pgcode", ["40001", "40P01", "55P03"])
 def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
@@ -87,7 +87,7 @@ def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
     session.commit.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 @pytest.mark.unit
 def test_unknown_commit_is_ambiguous_after_rollback_and_disposal() -> None:
     """A lost commit acknowledgement requires authorized readback/re-addressing."""

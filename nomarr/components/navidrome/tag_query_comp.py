@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_query_comp import get_file_ids_matching_tag
 from nomarr.components.tagging.tag_stats_comp import get_unique_names
-from nomarr.helpers.tag_key_mapping import is_versioned_ml_key, make_short_tag_name
+from nomarr.helpers.constants.file_tags import NOM_PREFIX
+from nomarr.helpers.tag_key_mapping import navidrome_field_name
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -32,36 +34,17 @@ def find_files_matching_tag(
     return get_file_ids_matching_tag(db, name=name, operator=operator, value=value)
 
 
-def get_short_to_versioned_mapping(
-    db: Database,
-    namespace: str = "nom",
-) -> dict[str, list[str]]:
-    """Map short tag names to their versioned storage keys.
+def get_field_to_storage_names(db: Database) -> dict[str, list[str]]:
+    """Map each Navidrome field name to the database tag names stored under it.
 
-    Most short names map to exactly one versioned key, but future
-    calibrations could create multiple versions of the same label.
+    A field name is the file name of a tag (``nom_happy`` for ``nom:happy``), so one
+    field can cover several versioned database keys.
     """
-    all_names = get_nomarr_tag_names(db)
-    nom_names = [name for name in all_names if name.startswith(f"{namespace}:")]
-
-    mapping: dict[str, list[str]] = {}
-
-    for name in nom_names:
-        is_numeric = is_versioned_ml_key(name)
-        short_name = make_short_tag_name(name, is_numeric=is_numeric)
-
-        if short_name not in mapping:
-            mapping[short_name] = []
-        mapping[short_name].append(name)
-
-    return mapping
+    names = load_file_tag_names(db)
+    nom_names = [name for name in get_nomarr_tag_names(db) if name.startswith(NOM_PREFIX)]
+    return {navidrome_field_name(file_name): db_names for file_name, db_names in names.group(nom_names).items()}
 
 
-def resolve_short_to_versioned_keys(
-    short_name: str,
-    db: Database,
-    namespace: str = "nom",
-) -> list[str]:
-    """Resolve a short tag name to its versioned storage key(s)."""
-    mapping = get_short_to_versioned_mapping(db, namespace)
-    return mapping.get(short_name, [])
+def resolve_field_to_storage_names(field_name: str, db: Database) -> list[str]:
+    """Resolve a Navidrome field name to the database tag names stored under it."""
+    return get_field_to_storage_names(db).get(field_name, [])

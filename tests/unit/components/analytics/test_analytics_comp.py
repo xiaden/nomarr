@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from nomarr.components.analytics.analytics_comp import (
-    compute_dominant_vibes,
     compute_mood_distribution,
     compute_tag_co_occurrence,
     compute_tag_correlation_matrix,
@@ -207,64 +206,3 @@ class TestComputeTagCoOccurrence:
         params = ComputeTagCoOccurrenceParams(x_tags=x_tags, y_tags=y_tags, tag_data=tag_data)
         result = compute_tag_co_occurrence(params)
         assert result.matrix[0][0] == 0
-
-
-@pytest.mark.unit
-class TestComputeDominantVibes:
-    """Tests for ``compute_dominant_vibes``."""
-
-    @pytest.mark.spec("20261221-073412-dominant-vibes-sum-counts-across-tiers-and-return-the-top-5-with-their-p")
-    def test_returns_top_5_moods(self) -> None:
-        balance = {
-            "strict": [
-                {"mood": "a", "count": 10},
-                {"mood": "b", "count": 8},
-                {"mood": "c", "count": 6},
-                {"mood": "d", "count": 4},
-                {"mood": "e", "count": 2},
-                {"mood": "f", "count": 1},
-            ]
-        }
-        result = compute_dominant_vibes(balance)
-        assert len(result) == 5
-        assert result[0]["mood"] == "a"
-
-    @pytest.mark.spec("20261221-073412-dominant-vibes-sum-counts-across-tiers-and-return-the-top-5-with-their-p")
-    def test_aggregates_counts_across_tiers(self) -> None:
-        balance = {
-            "strict": [{"mood": "happy", "count": 3}],
-            "regular": [{"mood": "happy", "count": 5}],
-            "loose": [{"mood": "happy", "count": 2}],
-        }
-        result = compute_dominant_vibes(balance)
-        assert len(result) == 1
-        assert result[0]["mood"] == "happy"
-        # total = 10, percentage = 100%
-        assert result[0]["percentage"] == 100.0
-
-    @pytest.mark.spec("20261221-073412-dominant-vibes-sum-counts-across-tiers-and-return-the-top-5-with-their-p")
-    def test_percentage_sums_correctly(self) -> None:
-        balance = {
-            "strict": [
-                {"mood": "happy", "count": 7},
-                {"mood": "sad", "count": 3},
-            ]
-        }
-        result = compute_dominant_vibes(balance)
-        assert len(result) == 2
-        percentages = [r["percentage"] for r in result]
-        assert abs(sum(percentages) - 100.0) < 0.1
-
-    @pytest.mark.spec("20261221-073412-dominant-vibes-sum-counts-across-tiers-and-return-the-top-5-with-their-p")
-    def test_sorts_by_frequency_descending(self) -> None:
-        balance = {
-            "strict": [
-                {"mood": "calm", "count": 2},
-                {"mood": "energetic", "count": 8},
-                {"mood": "happy", "count": 5},
-            ]
-        }
-        result = compute_dominant_vibes(balance)
-        assert result[0]["mood"] == "energetic"
-        assert result[1]["mood"] == "happy"
-        assert result[2]["mood"] == "calm"

@@ -5,7 +5,7 @@ carries already-prepared values from the extraction layer into the atomic
 ``db.library.songs.hydrate_song`` / ``hydrate_songs_batch`` intents.
 
 It deliberately contains NO filesystem-extraction or database-row fields:
-metadata extraction, tag parsing / ``nom:`` namespace prefixing, canonical
+metadata extraction, tag parsing, canonical
 metadata derivation, and filesystem path resolution all happen in components
 (never in persistence). Persistence receives already parsed values and
 atomically stores them.
@@ -31,8 +31,6 @@ class HydrateSongInput:
     persistence facade owns storing all of it atomically and idempotently.
 
     Attributes:
-        parsed_nom_tags: Mapping of tag name → values for ``nom:``-prefixed
-            parsed tags. Values may be strings or numbers.
         entity_tags: Mapping of entity/tag relationship name → values (e.g.
             artist, artists, album, label, genre, year).
         metadata_cache: Forward-compatibility fields accepted by the
@@ -51,7 +49,6 @@ class HydrateSongInput:
     database-row state.
     """
 
-    parsed_nom_tags: Mapping[str, Sequence[str | int | float]]
     entity_tags: Mapping[str, Sequence[str | int | float]]
     metadata_cache: Mapping[str, str | int | float | list[str] | None]
     duration_seconds: float | None = None

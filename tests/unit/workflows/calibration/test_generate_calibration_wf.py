@@ -118,7 +118,7 @@ def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: b
     assert [call.kwargs["output_index"] for call in gen.call_args_list] == [0, 1]
 
 
-@pytest.mark.spec("20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_a_stopped_generation_starts_no_further_head_and_keeps_the_ones_done() -> None:

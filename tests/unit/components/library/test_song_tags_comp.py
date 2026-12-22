@@ -124,7 +124,7 @@ class TestGetFileTagsWithPath:
             ],
         }
 
-    @pytest.mark.spec("20261221-073412-reading-a-song-s-tags-with-the-nomarr-only-option-returns-only-the-nom-n")
+    @pytest.mark.spec("20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_passes_nomarr_only_flag(self) -> None:

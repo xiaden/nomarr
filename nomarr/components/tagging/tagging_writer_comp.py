@@ -15,7 +15,9 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
 from nomarr.components.tagging.safe_write_comp import SafeWriteResult, safe_write_tags
+from nomarr.helpers.constants.file_tags import ITUNES_FREEFORM_PREFIX
 from nomarr.helpers.fs_contract import FsFact
+from nomarr.helpers.tag_key_mapping import vorbis_key
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -157,7 +159,7 @@ class _MP4Writer:
 
     @staticmethod
     def _ff_key(ns_key: str) -> str:
-        return f"----:com.apple.iTunes:{ns_key}"
+        return f"{ITUNES_FREEFORM_PREFIX}{ns_key}"
 
     def _clear_ns(self, mp4: MP4) -> None:
         """Remove existing namespaced freeform atoms if overwriting."""
@@ -168,7 +170,7 @@ class _MP4Writer:
         to_delete: Iterable[str] = [
             k
             for k in list(mp4.tags.keys())
-            if isinstance(k, str) and k.startswith(f"----:com.apple.iTunes:{self.ns_prefix}:")
+            if isinstance(k, str) and k.startswith(f"{ITUNES_FREEFORM_PREFIX}{self.ns_prefix}:")
         ]
         for key_to_delete in to_delete:
             with contextlib.suppress(Exception):
@@ -216,7 +218,7 @@ class _VorbisWriter:
     @staticmethod
     def _vorbis_key(ns_key: str) -> str:
         """Convert namespaced key to Vorbis-compatible format."""
-        return ns_key.replace(":", "_").replace("-", "_").upper()
+        return vorbis_key(ns_key)
 
     def _clear_ns(self, vorbis_file: mutagen.FileType) -> None:
         """Remove existing namespaced tags if overwriting."""

@@ -181,7 +181,7 @@ class TestTagRepository:
         assert len(result) == 1
         assert result[0]["id"] == song_id
 
-    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
+    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
     def test_search_songs_by_tag_contains_escapes_like_wildcards(self, pg_session) -> None:
         """Literal percent and underscore characters should not act as wildcards."""
         _, matching_song_id = _create_library_and_song(pg_session)
@@ -204,7 +204,7 @@ class TestTagRepository:
         assert [song["id"] for song in result] == [matching_song_id]
         assert [song["id"] for song in underscore_result] == [underscore_match_id]
 
-    @pytest.mark.spec("20261221-073410-caller-supplied-text-in-folder-and-tag-searches-is-matched-literally")
+    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
     def test_tag_value_search_escapes_like_wildcards(self, pg_session) -> None:
         """Tag value filters should treat percent and underscore literally."""
         _create_tag(pg_session, name="genre", value="100% rock", namespace="genre")

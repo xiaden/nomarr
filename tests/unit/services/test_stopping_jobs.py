@@ -45,7 +45,7 @@ def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
         pipeline.stop_all_jobs(1.0)
 
 
-@pytest.mark.spec("20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
 def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not_calibrated() -> None:
     """See the record this names."""
@@ -65,7 +65,7 @@ def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not
     assert pipeline.get_calibration_apply_status()["error"] is None
 
 
-@pytest.mark.spec("20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
 def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -> None:
     """See the record this names."""
@@ -83,7 +83,7 @@ def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -
     start_apply.assert_not_called()
 
 
-@pytest.mark.spec("20261221-145102-a-library-clear-or-removal-discards-everything-built-from-the-songs-it-r")
+@pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.unit
 def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Path) -> None:
     """See the record this names."""
@@ -108,7 +108,7 @@ def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Pat
     assert (tmp_path / "playback" / "song.opus").exists()
 
 
-@pytest.mark.spec("20261221-145102-every-background-job-stops-after-the-unit-of-work-in-hand")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
 def test_the_tag_reader_pauses_after_the_song_in_hand_and_resumes() -> None:
     """See the record this names."""

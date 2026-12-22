@@ -24,6 +24,7 @@ from nomarr.workflows.calibration.write_calibrated_tags_wf import BatchContext, 
 if TYPE_CHECKING:
     import threading
 
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
 
@@ -195,14 +196,16 @@ def apply_calibration_wf(
             _t_io_chunk = (internal_ms().value - _t_io_start.value) / 1000
             _t_io_total += _t_io_chunk
 
-            # Persist DB updates before marking files stale for file write-back.
-            # The tag owner publishes mood assignments and the calibration marker
+            # Persist DB updates before marking files stale for file write-back; only songs whose
+            # generated tags or marker changed are marked.
+            # The tag owner publishes mood assignments, head scores and the calibration marker
             # in one transaction (songs gone from the library are skipped and reported); the separate locator-addressed
             # hash/state update runs only after that publication succeeds. Any
             # failure leaves the file eligible for a later retry and avoids
             # projecting a partial DB update.
             writes_succeeded = True
             mood_commands = batch_ctx.pending_mood_commands
+            changed_songs: tuple[SongIdentity, ...] = ()
             if mood_commands:
                 logger.debug(
                     f"[apply_calibration] Chunk {chunk_num}/{n_chunks}: "
@@ -212,6 +215,7 @@ def apply_calibration_wf(
                 try:
                     mood_result = db.library.tags.replace_mood_tags_batch(mood_commands)
                     mood_status = mood_result.status
+                    changed_songs = mood_result.changed_songs
                 except Exception:
                     mood_status = None
                     logger.warning("[apply_calibration] Batch mood flush raised unexpectedly", exc_info=True)
@@ -257,9 +261,9 @@ def apply_calibration_wf(
                     logger.warning(f"[apply_calibration] Batch calibration hash flush failed: {e}", exc_info=True)
 
             if writes_succeeded:
-                for command in mood_commands:
-                    if STATE_TAGS_CURRENT in db.app.song_state_membership(command.song):
-                        transition_song_state(db, [command.song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
+                for song in changed_songs:
+                    if STATE_TAGS_CURRENT in db.app.song_state_membership(song):
+                        transition_song_state(db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
 
             logger.debug(f"[apply_calibration] Chunk {chunk_num}/{n_chunks} done in {_t_io_chunk:.2f}s I/O")
 

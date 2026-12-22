@@ -16,7 +16,7 @@ from nomarr.persistence.db import Database
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
-@pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
 def test_simultaneous_claims_have_exactly_one_winner(db, seed_data, test_db_url) -> None:
     song = seed_data["song_identities"][0]
     workers = [Database(url=test_db_url), Database(url=test_db_url)]
