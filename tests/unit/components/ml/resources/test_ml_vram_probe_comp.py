@@ -14,7 +14,7 @@ from nomarr.components.ml.resources.ml_vram_probe_comp import (
 
 @pytest.mark.unit
 class TestProbeAllModels:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.spec("20261221-061057-gpu-capacity-measurements-warm-the-cuda-context-before-attributing-model")
     def test_persists_measurements_via_set_model_vram_limit(self) -> None:
         db = MagicMock()
@@ -54,7 +54,7 @@ class TestProbeAllModels:
         ]
 
 
-@pytest.mark.spec("20261221-011205-the-production-image-carries-only-what-runs-a-test-stage-tests-that-exac")
+@pytest.mark.spec("20261222-023508-the-production-image-holds-only-what-runs-and-is-built-from-pinned-sourc")
 @pytest.mark.unit
 class TestWarmupModelShipsWithPackage:
     def test_warmup_model_lives_in_the_package_not_tests(self) -> None:

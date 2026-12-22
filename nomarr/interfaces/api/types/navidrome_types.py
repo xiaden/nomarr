@@ -302,3 +302,5 @@ class PushStaticPlaylistResponse(BaseModel):
         default_factory=list, description="Portable track descriptors for plugin-side resolution"
     )
     track_count: int = Field(..., description="Number of tracks resolved")
+    missing_songs: int = Field(0, description="Requested songs that are no longer in the library")
+    refused_songs: int = Field(0, description="Requested song tokens that are malformed")

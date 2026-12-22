@@ -14,7 +14,7 @@ from nomarr.helpers.dataclasses.app_dataclasses import VramPromise
 
 @pytest.mark.unit
 class TestRegisterVramPromise:
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_registers_promise_via_vram_facade(self) -> None:
         db = MagicMock()
         db.app.list_vram_promises.return_value = []
@@ -41,7 +41,7 @@ class TestRegisterVramPromise:
             used_mb=1000.0,
         )
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_returns_false_when_nvidia_smi_reports_error(self) -> None:
         db = MagicMock()
 
@@ -57,7 +57,7 @@ class TestRegisterVramPromise:
         assert result is False
         db.app.promise_vram.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_headroom_fit_check_accepts_when_under_90_percent(self) -> None:
         db = MagicMock()
         db.app.list_vram_promises.return_value = [
@@ -92,7 +92,7 @@ class TestRegisterVramPromise:
         assert result is True
         db.app.promise_vram.assert_called_once()
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_headroom_fit_check_rejects_when_over_90_percent(self) -> None:
         db = MagicMock()
         db.app.list_vram_promises.return_value = [
@@ -127,7 +127,7 @@ class TestRegisterVramPromise:
         assert result is False
         db.app.promise_vram.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_headroom_fit_check_accepts_at_exact_90_percent(self) -> None:
         db = MagicMock()
         db.app.list_vram_promises.return_value = [
@@ -171,7 +171,7 @@ class TestActualUsage:
     (ollama held 8 GB) and each worker's CUDA context use VRAM that no promise covers.
     """
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_rejects_when_other_processes_fill_the_gpu_even_with_few_promises(self) -> None:
         db = MagicMock()
         db.app.list_vram_promises.return_value = []

@@ -63,7 +63,9 @@ class SubsonicClient:
         if raw_params:
             query_params.extend(raw_params)
 
-        response = self._http.get(url, params=query_params, timeout=self._timeout)
+        response = self._http.get(url, params=query_params, timeout=self._timeout, allow_redirects=False)
+        if response.is_redirect:
+            raise requests.HTTPError("Navidrome answered with a redirect; not followed", response=response)
         response.raise_for_status()
 
         data: dict[str, Any] = response.json()

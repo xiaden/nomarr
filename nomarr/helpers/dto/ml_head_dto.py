@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from nomarr.helpers.tag_key_mapping import build_head_key
+
 
 @dataclass(slots=True)
 class HeadInfo:
@@ -53,6 +55,6 @@ class HeadInfo:
         calib_version: int = 0,
     ) -> tuple[str, str]:
         """Build a deterministic model tag key and calibration identifier."""
-        model_key = f"{label}_{self.backbone}_{self.model_stem}"
+        model_key = build_head_key(label, self.backbone, self.model_stem)
         calibration_id = f"{calib_method}_{calib_version}"
         return (model_key, calibration_id)

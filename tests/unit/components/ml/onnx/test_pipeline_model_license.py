@@ -65,7 +65,7 @@ def _manifest(models_dir: Path, backbone: str) -> dict:
     return json.loads((models_dir / backbone / PIPELINE_DIR / MANIFEST_NAME).read_text())
 
 
-@pytest.mark.spec("20261221-073411-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
+@pytest.mark.spec("20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", BACKBONES)
 def test_the_manifest_states_the_licence_and_exactly_the_changes_made(backbone: str, models_dir: Path) -> None:
@@ -77,7 +77,7 @@ def test_the_manifest_states_the_licence_and_exactly_the_changes_made(backbone: 
     assert any("float16" in change for change in licence["changes"]) is (manifest["precision"] == "fp16")
 
 
-@pytest.mark.spec("20261221-073411-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
+@pytest.mark.spec("20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", BACKBONES)
 def test_the_graph_file_carries_the_same_licence_in_its_metadata(backbone: str, models_dir: Path) -> None:

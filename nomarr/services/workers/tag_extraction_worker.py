@@ -55,9 +55,9 @@ def _process_file(db: Database, song: SongIdentity) -> None:
     Steps:
     1. Load track record and resolve absolute path
     2. Extract audio metadata (mutagen via extract_metadata)
-    3. Parse/prefix ``nom:`` tag values (namespace prefixing stays here)
-    4. Derive entity tags and metadata-cache fields in the metadata components
-    5. Submit one HydrateSongInput to the atomic hydration intent
+    3. Derive entity tags (including the file's ISRC, as ``isrc``) and metadata-cache
+       fields in the metadata components; nothing is read from the file's ``nom:`` tags
+    4. Submit one HydrateSongInput to the atomic hydration intent
 
     Args:
         db: Database instance
@@ -71,31 +71,19 @@ def _process_file(db: Database, song: SongIdentity) -> None:
     from nomarr.components.library.metadata_extraction_comp import extract_metadata
     from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
     from nomarr.components.metadata.metadata_cache_comp import compute_metadata_cache_fields
-    from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
     from nomarr.helpers.dto.hydration_dto import HydrateSongInput
 
     song_value = db.library.get_song(song)
     if song_value is None:
         raise ValueError("Song not found for locator")
     path: str = song_value.path
-    namespace: str = "nom"
 
     library_path = build_library_path_from_input(path, db)
     if not library_path.is_valid():
         msg = f"Invalid library path: {library_path.reason}"
         raise ValueError(msg)
 
-    metadata = extract_metadata(library_path, namespace=namespace)
-
-    # Parse/prefix nom: tags stored inside the audio file (prefixing stays here)
-    parsed_nom_tags: dict[str, list[str | int | float]] = {}
-    nom_tags: dict = metadata.get("nom_tags") or {}
-    if nom_tags:
-        parsed = parse_tag_values(nom_tags)
-        parsed_nom_tags = {
-            (f"{namespace}:{name}" if not name.startswith(f"{namespace}:") else name): values
-            for name, values in parsed.items()
-        }
+    metadata = extract_metadata(library_path)
 
     # Derive entity tags and forward-compatible metadata-cache fields in the
     # metadata components (never in persistence).
@@ -106,7 +94,6 @@ def _process_file(db: Database, song: SongIdentity) -> None:
     # fields, one-shot duration, state transition all in one unit of work).
     duration = metadata.get("duration")
     hydrate_input = HydrateSongInput(
-        parsed_nom_tags=parsed_nom_tags,
         entity_tags=entity_tags,
         metadata_cache=metadata_cache,
         duration_seconds=float(duration) if duration is not None else None,

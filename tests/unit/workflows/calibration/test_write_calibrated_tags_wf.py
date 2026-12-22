@@ -11,6 +11,7 @@ import pytest
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
+    HeadScore,
     MoodAssignments,
     MoodWriteResult,
     MoodWriteStatus,
@@ -52,8 +53,53 @@ class _FakeHeadInfo:
 class TestWriteCalibratedTagsWorkflow:
     """Tests for stream-based calibration writes."""
 
+    @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
+    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    def test_calibrated_head_scores_are_published_with_the_moods_and_an_unchanged_song_is_not_requeued(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        db = MagicMock()
+        db.library.tags.replace_mood_tags.return_value = MoodWriteResult("UNCHANGED", 2)
+        params = WriteCalibratedTagsParams(
+            file_path="/music/example.flac",
+            models_dir="/models",
+            namespace="nom",
+            version_tag_key="version",
+            calibrate_heads=False,
+        )
+        head = cast("Any", _FakeHeadInfo(name="mood_happy", labels=["happy"], model_path="/models/happy.onnx"))
+        key = "happy_musicnn_mood_happy-msd-musicnn-1"
+        head_outputs = [
+            HeadOutput(head=head, model_key=key, label="happy", value=0.5, tier="low", calibration_id="minmax_h"),
+            HeadOutput(head=head, model_key="sad_" + key[6:], label="sad", value=0.9, tier=None, calibration_id=None),
+        ]
+        transition_song_state = MagicMock()
+        monkeypatch.setattr(wf_module, "_resolve_song_identity_for_path", MagicMock(return_value=_song_identity()))
+        monkeypatch.setattr(wf_module, "discover_heads", MagicMock(return_value=[head]))
+        monkeypatch.setattr(wf_module, "build_output_stream_lookup", MagicMock(return_value={}))
+        monkeypatch.setattr(wf_module, "load_output_streams_for_song", MagicMock(return_value=[object()]))
+        monkeypatch.setattr(wf_module, "reconstruct_head_outputs_from_streams", MagicMock(return_value=head_outputs))
+        monkeypatch.setattr(wf_module, "aggregate_mood_tags", MagicMock(return_value=None))
+        monkeypatch.setattr(wf_module, "get_calibration_version", MagicMock(return_value=_CALIBRATION_VERSION))
+        monkeypatch.setattr(wf_module, "update_file_calibration_hash", MagicMock())
+        monkeypatch.setattr(wf_module, "transition_song_state", transition_song_state)
+        monkeypatch.setattr(wf_module, "load_calibration_lookup", MagicMock(return_value={}))
+        db.app.song_state_membership = MagicMock(return_value={"tags_current"})
+
+        assert wf_module.write_calibrated_tags_wf(db, params) is True
+
+        db.library.tags.replace_mood_tags.assert_called_once_with(
+            _song_identity(),
+            None,
+            CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION),
+            (HeadScore(f"nom:{key}", "0.5"),),
+        )
+        transition_song_state.assert_not_called()
+
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_uses_canonical_streams_and_never_touches_legacy_segment_stats(
         self,
@@ -132,13 +178,14 @@ class TestWriteCalibratedTagsWorkflow:
             _song_identity(),
             MoodAssignments(strict=("happy",)),
             CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION),
+            (),
         )
         update_file_calibration_hash.assert_called_once_with(db, _song_identity(), _CALIBRATION_VERSION)
         transition_song_state.assert_called_once_with(db, [_song_identity()], "tags_current", "tags_not_fresh")
         assert db.segment_scores_stats.mock_calls == []
 
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_none_aggregation_still_writes_none_tiers_and_marks_hash(
         self,
@@ -201,6 +248,7 @@ class TestWriteCalibratedTagsWorkflow:
             _song_identity(),
             None,
             CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION),
+            (),
         )
         update_file_calibration_hash.assert_called_once_with(db, _song_identity(), _CALIBRATION_VERSION)
         transition_song_state.assert_called_once_with(db, [_song_identity()], "tags_current", "tags_not_fresh")
@@ -261,11 +309,12 @@ class TestWriteCalibratedTagsWorkflow:
             _song_identity(),
             MoodAssignments(loose=("happy",)),
             CalibrationMoodMarker.uncalibrated(),
+            (),
         )
         update_file_calibration_hash.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     def test_returns_early_when_streams_are_missing_and_leaves_db_untouched(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -300,7 +349,7 @@ class TestWriteCalibratedTagsWorkflow:
         update_file_calibration_hash.assert_not_called()
         assert db.segment_scores_stats.mock_calls == []
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     def test_returns_false_when_calibrated_outputs_are_missing(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -328,7 +377,7 @@ class TestWriteCalibratedTagsWorkflow:
         db.library.tags.replace_mood_tags.assert_not_called()
         update_file_calibration_hash.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-recalibration-rebuilds-derived-mood-tags-from-stored-raw-scores-without-")
+    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     @pytest.mark.parametrize(
         "status",
@@ -395,6 +444,7 @@ class TestWriteCalibratedTagsWorkflow:
             _song_identity(),
             MoodAssignments(strict=("happy",)),
             CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION),
+            (),
         )
         update_file_calibration_hash.assert_not_called()
         transition_song_state.assert_not_called()

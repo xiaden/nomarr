@@ -11,10 +11,10 @@ A default ``pp_backbone_id`` that matches no stored embedding backbone ("effnet-
 import pytest
 
 from nomarr.helpers.config_schema import DynamicConfig
-from nomarr.helpers.tag_key_mapping import _KNOWN_BACKBONES
+from nomarr.helpers.constants.file_tags import KNOWN_BACKBONES
 
 
 @pytest.mark.spec("20261221-073412-the-default-personal-playlist-backbone-names-a-backbone-nomarr-stores")
 @pytest.mark.unit
 def test_pp_backbone_default_is_known_backbone() -> None:
-    assert DynamicConfig().pp_backbone_id in _KNOWN_BACKBONES
+    assert DynamicConfig().pp_backbone_id in KNOWN_BACKBONES

@@ -152,7 +152,7 @@ class TestHandleProcessError:
 
         return DiscoveryWorker._handle_process_error(mock_self, db, song, error, consecutive_errors)
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch("nomarr.components.library.library_song_state_comp.transition_song_state")
     @patch(_PATCH_RELEASE)
@@ -170,7 +170,7 @@ class TestHandleProcessError:
             STATE_ERRORED,
         )
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     def test_releases_claim_on_error(self, mock_release):
@@ -182,7 +182,7 @@ class TestHandleProcessError:
 
         mock_release.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(
         "nomarr.components.library.library_song_state_comp.transition_song_state",
@@ -316,7 +316,6 @@ class TestProcessClaimedFile:
         return DeferredFileWrites(
             song=_song(),
             path="D:/music/song.mp3",
-            db_tags={"nom:genre": ["rock"]},
             namespace="nom",
             tagger_version="v-test",
             chromaprint="fp",
@@ -327,7 +326,7 @@ class TestProcessClaimedFile:
     def _located_song(self) -> SimpleNamespace:
         return SimpleNamespace(path="D:/music/song.mp3")
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_PROCESS)
@@ -358,7 +357,7 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(_PATCH_TRANSITION)
     @patch(_PATCH_UPDATE_TAGGED)
@@ -409,7 +408,7 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
@@ -443,7 +442,7 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
@@ -488,8 +487,6 @@ class TestExecuteDeferredWrites:
     storage key crosses this boundary.
     """
 
-    _PATCH_PARSE = "nomarr.components.tagging.tag_parsing_comp.parse_tag_values"
-    _PATCH_SAVE_TAGS = "nomarr.components.library.song_sync_comp.save_song_tags"
     _PATCH_CHROMAPRINT = "nomarr.components.library.library_song_mutation_comp.set_chromaprint"
     _PATCH_TRANSITION = "nomarr.components.library.library_song_state_comp.transition_song_state"
     _PATCH_RELEASE = "nomarr.components.workers.worker_discovery_comp.release_claim"
@@ -500,8 +497,6 @@ class TestExecuteDeferredWrites:
         from nomarr.services.workers.discovery_worker import _execute_deferred_writes
 
         with (
-            patch(self._PATCH_PARSE, return_value={}),
-            patch(self._PATCH_SAVE_TAGS),
             patch(self._PATCH_CHROMAPRINT, side_effect=chromaprint_side_effect),
             patch(self._PATCH_TRANSITION, side_effect=transition_side_effect) as mock_transition,
             patch(self._PATCH_RELEASE) as mock_release,
@@ -512,7 +507,7 @@ class TestExecuteDeferredWrites:
 
     @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
     def test_full_stage_relative_order_tag_scalar_ml_state(self) -> None:
-        """The deferred executor runs the tag -> chromaprint scalar -> ML aggregate
+        """The deferred executor runs the chromaprint scalar -> ML aggregate
         (every backbone in one write) -> PROCESSED/state -> update_last_tagged_at ->
         VECTORS_EXTRACTED stages in exactly that relative order.
 
@@ -523,9 +518,6 @@ class TestExecuteDeferredWrites:
         db = MagicMock()
         writes = self._writes(with_vectors=True, with_streams=True)
         order: list[str] = []
-
-        def _record_save_tags(_db, _song, _tags):
-            order.append("tags")
 
         def _record_chromaprint(_db, _song, _chromaprint):
             order.append("chromaprint")
@@ -541,8 +533,6 @@ class TestExecuteDeferredWrites:
 
         db.ml.replace_song_analysis_results.side_effect = _record_aggregate
         with (
-            patch(self._PATCH_PARSE, return_value={"genre": ["rock"]}),
-            patch(self._PATCH_SAVE_TAGS, side_effect=_record_save_tags),
             patch(self._PATCH_CHROMAPRINT, side_effect=_record_chromaprint),
             patch(self._PATCH_TRANSITION, side_effect=_record_transition),
             patch(self._PATCH_RELEASE),
@@ -551,7 +541,6 @@ class TestExecuteDeferredWrites:
             _execute_deferred_writes(db, writes, "worker:tag:0")
 
         assert order == [
-            "tags",
             "chromaprint",
             "ml:bb1",
             f"state:{STATE_NOT_CALIBRATED}",
@@ -578,7 +567,6 @@ class TestExecuteDeferredWrites:
         return DeferredFileWrites(
             song=_song(),
             path="/music/a.flac",
-            db_tags={"nom:genre": ["rock"]},
             namespace="nom",
             tagger_version="v-test",
             chromaprint="fp",
@@ -597,6 +585,13 @@ class TestExecuteDeferredWrites:
         return BackboneInferenceWrite(
             backbone=backbone, vectors=(_vector_command(suite=suite),), embedding_stream=stream
         )
+
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    def test_no_tags_are_stored_from_processing(self) -> None:
+        """Mood tiers are the calibration owner's and the version tag lives in the file: the deferred writes store none."""
+        with patch("nomarr.components.library.song_sync_comp.save_song_tags") as save_tags:
+            self._call(MagicMock(), self._writes())
+        save_tags.assert_not_called()
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
@@ -652,7 +647,6 @@ class TestExecuteDeferredWrites:
         writes = DeferredFileWrites(
             song=_song(),
             path="/music/a.flac",
-            db_tags={},
             namespace="nom",
             tagger_version="v-test",
             chromaprint=None,
@@ -684,7 +678,6 @@ class TestExecuteDeferredWrites:
         writes = DeferredFileWrites(
             song=_song(),
             path="/music/a.flac",
-            db_tags={},
             namespace="nom",
             tagger_version="v-test",
             chromaprint=None,
@@ -715,7 +708,7 @@ class TestExecuteDeferredWrites:
         )
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_chromaprint_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -724,7 +717,7 @@ class TestExecuteDeferredWrites:
         mock_transition.assert_called_once_with(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_state_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -737,7 +730,7 @@ class TestExecuteDeferredWrites:
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_aggregate_failure_sets_errored_and_releases_claim(self) -> None:
         db = MagicMock()
         db.ml.replace_song_analysis_results.side_effect = RuntimeError("db down")
@@ -748,7 +741,7 @@ class TestExecuteDeferredWrites:
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_a_failed_analysis_write_leaves_no_backbone_half_written(self) -> None:
         """Every backbone is written in one transaction, so a failure stores no
         backbone at all (before, the earlier backbone's separate write stayed
@@ -759,7 +752,6 @@ class TestExecuteDeferredWrites:
         writes = DeferredFileWrites(
             song=_song(),
             path="/music/a.flac",
-            db_tags={},
             namespace="nom",
             tagger_version="v-test",
             chromaprint=None,
@@ -823,7 +815,7 @@ class TestRunShutdownLifecycle:
             DiscoveryWorker.run(mock_self)
         return mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_heads
 
-    @pytest.mark.spec("20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre")
+    @pytest.mark.spec("20261222-034800-inference-runs-on-bounded-long-lived-thread-pools")
     @pytest.mark.unit
     def test_run_cancellation_exits_without_discovery(self):
         """A pre-set stop event cancels the loop before any claim/discovery."""
@@ -863,8 +855,7 @@ class TestRunShutdownLifecycle:
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         _assert_both_pools_drained(mock_executor_cls)
 
-    @pytest.mark.spec("20261221-061019-inference-uses-bounded-long-lived-thread-pools-never-per-song-thread-cre")
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-inference-runs-on-bounded-long-lived-thread-pools")
     @pytest.mark.unit
     def test_run_suppresses_pending_write_error_and_still_completes_shutdown(self):
         """A deferred write that fails during the finally-path drain is logged and
@@ -937,7 +928,7 @@ class TestPrefetch:
             DiscoveryWorker.run(mock_self)
         return db, discover, executor_cls
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     def test_every_song_still_claimed_ahead_is_released_on_stop(self):
         from nomarr.services.workers.discovery_worker import _NextSong
@@ -948,7 +939,7 @@ class TestPrefetch:
 
         assert mock_self._drop_prefetched.call_args_list == [call(db, n) for n in waiting]
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     def test_claiming_ahead_releases_a_claim_whose_row_is_gone(self):
         from nomarr.services.workers.discovery_worker import DiscoveryWorker
@@ -968,7 +959,7 @@ class TestPrefetch:
         release.assert_called_once_with(db, _song("b.flac"), "worker:tag:0")
         executor.submit.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     def test_dropping_a_claim_ahead_waits_for_its_decode_then_releases_it(self):
         from nomarr.services.workers.discovery_worker import PREFETCH_SHUTDOWN_WAIT_S, DiscoveryWorker, _NextSong

@@ -257,18 +257,9 @@ class MoodPairItem:
 
 
 @dataclass
-class DominantVibeItem:
-    """Dominant mood vibe."""
-
-    mood: str
-    percentage: float
-
-
-@dataclass
 class MoodAnalysisResult:
     """Result from analytics_svc.get_mood_analysis."""
 
     coverage: MoodCoverageResult
     balance: dict[str, list[MoodBalanceItem]]
     top_pairs: list[MoodPairItem]
-    dominant_vibes: list[DominantVibeItem]

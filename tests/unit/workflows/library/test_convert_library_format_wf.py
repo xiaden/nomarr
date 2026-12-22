@@ -111,7 +111,7 @@ def _recorded(db: MagicMock) -> dict[str, tuple[str, str | None]]:
     }
 
 
-@pytest.mark.spec("20261221-061057-conversion-preserves-audio-and-database-consistency-across-path-changes")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows(library_root: Path) -> None:
@@ -137,7 +137,7 @@ def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows
     assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 3
 
 
-@pytest.mark.spec("20261221-061057-conversion-preserves-audio-and-database-consistency-across-path-changes")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_when_the_database_move_fails_the_original_stays(library_root: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A failure is logged with its path and reason, not only kept for the end-of-run result.
@@ -157,7 +157,7 @@ def test_when_the_database_move_fails_the_original_stays(library_root: Path, cap
     assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
 
 
-@pytest.mark.spec("20261221-061057-conversion-preserves-audio-and-database-consistency-across-path-changes")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 def test_a_file_changed_since_the_last_scan_is_skipped(library_root: Path) -> None:
     song = _song(library_root, "Band/a.flac")
     (library_root / "Band/a.flac").write_bytes((library_root / "Band/a.flac").read_bytes() + b"\x00")
@@ -170,7 +170,7 @@ def test_a_file_changed_since_the_last_scan_is_skipped(library_root: Path) -> No
     db.library.move_library_song.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
 def test_a_song_another_worker_holds_is_left_for_the_next_run(library_root: Path) -> None:
     db = _db([_song(library_root, "Band/a.flac")], busy={"Band/a.flac"})
 

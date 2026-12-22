@@ -110,7 +110,7 @@ class TestCreateLibrary:
             library_auto_write=False,
         )
 
-    @pytest.mark.spec("20261221-073410-a-library-name-is-unique")
+    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_concurrent_duplicate_name_raises_value_error(self) -> None:
@@ -162,7 +162,7 @@ class TestClearLibraryData:
 class TestCreateLibraryStructuredRootFailure:
     """Part-B: the real resolution chain preserves the structured fact to the caller."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     def test_create_library_real_root_failure_preserves_the_structured_fact(self, tmp_path) -> None:
         """Real ``get_base_library_root`` -> ``normalize_library_root`` -> ``resolve_library_path``.

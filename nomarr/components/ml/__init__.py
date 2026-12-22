@@ -11,7 +11,7 @@ from .audio.ml_audio_comp import (
     load_audio_mono,
     set_stop_event,
 )
-from .calibration.ml_calibration_comp import apply_minmax_calibration, save_calibration_sidecars
+from .calibration.ml_calibration_comp import apply_minmax_calibration
 from .onnx.ml_discovery_comp import compute_model_suite_hash
 from .resources.ml_capacity_probe_comp import (
     CapacityEstimate,
@@ -44,7 +44,6 @@ __all__ = [
     "invalidate_capacity_estimate",
     "load_audio_mono",
     "parse_oom_requested_bytes",
-    "save_calibration_sidecars",
     "select_execution_tier",
     "set_stop_event",
     "update_model_vram_from_oom",

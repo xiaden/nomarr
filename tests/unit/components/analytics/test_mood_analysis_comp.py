@@ -178,11 +178,6 @@ def test_mood_analysis_counts_only_the_incidence_it_is_given_for_the_library() -
                 {"mood1": "vivid", "mood2": "warm", "count": 1},
             ],
         },
-        "dominant_vibes": [
-            {"mood": "calm", "percentage": 33.3},
-            {"mood": "warm", "percentage": 33.3},
-            {"mood": "vivid", "percentage": 33.3},
-        ],
     }
 
 

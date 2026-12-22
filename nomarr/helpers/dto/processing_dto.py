@@ -145,16 +145,18 @@ class DeferredFileWrites:
     with the next file.
 
     The expected execution order is:
-    1. ``save_song_tags``                (tag vertices + edges)
-    2. ``set_chromaprint``               (fingerprint)
-    3. ``replace_song_inference_results`` (canonical output streams + backbone
+    1. ``set_chromaprint``               (fingerprint)
+    2. ``replace_song_inference_results`` (canonical output streams + backbone
                                           vectors, one atomic aggregate write
                                           per backbone)
-    4. ``transition_song_state`` to processed + ``update_last_tagged_at``
-                                           (only if 1-3 succeeded)
-    5. ``transition_song_state`` to vectors-extracted
-                                           (only if step 4 succeeded)
-    6. ``release_claim``                  (always, even on error)
+    3. ``transition_song_state`` to processed + ``update_last_tagged_at``
+                                           (only if 1-2 succeeded)
+    4. ``transition_song_state`` to vectors-extracted
+                                           (only if step 3 succeeded)
+    5. ``release_claim``                  (always, even on error)
+
+    No tags are stored here: mood tiers and head scores are decided by
+    calibration's mood owner, and the version tag lives in the file only.
 
     ``song`` is the semantic :class:`SongIdentity` of the processed file; the
     worker resolves it to the storage song row only inside persistence. No
@@ -163,7 +165,6 @@ class DeferredFileWrites:
 
     song: SongIdentity
     path: str
-    db_tags: dict[str, Any]
     namespace: str
     tagger_version: str
     chromaprint: str | None

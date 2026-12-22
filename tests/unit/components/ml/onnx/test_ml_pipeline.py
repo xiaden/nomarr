@@ -47,7 +47,7 @@ def _expected_starts(backbone: str, samples: int) -> np.ndarray:
     return np.arange(count) * params.patch_hop * params.hop_length
 
 
-@pytest.mark.spec("20261221-061019-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-all-")
+@pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", ["effnet", "musicnn"])
 @pytest.mark.parametrize("pad", [False, True])

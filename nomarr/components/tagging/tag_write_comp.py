@@ -28,12 +28,15 @@ def _merge_replaced_assignments(
     existing_tags: Sequence[SongTagAssignment],
     *,
     replacements_by_name: dict[str, list[TagValue]],
+    namespace: str = "default",
 ) -> list[SongTagAssignment]:
-    """Merge existing assignments, replacing every value for the given names."""
+    """Merge existing assignments, replacing every value for the given names (new ones live in *namespace*)."""
     replaced_names = set(replacements_by_name)
     merged_tags = [assignment for assignment in existing_tags if assignment.name not in replaced_names]
     for name, values in replacements_by_name.items():
-        merged_tags.extend(SongTagAssignment(name=name, value=value) for value in dict.fromkeys(values))
+        merged_tags.extend(
+            SongTagAssignment(name=name, value=value, namespace=namespace) for value in dict.fromkeys(values)
+        )
     return merged_tags
 
 
@@ -54,11 +57,16 @@ def _validate_tag_value(value: object) -> TagValue:
 
 
 def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
-    """Replace tags for many natural song locators and name pairs."""
+    """Replace tags for many natural song locators and name pairs.
+
+    An entry's optional ``namespace`` (default ``"default"``) is the namespace its values are
+    stored in; all entries of one song share one.
+    """
     if not entries:
         return
 
     replacements_by_song: dict[SongIdentity, dict[str, list[TagValue]]] = {}
+    namespace_by_song: dict[SongIdentity, str] = {}
     for entry in entries:
         song = entry["song"]
         if not isinstance(song, SongIdentity):
@@ -66,6 +74,9 @@ def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
         name = str(entry["name"])
         values = [_validate_tag_value(value) for value in entry["values"]]
         song_replacements = replacements_by_song.setdefault(song, {})
+        namespace = str(entry.get("namespace", "default"))
+        if namespace_by_song.setdefault(song, namespace) != namespace:
+            raise ValueError("entries of one song must share a namespace")
         song_replacements.setdefault(name, []).extend(values)
 
     existing_tags_by_song = db.library.list_song_tags_for_songs(list(replacements_by_song))
@@ -75,6 +86,7 @@ def set_song_tags_batch(db: Database, entries: list[dict[str, Any]]) -> None:
             _merge_replaced_assignments(
                 existing_tags_by_song.get(song, ()),
                 replacements_by_name=replacements_by_name,
+                namespace=namespace_by_song[song],
             ),
         )
 

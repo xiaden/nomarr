@@ -183,7 +183,7 @@ class TestFindMlCompleteLibraries:
 class TestFindLibraryContainingPathCanonicalisation:
     """Part-B G2/D-B6: canonicalisation failure is a typed raise, not ``None``."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     def test_find_library_containing_path_canonicalisation_failure_raises_filesystem_error(self, tmp_path) -> None:
         """A symlink loop must raise ``FilesystemError`` with an ``invalid_path`` fact."""
@@ -200,7 +200,7 @@ class TestFindLibraryContainingPathCanonicalisation:
         else:
             pytest.fail("a canonicalisation failure must raise FilesystemError, not return None")
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     @pytest.mark.unit
     def test_find_library_containing_path_returns_none_only_for_a_contained_path_search(self, tmp_path) -> None:
         """``None`` means no configured root contains a successfully canonicalised path."""

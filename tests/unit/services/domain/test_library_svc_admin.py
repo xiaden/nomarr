@@ -90,7 +90,7 @@ class TestCreateLibrary:
 class TestUpdateLibrary:
     """Tests for ``LibraryAdminMixin.update_library``."""
 
-    @pytest.mark.spec("20261221-073410-a-library-name-is-unique")
+    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_update_library_maps_duplicate_name_with_root_path_to_value_error(self) -> None:

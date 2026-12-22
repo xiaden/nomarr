@@ -34,7 +34,7 @@ def test_import_linter_contracts() -> None:
     assert proc.returncode == 0, "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-20:])
 
 
-@pytest.mark.spec("20261222-023508-essentia-is-the-audio-dsp-backend-only-and-is-imported-by-two-modules")
+@pytest.mark.spec("20261222-034755-essentia-stays-behind-the-two-audio-modules")
 @pytest.mark.code_smell
 def test_essentia_is_only_imported_where_audio_is_decoded() -> None:
     """ADR-035: Essentia is the audio DSP backend only; the dev venv has no Essentia."""

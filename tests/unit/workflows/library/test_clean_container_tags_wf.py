@@ -145,7 +145,7 @@ def test_a_file_changed_since_the_scan_is_skipped(library_root: Path) -> None:
     assert (library_root / "Band/dirty.opus").read_bytes() == before
 
 
-@pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
 def test_a_song_another_worker_holds_is_left_alone(library_root: Path) -> None:
     dirty = _song(library_root, "Band/dirty.opus")
     before = (library_root / "Band/dirty.opus").read_bytes()

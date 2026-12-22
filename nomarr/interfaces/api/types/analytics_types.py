@@ -247,13 +247,6 @@ class MoodPairItemResponse(BaseModel):
     count: int = Field(..., description="Co-occurrence count")
 
 
-class DominantVibeItemResponse(BaseModel):
-    """Dominant mood vibe."""
-
-    mood: str = Field(..., description="Mood value")
-    percentage: float = Field(..., description="Percentage of tracks")
-
-
 class MoodAnalysisResponse(BaseModel):
     """Response for mood analysis endpoint."""
 
@@ -265,10 +258,6 @@ class MoodAnalysisResponse(BaseModel):
     top_pairs_by_tier: dict[str, list[MoodPairItemResponse]] = Field(
         default_factory=dict,
         description="Top co-occurring mood pairs per tier (strict/regular/loose)",
-    )
-    dominant_vibes: list[DominantVibeItemResponse] = Field(
-        default_factory=list,
-        description="Dominant mood vibes",
     )
 
     @classmethod
@@ -289,5 +278,4 @@ class MoodAnalysisResponse(BaseModel):
                 tier: [MoodPairItemResponse(**item) for item in pairs]
                 for tier, pairs in data["top_pairs_by_tier"].items()
             },
-            dominant_vibes=[DominantVibeItemResponse(**item) for item in data["dominant_vibes"]],
         )

@@ -15,7 +15,7 @@ from nomarr.persistence.database.library_repo import LibraryRepository
 class TestLibraryRepository:
     """Tests for LibraryRepository CRUD and query methods."""
 
-    @pytest.mark.spec("20261221-073410-a-library-name-is-unique")
+    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
     def test_add_library_duplicate_name_raises(self, pg_session) -> None:
         """A duplicate ``name`` insert is rejected by the UNIQUE constraint."""
         repo = LibraryRepository(pg_session)

@@ -42,7 +42,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/build:/usr/local/lib/python3/dist-packages
 WORKDIR /build
 COPY uv.lock pyproject.toml .python-version /build/
-RUN uv export --frozen --no-default-groups --only-group build --no-emit-project -o /tmp/build-requirements.txt && \
+RUN uv export --locked --no-default-groups --only-group build --no-emit-project -o /tmp/build-requirements.txt && \
     uv pip install --system --break-system-packages -r /tmp/build-requirements.txt
 # Only the two modules the build imports; their package __init__ files stay
 # empty so the build does not pull in the whole app (or rebuild on every
@@ -154,7 +154,7 @@ CMD ["python3", "-m", "nomarr.start"]
 FROM prod AS test
 USER root
 COPY uv.lock .python-version /app/
-RUN cd /app && uv export --frozen --no-default-groups --only-group dev --no-emit-project \
+RUN cd /app && uv export --locked --no-default-groups --only-group dev --no-emit-project \
         -o /tmp/nomarr-dev-requirements.txt && \
     uv pip install --system --break-system-packages -r /tmp/nomarr-dev-requirements.txt && \
     rm /tmp/nomarr-dev-requirements.txt

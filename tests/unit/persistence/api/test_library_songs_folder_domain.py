@@ -171,7 +171,7 @@ def test_list_folders_forwards_domain_values_without_ids() -> None:
 # ── folder writes (domain → storage payload, FK resolved internally) ───────
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_replace_library_folder_raises_when_path_missing() -> None:
     songs, _, folder_repo, library_repo = _make_songs()
@@ -182,7 +182,7 @@ def test_replace_library_folder_raises_when_path_missing() -> None:
         songs.replace_library_folder(_main_library(), "Missing", _folder(path="Missing"))
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_remove_library_folder_is_noop_when_missing() -> None:
     songs, _, folder_repo, library_repo = _make_songs()
@@ -197,7 +197,7 @@ def test_remove_library_folder_is_noop_when_missing() -> None:
 # ── library-scoped song reads (Library key → domain Song) ──────────────────
 
 
-@pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
 def test_list_songs_resolves_library_and_returns_domain_songs() -> None:
     songs, song_repo, _, library_repo = _make_songs()
@@ -226,7 +226,7 @@ def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:
     song_repo.list_songs_by_chromaprint.assert_called_once_with(7, "abc", limit=50)
 
 
-@pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_library_scoped_song_raises_when_library_unknown() -> None:
     songs, _, _, library_repo = _make_songs()

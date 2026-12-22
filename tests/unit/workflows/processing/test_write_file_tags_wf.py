@@ -16,10 +16,11 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
-from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
+from nomarr.helpers.dataclasses.tags_dataclass import Tags
 from nomarr.helpers.dto.path_dto import LibraryPath
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.fs_contract import FsFact
+from nomarr.helpers.tag_key_mapping import FileTagNames
 from nomarr.workflows.processing.write_file_tags_wf import (
     _resolve_library_path,
     write_file_tags_workflow,
@@ -34,63 +35,49 @@ _MODULE = "nomarr.workflows.processing.write_file_tags_wf"
 TEST_LIBRARY_UUID = "00000000-0000-0000-0000-000000000001"
 
 
+_HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
+_SPEC = "20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e"
+
+
 @pytest.mark.unit
 class TestFilterTagsForMode:
-    """Tests for ``_filter_tags_for_mode`` mode filtering logic."""
+    """What each write mode puts in a file, decided on the stored (prefixed) names."""
 
     @staticmethod
-    def _make_tags(*keys: str) -> Tags:
-        """Build a Tags DTO from tag key strings."""
-        return Tags(items=tuple(Tag(name=k, values=("v",)) for k in keys))
+    def _assignments() -> list[SongTagAssignment]:
+        return [
+            SongTagAssignment(name="nom:mood-strict", value="happy", namespace="nom"),
+            SongTagAssignment(name="nom:mood-loose", value="calm", namespace="nom"),
+            SongTagAssignment(name=_HAPPY, value="0.83", namespace="nom"),
+            SongTagAssignment(name="nom:source", value="flac", namespace="nom"),
+        ]
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @staticmethod
+    def _names(tags: Tags | None) -> set[str]:
+        return {tag.name for tag in tags.items} if tags is not None else set()
+
+    @pytest.mark.spec(_SPEC)
     def test_none_mode_returns_none(self) -> None:
-        """target_mode='none' always returns None (clear the namespace)."""
-        tags = self._make_tags("mood-strict", "genre", "tempo")
-        result = _filter_tags_for_mode(tags, "none", has_calibration=True)
-        assert result is None
+        assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "none", has_calibration=True) is None
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    def test_full_mode_with_calibration_returns_all_tags(self) -> None:
-        """target_mode='full' + has_calibration returns all tags."""
-        tags = self._make_tags("mood-strict", "genre", "tempo")
-        result = _filter_tags_for_mode(tags, "full", has_calibration=True)
-        assert len(result.items) == 3
-        keys = {t.name for t in result.items}
-        assert keys == {"mood-strict", "genre", "tempo"}
+    @pytest.mark.spec(_SPEC)
+    def test_full_mode_with_calibration_writes_everything_with_the_score_under_its_label(self) -> None:
+        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full", has_calibration=True)
+        assert self._names(result) == {"nom:mood-strict", "nom:mood-loose", "nom:happy", "nom:source"}
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    def test_full_mode_without_calibration_filters_mood_tags(self) -> None:
-        """target_mode='full' + no calibration filters out mood-prefixed tags."""
-        tags = self._make_tags("mood-strict", "genre", "tempo", "mood-loose")
-        result = _filter_tags_for_mode(tags, "full", has_calibration=False)
-        assert len(result.items) == 2
-        keys = {t.name for t in result.items}
-        assert keys == {"genre", "tempo"}
+    @pytest.mark.spec(_SPEC)
+    def test_full_mode_without_calibration_drops_mood_tiers_and_head_scores(self) -> None:
+        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full", has_calibration=False)
+        assert self._names(result) == {"nom:source"}
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    def test_minimal_mode_with_calibration_returns_only_mood_tags(self) -> None:
-        """target_mode='minimal' + has_calibration returns only mood-prefixed tags."""
-        tags = self._make_tags("mood-strict", "mood-regular", "genre", "tempo")
-        result = _filter_tags_for_mode(tags, "minimal", has_calibration=True)
-        assert len(result.items) == 2
-        keys = {t.name for t in result.items}
-        assert keys == {"mood-strict", "mood-regular"}
+    @pytest.mark.spec(_SPEC)
+    def test_minimal_mode_with_calibration_writes_only_the_mood_tiers(self) -> None:
+        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal", has_calibration=True)
+        assert self._names(result) == {"nom:mood-strict", "nom:mood-loose"}
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    def test_minimal_mode_without_calibration_returns_none(self) -> None:
-        """target_mode='minimal' + no calibration: mood tags filtered, then mood filter finds nothing -> None."""
-        tags = self._make_tags("mood-strict", "mood-regular", "genre")
-        result = _filter_tags_for_mode(tags, "minimal", has_calibration=False)
-        assert result is None
-
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    def test_minimal_mode_ignores_non_mood_tags_even_with_calibration(self) -> None:
-        """Only mood-prefixed tags pass minimal mode, regardless of calibration."""
-        tags = self._make_tags("mood-strict", "nom-valence", "effnet_genre")
-        result = _filter_tags_for_mode(tags, "minimal", has_calibration=True)
-        keys = {t.name for t in result.items}
-        assert keys == {"mood-strict"}
+    @pytest.mark.spec(_SPEC)
+    def test_minimal_mode_without_calibration_writes_nothing(self) -> None:
+        assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal", has_calibration=False) is None
 
 
 def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
@@ -169,6 +156,8 @@ def workflow(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(f"{_MODULE}.build_library_path_from_db", lambda **_kwargs: _library_path())
     monkeypatch.setattr(f"{_MODULE}.resolve_library_root", lambda _db, _lib: Path("/music"))
 
+    monkeypatch.setattr(f"{_MODULE}.load_file_tag_names", lambda _db: FileTagNames())
+
     writer_cls = MagicMock()
     writer_cls.return_value.write_safe.return_value = SafeWriteResult(success=True, new_mtime_ms=4242)
     monkeypatch.setattr(f"{_MODULE}.TagWriter", writer_cls)
@@ -187,7 +176,7 @@ def workflow(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 class TestResolveLibraryPath:
     """Direct coverage for ``_resolve_library_path`` library/path resolution."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_resolution_uses_real_build_library_path_without_disk_check(self, tmp_path: Path) -> None:
         """Real resolution chain (only the DB facade mocked) must stay disk-probe-free.
 
@@ -224,7 +213,7 @@ class TestWriteFileTagsWorkflow:
             has_calibration=calibration,
         )
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_scanning_conflict_is_raised_before_physical_writer(self, workflow: SimpleNamespace) -> None:
         """The real workflow guard prevents TagWriter mutation during scanning."""
@@ -262,7 +251,7 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_structurally_invalid_path_reports_invalid_path_fact(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
@@ -284,7 +273,7 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_missing_library_root_releases_claim(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
@@ -335,7 +324,7 @@ class TestWriteFileTagsWorkflow:
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize(
         ("outcome", "fact"),
         [
@@ -377,9 +366,8 @@ class TestWriteFileTagsWorkflow:
         assert workflow.written_calls == []
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    def test_modified_externally_preserves_outcome_and_legacy_token(self, workflow: SimpleNamespace) -> None:
-        """External modification keeps its structured outcome and the derived legacy token."""
+    def test_modified_externally_preserves_outcome(self, workflow: SimpleNamespace) -> None:
+        """External modification keeps its structured outcome; ``error`` is the outcome name."""
         workflow.db.library.get_song.return_value = _song()
         workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
             success=False,
@@ -387,7 +375,7 @@ class TestWriteFileTagsWorkflow:
         )
         result = self._run(workflow)
         assert result.outcome == "modified_externally"
-        assert result.error == "file_modified_externally"
+        assert result.error == "modified_externally"
         assert result.fs_fact is None
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
@@ -619,3 +607,16 @@ class TestStagedReplacement:
         assert workflow.writer_cls.return_value.write_safe.call_count == 1
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
+
+
+@pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
+def test_the_refresh_after_a_write_reads_back_only_source_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The file just written carries the owner's tags; refreshing the database from it imports none of them."""
+    from nomarr.workflows.processing.write_file_tags_wf import _refresh_input
+
+    metadata = {"title": "Song", "isrc": "GBAAA0000001", "duration": 2.0}
+    monkeypatch.setattr("nomarr.components.library.metadata_extraction_comp.extract_metadata", lambda _path: metadata)
+
+    refreshed = _refresh_input(MagicMock())
+
+    assert dict(refreshed.entity_tags) == {"title": ["Song"], "isrc": ["GBAAA0000001"]}

@@ -32,19 +32,21 @@ from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
+    HeadScore,
     MoodAssignments,
     MoodBatchResult,
     MoodReplacementCommand,
     MoodWriteResult,
 )
 from nomarr.persistence.api.library_tags import LibraryTagsDb
-from nomarr.persistence.database.song_tag_repo import _MOOD_TAG_NAMES, SongTagRepository
+from nomarr.persistence.database.song_tag_repo import SongTagRepository
 
 LIBRARY_UUID = "de131b32-af5c-5a84-8874-58e3dc0e2dcd"
 SONG = SongIdentity(LibraryIdentity(LIBRARY_UUID), "a.mp3")
 MARKER = CalibrationMoodMarker.calibrated("a" * 32)
 UNCALIBRATED = CalibrationMoodMarker.uncalibrated()
 MOOD_TAGS = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
+_HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
 
 
 class _FakeResult:
@@ -208,8 +210,9 @@ def _command(
     assignments: MoodAssignments | None,
     marker: CalibrationMoodMarker = UNCALIBRATED,
     song: SongIdentity = SONG,
+    head_scores: tuple[HeadScore, ...] = (),
 ) -> MoodReplacementCommand:
-    return MoodReplacementCommand(song=song, assignments=assignments, marker=marker)
+    return MoodReplacementCommand(song=song, assignments=assignments, marker=marker, head_scores=head_scores)
 
 
 def _compiled(statement: Any) -> str:
@@ -302,7 +305,7 @@ class TestMoodReplacementSemantics:
         result = facade.replace_mood_tags_batch(
             (_command(MoodAssignments(strict=("happy",), regular=("calm",)), marker=MARKER),)
         )
-        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1)
+        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1, changed_songs=(SONG,))
         assert session.commits == 1
         assert len(session.mutations) == 2
         edge_insert, marker_insert = session.mutations
@@ -324,7 +327,7 @@ class TestMoodReplacementSemantics:
         ]
         facade, session = _make_facade(select_results=[existing, [(7, "a" * 32)]])
         result = facade.replace_mood_tags_batch((_command(None),))
-        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1)
+        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1, changed_songs=(SONG,))
         assert session.commits == 1
         assert len(session.mutations) == 2
         edge_delete, marker_delete = session.mutations
@@ -350,7 +353,7 @@ class TestMoodReplacementSemantics:
             tag_ids=_tag_ids_for(("nom:mood-regular", "calm")),
         )
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(regular=("calm",))),))
-        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1)
+        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1, changed_songs=(SONG,))
         edge_delete, edge_insert = session.mutations
         assert "DELETE FROM song_tags" in _compiled(edge_delete)
         assert "INSERT INTO song_tags" in _compiled(edge_insert)
@@ -362,7 +365,7 @@ class TestMoodReplacementSemantics:
         existing = [(7, "nom:mood-strict", "happy", 11)]
         facade, session = _make_facade(select_results=[existing, []])
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",)), marker=MARKER),))
-        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1)
+        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1, changed_songs=(SONG,))
         assert len(session.mutations) == 1
         assert "INSERT INTO song_mood_calibration_markers" in _compiled(session.mutations[0])
 
@@ -500,7 +503,9 @@ class TestMoodBatchAllOrNoneAndBounds:
                 _command(MoodAssignments(strict=("sad",)), song=song_b),
             )
         )
-        assert result == MoodBatchResult("UPDATED", command_count=2, changed_count=1, missing_songs=(song_b,))
+        assert result == MoodBatchResult(
+            "UPDATED", command_count=2, changed_count=1, missing_songs=(song_b,), changed_songs=(SONG,)
+        )
         assert session.commits == 1
         assert any("INSERT INTO song_tags" in _compiled(m) for m in session.mutations)
 
@@ -562,7 +567,7 @@ class TestMoodPreservationAndBackfill:
         assert "calibration_hash" not in inspect.getsource(SongTagRepository._replace_mood_batch_once)
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
-    def test_edge_select_is_scoped_to_nom_mood_tiers(self) -> None:
+    def test_edge_select_is_scoped_to_the_nom_namespace(self) -> None:
         facade, session = _make_facade(
             select_results=[[], []],
             tag_ids=_tag_ids_for(("nom:mood-strict", "happy")),
@@ -570,14 +575,43 @@ class TestMoodPreservationAndBackfill:
         facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
         assert session.selects, "the owner must issue its set-based edge read"
         compiled = session.selects[0].compile(dialect=postgresql.dialect())
-        string_params: set[str] = set()
-        for value in compiled.params.values():
-            if isinstance(value, str):
-                string_params.add(value)
-            elif isinstance(value, (list, tuple, set)):
-                string_params.update(item for item in value if isinstance(item, str))
-        assert "nom" in string_params
-        assert set(_MOOD_TAG_NAMES).issubset(string_params)
+        assert "nom" in compiled.params.values()
+
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
+    def test_a_foreign_nom_tag_is_never_replaced(self) -> None:
+        """Head scores joined the owned set; any other ``nom:`` tag (old keys) stays."""
+        existing = [(7, "nom:source", "flac", 31), (7, "nom:happy_legacy_none_0", "0.4", 32)]
+        facade, session = _make_facade(select_results=[existing, []])
+        result = facade.replace_mood_tags_batch((_command(None),))
+        assert result.status == "UNCHANGED"
+        assert session.mutations == []
+
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
+    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    def test_head_scores_replace_the_songs_whole_set_and_stale_ones_go(self) -> None:
+        stale = "nom:sad_musicnn_mood_sad-msd-musicnn-1"
+        existing = [(7, _HAPPY, "0.5", 41), (7, stale, "0.9", 42)]
+        facade, session = _make_facade(
+            select_results=[existing, []],
+            tag_ids=_tag_ids_for((_HAPPY, "0.7")),
+        )
+        result = facade.replace_mood_tags_batch((_command(None, head_scores=(HeadScore(_HAPPY, "0.7"),)),))
+        assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1, changed_songs=(SONG,))
+        edge_delete, edge_insert = session.mutations
+        delete_params = list(edge_delete.compile(dialect=postgresql.dialect()).params.values())
+        assert [41, 42] in [sorted(p) for p in delete_params if isinstance(p, list)]
+        assert 100 in set(edge_insert.compile(dialect=postgresql.dialect()).params.values())
+
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
+    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    def test_identical_head_scores_leave_the_song_unchanged(self) -> None:
+        facade, session = _make_facade(
+            select_results=[[(7, _HAPPY, "0.7", 41)], []],
+            tag_ids=_tag_ids_for((_HAPPY, "0.7")),
+        )
+        result = facade.replace_mood_tags_batch((_command(None, head_scores=(HeadScore(_HAPPY, "0.7"),)),))
+        assert result == MoodBatchResult("UNCHANGED", command_count=1)
+        assert session.mutations == []
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     def test_changed_edges_never_rewrite_unrelated_metadata(self) -> None:

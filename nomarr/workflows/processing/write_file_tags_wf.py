@@ -14,6 +14,10 @@ MODES:
 - "none": Remove all nom-style namespaced tags (call TagWriter.write_safe(None))
 - "minimal": Only mood-tier tags (mood-strict, mood-regular, mood-loose)
 - "full": All available tags from DB
+
+Tags are written under their file names: a head's score as ``nom:{label}``, not its
+versioned database key. The writer clears the whole ``nom`` namespace first, so a tag
+an earlier write left under another name is gone after the next write.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from nomarr.components.library.library_records_comp import find_library_containi
 from nomarr.components.library.reconciliation_comp import release_claim, set_file_written
 from nomarr.components.processing.file_write_comp import resolve_library_root
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, nom_tags, standard_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.helpers.exceptions import LibraryOperationConflict
@@ -39,6 +44,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
     from nomarr.helpers.dto.library_dto import RecoveryEvidence, RecoveryMode, RecoveryTerminalOutcome, WriteOutcome
     from nomarr.helpers.dto.path_dto import LibraryPath
+    from nomarr.helpers.tag_key_mapping import FileTagNames
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -65,14 +71,10 @@ class WriteResult:
         """Derived, read-only ``str | None`` view over ``outcome``/``fs_fact`` (DD §8.7).
 
         ``error`` is not an independently settable field — it is a pure function of the
-        structured fields, so it cannot drift from them. ``outcome == "modified_externally"``
-        renders the legacy ``"file_modified_externally"`` token for backward-compatible
-        textual reporting and logging; every other outcome maps to its own name.
+        structured fields, so it cannot drift from them. Every outcome maps to its own name.
         """
         if self.success:
             return None
-        if self.outcome == "modified_externally":
-            return "file_modified_externally"
         if self.outcome is not None:
             return self.outcome
         if self.fs_fact is not None:
@@ -138,12 +140,10 @@ def _refresh_input(library_path: LibraryPath):
     from nomarr.components.library.metadata_extraction_comp import extract_metadata
     from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
     from nomarr.components.metadata.metadata_cache_comp import compute_metadata_cache_fields
-    from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
     from nomarr.helpers.dto.hydration_dto import HydrateSongInput
 
     metadata = extract_metadata(library_path)
     return HydrateSongInput(
-        parsed_nom_tags=parse_tag_values(metadata.get("nom_tags", {})),
         entity_tags=extract_entity_tag_mapping(metadata),
         metadata_cache=compute_metadata_cache_fields(metadata),
         duration_seconds=float(metadata["duration"]) if metadata.get("duration") is not None else None,
@@ -180,6 +180,7 @@ def write_file_tags_workflow(
     namespace: str = "nom",
     requested_mode: RecoveryMode = "files",
     replacement_stage: list[tuple[SongIdentity, SongReplacementInput]] | None = None,
+    file_names: FileTagNames | None = None,
 ) -> WriteResult:
     """Write tags from database to an audio file based on mode.
 
@@ -207,6 +208,8 @@ def write_file_tags_workflow(
              the reinserted song starts with fresh hydration and tag-write debt,
              so this workflow reports the replacement as successful recovery but
              not as a physical tag-write success.
+        file_names: The database-name to file-name mapping; a caller writing many
+            files loads it once (``load_file_tag_names``), otherwise it is loaded here.
 
     Returns:
         WriteResult with success status, counts, recovery evidence, terminal
@@ -293,7 +296,8 @@ def write_file_tags_workflow(
         # Get tags from the locator-addressed facade and project only semantic
         # name/value pairs into the file-writer DTO.
         assignments: tuple[SongTagAssignment, ...] = db.library.list_tags_for_song(file_key)
-        db_tags = nom_tags(assignments)
+        file_names = file_names if file_names is not None else load_file_tag_names(db)
+        db_tags = nom_tags(assignments, file_names)
 
         # Curated standard fields (genre, artist, album, title) whose values the
         # file no longer matches; written in every mode, in the same atomic write.
@@ -301,7 +305,7 @@ def write_file_tags_workflow(
 
         # Filter tags for target mode. ``None`` means "clear/remove all tags"
         # and is passed to the writer so it still clears the namespace.
-        tags_to_write = filter_tags_for_mode(db_tags, target_mode, has_calibration)
+        tags_to_write = filter_tags_for_mode(assignments, file_names, target_mode, has_calibration)
         tags_filtered = (len(db_tags) if db_tags is not None else 0) - (
             len(tags_to_write) if tags_to_write is not None else 0
         )

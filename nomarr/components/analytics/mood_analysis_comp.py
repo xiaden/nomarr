@@ -1,4 +1,4 @@
-"""Mood analysis analytics - coverage, balance, top pairs, dominant vibes, distribution, correlations.
+"""Mood analysis analytics - coverage, balance, top pairs, distribution, correlations.
 
 Each call reads its tags once as a ``TagIncidence`` (which songs carry which tag
 values) and counts with set arithmetic on that grid. The library carries about
@@ -14,8 +14,6 @@ from typing import TYPE_CHECKING, Any, TypedDict
 import numpy as np
 
 from nomarr.components.analytics.analytics_comp import (
-    DominantVibeResult,
-    compute_dominant_vibes,
     compute_tag_correlation_matrix,
     value_grid,
 )
@@ -48,7 +46,6 @@ class MoodAnalysisResult(TypedDict):
     coverage: dict[str, Any]
     balance: dict[str, Any]
     top_pairs_by_tier: dict[str, Any]
-    dominant_vibes: list[DominantVibeResult]
 
 
 # ---------------------------------------------------------------------------
@@ -199,7 +196,7 @@ def compute_mood_analysis(
     db: Database,
     library: Library | None = None,
 ) -> MoodAnalysisResult:
-    """Compute mood analysis: coverage, balance, top pairs, dominant vibes.
+    """Compute mood analysis: coverage, balance, top pairs.
 
     Args:
         db: Database instance.
@@ -211,11 +208,9 @@ def compute_mood_analysis(
     coverage = _coverage(incidence, grid, get_library_stats(db, library).get("total_files", 0))
     balance = _balance(incidence)
     top_pairs_by_tier = {tier: _top_pairs(incidence, grid, tier, limit=50) for tier in _TIERS}
-    dominant_vibes = compute_dominant_vibes(balance)
 
     return {
         "coverage": coverage,
         "balance": balance,
         "top_pairs_by_tier": top_pairs_by_tier,
-        "dominant_vibes": dominant_vibes,
     }

@@ -57,7 +57,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestInfoRoutes:
     """Tests for the system-info routes."""
 
-    @pytest.mark.spec("20261221-061056-gpu-health-probing-is-isolated-from-the-application-and-becomes-unknown-")
+    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
     def test_get_gpu_health_returns_degraded_when_monitor_unavailable(
         self,
         client: TestClient,

@@ -7,6 +7,7 @@ from numbers import Real
 from typing import TYPE_CHECKING, Literal, get_args
 
 from nomarr.helpers.constants.head_shares import RETIRED_SHARE_TAG_NAMES
+from nomarr.helpers.tag_key_mapping import is_head_score
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -64,16 +65,45 @@ class SongTagAssignment:
 
 
 MoodTier = Literal["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
+MOOD_TIER_NAMES: frozenset[str] = frozenset(get_args(MoodTier))
 
-# The ``nom:`` tags the mood owner replaces on every song: the three mood tiers it
+# The fixed ``nom:`` names the owner replaces on every song: the three mood tiers it
 # writes, and the retired share tags (``nom:share-happy``), which it only removes.
-# Nothing else may join this set.
-NOMARR_GENERATED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier)) | RETIRED_SHARE_TAG_NAMES
+# A head score is also replaced, but its name is a pattern (``is_head_score``), not a
+# member of this set; ``is_nomarr_generated_tag`` covers both. Nothing else may join.
+NOMARR_GENERATED_TAG_NAMES: frozenset[str] = MOOD_TIER_NAMES | RETIRED_SHARE_TAG_NAMES
 
-# Every ``nom:`` tag Nomarr writes itself. Any other ``nom:`` tag (a retired share, an
-# older Nomarr's keys, ``nom:source`` / ``nom:reacquire`` from before the conversion
-# record moved onto the song row, or source metadata such as ISRC) is not Nomarr's.
-NOMARR_OWNED_TAG_NAMES: frozenset[str] = frozenset(get_args(MoodTier))
+# The fixed ``nom:`` names Nomarr writes itself: the mood tiers. Its head scores are the
+# other part (``is_nomarr_owned_tag``). Any other ``nom:`` tag (a retired share, an older
+# Nomarr's keys, ``nom:source`` / ``nom:reacquire`` from before the conversion record
+# moved onto the song row) is not Nomarr's.
+NOMARR_OWNED_TAG_NAMES: frozenset[str] = MOOD_TIER_NAMES
+
+
+def is_nomarr_generated_tag(name: str) -> bool:
+    """Whether the mood owner replaces the ``nom:`` tag *name*: a mood tier, a retired share or a head score."""
+    return name in NOMARR_GENERATED_TAG_NAMES or is_head_score(name)
+
+
+def is_nomarr_owned_tag(name: str) -> bool:
+    """Whether Nomarr writes the ``nom:`` tag *name* itself: a mood tier or a head score."""
+    return name in NOMARR_OWNED_TAG_NAMES or is_head_score(name)
+
+
+@dataclass(frozen=True, slots=True)
+class HeadScore:
+    """One calibrated head score: its versioned database tag name and the value stored for it."""
+
+    name: str
+    value: str
+
+    def __post_init__(self) -> None:
+        if not is_head_score(self.name):
+            raise ValueError("head score name must be a versioned head tag key")
+        if not self.value.strip():
+            raise ValueError("head score value must not be blank")
+
+
 MoodMarkerStatus = Literal["calibrated", "uncalibrated", "UNPROVEN"]
 MoodWriteStatus = Literal[
     "UPDATED",
@@ -152,15 +182,22 @@ class CalibrationMoodMarker:
 
 @dataclass(frozen=True, slots=True)
 class MoodReplacementCommand:
-    """One locator-addressed mood replacement command."""
+    """One locator-addressed replacement of a song's generated tags.
+
+    ``assignments`` are the mood tiers and ``head_scores`` the calibrated score of every
+    head output; the owner replaces the song's whole set of both in one transaction.
+    """
 
     song: SongIdentity
     assignments: MoodAssignments | None
     marker: CalibrationMoodMarker
+    head_scores: tuple[HeadScore, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.marker, CalibrationMoodMarker):
             raise TypeError("marker must be a CalibrationMoodMarker")
+        if not all(isinstance(score, HeadScore) for score in self.head_scores):
+            raise TypeError("head_scores must hold HeadScore values")
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,13 +224,15 @@ class MoodBatchResult:
     """Coarse redacted outcome of a bounded mood batch.
 
     ``missing_songs`` lists the songs whose locator no longer resolves: the rest of the batch is
-    still published, and the caller reports these.
+    still published, and the caller reports these. ``changed_songs`` lists the songs whose
+    generated tags (or marker) actually changed.
     """
 
     status: MoodWriteStatus
     command_count: int = 0
     changed_count: int = 0
     missing_songs: tuple[SongIdentity, ...] = ()
+    changed_songs: tuple[SongIdentity, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_count(self.command_count, "command_count")

@@ -92,7 +92,7 @@ class TestScanFolderFiles:
     """Tests for scan_folder_files."""
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_raises_when_folder_cannot_be_read(self, tmp_path: Path) -> None:
@@ -183,7 +183,7 @@ class TestScanFolderFiles:
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 1, "files_failed": 0, "files_skipped": 0}
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_invalid_path_as_failed(self, tmp_path: Path) -> None:
@@ -209,7 +209,7 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 0, "files_failed": 1, "files_skipped": 0}
         assert result.warnings == [f"Invalid path: {track_path} - path not allowed"]
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_file_outside_library_root_as_failed(self, tmp_path: Path) -> None:
@@ -308,7 +308,7 @@ class TestScanFolderFiles:
 class TestEnumeratedEntriesAndPerFileClassification:
     """Scanner corroboration inputs and the DD §15 Q5 escalation split (RED)."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_enumerated_entries_are_raw_listing_names(self, tmp_path: Path) -> None:
         """``enumerated_entries`` carries every raw ``os.listdir`` name — audio,
         non-audio and failed names alike — because corroboration is set membership.
@@ -406,7 +406,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert any("broken.mp3" in warning for warning in result.warnings)
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
     def test_mount_level_stat_failure_propagates_as_oserror(self, tmp_path: Path, error_number: int) -> None:
         """Every mount/storage-level kind (transient_io, storage_unavailable,

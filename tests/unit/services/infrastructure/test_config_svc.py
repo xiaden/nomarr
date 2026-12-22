@@ -29,7 +29,7 @@ def _make_service() -> ConfigService:
 class TestWriteToDb:
     """Tests for ``ConfigService._write_to_db``."""
 
-    @pytest.mark.spec("20261221-073411-a-configuration-change-is-persisted-before-it-takes-effect")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_propagates_db_failure(self) -> None:
@@ -126,27 +126,26 @@ class TestBootstrapAndLoad:
     @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_falls_back_to_file_config_when_db_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Bootstrap should fall back to file/env config when the DB is unavailable."""
+    def test_startup_fails_when_db_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """With the DB unreachable, bootstrap raises and the cache holds no file/env values."""
         service = _make_service()
         monkeypatch.setattr(
             service, "_build_bootstrap_config", MagicMock(return_value={"library_root": "/fallback-root"})
         )
 
-        with patch(
-            "nomarr.services.config_svc.Database",
-            side_effect=RuntimeError("no db"),
+        with (
+            patch("nomarr.services.config_svc.Database", side_effect=RuntimeError("no db")),
+            pytest.raises(RuntimeError, match="no db"),
         ):
             service._bootstrap_and_load()
 
-        assert service._cache
-        assert service._cache["library_root"] == "/fallback-root"
+        assert not service._cache
 
 
 class TestSetCallbacks:
     """Tests for ``ConfigService.set()`` callback firing."""
 
-    @pytest.mark.spec("20261221-073411-a-configuration-change-is-persisted-before-it-takes-effect")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_observable_key_fires_callbacks(self) -> None:
@@ -176,7 +175,7 @@ class TestSet:
         with pytest.raises(ValueError, match="not an allowed config key"):
             service.set("nonexistent_key", 1)
 
-    @pytest.mark.spec("20261221-073411-a-configuration-change-is-persisted-before-it-takes-effect")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_updates_cache_for_valid_key(self) -> None:
@@ -202,7 +201,7 @@ class TestSet:
         assert service.get("vector_group_size") == 25
         assert service.get("pp_half_life_days") == 12.5
 
-    @pytest.mark.spec("20261221-073411-a-configuration-change-is-persisted-before-it-takes-effect")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_failed_persist_leaves_cache_unchanged(self) -> None:

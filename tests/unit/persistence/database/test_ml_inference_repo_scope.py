@@ -81,7 +81,7 @@ def _replace(repo: MlInferenceRepo, song: SongIdentity) -> None:
 class TestResolveSongIdNegativeBranches:
     """Real _resolve_song_id branch coverage."""
 
-    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_unknown_library_uuid_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # The library UUID does not resolve: SELECT libraries.id returns no row.
@@ -89,7 +89,7 @@ class TestResolveSongIdNegativeBranches:
         with pytest.raises(EntityNotFoundError, match=r"Library .* not found"):
             _replace(repo, _SONG)
 
-    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_absent_library_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # First execute (SELECT libraries.id) returns no library row.
@@ -97,7 +97,7 @@ class TestResolveSongIdNegativeBranches:
         with pytest.raises(EntityNotFoundError, match=r"Library .* not found"):
             _replace(repo, _SONG)
 
-    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_absent_song_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # Library present (id 5), then SELECT songs.id returns no song row.
@@ -118,14 +118,14 @@ class TestResolveDbErrorMapping:
     through unchanged (map_persistence_exceptions only translates DB exceptions).
     """
 
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_operational_error_during_library_resolve_maps_to_database_state_error(self) -> None:
         repo, _ = _real_resolve_repo()
         repo._session.execute.side_effect = OperationalError("select libraries", params=None, orig=MagicMock())
         with pytest.raises(DatabaseStateError, match="Database operational error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_operational_error_during_song_resolve_maps_to_database_state_error(self) -> None:
         repo, session = _real_resolve_repo()
         # Library SELECT succeeds (id 5); song SELECT hits a connection loss.
@@ -133,14 +133,14 @@ class TestResolveDbErrorMapping:
         with pytest.raises(DatabaseStateError, match="Database operational error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_programming_error_during_resolve_maps_to_database_state_error(self) -> None:
         repo, _ = _real_resolve_repo()
         repo._session.execute.side_effect = ProgrammingError("bad identifier", params=None, orig=MagicMock())
         with pytest.raises(DatabaseStateError, match="Database programming error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
-    @pytest.mark.spec("20261221-102010-storing-ml-results-for-an-unresolvable-library-or-song-fails-with-an-ent")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_entity_not_found_is_not_replaced_by_database_state_error(self) -> None:
         # Guards the placement invariant from the opposite direction:
         # the deliberate EntityNotFoundError from _resolve_song_id must surface as
@@ -167,7 +167,7 @@ class TestResolveDbErrorMapping:
 
 @pytest.mark.unit
 class TestMutationBlockErrorRollsBackOuterSession:
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     def test_db_error_inside_mutation_rolls_back_outer_and_never_commits(self) -> None:
         # The real aggregate runs through self._session.execute for both the two

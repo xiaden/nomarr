@@ -9,15 +9,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
-from nomarr.helpers.dto.ml_dto import SaveCalibrationSidecarsResult
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -46,131 +44,6 @@ def mood_tags_to_assignments(mood_tags: Tags | None) -> MoodAssignments | None:
         strict=tiers.get("nom:mood-strict", ()),
         regular=tiers.get("nom:mood-regular", ()),
         loose=tiers.get("nom:mood-loose", ()),
-    )
-
-
-def _parse_tag_key_components(tag_key: str) -> tuple[str, str, str] | None:
-    """Parse a tag key into (backbone, head_date, label).
-
-    Tag format: label_framework_embedder{date}_head{date}
-    Returns None if parsing fails.
-    """
-    parts = tag_key.split("_")
-    if len(parts) < 4:
-        logger.warning(f"[calibration] Cannot parse tag key: {tag_key}")
-        return None
-    head_part = parts[-1]
-    if len(head_part) < 8 or not head_part[-8:].isdigit():
-        logger.warning(f"[calibration] Cannot find head date in tag key: {tag_key}")
-        return None
-    head_date = head_part[-8:]
-    label = head_part[:-8] if len(head_part) > 8 else parts[0]
-    embedder_part = parts[-2]
-    backbone = None
-    for i in range(len(embedder_part) - 7):
-        if embedder_part[i : i + 2] == "20" and embedder_part[i : i + 8].isdigit():
-            backbone = embedder_part[:i]
-            break
-    if not backbone:
-        logger.warning(f"[calibration] Cannot extract backbone from: {embedder_part}")
-        return None
-    return (backbone, head_date, label)
-
-
-def save_calibration_sidecars(
-    calibration_data: dict[str, Any], models_dir: str, version: int = 1
-) -> SaveCalibrationSidecarsResult:
-    """Save calibration data as JSON sidecars next to model files.
-
-    Parses versioned tag keys to determine which model (embedder + head) generated each tag,
-    then saves calibration data as <model>-calibration-v{version}.json sidecars.
-
-    Args:
-        calibration_data: Calibration data dict with "calibrations" key mapping labels to {p5, p95}
-        models_dir: Path to models directory
-        version: Calibration version number
-
-    Returns:
-        Summary of saved files with paths and tag counts
-
-    """
-    from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads_no_db
-
-    logger.info("[calibration] Saving calibration sidecars")
-    heads = discover_heads_no_db(models_dir)
-    if not heads:
-        msg = f"No heads found in {models_dir}"
-        raise ValueError(msg)
-    head_lookup = {}
-    for head_info in heads:
-        head_date = ""
-        for label in head_info.labels:
-            from nomarr.components.tagging.mood_labels_comp import normalize_tag_label
-
-            norm_label = normalize_tag_label(label)
-            key = (head_info.backbone, head_date, norm_label)
-            head_lookup[key] = head_info
-    model_calibrations: dict[str, dict[str, Any]] = {}
-    calibrations = calibration_data.get("calibrations", {})
-    for tag_key, calib_stats in calibrations.items():
-        parsed = _parse_tag_key_components(tag_key)
-        if not parsed:
-            continue
-        backbone, head_date, label = parsed
-        lookup_key = (backbone, head_date, label)
-        head_info_maybe = head_lookup.get(lookup_key)
-        if head_info_maybe is None:
-            logger.debug(
-                f"[calibration] No head found for {tag_key} (backbone={backbone}, date={head_date}, label={label})"
-            )
-            continue
-        head_info = head_info_maybe
-        model_path = head_info.model_path
-        model_dir = os.path.dirname(model_path)
-        model_base = os.path.basename(model_path).rsplit(".", 1)[0]
-        if model_path not in model_calibrations:
-            model_calibrations[model_path] = {
-                "model": model_base,
-                "head_type": head_info.head_type,
-                "backbone": head_info.backbone,
-                "labels": {},
-            }
-        model_calibrations[model_path]["labels"][label] = calib_stats
-    saved_files = {}
-    for model_path, calib_data in model_calibrations.items():
-        model_dir = os.path.dirname(model_path)
-        model_base = os.path.basename(model_path).rsplit(".", 1)[0]
-        calibration_filename = f"{model_base}-calibration-v{version}.json"
-        calibration_path = os.path.join(model_dir, calibration_filename)
-        library_size = calibration_data.get("library_size", 0)
-        min_samples = calibration_data.get("min_samples", 1000)
-        sidecar = {
-            "calibration_version": version,
-            "calibration_method": "minmax",
-            "library_size": library_size,
-            "min_samples": min_samples,
-            "model": calib_data["model"],
-            "head_type": calib_data["head_type"],
-            "backbone": calib_data["backbone"],
-            "labels": calib_data["labels"],
-        }
-        try:
-            with open(calibration_path, "w", encoding="utf-8") as f:
-                json.dump(sidecar, f, indent=2, ensure_ascii=False)
-            saved_files[calibration_path] = {
-                "labels": list(calib_data["labels"].keys()),
-                "label_count": len(calib_data["labels"]),
-            }
-            logger.info(f"[calibration] Saved {calibration_path} ({len(calib_data['labels'])} labels)")
-        except (OSError, TypeError) as e:
-            logger.exception(f"[calibration] Failed to save {calibration_path}: {e}")
-    logger.info(f"[calibration] Saved {len(saved_files)} calibration sidecars")
-    total_labels: int = 0
-    for file_data in saved_files.values():
-        label_count: int = cast("int", file_data.get("label_count", 0))
-        total_labels += label_count
-    return SaveCalibrationSidecarsResult(
-        saved_files=saved_files, total_files=len(saved_files), total_labels=total_labels
     )
 
 

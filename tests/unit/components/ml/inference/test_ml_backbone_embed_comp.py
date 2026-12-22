@@ -55,7 +55,7 @@ class TestComputeBackboneEmbeddings:
         assert "working" in successful_backbones
 
 
-@pytest.mark.spec("20261221-061019-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-all-")
+@pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
 @pytest.mark.unit
 def test_backbones_with_the_same_mel_settings_share_one_spectrogram(_stub_spectrogram) -> None:
     """effnet and musicnn use identical mel settings (only patch size differs), so each song's spectrogram is

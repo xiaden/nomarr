@@ -147,7 +147,7 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": "Library is already being scanned"}
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_scan_quick_maps_operation_conflict_to_409_with_detail(
         self,
@@ -164,7 +164,7 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_scan_full_maps_operation_conflict_to_409_with_detail(
         self,
@@ -181,7 +181,7 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     def test_repair_tags_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -197,7 +197,7 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     def test_write_tag_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -374,7 +374,7 @@ class TestLibraryWriteTag:
         assert mock_tagging_service.start_write_tags_background.call_args.args[0] is library
         assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == "none"
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     def test_write_tag_conflict_returns_structured_409_without_dispatch(
         self,
         client: TestClient,
@@ -431,7 +431,7 @@ class TestLibraryWriteMode:
         assert response.json() == {"file_write_mode": "minimal", "changed_songs": marked}
         mock_library_service.update_write_mode.assert_called_once_with(library, "minimal")
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     def test_update_write_mode_conflict_returns_409_when_tag_write_active(
         self,
         client: TestClient,

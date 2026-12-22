@@ -327,40 +327,32 @@ class ConfigService:
         """
         bootstrap_config = self._build_bootstrap_config()
 
+        db = Database(url=database_url())  # unreachable database: startup fails with that error
         try:
-            db = Database(url=database_url())
-            try:
-                # Batch-read existing config keys from DB
-                docs = db.app.list_config_options()
-                existing_keys = {str(doc.key)[7:] for doc in docs}  # Strip 'config_' prefix
+            # Batch-read existing config keys from DB
+            docs = db.app.list_config_options()
+            existing_keys = {str(doc.key)[7:] for doc in docs}  # Strip 'config_' prefix
 
-                # Seed: write only keys NOT already in DB
-                for key in _ALLOWED_CONFIG_KEYS:
-                    if key not in existing_keys and key in bootstrap_config:
-                        value = bootstrap_config[key]
-                        db.app.set_config_option(
-                            key,
-                            str(value) if value is not None else "",
-                        )
-
-                # Load: read all config_* keys back into cache
-                all_docs = db.app.list_config_options()
-                for meta_doc in all_docs:
-                    meta_key = str(meta_doc.key)
-                    config_key = meta_key[7:]  # Strip 'config_' prefix
-                    if config_key in _ALLOWED_CONFIG_KEYS:
-                        self._cache[config_key] = self._parse_db_value(str(meta_doc.value))
-
-                self._logger.debug("Config bootstrap complete: %d keys loaded", len(self._cache))
-            finally:
-                db.close()
-
-        except Exception as e:
-            # DB unavailable at startup — fall back to bootstrap config directly
-            self._logger.warning("DB unavailable for config bootstrap, using file/env config: %s", e)
+            # Seed: write only keys NOT already in DB
             for key in _ALLOWED_CONFIG_KEYS:
-                if key in bootstrap_config:
-                    self._cache[key] = bootstrap_config[key]
+                if key not in existing_keys and key in bootstrap_config:
+                    value = bootstrap_config[key]
+                    db.app.set_config_option(
+                        key,
+                        str(value) if value is not None else "",
+                    )
+
+            # Load: read all config_* keys back into cache
+            all_docs = db.app.list_config_options()
+            for meta_doc in all_docs:
+                meta_key = str(meta_doc.key)
+                config_key = meta_key[7:]  # Strip 'config_' prefix
+                if config_key in _ALLOWED_CONFIG_KEYS:
+                    self._cache[config_key] = self._parse_db_value(str(meta_doc.value))
+
+            self._logger.debug("Config bootstrap complete: %d keys loaded", len(self._cache))
+        finally:
+            db.close()
 
     @staticmethod
     def _parse_db_value(value: str) -> bool | int | float | str:

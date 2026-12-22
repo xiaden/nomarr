@@ -19,7 +19,7 @@ from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
 class TestListFullyLabeledModelOutputs:
     """Tests for ``list_fully_labeled_model_outputs``."""
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_filters_to_only_fully_labeled(self) -> None:
         mock_db = MagicMock()
         mock_db.ml.list_model_outputs.return_value = [
@@ -40,7 +40,7 @@ class TestListFullyLabeledModelOutputs:
 class TestEnsureModelOutputs:
     """Tests for ``ensure_model_outputs``."""
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_inserts_missing_output_and_preserves_domain_metadata(self) -> None:
         mock_db = MagicMock()
         output_key = hashlib.sha256(b"model-1:0").hexdigest()[:16]
@@ -82,7 +82,7 @@ class TestEnsureModelOutputs:
 class TestUpdateModelOutputLabel:
     """Tests for ``update_model_output_label``."""
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_updates_existing_output(self) -> None:
         mock_db = MagicMock()
         existing = ModelOutput(output_id="output-1", output_index=7)

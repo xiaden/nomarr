@@ -343,7 +343,17 @@ async def navidrome_generate_playlists(
     # Resolve internal file_ids to portable descriptors for plugin-side
     # Navidrome mediafile-ID resolution.
     all_file_ids = list({fid for playlist in result.playlists for fid in playlist["file_ids"]})
-    descriptor_map: dict[str, TrackDescriptor] = svc.resolve_files_to_descriptors(all_file_ids) if all_file_ids else {}
+    descriptor_map: dict[str, TrackDescriptor] = {}
+    if all_file_ids:
+        resolution = svc.resolve_files_to_descriptors(all_file_ids)
+        descriptor_map = resolution.descriptors
+        if resolution.missing_songs or resolution.refused_songs:
+            # Songs removed between generation and resolution: the lists leave them out.
+            logger.warning(
+                "[Navidrome v1] Generated playlists left out %d songs no longer in the library and %d malformed tokens",
+                resolution.missing_songs,
+                resolution.refused_songs,
+            )
 
     return GeneratePlaylistsResponse(
         status=result.status,

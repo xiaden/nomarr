@@ -332,38 +332,6 @@ class HeadDecision:
         self.details = details
         self.all_probs = all_probs or {}
 
-    def as_tags(self, prefix: str = "", key_builder: Callable[[str], Any] | None = None) -> dict[str, Any]:
-        """Produce a flat tag dict with numeric values only.
-
-        Tier information is preserved in self.details but not emitted as *_tier tags.
-        Use HeadOutput objects to access tier information for aggregation.
-
-        Args:
-            prefix: Legacy simple prefix (e.g., "yamnet_")
-            key_builder: Optional function(label) -> versioned_key for modern tag naming
-
-        """
-        tags: dict[str, Any] = {}
-        if head_is_regression(self.head):
-            for key, value in self.details.items():
-                tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
-                if isinstance(tag_key, tuple):
-                    tag_key = tag_key[0]
-                tags[tag_key] = value
-            return tags
-        for key, value in self.details.items():
-            tag_key = key_builder(key) if key_builder else f"{prefix}{key}"
-            if isinstance(tag_key, tuple):
-                tag_key = tag_key[0]
-            tags[tag_key] = float(value.get("p", 0.0))
-        for lab, prob in (self.all_probs or {}).items():
-            tag_key = key_builder(lab) if key_builder else f"{prefix}{lab}"
-            if isinstance(tag_key, tuple):
-                tag_key = tag_key[0]
-            if tag_key not in tags:
-                tags[tag_key] = float(prob)
-        return tags
-
     def to_head_outputs(
         self,
         head_info: ONNXHeadModel,

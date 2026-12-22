@@ -105,7 +105,6 @@ def test_public_facades_project_analytics_and_navidrome_by_uuid_without_leakage(
         assert second_analysis["balance"]["strict"] == [{"mood": "Second Song-strict", "count": 1}]
         assert "Second Song-strict" not in repr(first_analysis)
         assert "First Song-strict" not in repr(second_analysis)
-        assert first_analysis["dominant_vibes"] != second_analysis["dominant_vibes"]
 
         first_descriptor = descriptor_for_locator(db, first_locator)
         second_descriptor = descriptor_for_locator(db, second_locator)

@@ -244,7 +244,7 @@ class TestSafeWritePreflightClassification:
     """Pre-write ``OSError`` sites are classified into the structured fact."""
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_preflight_stat_stale_is_classified(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A stale-mount pre-flight ``os.stat`` failure is a classified storage_unavailable."""
         original = tmp_path / "song.mp3"
@@ -268,7 +268,7 @@ class TestSafeWritePreflightClassification:
         assert original.read_bytes() == _OLD_BYTES
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_temp_folder_mkdir_permission_is_classified(
         self,
         tmp_path: Path,
@@ -871,7 +871,7 @@ class TestSafeWriteMtimeGuard:
 
         assert result.success is False
         assert result.outcome == "modified_externally"
-        assert result.error == "file_modified_externally"
+        assert result.error == "modified_externally"
         assert result.new_mtime_ms is None
         # This abort is not a filesystem-fact classification (DD section 8.6).
         assert result.fs_fact is None
@@ -885,8 +885,8 @@ class TestSafeWriteMtimeGuard:
 class TestSafeWriteInvalidPath:
     """The public ``safe_write_tags`` invalid-path guard returns before touching disk."""
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_invalid_library_path_returns_failure_without_write(
         self,
         tmp_path: Path,
@@ -914,8 +914,8 @@ class TestSafeWriteInvalidPath:
         assert calls == []
         assert not target.exists()
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_invalid_library_path_without_library_reports_library_unresolved(
         self,
         tmp_path: Path,

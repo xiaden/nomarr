@@ -56,7 +56,7 @@ def client(app: FastAPI) -> TestClient:
 class TestConfigEndpoints:
     """Test config interface endpoints."""
 
-    @pytest.mark.spec("20261221-073411-a-configuration-change-through-the-web-api-is-applied-only-for-web-edita")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
     def test_update_config_returns_400_for_non_editable_key(
         self,
         client: TestClient,

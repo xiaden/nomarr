@@ -16,7 +16,7 @@ from nomarr.helpers.exceptions import DuplicateEntityError
 class TestUpdateLibraryMetadataComp:
     """Tests for ``UpdateLibraryMetadataComp``."""
 
-    @pytest.mark.spec("20261221-073410-a-library-name-is-unique")
+    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_update_duplicate_name_is_value_error(self) -> None:

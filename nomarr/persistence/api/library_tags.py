@@ -20,7 +20,7 @@ Domain boundary for locator-addressed song-tag operations:
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -30,6 +30,7 @@ from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     CalibrationMoodMarker,
+    HeadScore,
     MoodAssignments,
     MoodBatchResult,
     MoodReplacementCommand,
@@ -500,11 +501,16 @@ class LibraryTagsDb:
         song: SongIdentity,
         assignments: MoodAssignments | None,
         marker: CalibrationMoodMarker,
+        head_scores: tuple[HeadScore, ...] = (),
     ) -> MoodWriteResult:
-        """Replace one song's three mood tiers and marker in one owner transaction."""
-        command = MoodReplacementCommand(song=song, assignments=assignments, marker=marker)
+        """Replace one song's mood tiers, head scores and marker in one owner transaction."""
+        command = MoodReplacementCommand(song=song, assignments=assignments, marker=marker, head_scores=head_scores)
         result = self.replace_mood_tags_batch((command,))
-        published = LibraryTagsDb._mood_value_count(assignments) if result.status in {"UPDATED", "UNCHANGED"} else 0
+        published = (
+            LibraryTagsDb._mood_value_count(assignments) + len(head_scores)
+            if result.status in {"UPDATED", "UNCHANGED"}
+            else 0
+        )
         return MoodWriteResult(result.status, published)
 
     @staticmethod
@@ -669,12 +675,12 @@ class LibraryTagsDb:
         deleted = self._tag_repo.delete_tags_by_ids(orphaned_ids) if orphaned_ids else 0
         return TagCleanupResult(deleted=deleted, orphaned=len(orphaned_ids))
 
-    def count_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
+    def count_unowned_namespace_tags(self, namespace: str, keep: Callable[[str], bool]) -> tuple[int, int]:
         """Preview: ``(assignments, songs)`` that ``remove_unowned_namespace_tags`` would touch."""
-        return self._song_tag_repo.count_namespace_assignments_except(namespace, keep_names)
+        return self._song_tag_repo.count_namespace_assignments_except(namespace, keep)
 
-    def remove_unowned_namespace_tags(self, namespace: str, keep_names: Collection[str]) -> NomTagCleanResult:
-        """Remove *namespace* tag assignments not in *keep_names* and queue the files for rewrite.
+    def remove_unowned_namespace_tags(self, namespace: str, keep: Callable[[str], bool]) -> NomTagCleanResult:
+        """Remove *namespace* tag assignments whose name *keep* does not accept and queue the files for rewrite.
 
         In one transaction: delete the assignments and move each affected song
         that was ``tags_current`` to ``tags_not_fresh``, so the next tag write
@@ -682,7 +688,7 @@ class LibraryTagsDb:
         rows are then deleted.
         """
         try:
-            deleted_for = self._song_tag_repo.remove_namespace_assignments_except(namespace, keep_names)
+            deleted_for = self._song_tag_repo.remove_namespace_assignments_except(namespace, keep)
             song_ids = sorted(set(deleted_for))
             memberships = self._song_state_repo.get_song_states_for_songs(song_ids) if song_ids else {}
             current = [sid for sid in song_ids if STATE_TAGS_CURRENT in memberships.get(sid, set())]

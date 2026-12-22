@@ -165,7 +165,7 @@ class TestSongMoveAtomicIntent:
         assert _tag_assignment_count(inference_session, target) == association_before
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_path_uniqueness_conflict_raises_and_leaves_no_partial_state(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:
@@ -206,7 +206,7 @@ class TestSongMoveAtomicIntent:
         assert _tag_assignment_count(inference_session, target) == association_before
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061020-persistence-is-synchronous-uses-one-database-session-per-thread-and-repo")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     def test_normalized_path_uniqueness_conflict_rolls_back(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:

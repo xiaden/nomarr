@@ -104,7 +104,7 @@ class TestReplaceIdempotence:
         )
         song_tag_repo.replace_song_tags.assert_called_once()
 
-    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_replace_song_tags_missing_song_is_noop(self) -> None:
         db, _, song_tag_repo, song_repo, _ = _make_tags_db()
         song_repo.get_song_by_normalized_path.return_value = None
@@ -208,7 +208,6 @@ class TestRemoveAndOrphanCleanup:
 
 @pytest.mark.unit
 class TestSearchesAndStatistics:
-    @pytest.mark.spec("20261221-061057-songs-are-the-canonical-library-entity-and-persistence-domain-vocabulary")
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     def test_find_songs_with_numeric_tag_returns_domain_matches(self) -> None:
         db, _, song_tag_repo, _, _ = _make_tags_db()

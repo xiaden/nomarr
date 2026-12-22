@@ -11,12 +11,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_stats_comp import get_all_tag_stats_batched
-from nomarr.helpers.tag_key_mapping import (
-    is_versioned_ml_key,
-    make_navidrome_field_name,
-    make_short_tag_name,
-)
+from nomarr.helpers.tag_key_mapping import is_head_score, navidrome_field_name
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -35,8 +32,8 @@ def preview_tag_stats_workflow(db: Database) -> dict[str, dict[str, Any]]:
     - is_multivalue: bool
     - summary: string describing the tag values
     - total_count: number of files with this tag
-    - short_name: user-friendly display name for Navidrome UI
-    - field_name: TOML-safe field name for Navidrome config
+    - short_name: the name a file carries for the tag (nom:happy for a versioned head key)
+    - field_name: the Navidrome field name (nom_happy), as in the generated config
 
     Uses a batched database query for performance (single query instead of N queries).
 
@@ -50,16 +47,13 @@ def preview_tag_stats_workflow(db: Database) -> dict[str, dict[str, Any]]:
     logger.info("[navidrome] Computing tag statistics (batched query)...")
     stats_by_tag = get_all_tag_stats_batched(db)
 
-    # Add short_name and field_name to each tag's stats
+    # Add the file name and Navidrome field name to each tag's stats
+    file_names = load_file_tag_names(db)
     for tag_key, stats in stats_by_tag.items():
-        # Determine if numeric based on type
-        is_numeric = stats.get("type") in ("number", "integer")
-        short_name = make_short_tag_name(tag_key, is_numeric=is_numeric)
-        field_name = make_navidrome_field_name(short_name)
-
-        stats["short_name"] = short_name
-        stats["field_name"] = field_name
-        stats["is_versioned"] = is_versioned_ml_key(tag_key)
+        file_name = file_names.file_name(tag_key)
+        stats["short_name"] = file_name
+        stats["field_name"] = navidrome_field_name(file_name)
+        stats["is_versioned"] = is_head_score(tag_key)
 
     logger.info(f"[navidrome] Completed {len(stats_by_tag)} tag summaries")
     return stats_by_tag

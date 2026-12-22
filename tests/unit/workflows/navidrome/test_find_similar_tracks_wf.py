@@ -165,7 +165,7 @@ class TestFindSimilarTracksHappyPath:
         assert result["nomarr_file_key"] == "2"
         assert result["score"] == 0.0
 
-    @pytest.mark.spec("20261221-101950-a-generated-playlist-or-mix-lists-each-recording-once-and-never-its-seed")
+    @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
     @pytest.mark.unit
     def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
         """Requirement: similar tracks list each song once and never the seed song.
@@ -191,7 +191,7 @@ class TestFindSimilarTracksHappyPath:
 
         assert [r["nomarr_file_key"] for r in results] == ["songs/a.mp3", "songs/c.mp3"]
 
-    @pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
+    @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
     @pytest.mark.unit
     def test_spreads_out_an_artists_songs(self) -> None:
         """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp).

@@ -6,8 +6,9 @@ This module sits in the workflows layer and orchestrates:
 2. Combining results using Python set operations (AND = intersection, OR = union)
 
 Supports both:
-- Full versioned tag keys (nom:happy_essentia21-beta6-dev_...)
-- Short user-friendly names (nom-happy-raw) which resolve to versioned keys
+- Full versioned tag keys (nom:happy_musicnn_mood_happy-msd-musicnn-1)
+- File names (nom:happy, or its Navidrome field name nom_happy) which resolve to the
+  versioned keys stored under them
 """
 
 from __future__ import annotations
@@ -17,9 +18,10 @@ from typing import TYPE_CHECKING
 
 from nomarr.components.navidrome.tag_query_comp import (
     find_files_matching_tag,
-    resolve_short_to_versioned_keys,
+    resolve_field_to_storage_names,
 )
 from nomarr.helpers.dto.navidrome_dto import STANDARD_TAG_NAMES
+from nomarr.helpers.tag_key_mapping import navidrome_field_name
 
 logger = logging.getLogger(__name__)
 
@@ -94,16 +96,17 @@ def _resolve_tag_key(db: Database, tag_key: str) -> list[str]:
 
     Handles:
     - Standard tags (artist, album, year) - returned as-is
-    - Full versioned keys (nom:happy_essentia21...) - returned with nom: prefix
-    - Short names (nom-happy-raw) - resolved to versioned key(s)
+    - File names or Navidrome field names (nom:happy, nom_happy) - resolved to the
+      versioned keys stored under them
+    - Full versioned keys (nom:happy_musicnn_mood_happy-msd-musicnn-1) - returned with nom: prefix
 
     Args:
         db: Database instance
         tag_key: Tag key from user query
 
     Returns:
-        List of storage keys to query (usually 1, may be multiple if short name
-        maps to multiple versions)
+        List of storage keys to query (usually 1, several when a file name covers
+        more than one versioned key)
 
     """
     # Strip any existing "nom:" prefix for lookup
@@ -113,23 +116,14 @@ def _resolve_tag_key(db: Database, tag_key: str) -> list[str]:
     if raw_key in STANDARD_TAG_NAMES:
         return [raw_key]
 
-    # Check if this looks like a short name (nom-something or nom_something)
-    # Short names use hyphens, storage keys use underscores after nom:
-    if tag_key.startswith("nom-") or (tag_key.startswith("nom_") and "essentia" not in tag_key):
-        # Try to resolve short name to versioned key(s)
-        # Normalize: convert underscores to hyphens for lookup
-        short_name = tag_key.replace("_", "-")
-        versioned_keys = resolve_short_to_versioned_keys(short_name, db)
-        if versioned_keys:
-            logger.debug(f"[filter_engine] Resolved '{tag_key}' to {versioned_keys}")
-            return versioned_keys
-        # If no match found, treat as literal (maybe user knows the exact key)
-        logger.warning(f"[filter_engine] Short name '{tag_key}' not found, using as-is")
+    nom_key = tag_key if tag_key.startswith(("nom:", "nom_", "nom-")) else f"nom:{tag_key}"
+    storage_keys = resolve_field_to_storage_names(navidrome_field_name(nom_key), db)
+    if storage_keys:
+        logger.debug(f"[filter_engine] Resolved '{tag_key}' to {storage_keys}")
+        return storage_keys
 
-    # Full versioned key or unknown - ensure nom: prefix for nomarr tags
-    if not tag_key.startswith("nom:"):
-        return [f"nom:{tag_key}"]
-    return [tag_key]
+    # A full versioned key or an unknown name: query it as given, with the nom: prefix.
+    return [tag_key if tag_key.startswith("nom:") else f"nom:{tag_key}"]
 
 
 def _execute_single_condition(db: Database, condition: TagCondition) -> set[SongIdentity]:

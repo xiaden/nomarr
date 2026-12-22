@@ -33,7 +33,7 @@ def _db(stored: int | None) -> MagicMock:
     return db
 
 
-@pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
 def test_the_cap_grows_to_hold_what_the_arena_asked_for() -> None:
     db = _db(1000)
@@ -41,7 +41,7 @@ def test_the_cap_grows_to_hold_what_the_arena_asked_for() -> None:
     db.app.set_model_vram_limit.assert_called_once_with("model.onnx", 1800)
 
 
-@pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
 @pytest.mark.parametrize("stored", [None, 0])
 def test_an_unsettled_model_starts_small_never_uncapped(stored: int | None) -> None:
@@ -50,7 +50,7 @@ def test_an_unsettled_model_starts_small_never_uncapped(stored: int | None) -> N
     assert starting_vram_limit(2_000_000_000) == 2_000_000_000
 
 
-@pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
 def test_cuda_running_out_of_room_is_told_apart_from_the_arena_cap() -> None:
     assert is_gpu_resource_error(CUDNN_FULL)

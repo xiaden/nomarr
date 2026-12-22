@@ -173,6 +173,22 @@ class TestRenameTag:
         service.db.library.ensure_tag.assert_not_called()
         mock_relink.assert_not_called()
 
+    @pytest.mark.spec("20261221-073411-curation-edits-the-service-refuses-are-answered-400-with-the-service-s-r")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_refusal_texts_carry_no_tag_names_values_or_ids(self) -> None:
+        """Spec: the validation message is fixed client-safe text, never the tag handle's name or value."""
+        service = _make_service()
+        service.db.library.get_tag = MagicMock(return_value=None)
+        with pytest.raises(ValueError, match="Tag not found") as missing:
+            service.rename_tag(TagRef(name="secretname", value="secretvalue", namespace="default"), "x")
+        nom = TagRef(name="nom:secretname", value="secretvalue", namespace="nom")
+        _present(service, nom)
+        with pytest.raises(ValueError, match="read-only") as read_only:
+            service.rename_tag(nom, "x")
+        for raised in (missing, read_only):
+            assert "secret" not in str(raised.value)
+
     @pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
     @pytest.mark.unit
     @pytest.mark.mocked

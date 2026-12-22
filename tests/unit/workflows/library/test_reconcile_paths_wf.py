@@ -42,8 +42,8 @@ def _hydrated(path: str) -> HydratedSong:
 
 
 class TestRealReconcileLibraryPathsWorkflow:
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_real_component_delete_invalid_is_config_semantic_only(self) -> None:
@@ -129,7 +129,7 @@ class TestRealReconcileLibraryPathsWorkflow:
         assert result["unknown_status"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_real_component_delete_invalid_preserves_filesystem_derived_row(self) -> None:
@@ -189,7 +189,7 @@ class TestRealReconcileLibraryPathsWorkflow:
 class TestReconcileLibraryPathsWorkflow:
     """Tests for ``reconcile_library_paths_workflow``."""
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize("library_root", [None, ""])

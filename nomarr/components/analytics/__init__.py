@@ -9,9 +9,7 @@ from nomarr.helpers.dto.analytics_dto import (
 )
 
 from .analytics_comp import (
-    DominantVibeResult,
     compute_artist_tag_profile,
-    compute_dominant_vibes,
     compute_mood_distribution,
     compute_tag_co_occurrence,
     compute_tag_correlation_matrix,
@@ -20,12 +18,10 @@ from .analytics_comp import (
 
 __all__ = [
     "ArtistTagProfile",
-    "DominantVibeResult",
     "MoodDistributionData",
     "TagCoOccurrenceData",
     "TagCorrelationData",
     "compute_artist_tag_profile",
-    "compute_dominant_vibes",
     "compute_mood_distribution",
     "compute_tag_co_occurrence",
     "compute_tag_correlation_matrix",

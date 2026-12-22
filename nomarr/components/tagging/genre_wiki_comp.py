@@ -17,6 +17,9 @@ from urllib.parse import quote
 
 import requests
 
+from nomarr.helpers.checked_redirect_helper import RedirectRefusedError, get_within_hosts
+from nomarr.helpers.constants import WIKI_HOSTS, WIKI_MAX_REDIRECTS
+
 USER_AGENT = "Nomarr (self-hosted music tagger)"
 _TIMEOUT = 6.0
 _WIKIDATA = "https://www.wikidata.org/w/api.php"
@@ -43,8 +46,16 @@ class GenreWiki:
 
 def _get(session: requests.Session, url: str, params: dict[str, str] | None = None) -> dict:
     try:
-        response = session.get(url, params=params, timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT})
-    except requests.RequestException as e:
+        response = get_within_hosts(
+            session.get,
+            url,
+            hosts=WIKI_HOSTS,
+            max_redirects=WIKI_MAX_REDIRECTS,
+            params=params,
+            timeout=_TIMEOUT,
+            headers={"User-Agent": USER_AGENT},
+        )
+    except (requests.RequestException, RedirectRefusedError) as e:
         raise GenreWikiUnavailableError(str(e)) from e
     if response.status_code == 404:
         return {}

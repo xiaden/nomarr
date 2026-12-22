@@ -20,7 +20,7 @@ pytestmark = pytest.mark.unit
 class TestComputeModelSetHash:
     """Tests for compute_model_set_hash()."""
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_hash_is_deterministic(self):
         """Same models directory produces same hash."""
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -38,7 +38,7 @@ class TestComputeModelSetHash:
             empty_hash = compute_model_set_hash(tempfile.mkdtemp())
             assert hash1 != empty_hash
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_hash_changes_with_different_files(self):
         """Hash changes when model files change."""
         with tempfile.TemporaryDirectory() as tmpdir1, tempfile.TemporaryDirectory() as tmpdir2:
@@ -65,7 +65,7 @@ class TestComputeModelSetHash:
 class TestGetOrRunCapacityProbe:
     """Tests for get_or_run_capacity_probe()."""
 
-    @pytest.mark.spec("20261221-061019-ml-workers-admit-model-execution-only-against-measured-or-conservative-r")
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_returns_cached_estimate_when_exists(self):
         """Returns cached estimate if it exists for the model hash."""
         mock_db = MagicMock()

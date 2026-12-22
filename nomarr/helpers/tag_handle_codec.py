@@ -149,7 +149,7 @@ def decode_tag_handle(handle: str) -> TagRef:
     except (TypeError, ValueError) as exc:
         # Blank name or invalid namespace surfaced through the value object's
         # own validation, mapped to the codec's contract error.
-        raise TagHandleError(f"invalid tag identity in handle: {exc}") from exc
+        raise TagHandleError("tag handle carries an invalid tag identity") from exc
     # Canonicality gate: re-serialise the TagRef-normalised identity canonically
     # and require byte equality with the original payload. This rejects blank
     # namespaces (normalised to 'default'), non-canonical key order/whitespace,

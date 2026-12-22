@@ -41,7 +41,7 @@ WORKFLOWS = (
 class TestScanPreflightFailureRecovery:
     """Preflight failures must not strand a library in the scanning state."""
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -63,7 +63,7 @@ class TestScanPreflightFailureRecovery:
         assert "does not exist" in mock_progress.call_args.kwargs["scan_error"]
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -94,8 +94,8 @@ class TestScanPreflightFailureRecovery:
         assert mock_progress.call_args.kwargs["scan_error"] == "library gone"
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
@@ -121,8 +121,8 @@ class TestScanPreflightFailureRecovery:
         assert "permission_denied" in mock_progress.call_args.kwargs["scan_error"]
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-    @pytest.mark.spec("20261221-061019-library-lifecycle-admission-serializes-scans-hydration-and-tag-writes")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)

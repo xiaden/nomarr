@@ -32,7 +32,7 @@ def _untyped_claim(song_id: int, worker_id: str, claimed_at_ms: int) -> WorkerCl
 class TestCleanupStaleClaims:
     """Tests for cleanup_stale_claims."""
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     def test_uses_complete_removal_intent(self) -> None:
         mock_db = MagicMock()
@@ -60,7 +60,7 @@ class TestCleanupStaleClaims:
 class TestDiscoverAndClaimFile:
     """Tests for the combined discover+claim helper."""
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     def test_returns_file_id_when_discovered_and_claimed(self) -> None:
         mock_db = MagicMock()
@@ -80,7 +80,7 @@ class TestDiscoverAndClaimFile:
         mock_discover.assert_called_once_with(mock_db)
         mock_claim.assert_called_once_with(mock_db, _identity(123), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     def test_returns_none_when_claim_conflicts(self) -> None:
         mock_db = MagicMock()

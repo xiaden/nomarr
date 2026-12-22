@@ -38,6 +38,9 @@ def _carrying(assignments: Iterable[SongTagAssignment], tag: TagRef) -> bool:
     )
 
 
+_NOM_READ_ONLY = "Tags with 'nom:' prefix are read-only and cannot be edited"
+
+
 class TaggingCurationMixin:
     """Mixin providing tag curation methods."""
 
@@ -70,7 +73,7 @@ class TaggingCurationMixin:
         payload = decode_song_locator(token)
         library = self.db.library.get_library_by_uuid(payload.library_uuid)
         if library is None:
-            msg = f"Unknown library for song locator: {payload.library_uuid}"
+            msg = "Unknown library for song locator"
             raise ValueError(msg)
         return SongIdentity(
             library=LibraryIdentity(
@@ -99,10 +102,10 @@ class TaggingCurationMixin:
     def _reject_nom_prefix(name: str | None = None, *, identity: TagRef | None = None) -> None:
         """Raise ValueError if the tag or name has the read-only nom: prefix (ADR-009)."""
         if name is not None and name.startswith("nom:"):
-            msg = f"Tags with 'nom:' prefix are read-only and cannot be edited: name={name}"
+            msg = _NOM_READ_ONLY
             raise ValueError(msg)
         if identity is not None and identity.name.startswith("nom:"):
-            msg = f"Tags with 'nom:' prefix are read-only and cannot be edited: {identity.name}={identity.value}"
+            msg = _NOM_READ_ONLY
             raise ValueError(msg)
 
     def _get_tag_or_error(self, identity: TagRef) -> TagRef:
@@ -118,7 +121,7 @@ class TaggingCurationMixin:
         """
         resolved = self.db.library.get_tag(identity)
         if resolved is None:
-            msg = f"Tag not found: {identity.name}={identity.value}"
+            msg = "Tag not found"
             raise ValueError(msg)
         return resolved
 

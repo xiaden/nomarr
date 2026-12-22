@@ -90,7 +90,14 @@ def test_short_link_redirect_loop_is_refused(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
-@pytest.mark.parametrize("end", ["https://www.deezer.com/us/playlist/12ab", "https://www.deezer.com/soon"])
+@pytest.mark.parametrize(
+    "end",
+    [
+        "https://www.deezer.com/us/playlist/12ab",
+        "https://www.deezer.com/soon",
+        "https://www.deezer.com/us/playlist/\u0661\u0662\u0663",
+    ],
+)
 def test_short_link_without_numeric_playlist_id_is_refused(monkeypatch: pytest.MonkeyPatch, end: str) -> None:
     """Spec: an end URL without a numeric playlist id is refused.
 
@@ -100,8 +107,8 @@ def test_short_link_without_numeric_playlist_id_is_refused(monkeypatch: pytest.M
         deezer.resolve_short_link("https://link.deezer.com/s/abc")
 
 
-@pytest.mark.spec("20261222-014954-deezer-playlist-reads-go-only-to-api-deezer-com")
-@pytest.mark.parametrize("playlist_id", ["1/../../user/2", "12?x=1", "", "abc"])
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.parametrize("playlist_id", ["1/../../user/2", "12?x=1", "", "abc", "\u0661\u0662\u0663"])
 def test_non_numeric_playlist_id_is_refused_before_any_request(
     monkeypatch: pytest.MonkeyPatch, playlist_id: str
 ) -> None:
@@ -117,7 +124,7 @@ def test_non_numeric_playlist_id_is_refused_before_any_request(
         deezer.fetch_deezer_playlist(playlist_id)
 
 
-@pytest.mark.spec("20261222-014954-deezer-playlist-reads-go-only-to-api-deezer-com")
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
 def test_api_redirect_is_not_followed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Spec: a redirect from the Deezer API is not followed.
 

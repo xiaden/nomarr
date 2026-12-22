@@ -113,7 +113,6 @@ class TestUserConfigSemantics:
 
 class TestNoTransactionSessionSurface:
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.unit
     def test_facade_exposes_no_transaction_or_session_handles(self, app_db: AppDb) -> None:
         """AppDb meta intents never leak a transaction/session to callers."""

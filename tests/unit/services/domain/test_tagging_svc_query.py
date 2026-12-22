@@ -116,7 +116,7 @@ class TestGetTagSongs:
             ((electronic,), {"limit": None}),
         ]
 
-    @pytest.mark.spec("20261221-102010-persistence-reports-a-missing-library-song-scan-folder-or-tag-per-call-s")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_missing_natural_identity_returns_empty_result(self) -> None:

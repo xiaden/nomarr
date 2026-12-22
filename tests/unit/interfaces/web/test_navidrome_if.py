@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from nomarr.facades.navidrome import DescriptorResolution
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.interfaces.api.auth import verify_session
@@ -28,30 +29,34 @@ class TestNavidromePushPlaylistEndpoint:
 
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     def test_push_playlist_returns_descriptors(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
-        mock_navidrome_service.resolve_files_to_descriptors.return_value = {
-            _TOKEN_A: {
-                "title": "Song A",
-                "artist": "Artist A",
-                "album": "Album A",
-                "album_artist": "Artist A",
-                "duration_ms": 200000,
-                "track_number": 1,
-                "disc_number": 1,
-                "year": 2020,
-                "nomarr_file_key": "f1",
+        mock_navidrome_service.resolve_files_to_descriptors.return_value = DescriptorResolution(
+            missing_songs=0,
+            refused_songs=0,
+            descriptors={
+                _TOKEN_A: {
+                    "title": "Song A",
+                    "artist": "Artist A",
+                    "album": "Album A",
+                    "album_artist": "Artist A",
+                    "duration_ms": 200000,
+                    "track_number": 1,
+                    "disc_number": 1,
+                    "year": 2020,
+                    "nomarr_file_key": "f1",
+                },
+                _TOKEN_B: {
+                    "title": "Song B",
+                    "artist": "Artist B",
+                    "album": "Album B",
+                    "album_artist": "Artist B",
+                    "duration_ms": None,
+                    "track_number": None,
+                    "disc_number": None,
+                    "year": None,
+                    "nomarr_file_key": "f2",
+                },
             },
-            _TOKEN_B: {
-                "title": "Song B",
-                "artist": "Artist B",
-                "album": "Album B",
-                "album_artist": "Artist B",
-                "duration_ms": None,
-                "track_number": None,
-                "disc_number": None,
-                "year": None,
-                "nomarr_file_key": "f2",
-            },
-        }
+        )
 
         response = client.post(
             "/api/web/navidrome/playlist/push",

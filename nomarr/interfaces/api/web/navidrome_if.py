@@ -189,15 +189,18 @@ async def web_navidrome_push_playlist(
         for fid in request.file_ids:
             decode_song_locator_or_400(fid)
         file_ids = list(request.file_ids)
-        descriptor_map = await asyncio.to_thread(
+        resolution = await asyncio.to_thread(
             navidrome_service.resolve_files_to_descriptors,
             file_ids,
         )
+        descriptor_map = resolution.descriptors
         songs = [TrackDescriptorResponse(**descriptor_map[fid]) for fid in file_ids if fid in descriptor_map]
         return PushStaticPlaylistResponse(
             playlist_name=request.playlist_name,
             songs=songs,
             track_count=len(songs),
+            missing_songs=resolution.missing_songs,
+            refused_songs=resolution.refused_songs,
         )
     except HTTPException:
         raise

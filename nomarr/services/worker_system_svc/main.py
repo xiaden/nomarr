@@ -248,9 +248,6 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         self._healthy_reset_timers.clear()
         for worker in self._workers:
             worker.stop()
-        if self.health_monitor:
-            for worker in self._workers:
-                self.health_monitor.unregister_component(worker.worker_id)
         for worker in self._workers:
             worker.join(timeout=timeout_sec)
             if worker.is_alive():
@@ -269,7 +266,18 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                     )
                     worker.kill()
                     worker.join(timeout=0.5)
-        for worker in self._workers:
+        stopped = [worker for worker in self._workers if not worker.is_alive()]
+        live = [worker for worker in self._workers if worker.is_alive()]
+        for worker in live:
+            logger.error(
+                "[WorkerSystemService] Worker %s (pid=%s) remains alive after kill; keeping it tracked",
+                worker.worker_id,
+                worker.pid,
+            )
+        if self.health_monitor:
+            for worker in stopped:
+                self.health_monitor.unregister_component(worker.worker_id)
+        for worker in stopped:
             try:
                 release_worker_promises(self.db, worker.worker_id)
             except Exception:
@@ -278,9 +286,12 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                     worker.worker_id,
                     exc_info=True,
                 )
-        self._workers.clear()
-        self._started = False
-        logger.info("[WorkerSystemService] All workers stopped")
+        self._workers = live
+        self._started = bool(live)
+        if live:
+            logger.warning("[WorkerSystemService] %d worker(s) could not be stopped", len(live))
+        else:
+            logger.info("[WorkerSystemService] All workers stopped")
 
     def add_workers(self, count: int) -> None:
         """Add worker processes to the pool dynamically.

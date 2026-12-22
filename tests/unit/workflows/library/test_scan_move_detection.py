@@ -842,7 +842,7 @@ class TestCandidateSourcePresent:
     relocation origin: only a genuinely absent source qualifies. A source parent
     that is unreconciled or inside an uninspected scope is never absent."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unreconciled_root_folder_presumes_present_even_when_absent(self) -> None:
         """The root folder ``""`` as an unreconciled path keeps a root-level source
@@ -851,14 +851,14 @@ class TestCandidateSourcePresent:
         assert _authorize_source("track.flac").presence != "absent"
         assert _authorize_source("sub/dir/track.flac", unreconciled={""}).presence != "absent"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_present_path_is_present_and_absent_path_is_not(self) -> None:
         present = _authorize_source("f1/a.flac", reconciled={"f1": frozenset({"a.flac"})})
         absent = _authorize_source("f1/a.flac", reconciled={"f1": frozenset({"b.flac"})})
         assert present.presence == "present"
         assert absent.presence == "absent"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unreconciled_parent_folder_short_circuits_absent_path(self) -> None:
         fact = _authorize_source(
@@ -868,7 +868,7 @@ class TestCandidateSourcePresent:
         )
         assert fact.presence != "absent"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_discovery_uninspected_ancestor_blocks_absent_source(self) -> None:
         fact = _authorize_source(
@@ -878,7 +878,7 @@ class TestCandidateSourcePresent:
         )
         assert fact.presence != "absent"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_reconciled_parent_is_not_blocked_by_unrelated_cache_scope(self) -> None:
         fact = _authorize_source(
             "good/a.flac",
@@ -1250,7 +1250,7 @@ class TestUnreadableFolderReconciliation:
     mocked-caller seam (patched ``scan_folder_files`` raising) and the real-caller
     seam (the real component with a failing ``os.listdir``)."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_unreadable_folder_is_unreconciled_and_preserves_rows(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1272,7 +1272,7 @@ class TestUnreadableFolderReconciliation:
         assert result["files_failed"] == 2
         assert any("broken" in warning for warning in result["warnings"])
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_real_folder_read_failure_is_unreconciled_and_preserves_rows(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1450,7 +1450,7 @@ class TestOrphanRecoverySweep:
         assert parent_row.path not in removed
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_nested_row_under_uninspected_root(self) -> None:
         """An uninspected ROOT (``{""}``) preserves a top-level folder's absent row.
@@ -1541,7 +1541,7 @@ class TestUninspectedDiscoveryScope:
     protect a descendant candidate from relocation sourcing. Only the ordinary
     unreconciled (failed-walk/cache-skip) scope is immediate-parent-only."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_rows_in_folder_that_failed_discovery(self) -> None:
         """A row directly in a folder whose discovery failed is preserved by the
@@ -1579,7 +1579,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_preserves_descendant_of_uninspected_ancestor(self) -> None:
         """An absent descendant row is preserved by the orphan sweep via the
@@ -1667,7 +1667,7 @@ class TestUninspectedDiscoveryScope:
         assert result["files_moved"] == 0
         assert result["files_added"] == 1
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_full_scan_does_not_treat_tracked_descendant_of_uninspected_ancestor_as_vanished(self) -> None:
         """A TRACKED descendant of an uninspected ancestor must not be classified
@@ -1805,7 +1805,7 @@ class TestCorroboratedAbsenceEscalation:
     to unreconciled; isolated per-file failures stay per-file and never manufacture
     absence."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_isolated_per_file_failure_does_not_poison_folder(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1830,7 +1830,7 @@ class TestCorroboratedAbsenceEscalation:
         assert result["files_failed"] == 1
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_mount_level_escalation_removes_nothing_from_folder(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1848,7 +1848,7 @@ class TestCorroboratedAbsenceEscalation:
         assert result["files_removed"] == 0
         assert result["files_failed"] >= 1
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_absent_basename_removed_while_stat_failed_entry_preserved(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1870,7 +1870,7 @@ class TestCorroboratedAbsenceEscalation:
         assert failed.path not in removed
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_vanished_folder_rows_removed_via_folder_level_witness(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1890,7 +1890,7 @@ class TestCorroboratedAbsenceEscalation:
         assert row.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_row_under_unenumerated_ancestor_is_preserved(self, workflow: tuple[Any, Any]) -> None:
         module, run = workflow
@@ -1922,7 +1922,7 @@ class TestRealComponentAbsenceCorroboration:
     mount-level ``os.stat`` failure.
     """
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_real_file_upserted_and_deleted_row_corroborated_absent(
         self, workflow: tuple[Any, Any], tmp_path: Path
@@ -1940,7 +1940,7 @@ class TestRealComponentAbsenceCorroboration:
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     def test_mount_level_stat_failure_removes_nothing(self, workflow: tuple[Any, Any], tmp_path: Path) -> None:
         module, run = workflow

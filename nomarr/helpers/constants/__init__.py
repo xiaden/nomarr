@@ -20,6 +20,7 @@ from .file_states import (
     STATE_VECTORS_EXTRACTED,
     STATE_WRITTEN,
 )
+from .lookups import WIKI_HOSTS, WIKI_MAX_REDIRECTS
 from .navidrome_plugin_api import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
 from .pipeline_states import (
     CAL_AXIS,
@@ -94,6 +95,8 @@ __all__ = [
     "STATE_VECTORS_EXTRACTED",
     "STATE_WRITTEN",
     "VALID_PIPELINE_TRANSITIONS",
+    "WIKI_HOSTS",
+    "WIKI_MAX_REDIRECTS",
     "WRITE_AXIS",
     "WRITE_COMPLETE",
     "WRITE_IN_PROGRESS",

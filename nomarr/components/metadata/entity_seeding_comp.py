@@ -1,7 +1,7 @@
 """Entity seeding component - derive entities from raw metadata tags.
 
 Derives entity/tag relationship mappings (artist, artists, album, title, label,
-genre, year) from raw extraction metadata for callers that need
+genre, year, isrc) from raw extraction metadata for callers that need
 pre-prepared entity tags — e.g. the hydration intent via
 :func:`extract_entity_tag_mapping`, and manual sync workflows.  This module
 is compute-only: it never writes to the database.
@@ -11,7 +11,7 @@ from typing import Any
 
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
-_ENTITY_TAG_KEYS = ("artist", "artists", "album", "album_artist", "title", "label", "genre", "year")
+_ENTITY_TAG_KEYS = ("artist", "artists", "album", "album_artist", "title", "label", "genre", "year", "isrc")
 
 
 def _extract_entity_tags(metadata: dict[str, Any]) -> dict[str, Any]:
@@ -33,7 +33,7 @@ def _build_song_tag_entries(tags: dict[str, Any]) -> list[dict[str, Any]]:
     Returns a list with zero or one entry. Each entry carries only a
     ``"tags"`` key, a list of flat ``{name, value}`` payloads derived from the
     entity tag mappings: artist (primary) + artists (multi), album, title,
-    label, genre, and year (coerced to int). The song is addressed by the
+    label, genre, year (coerced to int) and isrc. The song is addressed by the
     caller's ``SongIdentity`` locator; no generated id or row handle is carried
     here.
 
@@ -100,6 +100,11 @@ def _build_song_tag_entries(tags: dict[str, Any]) -> list[dict[str, Any]]:
         year_int = year_raw if isinstance(year_raw, int) else int(year_raw)
         tag_payloads.append({"name": "year", "value": year_int})
 
+    # — isrc (singular) —
+    isrc_raw = tags.get("isrc")
+    if isrc_raw:
+        tag_payloads.append({"name": "isrc", "value": isrc_raw[0] if isinstance(isrc_raw, list) else isrc_raw})
+
     if not tag_payloads:
         return []
 
@@ -126,7 +131,7 @@ def extract_entity_tag_mapping(metadata: dict[str, Any]) -> dict[str, list[str |
 
     Produces the shape expected by the hydration intent's ``entity_tags``
     member (``Mapping[str, Sequence[str | int | float]]``): keys are entity tag
-    names (artist, artists, album, title, label, genre, year) and values are
+    names (artist, artists, album, title, label, genre, year, isrc) and values are
     the corresponding lists of tag values. Includes the canonical title tag
     used by read-side metadata hydration. Reuses the canonical entity-tag
     derivation from :func:`_build_song_tag_entries`; does not touch the DB.

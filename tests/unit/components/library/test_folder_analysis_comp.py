@@ -32,7 +32,7 @@ def _make_library(tmp_path: Path) -> Path:
 @pytest.mark.mocked
 class TestDiscoverLibraryFoldersUninspected:
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_walk_error_is_recorded_as_uninspected_while_folders_returned(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -58,7 +58,7 @@ class TestDiscoverLibraryFoldersUninspected:
         assert result.uninspected_rel_paths == {"bad"}
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_measurement_oserror_is_recorded_and_folder_excluded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -85,7 +85,7 @@ class TestDiscoverLibraryFoldersUninspected:
         assert result.uninspected_rel_paths == {"bad"}
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_enumeration_oserror_is_recorded_when_mtime_succeeds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -130,7 +130,7 @@ def _stat_raising_for(target: Any, error: OSError) -> Any:
 class TestEnumeratedEntriesAndMeasurement:
     """Discovery records raw listings and surfaces per-file measurement failures (RED)."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_enumerated_entries_records_raw_names_for_every_walked_directory(self, tmp_path: Path) -> None:
         root = _make_library(tmp_path)
         (root / "a.mp3").write_bytes(b"x")
@@ -150,7 +150,7 @@ class TestEnumeratedEntriesAndMeasurement:
         assert result.enumerated_entries["empty"] == {"readme.txt"}
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_folder_whose_audio_entries_all_fail_is_still_emitted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -210,7 +210,7 @@ class TestEnumeratedEntriesAndMeasurement:
         assert result.uninspected_rel_paths == set()
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
     def test_mount_level_per_file_failure_marks_folder_uninspected(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error_number: int

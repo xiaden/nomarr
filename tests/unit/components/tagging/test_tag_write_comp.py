@@ -81,6 +81,20 @@ class TestSetSongTagsBatch:
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
+    def test_an_entry_namespace_is_the_namespace_its_values_are_stored_in(self) -> None:
+        mock_db = MagicMock()
+        song = _song_identity(1)
+        mock_db.library.list_song_tags_for_songs.return_value = {}
+
+        set_song_tags_batch(mock_db, [{"song": song, "name": "nom:source", "values": ["X"], "namespace": "nom"}])
+
+        mock_db.library.replace_song_tags.assert_called_once_with(
+            song, [SongTagAssignment(name="nom:source", value="X", namespace="nom")]
+        )
+
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_processes_multiple_entries_per_song_with_single_replace(self) -> None:
         mock_db = MagicMock()
         entries = [

@@ -121,11 +121,11 @@ class TestKnownModelsLabelOrdering:
 class TestGetKnownOutputs:
     """Tests for ``get_known_outputs``."""
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_returns_none_for_unknown_stem(self) -> None:
         assert get_known_outputs("unknown-model-1") is None
 
-    @pytest.mark.spec("20261221-061056-only-fully-configured-registered-ml-heads-may-produce-nomarr-tags")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
     def test_returns_label_list_for_known_stem(self) -> None:
         result = get_known_outputs("voice_instrumental-msd-musicnn-1")
         assert result is not None

@@ -16,7 +16,11 @@ from sqlalchemy import BigInteger, Float, and_, case, cast, delete, exists, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
-from nomarr.helpers.dataclasses.song_tag_dataclass import NOMARR_GENERATED_TAG_NAMES, MoodBatchResult
+from nomarr.helpers.dataclasses.song_tag_dataclass import (
+    MoodBatchResult,
+    is_nomarr_generated_tag,
+    is_nomarr_owned_tag,
+)
 from nomarr.helpers.dto.repo_dto import NumericSongTagMatchRow, SongRow
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
@@ -27,7 +31,7 @@ from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import insert_one
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Sequence
 
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
@@ -52,9 +56,6 @@ _T: Table = Tag.__table__  # type: ignore[assignment]  # Model.__table__ is type
 _ST: Table = SongTag.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
 _S: Table = Song.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
 _MM: Table = SongMoodCalibrationMarker.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
-
-#: Complete mood tier tag names owned by the repository (namespace ``nom``).
-_MOOD_TAG_NAMES = tuple(sorted(NOMARR_GENERATED_TAG_NAMES))  # tiers and retired shares: what the mood owner replaces
 
 
 def _tag_row_to_dto(row: Row) -> dict[str, Any]:
@@ -225,6 +226,7 @@ class SongTagRepository:
         edges: list[dict[str, Any]],
         *,
         song_ids: list[int] | None = None,
+        keep_nomarr_owned: bool = False,
     ) -> None:
         """Set-based full-replace of song↔tag edges across many songs.
 
@@ -243,6 +245,11 @@ class SongTagRepository:
         Args:
             edges: Flat list of edge dicts.  ``confidence`` defaults to
                    ``1.0`` and ``source`` to ``"nomarr"`` when omitted.
+            song_ids: Songs to replace even when *edges* is empty.
+            keep_nomarr_owned: Leave each song's ``nom`` mood tiers and head
+                   scores (``is_nomarr_owned_tag``) in place: their owner
+                   (``replace_mood_tags``) alone writes them, so a replacement
+                   that comes from file contents must not delete them.
 
         """
         affected_song_ids = list(dict.fromkeys(song_ids or [int(e["song_id"]) for e in edges]))
@@ -264,9 +271,28 @@ class SongTagRepository:
                 },
             )
         rows = list(deduped.values())
-        self._session.execute(delete(_ST).where(_ST.c.song_id.in_(affected_song_ids)))
+        stmt = delete(_ST).where(_ST.c.song_id.in_(affected_song_ids))
+        if keep_nomarr_owned:
+            owned_tag_ids = self._nomarr_owned_tag_ids(affected_song_ids)
+            if owned_tag_ids:
+                stmt = stmt.where(_ST.c.tag_id.not_in(owned_tag_ids))
+        self._session.execute(stmt)
         if rows:
-            self._session.execute(pg_insert(_ST).values(rows))
+            insert_stmt = pg_insert(_ST).values(rows)
+            if keep_nomarr_owned:
+                # A kept owner edge may also be in *edges*: it stays as it is.
+                insert_stmt = insert_stmt.on_conflict_do_nothing(index_elements=["song_id", "tag_id"])
+            self._session.execute(insert_stmt)
+
+    def _nomarr_owned_tag_ids(self, song_ids: list[int]) -> list[int]:
+        """Ids of the owner-written ``nom`` tags (mood tiers, head scores) the songs carry."""
+        found = self._session.execute(
+            select(_T.c.id, _T.c.name)
+            .join(_ST, _T.c.id == _ST.c.tag_id)
+            .where(_ST.c.song_id.in_(song_ids), _T.c.namespace == "nom")
+            .distinct()
+        ).all()
+        return [int(tag_id) for tag_id, name in found if is_nomarr_owned_tag(name)]
 
     def replace_song_tags(self, song_id: int, tags: list[dict[str, Any]]) -> None:
         """Delete all existing tag assignments for a song and insert new ones."""
@@ -374,6 +400,9 @@ class SongTagRepository:
                         for value in values:
                             desired.add(("nom", tier, value))
                             tag_rows.append({"namespace": "nom", "name": tier, "value": value})
+                for score in command.head_scores:
+                    desired.add(("nom", score.name, score.value))
+                    tag_rows.append({"namespace": "nom", "name": score.name, "value": score.value})
                 desired_by_song[song_id] = desired
 
             tag_ids = self._tag_repo.get_or_create_tags_batch(tag_rows)
@@ -385,15 +414,14 @@ class SongTagRepository:
                     _ST.c.id,
                 )
                 .join(_T, _T.c.id == _ST.c.tag_id)
-                .where(
-                    _ST.c.song_id.in_(scope_song_ids),
-                    _T.c.namespace == "nom",
-                    _T.c.name.in_(_MOOD_TAG_NAMES),
-                )
+                .where(_ST.c.song_id.in_(scope_song_ids), _T.c.namespace == "nom")
             ).all()
+            # What the owner replaces: mood tiers, retired shares and head scores (one rule,
+            # ``is_nomarr_generated_tag``); every other ``nom:`` tag is left alone.
             existing_by_song: dict[int, dict[tuple[str, str, str], int]] = {sid: {} for sid in scope_song_ids}
             for row in existing:
-                existing_by_song[int(row[0])][("nom", row[1], row[2])] = int(row[3])
+                if is_nomarr_generated_tag(row[1]):
+                    existing_by_song[int(row[0])][("nom", row[1], row[2])] = int(row[3])
 
             # Obsolete assignments go by their own row id: a (song_id, tag_id) tuple IN
             # list hits Postgres "stack depth limit exceeded" above ~7,500 pairs, which a
@@ -454,13 +482,16 @@ class SongTagRepository:
                     )
                 )
 
-            changed_count = sum(1 for changed in changed_by_song.values() if changed)
+            changed_songs = tuple(command.song for command in commands if changed_by_song[song_ids[command.song]])
+            changed_count = len(changed_songs)
         # A commit that fails, even with an unknown outcome, is retried by the caller:
         # the next attempt re-reads what (if anything) landed and writes the rest.
         self._session.commit()
         command_count = len(commands) + len(missing_songs)
         if changed_count:
-            return MoodBatchResult("UPDATED", command_count, changed_count, missing_songs=missing_songs)
+            return MoodBatchResult(
+                "UPDATED", command_count, changed_count, missing_songs=missing_songs, changed_songs=changed_songs
+            )
         return MoodBatchResult("UNCHANGED", command_count, missing_songs=missing_songs)
 
     def _lock_mood_song_rows(self, song_ids: Sequence[int]) -> None:
@@ -963,27 +994,26 @@ class SongTagRepository:
             result = self._session.execute(stmt)
             return [(str(r._mapping["matched_tag_value"]), _row_to_dto(r)) for r in result.all()]
 
-    def _unowned_assignments(self, namespace: str, keep_names: Collection[str]) -> Any:
-        return (
-            select(_ST.c.song_id, _ST.c.tag_id)
-            .join(_T, _T.c.id == _ST.c.tag_id)
-            .where(_T.c.namespace == namespace, _T.c.name.not_in(list(keep_names)))
-        )
+    def _unowned_tag_ids(self, namespace: str, keep: Callable[[str], bool]) -> Any:
+        """Ids of the *namespace* tags whose name *keep* does not accept."""
+        names = self._session.execute(select(_T.c.name).where(_T.c.namespace == namespace).distinct()).scalars().all()
+        dropped = [name for name in names if not keep(name)]
+        return select(_T.c.id).where(_T.c.namespace == namespace, _T.c.name.in_(dropped))
 
-    def count_namespace_assignments_except(self, namespace: str, keep_names: Collection[str]) -> tuple[int, int]:
-        """``(assignments, songs)`` in *namespace* whose tag name is not in *keep_names*."""
-        sub = self._unowned_assignments(namespace, keep_names).subquery()
+    def count_namespace_assignments_except(self, namespace: str, keep: Callable[[str], bool]) -> tuple[int, int]:
+        """``(assignments, songs)`` in *namespace* whose tag name *keep* does not accept."""
         with map_persistence_exceptions(self._session):
+            sub = select(_ST.c.song_id).where(_ST.c.tag_id.in_(self._unowned_tag_ids(namespace, keep))).subquery()
             row = self._session.execute(select(func.count(), func.count(func.distinct(sub.c.song_id)))).one()
             return int(row[0]), int(row[1])
 
-    def remove_namespace_assignments_except(self, namespace: str, keep_names: Collection[str]) -> list[int]:
-        """Delete *namespace* assignments whose tag name is not in *keep_names* (no commit).
+    def remove_namespace_assignments_except(self, namespace: str, keep: Callable[[str], bool]) -> list[int]:
+        """Delete *namespace* assignments whose tag name *keep* does not accept (no commit).
 
         Returns the song id of every deleted assignment; the caller commits.
         """
-        tag_ids = select(_T.c.id).where(_T.c.namespace == namespace, _T.c.name.not_in(list(keep_names)))
         with map_persistence_exceptions(self._session):
+            tag_ids = self._unowned_tag_ids(namespace, keep)
             result = self._session.execute(delete(_ST).where(_ST.c.tag_id.in_(tag_ids)).returning(_ST.c.song_id))
             return [int(row[0]) for row in result.all()]
 

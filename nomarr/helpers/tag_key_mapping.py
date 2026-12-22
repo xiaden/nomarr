@@ -1,141 +1,116 @@
-"""Tag key mapping utilities for Navidrome integration.
+"""The one place that maps a database tag name to the name a file carries.
 
-Maps between model-tag storage keys and short display names (UX).
+The database keeps each ML head's score under its versioned key
+(``HeadInfo.build_versioned_tag_key``)::
 
-Model key pattern (from ml_head_dto.HeadInfo.build_versioned_tag_key):
-    {label}_{backbone}_{model_stem}
-    Example: happy_yamnet_mood_happy
+    nom:{label}_{backbone}_{model_stem}
+    nom:not_happy_musicnn_mood_happy-msd-musicnn-1
 
-Stored with nom: prefix:
-    nom:happy_yamnet_mood_happy
+Files, Navidrome and its smart playlists use the short file name instead::
 
-Short name pattern:
-    nom-{label} for string tags
-    nom-{label}-raw for numeric tags (ML model outputs)
+    nom:{label}                   (nom:happy)
+    nom:{label}_{backbone}        (nom:happy_musicnn) only when two registered heads share a label
 
-Examples:
-    nom:happy_yamnet_mood_happy → nom-happy-raw
-    nom:mood-strict → nom-mood-strict (already short, pass through)
-
+Every other tag Nomarr writes (``nom:mood-strict``, ``nom_version``) already
+names what it means and keeps its name. No other module parses a key.
 """
 
 from __future__ import annotations
 
-import logging
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-logger = logging.getLogger(__name__)
+from nomarr.helpers.constants.file_tags import KNOWN_BACKBONES, NOM_PREFIX
 
-# Known backbone tokens used as field boundary markers in model keys.
-# The key format is `{label}_{backbone}_{model_stem}`, where label and
-# model_stem may contain underscores. We parse by locating backbone token.
-_KNOWN_BACKBONES = ("effnet", "musicnn", "yamnet", "vggish")
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
 
-# Tags that are already short (not versioned ML outputs)
-_PASSTHROUGH_PREFIXES = (
-    "mood-strict",
-    "mood-regular",
-    "mood-loose",
-    "effnet_",
-    "nom_version",
+VERSIONED_KEY_FORMAT = "{label}_{backbone}_{model_stem}"
+"""The one format of a head's versioned key (without ``nom:``); the builder and the parser both come from it."""
+
+_BACKBONES = "|".join(KNOWN_BACKBONES)
+_HEAD_KEY = re.compile(
+    "^"
+    + VERSIONED_KEY_FORMAT.format(
+        label="(?P<label>.+?)",
+        backbone=f"(?P<backbone>{_BACKBONES})",
+        model_stem=r"(?P<model_stem>.+-\d+)",  # a registered model stem ends in its version: ``...-musicnn-1``
+    )
+    + "$",
 )
 
 
-def is_versioned_ml_key(tag_name: str) -> bool:
-    """Check if a tag name is a model-tag key.
-
-    Args:
-        tag_name: Full tag name (e.g., "nom:happy_yamnet_mood_happy")
-
-    Returns:
-        True if this is a model-tag key that needs short name mapping.
-
-    """
-    return _parse_model_key(tag_name) is not None
+def build_head_key(label: str, backbone: str, model_stem: str) -> str:
+    """The versioned key (without ``nom:``) under which a head output's score is stored."""
+    return VERSIONED_KEY_FORMAT.format(label=label, backbone=backbone, model_stem=model_stem)
 
 
-def extract_label_from_versioned_key(tag_name: str) -> str | None:
-    """Extract the semantic label from a model-tag key.
+@dataclass(frozen=True, slots=True)
+class HeadTagKey:
+    """The parts of a versioned head tag key that a file name needs."""
 
-    Args:
-        tag_name: Full tag name (e.g., "nom:happy_yamnet_mood_happy")
+    label: str
+    backbone: str
 
-    Returns:
-        Label string (e.g., "happy") or None if not a model-tag key.
 
-    """
-    parsed = _parse_model_key(tag_name)
-    if parsed is None:
+def parse_head_tag(db_name: str) -> HeadTagKey | None:
+    """Split a versioned head tag key into its label and backbone; ``None`` for any other tag name."""
+    match = _HEAD_KEY.match(db_name.removeprefix(NOM_PREFIX))
+    if match is None:
         return None
-    label, _, _ = parsed
-    return label
+    return HeadTagKey(label=match["label"], backbone=match["backbone"])
 
 
-def _parse_model_key(tag_name: str) -> tuple[str, str, str] | None:
-    """Parse `{label}_{backbone}_{model_stem}` using known backbones as anchors."""
-    key = tag_name.removeprefix("nom:")
-    parts = key.split("_")
-    if len(parts) < 3:
-        return None
-
-    for idx, part in enumerate(parts):
-        if part.lower() not in _KNOWN_BACKBONES:
-            continue
-        if idx == 0:
-            continue
-        label = "_".join(parts[:idx])
-        model_stem = "_".join(parts[idx + 1 :])
-        if not model_stem:
-            continue
-        return (label, part, model_stem)
-    return None
+def file_label(label: str) -> str:
+    """The label as a file name carries it: lower case, whitespace as underscores (``Not happy`` -> ``not_happy``)."""
+    return "_".join(label.lower().split())
 
 
-def make_short_tag_name(tag_name: str, is_numeric: bool = True) -> str:
-    """Convert a tag name to a short display name for Navidrome.
+class FileTagNames:
+    """Maps database tag names to file names, given the file labels (``file_label``) that more than one registered head uses."""
 
-    Args:
-        tag_name: Full tag name (e.g., "nom:happy_yamnet_mood_happy")
-        is_numeric: Whether the tag value is numeric (adds -raw suffix)
+    def __init__(self, shared_labels: Collection[str] = ()) -> None:
+        self._shared_labels = frozenset(shared_labels)
 
-    Returns:
-        Short name (e.g., "nom-happy-raw" or "nom-mood-strict")
+    def file_name(self, db_name: str) -> str:
+        """The name a file carries for the database tag *db_name*."""
+        parsed = parse_head_tag(db_name)
+        if parsed is None:
+            return db_name
+        label = file_label(parsed.label)
+        if label in self._shared_labels:
+            return f"{NOM_PREFIX}{label}_{parsed.backbone}"
+        return f"{NOM_PREFIX}{label}"
 
-    """
-    # Strip nom: prefix
-    key = tag_name.removeprefix("nom:")
-
-    # Check if already short (passthrough)
-    for prefix in _PASSTHROUGH_PREFIXES:
-        if key.startswith(prefix):
-            # Convert underscores to hyphens for consistency
-            short = key.replace("_", "-")
-            return f"nom-{short}"
-
-    # Extract label from model key
-    label = extract_label_from_versioned_key(tag_name)
-    if label:
-        # Versioned ML key → short name
-        # Convert underscores to hyphens (not_happy → not-happy)
-        short_label = label.replace("_", "-")
-        if is_numeric:
-            return f"nom-{short_label}-raw"
-        return f"nom-{short_label}"
-
-    # Fallback: just use the key with nom- prefix
-    short = key.replace("_", "-")
-    return f"nom-{short}"
+    def group(self, db_names: Iterable[str]) -> dict[str, list[str]]:
+        """Database tag names grouped under their file name, in the order first seen."""
+        grouped: dict[str, list[str]] = defaultdict(list)
+        for db_name in db_names:
+            grouped[self.file_name(db_name)].append(db_name)
+        return dict(grouped)
 
 
-def make_navidrome_field_name(short_name: str) -> str:
-    """Convert short tag name to valid TOML field name.
+def shared_labels(labels_by_head: Iterable[Iterable[str]]) -> frozenset[str]:
+    """Labels that more than one registered head produces (each head's labels given once)."""
+    counts: dict[str, int] = defaultdict(int)
+    for head_labels in labels_by_head:
+        for label in set(head_labels):
+            counts[label] += 1
+    return frozenset(label for label, count in counts.items() if count > 1)
 
-    Navidrome TOML field names can't have hyphens, so we use underscores.
 
-    Args:
-        short_name: Short tag name (e.g., "nom-happy-raw")
+def is_head_score(db_name: str) -> bool:
+    """Whether *db_name* is a versioned head score (a numeric tag)."""
+    return parse_head_tag(db_name) is not None
 
-    Returns:
-        TOML field name (e.g., "nom_happy_raw")
 
-    """
-    return short_name.replace("-", "_")
+def vorbis_key(file_name: str) -> str:
+    """The Vorbis comment key for a file name (``nom:happy`` -> ``NOM_HAPPY``)."""
+    return file_name.replace(":", "_").replace("-", "_").upper()
+
+
+def navidrome_field_name(file_name: str) -> str:
+    """The Navidrome field name for a file name (``nom:mood-strict`` -> ``nom_mood_strict``)."""
+    return file_name.replace(":", "_").replace("-", "_")

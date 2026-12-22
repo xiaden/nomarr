@@ -267,7 +267,7 @@ class TestThreadSafety:
 class TestWatcherLifecycle:
     """Test watcher start/stop lifecycle."""
 
-    @pytest.mark.spec("20261221-061019-nomarr-shutdown-completes-local-teardown-even-when-the-database-is-alrea")
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
     def test_stop_all_watchers(self, mock_db, mock_library_service, temp_library):
         """Should stop all watchers."""
         # Set watch_mode to 'event' so watcher starts
@@ -575,7 +575,7 @@ class TestPerLibraryWatchMode:
         # Should no longer be in observers
         assert "Test Library" not in watcher.observers
 
-    @pytest.mark.spec("20261221-061019-nomarr-shutdown-completes-local-teardown-even-when-the-database-is-alrea")
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
     def test_stop_all_handles_mixed_modes(self, mock_db, mock_library_service, temp_library):
         """stop_all() should handle both event and polling modes gracefully."""
         # Create library with event mode
@@ -650,7 +650,7 @@ class TestSyncWatchers:
 class TestRootPresenceContract:
     """Part-B §8.8: root presence is a classified fact, not a boolean preflight."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_start_watching_library_missing_root_raises_filesystem_error_with_fact(self, tmp_path, monkeypatch) -> None:
@@ -670,7 +670,7 @@ class TestRootPresenceContract:
         assert error.fact.presence == "unknown"
         assert error.fact.kind == "unconfirmed_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_start_watching_library_transient_root_oserror_is_not_a_missing_root(self, tmp_path, monkeypatch) -> None:

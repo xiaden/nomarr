@@ -249,8 +249,8 @@ def test_all_heads_skipped_returns_tags_none() -> None:
     assert result.head_results == {"genre-head": {"status": "skipped", "reason": "audio too short"}}
 
 
-@pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
-@pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("status", ["invalid_config", "unknown"])

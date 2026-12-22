@@ -112,15 +112,21 @@ def _missing_locator(normalized_path: str = "/pgint/lib/missing.mp3") -> SongIde
 
 def _make_input(
     *,
-    parsed_nom_tags: Mapping[str, Sequence[str | int | float]] | None = None,
+    extra_tags: Mapping[str, Sequence[str | int | float]] | None = None,
     entity_tags: Mapping[str, Sequence[str | int | float]] | None = None,
     metadata_cache: Mapping[str, str | int | float | list[str] | None] | None = None,
     duration_seconds: float | None = None,
 ) -> HydrateSongInput:
     """Build a HydrateSongInput payload, overriding fields as needed."""
     return HydrateSongInput(
-        parsed_nom_tags=(parsed_nom_tags if parsed_nom_tags is not None else {"nom:mood-strict": ["happy"]}),
-        entity_tags=entity_tags if entity_tags is not None else {"genre": ["rock"], "year": [1999]},
+        entity_tags={
+            **(
+                entity_tags
+                if entity_tags is not None
+                else {"genre": ["rock"], "year": [1999], "isrc": ["GBAAA0000001"]}
+            ),
+            **(extra_tags or {}),
+        },
         metadata_cache=metadata_cache if metadata_cache is not None else {"artist": "The Test"},
         duration_seconds=duration_seconds,
     )
@@ -231,7 +237,7 @@ class TestHydrateSongPgAtomicity:
         _build_repo(pg_session).hydrate_song(_locator(pg_session, song_id), _make_input(duration_seconds=222.0))
 
         assert _song_tags(pg_session, song_id) == {
-            ("nom:mood-strict", "happy"),
+            ("isrc", "GBAAA0000001"),
             ("genre", "rock"),
             ("year", "1999"),
         }
@@ -256,41 +262,24 @@ class TestHydrateSongPgAtomicity:
         rows = _song_tag_rows(pg_session, song_id)
         assert ("default", "genre", "rock") in rows
         assert ("default", "year", "1999") in rows
-        assert ("nom", "nom:mood-strict", "happy") in rows
+        assert ("default", "isrc", "GBAAA0000001") in rows
         # Edge metadata (confidence/source) is read from song_tags, not tag rows.
         assert ("default", "genre", "rock", 1.0, "nomarr") in _song_tag_edges(pg_session, song_id)
         # The tags table remains identity-only.
         tag_columns = {col.name for col in Tag.__table__.c}
         assert not ({"confidence", "source", "tier", "created_at", "parent_tag_id"} & tag_columns)
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_same_name_value_across_namespaces_are_distinct_rows(self, pg_session) -> None:
-        """Dedup uses the complete (namespace, name, value) key.
-
-        ``genre=Rock`` as an entity tag (default) and as a parsed nom tag (nom)
-        persist as two distinct identities with independent edges — never merged.
-        """
+    @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
+    def test_hydration_imports_nothing_into_the_nom_namespace(self, pg_session) -> None:
+        """Everything hydration stores is a default-namespace tag, whatever the file's ``nom:`` tags hold."""
         song_id = _pending_song(pg_session)
 
         _build_repo(pg_session).hydrate_song(
             _locator(pg_session, song_id),
-            _make_input(parsed_nom_tags={"genre": ["Rock"]}, entity_tags={"genre": ["Rock"]}),
+            _make_input(entity_tags={"genre": ["Rock"]}),
         )
 
-        rows = _song_tag_rows(pg_session, song_id)
-        assert ("default", "genre", "Rock") in rows
-        assert ("nom", "genre", "Rock") in rows
-        # Each complete identity maps to exactly one physical tags row.
-        for ns in ("default", "nom"):
-            count = pg_session.execute(
-                select(Tag.__table__.c.id).where(
-                    (Tag.__table__.c.namespace == ns)
-                    & (Tag.__table__.c.name == "genre")
-                    & (Tag.__table__.c.value == "Rock")
-                )
-            ).all()
-            assert len(count) == 1
+        assert _song_tag_rows(pg_session, song_id) == {("default", "genre", "Rock")}
 
 
 @pytest.mark.integration
@@ -310,10 +299,10 @@ class TestHydrateSongsBatchPgChunks:
         # chunk_size=1: [s1] | [999999(missing)] | [s2] | [s3].
         # The missing-song chunk fails and rolls back; the rest commit.
         inputs = [
-            (_locator(pg_session, s1), _make_input(parsed_nom_tags={"nom:c1": ["a"]})),
-            (_missing_locator(), _make_input(parsed_nom_tags={"nom:c2": ["x"]})),
-            (_locator(pg_session, s2), _make_input(parsed_nom_tags={"nom:c1": ["b"]})),
-            (_locator(pg_session, s3), _make_input(parsed_nom_tags={"nom:c1": ["c"]})),
+            (_locator(pg_session, s1), _make_input(extra_tags={"c1": ["a"]})),
+            (_missing_locator(), _make_input(extra_tags={"c2": ["x"]})),
+            (_locator(pg_session, s2), _make_input(extra_tags={"c1": ["b"]})),
+            (_locator(pg_session, s3), _make_input(extra_tags={"c1": ["c"]})),
         ]
 
         committed = _build_repo(pg_session).hydrate_songs_batch(inputs, chunk_size=1)
@@ -325,9 +314,24 @@ class TestHydrateSongsBatchPgChunks:
         assert STATE_HYDRATED in states(s3)
         # Failing chunk's writes rolled back.
         assert _song_tags(pg_session, 999999) == set()
-        assert _song_tags(pg_session, s1) == {("nom:c1", "a"), ("genre", "rock"), ("year", "1999")}
-        assert _song_tags(pg_session, s2) == {("nom:c1", "b"), ("genre", "rock"), ("year", "1999")}
-        assert _song_tags(pg_session, s3) == {("nom:c1", "c"), ("genre", "rock"), ("year", "1999")}
+        assert _song_tags(pg_session, s1) == {
+            ("c1", "a"),
+            ("genre", "rock"),
+            ("year", "1999"),
+            ("isrc", "GBAAA0000001"),
+        }
+        assert _song_tags(pg_session, s2) == {
+            ("c1", "b"),
+            ("genre", "rock"),
+            ("year", "1999"),
+            ("isrc", "GBAAA0000001"),
+        }
+        assert _song_tags(pg_session, s3) == {
+            ("c1", "c"),
+            ("genre", "rock"),
+            ("year", "1999"),
+            ("isrc", "GBAAA0000001"),
+        }
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     def test_multi_input_chunk_commits_as_one_unit(self, pg_session, monkeypatch) -> None:
@@ -348,8 +352,8 @@ class TestHydrateSongsBatchPgChunks:
         # chunk_size=100 → both inputs share one chunk; both must roll back.
         committed = repo.hydrate_songs_batch(
             [
-                (_locator(pg_session, s1), _make_input(parsed_nom_tags={"nom:u": ["1"]})),
-                (_locator(pg_session, s2), _make_input(parsed_nom_tags={"nom:u": ["2"]})),
+                (_locator(pg_session, s1), _make_input(extra_tags={"u": ["1"]})),
+                (_locator(pg_session, s2), _make_input(extra_tags={"u": ["2"]})),
             ],
             chunk_size=100,
         )

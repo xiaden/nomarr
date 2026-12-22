@@ -25,7 +25,10 @@ from nomarr.components.tagging.tagging_aggregation_comp import (
     StabilityThresholds,
     assign_regression_outputs,
 )
+from nomarr.helpers.constants.file_tags import MINMAX_CALIBRATION_ID_PREFIX, NOM_PREFIX
+from nomarr.helpers.dataclasses.song_tag_dataclass import HeadScore
 from nomarr.helpers.dto.ml_dto import HeadOutput, LoadedOutputStream
+from nomarr.helpers.tag_key_mapping import is_head_score
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -191,7 +194,7 @@ def reconstruct_head_outputs_from_streams(
 
             if calib_data is not None:
                 mean_val = apply_minmax_calibration(raw_mean, calib_data)
-                applied_calibration_id = f"minmax_{calib_data.get('calibration_def_hash')}"
+                applied_calibration_id = f"{MINMAX_CALIBRATION_ID_PREFIX}{calib_data.get('calibration_def_hash')}"
             else:
                 mean_val = raw_mean
 
@@ -233,7 +236,9 @@ def reconstruct_head_outputs_from_streams(
             label_calib = calibrations.get((head_name, norm_label)) if calibrations else None
             if label_calib is not None:
                 probs[stat.output_index] = apply_minmax_calibration(stat.pooled_value, label_calib)
-                calibration_ids_by_norm_label[norm_label] = f"minmax_{label_calib.get('calibration_def_hash')}"
+                calibration_ids_by_norm_label[norm_label] = (
+                    f"{MINMAX_CALIBRATION_ID_PREFIX}{label_calib.get('calibration_def_hash')}"
+                )
             else:
                 probs[stat.output_index] = stat.pooled_value
 
@@ -280,6 +285,26 @@ def reconstruct_head_outputs_from_streams(
 
     logger.debug("[tagging] Reconstructed %s HeadOutput objects from streams", len(all_outputs))
     return all_outputs
+
+
+def head_scores_from_outputs(head_outputs: list[HeadOutput]) -> tuple[HeadScore, ...]:
+    """The score tags of the head outputs that were rescaled with a calibration.
+
+    An output whose calibration is missing carries its raw score, which is never stored as
+    a tag. The value is the float's own text (full precision), as head scores were stored
+    before calibration took over writing them. An output whose key is not a versioned head
+    key cannot be recognised as Nomarr's later, so it is logged and left out.
+    """
+    scores: dict[str, HeadScore] = {}
+    for output in head_outputs:
+        if output.calibration_id is None or not output.calibration_id.startswith(MINMAX_CALIBRATION_ID_PREFIX):
+            continue
+        name = f"{NOM_PREFIX}{output.model_key}"
+        if not is_head_score(name):
+            logger.warning("[tagging] %s is not a versioned head key; its score is not stored", name)
+            continue
+        scores[name] = HeadScore(name=name, value=str(float(output.value)))
+    return tuple(scores.values())
 
 
 def reconstruct_head_outputs_from_stats(

@@ -22,6 +22,7 @@ from nomarr.components.library.reconciliation_comp import (
     count_files_needing_reconciliation,
     release_claim,
 )
+from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.helpers.constants.concurrency_limits import WRITE_CONCURRENCY
 from nomarr.helpers.constants.retry_policy import MAX_WRITE_ATTEMPTS
 from nomarr.helpers.dto.library_dto import WriteTagsResult
@@ -123,6 +124,9 @@ def reconcile_tags_batch(
         exclude_locators=exclude_locators or (),
     )
 
+    # Loaded once for the batch; an empty batch needs no mapping.
+    file_names = load_file_tag_names(db) if claimed_files else None
+
     processed = 0
     failed = 0
 
@@ -156,6 +160,7 @@ def reconcile_tags_batch(
                 namespace=namespace,
                 requested_mode=requested_mode,
                 replacement_stage=replacement_stage,
+                file_names=file_names,
             )
             if not result.success:
                 release_claim(db, file_key, worker_id)

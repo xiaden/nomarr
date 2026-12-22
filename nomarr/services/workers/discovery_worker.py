@@ -172,8 +172,6 @@ def _execute_deferred_writes(
     started = internal_ms().value
     from nomarr.components.library.library_song_mutation_comp import set_chromaprint
     from nomarr.components.library.library_song_state_comp import transition_song_state
-    from nomarr.components.library.song_sync_comp import save_song_tags
-    from nomarr.components.tagging.tag_parsing_comp import parse_tag_values
     from nomarr.components.workers.worker_discovery_comp import release_claim
     from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite
@@ -181,12 +179,6 @@ def _execute_deferred_writes(
     # One song, about nine facade steps (claim release included): resolve it once for all of them.
     with db.pinned_song_ids():
         try:
-            parsed_nom_tags = parse_tag_values(writes.db_tags) if writes.db_tags else {}
-            prefixed_nom_tags = {
-                (f"nom:{name}" if not name.startswith("nom:") else name): values
-                for name, values in parsed_nom_tags.items()
-            }
-            save_song_tags(db, writes.song, prefixed_nom_tags)
             if writes.chromaprint:
                 set_chromaprint(db, writes.song, writes.chromaprint)
             if writes.raw_output_streams or writes.backbone_vectors:
@@ -216,7 +208,7 @@ def _execute_deferred_writes(
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, writes.song)
             transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
-            logger.debug("[%s] Async writes done for %s (%d tags)", worker_id, writes.path, len(writes.db_tags))
+            logger.debug("[%s] Async writes done for %s", worker_id, writes.path)
         except Exception:
             try:
                 transition_song_state(db, [writes.song], STATE_NOT_ERRORED, STATE_ERRORED)

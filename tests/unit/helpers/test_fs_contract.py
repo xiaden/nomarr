@@ -127,7 +127,7 @@ class TestFsErrorKindTaxonomy:
 class TestFsFactInvariants:
     """FsFact.__post_init__ enforces the four documented invariants."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize(("presence", "kind"), _VALID_CELLS)
     def test_valid_combinations_construct(self, presence: Presence, kind: FsErrorKind | None) -> None:
         """Every valid (presence, kind) cell constructs and round-trips."""
@@ -135,7 +135,7 @@ class TestFsFactInvariants:
         assert fact.presence == presence
         assert fact.kind == kind
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize(("presence", "kind"), _INVALID_CELLS)
     def test_invalid_combinations_raise_value_error(self, presence: Presence, kind: FsErrorKind | None) -> None:
         """Every invalid (presence, kind) cell raises ValueError."""
@@ -146,7 +146,7 @@ class TestFsFactInvariants:
 class TestProbeFact:
     """probe_fact performs exactly one stat and never reports absence."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_real_file_is_present(self, tmp_path: Path) -> None:
         """A real file yields the canonical present fact."""
         target = tmp_path / "song.mp3"
@@ -188,7 +188,7 @@ class TestProbeFact:
 class TestAbsenceCorroborationRule:
     """Neither probe_fact nor fact_from_error may ever authorize absence."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_fact_from_bare_enoent_is_unconfirmed_missing(self) -> None:
         """A bare ENOENT classifies as unconfirmed_missing, not resource_missing."""
         fact = fact_from_error(OSError(errno.ENOENT, os.strerror(errno.ENOENT)), path="/gone")
@@ -197,7 +197,7 @@ class TestAbsenceCorroborationRule:
         assert fact.presence != "absent"
         assert fact.kind != "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_probe_fact_on_missing_path_is_unconfirmed_missing(self, tmp_path: Path) -> None:
         """A genuinely missing path is unknown/unconfirmed_missing, never absent."""
         fact = probe_fact(tmp_path / "definitely-missing")
@@ -206,7 +206,7 @@ class TestAbsenceCorroborationRule:
         assert fact.presence != "absent"
         assert fact.kind != "resource_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize("errno_value", _MAPPED_ERRNOS)
     def test_never_returns_absent_for_any_mapped_errno(self, monkeypatch: pytest.MonkeyPatch, errno_value: int) -> None:
         """Sweep every mapped errno: neither producer ever yields absent/resource_missing."""
@@ -227,7 +227,7 @@ class TestAbsenceCorroborationRule:
 class TestCanonicalize:
     """canonicalize returns resolved paths and normalises failure modes to OSError."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_symlink_loop_raises_eloop(self, tmp_path: Path) -> None:
         """A real symlink loop surfaces as OSError(ELOOP)/invalid_path."""
         a = tmp_path / "a"
@@ -241,7 +241,7 @@ class TestCanonicalize:
         assert fact.presence == "unknown"
         assert fact.kind == "invalid_path"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_missing_path_strict_raises_enoent(self, tmp_path: Path) -> None:
         """strict=True on a missing path raises ENOENT, classifiable as unconfirmed_missing."""
         missing = tmp_path / "missing"
@@ -252,7 +252,7 @@ class TestCanonicalize:
         assert fact.presence == "unknown"
         assert fact.kind == "unconfirmed_missing"
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_missing_path_non_strict_does_not_raise(self, tmp_path: Path) -> None:
         """strict=False on a missing path returns a Path without raising."""
         result = canonicalize(tmp_path / "missing", strict=False)
@@ -262,7 +262,7 @@ class TestCanonicalize:
 class TestFilesystemError:
     """FilesystemError is a ValueError carrying the structured fact."""
 
-    @pytest.mark.spec("20261221-061019-canonical-filesystem-facts-separate-path-resolution-i-o-outcomes-and-abs")
+    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_carries_fact_and_derived_errno_strerror(self) -> None:
         """Construction stores the fact identity and derives errno/strerror."""
         fact = FsFact(presence="unknown", kind="permission_denied", errno=errno.EACCES)

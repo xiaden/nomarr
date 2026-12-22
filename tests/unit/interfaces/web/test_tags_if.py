@@ -14,6 +14,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from nomarr.helpers.dto.tagging_dto import FileTagsRemovalResult
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web import tags_if
 from nomarr.interfaces.api.web.dependencies import get_tagging_service
@@ -56,7 +57,7 @@ def client(app: FastAPI) -> TestClient:
 class TestTagsEndpoints:
     """Test tags interface endpoints."""
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     def test_show_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,
@@ -81,14 +82,14 @@ class TestTagsEndpoints:
     ) -> None:
         """DELETE /tag/remove reports how many tags it took off the file, zero included."""
         mock_tagging_service.namespace = "nomarr"
-        mock_tagging_service.remove_file_tags.return_value = removed
+        mock_tagging_service.remove_file_tags.return_value = FileTagsRemovalResult(removed_tags=removed)
 
         response = client.delete("/tag/remove", params={"path": "/music/a.flac"})
 
         assert response.status_code == 200
         assert response.json() == {"path": "/music/a.flac", "namespace": "nomarr", "removed_tags": removed}
 
-    @pytest.mark.spec("20261221-061019-configured-library-roots-are-a-mandatory-non-overlapping-filesystem-boun")
+    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
     def test_remove_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,

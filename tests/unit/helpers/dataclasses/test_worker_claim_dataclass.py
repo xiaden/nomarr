@@ -44,7 +44,7 @@ def _claim(**kwargs: object) -> WorkerClaim:
 
 @pytest.mark.unit
 class TestClaimRemovalRequest:
-    @pytest.mark.spec("20261221-061019-use-durable-claims-and-bounded-recovery-for-background-workers")
+    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     def test_requires_at_least_one_filter_or_flag(self) -> None:
         with pytest.raises(ValueError):
             ClaimRemovalRequest()

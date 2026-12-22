@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from nomarr.facades.navidrome import DescriptorResolution
 from nomarr.helpers.constants import PLAYLIST_MIN_PLAY_COUNT, PLAYLIST_TOP_PLAYS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
@@ -227,19 +228,23 @@ class TestGeneratePlaylistsEndpoint:
                 },
             ],
         )
-        mock_navidrome_service.resolve_files_to_descriptors.return_value = {
-            f"{'songs'}/track-1": {
-                "title": "Song A",
-                "artist": "Artist A",
-                "album": "Album A",
-                "album_artist": "Album Artist A",
-                "duration_ms": 201000,
-                "track_number": 3,
-                "disc_number": 1,
-                "year": 2024,
-                "nomarr_file_key": "track-1",
+        mock_navidrome_service.resolve_files_to_descriptors.return_value = DescriptorResolution(
+            missing_songs=0,
+            refused_songs=0,
+            descriptors={
+                f"{'songs'}/track-1": {
+                    "title": "Song A",
+                    "artist": "Artist A",
+                    "album": "Album A",
+                    "album_artist": "Album Artist A",
+                    "duration_ms": 201000,
+                    "track_number": 3,
+                    "disc_number": 1,
+                    "year": 2024,
+                    "nomarr_file_key": "track-1",
+                },
             },
-        }
+        )
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",
@@ -327,19 +332,23 @@ class TestGeneratePlaylistsEndpoint:
                 },
             ],
         )
-        mock_navidrome_service.resolve_files_to_descriptors.return_value = {
-            f"{'songs'}/track-1": {
-                "title": "Song A",
-                "artist": "Artist A",
-                "album": "Album A",
-                "album_artist": "",
-                "duration_ms": None,
-                "track_number": None,
-                "disc_number": None,
-                "year": None,
-                "nomarr_file_key": "track-1",
+        mock_navidrome_service.resolve_files_to_descriptors.return_value = DescriptorResolution(
+            missing_songs=0,
+            refused_songs=0,
+            descriptors={
+                f"{'songs'}/track-1": {
+                    "title": "Song A",
+                    "artist": "Artist A",
+                    "album": "Album A",
+                    "album_artist": "",
+                    "duration_ms": None,
+                    "track_number": None,
+                    "disc_number": None,
+                    "year": None,
+                    "nomarr_file_key": "track-1",
+                },
             },
-        }
+        )
 
         response = client.post(
             "/api/v1/navidrome/playlist/generate",

@@ -50,6 +50,8 @@ def save_song_tags(
     db: Database,
     song: SongIdentity,
     parsed_tags: dict[str, list[Any]],
+    *,
+    namespace: str = "default",
 ) -> None:
     """Write parsed tags for a song.
 
@@ -60,7 +62,10 @@ def save_song_tags(
         db: Database instance
         song_id: Song row ID (integer)
         parsed_tags: Mapping of tag name → list of tag values
+        namespace: Tag namespace the names live in (``nom`` for Nomarr's own)
 
     """
-    entries = [{"song": song, "name": name, "values": values} for name, values in parsed_tags.items()]
+    entries = [
+        {"song": song, "name": name, "values": values, "namespace": namespace} for name, values in parsed_tags.items()
+    ]
     set_song_tags_batch(db, entries)

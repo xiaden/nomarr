@@ -61,7 +61,7 @@ class TestRemoveVorbisTags:
         shutil.copy2(_FIXTURE_DIR / f"cooltrack.{source_ext}", target)
         _seed_vorbis(target, constructor)
 
-        removed = remove_tags_from_file(_library_path(target), "nom")
+        removed = remove_tags_from_file(_library_path(target), "nom").removed_tags
 
         assert removed == 2
         remaining = _vorbis_keys(target, constructor)
@@ -84,13 +84,41 @@ class TestRemoveId3Tags:
         id3.add(TXXX(encoding=3, desc="artist", text=["keep"]))
         id3.save(str(target), v2_version=4)
 
-        removed = remove_tags_from_file(_library_path(target), "nom")
+        removed = remove_tags_from_file(_library_path(target), "nom").removed_tags
 
         assert removed == 2
         remaining = ID3(str(target))
         assert "TXXX:nom:genre" not in remaining
         assert "TXXX:nom:mood_happy" not in remaining
         assert "TXXX:artist" in remaining
+
+
+class TestRemoveCountsValues:
+    """removed_tags counts values taken out, not frames or keys."""
+
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    def test_multi_value_id3_frame_counts_each_value(self, tmp_path: Path) -> None:
+        target = tmp_path / "song.mp3"
+        target.write_bytes(b"headerless audio bytes")
+        id3 = ID3()
+        id3.add(TXXX(encoding=3, desc="nom:genre", text=["rock", "pop"]))
+        id3.add(TXXX(encoding=3, desc="nom:mood_happy", text=["1"]))
+        id3.add(TXXX(encoding=3, desc="artist", text=["keep"]))
+        id3.save(str(target), v2_version=4)
+
+        result = remove_tags_from_file(_library_path(target), "nom")
+
+        assert result.removed_tags == 3
+
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    def test_file_with_no_nomarr_tags_reports_zero(self, tmp_path: Path) -> None:
+        target = tmp_path / "song.mp3"
+        target.write_bytes(b"headerless audio bytes")
+        id3 = ID3()
+        id3.add(TXXX(encoding=3, desc="artist", text=["keep"]))
+        id3.save(str(target), v2_version=4)
+
+        assert remove_tags_from_file(_library_path(target), "nom").removed_tags == 0
 
 
 class TestRemoveMp4Tags:
@@ -108,7 +136,7 @@ class TestRemoveMp4Tags:
         audio["----:com.apple.iTunes:nom:mood_happy"] = [MP4FreeForm(b"1")]
         audio.save()
 
-        removed = remove_tags_from_file(_library_path(target), "nom")
+        removed = remove_tags_from_file(_library_path(target), "nom").removed_tags
 
         assert removed == 2
         remaining = MP4(str(target)).tags
@@ -120,7 +148,7 @@ class TestRemoveMp4Tags:
 class TestRemoveAccurateZero:
     """An unseeded file reports 0 and is not rewritten."""
 
-    @pytest.mark.spec("20261221-073412-removing-nomarr-tags-returns-the-number-removed-and-does-not-rewrite-a-f")
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.integration
     @pytest.mark.requires_audio
     def test_unseeded_fixture_returns_zero_without_saving(self, tmp_path: Path) -> None:
@@ -128,7 +156,7 @@ class TestRemoveAccurateZero:
         shutil.copy2(_FIXTURE_DIR / "cooltrack.flac", target)
         before = target.stat().st_mtime_ns
 
-        removed = remove_tags_from_file(_library_path(target), "nom")
+        removed = remove_tags_from_file(_library_path(target), "nom").removed_tags
 
         assert removed == 0
         assert target.stat().st_mtime_ns == before

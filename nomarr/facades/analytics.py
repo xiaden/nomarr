@@ -285,7 +285,7 @@ class AnalyticsFacade:
             library: Optional domain ``Library`` (natural identity) to filter by.
 
         Returns:
-            Dict with: coverage, balance, top_pairs_by_tier, dominant_vibes
+            Dict with: coverage, balance, top_pairs_by_tier
 
         """
         return compute_mood_analysis(self._db, library=library)

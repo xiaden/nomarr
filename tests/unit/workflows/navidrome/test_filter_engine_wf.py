@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from nomarr.helpers.dto.navidrome_dto import RuleGroup, TagCondition
+from nomarr.workflows.navidrome import filter_engine_wf
 from nomarr.workflows.navidrome.filter_engine_wf import _execute_rule_group
 
 
@@ -246,3 +247,26 @@ class TestFilterExecutionWithNestedGroups:
             result = _execute_rule_group(None, outer)  # type: ignore[arg-type]
 
         assert result == {"file2", "file5"}
+
+
+@pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+@pytest.mark.unit
+class TestResolveTagKey:
+    """Playlist rules name a tag by its file name or Navidrome field; the engine queries the stored keys.
+
+    """
+
+    _HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
+
+    @pytest.mark.parametrize("key", ["nom:happy", "nom_happy", "nom-happy"])
+    def test_file_name_resolves_to_the_versioned_key_stored_under_it(self, key: str) -> None:
+        with patch(
+            "nomarr.workflows.navidrome.filter_engine_wf.resolve_field_to_storage_names",
+            side_effect=lambda field, _db: [self._HAPPY] if field == "nom_happy" else [],
+        ):
+            assert filter_engine_wf._resolve_tag_key(object(), key) == [self._HAPPY]  # type: ignore[arg-type]
+
+    def test_a_versioned_key_and_standard_tags_pass_through(self) -> None:
+        with patch("nomarr.workflows.navidrome.filter_engine_wf.resolve_field_to_storage_names", return_value=[]):
+            assert filter_engine_wf._resolve_tag_key(object(), self._HAPPY) == [self._HAPPY]  # type: ignore[arg-type]
+            assert filter_engine_wf._resolve_tag_key(object(), "artist") == ["artist"]  # type: ignore[arg-type]

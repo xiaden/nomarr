@@ -291,7 +291,7 @@ class TestBackgroundTaskService:
         assert status["error"] == "on_complete failed: cb_boom"
         assert status["requested_mode"] is None
 
-    @pytest.mark.spec("20261221-073410-stopping-a-library-scan-ends-it-as-cancelled-never-complete")
+    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     @pytest.mark.spec("20261221-073410-a-task-s-completion-hook-runs-before-complete-is-published-and-a-failing")
     def test_task_cancelled_records_cancelled_status_and_skips_on_complete(
         self,
@@ -317,7 +317,7 @@ class TestBackgroundTaskService:
         status = background_task_service.get_task_status(task_id)
         assert status == {"status": "cancelled", "result": {"partial": 1}, "error": None, "requested_mode": None}
 
-    @pytest.mark.spec("20261221-073410-stopping-a-library-scan-ends-it-as-cancelled-never-complete")
+    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     def test_cancel_task_produces_cancelled_terminal_status(
         self,
         background_task_service: BackgroundTaskService,

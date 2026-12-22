@@ -446,7 +446,7 @@ def test_hidden_gems_leaves_out_discovery_songs() -> None:
     assert result[0]["file_ids"] == [_token_for(11), _token_for(13)]
 
 
-@pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
+@pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
@@ -473,7 +473,7 @@ def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
     ]
 
 
-@pytest.mark.spec("20261221-101950-a-generated-playlist-or-mix-lists-each-recording-once-and-never-its-seed")
+@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_discovery_keeps_one_copy_of_each_song() -> None:
@@ -658,7 +658,7 @@ def _genre_case(artist_of: dict[int, str], max_songs: int) -> list[str]:
     return build_genre_playlists(db, ctx)[0]["file_ids"]
 
 
-@pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
+@pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mix_spreads_out_an_artists_songs() -> None:
@@ -677,7 +677,7 @@ def test_genre_mix_spreads_out_an_artists_songs() -> None:
     assert file_ids == [*big[:3], *others[:5], big[3], *others[5:10], big[4], *others[10:15]]
 
 
-@pytest.mark.spec("20261221-073412-the-artist-re-ranking-applies-to-similar-tracks-mood-mixes-and-the-perso")
+@pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mix_of_one_artist_still_fills() -> None:
