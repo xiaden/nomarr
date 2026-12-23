@@ -4,7 +4,7 @@
 
 ---
 
-## ⚠️ Alpha Software
+## Alpha Software
 
 Nomarr is **alpha** software:
 
@@ -101,7 +101,10 @@ docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
 git clone https://github.com/xiaden/nomarr.git
 cd nomarr/docker
 cp nomarr.env.example nomarr.env
+cp nomarr-postgres.env.example nomarr-postgres.env
 ```
+
+Set a database password: replace `change-me` with the same new password in both files.
 
 The `docker/` directory holds everything Compose needs:
 
@@ -110,7 +113,7 @@ The `docker/` directory holds everything Compose needs:
 - `nomarr-postgres.env` — the database's `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`; the user, password and database name in `PG_DATABASE_URL` must match them
 
 !!! warning
-    The database is a separate container and is **required**. Nomarr will not start without `PG_DATABASE_URL`. The compose file also publishes PostgreSQL on host port 5432; remove that `ports:` entry (or firewall it) unless you need outside access, and change the default credentials in both env files if the host is reachable by others.
+    The database is a separate container and is **required**. Nomarr will not start without `PG_DATABASE_URL`. PostgreSQL is not published on the host: only the `nomarr` container reaches it, over the compose network.
 
 ### 4. Point Compose at Your Music
 
@@ -242,8 +245,7 @@ Nomarr provides a small set of CLI commands for maintenance tasks that run **out
 
  | Command | Description |
  | --------- | ------------- |
- | `nom cleanup` | Remove orphaned entities (artists, albums, genres, labels, years) with no songs |
- | `nom cleanup --dry-run` | Preview what would be cleaned up without deleting |
+ | `nom cleanup` | Delete tag definitions that no song uses |
  | `nom manage-password show` | Display current password hash |
  | `nom manage-password verify` | Test if a password is correct |
  | `nom manage-password reset` | Change the admin password |
@@ -251,11 +253,8 @@ Nomarr provides a small set of CLI commands for maintenance tasks that run **out
 **Running CLI commands in Docker:**
 
 ```bash
-# Remove orphaned entities
+# Delete tag definitions no song uses
 docker exec -it nomarr nom cleanup
-
-# Preview orphaned entities (dry run)
-docker exec -it nomarr nom cleanup --dry-run
 
 # Change admin password
 docker exec -it nomarr nom manage-password reset
@@ -357,7 +356,7 @@ The container runs as `1000:1000`. Make `./config` and your music folder writabl
 
 ### Calibration
 
-- Needs at least 100 analysed songs to run; 1,000+ recommended
+- Needs at least 100 analysed songs to run
 - **Research → Calibration** shows status
 - See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md)
 

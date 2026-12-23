@@ -73,14 +73,9 @@ def curation_db_url() -> Generator[str]:
     if override:
         yield override
         return
-    from testcontainers.community.postgres import PostgresContainer
+    from pg_testcontainer import loopback_postgres
 
-    with PostgresContainer(
-        image="pgvector/pgvector:pg17",
-        username="nomarr",
-        password="nomarr",
-        dbname="nomarr_curation",
-    ) as pg:
+    with loopback_postgres(username="nomarr", password="nomarr", dbname="nomarr_curation") as pg:
         host = pg.get_container_host_ip()
         port = pg.get_exposed_port(pg.port)
         yield f"postgresql+psycopg2://{pg.username}:{pg.password}@{host}:{port}/{pg.dbname}"

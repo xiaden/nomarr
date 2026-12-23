@@ -8,6 +8,7 @@ embeddings.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 from pgvector.sqlalchemy import HALFVEC
@@ -15,6 +16,7 @@ from sqlalchemy import Float, Table, delete, func, insert, select, text, update
 from sqlalchemy import cast as sa_cast
 
 from nomarr.helpers.constants.db_batches import VECTOR_DRAIN_BATCH
+from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import (
     ColdVectors,
@@ -34,9 +36,9 @@ from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
-    from sqlalchemy.engine import Engine, Row
+    from sqlalchemy.engine import Connection, Engine, Row
     from sqlalchemy.orm import Session, scoped_session
 
 _T = cast("Table", Embedding.__table__)
@@ -308,13 +310,7 @@ class VectorRepo:
             return
         with map_persistence_exceptions(self._session):
             name = _hnsw_index_name(backbone_id)
-            engine = cast("Engine", self._session.get_bind())
-            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-                # Enough build memory that HNSW construction stays in RAM. A first build
-                # over a whole library can outlast the engine's 30 s statement timeout, and
-                # CONCURRENTLY does not block other work while it runs.
-                connection.execute(text("SET maintenance_work_mem = '2GB'"))
-                connection.execute(text("SET statement_timeout = 0"))
+            with self._index_build_connection() as connection:
                 connection.execute(
                     text(
                         f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON embeddings "
@@ -591,10 +587,43 @@ class VectorRepo:
         if not self.has_cold_hnsw_index(backbone_id):
             self.ensure_cold_hnsw_index(backbone_id)
             return
-        with map_persistence_exceptions(self._session):
-            engine = cast("Engine", self._session.get_bind())
-            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-                connection.execute(text(f"REINDEX INDEX CONCURRENTLY {_hnsw_index_name(backbone_id)}"))
+        name = _hnsw_index_name(backbone_id)
+        with map_persistence_exceptions(self._session), self._index_build_connection() as connection:
+            # A rebuild that died part-way leaves its invalid copy behind, and PostgreSQL
+            # keeps updating that copy on every embedding write until it is dropped.
+            self._drop_failed_rebuilds(connection, name)
+            try:
+                connection.execute(text(f"REINDEX INDEX CONCURRENTLY {name}"))
+            except Exception:
+                self._drop_failed_rebuilds(connection, name)
+                raise
+
+    @contextmanager
+    def _index_build_connection(self) -> Iterator[Connection]:
+        """Yield an autocommit connection fit for a whole-library HNSW build.
+
+        CONCURRENTLY builds cannot run inside a transaction. A build over a whole
+        library outlasts the engine's 30 s statement timeout, so the timeout is off,
+        and build memory is raised so construction stays in RAM.
+        """
+        engine = cast("Engine", self._session.get_bind())
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.execute(text(f"SET maintenance_work_mem = '{HNSW_BUILD_MEMORY}'"))
+            connection.execute(text("SET statement_timeout = 0"))
+            yield connection
+
+    @staticmethod
+    def _drop_failed_rebuilds(connection: Connection, name: str) -> None:
+        """Drop the invalid ``<name>_ccnew*`` copies left by interrupted concurrent rebuilds."""
+        leftovers = connection.execute(
+            text(
+                "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                "WHERE NOT i.indisvalid AND c.relname LIKE :pattern"
+            ),
+            {"pattern": f"{name}\\_ccnew%"},
+        ).scalars()
+        for leftover in list(leftovers):
+            connection.execute(text(f'DROP INDEX CONCURRENTLY IF EXISTS "{leftover}"'))
 
     def backfill_genres(self, backbone_id: str) -> int:
         """Populate missing cold embedding genres from the song genre tags."""

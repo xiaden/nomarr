@@ -32,9 +32,7 @@ def _state_from_data(model_id: str, state_data: dict[str, Any], updated_at: int 
     """Build a domain state from the JSONB payload and persistence metadata.
 
     ``sample_count`` round-trips through the ``"n"`` key in the JSONB envelope
-    (the repo's internal key for the count); ``sample_count`` is read back via
-    ``state_data.get("n", state_data.get("sample_count", 0))`` for tolerance of
-    either spelling.
+    (the repo's internal key for the count).
     """
     return CalibrationState(
         model_id=model_id,
@@ -45,7 +43,7 @@ def _state_from_data(model_id: str, state_data: dict[str, Any], updated_at: int 
         histogram_bins=state_data.get("histogram_bins"),
         p5=float(state_data.get("p5", 0.0)),
         p95=float(state_data.get("p95", 1.0)),
-        sample_count=int(state_data.get("n", state_data.get("sample_count", 0))),
+        sample_count=int(state_data.get("n", 0)),
         underflow_count=int(state_data.get("underflow_count", 0)),
         overflow_count=int(state_data.get("overflow_count", 0)),
         updated_at=updated_at,

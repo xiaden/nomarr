@@ -1,7 +1,7 @@
 """Version information for Nomarr.
 
-The single source of the app's version: the API title, ``/info``, the info
-service and the migration runner's "database newer than code" check read it.
+The single source of the app's version: the API title, ``/info`` and the info
+service read it.
 ``pyproject.toml`` (and ``uv.lock``) carry the same string. Release images are
 tagged from git tags; see docs/dev/versioning.md.
 """

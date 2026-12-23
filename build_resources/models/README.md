@@ -80,7 +80,7 @@ The graphs are derived, so they are not committed: the image build's `pipelines`
 In a checkout, run the script (see its docstring) to make them.
 
 `frontend/log-mel-*.onnx` is Nomarr's own log-mel spectrogram (`scripts/tools/build_mel_frontend.py`).
-It contains no Essentia model weights. It is part of Nomarr, which is also CC BY-NC-SA 4.0.
+It contains no Essentia model weights. It is part of Nomarr, which is licensed AGPL-3.0-or-later.
 
 ## Model Descriptions
 

@@ -137,17 +137,9 @@ class AnalyticsFacade:
         tag_frequencies = self.get_tag_frequencies(limit=limit)
         return TagFrequenciesResult(tag_frequencies=tag_frequencies)
 
-    def get_tag_correlation_matrix(self, top_n: int = 20) -> TagCorrelationData:
-        """Compute VALUE-based correlation matrix for mood tags.
-
-        Args:
-            top_n: Number of top moods to analyze
-
-        Returns:
-            TagCorrelationData with mood-to-mood and mood-to-tier correlations
-
-        """
-        return get_mood_correlations(self._db, self.cfg.namespace, top_n)
+    def get_tag_correlation_matrix(self) -> TagCorrelationData:
+        """Compute VALUE-based correlation matrix for mood tags: every mood against every mood and tier value."""
+        return get_mood_correlations(self._db, self.cfg.namespace)
 
     def get_mood_distribution(self, library: Library | None = None) -> list[MoodDistributionItem]:
         """Get mood distribution across all tiers.

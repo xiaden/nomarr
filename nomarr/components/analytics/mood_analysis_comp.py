@@ -131,7 +131,7 @@ def _top_pairs(incidence: TagIncidence, grid: NDArray[np.bool_], mood_tier: str,
 # ---------------------------------------------------------------------------
 
 
-def get_mood_correlations(db: Database, namespace: str, top_n: int) -> TagCorrelationData:
+def get_mood_correlations(db: Database, namespace: str) -> TagCorrelationData:
     """Mood-to-mood and mood-to-tier correlations over the whole collection.
 
     Tier tags are every tag name ending in ``_tier``, in name order.
@@ -141,7 +141,6 @@ def get_mood_correlations(db: Database, namespace: str, top_n: int) -> TagCorrel
     return compute_tag_correlation_matrix(
         ComputeTagCorrelationMatrixParams(
             namespace=namespace,
-            top_n=top_n,
             incidence=incidence,
             mood_tag_names=_MOOD_TAG_NAMES,
             tier_tag_keys=tier_tag_keys,

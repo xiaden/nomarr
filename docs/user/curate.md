@@ -19,7 +19,7 @@ If a tag editor, or something like Lidarr retagging, changed a file after Nomarr
 
 ## Genres
 
-Compares each song's genre tags with how the song sounds. Every song has a list of its nearest songs by sound, from the same embeddings the playlists use. The first 30 of those that carry a genre vote with their genres; tracks by the same artist do not vote, since an album's tracks share tags. A genre is suggested for removal when the song's sound-alikes carry its family (Rock, Electronic, Hip Hop...) less often than random songs would, and suggested for adding when they carry it far more often than its share of your library predicts.
+Compares each song's genre tags with how the song sounds. Every song has a list of its nearest songs by sound, from the same embeddings the playlists use. The first 60 of those that carry a genre vote with their genres; tracks by the same artist do not vote, since an album's tracks share tags. A genre is suggested for removal when the song's sound-alikes carry its family (Rock, Electronic, Hip Hop...) less often than random songs would, and suggested for adding when they carry it far more often than its share of your library predicts.
 
 Suggestions are grouped by album, clearest first. Genres to remove are red, genres to add are dashed.
 
@@ -67,11 +67,9 @@ Tags and cover art are carried over, and Nomarr moves the song's analysis, tags 
 
 New tags for converted songs are written on the next tag write, which starts by itself when the run ends.
 
-**After you convert, run Repair tags once.** Older versions of Nomarr read Opus and Ogg files with no tags. If you already had such files in a library, open **Pipeline**, then **Library controls** on the library, and click **Repair tags** so their tags are read.
-
 ### Clean format-specific tags
 
-Converted files can carry fields from the old container as if they were tags: an M4A's `major_brand`, `minor_version`, `compatible_brands`, `handler_name`, and iTunes' `iTunSMPB` and `iTunNORM`, plus a `language` of "und". The **Clean format-specific tags** button on the Formats tab removes them from Opus, Ogg, FLAC and MP3 files in the chosen library and folder. M4A files keep their own fields, MP3s keep the gapless data iTunes writes, and every other tag stays. Only files that carry such tags are rewritten.
+Converted files can carry fields from the old container as if they were tags: an M4A's `major_brand`, `minor_version`, `compatible_brands`, `vendor_id`, `media_type`, `handler_name`, `creation_time`, and iTunes' `iTunSMPB` and `iTunNORM`, plus a `language` of "und". The **Clean format-specific tags** button on the Formats tab removes them from Opus, Ogg, FLAC and MP3 files in the chosen library and folder. M4A files keep their own fields, MP3s keep the gapless data iTunes writes, and every other tag stays. Only files that carry such tags are rewritten.
 
 ## Re-acquire
 

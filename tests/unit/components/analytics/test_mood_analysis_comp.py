@@ -355,7 +355,7 @@ class TestGetMoodCorrelations:
         )
         db.library.list_all_tag_names.return_value = ["nom:tempo_tier", "artist", "nom:energy_tier"]
 
-        result = get_mood_correlations(db, "nom", top_n=10)
+        result = get_mood_correlations(db, "nom")
 
         db.library.list_all_tag_names.assert_called_once_with(limit=None)
         db.library.tag_incidence.assert_called_once_with((*_MOOD_NAMES, "nom:energy_tier", "nom:tempo_tier"))

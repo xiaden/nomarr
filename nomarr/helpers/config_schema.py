@@ -113,7 +113,7 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
     },
     "tagger_worker_count": {
         "label": "Worker Threads",
-        "description": "Number of parallel worker processes for tagging (0 = auto-detect)",
+        "description": "Number of parallel worker processes for tagging (1-8)",
         "ui_type": "text",
     },
     "library_auto_tag": {

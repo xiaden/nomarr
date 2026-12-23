@@ -7001,20 +7001,20 @@
     "description": "Request model for tag co-occurrence matrix.",
     "properties": {
      "x": {
-      "description": "X-axis tags (max 16)",
+      "description": "X-axis tags (max 32)",
       "items": {
        "$ref": "#/components/schemas/TagSpecRequest"
       },
-      "maxItems": 16,
+      "maxItems": 32,
       "title": "X",
       "type": "array"
      },
      "y": {
-      "description": "Y-axis tags (max 16)",
+      "description": "Y-axis tags (max 32)",
       "items": {
        "$ref": "#/components/schemas/TagSpecRequest"
       },
-      "maxItems": 16,
+      "maxItems": 32,
       "title": "Y",
       "type": "array"
      }
@@ -9175,18 +9175,6 @@
    "get": {
     "description": "Get VALUE-based correlation matrix for mood values, genres, and attributes.\n\nReturns mood-to-mood, mood-to-genre, and mood-to-tier correlations.",
     "operationId": "web_analytics_tag_correlations_api_web_analytics_tag_correlations_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "top_n",
-      "required": false,
-      "schema": {
-       "default": 20,
-       "title": "Top N",
-       "type": "integer"
-      }
-     }
-    ],
     "responses": {
      "200": {
       "content": {
@@ -9197,16 +9185,6 @@
        }
       },
       "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
      }
     },
     "security": [
@@ -10125,21 +10103,52 @@
   },
   "/api/web/format-conversion/reacquire": {
    "get": {
-    "description": "Songs flagged for re-acquiring, grouped by reason.",
+    "description": "Songs flagged for re-acquiring, grouped by reason; page with offset to reach every song.",
     "operationId": "list_reacquire_api_web_format_conversion_reacquire_get",
     "parameters": [
      {
-      "description": "Songs listed per reason",
+      "description": "Songs listed per reason (one page)",
       "in": "query",
       "name": "limit",
       "required": false,
       "schema": {
        "default": 500,
-       "description": "Songs listed per reason",
+       "description": "Songs listed per reason (one page)",
        "maximum": 2000,
        "minimum": 1,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "description": "Songs skipped per reason, by path",
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "Songs skipped per reason, by path",
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only this reason's group",
+      "in": "query",
+      "name": "reason",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only this reason's group",
+       "title": "Reason"
       }
      }
     ],

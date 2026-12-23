@@ -4,11 +4,9 @@ Nomarr uses **Alembic** for PostgreSQL schema migrations. Alembic provides a bat
 
 ## Core Principle: One Baseline Until 1.0, Stacked Revisions After
 
-Until the 1.0 release the schema is one baseline revision, `001_current_schema_baseline.py` (revision `baseline_20260830`), edited in place together with the ORM model. There is no public release yet, so the code carries no stacked revisions, no compat paths and no data moves. A database that already exists is brought to the current baseline by hand once: apply the schema edit and restamp `alembic_version` to `baseline_20260830`.
+Until the 1.0 release the schema is one baseline revision, `001_current_schema_baseline.py` (revision `baseline_20260830`), edited in place together with the ORM model. There is no public release yet, so the code carries no stacked revisions, no compat paths and no data moves.
 
-From 1.0 on, databases are kept: every schema change is a new Alembic revision after the last one (and the matching ORM model change), so an existing database upgrades in place at startup. Never edit an applied revision; revisions stack on one head.
-
-Databases created from a revision older than the baseline are unsupported and must be recreated.
+From 1.0 on, every schema change is a new Alembic revision after the last one (and the matching ORM model change), so an existing database upgrades in place at startup. Never edit an applied revision; revisions stack on one head.
 
 ## Architecture
 
@@ -25,8 +23,6 @@ Startup Flow:
 **Fresh install:** `alembic upgrade head` creates the baseline schema (from 1.0 on, then applies every revision after it).
 
 **Existing install at the baseline:** `alembic upgrade head` is a no-op until 1.0; from 1.0 on it applies the revisions it has not run yet.
-
-**Existing pre-baseline install:** Recreate the database before running Nomarr. The consolidated history intentionally does not provide an upgrade path from old revisions.
 
 ### Migration Tracking
 
@@ -265,8 +261,6 @@ INFO  Running Alembic migrations (alembic upgrade head)
 INFO  Alembic migrations completed successfully
 ```
 
-A database stamped with one of the removed pre-baseline revisions is not supported; recreate it instead.
-
 ### Future migration pending
 
 From 1.0, a later revision may follow the baseline:
@@ -279,11 +273,9 @@ INFO  Alembic migrations completed successfully
 
 ## Troubleshooting
 
-### "Can't locate revision identified by ..." (database newer than code, or an unsupported old revision)
+### "Can't locate revision identified by ..." (database newer than code)
 
-The database was migrated by a newer version of Nomarr, or was created from a pre-baseline
-revision. Update the application code to match, or recreate the database (pre-baseline
-databases are unsupported).
+The database was migrated by a newer version of Nomarr. Update the application code to match.
 
 ### "Migration chain broken"
 
@@ -298,10 +290,9 @@ Fix the migration code and restart.
 
 ### Fresh install schema doesn't match the models
 
-This means the baseline and SQLAlchemy models are out of sync. Before the project
-supports upgrade-compatible deployments, update the single baseline and review it
-carefully against the models. After that point, add a new revision with
-`--autogenerate` and review the generated operations.
+This means the baseline and SQLAlchemy models are out of sync. Until 1.0, update the
+single baseline and review it carefully against the models. From 1.0, add a new revision
+with `--autogenerate` and review the generated operations.
 
 ## Alembic Commands
 

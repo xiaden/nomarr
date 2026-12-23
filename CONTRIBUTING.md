@@ -2,11 +2,11 @@
 
 Thank you for your interest in contributing to Nomarr! This document provides guidelines for contributing to this alpha project.
 
-## ⚠️ Project Status
+## Project Status
 
 **Nomarr is alpha software** and changes frequently. The architecture is actively being refined, and breaking changes are expected before 1.0. We welcome contributions but ask for patience as the codebase stabilizes.
 
-## 🤝 How to Contribute
+## How to Contribute
 
 ### Reporting Bugs
 
@@ -29,7 +29,7 @@ Thank you for your interest in contributing to Nomarr! This document provides gu
 
 > **Nomarr uses a three-tier GitFlow-lite branching strategy** (see [ADR-029](artifacts/decisions/ADR-029-adopt-gitflow-lite-branching-strategy.md)):
 >
-> - **`feat/*`, `fix/*`, `chore/*`** — short-lived work branches. Squash-merged into `develop` via PR.
+> - **`feat/*`, `fix/*`, `chore/*`, `refactor/*`, `docs/*`** — short-lived work branches. Squash-merged into `develop` via PR.
 > - **`develop`** — integration branch. Working at every commit. PR-only, no direct push. Merged into `main` via PR.
 > - **`main`** — stable releases only. PR-only, no direct push.
 >
@@ -73,7 +73,7 @@ Keep names short, lowercase, and descriptive.
 
 **For ML model contributions:**
 
-⚠️ **Consult with Music Technology Group, Universitat Pompeu Fabra** before submitting PRs that:
+**Consult with Music Technology Group, Universitat Pompeu Fabra** before submitting PRs that:
 
 - Modify model processing logic
 - Create derivative works of Essentia models
@@ -81,7 +81,7 @@ Keep names short, lowercase, and descriptive.
 
 Essentia models are licensed under CC BY-NC-SA 4.0 with ShareAlike requirements.
 
-## 🏗️ Architecture Guidelines
+## Architecture Guidelines
 
 Nomarr uses a **layered clean architecture** with strict dependency rules:
 
@@ -114,15 +114,15 @@ interfaces → facades → services → workflows → components → (persistenc
 
 See [docs/dev/architecture.md](docs/dev/architecture.md) for the full layering rules (`facades/` sits between interfaces and services; `lint-imports` is the authority).
 
-## 🔧 Development Setup
+## Development Setup
 
 All development targets the `develop` branch. Clone the repository and switch to `develop` before making changes.
 
 ### Prerequisites
 
-- Python 3.12+ (uv selects it via the committed `.python-version`)
-- [uv](https://docs.astral.sh/uv/) >= 0.12.13 — Nomarr's sole Python package/environment manager. Keep it current with `uv self update`.
-- Node.js 24 (for the web UI)
+- Python 3.14 (`requires-python >= 3.14`; uv selects it via the committed `.python-version`)
+- [uv](https://docs.astral.sh/uv/) 0.12.13 or newer (the version CI pins) — Nomarr's sole Python package/environment manager.
+- Node.js 26 (for the web UI; CI and the dockerfile use `node:26`)
 - Docker + Docker Compose (PostgreSQL for local runs; testcontainers for the database tests)
 - NVIDIA GPU with CUDA (only to run the full app against real audio; the dev environment, unit tests and CI use the CPU build and need none)
 
@@ -298,7 +298,7 @@ exactly which checks failed and why.
 no automatic repair or rerun of failed checks — a non-zero exit means "do not
 consider this commit done", not "go fix it for me".
 
-## 📝 Code Style
+## Code Style
 
 ### Python
 
@@ -328,24 +328,24 @@ Add file watcher polling mode for network mounts
 Refactor service layer to use workflow orchestration
 ```
 
-## 🚫 What We're Not Accepting (Yet)
+## What We're Not Accepting (Yet)
 
 - Stacked Alembic revisions: before 1.0 the schema is one baseline that is edited in place (see [docs/dev/migrations.md](docs/dev/migrations.md))
 - Alternative ML backends without discussion first
 - UI framework changes
 - Major architectural changes without RFC
 
-## 📚 Resources
+## Resources
 
 - [Architecture Documentation](docs/dev/architecture.md)
 - [Copilot Instructions](.github/copilot-instructions.md) (developer context)
 - [Test conventions](tests/TEST_STRUCTURE.md)
 
-## 📄 License
+## License
 
-By contributing, you agree that your contributions will be licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (same as the project).
+By contributing, you agree that your contributions will be licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (same as the project). The Essentia models keep their own licence (see [NOTICE](NOTICE)).
 
-## 💬 Questions?
+## Questions?
 
 - Open a [Discussion](https://github.com/xiaden/nomarr/discussions)
 - Ask in an existing issue thread
@@ -353,4 +353,4 @@ By contributing, you agree that your contributions will be licensed under [CC BY
 
 ---
 
-**Thank you for helping make Nomarr better! 🎵**
+**Thank you for helping make Nomarr better!**

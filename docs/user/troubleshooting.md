@@ -176,7 +176,7 @@
 
     ```yaml
     volumes:
-      - /your/actual/music/path:/media:ro
+      - /your/actual/music/path:/media
     ```
 
     The right side (`/media`) must match the `library_root` setting.
@@ -239,9 +239,9 @@
 
 **Solution:**
 
-Switch the library to polling: open **Pipeline**, then **Library controls** on the library's card, and set **Watch for changes** to **poll**.
+Switch the library to polling: open **Pipeline**, then **Library controls** on the library's card, and set **Watch for changes** to **Poll**.
 
-Polling mode checks for changes every 5 minutes, which is slower than event mode but works on any filesystem. If you prefer to scan by hand, set it to **off** and use **Scan for changes**.
+Polling mode checks for changes every 5 minutes, which is slower than event mode but works on any filesystem. If you prefer to scan by hand, set it to **Off** and use **Scan for changes**.
 
 ---
 
@@ -306,7 +306,7 @@ Polling mode checks for changes every 5 minutes, which is slower than event mode
 
 **Solution:**
 
-1. Add and analyse more tracks: at least 100, ideally 1,000+
+1. Add and analyse more tracks: at least 100
 2. Check **Pipeline** to see how far analysis has got
 3. To run it by hand, open **Research**, then the **Calibration** tab, then **Run by hand**: **Measure again**, then **Apply to songs**
 

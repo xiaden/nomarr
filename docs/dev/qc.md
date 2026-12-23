@@ -31,7 +31,7 @@ CI runs these as independent workflows (see `CONTRIBUTING.md` for the full list 
 
 ### 2. Architecture QC (ADR-042)
 
-Dependency direction is enforced by the `import-linter` contracts in `pyproject.toml` (`[tool.importlinter]`, 8 contracts). `tests/test_architecture_qc.py` runs them under pytest and adds the one rule they cannot express: Essentia is imported only in `components/ml/audio/ml_audio_comp.py` and `ml_preprocess_comp.py`. Its tests carry the `code_smell` marker, which the default pytest selection excludes, so select it explicitly:
+Dependency direction is enforced by the `import-linter` contracts in `pyproject.toml` (`[tool.importlinter]`, 8 contracts). `tests/test_architecture_qc.py` runs them under pytest and adds the rules they cannot express: Essentia is imported only in `components/ml/audio/ml_audio_comp.py` and `ml_preprocess_comp.py`; no dead code (`vulture`, configured under `[tool.vulture]` in `pyproject.toml`); external programs are never run through a shell or a command string. Its tests carry the `code_smell` marker, which the default pytest selection excludes, so select it explicitly:
 
 ```bash
 .venv/bin/pytest tests/test_architecture_qc.py -v -m code_smell

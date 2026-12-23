@@ -385,18 +385,6 @@ def upgrade() -> None:
         sa.UniqueConstraint("component_id", name="uq_worker_restart_policies_component_id"),
     )
 
-    # applied_migrations
-    op.create_table(
-        "applied_migrations",
-        sa.Column("name", sa.String(length=255), nullable=False),
-        sa.Column("status", sa.String(length=50), nullable=False),
-        sa.Column("migration_version", sa.String(length=50), nullable=False),
-        sa.Column("started_at", sa.BigInteger(), nullable=False),
-        sa.Column("applied_at", sa.BigInteger(), nullable=True),
-        sa.Column("duration_ms", sa.BigInteger(), nullable=True),
-        sa.PrimaryKeyConstraint("name"),
-    )
-
     # vram_promises
     op.create_table(
         "vram_promises",
@@ -441,7 +429,6 @@ def downgrade() -> None:
     """Drop the complete baseline schema."""
     op.drop_index("ix_vram_promises_worker_id", table_name="vram_promises")
     op.drop_table("vram_promises")
-    op.drop_table("applied_migrations")
     op.drop_constraint(
         "uq_worker_restart_policies_component_id",
         "worker_restart_policies",

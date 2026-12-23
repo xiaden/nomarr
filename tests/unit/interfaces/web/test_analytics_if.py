@@ -221,3 +221,31 @@ class TestAnalyticsLibraryScoping:
         assert response.status_code == 200
         mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
         mock_analytics_service.get_collection_overview.assert_called_once_with(library=library)
+
+
+@pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+def test_every_mood_label_fits_on_one_axis_of_the_tag_matrix(
+    client: TestClient,
+    mock_analytics_service: MagicMock,
+) -> None:
+    """Research -> Moods by tag failed with a 422.
+
+    The page asked for 20 of the 22 mood values and the axis cap was 16. The page now
+    sends every mood value, so the cap must hold the whole vocabulary the heads produce.
+    """
+    from nomarr.components.ml.onnx.ml_known_models_comp import KNOWN_MODELS
+
+    moods = sorted({label for labels in KNOWN_MODELS.values() for _, label in labels})
+    mock_analytics_service.get_tag_co_occurrence.return_value = SimpleNamespace(
+        x_tags=[SimpleNamespace(key="genre", value="Rock")],
+        y_tags=[SimpleNamespace(key="nom:mood-regular", value=mood) for mood in moods],
+        matrix=[[0] for _ in moods],
+    )
+
+    response = client.post(
+        "/api/web/analytics/tag-co-occurrences",
+        json={"x": [{"key": "genre", "value": "Rock"}], "y": [{"key": "nom:mood-regular", "value": m} for m in moods]},
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()["y"]) == len(moods)

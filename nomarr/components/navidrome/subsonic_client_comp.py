@@ -33,7 +33,7 @@ class SubsonicClient:
     def _make_auth_params(self) -> dict[str, str]:
         """Generate per-request auth parameters using the Subsonic token scheme."""
         salt = secrets.token_hex(_SALT_LENGTH // 2)  # 12 hex chars
-        token = hashlib.md5((self._password + salt).encode()).hexdigest()
+        token = hashlib.md5((self._password + salt).encode()).hexdigest()  # nosec B324: Subsonic token auth is md5(password + salt) by protocol
         return {
             "u": self._user,
             "t": token,
@@ -85,7 +85,7 @@ class SubsonicClient:
         """Test the connection to the Subsonic server."""
         try:
             self._request("ping.view")
-        except (SubsonicApiError, requests.RequestException):
+        except SubsonicApiError, requests.RequestException:
             return False
         return True
 

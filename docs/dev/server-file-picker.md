@@ -33,5 +33,5 @@ const [folder, setFolder] = useState("");
 - Authentication: session required.
 - `path` (query, optional): path relative to the configured `library_root`.
 - Response: `{ "path": string, "entries": [{ "name": string, "is_dir": boolean }] }`, directories first, then alphabetical.
-- Errors: 503 when `library_root` is not configured, 404 when the path does not exist, 400 when it is not a directory or tries to leave the library root.
+- Errors: 503 when `library_root` is not configured, 404 when the path does not exist, 403 when the folder is not readable, 400 when it is not a directory or tries to leave the library root.
 - Paths are resolved and validated against the library root (`resolve_library_path` in `nomarr/helpers/files_helper.py`).

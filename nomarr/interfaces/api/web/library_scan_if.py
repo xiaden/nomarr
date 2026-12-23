@@ -222,8 +222,6 @@ async def write_library_tags(
     if body is None and request.headers.get("content-length", "0") != "0":
         raise HTTPException(status_code=422, detail="Request body must be an object")
     if query_overwrite is not None:
-        if body is None or body.overwrite != query_overwrite:
-            raise HTTPException(status_code=422, detail="overwrite must be supplied in the JSON body only")
         raise HTTPException(status_code=422, detail="overwrite must be supplied in the JSON body only")
     requested_mode = body.overwrite if body is not None else "none"
 

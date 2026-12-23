@@ -35,7 +35,8 @@ function MoodsByTag() {
     queryFn: async () =>
       unwrap(
         await api.GET("/api/web/library/file/tag/mood-values", {
-          params: { query: { mood_tier: `mood-${tier}`, limit: 20 } },
+          // Every mood value: the matrix axis holds the whole mood vocabulary (TAG_MATRIX_MAX_AXIS_SPECS).
+          params: { query: { mood_tier: `mood-${tier}` } },
         }),
       ).tag_keys,
   });

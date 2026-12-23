@@ -53,28 +53,18 @@ function FieldRow({
   );
 }
 
-function Group({ group }: { group: SettingGroup }) {
+type Drafts = Record<string, string>;
+
+function Group({
+  group,
+  draft,
+  onDraft,
+}: {
+  group: SettingGroup;
+  draft: Drafts;
+  onDraft: (key: string, value: string) => void;
+}) {
   const config = useConfig();
-  const save = useSetConfig();
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState(false);
-  const dirty = Object.keys(draft).length > 0;
-
-  async function saveAll() {
-    setSaved(false);
-    try {
-      for (const [key, value] of Object.entries(draft)) await save.mutateAsync({ key, value });
-      setDraft({});
-      setSaved(true);
-    } catch {
-      // The error shows under the buttons (save.isError); the draft is kept so nothing typed is lost.
-    }
-  }
-  const edit = (key: string, value: string) => {
-    setSaved(false);
-    setDraft({ ...draft, [key]: value });
-  };
-
   const body = (
     <>
       {group.intro && <p className="mb-2 text-sm text-muted">{group.intro}</p>}
@@ -87,30 +77,10 @@ function Group({ group }: { group: SettingGroup }) {
             field={field}
             value={config.data?.[field.key]}
             draft={draft[field.key]}
-            onDraft={(value) => edit(field.key, value)}
+            onDraft={(value) => onDraft(field.key, value)}
           />
         ))}
       </div>
-      {dirty && (
-        <div className="mt-3 flex items-center gap-2">
-          <Button tone="primary" size="sm" disabled={save.isPending} onClick={saveAll}>
-            {save.isPending ? "Saving…" : "Save"}
-          </Button>
-          <Button tone="ghost" size="sm" disabled={save.isPending} onClick={() => setDraft({})}>
-            Discard
-          </Button>
-        </div>
-      )}
-      {saved && !dirty && (
-        <Status kind="done" className="mt-3">
-          Saved.
-        </Status>
-      )}
-      {save.isError && (
-        <Status kind="error" className="mt-2">
-          {save.error.message}
-        </Status>
-      )}
     </>
   );
 
@@ -130,12 +100,52 @@ function Group({ group }: { group: SettingGroup }) {
   );
 }
 
+/** Every settings group, with one Save for all edits so the page never has two primary buttons. */
 export function ConfigGroups() {
+  const save = useSetConfig();
+  const [draft, setDraft] = useState<Drafts>({});
+  const [saved, setSaved] = useState(false);
+  const dirty = Object.keys(draft).length;
+
+  async function saveAll() {
+    setSaved(false);
+    try {
+      for (const [key, value] of Object.entries(draft)) {
+        await save.mutateAsync({ key, value });
+        // Drop each saved key at once, so a later failure keeps only what is still unsaved.
+        setDraft((current) => Object.fromEntries(Object.entries(current).filter(([k]) => k !== key)));
+      }
+      setSaved(true);
+    } catch {
+      // The error shows in the save bar (save.isError); unsaved edits are kept so nothing typed is lost.
+    }
+  }
+  const edit = (key: string, value: string) => {
+    setSaved(false);
+    setDraft((current) => ({ ...current, [key]: value }));
+  };
+
   return (
     <>
       {SETTING_GROUPS.map((group) => (
-        <Group key={group.id} group={group} />
+        <Group key={group.id} group={group} draft={draft} onDraft={edit} />
       ))}
+      {(dirty > 0 || save.isError) && (
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3">
+          {dirty > 0 && (
+            <>
+              <Button tone="primary" size="sm" disabled={save.isPending} onClick={saveAll}>
+                {save.isPending ? "Saving…" : dirty === 1 ? "Save 1 change" : `Save ${dirty} changes`}
+              </Button>
+              <Button tone="ghost" size="sm" disabled={save.isPending} onClick={() => setDraft({})}>
+                Discard
+              </Button>
+            </>
+          )}
+          {save.isError && <Status kind="error">{save.error.message}</Status>}
+        </div>
+      )}
+      {saved && dirty === 0 && <Status kind="done">Saved.</Status>}
     </>
   );
 }

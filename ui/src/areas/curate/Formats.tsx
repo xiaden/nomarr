@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Eraser, Play, Square } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 
@@ -609,19 +609,17 @@ export function Formats() {
 // ---------------------------------------------------------------------------
 
 const REACQUIRE_PAGE = 200;
-const REACQUIRE_MAX = 2000;
 
 /** Songs flagged during conversion as worth finding a better copy of, grouped by why. */
 export function Reacquire() {
   const queryClient = useQueryClient();
-  // The endpoint lists the first `limit` songs of each reason (no offset, at most REACQUIRE_MAX), so
-  // "show more" asks for a longer list; each page of rows stays small until you ask.
-  const [limit, setLimit] = useState(REACQUIRE_PAGE);
+  // The first page of every reason; each group pages through the rest of its songs on its own.
   const list = useQuery({
-    queryKey: ["formats", "reacquire", limit],
+    queryKey: ["formats", "reacquire", "first"],
     queryFn: async () =>
-      unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit } } })),
-    placeholderData: (previous) => previous,
+      unwrap(
+        await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: REACQUIRE_PAGE } } }),
+      ),
   });
   const dismiss = useMutation({
     mutationFn: async (songId: string) =>
@@ -658,60 +656,105 @@ export function Reacquire() {
         </Card>
       )}
       {list.data?.groups.map((group) => (
-        <Card key={group.reason} className="p-0">
-          <div className="border-b border-line px-4 py-3">
-            <CardTitle aside={<span className="text-sm text-muted">{formatCount(group.total)}</span>}>
-              {group.reason}
-            </CardTitle>
-          </div>
-          <ul className="divide-y divide-line">
-            {group.songs.map((song) => (
-              <li key={song.file_id} className="flex items-center gap-2 px-4 py-2">
-                <PlayButton song={toPlayable(song)} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate">
-                    {songLabel(song)} <span className="text-muted">· {song.artist}</span>
-                  </p>
-                  <p className="truncate text-xs text-muted" title={song.path}>
-                    {song.album && `${song.album} · `}
-                    {song.source ?? ""}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  tone="ghost"
-                  className="shrink-0"
-                  disabled={dismiss.isPending}
-                  onClick={() => dismiss.mutate(song.file_id)}
-                  aria-label={`Dismiss ${songLabel(song)}`}
-                  title="Take it off this list"
-                >
-                  <Check className="size-4" /> Dismiss
-                </Button>
-              </li>
-            ))}
-          </ul>
-          {group.total > group.songs.length && (
-            <div className="flex flex-col items-center gap-1 border-t border-line px-4 py-2 text-center text-sm text-muted">
-              Showing {formatCount(group.songs.length)} of {formatCount(group.total)}.
-              {limit < REACQUIRE_MAX ? (
-                <Button
-                  size="sm"
-                  tone="ghost"
-                  disabled={list.isFetching}
-                  onClick={() => setLimit(Math.min(limit + REACQUIRE_PAGE, REACQUIRE_MAX))}
-                >
-                  Show {formatCount(REACQUIRE_PAGE)} more
-                </Button>
-              ) : (
-                <span className="text-xs">
-                  The list stops at {formatCount(REACQUIRE_MAX)}; dismiss songs to reach the rest.
-                </span>
-              )}
-            </div>
-          )}
-        </Card>
+        <ReacquireGroupCard
+          key={group.reason}
+          group={group}
+          dismissing={dismiss.isPending}
+          onDismiss={(songId) => dismiss.mutate(songId)}
+        />
       ))}
     </>
+  );
+}
+
+type ReacquireGroup = components["schemas"]["ReacquireResponse"]["groups"][number];
+
+/** One reason's songs: the first page from the list, then "show more" pages by offset until all are shown. */
+function ReacquireGroupCard({
+  group,
+  dismissing,
+  onDismiss,
+}: {
+  group: ReacquireGroup;
+  dismissing: boolean;
+  onDismiss: (songId: string) => void;
+}) {
+  const [wantMore, setWantMore] = useState(false);
+  const more = useInfiniteQuery({
+    queryKey: ["formats", "reacquire", "more", group.reason],
+    enabled: wantMore,
+    initialPageParam: REACQUIRE_PAGE,
+    queryFn: async ({ pageParam }) => {
+      const data = unwrap(
+        await api.GET("/api/web/format-conversion/reacquire", {
+          params: { query: { reason: group.reason, offset: pageParam, limit: REACQUIRE_PAGE } },
+        }),
+      );
+      return data.groups[0]?.songs ?? [];
+    },
+    getNextPageParam: (last, pages) =>
+      last.length < REACQUIRE_PAGE ? undefined : REACQUIRE_PAGE + pages.length * REACQUIRE_PAGE,
+  });
+  // A dismiss shifts every later song up one place while the pages refetch, so a song can briefly
+  // sit in two pages; it is shown once.
+  const seen = new Set<string>();
+  const songs = [...group.songs, ...(wantMore ? (more.data?.pages.flat() ?? []) : [])].filter(
+    (song) => !seen.has(song.file_id) && seen.add(song.file_id),
+  );
+  const fetching = more.isFetching;
+
+  return (
+    <Card className="p-0">
+      <div className="border-b border-line px-4 py-3">
+        <CardTitle aside={<span className="text-sm text-muted">{formatCount(group.total)}</span>}>
+          {group.reason}
+        </CardTitle>
+      </div>
+      <ul className="divide-y divide-line">
+        {songs.map((song) => (
+          <li key={song.file_id} className="flex items-center gap-2 px-4 py-2">
+            <PlayButton song={toPlayable(song)} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate">
+                {songLabel(song)} <span className="text-muted">· {song.artist}</span>
+              </p>
+              <p className="truncate text-xs text-muted" title={song.path}>
+                {song.album && `${song.album} · `}
+                {song.source ?? ""}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              tone="ghost"
+              className="shrink-0"
+              disabled={dismissing}
+              onClick={() => onDismiss(song.file_id)}
+              aria-label={`Dismiss ${songLabel(song)}`}
+              title="Take it off this list"
+            >
+              <Check className="size-4" /> Dismiss
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {more.isError && (
+        <div className="border-t border-line px-4 py-2">
+          <Status kind="error">{more.error.message}</Status>
+        </div>
+      )}
+      {group.total > songs.length && (
+        <div className="flex flex-col items-center gap-1 border-t border-line px-4 py-2 text-center text-sm text-muted">
+          Showing {formatCount(songs.length)} of {formatCount(group.total)}.
+          <Button
+            size="sm"
+            tone="ghost"
+            disabled={fetching}
+            onClick={() => (wantMore ? void more.fetchNextPage() : setWantMore(true))}
+          >
+            Show {formatCount(Math.min(REACQUIRE_PAGE, group.total - songs.length))} more
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }

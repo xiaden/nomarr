@@ -307,10 +307,13 @@ class TestWriteFileTagsWorkflow:
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261223-053001-a-tag-write-stores-the-rewritten-file-s-modified-time-and-size-together")
     def test_success_sets_modified_time_and_file_written_with_identity(self, workflow: SimpleNamespace) -> None:
-        """A successful write syncs mtime and advances state with the ``SongIdentity``."""
+        """A successful write syncs mtime and size and advances state with the ``SongIdentity``."""
         workflow.db.library.get_song.return_value = _song()
-        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(success=True, new_mtime_ms=4242)
+        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
+            success=True, new_mtime_ms=4242, new_size=9001
+        )
         workflow.db.library.list_tags_for_song.return_value = (
             SongTagAssignment(name="genre", value="rock", namespace="nom"),
         )
@@ -318,7 +321,7 @@ class TestWriteFileTagsWorkflow:
         assert result.success is True
         assert result.file_key is workflow.identity
         assert result.tags_written == 1
-        workflow.db.library.set_modified_time.assert_called_once_with(workflow.identity, 4242)
+        workflow.db.library.set_modified_time.assert_called_once_with(workflow.identity, 4242, file_size=9001)
         assert workflow.written_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.release_calls == []
 

@@ -319,7 +319,6 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `worker_health` — Latest health status per component (history-only, written by `HealthMonitorService`)
 - `locks` and `meta` — Operational locks and key/value bookkeeping
 - `sessions` — API session data
-- `applied_migrations` — Migration tracking
 
 **Key components:**
 

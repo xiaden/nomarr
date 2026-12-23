@@ -8,7 +8,7 @@ version = "1.0.0.dev0"
 description = "AI-powered music organization and tagging system"
 readme = "readme.md"
 requires-python = ">=3.14"
-license = {text = "Apache-2.0"}
+license = {text = "AGPL-3.0-or-later"}
 authors = [
     {name = "xiaden"}
 ]
@@ -16,7 +16,7 @@ keywords = ["music", "tagging", "ai", "organization", "audio"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: Apache Software License",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Sound/Audio",
@@ -42,11 +42,7 @@ dependencies = [
     "setproctitle>=1.3.8",
     "rapidfuzz>=4.0.1",
     "spotipy>=2.26.0",
-    "packaging>=26.4",
     "pyacoustid>=1.3.0",
-    # pyacoustid imports this module as ``chromaprint``; the distribution named
-    # ``chromaprint`` is an unrelated terminal-colour package.
-    "pychromaprint>=1.2.2",
     # Direct declarations with provenance (deptry DEP001/DEP003 findings)
     "anyio>=4.16.0",  # DEP003: transitive via fastapi/starlette; direct import nomarr/interfaces/api/web/fs_if.py:16
     "pydantic>=2.14.4",  # DEP003: transitive via fastapi; 17 direct imports under nomarr/interfaces/api/**
@@ -285,12 +281,11 @@ onnxruntime-gpu = "onnxruntime"
 [tool.deptry.per_rule_ignores]
 # DEP002: deps whose usage is invisible to static import scans (CLI/plugin/stub/transitive).
 # Manually verified in DEP_AUDIT §DEP002 — all false positives except psycopg2-binary (SQLAlchemy
-# postgresql+psycopg2:// dialect URL only, no import) and pychromaprint (provider module loaded
-# internally by pyacoustid).
+# postgresql+psycopg2:// dialect URL only, no import). pyacoustid ships its own ``chromaprint``
+# module; never add the anonymous PyPI "pychromaprint", which shadows it.
 # mcp = opencode runtime tooling, never imported in repo code.
 DEP002 = [
     "psycopg2-binary",
-    "pychromaprint",
     "pyacoustid",
     "pytest",  # test runner: 14 `import pytest` files live under scripts/embedding_research/tests/ (excluded tree) + root tests/ (deptry default exclude); same class as pytest-cov
     "pytest-cov",

@@ -38,7 +38,6 @@ from nomarr.helpers.dto.repo_dto import (
     SessionRow,
 )
 from nomarr.helpers.exceptions import DuplicateEntityError
-from nomarr.persistence.models.applied_migration import AppliedMigration
 from nomarr.persistence.models.health import Health
 from nomarr.persistence.models.lock import Lock
 from nomarr.persistence.models.meta import Meta
@@ -81,7 +80,6 @@ _H = cast("Table", Health.__table__)
 _M = cast("Table", Meta.__table__)
 _S = cast("Table", SessionModel.__table__)
 _WC = cast("Table", WorkerClaimModel.__table__)
-_AM = cast("Table", AppliedMigration.__table__)
 _VP = cast("Table", VramPromise.__table__)
 _WRP = cast("Table", WorkerRestartPolicy.__table__)
 
@@ -951,22 +949,6 @@ class AppRepository:
         with map_persistence_exceptions(self._session):
             result = self._session.execute(select(func.count()).select_from(_WC))
             return int(result.scalar_one())
-
-    # ── Migrations ──────────────────────────────────────────────
-
-    def upsert_migration(self, name: str, fields: dict[str, Any]) -> None:
-        """Insert-or-update a migration record keyed on *name*."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                data = {**fields, "name": name}
-                upsert_by_field(_AM, "name", data, session=self._session)
-            self._session.commit()
-
-    def list_migrations(self) -> list[dict[str, Any]]:
-        """Return all migration records as dicts."""
-        with map_persistence_exceptions(self._session):
-            result = self._session.execute(select(_AM))
-            return [dict(r._mapping) for r in result.all()]
 
     # ── VRAM promises ───────────────────────────────────────────
 

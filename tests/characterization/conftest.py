@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING, Any
 import orjson
 import pytest
 from alembic.config import Config as AlembicConfig
+from pg_testcontainer import loopback_postgres
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from testcontainers.community.postgres import PostgresContainer
 
 from alembic import command
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -48,8 +48,6 @@ if TYPE_CHECKING:
 SNAPSHOT_DIR = Path(__file__).parent / "snapshots"
 ALEMBIC_INI = Path(__file__).parent.parent.parent / "alembic.ini"
 
-# Postgres image with pgvector support
-POSTGRES_IMAGE = "pgvector/pgvector:pg17"
 POSTGRES_USER = "nomarr"
 POSTGRES_PASSWORD = "nomarr"
 POSTGRES_DB = "nomarr_test"
@@ -67,13 +65,7 @@ def postgres_container():
     The container lives for the entire test session to avoid the overhead
     of starting/stopping per test.
     """
-    with PostgresContainer(
-        image=POSTGRES_IMAGE,
-        username=POSTGRES_USER,
-        password=POSTGRES_PASSWORD,
-        dbname=POSTGRES_DB,
-        port=5432,
-    ) as pg:
+    with loopback_postgres(username=POSTGRES_USER, password=POSTGRES_PASSWORD, dbname=POSTGRES_DB) as pg:
         yield pg
 
 

@@ -325,7 +325,7 @@ def compute_model_suite_hash(
         if not entries:
             return "unknown"
         sig_str = "|".join(f"{p}:{s}" for p, s in entries)
-        return hashlib.md5(sig_str.encode("utf-8")).hexdigest()[:12]
+        return hashlib.md5(sig_str.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
 
     except OSError:
         return "unknown"

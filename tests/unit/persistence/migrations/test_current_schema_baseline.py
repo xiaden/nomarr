@@ -36,7 +36,6 @@ _EXPECTED_TABLES = {
     "worker_claims",
     "locks",
     "worker_restart_policies",
-    "applied_migrations",
     "vram_promises",
     "embeddings",
 }

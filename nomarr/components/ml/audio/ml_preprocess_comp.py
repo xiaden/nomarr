@@ -175,7 +175,7 @@ def mel_frontend_name(params: BackbonePreprocessParams) -> str:
     import hashlib
 
     key = repr(tuple(params._replace(patch_frames=0, patch_hop=0)))
-    return f"log-mel-{hashlib.sha1(key.encode()).hexdigest()[:10]}.onnx"
+    return f"log-mel-{hashlib.sha1(key.encode(), usedforsecurity=False).hexdigest()[:10]}.onnx"
 
 
 @functools.cache

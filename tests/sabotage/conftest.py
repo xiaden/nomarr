@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from alembic.config import Config as AlembicConfig
-from testcontainers.community.postgres import PostgresContainer
+from pg_testcontainer import loopback_postgres
 
 from alembic import command
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -29,8 +29,6 @@ if TYPE_CHECKING:
 
 ALEMBIC_INI = Path(__file__).parent.parent.parent / "alembic.ini"
 
-# Postgres image with pgvector support
-POSTGRES_IMAGE = "pgvector/pgvector:pg17"
 POSTGRES_USER = "nomarr"
 POSTGRES_PASSWORD = "nomarr"
 POSTGRES_DB = "nomarr_test"
@@ -44,13 +42,7 @@ POSTGRES_DB = "nomarr_test"
 @pytest.fixture(scope="session")
 def postgres_container():
     """Start a PostgreSQL container with pgvector support."""
-    with PostgresContainer(
-        image=POSTGRES_IMAGE,
-        username=POSTGRES_USER,
-        password=POSTGRES_PASSWORD,
-        dbname=POSTGRES_DB,
-        port=5432,
-    ) as pg:
+    with loopback_postgres(username=POSTGRES_USER, password=POSTGRES_PASSWORD, dbname=POSTGRES_DB) as pg:
         yield pg
 
 

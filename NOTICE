@@ -1,12 +1,13 @@
 NOMARR
 Copyright (c) 2025 Nomarr Contributors
 
-Licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0
-International License (CC BY-NC-SA 4.0)
-https://creativecommons.org/licenses/by-nc-sa/4.0/
+Licensed under the GNU Affero General Public License v3.0 or later
+(AGPL-3.0-or-later). See LICENSE.
+https://www.gnu.org/licenses/agpl-3.0.html
 
-This project is designed for the self-hosted music community.
-Commercial use is not permitted without explicit permission.
+Nomarr is built for the self-hosted music community. Anyone who runs Nomarr,
+changed or not, as a network service for others must offer those users the
+complete corresponding source under the same licence (AGPL section 13).
 
 ================================================================================
 
@@ -57,31 +58,21 @@ frame, which upstream leaked. Source of the modified version:
 https://github.com/xiaden/essentia (branch "nomarr"), at the commit this repository pins.
 
 ================================================================================
-TensorFlow
+Other components in the Nomarr image
 ================================================================================
 
-This product uses TensorFlow, developed by Google LLC
-https://www.tensorflow.org/
-https://github.com/tensorflow/tensorflow
+Copyleft components (compatible with AGPL-3.0-or-later):
+- mutagen (tag reading and writing): GPL-2.0-or-later
+- FFmpeg libraries (Ubuntu build, linked by Essentia): GPL-2.0-or-later
+- FFTW (linked by Essentia): GPL-2.0-or-later
+- Chromaprint (libchromaprint): LGPL-2.1-or-later
+- psycopg2: LGPL-3.0-or-later with exceptions
+- certifi: MPL-2.0
 
-Licensed under Apache License 2.0
-https://www.apache.org/licenses/LICENSE-2.0
+NVIDIA components: the CUDA runtime and cuDNN in the GPU image are distributed
+under NVIDIA's licence agreements for those products.
 
-Copyright 2015 The TensorFlow Authors. All Rights Reserved.
-
-================================================================================
-Requests
-================================================================================
-
-This product uses Requests, developed by Kenneth Reitz
-https://requests.readthedocs.io/
-https://github.com/psf/requests
-
-Licensed under Apache License 2.0
-https://www.apache.org/licenses/LICENSE-2.0
-
-Copyright 2019 Kenneth Reitz
-
-================================================================================
-
-For complete license information for all dependencies, see the LICENSE file.
+All other Python packages (ONNX Runtime, FastAPI, SQLAlchemy, NumPy, SciPy,
+pyacoustid, Requests and the rest of uv.lock) are under permissive licences
+(MIT, BSD, Apache-2.0, PSF, ISC). The web interface's packages
+(ui/package-lock.json) are under MIT, ISC, BSD, Apache-2.0 or 0BSD.

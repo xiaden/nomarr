@@ -4,7 +4,7 @@
 
 ---
 
-## ⚠️ Before You Deploy
+## Before You Deploy
 
 - [ ] Nomarr is **alpha software** (breaking changes possible before 1.0). Read [SECURITY.md](../../SECURITY.md) first: don't expose it directly to the internet; put it behind a reverse proxy with TLS
 - [ ] Database migrations auto-apply on startup (forward-only, no rollback)
@@ -102,6 +102,7 @@ sudo mkdir -p /opt/nomarr && sudo chown $USER:$USER /opt/nomarr
 git clone https://github.com/xiaden/nomarr.git /opt/nomarr/src
 cd /opt/nomarr/src/docker
 cp nomarr.env.example nomarr.env
+cp nomarr-postgres.env.example nomarr-postgres.env
 ```
 
 The commands below assume you run Compose from `/opt/nomarr/src/docker`; adjust paths in the scripts if you copy the files elsewhere.
@@ -115,7 +116,7 @@ The commands below assume you run Compose from `/opt/nomarr/src/docker`; adjust 
 Two files, both in `docker/`:
 
 - **`nomarr.env`** — gives the app `PG_DATABASE_URL` (required; Nomarr will not start without it). The example points at the `nomarr-postgres` service.
-- **`nomarr-postgres.env`** — `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` for the database container. These must match the user, password and database in `PG_DATABASE_URL`. **Change the defaults for any host reachable by others**, in both files, before first start (changing them later does not change an existing database).
+- **`nomarr-postgres.env`** — `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` for the database container. These must match the user, password and database in `PG_DATABASE_URL`. Replace the `change-me` password with your own in both files before first start (changing it later does not change an existing database).
 
 ### 2. Optional `config/config.yaml`
 
@@ -145,7 +146,7 @@ Start from `docker/compose.yaml` in the repository. It runs two services, `nomar
 ```yaml
 services:
   nomarr:
-    image: ghcr.io/xiaden/nomarr:latest   # or pin a version, e.g. :1.0.0
+    image: ghcr.io/xiaden/nomarr:latest   # or pin a version tag, e.g. :1.2.3
     user: "1000:1000"
     # ports: remove "8356:8356" if a reverse proxy on a shared Docker network reaches nomarr:8356
     networks: [default, front_network]
@@ -153,8 +154,7 @@ services:
       - ./config:/app/config
       - /path/to/your/music:/media         # writable: Nomarr writes tags (see below)
   nomarr-postgres:
-    # remove the published "5432:5432" port unless you need outside access
-    networks: [default]
+    networks: [default]   # not published on the host
 
 networks:
   front_network:
@@ -186,7 +186,9 @@ Create `/etc/nginx/sites-available/nomarr`:
 
 ```nginx
 upstream nomarr {
-    server nomarr:8356;
+    # nginx on the Docker host: publish 8356 in compose and use 127.0.0.1:8356.
+    # nginx in a container on the same Docker network: use nomarr:8356.
+    server 127.0.0.1:8356;
     keepalive 32;
 }
 
