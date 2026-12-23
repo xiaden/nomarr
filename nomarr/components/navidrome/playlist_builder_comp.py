@@ -90,6 +90,21 @@ def _tag_values_for_locators(
     }
 
 
+def _artist_names(db: Database, locators: Sequence[SongIdentity]) -> dict[SongIdentity, set[str]]:
+    """Normalized artist names per locator, from both the ``artist`` and ``artists`` tags."""
+    if not locators:
+        return {}
+    assignments = db.library.list_song_tags_for_songs(list(locators), name_starts_with="artist")
+    return {
+        locator: {
+            normalize_artist(str(assignment.value))
+            for assignment in assigns
+            if assignment.name in ("artist", "artists") and str(assignment.value).strip()
+        }
+        for locator, assigns in assignments.items()
+    }
+
+
 def _title_artist(db: Database, locators: Sequence[SongIdentity]) -> dict[SongIdentity, tuple[str, str]]:
     """Normalized (title, artist) per locator; either may be empty when its tag is missing."""
     if not locators:
@@ -189,14 +204,13 @@ def _search_all_clusters(
     fetch_multiplier: int,
     seasonal: SeasonalFilter | None = None,
 ) -> list[VectorMatch] | None:
-    """Run ANN search across every taste cluster and combine results deduplicated.
+    """Run ANN search across every taste cluster and merge the results into one deduplicated pool, best score first.
 
     The songs searched follow the request's seasonal setting (``_seasonal_filter``) unless *seasonal* names
     another narrowing (a season's own mix).
     """
     seasonal = seasonal or _seasonal_filter(ctx)
-    seen: set[SongIdentity] = set()
-    all_results: list[VectorMatch] = []
+    best: dict[SongIdentity, VectorMatch] = {}
     any_searched = False
     for cluster in ctx["clusters"]:
         raw = _ann_search_cold(
@@ -211,12 +225,12 @@ def _search_all_clusters(
             continue
         any_searched = True
         for match in raw:
-            if match.song not in seen:
-                seen.add(match.song)
-                all_results.append(match)
+            if match.song not in best or match.score > best[match.song].score:
+                best[match.song] = match
     if not any_searched:
         return None
-    return all_results
+    # One pool ranked by similarity, so a later cluster's better match outranks an earlier one's weaker one
+    return sorted(best.values(), key=lambda match: match.score, reverse=True)
 
 
 def build_familiar_playlist(
@@ -259,7 +273,9 @@ def _discovery_picks(db: Database, ctx: NavidromePersonalPlaylistContext) -> lis
     for match, token in _match_tokens(db, raw_results):
         if token not in played:
             picks.append((match.song, token))
-    return _distinct_songs(db, picks, ctx["max_songs"], artist_step=_artist_step(ctx))
+    # Another library copy of a played song is not a discovery either
+    played_picks = [(loc, token) for token in played if (loc := _resolve_token(db, token)) is not None]
+    return _distinct_songs(db, picks, ctx["max_songs"], exclude=played_picks, artist_step=_artist_step(ctx))
 
 
 def build_discovery_playlist(
@@ -293,7 +309,7 @@ def build_hidden_gems_playlist(
         loc for loc in (_resolve_token(db, token) for token in ctx["played_file_ids"]) if loc is not None
     ]
     known_artists: set[str] = set()
-    for values in _tag_values_for_locators(db, played_locators, "artists").values():
+    for values in _artist_names(db, played_locators).values():
         known_artists |= values
     if not known_artists:
         logger.debug("[navidrome] No known artists for hidden gems, falling back to discovery-style")
@@ -305,7 +321,7 @@ def build_hidden_gems_playlist(
     candidates = _match_tokens(db, raw_results)
 
     if known_artists:
-        candidate_artists = _tag_values_for_locators(db, [match.song for match, _ in candidates], "artists")
+        candidate_artists = _artist_names(db, [match.song for match, _ in candidates])
         candidates = [
             (match, token)
             for match, token in candidates

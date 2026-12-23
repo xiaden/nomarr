@@ -168,3 +168,31 @@ def test_each_written_folder_moves_its_cache_once_after_its_last_write(
     assert moved["A"] == (1000, 5, int((tmp_path / "A").stat().st_mtime * 1000))
     assert moved["B"] == (1000, 3, int((tmp_path / "B").stat().st_mtime * 1000))
     assert len(written) == len(files)
+
+
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.unit
+def test_a_stopped_run_starts_no_further_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Files claimed before the stop are handed back unwritten, not written one by one."""
+    db = _Db()
+    stop = threading.Event()
+    written: list[str] = []
+    released_claims: list[str] = []
+
+    def write(**kw: Any) -> Any:
+        written.append(kw["file_key"])
+        stop.set()  # the stop arrives while the first writes are in flight
+        return _ok(kw["file_key"])
+
+    files = [f"{i}.m4a" for i in range(60)]
+    monkeypatch.setattr(wf, "claim_files_for_reconciliation", lambda *_a, **_k: [_candidate(f) for f in files])
+    monkeypatch.setattr(wf, "count_files_needing_reconciliation", lambda *_a, **_k: 0)
+    monkeypatch.setattr(wf, "release_claim", lambda _db, file_key, _worker: released_claims.append(file_key))
+    monkeypatch.setattr(wf, "write_file_tags_workflow", write)
+    monkeypatch.setattr(wf, "load_file_tag_names", lambda _db: FileTagNames())
+
+    result = wf.reconcile_tags_batch(db, _LIBRARY, exclude_locators=set(), retry_counts={}, stop_event=stop)  # type: ignore[arg-type]
+
+    assert len(written) <= wf.WRITE_CONCURRENCY
+    assert result.failed == 0
+    assert set(released_claims) == set(files) - set(written)

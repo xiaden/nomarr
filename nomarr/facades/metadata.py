@@ -169,7 +169,7 @@ class MetadataFacade:
         """
         # Get all songs for this album by its natural tag identity, then read
         # each song's tags through its semantic locator (never a generated id).
-        songs = self.db.library.find_songs_with_tag(TagRef(name="album", value=album_id), limit=10000)
+        songs = self.db.library.find_songs_with_tag(TagRef(name="album", value=album_id), limit=None)
         locators = self._project_song_locators(songs)
 
         # Entity identity is the natural tag value (no tag PK exists); dedupe on
@@ -215,7 +215,7 @@ class MetadataFacade:
         """
         # Get all songs for this artist by its natural tag identity, then read
         # each song's tags through its semantic locator (never a generated id).
-        songs = self.db.library.find_songs_with_tag(TagRef(name="artist", value=artist_id), limit=10000)
+        songs = self.db.library.find_songs_with_tag(TagRef(name="artist", value=artist_id), limit=None)
         locators = self._project_song_locators(songs)
 
         # Entity identity is the natural tag value (no tag PK exists); dedupe on

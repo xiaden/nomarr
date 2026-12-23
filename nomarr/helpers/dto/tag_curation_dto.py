@@ -23,6 +23,7 @@ class TagValueItem(TypedDict):
     id: str
     name: str
     value: str
+    raw_value: str | int | float | bool  # the value as stored: the handle must address that exact tag
     namespace: str
     song_count: int
 

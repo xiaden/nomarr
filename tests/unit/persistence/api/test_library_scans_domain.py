@@ -191,6 +191,7 @@ def test_record_scan_progress_builds_fields_for_one_guarded_update() -> None:
         "main",
         "/music",
         {"heartbeat_at": 3000, "status": "scanning", "files_processed": 3, "files_found": 5},
+        library_uuid=None,
     )
     assert result is None
     library_repo.get_library_by_natural_key.assert_not_called()  # resolved inside the statement
@@ -275,3 +276,20 @@ def test_public_scan_methods_do_not_accept_storage_identifiers() -> None:
         scans.get_scan(cast("Library", 7))
     with pytest.raises((AttributeError, TypeError)):
         scans.remove_scan(cast("Library", 7))
+
+
+@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.unit
+def test_a_scan_resolves_a_library_by_uuid_when_its_name_and_root_are_stale() -> None:
+    """A library renamed or moved during a scan is still the library that scan belongs to."""
+    scans, scan_repo, library_repo = _make_scans()
+    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
+    scan_repo.get_scan_record = MagicMock(return_value=_scan_row())
+    stale = Library(name="old name", root_path="/old/root", library_uuid="00000000-0000-0000-0000-000000000007")
+
+    result = scans.get_scan(stale)
+
+    assert result is not None
+    library_repo.get_library_by_uuid.assert_called_once_with("00000000-0000-0000-0000-000000000007")
+    library_repo.get_library_by_natural_key.assert_not_called()
+    scan_repo.get_scan_record.assert_called_once_with(7)

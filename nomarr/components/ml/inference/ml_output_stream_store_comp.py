@@ -93,15 +93,23 @@ def load_output_streams_for_song(
     head_infos: list[Any],
     *,
     output_lookup: dict[str, tuple[str, str]] | None = None,
+    requeue: bool = True,
 ) -> list[LoadedOutputStream]:
-    """Load canonical streams for one song and enrich them with discovered head metadata."""
+    """Load canonical streams for one song and enrich them with discovered head metadata.
+
+    When the streams are missing or do not match the discovered heads the song goes back to
+    ``not_processed`` for re-inference, unless the caller only reads (``requeue=False``).
+    """
+    requeued = ", transitioning to not_processed for re-inference" if requeue else ""
     stream_records = fetch_output_streams(db, song)
     if not stream_records:
         logger.warning(
-            "[output_stream_store] No canonical output streams found for %s, transitioning to not_processed for re-inference",
+            "[output_stream_store] No canonical output streams found for %s%s",
             file_path,
+            requeued,
         )
-        transition_song_state(db, [song], STATE_PROCESSED, STATE_NOT_PROCESSED)
+        if requeue:
+            transition_song_state(db, [song], STATE_PROCESSED, STATE_NOT_PROCESSED)
         return []
 
     lookup = resolve_output_stream_lookup(db, head_infos, cached_lookup=output_lookup)
@@ -131,13 +139,14 @@ def load_output_streams_for_song(
 
     if unmatched_output_ids:
         logger.warning(
-            "[output_stream_store] %s canonical output streams for %s could not be matched to discovered heads, "
-            "transitioning to not_processed for re-inference: %s",
+            "[output_stream_store] %s canonical output streams for %s could not be matched to discovered heads%s: %s",
             len(unmatched_output_ids),
             file_path,
+            requeued,
             unmatched_output_ids,
         )
-        transition_song_state(db, [song], STATE_PROCESSED, STATE_NOT_PROCESSED)
+        if requeue:
+            transition_song_state(db, [song], STATE_PROCESSED, STATE_NOT_PROCESSED)
         return []
 
     logger.debug(

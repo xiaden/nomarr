@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
+from nomarr.helpers.exceptions import TagNotFoundError
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.helpers.tag_handle_codec import decode_tag_handle, encode_tag_handle
 from nomarr.interfaces.api.auth import verify_session
@@ -133,6 +134,7 @@ class TestListTagValues:
                     "id": "rock",
                     "name": "genre",
                     "value": "rock",
+                    "raw_value": "rock",
                     "namespace": "default",
                     "song_count": 10,
                 },
@@ -140,6 +142,7 @@ class TestListTagValues:
                     "id": "Electronic",
                     "name": "genre",
                     "value": "Electronic",
+                    "raw_value": "Electronic",
                     "namespace": "default",
                     "song_count": 5,
                 },
@@ -174,8 +177,22 @@ class TestListTagValues:
         """Identical (name, value) in default vs nom namespaces yield distinct handles."""
         mock_tagging_service.list_tag_values.return_value = {
             "tags": [
-                {"id": "happy", "name": "mood", "value": "happy", "namespace": "default", "song_count": 4},
-                {"id": "happy", "name": "mood", "value": "happy", "namespace": "nom", "song_count": 7},
+                {
+                    "id": "happy",
+                    "name": "mood",
+                    "value": "happy",
+                    "raw_value": "happy",
+                    "namespace": "default",
+                    "song_count": 4,
+                },
+                {
+                    "id": "happy",
+                    "name": "mood",
+                    "value": "happy",
+                    "raw_value": "happy",
+                    "namespace": "nom",
+                    "song_count": 7,
+                },
             ],
             "total": 2,
         }
@@ -237,7 +254,14 @@ class TestIdentityRoundTrips:
         """A listed handle drives the subsequent song lookup with the same identity."""
         mock_tagging_service.list_tag_values.return_value = {
             "tags": [
-                {"id": "Electronic", "name": "genre", "value": "Electronic", "namespace": "default", "song_count": 5},
+                {
+                    "id": "Electronic",
+                    "name": "genre",
+                    "value": "Electronic",
+                    "raw_value": "Electronic",
+                    "namespace": "default",
+                    "song_count": 5,
+                },
             ],
             "total": 1,
         }
@@ -557,3 +581,70 @@ class TestCurationResponsesCarryTheCounts:
 
         assert response.status_code == 200
         assert response.json() == mock_tagging_service.update_song_tags.return_value
+
+
+@pytest.mark.unit
+class TestStaleAndTypedHandles:
+    """A token for a tag that no longer exists is 404; a numeric tag's token keeps its type."""
+
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.parametrize(
+        ("path", "method", "body"),
+        [
+            ("/tag-curation/rename", "rename_tag", {"tag_id": _handle("genre", "Gone"), "new_value": "x"}),
+            (
+                "/tag-curation/merge",
+                "merge_tags",
+                {"source_tag_ids": [_handle("genre", "Gone")], "canonical_tag_id": _handle("genre", "EDM")},
+            ),
+            (
+                "/tag-curation/split",
+                "split_tag",
+                {"source_tag_id": _handle("genre", "Gone"), "song_ids": [], "new_value": "x"},
+            ),
+            ("/tag-curation/remove", "remove_tag", {"tag_id": _handle("genre", "Gone")}),
+        ],
+    )
+    def test_a_vanished_tag_is_404_not_400(
+        self, client: TestClient, mock_tagging_service: MagicMock, path: str, method: str, body: dict
+    ) -> None:
+        getattr(mock_tagging_service, method).side_effect = TagNotFoundError("Tag not found")
+
+        response = client.post(path, json=body)
+
+        assert response.status_code == 404
+
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    def test_the_handle_of_a_numeric_value_addresses_the_number_not_its_text(
+        self, client: TestClient, mock_tagging_service: MagicMock
+    ) -> None:
+        mock_tagging_service.list_tag_values.return_value = {
+            "tags": [
+                {
+                    "id": "120",
+                    "name": "bpm",
+                    "value": "120",
+                    "raw_value": 120,
+                    "namespace": "default",
+                    "song_count": 3,
+                }
+            ],
+            "total": 1,
+        }
+
+        response = client.get("/tag-curation/value", params={"name": "bpm"})
+
+        handle = response.json()["tags"][0]["id"]
+        assert decode_tag_handle(handle) == TagRef(name="bpm", value=120, namespace="default")
+
+
+@pytest.mark.unit
+class TestCommitOverwriteInBodyOnly:
+    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
+    def test_an_overwrite_in_the_query_string_is_refused_before_anything_is_written(
+        self, client: TestClient, mock_tagging_service: MagicMock
+    ) -> None:
+        response = client.post("/tag-curation/commit", params={"overwrite": "files"}, json={})
+
+        assert response.status_code == 422
+        mock_tagging_service.commit_pending_tags.assert_not_called()

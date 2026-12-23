@@ -73,11 +73,6 @@ from .time_helper import (
     to_wall_ms,
     to_wall_s,
 )
-from .vector_params_helper import (
-    get_ef_construction,
-    get_ef_search,
-    get_m,
-)
 
 __all__ = [
     "AUDIO_EXTENSIONS",
@@ -103,10 +98,7 @@ __all__ = [
     "format_internal_timestamp_local",
     "format_wall_timestamp",
     "format_wall_timestamp_local",
-    "get_ef_construction",
-    "get_ef_search",
     "get_log_context",
-    "get_m",
     "internal_ms",
     "internal_ms_to_s",
     "internal_s",

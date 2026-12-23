@@ -153,6 +153,9 @@ class DeferredFileWrites:
     chromaprint: str | None
     raw_output_streams: list[DeferredOutputStreamWrite]
     backbone_vectors: list[DeferredBackboneVectorWrite] = field(default_factory=list)
+    # Backbones that failed on this song while others worked (name -> error). What did work is
+    # stored, and the song is also marked errored so that Retry errored analyses it again.
+    failed_backbones: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

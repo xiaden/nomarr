@@ -38,13 +38,13 @@ const AUTHORITY: { value: WriteAuthority; label: string; hint: string }[] = [
   { value: "none", label: "Normal", hint: "Write pending tags; skip files changed outside Nomarr." },
   {
     value: "files",
-    label: "Trust files",
-    hint: "Re-baseline files that changed elsewhere but hold the same audio, then write.",
+    label: "Trust Nomarr",
+    hint: "Write Nomarr's tags over files that changed elsewhere but hold the same audio.",
   },
   {
     value: "database",
-    label: "Trust Nomarr",
-    hint: "Refresh Nomarr's record from same-audio files that changed elsewhere.",
+    label: "Trust files",
+    hint: "Take the tags of same-audio files that changed elsewhere. Edits to those songs not yet written are lost.",
   },
 ];
 
@@ -90,7 +90,13 @@ function LibraryCard({ library }: { library: Library }) {
   };
   const mark = (field: SavedField) => <SaveMark field={field} saving={saving} saved={saved} />;
   const scanning = status?.pipeline?.scan_state === "scanning";
-  const failure = actions.update.error ?? actions.remove.error ?? actions.repairTags.error ?? actions.cancelScan.error;
+  const failure =
+    actions.update.error ??
+    actions.remove.error ??
+    actions.repairTags.error ??
+    actions.cancelScan.error ??
+    actions.scan.error ??
+    actions.writeTags.error;
 
   return (
     <Card>
@@ -123,6 +129,11 @@ function LibraryCard({ library }: { library: Library }) {
             : "Checks for new or changed files. Steps run on their own after."}
         </span>
       </div>
+      {failure && (
+        <Status kind="error" className="mt-3">
+          {failure.message}
+        </Status>
+      )}
       <p className="mt-3 text-sm text-muted">Select a step to see what it does.</p>
 
       <Advanced id={`library.${library.library_uuid}`} title="Library controls">
@@ -135,7 +146,7 @@ function LibraryCard({ library }: { library: Library }) {
             <ConfirmButton
               tone="quiet"
               title="Re-read every file's tags?"
-              body="Marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong. ML results are kept."
+              body="Marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong. ML results are kept. Edits made in Curate that are not written to the files yet are lost."
               confirmLabel="Repair tags"
               onConfirm={() => actions.repairTags.mutate(library)}
               disabled={view.busy}
@@ -189,14 +200,27 @@ function LibraryCard({ library }: { library: Library }) {
                 onChange={setAuthority}
                 labels={Object.fromEntries(AUTHORITY.map((a) => [a.value, a.label]))}
               />
-              <Button
-                tone="action"
-                size="sm"
-                onClick={() => actions.writeTags.mutate({ library, authority })}
-                disabled={library.file_write_mode === "none"}
-              >
-                Write tags
-              </Button>
+              {authority === "none" ? (
+                <Button
+                  tone="action"
+                  size="sm"
+                  onClick={() => actions.writeTags.mutate({ library, authority })}
+                  disabled={library.file_write_mode === "none"}
+                >
+                  Write tags
+                </Button>
+              ) : (
+                <ConfirmButton
+                  title={`Write tags with “${AUTHORITY.find((a) => a.value === authority)?.label}”?`}
+                  body={`${AUTHORITY.find((a) => a.value === authority)?.hint} This covers every file in ${library.name}.`}
+                  confirmLabel="Write tags"
+                  tone="quiet"
+                  disabled={library.file_write_mode === "none"}
+                  onConfirm={() => actions.writeTags.mutate({ library, authority })}
+                >
+                  Write tags
+                </ConfirmButton>
+              )}
             </div>
             <p className="mt-1 text-muted">
               {AUTHORITY.find((a) => a.value === authority)?.hint}
@@ -240,7 +264,6 @@ function LibraryCard({ library }: { library: Library }) {
               <Trash2 className="size-4" /> Remove
             </ConfirmButton>
           </div>
-          {failure && <Status kind="error">{failure.message}</Status>}
         </div>
       </Advanced>
     </Card>

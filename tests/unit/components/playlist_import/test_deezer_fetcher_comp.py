@@ -50,3 +50,16 @@ def test_off_host_next_link_raises_instead_of_truncating() -> None:
         pytest.raises(DeezerFetchError),
     ):
         fetch_deezer_playlist("1")
+
+
+@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+def test_error_body_on_later_page_raises_instead_of_truncating() -> None:
+    """Deezer signals quota limits with HTTP 200 and an error body."""
+    error_page = MagicMock()
+    error_page.json.return_value = {"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}
+    responses = [_page(f"{_API}/playlist/1/tracks?index=1"), error_page]
+    with (
+        patch("nomarr.components.playlist_import.deezer_fetcher_comp.requests.get", side_effect=responses),
+        pytest.raises(DeezerFetchError),
+    ):
+        fetch_deezer_playlist("1")

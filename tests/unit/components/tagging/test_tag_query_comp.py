@@ -92,6 +92,17 @@ class TestMatchesTagOperator:
     @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit
     @pytest.mark.mocked
+    def test_equality_compares_stored_text_with_typed_numbers_by_value(self) -> None:
+        assert _matches_tag_operator("2020", "=", 2020) is True
+        assert _matches_tag_operator("2020", "!=", 2020) is False
+        assert _matches_tag_operator("0.70", "==", 0.7) is True
+        assert _matches_tag_operator("2021", "=", 2020) is False
+        assert _matches_tag_operator("2021", "!=", 2020) is True
+        assert _matches_tag_operator("rock", "!=", "jazz") is True
+
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_returns_true_for_equal_values(self) -> None:
         assert _matches_tag_operator("rock", "==", "rock") is True
         assert _matches_tag_operator("rock", "==", "jazz") is False
@@ -102,6 +113,16 @@ class TestMatchesTagOperator:
     def test_returns_true_for_different_values_with_not_equal(self) -> None:
         assert _matches_tag_operator("rock", "!=", "jazz") is True
         assert _matches_tag_operator("rock", "!=", "rock") is False
+
+    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_equality_compares_stored_text_with_a_typed_number(self) -> None:
+        assert _matches_tag_operator("2020", "=", 2020) is True
+        assert _matches_tag_operator("0.70", "=", 0.7) is True
+        assert _matches_tag_operator("2019", "=", 2020) is False
+        assert _matches_tag_operator("2020", "!=", 2020) is False
+        assert _matches_tag_operator("2019", "!=", 2020) is True
 
     @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
     @pytest.mark.unit

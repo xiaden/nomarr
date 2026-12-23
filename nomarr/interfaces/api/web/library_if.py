@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.exceptions import LibraryRootOverlapError
+from nomarr.helpers.exceptions import LibraryOperationConflict, LibraryRootOverlapError
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.id_codec import decode_library_name
@@ -24,6 +24,7 @@ from nomarr.interfaces.api.web.dependencies import (
     get_pipeline_service,
     get_vector_maintenance_service,
 )
+from nomarr.interfaces.api.web.library_scan_if import _library_conflict_response
 from nomarr.services.pipeline_svc import LibraryPipelineService
 
 logger = logging.getLogger(__name__)
@@ -208,15 +209,17 @@ async def update_library(
                     and library.library_auto_write
                     and pipeline_status.tag_write_state == "not_written"
                 ):
-                    pipeline_service.handle_auto_write_enabled(library)
+                    await asyncio.to_thread(pipeline_service.handle_auto_write_enabled, library)
                 elif (
                     current_library.library_auto_write
                     and not library.library_auto_write
                     and pipeline_status.tag_write_state == "writing"
                 ):
-                    pipeline_service.handle_auto_write_disabled(library)
+                    await asyncio.to_thread(pipeline_service.handle_auto_write_disabled, library)
 
         return LibraryResponse.from_dto(library)
+    except LibraryOperationConflict as e:
+        raise _library_conflict_response(e) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e) or "Invalid library update") from None
     except HTTPException:

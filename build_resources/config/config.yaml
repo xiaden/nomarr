@@ -23,13 +23,6 @@ library_root: /media # Path to music library root
 
 
 # ----------------------------------------------------------------------
-# Library Scanning
-# ----------------------------------------------------------------------
-library_auto_tag: true # Auto-enqueue untagged files during scan
-library_ignore_patterns:  "" # Comma-separated path patterns to skip
-  # Example: "*/Audiobooks/*,*.wav"
-
-# ----------------------------------------------------------------------
 # Worker Settings
 # ----------------------------------------------------------------------
 # ML tagging worker count (1-8 recommended, controls VRAM usage)
@@ -40,13 +33,6 @@ tagger_worker_count: 1
 # Calibration (Developer Feature)
 # ----------------------------------------------------------------------
 
-# ----------------------------------------------------------------------
-# Vector Search Quality
-# ----------------------------------------------------------------------
-# Controls the trade-off between search accuracy and performance.
-# These are global defaults; individual libraries can override them.
-vector_group_size: 15          # Songs per similarity neighborhood (5-100)
-vector_search_thoroughness: 10 # Percentage of neighborhoods to scan (1-100)
 calibrate_heads: false # Enable calibration generation mode
 
 # ----------------------------------------------------------------------
@@ -71,6 +57,3 @@ spotify_client_secret: # Spotify Developer App client secret
 navidrome_api_url:            # Navidrome server URL (e.g. http://navidrome:4533)
 navidrome_api_user:           # Navidrome admin username
 navidrome_api_password:       # Navidrome admin password
-navidrome_path_prefix_map:    # Comma-separated from:to path prefix pairs
-  # Maps Navidrome file paths to Nomarr normalized paths
-  # Example: "/music:/media/library,/podcasts:/media/pods"

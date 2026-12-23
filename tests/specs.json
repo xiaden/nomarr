@@ -77,7 +77,7 @@
  "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv": {
   "kind": "SPEC",
   "title": "Format conversion follows a probe-verified, loss-aware policy and preserves library safety",
-  "version": "6"
+  "version": "7"
  },
  "20261221-061019-format-curation-offers-a-bounded-dry-run-plan-and-explicit-conversion-co": {
   "kind": "SPEC",
@@ -172,7 +172,7 @@
  "20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices": {
   "kind": "SPEC",
   "title": "Tag analytics computes bounded arbitrary-tag co-occurrence matrices",
-  "version": "3"
+  "version": "4"
  },
  "20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s": {
   "kind": "SPEC",
@@ -722,7 +722,7 @@
  "20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea": {
   "kind": "SPEC",
   "title": "Distributed locks are exclusive, expire and are released only by their owner",
-  "version": "4"
+  "version": "5"
  },
  "20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to": {
   "kind": "SPEC",
@@ -1349,6 +1349,11 @@
   "title": "Until 1.0 the schema is one baseline revision; from 1.0 on revisions stack on one head and are never edited",
   "version": "2"
  },
+ "20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea": {
+  "kind": "ASR",
+  "title": "Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference",
+  "version": "1"
+ },
  "20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden": {
   "kind": "ASR",
   "title": "Callers speak domain entities; persistence internals stay hidden",
@@ -1367,7 +1372,7 @@
  "20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass": {
   "kind": "SPEC",
   "title": "Stale promotion locks are reaped before each promotion pass",
-  "version": "2"
+  "version": "3"
  },
  "20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-": {
   "kind": "SPEC",
@@ -1419,6 +1424,11 @@
   "title": "A per-file tag write reads the scan state without taking a lock",
   "version": "2"
  },
+ "20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-": {
+  "kind": "CSR",
+  "title": "A failure is recorded against the song, backbone or head that failed, and the rest of the pipeline carries on",
+  "version": "1"
+ },
  "20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed": {
   "kind": "CSR",
   "title": "A generated playlist or mix lists each song once and leaves out its seed",
@@ -1432,6 +1442,11 @@
  "20261222-034755-a-library-name-is-unique": {
   "kind": "CSR",
   "title": "A library name is unique",
+  "version": "1"
+ },
+ "20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ": {
+  "kind": "CSR",
+  "title": "A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance",
   "version": "1"
  },
  "20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set": {
@@ -1464,6 +1479,16 @@
   "title": "Every shipped fused graph states its licence, attribution and changes",
   "version": "1"
  },
+ "20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil": {
+  "kind": "CSR",
+  "title": "Imported playlists match library songs on canonical song data in any file format",
+  "version": "1"
+ },
+ "20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record": {
+  "kind": "ASR",
+  "title": "Only a scan that proves a file absent removes its library record",
+  "version": "1"
+ },
  "20261222-034755-only-fully-configured-registered-ml-heads-tag-songs": {
   "kind": "CSR",
   "title": "Only fully configured, registered ML heads tag songs",
@@ -1472,6 +1497,11 @@
  "20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl": {
   "kind": "CSR",
   "title": "Shutdown finishes local teardown whether or not the database is reachable",
+  "version": "1"
+ },
+ "20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked": {
+  "kind": "CSR",
+  "title": "Song listings and tag searches return every match from the library asked for, in a stable order",
   "version": "1"
  },
  "20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch": {
@@ -1599,6 +1629,11 @@
   "title": "Sign-in secrets are stored only as verifiers",
   "version": "2"
  },
+ "20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa": {
+  "kind": "ASR",
+  "title": "Unauthenticated credential endpoints throttle a client after repeated failures",
+  "version": "2"
+ },
  "20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite": {
   "kind": "ASR",
   "title": "Cryptography in Nomarr follows NSA's CNSA 2.0 suite",
@@ -1662,7 +1697,7 @@
  "20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show": {
   "kind": "SPEC",
   "title": "Duplicate groups are tied by evidence in a fixed order of trust and shown strongest first",
-  "version": "1"
+  "version": "3"
  },
  "20261223-054122-hydration-stores-a-file-s-musicbrainz-ids-as-ordinary-source-tags-and-ta": {
   "kind": "SPEC",
@@ -1677,7 +1712,7 @@
  "20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t": {
   "kind": "SPEC",
   "title": "Removing duplicates deletes only the files the user named from a group that still stands",
-  "version": "1"
+  "version": "3"
  },
  "20261223-054122-the-song-panel-lists-a-song-s-musicbrainz-ids-each-linking-to-musicbrain": {
   "kind": "SPEC",
@@ -1692,7 +1727,7 @@
  "20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-": {
   "kind": "SPEC",
   "title": "Map colours follow the genre family list setting and the strongest mood tier a song carries",
-  "version": "2"
+  "version": "3"
  },
  "20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild": {
   "kind": "SPEC",
@@ -1912,7 +1947,7 @@
  "20261223-084721-recording-scan-progress-is-one-guarded-statement": {
   "kind": "SPEC",
   "title": "Recording scan progress is one guarded statement",
-  "version": "1"
+  "version": "2"
  },
  "20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar": {
   "kind": "SPEC",
@@ -1932,6 +1967,96 @@
  "20261223-084722-resolving-many-locator-tokens-to-descriptors-issues-the-same-number-of-s": {
   "kind": "SPEC",
   "title": "Resolving many locator tokens to descriptors issues the same number of SQL statements however many tokens there are",
+  "version": "1"
+ },
+ "20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone": {
+  "kind": "SPEC",
+  "title": "A folder that lists empty is not proof that its songs are gone",
+  "version": "1"
+ },
+ "20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait": {
+  "kind": "SPEC",
+  "title": "A library counts as calibrated only when none of its analysed songs waits for calibration",
+  "version": "1"
+ },
+ "20261223-194624-a-library-name-holds-no-slash-and-no-percent-sign": {
+  "kind": "SPEC",
+  "title": "A library name holds no slash and no percent sign",
+  "version": "1"
+ },
+ "20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not": {
+  "kind": "SPEC",
+  "title": "A library watcher retries a refused scan and is restarted when it is not running",
+  "version": "1"
+ },
+ "20261223-194624-a-password-is-at-most-72-bytes-and-a-longer-one-is-refused-with-a-messag": {
+  "kind": "SPEC",
+  "title": "A password is at most 72 bytes, and a longer one is refused with a message that says so",
+  "version": "1"
+ },
+ "20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or": {
+  "kind": "SPEC",
+  "title": "A playlist file is saved only into an existing library root, and whole or not at all",
+  "version": "1"
+ },
+ "20261223-194624-a-tag-matrix-request-with-more-tags-on-an-axis-than-the-limit-is-refused": {
+  "kind": "SPEC",
+  "title": "A tag matrix request with more tags on an axis than the limit is refused, not trimmed",
+  "version": "1"
+ },
+ "20261223-194624-an-analysis-worker-does-not-blame-a-song-when-its-library-folder-is-unav": {
+  "kind": "SPEC",
+  "title": "An analysis worker does not blame a song when its library folder is unavailable",
+  "version": "1"
+ },
+ "20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only": {
+  "kind": "SPEC",
+  "title": "File and environment values fill stored settings on the first start only",
+  "version": "1"
+ },
+ "20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time": {
+  "kind": "SPEC",
+  "title": "Generating calibration and applying it do not run at the same time",
+  "version": "1"
+ },
+ "20261223-194624-playlist-matching-cuts-featuring-credits-and-with-is-a-credit-only-in-br": {
+  "kind": "SPEC",
+  "title": "Playlist matching cuts featuring credits, and 'with' is a credit only in brackets",
+  "version": "1"
+ },
+ "20261223-194624-reading-why-a-song-has-its-moods-leaves-the-song-unchanged": {
+  "kind": "SPEC",
+  "title": "Reading why a song has its moods leaves the song unchanged",
+  "version": "2"
+ },
+ "20261223-194624-removing-a-library-deletes-its-songs-in-batches-before-the-library-itsel": {
+  "kind": "SPEC",
+  "title": "Removing a library deletes its songs in batches before the library itself",
+  "version": "1"
+ },
+ "20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-": {
+  "kind": "SPEC",
+  "title": "Renaming, merging, splitting or removing an artist in Curate also changes the same value of artists",
+  "version": "1"
+ },
+ "20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son": {
+  "kind": "SPEC",
+  "title": "Similar songs leave out confirmed seasonal songs unless the starting song is seasonal",
+  "version": "1"
+ },
+ "20261223-194624-stopping-the-application-cancels-running-pipeline-jobs-before-it-stops-t": {
+  "kind": "SPEC",
+  "title": "Stopping the application cancels running pipeline jobs before it stops the workers",
+  "version": "1"
+ },
+ "20261223-194624-tag-extraction-waits-out-database-and-library-outages-and-marks-a-song-e": {
+  "kind": "SPEC",
+  "title": "Tag extraction waits out database and library outages and marks a song errored only for the song's own fault",
+  "version": "1"
+ },
+ "20261223-194624-track-and-disc-numbers-are-read-from-every-container-as-number-or-number": {
+  "kind": "SPEC",
+  "title": "Track and disc numbers are read from every container as number or number/total",
   "version": "1"
  }
 }

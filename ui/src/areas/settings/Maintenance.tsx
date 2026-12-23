@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound } from "lucide-react";
+import { Check, Copy, KeyRound } from "lucide-react";
+import { useState } from "react";
 
 import {
   API_KEY_HOW,
@@ -29,6 +30,16 @@ export function ApiKey() {
     onSuccess: () => queryClient.setQueryData(["api-key"], true),
   });
   const made = regenerate.data;
+  // "idle" until pressed; "failed" where the browser gives no clipboard (plain http on a LAN address).
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const copyKey = async (key: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  };
   const makeLabel = (
     <>
       <KeyRound className="size-4" /> {status.data ? "New key" : "Make a key"}
@@ -40,14 +51,14 @@ export function ApiKey() {
       <div className="flex flex-wrap items-center gap-2">
         {made ? (
           <>
-            <code className="min-w-0 flex-1 truncate rounded-lg bg-bg px-3 py-2 text-sm">{made}</code>
-            <Button size="sm" tone="ghost" aria-label="Copy key" onClick={() => navigator.clipboard.writeText(made)}>
-              <Copy className="size-4" />
+            <code className="min-w-0 flex-1 break-all rounded-lg bg-bg px-3 py-2 text-sm">{made}</code>
+            <Button size="sm" tone="ghost" aria-label="Copy key" onClick={() => void copyKey(made)}>
+              {copy === "copied" ? <Check className="size-4" /> : <Copy className="size-4" />}
             </Button>
           </>
         ) : (
           <span className="min-w-0 flex-1 text-sm text-muted">
-            {status.isPending ? "Checking…" : status.data ? "A key is set." : "No key yet."}
+            {status.isPending ? "Checking…" : status.isError ? "" : status.data ? "A key is set." : "No key yet."}
           </span>
         )}
         {status.data ? (
@@ -61,14 +72,23 @@ export function ApiKey() {
             {makeLabel}
           </ConfirmButton>
         ) : (
-          <Button tone="action" disabled={regenerate.isPending || status.isPending} onClick={() => regenerate.mutate()}>
-            {makeLabel}
-          </Button>
+          // Only when the check said there is no key: a failed check must not offer to replace one.
+          !status.isError && (
+            <Button
+              tone="action"
+              disabled={regenerate.isPending || status.isPending}
+              onClick={() => regenerate.mutate()}
+            >
+              {makeLabel}
+            </Button>
+          )
         )}
       </div>
       {made && (
         <p className="mt-2 text-sm text-muted">
           Copy it now. Nomarr keeps only a fingerprint of the key, so it can't show it again.
+          {copy === "copied" && " Copied."}
+          {copy === "failed" && " Your browser blocked copying here: select the key and copy it by hand."}
         </p>
       )}
       {(status.isError || regenerate.isError) && (

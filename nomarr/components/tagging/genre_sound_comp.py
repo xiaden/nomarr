@@ -465,14 +465,16 @@ def group_fixes(
     A fix (direction and genre) that two or more of an album's songs have
     becomes one shared fix for those songs; each song keeps the fixes only it has.
     """
-    by_album: dict[tuple[str, str], list[SongFixes]] = {}
+    # Songs with no album tag are not one album: each stands alone, so fixes are never shared across them.
+    by_album: dict[tuple[str, str, SongIdentity | None], list[SongFixes]] = {}
     for entry in songs:
         fixes = entry.fixes if include is None else tuple(f for f in entry.fixes if include(entry.song, f))
         if not fixes:
             continue
         if len(fixes) != len(entry.fixes):
             entry = SongFixes(entry.song, entry.labels, entry.voters, entry.telling, fixes)
-        by_album.setdefault((entry.labels.album, entry.labels.album_artist), []).append(entry)
+        alone = None if entry.labels.album else entry.song
+        by_album.setdefault((entry.labels.album, entry.labels.album_artist, alone), []).append(entry)
     albums: list[AlbumFixes] = []
     for key, entries in by_album.items():
         per_fix: dict[tuple[str, str], list[tuple[SongIdentity, GenreFix]]] = {}
@@ -520,7 +522,7 @@ def group_fixes(
             AlbumFixes(
                 album=key[0],
                 album_artist=key[1],
-                songs_on_album=songs_on_album.get(key, len(entries)),
+                songs_on_album=songs_on_album.get(key[:2], len(entries)) if key[0] else len(entries),
                 strength=max(strongest),
                 unanimous=any(unanimous(f.direction, f.votes, f.voters, len(f.songs)) for f in shared)
                 or any(unanimous(f.direction, f.votes, f.voters) for e in listed for f in e.fixes),

@@ -105,13 +105,16 @@ def save_sound_neighbour_index(path: Path, index: SoundNeighbourIndex) -> None:
         "song_paths": [s.normalized_path for s in index.songs],
     }
     tmp = path.with_name(path.name + ".tmp.npz")
-    np.savez(
-        tmp,
-        neighbours=index.neighbours.astype(np.int32),
-        similarity=index.similarity.astype(np.float16),
-        song_library=np.array([library_ids[s.library.library_uuid] for s in index.songs], dtype=np.int32),
-        meta=np.array(json.dumps(meta)),
-    )
+    with tmp.open("wb") as handle:
+        np.savez(
+            handle,
+            neighbours=index.neighbours.astype(np.int32),
+            similarity=index.similarity.astype(np.float16),
+            song_library=np.array([library_ids[s.library.library_uuid] for s in index.songs], dtype=np.int32),
+            meta=np.array(json.dumps(meta)),
+        )
+        handle.flush()
+        os.fsync(handle.fileno())  # a power cut must not leave an empty file under the final name
     os.replace(tmp, path)
 
 

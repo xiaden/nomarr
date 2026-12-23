@@ -48,3 +48,18 @@ def test_tag_preview_reports_the_file_name_and_field_name(monkeypatch: pytest.Mo
     assert result[_HAPPY]["is_versioned"] is True
     assert result["nom:mood-strict"]["field_name"] == "nom_mood_strict"
     assert result["nom:mood-strict"]["is_versioned"] is False
+
+
+@pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+@pytest.mark.unit
+def test_standard_fields_stay_unprefixed_in_rules() -> None:
+    nsp = generate_smart_playlist_workflow('tag:artist = "Daft Punk" AND tag:year > 2000', file_names=FileTagNames())
+    assert nsp["all"] == [{"is": {"artist": "Daft Punk"}}, {"gt": {"year": 2000}}]
+
+
+@pytest.mark.spec("20261221-073412-navidrome-smart-playlist-tag-names-are-derived-from-nomarr-tag-keys")
+@pytest.mark.unit
+@pytest.mark.parametrize("key", ["nom_happy", "nom-happy"])
+def test_navidrome_field_form_is_not_prefixed_twice(key: str) -> None:
+    nsp = generate_smart_playlist_workflow(f"tag:{key} > 0.5", file_names=FileTagNames())
+    assert nsp["all"] == [{"gt": {"nom_happy": 0.5}}]

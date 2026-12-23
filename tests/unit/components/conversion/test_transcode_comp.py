@@ -16,6 +16,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Any
 
+import mutagen
 import pytest
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import APIC, ID3, TIT2, TPE1, TXXX
@@ -206,3 +207,44 @@ def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
     )
     assert decode_problems(note + "\n") == ""
     assert decode_problems(note + "\n[opus @ 0x1] Error decoding packet\n") == "[opus @ 0x1] Error decoding packet"
+
+
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+def test_several_pictures_without_a_description_all_reach_an_mp3(audio: Path, tmp_path: Path) -> None:
+    """ID3 keys a picture by its description: front and back covers with none must both survive."""
+    source = tmp_path / "song.flac"
+    shutil.copy(audio / "real.flac", source)
+    flac = FLAC(str(source))
+    for kind, data in ((3, _PNG), (4, _PNG + b"\x00")):
+        picture = Picture()
+        picture.data, picture.mime, picture.type, picture.desc = data, "image/png", kind, ""
+        flac.add_picture(picture)
+    flac.save()
+    dest = tmp_path / ".song.flac.nomarr-convert"
+
+    transcode(source, dest, probe_audio(source), FormatPolicy(target="mp3", target_kbps=192), soxr=False)
+
+    assert sorted(p.type for p in read_pictures(dest)) == [3, 4]
+
+
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+def test_a_source_whose_cover_art_cannot_be_read_is_not_converted(
+    audio: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Converting would delete the original and its art: the art read must fail the conversion instead."""
+    source = tmp_path / "song.flac"
+    shutil.copy(audio / "real.flac", source)
+    dest = tmp_path / ".song.flac.nomarr-convert"
+
+    def unreadable(_path: str) -> None:
+        raise OSError("stale file handle")
+
+    real_file = mutagen.File
+    monkeypatch.setattr(
+        "nomarr.components.conversion.transcode_comp.mutagen.File",
+        lambda path, *a, **k: unreadable(path) if str(path) == str(source) else real_file(path, *a, **k),
+    )
+
+    with pytest.raises(TranscodeError, match="cover art"):
+        transcode(source, dest, probe_audio(source), FormatPolicy(), soxr=False)
+    assert not dest.exists()

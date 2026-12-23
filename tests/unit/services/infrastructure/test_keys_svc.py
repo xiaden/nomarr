@@ -136,3 +136,14 @@ def test_secret_digests_and_play_link_signatures_are_sha_384() -> None:
     assert keys_svc._digest("token") == hashlib.sha384(b"token").hexdigest()
     expires, signature = auth.sign_play_link("song-1", now=1_000.0)
     assert signature == hmac.new(auth._PLAY_LINK_KEY, f"song-1:{expires}".encode(), hashlib.sha384).hexdigest()
+
+
+@pytest.mark.spec("20261223-194624-a-password-is-at-most-72-bytes-and-a-longer-one-is-refused-with-a-messag")
+def test_a_password_bcrypt_cannot_hold_is_refused_with_a_clear_error() -> None:
+    """72 bytes is the most bcrypt accepts: that signs in, one more byte is refused up front."""
+    longest = "a" * 72
+    assert KeyFacade.verify_password(longest, KeyFacade.hash_password(longest))
+    with pytest.raises(ValueError, match="at most 72 bytes"):
+        KeyFacade.hash_password("a" * 73)
+    with pytest.raises(ValueError, match="at most 72 bytes"):
+        KeyFacade.hash_password("é" * 37)  # 74 bytes, 37 characters

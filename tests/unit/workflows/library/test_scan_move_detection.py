@@ -256,8 +256,8 @@ def _patched_scan(
     def _folder_rel(folder_path: str) -> str:
         return folder_path.removeprefix("/music/")
 
-    def _compute(library_path: Any) -> str:
-        return chromaprints[library_path.absolute]
+    def _compute(library_path: Any) -> tuple[str, float | None]:
+        return chromaprints[library_path.absolute], None
 
     def _scan_folder(**kw: Any) -> FileBatchResult:
         folder_path = str(kw["folder_path"])
@@ -363,7 +363,7 @@ def _patched_scan(
             patch(f"{_MOVEMENT_MODULE}.build_library_path_in_library", side_effect=_fake_library_path_in_library)
         )
         mocks.compute_chromaprint = stack.enter_context(
-            patch(f"{_MOVEMENT_MODULE}.compute_chromaprint_for_file", side_effect=_compute)
+            patch(f"{_MOVEMENT_MODULE}.compute_chromaprint_and_duration_for_file", side_effect=_compute)
         )
 
         def _candidates(_db: Any, _lib: Any, chromaprint: str) -> ChromaprintSongMatches:
@@ -709,6 +709,36 @@ class TestScanMoveDetection:
         ctx.db.library.move_library_song.assert_not_called()
         assert result["files_removed"] == 1
         assert result["files_moved"] == 0
+
+    @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+    def test_quick_scan_caches_a_folder_only_after_its_dead_rows_are_removed(self) -> None:
+        """A scan that stops before the cleanup must not leave a cache that hides the dead rows."""
+        old = _song("/music/f1/old.flac", "f1/old.flac", "cp-gone")
+        with _patched_scan(
+            quick_wf,
+            folders=[_folder("f1")],
+            existing={"f1": {old.path: _carrier(old)}},
+            batches={"/music/f1": _batch(discovered=set())},
+        ) as ctx:
+            ctx.mocks.remove_deleted.side_effect = OSError("database went away")
+            with pytest.raises(OSError, match="database went away"):
+                quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
+
+        ctx.mocks.save_folder_record.assert_not_called()
+
+    @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+    def test_quick_scan_caches_a_walked_folder_once_cleaned(self) -> None:
+        old = _song("/music/f1/old.flac", "f1/old.flac", "cp-gone")
+        with _patched_scan(
+            quick_wf,
+            folders=[_folder("f1")],
+            existing={"f1": {old.path: _carrier(old)}},
+            batches={"/music/f1": _batch(discovered=set())},
+        ) as ctx:
+            quick_wf.scan_library_quick_workflow(ctx.db, _LIBRARY)
+
+        assert _removed_paths(ctx.mocks.remove_deleted) == {old.path}
+        assert [call.args[2] for call in ctx.mocks.save_folder_record.call_args_list] == ["f1"]
 
     @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
@@ -1803,7 +1833,9 @@ def _real_scan_witness(
             patch(f"{scanner_comp.__name__}.build_library_path_in_library", side_effect=_fake_library_path_in_library)
         )
         # No fingerprint can be decoded here (no audio decoder in unit tests): every new file is a miss.
-        stack.enter_context(patch(f"{_MOVEMENT_MODULE}.compute_chromaprint_for_file", return_value=""))
+        stack.enter_context(
+            patch(f"{_MOVEMENT_MODULE}.compute_chromaprint_and_duration_for_file", return_value=("", None))
+        )
         # The fault channel: folder discovery and the per-file scanner share the
         # ``os`` module, so this injects the mount-level stat failure into BOTH.
         stack.enter_context(patch.object(scanner_comp.os, "stat", _stat))

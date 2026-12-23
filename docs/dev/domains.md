@@ -203,7 +203,6 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `tagging_aggregation_comp.py` — Aggregate ML predictions into tags
 - `tag_normalization_comp.py` — Normalize tag labels
 - `tag_parsing_comp.py` — Parse tag strings
-- `tagging_remove_comp.py` — Remove tags from files
 - `tag_write_comp.py`, `safe_write_comp.py` — Tag write planning and safe file writes
 - `tagging_reconstruction_comp.py` — Reconstruct tags from model outputs
 

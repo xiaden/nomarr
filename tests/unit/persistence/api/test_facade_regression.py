@@ -80,7 +80,7 @@ class TestReplaceIdempotence:
 
         # Same assignment set twice → identical single batch resolve + edge replace.
         assert tag_repo.get_or_create_tags_batch.call_count == 2
-        song_tag_repo.replace_song_tags.assert_called_with(7, expected)
+        song_tag_repo.replace_song_tags.assert_called_with(7, expected, keep_nomarr_owned=True)
         assert song_tag_repo.replace_song_tags.call_count == 2
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")

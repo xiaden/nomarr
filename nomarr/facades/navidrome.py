@@ -206,7 +206,10 @@ class NavidromeFacade:
         """
         templates_list = get_template_summary()
         # Convert list of dicts to list of TemplateSummaryItem DTOs
-        templates = [TemplateSummaryItem(**t) for t in templates_list]
+        templates = [
+            TemplateSummaryItem(template_id=t["filename"], name=t["name"], description=t["comment"])
+            for t in templates_list
+        ]
         return GetTemplateSummaryResult(templates=templates)
 
     def generate_template_files(
@@ -348,7 +351,8 @@ class NavidromeFacade:
         """
         try:
             client = self._get_client()
-            client.ping()
+            if not client.ping():
+                return False, "Navidrome did not accept the connection (check URL, user and password)"
             return True, ""
         except ValueError as e:
             return False, str(e)

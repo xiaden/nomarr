@@ -29,7 +29,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SNAPSHOT = ROOT / "tests" / "specs.json"
-PY_TAG = re.compile(r"""mark\.spec\(\s*["']([^"']+)["']""")
+# Any quoted record id, so an id kept in a constant and passed to mark.spec is found too.
+PY_TAG = re.compile(r"""["'](\d{8}-\d{6}-[a-z0-9-]+)["']""")
 TS_TAG = re.compile(r"//\s*Spec:\s*(\S+)")
 
 

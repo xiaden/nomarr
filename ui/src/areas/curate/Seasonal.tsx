@@ -127,7 +127,7 @@ function SongRow({
   onDecide: (song: SeasonalSong, decision: "confirm" | "reject" | "suggest") => void;
 }) {
   const undo = useUndo();
-  if (undo.isGone(`seasonal:${song.file_id}`)) return null;
+  if (undo.isGone(`seasonal:${view}:${song.file_id}`)) return null;
   return (
     <li className="flex items-center gap-2 px-4 py-2">
       <PlayButton song={toPlayable(song)} />
@@ -199,7 +199,7 @@ function Queue() {
   });
   const onDecide = (song: SeasonalSong, decision: "confirm" | "reject" | "suggest") =>
     undo.schedule(
-      `seasonal:${song.file_id}`,
+      `seasonal:${view}:${song.file_id}`,
       `${decision === "confirm" ? "Marked" : decision === "reject" ? "Rejected" : "Put back to review"} ${songLabel(song)}`,
       () => decide.mutateAsync({ song_ids: [song.file_id], decision }),
     );
@@ -324,6 +324,7 @@ function MarkYourself() {
         onChange={(event) => setText(event.target.value)}
         placeholder="Find a song…"
       />
+      {songs.isError && <Status kind="error">{songs.error.message}</Status>}
       {deferred && (
         <ul className="mt-2 max-h-56 overflow-y-auto text-sm">
           {songs.data?.files.map((song) => (

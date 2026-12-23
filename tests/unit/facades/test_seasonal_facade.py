@@ -51,3 +51,18 @@ def test_an_unreadable_setting_falls_back_to_the_default_dates() -> None:
 def test_a_setting_that_cannot_be_read_is_refused_with_a_reason() -> None:
     with pytest.raises(ValueError, match=r"\S"):
         parse_season_windows("christmas: 13-40 to 12-26")
+
+
+@pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
+@pytest.mark.unit
+def test_confirm_all_goes_past_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mark all confirms every suggestion, not just the first SEASONAL_BULK_MAX."""
+    monkeypatch.setattr("nomarr.facades.seasonal.SEASONAL_BULK_MAX", 3)
+    facade = _facade("")
+    seasonal = facade._db.seasonal  # type: ignore[attr-defined]
+    marks = [MagicMock(song=f"s{i}") for i in range(3)]
+    seasonal.list_marks.side_effect = [(5, marks), (2, marks[:2])]
+    seasonal.change_status.side_effect = [3, 2]
+
+    assert facade.confirm_all("christmas", None) == 5
+    assert seasonal.change_status.call_count == 2

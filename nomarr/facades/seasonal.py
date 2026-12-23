@@ -201,12 +201,20 @@ class SeasonalFacade:
 
     def confirm_all(self, season: str, source: str | None) -> int:
         """Accept every suggestion for *season* (from *source* when given); returns how many songs were marked."""
-        _total, marks = self._db.seasonal.list_marks(
-            status=MARK_SUGGESTED, season=season, source=source, limit=SEASONAL_BULK_MAX
-        )
-        return self._db.seasonal.change_status(
-            [m.song for m in marks], status=MARK_CONFIRMED, from_statuses=(MARK_SUGGESTED,)
-        )
+        confirmed = 0
+        while True:
+            # Confirmed songs leave the suggested list, so the first page is always the next batch.
+            _total, marks = self._db.seasonal.list_marks(
+                status=MARK_SUGGESTED, season=season, source=source, limit=SEASONAL_BULK_MAX
+            )
+            if not marks:
+                return confirmed
+            changed = self._db.seasonal.change_status(
+                [m.song for m in marks], status=MARK_CONFIRMED, from_statuses=(MARK_SUGGESTED,)
+            )
+            confirmed += changed
+            if changed == 0 or len(marks) < SEASONAL_BULK_MAX:
+                return confirmed
 
     def _songs(self, tokens: Sequence[str]) -> list[SongIdentity]:
         songs: list[SongIdentity] = []

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
@@ -428,6 +429,32 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
+    @pytest.mark.spec("20261223-194624-an-analysis-worker-does-not-blame-a-song-when-its-library-folder-is-unav")
+    @pytest.mark.unit
+    @patch("nomarr.components.infrastructure.path_comp.any_library_folder_unavailable", return_value=True)
+    @patch(_PATCH_TRANSITION)
+    @patch(_PATCH_RELEASE)
+    @patch(_PATCH_MALLOC_TRIM)
+    @patch(_PATCH_GETSIZE)
+    @patch(_PATCH_PROCESS)
+    def test_a_decode_failure_in_an_unavailable_library_does_not_error_the_song(
+        self, mock_process, mock_getsize, _mock_trim, mock_release_claim, mock_transition, _mock_unavailable
+    ):
+        from nomarr.services.workers.discovery_worker import _LibraryUnavailableError
+
+        mock_db = MagicMock()
+        mock_db.library.get_song.return_value = self._located_song()
+        mock_getsize.return_value = -1
+        mock_process.return_value = MagicMock(
+            heads_processed=0, tags_written=0, head_results={"_crash": {"status": "crash"}}, deferred_writes=None
+        )
+
+        with pytest.raises(_LibraryUnavailableError):
+            self._call(_make_worker_self(), mock_db, _song(), MagicMock(), MagicMock(), None, MagicMock())
+
+        mock_transition.assert_not_called()
+        mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
+
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
@@ -548,6 +575,17 @@ class TestExecuteDeferredWrites:
         mock_transition, _ = self._call(MagicMock(), writes)
         moves = [(c.args[2], c.args[3]) for c in mock_transition.call_args_list]
         assert ((STATE_CALIBRATED, STATE_NOT_CALIBRATED) in moves) is with_outputs
+
+    @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    def test_a_song_missing_one_backbone_is_stored_and_marked_errored(self) -> None:
+        """What worked is kept, and the song shows up under Retry errored, after its results are stored."""
+        writes = replace(self._writes(), failed_backbones={"bb2": "CUDA error"})
+        db = MagicMock()
+        mock_transition, _ = self._call(db, writes)
+        moves = [(c.args[2], c.args[3]) for c in mock_transition.call_args_list]
+        db.ml.replace_song_analysis_results.assert_called_once()
+        assert (STATE_NOT_PROCESSED, STATE_PROCESSED) in moves
+        assert moves[-1] == (STATE_NOT_ERRORED, STATE_ERRORED)
 
     def _writes(self, *, with_vectors: bool = True, with_streams: bool = True) -> DeferredFileWrites:
         return DeferredFileWrites(

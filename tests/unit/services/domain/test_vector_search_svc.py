@@ -17,6 +17,7 @@ from nomarr.facades.vector_search import (
     VectorIndexUnavailableError,
     VectorSearchFacade,
 )
+from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
 
@@ -68,6 +69,7 @@ def _make_db() -> MagicMock:
     db.ml.has_vector_index.return_value = True
     db.ml.get_song_vector.return_value = _sv(_SEED_SONG, (0.1, 0.2, 0.3))
     db.ml.search_similar_vectors.return_value = ()
+    db.seasonal.list_confirmed.return_value = {}
     return db
 
 
@@ -181,3 +183,15 @@ class TestSearchSimilarTracksSuccess:
         results = service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
 
         assert results == [_match("songs/b.mp3", 0.8, (0.1, 0.9))]
+
+    @pytest.mark.spec("20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son")
+    @pytest.mark.parametrize(("source_is_seasonal", "expected"), [(False, SeasonalFilter("exclude")), (True, None)])
+    def test_seasonal_songs_stay_out_unless_the_source_is_one(
+        self, source_is_seasonal: bool, expected: SeasonalFilter | None
+    ) -> None:
+        db = _make_db()
+        db.seasonal.list_confirmed.return_value = {_SEED_SONG: "christmas"} if source_is_seasonal else {}
+
+        _make_service(db).search_similar_tracks(_SEED_SONG, "effnet", limit=10)
+
+        assert db.ml.search_similar_vectors.call_args.kwargs["seasonal"] == expected

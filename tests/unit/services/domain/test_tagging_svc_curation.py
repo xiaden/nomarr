@@ -831,3 +831,167 @@ class TestAddTag:
         service = _make_service()
         with pytest.raises(ValueError):
             service.add_tag(TagRef(name="nom:mood-strict", value="happy", namespace="nom"), [_token(10)])
+
+
+_QUEUED_FIRST = "20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move"
+_ONLY_WHAT_DIFFERS = "20261221-101950-a-write-changes-only-what-differs"
+
+
+class TestArtistsFollowArtist:
+    """``artists`` is written into the file together with ``artist``, so curation moves both."""
+
+    @pytest.mark.spec("20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_rename_artist_relinks_the_same_value_of_artists(self) -> None:
+        """Renaming artist X to Y also moves X to Y in ``artists``, so the file does not get the old name back."""
+        service = _make_service()
+        artist = TagRef(name="artist", value="X", namespace="default")
+        twin = TagRef(name="artists", value="X", namespace="default")
+        _present(service, artist, twin)
+        service.db.library.ensure_tag = MagicMock(side_effect=lambda ref: ref)
+        service.db.library.find_songs_with_tag = MagicMock(return_value=())
+        with (
+            patch(
+                "nomarr.facades.tagging.curation.relink_tag_edges",
+                return_value=RelinkResult(moved=1, skipped=0, source_orphaned=1),
+            ) as relink,
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
+        ):
+            service.rename_tag(artist, "Y")
+
+        relinked = [(c.args[1], c.args[2]) for c in relink.call_args_list]
+        assert (twin, TagRef(name="artists", value="Y", namespace="default")) in relinked
+
+    @pytest.mark.spec("20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_remove_artist_takes_it_off_artists_too(self) -> None:
+        """Removing artist X from a song leaves its other ``artists`` and drops X there as well."""
+        service = _make_service()
+        _stub_song_lookup(service)
+        artist = TagRef(name="artist", value="X", namespace="default")
+        _present(service, artist)
+        song = _song_identity(10)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={
+                song: (
+                    SongTagAssignment(name="artist", value="X"),
+                    SongTagAssignment(name="artists", value="X"),
+                    SongTagAssignment(name="artists", value="Z"),
+                )
+            }
+        )
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
+        ):
+            service.remove_tag(artist, [_token(10)])
+
+        assert mock_set.call_args.args[1] == [
+            {"song": song, "name": "artist", "values": []},
+            {"song": song, "name": "artists", "values": ["Z"]},
+        ]
+
+
+class TestCurationQueuesBeforeItChanges:
+    """A failed tag change may leave an extra pending write, never an unwritten change."""
+
+    @pytest.mark.spec(_QUEUED_FIRST)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_remove_and_add_queue_the_songs_before_the_tag_change(self) -> None:
+        """When the tag change raises, the songs are already queued for rewrite."""
+        service = _make_service()
+        _stub_song_lookup(service)
+        tag = TagRef(name="genre", value="Rock", namespace="default")
+        _present(service, tag)
+        song = _song_identity(10)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={song: (SongTagAssignment(name="genre", value="Rock"),)}
+        )
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock()
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch", side_effect=RuntimeError("db down")),
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
+            pytest.raises(RuntimeError),
+        ):
+            service.remove_tag(tag, [_token(10)])
+        transition.assert_any_call(service.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
+
+        other = TagRef(name="genre", value="Jazz", namespace="default")
+        service.db.library.get_tag = MagicMock(return_value=None)
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch", side_effect=RuntimeError("db down")),
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
+            pytest.raises(RuntimeError),
+        ):
+            service.add_tag(other, [_token(10)])
+        transition.assert_any_call(service.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
+
+    @pytest.mark.spec(_ONLY_WHAT_DIFFERS)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_split_queues_only_songs_that_carry_the_value(self) -> None:
+        """A requested song without the source value is not queued for a file rewrite."""
+        service = _make_service()
+        _stub_song_lookup(service)
+        source = TagRef(name="genre", value="genre", namespace="default")
+        _present(service, source)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={
+                _song_identity(10): (SongTagAssignment(name="genre", value="genre"),),
+                _song_identity(20): (SongTagAssignment(name="genre", value="other"),),
+            }
+        )
+        service.db.library.ensure_tag = MagicMock(return_value=TagRef(name="genre", value="rock", namespace="default"))
+        with (
+            patch(
+                "nomarr.facades.tagging.curation.relink_tag_edges",
+                return_value=RelinkResult(moved=1, skipped=0, source_orphaned=0),
+            ),
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
+        ):
+            service.split_tag(source, [_token(10), _token(20)], "rock")
+
+        assert transition.call_args.args[1] == [_song_identity(10)]
+
+    @pytest.mark.spec(_ONLY_WHAT_DIFFERS)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_rename_to_the_same_value_queues_nothing(self) -> None:
+        """Renaming a value to itself changes no song, so no file is queued."""
+        service = _make_service()
+        source = TagRef(name="genre", value="rock", namespace="default")
+        _present(service, source)
+        service.db.library.ensure_tag = MagicMock(return_value=source)
+        with (
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
+            patch("nomarr.facades.tagging.curation.relink_tag_edges", return_value=RelinkResult(0, 0, 0)),
+        ):
+            service.rename_tag(source, "rock")
+
+        transition.assert_not_called()
+
+    @pytest.mark.spec(_ONLY_WHAT_DIFFERS)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_saving_a_song_with_unchanged_values_queues_and_writes_nothing(self) -> None:
+        """An unchanged save neither rewrites the tags nor queues the file."""
+        service = _make_service()
+        _stub_song_lookup(service)
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={_song_identity(1): (SongTagAssignment(name="genre", value="rock"),)}
+        )
+        service.db.library.get_tag = MagicMock(side_effect=lambda ref: ref)
+        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.list_tags_for_song = MagicMock(return_value=[])
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags") as mock_set,
+            patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
+        ):
+            service.update_song_tags(_token(1), "genre", ["rock"])
+
+        mock_set.assert_not_called()
+        transition.assert_not_called()

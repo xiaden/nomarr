@@ -91,6 +91,17 @@ def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     assert session.commits == 1
 
 
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+def test_pipeline_repository_scan_admission_rejects_a_scan_already_running() -> None:
+    regions, session = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
+
+    with pytest.raises(exceptions.LibraryOperationConflict) as exc_info:
+        regions.admit_scan(_LIB_A)
+
+    assert exc_info.value.operation == "scan"
+    assert session.commits == 0
+
+
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     regions, _ = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])

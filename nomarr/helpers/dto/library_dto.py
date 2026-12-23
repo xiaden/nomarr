@@ -76,9 +76,6 @@ class LibraryDict:
     ml_state: str = "not_ML_processed"
     calibration_state: str = "not_calibrated"
     tag_write_state: str = "not_written"
-    # Vector search settings (per-library overrides)
-    vector_search_thoroughness: int | None = None  # Percentage of neighbourhoods to probe (1-100)
-    vector_group_size: int | None = None  # Number of tracks per FAISS group
     # Statistics (populated by service layer, not stored in DB)
     file_count: int = 0
     folder_count: int = 0

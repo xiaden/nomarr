@@ -26,7 +26,7 @@ from nomarr.components.ml.vectors.ml_sound_neighbour_comp import (
     sound_neighbour_file,
 )
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
-from nomarr.helpers.exceptions import OutdatedCacheError
+from nomarr.helpers.exceptions import DAMAGED_CACHE_ERRORS, OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 
 if TYPE_CHECKING:
@@ -91,7 +91,7 @@ class SoundNeighbourService:
             except OutdatedCacheError as outdated:
                 logger.info("[sound] %s", outdated)
                 return None
-            except (OSError, ValueError, KeyError):  # a damaged file
+            except DAMAGED_CACHE_ERRORS:  # a damaged file
                 logger.warning("[sound] Could not read %s; it will be rebuilt", path, exc_info=True)
                 return None
             return self._index

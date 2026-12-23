@@ -58,7 +58,7 @@ export function NavidromeConnection() {
             Save
           </Button>
           <Button onClick={() => ping.mutate()} disabled={ping.isPending}>
-            Test connection
+            {ping.isPending ? "Testing…" : "Test connection"}
           </Button>
           {ping.data &&
             (ping.data.ok ? (
@@ -71,6 +71,11 @@ export function NavidromeConnection() {
               </span>
             ))}
         </div>
+        {ping.isError && (
+          <Status kind="error" className="mt-2">
+            {ping.error.message}
+          </Status>
+        )}
         {save.isError && (
           <Status kind="error" className="mt-2">
             {save.error.message}

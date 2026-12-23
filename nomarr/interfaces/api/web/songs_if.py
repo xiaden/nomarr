@@ -302,7 +302,7 @@ async def retry_errored_files(
         library = await _resolve_library(library_service, library_name)
         song_locators = (
             await asyncio.gather(*(resolve_song_locator(library_service, fid) for fid in request.file_ids))
-            if request and request.file_ids
+            if request is not None and request.file_ids is not None
             else None
         )
         result = await asyncio.to_thread(library_service.retry_errored_songs, library, songs=song_locators)

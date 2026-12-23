@@ -1,7 +1,7 @@
 """Song de-duplication (Curate → Duplicates): find copies of the same recording, let the user decide.
 
-Evidence, most trusted first: a shared MusicBrainz recording ID, an identical audio fingerprint, and
-near-identical stored vectors with the same length. Nothing is removed unless the user names the file
+Evidence, most trusted first: a shared MusicBrainz recording ID, then an identical audio fingerprint or
+near-identical stored vectors, both only with the same length. Nothing is removed unless the user names the file
 to keep; "keep both" is remembered per pair, so a reviewed group stays away until a new copy appears.
 """
 
@@ -10,12 +10,14 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
-from nomarr.components.library.duplicate_groups_comp import build_groups, sound_pairs, sound_similarity_lookup
-from nomarr.helpers.constants.duplicates import (
-    SCAN_CACHE_SECONDS,
-    SOUND_DUPLICATE_MAX_DURATION_DIFF_S,
-    SOUND_DUPLICATE_MIN_SIMILARITY,
+from nomarr.components.library.duplicate_groups_comp import (
+    build_groups,
+    same_length,
+    sound_match_counts,
+    sound_pairs,
+    sound_similarity_lookup,
 )
+from nomarr.helpers.constants.duplicates import SCAN_CACHE_SECONDS, SOUND_DUPLICATE_MIN_SIMILARITY
 from nomarr.helpers.constants.pipeline_states import SCAN_IN_PROGRESS, WRITE_IN_PROGRESS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.duplicate_dto import DuplicateScan, RemovalResult
@@ -40,6 +42,9 @@ class DuplicatesFacade:
         self._neighbours = neighbours
         self._pipeline = pipeline
         self._lock = threading.Lock()
+        # One removal at a time, from validation to the last delete: two tabs choosing opposite
+        # copies of one group must not each find the other's kept file still there and delete both.
+        self._remove_lock = threading.Lock()
         self._cached: tuple[float, DuplicateScan] | None = None
 
     def scan(self, *, fresh: bool = False) -> DuplicateScan:
@@ -112,6 +117,10 @@ class DuplicatesFacade:
             LibraryOperationConflict: The library is scanning or writing tags.
 
         """
+        with self._remove_lock:
+            return self._remove(keep_token, remove_tokens)
+
+    def _remove(self, keep_token: str, remove_tokens: Sequence[str]) -> RemovalResult:
         keep = self._locator(keep_token)
         doomed = list(dict.fromkeys(self._locator(t) for t in remove_tokens))
         if not doomed or keep in doomed:
@@ -154,28 +163,27 @@ class DuplicatesFacade:
                 self._cached = None
 
     def _not_tied_to(self, keep: SongIdentity, doomed: Sequence[SongIdentity]) -> list[SongIdentity]:
-        """The songs of *doomed* with no evidence of their own against *keep*: a shared recording ID or
-        fingerprint, or a sound match of the same length. A group joins songs through chains, so two
+        """The songs of *doomed* with no evidence of their own against *keep*: a shared recording ID,
+        a fingerprint match of the same length, or a sound match of the same length and title. A group joins songs through chains, so two
         songs in one group may not be copies of each other."""
-        exact = [set(g.songs) for g in self._db.library.duplicates.exact_evidence() if keep in g.songs]
+        exact = [g for g in self._db.library.duplicates.exact_evidence() if keep in g.songs]
+        by_recording = {s for g in exact if g.kind == "recording" for s in g.songs}
+        by_fingerprint = {s for g in exact if g.kind == "fingerprint" for s in g.songs}
         index = self._neighbours.ensure_fresh()
         similarity = sound_similarity_lookup(index) if index is not None else None
         facts = self._db.library.duplicates.song_facts([keep, *doomed])
         kept = facts.get(keep)
 
         def tied(song: SongIdentity) -> bool:
-            if any(song in members for members in exact):
+            if song in by_recording:
                 return True
-            if similarity is None or kept is None or kept.duration_seconds is None:
+            if not same_length(kept, facts.get(song)):
                 return False
-            other = facts.get(song)
-            score = similarity(keep, song)
-            return (
-                score is not None
-                and score >= SOUND_DUPLICATE_MIN_SIMILARITY
-                and other is not None
-                and other.duration_seconds is not None
-                and abs(other.duration_seconds - kept.duration_seconds) <= SOUND_DUPLICATE_MAX_DURATION_DIFF_S
-            )
+            if song in by_fingerprint:
+                return True
+            if not sound_match_counts(kept, facts.get(song)):
+                return False
+            score = similarity(keep, song) if similarity is not None else None
+            return score is not None and score >= SOUND_DUPLICATE_MIN_SIMILARITY
 
         return [song for song in doomed if not tied(song)]

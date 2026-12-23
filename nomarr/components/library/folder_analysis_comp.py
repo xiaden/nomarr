@@ -93,8 +93,8 @@ def discover_library_folders(
     Discovery failures are explicit rather than silent: a directory that cannot
     be walked (``os.walk`` ``onerror``) or measured (``OSError`` from either
     ``_get_folder_mtime`` or ``_measure_audio_names``) is recorded in
-    ``uninspected_rel_paths`` so callers never infer its absence. Successful
-    discovery is unchanged.
+    ``uninspected_rel_paths`` so callers never infer its absence, and so is a
+    directory that lists with no entry at all. Other discovery is unchanged.
 
     Args:
         library_root: Absolute path to library root
@@ -175,6 +175,12 @@ def discover_library_folders(
 
             folder_rel_path = _compute_folder_path(Path(dirpath), library_root)
             enumerated[folder_rel_path] = entries
+            if not entries:
+                # A listing with nothing in it is what an unmounted sub-mount, a share that
+                # came back empty and a flaky listing all look like, so it is not proof
+                # that the songs below it are gone. A real clean-out leaves other entries
+                # or removes the folder, which is still seen as vanished.
+                uninspected.add(folder_rel_path)
 
             # A folder measured zero solely from isolated per-entry failures must
             # still be emitted (file_count == 0, failed_count > 0) so it can never

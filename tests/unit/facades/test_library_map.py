@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
 from nomarr.facades.library_map import LibraryMapFacade, MapNotReadyError, MapRevisionError, token_of
-from nomarr.helpers.constants.library_map import LIBRARY_MAP_DETAILS_MAX, OTHER_FAMILY
+from nomarr.helpers.constants.library_map import COLOUR_CHECK_SECONDS, LIBRARY_MAP_DETAILS_MAX, OTHER_FAMILY
 from nomarr.helpers.dataclasses.library_map_dataclass import MapSnapshot
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
@@ -76,6 +78,43 @@ def test_a_mood_colours_each_song_by_the_strongest_tier_it_carries() -> None:
     assert facade.moods() == [("Happy", 3), ("Calm", 1)]  # most common first
     with pytest.raises(ValueError, match="No song carries"):
         facade.mood_colours("Furious")
+
+
+@pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
+@pytest.mark.unit
+def test_a_changed_mood_tag_changes_the_colours_without_a_request_waiting_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The colours at hand are served while the tags are looked at in the background, once a minute at most."""
+    clock = SimpleNamespace(value=1000.0)
+    monkeypatch.setattr("nomarr.facades.library_map.internal_s", lambda: clock)
+    started: list[tuple[Any, tuple[Any, ...]]] = []
+    monkeypatch.setattr(
+        "nomarr.facades.library_map.threading.Thread",
+        lambda target, args, **_kw: SimpleNamespace(start=lambda: started.append((target, args))),
+    )
+    moods = {SONGS[0]: {"nom:mood-loose": ("Happy",)}}
+    facade = _facade(snapshot=_snapshot(), moods=moods)
+    stored = {"nom": (1, 11), "default": (0, 0)}
+    signature = facade._db.library.tag_values_by_song_signature
+    signature.side_effect = lambda _names, namespace="default": stored[namespace]
+    assert facade.mood_colours("Happy")[1].tiers.tolist() == [1, 0, 0, 0]
+    looks = signature.call_count
+
+    moods[SONGS[0]] = {"nom:mood-strict": ("Happy",)}
+    stored["nom"] = (1, 12)
+    assert facade.mood_colours("Happy")[1].tiers.tolist() == [1, 0, 0, 0]
+    assert not started  # looked a moment ago
+
+    clock.value += COLOUR_CHECK_SECONDS
+    assert facade.mood_colours("Happy")[1].tiers.tolist() == [1, 0, 0, 0]
+    facade.mood_colours("Happy")
+    assert len(started) == 1  # one look at a time
+    assert signature.call_count == looks  # no request looked itself
+
+    target, args = started[0]
+    target(*args)
+    assert facade.mood_colours("Happy")[1].tiers.tolist() == [3, 0, 0, 0]
 
 
 @pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")

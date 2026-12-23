@@ -35,6 +35,7 @@ from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, So
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.dto.library_dto import FileTag
+from nomarr.helpers.like_pattern_helper import escape_like
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -54,8 +55,8 @@ type Carrier = HydratedSong | TaggedSong | StateTaggedSong | RecentSong | TagMat
 def locators_for_carriers(db: Database, carriers: Sequence[Carrier]) -> list[SongIdentity | None]:
     """Project typed song carriers to UUID-addressed locators in input order.
 
-    A carrier is resolved only when the persistence facade returns a semantically
-    equal ``Song`` for a locator built from a UUID-bearing ``LibraryIdentity``.
+    A carrier is resolved only when the persistence facade returns the same
+    file as ``Song`` for a locator built from a UUID-bearing ``LibraryIdentity``.
     Missing carriers remain ``None``; no row, generated ID, physical-path
     heuristic, or caller-managed transaction participates in this projection.
     Empty input is an empty result without touching the library facade, and any
@@ -90,7 +91,7 @@ def locators_for_carriers(db: Database, carriers: Sequence[Carrier]) -> list[Son
         resolved_by_path = {candidate.normalized_path: candidate for candidate in resolved}
         for index in indices:
             candidate = resolved_by_path.get(songs[index].normalized_path)
-            if candidate is not None and candidate == songs[index]:
+            if candidate is not None and _same_file(candidate, songs[index]):
                 locators[index] = _song_identity(candidate, library_identity)
                 remaining.discard(index)
     return locators
@@ -110,6 +111,16 @@ def _library_identity(library: Library) -> LibraryIdentity:
         name=library.name,
         root_path=library.root_path,
     )
+
+
+def _same_file(left: Song, right: Song) -> bool:
+    """Whether two reads are the same file: same absolute and library-relative path.
+
+    The state fields (claim, tagged, scanned_at, ...) change while a song is being tagged, so
+    a whole-value comparison would fail a song that is only mid-pipeline. The absolute path
+    still tells apart the same relative path held by two libraries.
+    """
+    return left.path == right.path and left.normalized_path == right.normalized_path
 
 
 def _song_identity(song: Song, library_identity: LibraryIdentity) -> SongIdentity:
@@ -140,7 +151,7 @@ def _locators_for_songs(db: Database, songs: Sequence[Song]) -> list[SongIdentit
     owning library, so the library must be recovered to re-address each song for
     hydration. For each library this issues one order-preserving batch
     ``list_songs_by_identity`` over the still-unresolved songs and accepts a
-    locator only when the resolved value equals the candidate ``Song`` (never a
+    locator only when the resolved value is the same file as the candidate ``Song`` (never a
     physical-path-prefix heuristic). Returns one locator per input song in the
     same order; ``None`` when no owning library resolves. An empty input is an
     empty result without touching the library facade.
@@ -162,7 +173,8 @@ def _locators_for_songs(db: Database, songs: Sequence[Song]) -> list[SongIdentit
         song_by_normalized = {song.normalized_path: song for song in resolved}
         for i in indices:
             candidate = songs[i]
-            if song_by_normalized.get(candidate.normalized_path) == candidate:
+            found = song_by_normalized.get(candidate.normalized_path)
+            if found is not None and _same_file(found, candidate):
                 locators[i] = SongIdentity(library=library_identity, normalized_path=candidate.normalized_path)
                 remaining.discard(i)
     return locators
@@ -477,11 +489,11 @@ def search_songs_with_tags(
         candidate_songs = new_songs if candidate_songs is None else candidate_songs & new_songs
 
     if artist:
-        _intersect(set(db.library.find_songs_with_tag_pattern("artist", f"%{artist}%")))
+        _intersect(set(db.library.find_songs_with_tag_pattern("artist", f"%{escape_like(artist)}%")))
     if album:
-        _intersect(set(db.library.find_songs_with_tag_pattern("album", f"%{album}%")))
+        _intersect(set(db.library.find_songs_with_tag_pattern("album", f"%{escape_like(album)}%")))
     if query_text:
-        q_pattern = f"%{query_text}%"
+        q_pattern = f"%{escape_like(query_text)}%"
         if artist or album:
             _intersect(set(db.library.find_songs_with_tag_pattern("title", q_pattern)))
         else:

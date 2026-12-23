@@ -171,7 +171,6 @@ async def promote_vectors(
         await asyncio.to_thread(
             vector_maintenance_service.promote_and_rebuild,
             backbone_id=request.backbone_id,
-            nlists=request.nlists,
         )
 
         return VectorPromoteResponse(
@@ -203,7 +202,6 @@ async def rebuild_vector_index(
         await asyncio.to_thread(
             vector_maintenance_service.rebuild_index,
             backbone_id=request.backbone_id,
-            nlists=request.nlists,
         )
 
         return VectorRebuildIndexResponse(

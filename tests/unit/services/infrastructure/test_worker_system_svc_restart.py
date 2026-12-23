@@ -501,3 +501,23 @@ def test_a_restart_that_fails_is_handled_as_another_death(worker_service):
         worker_service._restart_worker("worker:tag:1")
 
     death.assert_called_once_with("worker:tag:1")
+
+
+@pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
+@patch("nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises")
+@patch(
+    "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
+    side_effect=RuntimeError("database unavailable"),
+)
+def test_a_database_outage_during_a_death_still_schedules_the_restart(
+    _mock_release_claims, _mock_release_promises, worker_service, mock_db
+):
+    """The pool must not stay empty because the death handler could not reach the database."""
+    mock_db.app.get_worker_restart_policy = MagicMock(side_effect=RuntimeError("database unavailable"))
+    mock_db.app.record_worker_restart = MagicMock(side_effect=RuntimeError("database unavailable"))
+
+    with patch("threading.Timer") as mock_timer_class:
+        worker_service.on_status_change("worker_1", "healthy", "dead", StatusChangeContext())
+
+        mock_timer_class.return_value.start.assert_called_once()
+    assert "worker_1" in worker_service._pending_restart_timers

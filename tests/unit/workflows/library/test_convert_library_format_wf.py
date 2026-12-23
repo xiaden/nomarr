@@ -17,7 +17,8 @@ import logging
 import shutil
 import subprocess
 import threading
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import mutagen
@@ -30,9 +31,6 @@ from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.workflows.library import convert_library_format_wf as wf
 from nomarr.workflows.library.convert_library_format_wf import convert_library_format_workflow
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 pytestmark = [
     pytest.mark.unit,
@@ -53,6 +51,25 @@ def library_root(tmp_path: Path) -> Path:
     _ffmpeg("-i", str(root / "Band" / "a.flac"), "-c:a", "libmp3lame", "-b:a", "128k", str(root / "Band" / "b.mp3"))
     _ffmpeg("-i", str(root / "Band" / "a.flac"), "-c:a", "libopus", "-b:a", "96k", str(root / "Band" / "c.opus"))
     return root
+
+
+@pytest.fixture(autouse=True)
+def _paths_resolve_inside_the_root(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stored paths resolve inside the library root, as the real check finds for an ordinary library."""
+    from nomarr.helpers.dto.path_dto import LibraryPath
+
+    def build(stored_path: str, db: Any, library_id: str | None = None) -> LibraryPath:
+        path = Path(stored_path)
+        inside = path.resolve().is_relative_to(library_root.resolve())
+        return LibraryPath(
+            relative=path.name,
+            absolute=path,
+            library_id=library_id,
+            status="valid" if inside else "invalid_config",
+            reason=None if inside else "outside the library root",
+        )
+
+    monkeypatch.setattr(wf, "build_library_path_from_db", build)
 
 
 def _song(root: Path, rel: str) -> Song:
@@ -340,3 +357,31 @@ def test_a_restart_leaves_out_songs_an_earlier_run_converted(
     assert "c.opus" not in probed
     claimed = [c.args[0].identity.song.normalized_path for c in db.app.add_claim.call_args_list]
     assert claimed == ["Band/a.flac"]
+
+
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+def test_a_file_that_no_longer_resolves_inside_the_root_is_not_touched(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stored path through a folder link out of the root is neither read, converted nor deleted."""
+    from nomarr.helpers.dto.path_dto import LibraryPath
+
+    monkeypatch.setattr(
+        wf,
+        "build_library_path_from_db",
+        lambda stored_path, _db, library_id=None: LibraryPath(
+            relative=stored_path,
+            absolute=Path(stored_path),
+            library_id=library_id,
+            status="invalid_config",
+            reason="outside the library root",
+        ),
+    )
+    db = _db([_song(library_root, "Band/a.flac")])
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert (library_root / "Band/a.flac").exists()
+    assert not (library_root / "Band/a.opus").exists()
+    db.library.move_library_song.assert_not_called()

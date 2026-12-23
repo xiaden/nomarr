@@ -44,7 +44,11 @@ async def web_admin_restart() -> RestartResponse:
         logger.info("[Web API] Shutting down before restart")
         from nomarr.app import application
 
-        application.stop()
+        try:
+            application.stop()
+        except Exception:
+            # A failed stop must not leave the server half shut down and never restarted.
+            logger.exception("[Web API] Stopping the application failed; restarting anyway")
         logger.info("[Web API] Executing restart now")
         os.execv(sys.executable, [sys.executable, *sys.argv])
 

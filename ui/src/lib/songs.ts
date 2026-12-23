@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { api, unwrap } from "./api";
 import type { PlayableSong } from "./player";
@@ -9,6 +9,18 @@ export type SongTag = components["schemas"]["FileTagResponse"];
 export type MoodExplanation = components["schemas"]["MoodExplanationResponse"];
 
 const PAGE = 50;
+
+/**
+ * Keep the previous page on screen while another page of the same search loads, never the
+ * previous text's songs: they would sit under the new text and could be acted on.
+ */
+export function keepSameSearch<T>(
+  previous: T | undefined,
+  previousKey: readonly unknown[] | undefined,
+  key: readonly unknown[],
+) {
+  return previousKey && JSON.stringify(previousKey[2]) === JSON.stringify(key[2]) ? previous : undefined;
+}
 
 /** Library search: plain text, or `a:` artist / `al:` album prefixes. */
 export function useSongSearch(text: string, page: number) {
@@ -21,7 +33,8 @@ export function useSongSearch(text: string, page: number) {
           params: { query: { ...query, limit: PAGE, offset: page * PAGE } },
         }),
       ),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      keepSameSearch(previous, previousQuery?.queryKey, ["songs", "search", query, page]),
   });
 }
 

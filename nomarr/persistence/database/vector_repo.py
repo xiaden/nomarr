@@ -18,8 +18,9 @@ from sqlalchemy import cast as sa_cast
 from sqlalchemy.dialects import postgresql
 
 from nomarr.helpers.constants.db_batches import MISSING_VECTOR_PATH_CHUNK, VECTOR_DRAIN_BATCH
+from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED
-from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY, HNSW_LOCK_POLL_SECONDS
+from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY, HNSW_EF_SEARCH, HNSW_LOCK_POLL_SECONDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import (
     ColdVectors,
@@ -32,10 +33,12 @@ from nomarr.helpers.dataclasses.vector_dataclass import (
 )
 from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord, SimilarResult
 from nomarr.helpers.time_helper import now_ms
-from nomarr.helpers.vector_params_helper import get_ef_search, get_ef_search_for_limit
+from nomarr.helpers.vector_params_helper import get_ef_search_for_limit
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
+from nomarr.persistence.models.song_state import SongState
+from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
@@ -247,14 +250,12 @@ class VectorRepo:
             embedding: Query embedding vector.
             backbone_id: Backbone identifier to filter cold-tier rows.
             limit: Maximum number of results to return (default: 10).
-            ef_search: HNSW query-time search width.  When ``None``, computed
-                via :func:`~nomarr.helpers.vector_params_helper.get_ef_search`
-                with a medium-collection default.
+            ef_search: HNSW query-time search width.  ``None`` uses ``HNSW_EF_SEARCH``.
 
         """
         with map_persistence_exceptions(self._session):
             if ef_search is None:
-                ef_search = get_ef_search(0)  # sensible default for unknown size
+                ef_search = HNSW_EF_SEARCH
             self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
             self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
 
@@ -511,9 +512,8 @@ class VectorRepo:
         Single pass — no second search/refill.
         """
         with map_persistence_exceptions(self._session):
-            ef_search = get_ef_search(0)  # sensible default for unknown size
             self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
-            self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
+            self._session.execute(text(f"SET LOCAL hnsw.ef_search = {HNSW_EF_SEARCH}"))
 
             distance_expr = _distance(query_vector)
             columns: list[Any] = [
@@ -661,7 +661,13 @@ class VectorRepo:
             .where(_T.c.song_id == Song.__table__.c.id, _T.c.backbone_id == backbone, _T.c.model_id == model_tag)
             .exists()
         )
-        return (Song.__table__.c.is_valid == 1) & (Song.__table__.c.last_tagged_at.is_not(None)) & ~has_current
+        analysed = (
+            select(1)
+            .select_from(SongStateAssignment.__table__.join(SongState.__table__))
+            .where(SongStateAssignment.__table__.c.song_id == Song.__table__.c.id, SongState.name == STATE_PROCESSED)
+            .exists()
+        )
+        return (Song.__table__.c.is_valid == 1) & analysed & ~has_current
 
     def list_songs_missing_vector(self, backbone: str, model_tag: str, limit: int) -> list[SongToEmbed]:
         """Up to *limit* songs that have no current *backbone* vector, in a stable order, with their file paths."""
@@ -807,13 +813,21 @@ class VectorRepo:
 
         CONCURRENTLY builds cannot run inside a transaction. A build over a whole
         library outlasts the engine's 30 s statement timeout, so the timeout is off,
-        and build memory is raised so construction stays in RAM.
+        and build memory is raised so construction stays in RAM. Both are reset on the way out.
         """
         engine = cast("Engine", self._session.get_bind())
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
             connection.execute(text(f"SET maintenance_work_mem = '{HNSW_BUILD_MEMORY}'"))
             connection.execute(text("SET statement_timeout = 0"))
-            yield connection
+            try:
+                yield connection
+            finally:
+                # The connection goes back to the shared pool: it must not keep the build's settings.
+                try:
+                    connection.execute(text("RESET statement_timeout"))
+                    connection.execute(text("RESET maintenance_work_mem"))
+                except Exception:
+                    connection.invalidate()
 
     @staticmethod
     def _drop_failed_rebuilds(connection: Connection, name: str) -> None:

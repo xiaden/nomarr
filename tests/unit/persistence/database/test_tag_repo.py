@@ -219,21 +219,25 @@ class TestTagRepository:
         assert [tag["value"] for tag in result] == ["100% rock"]
         assert repo.count_tags_filtered(name="genre", search="100_") == 1
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_get_tag_value_frequencies(self, pg_session) -> None:
-        """get_tag_value_frequencies groups by namespace, never collapsing values."""
-        # Create tags with same name and value but different namespaces
-        _create_tag(pg_session, name="genre", value="rock", namespace="genre")
-        _create_tag(pg_session, name="genre", value="rock", namespace="mood")
-        _create_tag(pg_session, name="genre", value="pop", namespace="genre")
+    @pytest.mark.spec("20261221-061005-tag-value-lists-are-returned-most-used-first-ordered-before-pagination")
+    def test_tag_value_frequencies_count_songs_most_used_first_per_name(self, pg_session) -> None:
+        """Frequencies count songs per value, rank most used first, and cap each name separately."""
+        songs = [_create_library_and_song(pg_session)[1] for _ in range(3)]
+        busy = _create_tag(pg_session, name="artist", value="busy", namespace="default")
+        quiet = _create_tag(pg_session, name="artist", value="quiet", namespace="default")
+        _create_tag(pg_session, name="artist", value="unused", namespace="default")
+        album = _create_tag(pg_session, name="album", value="lp", namespace="default")
+        song_tag_repo = SongTagRepository(pg_session)
+        for song_id in songs:
+            song_tag_repo.assign_tag_to_song(song_id, busy)
+        song_tag_repo.assign_tag_to_song(songs[0], quiet)
+        song_tag_repo.assign_tag_to_song(songs[0], album)
+
         repo = TagRepository(pg_session)
-        result = repo.get_tag_value_frequencies("genre", limit=10)
-        assert len(result) == 3
-        counts = {(ns, v): c for ns, v, c in result}
-        # The two namespaces are NOT collapsed onto one (rock, 2) row.
-        assert counts[("genre", "rock")] == 1
-        assert counts[("mood", "rock")] == 1
-        assert counts[("genre", "pop")] == 1
+        result = repo.get_tag_value_frequencies_batch(["artist", "album"], limit=1)
+        assert result == {"artist": [("default", "busy", 3)], "album": [("default", "lp", 1)]}
+        full = repo.get_tag_value_frequencies_batch(["artist"], limit=10)
+        assert full["artist"] == [("default", "busy", 3), ("default", "quiet", 1)]
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_replace_tag_references(self, pg_session) -> None:
@@ -730,3 +734,19 @@ class TestTagIdentitySpec:
         assert edges_after[song1_id]["source"] == "nomarr"
         assert edges_after[song2_id]["confidence"] == 0.4
         assert edges_after[song2_id]["source"] == "user"
+
+
+@pytest.mark.requires_database
+class TestOrphanDeleteIsCheckedAtDeleteTime:
+    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
+    def test_a_tag_given_to_a_song_after_it_was_found_unused_is_not_deleted(self, pg_session) -> None:
+        """Deleting by a stale list of orphan ids would cascade away an assignment made in between."""
+        _, song_id = _create_library_and_song(pg_session)
+        tag_id = _create_tag(pg_session, name="mood", value="happy", namespace="nom")
+        stale_orphans = TagRepository(pg_session).get_orphaned_tag_ids()
+        assert tag_id in stale_orphans
+        SongTagRepository(pg_session).assign_tag_to_song(song_id, tag_id)
+
+        assert TagRepository(pg_session).delete_tags_by_ids(stale_orphans) == 0
+        assert TagRepository(pg_session).get_tag(tag_id) is not None
+        assert [t["value"] for t in SongTagRepository(pg_session).get_tags_for_song(song_id)] == ["happy"]

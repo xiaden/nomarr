@@ -11,10 +11,13 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import numpy as np
 import pytest
 
-from nomarr.components.ml.onnx import ml_cache
+from nomarr.components.ml.onnx import ml_base, ml_cache
+from nomarr.components.ml.onnx.ml_base import VramFitError
 from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
+from nomarr.components.ml.onnx.ml_pipeline import ONNXPipelineModel
 from nomarr.components.ml.onnx.ml_pipeline_manifest import PipelineManifest
 
 
@@ -78,3 +81,37 @@ def test_dropping_a_failed_graph_loads_the_separate_models() -> None:
     assert cache.backbones["musicnn"].device == "gpu"
     assert all(h.device == "gpu" for h in cache.heads["musicnn"])
     assert len(list(cache._all_models())) == 3
+
+
+@pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
+@pytest.mark.unit
+@pytest.mark.parametrize("error", [VramFitError("no room"), RuntimeError("bad graph")])
+def test_a_graph_the_gpu_cannot_take_is_replaced_by_the_separate_models(error: Exception) -> None:
+    cache = _cache("gpu")
+    with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
+        cache._discover_pipelines()
+    with patch.object(ONNXPipelineModel, "load", side_effect=error) as load:
+        cache.warm = True
+    load.assert_called_once_with("gpu")  # never on the CPU
+    assert cache.pipelines == {}
+    assert cache.backbones["musicnn"].device == "gpu"
+
+
+@pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.unit
+@pytest.mark.parametrize("requested", [None, 1 << 30])
+def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu(requested: int | None) -> None:
+    graph = ONNXPipelineModel(_manifest(("happy",))[0])
+    graph._session, graph._device = MagicMock(), "gpu"
+    with (
+        patch.object(graph, "_run", side_effect=RuntimeError("CUDA out of memory")),
+        patch.object(graph, "load", side_effect=VramFitError("no room")) as load,
+        patch.object(ml_base, "parse_oom_requested_bytes", return_value=requested),
+        patch.object(ml_base, "is_gpu_resource_error", return_value=True),
+        patch.object(ml_base, "update_model_vram_from_oom", return_value=1 << 31),
+        patch.object(ml_base._worker_ctx, "get_worker_context", return_value=(MagicMock(), "w1")),
+        pytest.raises((RuntimeError, VramFitError)),
+    ):
+        graph.run(np.zeros(1, dtype=np.float32))
+    assert "cpu" not in [call.args[0] for call in load.call_args_list]
+    assert graph.device is None

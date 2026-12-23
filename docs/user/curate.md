@@ -67,6 +67,8 @@ Converts a library, or one folder of it, to a single format and bitrate. The def
 
 > **Library managers keep the old paths.** With the [Lidarr connection](lidarr.md) on, Nomarr asks Lidarr to rescan the folders it changed, so you don't have to. Without it, Lidarr, beets and similar apps that track your files by path still list the deleted originals. While a run goes on, each Lidarr rescan logs "file not found" for every converted song, and Lidarr may decide those songs are missing. Before converting files another app manages, pause its rescans and automatic searches, or run the conversion when it is idle; afterwards tell it to rescan (in Lidarr: **Rescan Folders**, or `POST /api/v1/command` with `{"name": "RescanFolders"}`). With or without the connection, check that its quality settings accept Opus, so it doesn't try to "upgrade" the converted songs.
 
+Converting and cleaning format-specific tags are refused in a library whose write mode is "none", because both replace or rewrite its files.
+
 Tags and cover art are carried over, and Nomarr moves the song's analysis, tags and edits to the new file, so nothing is analysed again.
 
 1. Under **What to convert to**, choose **Convert to**, **Bitrate (kbps)** and whether to convert lossless files (FLAC, ALAC, WAV) and lossy files (MP3, AAC, Vorbis...). Lossy files are only ever converted into a lossy format, never FLAC. **Save** the settings. Under **Re-acquire bars and more** you can also set a "keep lossy files under" bitrate (default 0: every lossy file is converted), downmix to stereo (on by default) and how many files convert at once (default 2; each uses about one CPU core).
@@ -84,8 +86,8 @@ Converted files can carry fields from the old container as if they were tags: an
 Lists songs that are the same recording held more than once. Each group says how it was found, most trustworthy first:
 
 1. **Same MusicBrainz recording** - the files carry the same recording ID in their tags (Picard and similar taggers write it).
-2. **Identical fingerprint** - the first minute of audio is the same, bit for bit.
-3. **Sounds the same** - the stored sound vectors are nearly identical (cosine similarity 0.995 or more) and the lengths differ by at most two seconds. This finds copies in different formats. It needs the sound index (see Genres), and the tab says so while it is still being built.
+2. **Identical fingerprint** - the first minute of audio is the same, bit for bit, and the lengths differ by at most two seconds. A radio edit and an extended mix can share their first minute, so without the length they would look alike.
+3. **Sounds the same** - the stored sound vectors are nearly identical (cosine similarity 0.995 or more) the lengths differ by at most two seconds, and the titles are the same apart from capitals and punctuation. This finds copies in different formats. The title matters because the vectors cannot tell a Japanese or English version, an instrumental or a censored version from the original. It needs the sound index (see Genres), and the tab says so while it is still being built.
 
 A remaster, a live take or a different edit is a different recording; check each file's length, and the red "Sounds different from the suggested copy" note, before removing anything. The copy marked **Suggested** is the lossless one if there is one, then the higher bitrate; any file can be kept by choosing it.
 

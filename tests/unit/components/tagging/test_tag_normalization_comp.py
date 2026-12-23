@@ -3,6 +3,8 @@
 Tests tag normalization functions for different audio formats.
 """
 
+import json
+
 import pytest
 
 from nomarr.components.tagging.tag_normalization_comp import (
@@ -30,3 +32,17 @@ class TestNormalizationIsrc:
     @pytest.mark.unit
     def test_normalizes_vorbis_isrc(self) -> None:
         assert normalize_vorbis_tags({"ISRC": ["USRC17607839"]})["isrc"] == '["USRC17607839"]'
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("pair", "text"),
+    [((3, 12), "3/12"), ((3, 0), "3")],
+)
+@pytest.mark.spec("20261223-194624-track-and-disc-numbers-are-read-from-every-container-as-number-or-number")
+def test_mp4_track_and_disc_pairs_read_as_number_and_total(pair: tuple[int, int], text: str) -> None:
+    """mutagen returns MP4 track and disc numbers as a list of (number, total) tuples."""
+    tags = normalize_mp4_tags({"trkn": [pair], "disk": [pair]})
+
+    assert tags == normalize_vorbis_tags({"tracknumber": [text], "discnumber": [text]})
+    assert json.loads(tags["tracknumber"]) == [text]

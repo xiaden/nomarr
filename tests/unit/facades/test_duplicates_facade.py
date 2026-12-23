@@ -108,3 +108,80 @@ class TestRemoveGuards:
         with pytest.raises(ValueError, match="only through another copy"):
             f.remove(tok("a"), [tok("c")])
         db.library.remove_song.assert_not_called()
+
+    @pytest.mark.parametrize(("seconds", "removed"), [(210.5, True), (420.0, False), (None, False)])
+    def test_a_fingerprint_ties_only_songs_of_the_same_length(
+        self, monkeypatch: pytest.MonkeyPatch, seconds: float | None, removed: bool
+    ) -> None:
+        f, db = facade(group=("a", "b"))
+        db.library.duplicates.exact_evidence.return_value = [EvidenceGroup("fingerprint", (ident("a"), ident("b")))]
+        db.library.duplicates.song_facts.return_value = {
+            ident(n): DuplicateSongFacts(ident(n), f"/m/{n}", 1, length, n, "a", "b", None)
+            for n, length in (("a", 210.0), ("b", seconds))
+        }
+        workflow = MagicMock(return_value=RemovalResult(removed=1, failed=()))
+        monkeypatch.setattr("nomarr.facades.duplicates.remove_duplicate_songs_workflow", workflow)
+        if removed:
+            assert f.remove(tok("a"), [tok("b")]).removed == 1
+        else:
+            with pytest.raises(ValueError, match="only through another copy"):
+                f.remove(tok("a"), [tok("b")])
+            workflow.assert_not_called()
+
+    @pytest.mark.parametrize(("title", "removed"), [("Falling up", True), ("Falling Up (English ver.)", False)])
+    def test_a_sound_match_ties_only_songs_with_the_same_title(
+        self, monkeypatch: pytest.MonkeyPatch, title: str, removed: bool
+    ) -> None:
+        f, db = facade(group=("a", "b"))
+        db.library.duplicates.exact_evidence.return_value = []
+        db.library.duplicates.song_facts.return_value = {
+            ident(n): DuplicateSongFacts(ident(n), f"/m/{n}", 1, 200.0, t, "a", "b", None)
+            for n, t in (("a", "Falling Up"), ("b", title))
+        }
+        monkeypatch.setattr("nomarr.facades.duplicates.sound_similarity_lookup", lambda _index: lambda _a, _b: 0.999)
+        f._neighbours.ensure_fresh.return_value = MagicMock()
+        workflow = MagicMock(return_value=RemovalResult(removed=1, failed=()))
+        monkeypatch.setattr("nomarr.facades.duplicates.remove_duplicate_songs_workflow", workflow)
+        if removed:
+            assert f.remove(tok("a"), [tok("b")]).removed == 1
+        else:
+            with pytest.raises(ValueError, match="only through another copy"):
+                f.remove(tok("a"), [tok("b")])
+            workflow.assert_not_called()
+
+
+@pytest.mark.spec(SPEC)
+def test_two_removals_never_run_at_the_same_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Opposite choices from two tabs must not interleave, or each deletes the copy the other keeps."""
+    import threading
+
+    f, _ = facade(group=("a", "b"))
+    inside = 0
+    overlapped = threading.Event()
+    first_in = threading.Event()
+    release = threading.Event()
+
+    def workflow(_db, _keep, _songs):
+        nonlocal inside
+        inside += 1
+        if inside > 1:
+            overlapped.set()
+        first_in.set()
+        release.wait(timeout=2)
+        inside -= 1
+        return RemovalResult(removed=1, failed=())
+
+    monkeypatch.setattr("nomarr.facades.duplicates.remove_duplicate_songs_workflow", workflow)
+    threads = [
+        threading.Thread(target=f.remove, args=(tok("a"), [tok("b")])),
+        threading.Thread(target=f.remove, args=(tok("b"), [tok("a")])),
+    ]
+    threads[0].start()
+    assert first_in.wait(timeout=2)
+    threads[1].start()
+    overlapped.wait(timeout=0.3)
+    release.set()
+    for t in threads:
+        t.join(timeout=3)
+
+    assert not overlapped.is_set()

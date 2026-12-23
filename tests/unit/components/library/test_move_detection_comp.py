@@ -92,11 +92,11 @@ def _patched_detection(candidates: Sequence[Song]) -> Iterator[MagicMock]:
     """Patch chromaprint decode and the bounded DB candidate lookup."""
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file") as mock_chromaprint,
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file") as mock_chromaprint,
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
         mock_build.return_value.is_valid.return_value = True
-        mock_chromaprint.return_value = "abc123"
+        mock_chromaprint.return_value = ("abc123", None)
         mock_candidate.return_value = ChromaprintSongMatches(songs=tuple(candidates), complete=True)
         yield mock_candidate
 
@@ -228,7 +228,7 @@ def test_detect_move_returns_none_when_chromaprint_is_empty() -> None:
     entry = _new_file_entry()
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file", return_value=""),
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", return_value=("", None)),
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
         mock_build.return_value.is_valid.return_value = True
@@ -243,7 +243,7 @@ def test_detect_move_returns_none_when_library_path_invalid() -> None:
     entry = _new_file_entry()
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file") as mock_chromaprint,
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file") as mock_chromaprint,
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
         mock_build.return_value.is_valid.return_value = False
@@ -262,7 +262,7 @@ def test_detect_move_returns_none_when_chromaprint_decode_raises_oserror() -> No
     entry = _new_file_entry()
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=OSError("unreadable")),
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", side_effect=OSError("unreadable")),
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
         mock_build.return_value.is_valid.return_value = True
@@ -279,7 +279,7 @@ def test_detect_move_returns_none_when_chromaprint_decode_raises_runtimeerror() 
     entry = _new_file_entry()
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=RuntimeError("decoder failed")),
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", side_effect=RuntimeError("decoder failed")),
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
         mock_build.return_value.is_valid.return_value = True
@@ -348,14 +348,14 @@ def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
 
     together = threading.Barrier(2, timeout=5)  # breaks unless two decodes overlap
 
-    def decode(library_path: MagicMock) -> str:
+    def decode(library_path: MagicMock) -> tuple[str, float | None]:
         together.wait()
-        return f"fp:{library_path.raw}"
+        return f"fp:{library_path.raw}", None
 
     entries = [_new_file_entry(path="/music/a.flac"), _new_file_entry(path="/music/b.flac")]
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library", side_effect=_valid_library_path),
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=decode),
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", side_effect=decode),
     ):
         result = fingerprint_new_files(entries, _LIBRARY)
 
@@ -373,12 +373,12 @@ def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
         library_path.reason = "no library for path"
         return library_path
 
-    def decode(library_path: MagicMock) -> str:
+    def decode(library_path: MagicMock) -> tuple[str, float | None]:
         if library_path.raw == "/music/corrupt.flac":
             raise RuntimeError("decoder failed")
         if library_path.raw == "/music/silent.flac":
-            return ""
-        return "fp:ok"
+            return "", None
+        return "fp:ok", None
 
     entries = [
         _new_file_entry(path=p)
@@ -386,7 +386,7 @@ def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
     ]
     with (
         patch(f"{_COMPONENT}.build_library_path_in_library", side_effect=build),
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=decode) as decoded,
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", side_effect=decode) as decoded,
     ):
         result = fingerprint_new_files(entries, _LIBRARY)
 
@@ -449,9 +449,43 @@ def test_fingerprinting_a_folder_reads_no_library_list_and_canonicalises_the_roo
 
     with (
         patch(f"{_COMPONENT}.canonicalize", wraps=canonicalize) as canon,
-        patch(f"{_COMPONENT}.compute_chromaprint_for_file", return_value="fp"),
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", return_value=("fp", None)),
     ):
         result = fingerprint_new_files(entries, library)
 
     assert [result[e["path"]] for e in entries] == ["fp"] * 5 + [None]  # outside the root: a miss
     assert canon.call_count == 1  # root canonicalised once, not per file
+
+
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+@pytest.mark.unit
+@pytest.mark.parametrize(("decoded_seconds", "is_move"), [(180.4, True), (240.0, False)])
+def test_a_scanned_file_with_another_length_does_not_inherit_the_absent_row(
+    decoded_seconds: float, is_move: bool
+) -> None:
+    """A scan entry has no duration; the fingerprint decode supplies it for the 1 s guard.
+
+    A different edit sharing the fingerprinted opening (same first minute) must not take over
+    the absent song's row, tags and ML results.
+    """
+    from nomarr.components.library.move_detection_comp import fingerprint_new_files
+
+    entry = {
+        "path": "/music/album-version.flac",
+        "normalized_path": "album-version.flac",
+        "file_size": 1,
+        "modified_time": 2,
+    }
+    candidate = _song("/music/radio-edit.flac", "radio-edit.flac", duration_seconds=180.0)
+    with (
+        patch(f"{_COMPONENT}.build_library_path_in_library", side_effect=_valid_library_path),
+        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", return_value=("fp", decoded_seconds)),
+    ):
+        fingerprints = fingerprint_new_files([entry], _LIBRARY)
+    with _patched_detection([candidate]):
+        move = detect_move_for_new_file(
+            entry, _LIBRARY, make_db(), source_present=lambda _song: False, chromaprint=fingerprints[entry["path"]]
+        )
+
+    assert entry["duration_seconds"] == decoded_seconds
+    assert (move is not None) is is_move

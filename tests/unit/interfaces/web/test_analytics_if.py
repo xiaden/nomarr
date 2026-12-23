@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from nomarr.helpers.constants.analytics_limits import TAG_MATRIX_MAX_AXIS_SPECS
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.analytics_if import router as analytics_router
@@ -249,3 +250,19 @@ def test_every_mood_label_fits_on_one_axis_of_the_tag_matrix(
 
     assert response.status_code == 200
     assert len(response.json()["y"]) == len(moods)
+    # The service must be asked for every mood, not a trimmed prefix.
+    assert [value for _, value in mock_analytics_service.get_tag_co_occurrence.call_args.kwargs["y_tags"]] == moods
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+@pytest.mark.spec("20261223-194624-a-tag-matrix-request-with-more-tags-on-an-axis-than-the-limit-is-refused")
+def test_a_matrix_axis_over_the_limit_is_refused(
+    client: TestClient, mock_analytics_service: MagicMock, axis: str
+) -> None:
+    body = {a: [{"key": "genre", "value": "Rock"}] for a in ("x", "y")}
+    body[axis] = [{"key": "genre", "value": f"g{n}"} for n in range(TAG_MATRIX_MAX_AXIS_SPECS + 1)]
+
+    response = client.post("/api/web/analytics/tag-co-occurrences", json=body)
+
+    assert response.status_code == 422
+    mock_analytics_service.get_tag_co_occurrence.assert_not_called()

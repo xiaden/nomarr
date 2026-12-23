@@ -40,6 +40,8 @@ def test_the_map_decides_when_it_covers_the_path_and_roots_are_used_when_there_i
     mapped = (("/data/media/music/Music", "/music"),)
     assert lidarr_paths_for("/music/A/x.opus", "/music", mapped, ["/other"]) == ["/data/media/music/Music/A/x.opus"]
     assert lidarr_paths_for("/elsewhere/x.opus", "/music", mapped, ["/other"]) == []
+    # A map that covers other folders does not hide a library it does not mention.
+    assert lidarr_paths_for("/vault/A/x.opus", "/vault", mapped, ["/r1"]) == ["/r1/A/x.opus"]
     assert lidarr_paths_for("/music/A/x.opus", "/music", (), ["/r1/", "/r2"]) == ["/r1/A/x.opus", "/r2/A/x.opus"]
     # A path outside the library root is nowhere in Lidarr; a prefix that merely shares letters is not inside it.
     assert lidarr_paths_for("/musical/A/x.opus", "/music", (), ["/r1"]) == []

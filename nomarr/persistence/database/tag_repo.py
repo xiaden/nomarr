@@ -11,10 +11,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.dto.repo_dto import TagRow
+from nomarr.helpers.like_pattern_helper import escape_like
 from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
@@ -27,11 +28,6 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
     from sqlalchemy.schema import Table
-
-
-def _escape_like_search(value: str) -> str:
-    """Escape LIKE metacharacters in a literal search value."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 _DEFAULT_NAMESPACE = "default"
@@ -253,14 +249,23 @@ class TagRepository:
     def cleanup_orphaned_tags(self) -> int:
         """Delete tags with no song assignments; return the count deleted."""
         with map_persistence_exceptions(self._session):
-            orphaned = self.get_orphaned_tag_ids()
-            if not orphaned:
-                return 0
-            with self._session.begin_nested():
-                stmt = delete(_T).where(_T.c.id.in_(orphaned))
-                result = self._session.execute(stmt)
-            self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
+            return self._delete_unreferenced(None)
+
+    def _delete_unreferenced(self, tag_ids: list[int] | None) -> int:
+        """Delete tags (all, or only *tag_ids*) that no song carries, deciding inside the DELETE.
+
+        A tag found unused earlier may have been given to a song since; deleting it would
+        cascade away that new assignment. The check therefore runs in the same statement,
+        and SKIP LOCKED leaves out a tag a concurrent assignment is in the middle of using.
+        """
+        unused = select(_T.c.id).where(~exists().where(_FT.c.tag_id == _T.c.id))
+        if tag_ids is not None:
+            unused = unused.where(_T.c.id.in_(tag_ids))
+        stmt = delete(_T).where(_T.c.id.in_(unused.with_for_update(skip_locked=True)))
+        with self._session.begin_nested():
+            result = self._session.execute(stmt)
+        self._session.commit()
+        return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
 
     # ── tag listing ─────────────────────────────────────────────
 
@@ -281,7 +286,7 @@ class TagRepository:
             if value is not None:
                 stmt = stmt.where(_T.c.value == value)
             if search is not None:
-                escaped = _escape_like_search(search)
+                escaped = escape_like(search)
                 stmt = stmt.where(_T.c.value.ilike(f"%{escaped}%", escape="\\"))
             if offset:
                 stmt = stmt.offset(offset)
@@ -297,30 +302,6 @@ class TagRepository:
             result = self._session.execute(stmt)
             return result.scalar() or 0
 
-    def get_tag_value_frequencies(
-        self,
-        tag_name: str,
-        *,
-        limit: int,
-    ) -> list[tuple[str, str, int]]:
-        """Return ``(namespace, value, count)`` triples for a given tag name.
-
-        Groups by namespace as well as name/value so the same ``value`` under
-        distinct namespaces is never collapsed. The result is namespace-bearing
-        (private); a downstream projection may reduce it only at its documented
-        boundary.
-        """
-        with map_persistence_exceptions(self._session):
-            stmt = (
-                select(_T.c.namespace, _T.c.value, func.count().label("cnt"))
-                .where(_T.c.name == tag_name)
-                .group_by(_T.c.namespace, _T.c.value)
-                .order_by(func.count().desc())
-                .limit(limit)
-            )
-            result = self._session.execute(stmt)
-            return [(row[0], row[1], row[2]) for row in result.all()]
-
     # ── search ──────────────────────────────────────────────────
 
     def get_tag_value_frequencies_batch(
@@ -331,28 +312,42 @@ class TagRepository:
     ) -> dict[str, list[tuple[str, str, int]]]:
         """Return ``(namespace, value, count)`` triples for multiple tag names.
 
-        Groups by ``(name, namespace, value)`` and returns a dict mapping each
-        tag name to its list of ``(namespace, value, count)`` tuples, ordered by
-        count descending. Namespace-bearing (private); a downstream projection
-        may reduce it only at its documented boundary.
+        ``count`` is the number of songs carrying the tag. Each name keeps its
+        ``limit`` most used ``(namespace, value)`` pairs, most used first, ties
+        by value. Namespace-bearing (private); a downstream projection may
+        reduce it only at its documented boundary.
         """
         with map_persistence_exceptions(self._session):
             if not tag_names:
                 return {}
-            stmt = (
-                select(_T.c.name, _T.c.namespace, _T.c.value, func.count().label("cnt"))
+            usage = func.count(_FT.c.id)
+            counted = (
+                select(
+                    _T.c.name.label("name"),
+                    _T.c.namespace.label("namespace"),
+                    _T.c.value.label("value"),
+                    usage.label("cnt"),
+                )
+                .join(_FT, _FT.c.tag_id == _T.c.id)
                 .where(_T.c.name.in_(tag_names))
-                .group_by(_T.c.name, _T.c.namespace, _T.c.value)
-                .order_by(_T.c.name, func.count().desc())
+                .group_by(_T.c.id, _T.c.name, _T.c.namespace, _T.c.value)
+                .subquery()
             )
-            result = self._session.execute(stmt)
+            ranked = select(
+                counted,
+                func.row_number()
+                .over(partition_by=counted.c.name, order_by=(counted.c.cnt.desc(), counted.c.value))
+                .label("rank"),
+            ).subquery()
+            stmt = (
+                select(ranked.c.name, ranked.c.namespace, ranked.c.value, ranked.c.cnt)
+                .where(ranked.c.rank <= limit)
+                .order_by(ranked.c.name, ranked.c.rank)
+            )
             grouped: dict[str, list[tuple[str, str, int]]] = {name: [] for name in tag_names}
-            for row in result.all():
-                name, ns, value, cnt = row[0], row[1], row[2], row[3]
-                if name in grouped:
-                    grouped[name].append((ns, value, cnt))
-            # Apply per-name limit (SQL LIMIT was global, not per-group)
-            return {name: pairs[:limit] for name, pairs in grouped.items()}
+            for name, ns, value, cnt in self._session.execute(stmt).all():
+                grouped[name].append((ns, value, cnt))
+            return grouped
 
     # ── Facade support ──────────────────────────────────────────
 
@@ -391,7 +386,7 @@ class TagRepository:
             if name is not None:
                 stmt = stmt.where(_T.c.name == name)
             if search is not None:
-                escaped_search = _escape_like_search(search)
+                escaped_search = escape_like(search)
                 stmt = stmt.where(_T.c.value.ilike(f"%{escaped_search}%", escape="\\"))
             result = self._session.execute(stmt)
             return result.scalar() or 0
@@ -421,7 +416,7 @@ class TagRepository:
             if namespace is not None:
                 tags = tags.where(_T.c.namespace == namespace)
             if search is not None:
-                escaped_search = _escape_like_search(search)
+                escaped_search = escape_like(search)
                 tags = tags.where(_T.c.value.ilike(f"%{escaped_search}%", escape="\\"))
             if limit is None or most_used_first:
                 counted = func.count(_FT.c.song_id)
@@ -461,12 +456,8 @@ class TagRepository:
             self._session.commit()
 
     def delete_tags_by_ids(self, tag_ids: list[int]) -> int:
-        """Delete tags by their primary keys; return the count deleted."""
+        """Delete those of *tag_ids* that no song carries; return the count deleted."""
         with map_persistence_exceptions(self._session):
             if not tag_ids:
                 return 0
-            with self._session.begin_nested():
-                stmt = delete(_T).where(_T.c.id.in_(tag_ids))
-                result = self._session.execute(stmt)
-            self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
+            return self._delete_unreferenced(tag_ids)

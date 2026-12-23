@@ -11,7 +11,6 @@ import logging
 from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
-from nomarr.components.library.library_song_query_comp import get_library_stats, list_songs
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -58,19 +57,23 @@ def reconcile_library_paths(
         "deleted_files": 0,
         "errors": 0,
     }
-    stats = get_library_stats(db, library)
-    total_count = stats.get("total_files", 0)
-    logger.info(f"[reconcile_library_paths] Found {total_count} files to validate")
-    offset = 0
+    # A disabled library is switched off, not gone: every path reads as invalid config
+    # then, though no scan proved a file absent, so nothing may be deleted for it.
+    if policy == "delete_invalid" and not library.is_enabled:
+        logger.warning("[reconcile_library_paths] Library is disabled; reporting invalid paths without deleting")
+        policy = "mark_invalid"
+    # Keyset paging on the path: removing a row never shifts the next page, and each page is
+    # one bounded query instead of a hydrated read of the whole library.
+    after: str | None = None
     while True:
-        files, _ = list_songs(db, library=library, limit=batch_size, offset=offset)
+        files = db.library.list_songs_after_normalized_path(library, after_normalized_path=after, limit=batch_size)
         if not files:
             break
-        logger.debug(f"[reconcile_library_paths] Processing batch at offset {offset} ({len(files)} files)")
-        deleted_before_batch = result["deleted_files"]
-        for file_record in files:
+        after = files[-1].normalized_path
+        logger.debug(f"[reconcile_library_paths] Processing batch after {after!r} ({len(files)} files)")
+        for song in files:
             result["total_files"] += 1
-            file_path = file_record.song.path
+            file_path = song.path
             try:
                 library_path = build_library_path_from_db(stored_path=file_path, db=db, library_id=library.name)
                 if library_path.is_valid():
@@ -84,17 +87,6 @@ def reconcile_library_paths(
             except (OSError, RuntimeError) as e:
                 result["errors"] += 1
                 logger.exception("[reconcile_library_paths] Error validating %s: %s", file_path, e)
-        # Removing a row shifts subsequent rows into the current page.  Only
-        # advance past rows that still exist, otherwise the next page skips
-        # songs that followed a deleted row.
-        deleted_in_batch = result["deleted_files"] - deleted_before_batch
-        offset += len(files) - deleted_in_batch
-        if offset % (batch_size * 5) == 0:
-            logger.info(
-                f"[reconcile_library_paths] Progress: {offset}/{total_count} "
-                f"(valid={result['valid_files']}, "
-                f"invalid={result['invalid_config']})"
-            )
     logger.info(
         f"[reconcile_library_paths] Reconciliation complete: "
         f"total={result['total_files']}, valid={result['valid_files']}, "

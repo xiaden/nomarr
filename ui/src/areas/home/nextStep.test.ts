@@ -66,4 +66,9 @@ describe("Home next step", () => {
   it("all done: explore", () => {
     expect(nextStep([library], snapshot({})).kind).toBe("explore");
   });
+
+  it("idle but not finished: say it stopped, not that everything is done", () => {
+    const step = nextStep([library], snapshot({ ml_state: "pending", untagged_count: 40 }));
+    expect(step).toEqual({ kind: "stopped", names: ["Music"] });
+  });
 });

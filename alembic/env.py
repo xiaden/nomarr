@@ -19,7 +19,9 @@ if config.config_file_name is not None:
 # The application's connection string wins over the alembic.ini default, so
 # migrations target the same database the app connects to.
 if os.environ.get("PG_DATABASE_URL"):
-    config.set_main_option("sqlalchemy.url", os.environ["PG_DATABASE_URL"])
+    # Alembic's config parser treats a lone "%" as interpolation, and a percent-encoded
+    # password is valid in a database URL.
+    config.set_main_option("sqlalchemy.url", os.environ["PG_DATABASE_URL"].replace("%", "%%"))
 
 target_metadata = Base.metadata
 

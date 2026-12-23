@@ -222,3 +222,40 @@ def test_lidarr_is_told_about_each_file_that_is_really_gone(library: Path, lidar
 
     assert result.removed == 1
     assert lidarr_told == [str(library / "copy.mp3")]
+
+
+@pytest.mark.spec(REMOVAL)
+@pytest.mark.unit
+def test_the_kept_file_going_away_midway_stops_further_deletes(
+    library: Path, lidarr_told: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second removal that deleted the kept file must not let this one delete the last other copy."""
+    (library / "copy2.mp3").write_bytes(b"copy two")
+    paths = {"keep": library / "keep.flac", "copy": library / "copy.mp3", "copy2": library / "copy2.mp3"}
+
+    def another_removal_takes_the_kept_file(_db: Any, _path: str) -> None:
+        lidarr_told.append(_path)
+        (library / "keep.flac").unlink()
+
+    monkeypatch.setattr(wf, "note_converted_file", another_removal_takes_the_kept_file)
+
+    result, _ = _run(paths, ["copy", "copy2"])
+
+    assert result.removed == 1
+    assert (library / "copy2.mp3").exists()
+    assert "file to keep" in result.failed[0][1]
+
+
+@pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
+@pytest.mark.unit
+def test_a_delete_error_reaches_the_client_as_a_fixed_sentence(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(self: Path, *_a: Any, **_k: Any) -> None:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+
+    result, _ = _run({"keep": library / "keep.flac", "copy": library / "copy.mp3"}, ["copy"])
+
+    assert result.removed == 0
+    assert "Errno" not in result.failed[0][1]
+    assert str(library) not in result.failed[0][1]

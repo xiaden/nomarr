@@ -19,6 +19,7 @@ import numpy as np
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel, extract_patches, get_params
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel
 from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE, _run_in_batches
+from nomarr.helpers.exceptions import AudioTooShortError
 
 if TYPE_CHECKING:
     from nomarr.components.ml.audio.ml_preprocess_comp import BackbonePreprocessParams
@@ -108,8 +109,8 @@ class ONNXBackboneModel(BaseONNXModel):
             Float32 embedding matrix of shape ``(n_patches, embed_dim)``.
 
         Raises:
-            RuntimeError: If the model has not been loaded or the waveform is
-                too short to produce any patches.
+            RuntimeError: If the model has not been loaded.
+            AudioTooShortError: If the waveform is too short to produce any patches.
 
         """
         if self._session is None:
@@ -121,7 +122,7 @@ class ONNXBackboneModel(BaseONNXModel):
         patches = extract_patches(log_mel, params.patch_frames, params.patch_hop)
         if patches.shape[0] == 0:
             msg = f"No patches produced for backbone {self.backbone_name!r} — audio may be too short"
-            raise RuntimeError(msg)
+            raise AudioTooShortError(msg)
 
         session = self._session  # local ref so mypy sees it as non-None inside closure
 

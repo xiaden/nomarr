@@ -143,12 +143,13 @@ class TestGetYearDistribution:
     @pytest.mark.mocked
     def test_returns_year_rows_sorted_descending_and_excludes_zero_counts(self) -> None:
         mock_db = MagicMock()
-        mock_db.library.count_tags_filtered.return_value = 4
+        mock_db.library.count_tags_filtered.return_value = 5
         mock_db.library.list_tags_with_song_count.return_value = [
             _usage("year", 2019, 2),
             _usage("year", 2021, 1),
             _usage("year", "2020", 3),
             _usage("year", 2022, 0),
+            _usage("year", "unknown", 5),
         ]
 
         result = get_year_distribution(mock_db)
@@ -157,9 +158,10 @@ class TestGetYearDistribution:
             {"year": 2021, "count": 1},
             {"year": "2020", "count": 3},
             {"year": 2019, "count": 2},
+            {"year": "unknown", "count": 5},
         ]
         mock_db.library.count_tags_filtered.assert_called_once_with(name="year")
-        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="year", limit=4, offset=0)
+        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="year", limit=5, offset=0)
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     @pytest.mark.unit

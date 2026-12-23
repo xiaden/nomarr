@@ -9,7 +9,7 @@ missing natural identity stays a deterministic empty result.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -18,6 +18,7 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
+from nomarr.helpers.exceptions import TagNotFoundError
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
 _LIBRARY_UUID = "6313b0d3-d270-4a8e-9e0d-21e8255107e3"
@@ -86,6 +87,7 @@ class TestGetTagSongs:
         """A complete TagRef flows to the components; no tag PK is ever parsed."""
         service = _make_service()
         electronic = TagRef(name="genre", value="Electronic")
+        service.db.library.get_tag.return_value = electronic
         song = _song(1)
         _wire_projection(service.db, [song])
         # Both the metadata listing (limit=50, offset=0) and the count (limit=None)
@@ -119,13 +121,35 @@ class TestGetTagSongs:
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_missing_natural_identity_returns_empty_result(self) -> None:
-        """A tag that does not exist yields a deterministic empty result (no 404)."""
+    def test_missing_natural_identity_is_not_found(self) -> None:
+        """A tag that no longer exists is refused as not found, which the route answers 404."""
         service = _make_service()
         ghost = TagRef(name="genre", value="Does Not Exist")
+        service.db.library.get_tag.return_value = None
         service.db.library.find_songs_with_tag.return_value = ()
 
-        result = service.get_tag_songs(ghost, limit=50, offset=0)
+        with pytest.raises(TagNotFoundError):
+            service.get_tag_songs(ghost, limit=50, offset=0)
 
-        assert result == {"songs": [], "total": 0}
         service.db.library.get_song.assert_not_called()
+
+
+class TestPendingWrites:
+    """The pending count and the commit button see every file the write job would take."""
+
+    @pytest.mark.spec("20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_files_with_stale_tags_count_and_commit_starts_the_write(self) -> None:
+        """After clean_nom_tags the songs are only tags_not_fresh: they still count and commit writes them."""
+        service = _make_service()
+        library = Library(name="music", root_path="/music", library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c")
+        with (
+            patch("nomarr.facades.tagging.query.list_all_libraries", return_value=[library]),
+            patch("nomarr.facades.tagging.query.count_files_needing_reconciliation", return_value=4),
+        ):
+            assert service.get_pending_commit_count() == 4
+            result = service.commit_pending_tags()
+
+        assert (result["started"], result["pending_files"]) == (True, 4)
+        service._pipeline.start_write.assert_called_once_with(library, "none")

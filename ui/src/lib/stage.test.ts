@@ -42,3 +42,25 @@ describe("scan stage line", () => {
     });
   });
 });
+
+describe("failed calibration", () => {
+  // a failed step is never shown as "waiting".
+  it("says calibration failed and why instead of waiting for the next step", () => {
+    const status = scanning(0, 0);
+    status.pipeline = { ...status.pipeline!, scan_state: "scanned", calibration_state: "none" };
+    const snapshot = {
+      libraries: [status],
+      calibration: {
+        generating: false,
+        generation_error: "Not enough songs",
+        applying: false,
+        apply_progress: { done: 0, total: 0 },
+      },
+    };
+    expect(describeLibrary(library, status, snapshot)).toMatchObject({
+      headline: "Calibration failed",
+      detail: "Not enough songs",
+      busy: false,
+    });
+  });
+});

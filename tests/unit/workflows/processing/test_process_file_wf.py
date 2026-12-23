@@ -237,7 +237,7 @@ def test_all_heads_skipped_returns_tags_none() -> None:
     library_path.is_valid.return_value = True
     library_path.absolute = Path("/music/song.flac")
     library_path.library_id = "libraries/lib1"
-    embed_result = BackboneEmbeddingResult(embeddings=[], errors={"bb1": "audio too short"}, timings={})
+    embed_result = BackboneEmbeddingResult(too_short={"bb1": "audio too short"})
 
     with (
         patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
@@ -322,8 +322,33 @@ def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, Backb
     library_path.is_valid.return_value = True
     library_path.absolute = Path("/music/song.flac")
     library_path.library_id = "libraries/lib1"
-    embed_result = BackboneEmbeddingResult(embeddings=[], errors={"bb1": "audio too short"}, timings={})
+    embed_result = BackboneEmbeddingResult(too_short={"bb1": "audio too short"})
     return config, cache, MagicMock(), library_path, embed_result
+
+
+@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_failed_backbone_is_an_error_and_never_an_empty_success() -> None:
+    """A model that failed (no GPU memory, a broken session) must not look like a song too short to analyse:
+    that song would be marked processed with nothing stored, and never tried again."""
+    config, cache, db, library_path, _too_short = _skipping_setup()
+    failed = BackboneEmbeddingResult(errors={"bb1": "CUDA error"})
+
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
+        patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=failed),
+        pytest.raises(RuntimeError, match="CUDA error"),
+    ):
+        process_file_workflow(
+            "song.flac",
+            config,
+            cache,
+            db,
+            song=_song(),
+            audio=_future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=200.0)),
+        )
 
 
 def _future(

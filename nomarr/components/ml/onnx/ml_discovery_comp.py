@@ -18,7 +18,6 @@ import os
 from typing import TYPE_CHECKING
 
 from nomarr.helpers.constants.text_search import VIBE_BACKBONE, VIBE_MODEL_DIR
-from nomarr.helpers.exceptions import DatabaseStateError
 from nomarr.helpers.tag_key_mapping import build_head_key
 
 if TYPE_CHECKING:
@@ -206,10 +205,14 @@ def _discover_heads_from_db(models_dir: str, db: Database) -> list[HeadInfo]:
             )
             continue
 
-        # Labels from fully-labeled output vertices
+        # Label i must belong to output i: a head with a missing or unlabelled output does not run.
         model_id: str = doc.id
-        output_records = db.ml.list_model_outputs(model_id)
-        labels = [lbl for od in output_records if od.fully_labeled and (lbl := od.label) is not None]
+        by_index = {od.output_index: od for od in db.ml.list_model_outputs(model_id) if od.output_index is not None}
+        ordered = [by_index.get(i) for i in range(doc.output_count)]
+        if any(od is None or not od.fully_labeled or od.label is None for od in ordered):
+            logger.warning("[discovery] Skipping %s: not every output is labelled", model_stem)
+            continue
+        labels = [od.label for od in ordered if od is not None and od.label is not None]
 
         heads.append(
             HeadInfo(
@@ -432,8 +435,9 @@ def discover_head_models(
     """Discover head ONNX models with labels sourced from the database.
 
     Walks ``models/<backbone>/heads/<type>/*.onnx`` and constructs one
-    :class:`ONNXHeadModel` per ``.onnx`` file found.  Labels and release
-    dates are injected from the database via :func:`discover_heads`.
+    :class:`ONNXHeadModel` per file that is registered, fully configured and
+    fully labelled.  Labels and release dates are injected from the database
+    via :func:`discover_heads`; any other file is left out.
 
     Use :func:`discover_head_models_no_db` for VRAM probing and capacity
     checks that do not require label data.
@@ -452,13 +456,9 @@ def discover_head_models(
     from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
 
     # Build metadata lookup from HeadInfo (DB-backed).
-    head_info_map: dict[str, HeadInfo] = {}
-    try:
-        heads = discover_heads(models_dir, db)
-        for hi in heads:
-            head_info_map[hi.model_stem] = hi
-    except DatabaseStateError:
-        logger.warning("[discovery] Failed to load HeadInfo from DB; labels will be empty")
+    head_info_map: dict[tuple[str, str], HeadInfo] = {
+        (hi.backbone, hi.model_stem): hi for hi in discover_heads(models_dir, db)
+    }
 
     models: list[ONNXHeadModel] = []
 
@@ -475,16 +475,15 @@ def discover_head_models(
                 continue
 
             for onnx_path in sorted(glob.glob(os.path.join(head_type_dir, "*.onnx"))):
-                stem = _Path(onnx_path).stem
-                info = head_info_map.get(stem)
-                if info is not None:
-                    model = ONNXHeadModel(
+                info = head_info_map.get((os.path.basename(backbone_dir), _Path(onnx_path).stem))
+                if info is None:
+                    continue  # not registered, not fully configured or not fully labelled: it must not tag songs
+                models.append(
+                    ONNXHeadModel(
                         onnx_path,
                         meta=info,  # type: ignore[arg-type]  # ml_discovery_comp.HeadInfo vs ml_head_dto.HeadInfo
                     )
-                else:
-                    model = ONNXHeadModel(onnx_path)
-                models.append(model)
+                )
 
     models.sort(key=lambda m: (m.backbone_name, m.head_type, m.model_name))
     return models

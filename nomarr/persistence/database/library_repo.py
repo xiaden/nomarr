@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, select
+from sqlalchemy import Table, delete, select
 
+from nomarr.helpers.constants.db_batches import SONG_DELETE_BATCH
 from nomarr.helpers.constants.pipeline_states import PIPELINE_AXIS_FIELDS, PIPELINE_DEFAULTS
 from nomarr.helpers.dto.repo_dto import LibraryRow
 from nomarr.persistence.database.pipeline_repo import PipelineRepository
 from nomarr.persistence.models.library import Library
+from nomarr.persistence.models.song import Song
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
@@ -206,18 +208,29 @@ class LibraryRepository:
     # ── cascade delete (ORM) ────────────────────────────────────
 
     def remove_library(self, library_id: int) -> None:
-        """Delete a library and all cascaded child data via FK ON DELETE CASCADE.
+        """Delete a library: its songs in bounded batches first, then the library row.
 
-        Uses the ORM ``session.delete`` so that the identity map stays
-        consistent; FK CASCADE handles files, folders, scans, pipeline
-        states, etc.
+        One ``DELETE`` of the library row would cascade through every song, tag
+        assignment and vector inside a single statement, which for a large library
+        outlasts the statement timeout. Each batch of ``SONG_DELETE_BATCH`` songs is its
+        own transaction, so an interrupted removal leaves the library with fewer songs
+        and deleting it again carries on where it stopped. The row (and the small
+        folder, scan and state rows that cascade from it) goes last.
         """
         from sqlalchemy import select as sa_select
 
         with map_persistence_exceptions(self._session):
+            while True:
+                batch = (
+                    sa_select(Song.id).where(Song.library_id == library_id).order_by(Song.id).limit(SONG_DELETE_BATCH)
+                )
+                with self._session.begin_nested():
+                    removed = self._session.execute(delete(Song).where(Song.id.in_(batch))).rowcount  # type: ignore[attr-defined]
+                self._session.commit()
+                if not removed:
+                    break
             stmt = sa_select(Library).where(Library.id == library_id)
-            result = self._session.execute(stmt)
-            library = result.scalar_one_or_none()
+            library = self._session.execute(stmt).scalar_one_or_none()
             if library is None:
                 return
             with self._session.begin_nested():

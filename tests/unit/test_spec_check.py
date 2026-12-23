@@ -13,7 +13,7 @@ import spec_check
 if TYPE_CHECKING:
     from pathlib import Path
 
-KNOWN = "20261221-000000-a-known-record"
+KNOWN = "a-known-record"
 
 
 class _Marker(SimpleNamespace):
@@ -64,7 +64,7 @@ class TestSpecCheck:
         ("item", "reason"),
         [
             (_Item("tests/a.py::test_new"), "names no spec"),
-            (_Item("tests/a.py::test_new", "20261221-999999-not-a-record"), "is not in specs.json"),
+            (_Item("tests/a.py::test_new", "not-a-record"), "is not in specs.json"),
             (_Item("tests/a.py::test_new", KNOWN.upper()), "is not in specs.json"),  # ids match exactly
             (_Item("tests/a.py::test_new", f" {KNOWN}"), "is not in specs.json"),
             (_Item("tests/a.py::test_new", ""), "is not in specs.json"),

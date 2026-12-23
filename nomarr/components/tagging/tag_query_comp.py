@@ -13,7 +13,6 @@ natural value into a storage tag primary key.
 
 from __future__ import annotations
 
-import contextlib
 from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
@@ -71,10 +70,14 @@ def _numeric_value(value: object) -> float | None:
 
 def _matches_tag_operator(tag_value: object, operator: str, value: TagValue) -> bool:
     """Evaluate a supported tag comparison in Python."""
-    if operator in {"==", "="}:
-        return bool(tag_value == value)
-    if operator == "!=":
-        return bool(tag_value != value)
+    if operator in {"==", "=", "!="}:
+        # Stored values are text but a query value may be typed, so "2020" must equal 2020.
+        left_num, right_num = _numeric_value(tag_value), _numeric_value(value)
+        if left_num is not None and right_num is not None:
+            equal = left_num == right_num
+        else:
+            equal = str(tag_value) == str(value)
+        return equal if operator != "!=" else not equal
     if operator == "CONTAINS":
         return str(value).lower() in str(tag_value).lower()
     if operator == "NOTCONTAINS":
@@ -104,20 +107,6 @@ def _matches_tag_operator(tag_value: object, operator: str, value: TagValue) -> 
     if operator == "<=":
         return left_cmp <= right_cmp
     return bool(tag_value == value)
-
-
-def _candidate_filter_values(value: str) -> list[TagValue]:
-    """Generate exact-match candidates including numeric coercions."""
-    candidates: list[TagValue] = [value]
-    with contextlib.suppress(ValueError):
-        candidates.append(int(value))
-    try:
-        float_value = float(value)
-    except ValueError:
-        return candidates
-    if float_value not in candidates:
-        candidates.append(float_value)
-    return candidates
 
 
 def _first_assignment_value(assignments: Sequence[SongTagAssignment], name: str) -> str:
@@ -310,15 +299,13 @@ def count_tag_co_occurrence(
 ) -> list[list[int]]:
     """``matrix[j][i]`` = songs carrying both ``x_tags[i]`` and ``y_tags[j]``, counted in one SQL statement.
 
-    A mood tier key (``nom:mood-strict`` and the like) matches songs whose ``nom`` value
-    list contains the mood; any other key matches its value exactly, ``"*"`` being any
-    value. Library scope is the library's natural identity; ``None`` is every library.
+    A key matches its value exactly, ``"*"`` being any value: the mood "Happy" does not
+    count songs tagged "Not happy". Library scope is the library's natural identity;
+    ``None`` is every library.
     """
 
-    def spec(key: str, value: str) -> tuple[str, str | None, bool]:
-        if key.startswith("nom:mood-"):
-            return (key, value, True)
-        return (key, None if value == "*" else value, False)
+    def spec(key: str, value: str) -> tuple[str, str | None]:
+        return (key, None if value == "*" else value)
 
     identity = (
         LibraryIdentity(library_uuid=library.library_uuid or "", name=library.name, root_path=library.root_path)

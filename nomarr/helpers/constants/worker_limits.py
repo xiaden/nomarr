@@ -5,6 +5,12 @@ from __future__ import annotations
 #: A worker shuts down after this many consecutive failures.
 MAX_CONSECUTIVE_ERRORS = 10
 
+#: A tag extraction thread that hit a database or library-folder fault, or whose songs failed
+#: ``MAX_CONSECUTIVE_ERRORS`` times in a row, waits this long (doubling up to the maximum)
+#: before it claims again. It never ends: nothing restarts it.
+TAG_EXTRACTION_BACKOFF_INITIAL_S = 5.0
+TAG_EXTRACTION_BACKOFF_MAX_S = 120.0
+
 #: Seconds without work after which the worker evicts its model cache. Production logs
 #: (2026-12-22 07:13 to 08:11) showed about 17 unload/reload cycles of all 13 models in an
 #: hour at 40 s, with idle gaps of up to about 8.5 minutes, while both workers together
@@ -56,3 +62,13 @@ TAG_HYDRATION_BATCH_MAX_WAIT_S = 5.0
 #: is judged against a 5 minute heartbeat timeout, so one write a second keeps a
 #: running scan fresh while a scan over thousands of folders issues far fewer statements.
 SCAN_PROGRESS_INTERVAL_MS = 1000
+
+#: Seconds the API server waits for open requests (the UI's never-ending event stream) before it
+#: cancels them and runs ``application.stop()``. Short, because the container's stop timeout is
+#: 30 s and the stop itself needs most of it.
+API_GRACEFUL_SHUTDOWN_S = 5
+
+#: Seconds the application waits, per job, for a running pipeline job (conversion, tag write,
+#: calibration) to stop at a file boundary during shutdown. Kept small: the container's stop
+#: timeout is 30 s and the workers still have to be stopped after it.
+JOBS_STOP_TIMEOUT_S = 5.0

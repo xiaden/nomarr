@@ -18,6 +18,7 @@ from nomarr.helpers.constants.file_states import (
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.dto.tag_curation_dto import AddResult, MergeResult, RemoveResult, RenameResult, SplitResult
+from nomarr.helpers.exceptions import TagNotFoundError
 from nomarr.helpers.song_locator_codec import decode_song_locator
 
 if TYPE_CHECKING:
@@ -122,8 +123,29 @@ class TaggingCurationMixin:
         resolved = self.db.library.get_tag(identity)
         if resolved is None:
             msg = "Tag not found"
-            raise ValueError(msg)
+            raise TagNotFoundError(msg)
         return resolved
+
+    def _relink_artists_twin(
+        self,
+        source_tag: TagRef,
+        target_value: object,
+        song_identities: list[SongIdentity] | None = None,
+    ) -> None:
+        """Carry an ``artist`` rename, merge or split over to the same value of ``artists``.
+
+        Every song with an artist also carries ``artists``, and the tag write puts both
+        into the file. Moving only ``artist`` would write the old name back as ARTISTS.
+        """
+        if source_tag.name != "artist" or source_tag.namespace != "default":
+            return
+        twin = TagRef(name="artists", value=source_tag.value, namespace="default")
+        if self.db.library.get_tag(twin) is None:
+            return
+        twin_target = self.db.library.ensure_tag(TagRef(name="artists", value=target_value, namespace="default"))
+        if song_identities is None:
+            self._mark_matched_songs_write_pending(twin)
+        relink_tag_edges(self.db, twin, twin_target, song_identities=song_identities)
 
     def rename_tag(self, source_tag: TagRef, new_value: str) -> RenameResult:
         """Rename a tag to a new value.
@@ -155,8 +177,10 @@ class TaggingCurationMixin:
 
         # Queue the rewrite before relinking: a failure then leaves a harmless extra
         # pending write, never a moved song whose file is not rewritten.
-        self._mark_matched_songs_write_pending(source_tag)
+        if target_ref != source_tag:
+            self._mark_matched_songs_write_pending(source_tag)
         relink = relink_tag_edges(self.db, source_tag, target_identity)
+        self._relink_artists_twin(source_tag, new_value)
 
         return RenameResult(
             added_tags=int(creates_target),
@@ -199,6 +223,7 @@ class TaggingCurationMixin:
         for source_tag in sources:
             self._mark_matched_songs_write_pending(source_tag)
             relink = relink_tag_edges(self.db, source_tag, canonical_tag)
+            self._relink_artists_twin(source_tag, canonical_tag.value)
             changed_song_tags += relink.moved
             removed_song_tags += relink.skipped
             removed_tags += int(relink.source_orphaned)
@@ -248,13 +273,17 @@ class TaggingCurationMixin:
         creates_target = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
         target_identity = self.db.library.ensure_tag(target_ref)
 
-        self._mark_songs_write_pending(song_identities)
+        if target_ref != source_tag:
+            self._mark_songs_write_pending(
+                [song for song, assigned in current.items() if _carrying(assigned, source_tag)]
+            )
         relink = relink_tag_edges(
             self.db,
             source_tag,
             target_identity,
             song_identities=song_identities,
         )
+        self._relink_artists_twin(source_tag, new_value, song_identities)
 
         return SplitResult(
             added_tags=int(creates_target),
@@ -299,11 +328,23 @@ class TaggingCurationMixin:
                 continue
             remaining = [a.value for a in assignments if str(a.value) != str(tag.value)]
             entries.append({"song": song, "name": tag.name, "values": remaining})
+            if tag.name == "artist" and tag.namespace == "default":
+                # The same artist leaves the song's ``artists`` too, or the file keeps writing it back.
+                others = [
+                    a.value
+                    for a in current[song]
+                    if a.name == "artists"
+                    and (a.namespace or "default") == "default"
+                    and str(a.value) != str(tag.value)
+                ]
+                entries.append({"song": song, "name": "artists", "values": others})
             removed.append(song)
+        # Queue the rewrite first: a failure then leaves a harmless extra pending write,
+        # never a changed tag whose file is not rewritten.
+        self._mark_songs_write_pending(removed)
         set_song_tags_batch(self.db, entries)
         # The value is gone from songs that carried it last (orphan-tag invariant).
         cleanup = self.db.library.admin_cleanup_orphaned_tags()
-        self._mark_songs_write_pending(removed)
         return RemoveResult(
             removed_song_tags=len(removed),
             removed_tags=cleanup.deleted,
@@ -339,8 +380,8 @@ class TaggingCurationMixin:
                 continue
             entries.append({"song": song, "name": tag.name, "values": [*values, tag.value]})
             added.append(song)
-        set_song_tags_batch(self.db, entries)
         self._mark_songs_write_pending(added)
+        set_song_tags_batch(self.db, entries)
         return AddResult(
             added_song_tags=len(added),
             added_tags=int(creates_tag and bool(added)),
@@ -385,10 +426,12 @@ class TaggingCurationMixin:
             for namespace, value in after - before
             if self.db.library.get_tag(TagRef(name=name, value=value, namespace=namespace)) is None
         )
-        set_song_tags(self.db, song, name, list(values))
+        if before != after:
+            # Queue the rewrite first (see remove_tag); an unchanged save leaves the file alone.
+            self._mark_song_write_pending(song)
+            set_song_tags(self.db, song, name, list(values))
         # Values this edit took off the song's last carrier stop existing (orphan-tag invariant).
         cleanup = self.db.library.admin_cleanup_orphaned_tags()
-        self._mark_song_write_pending(song)
         assignments = self.db.library.list_tags_for_song(song)
         matching = [assignment for assignment in assignments if assignment.name == name]
         tags = assignments_to_tags(matching) if matching else None

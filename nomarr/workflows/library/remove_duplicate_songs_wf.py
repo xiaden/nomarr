@@ -28,6 +28,7 @@ from nomarr.components.infrastructure.path_comp import build_library_path_from_i
 from nomarr.components.lidarr.lidarr_notice_comp import note_converted_file
 from nomarr.helpers.dataclasses.song_command_dataclass import SongRemoval
 from nomarr.helpers.dto.duplicate_dto import RemovalResult
+from nomarr.helpers.fs_contract import classify_os_error
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -36,6 +37,20 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
+
+# What a client is told about a file Nomarr could not check or delete: one fixed sentence per kind of
+# failure, never the operating system's text, which carries paths and mount details.
+_FAILURE_TEXT = {
+    "permission_denied": "Nomarr is not allowed to change this file",
+    "storage_unavailable": "the storage did not answer; try again later",
+    "transient_io": "the storage did not answer; try again later",
+    "read_only_fs": "the storage is read-only",
+}
+_FAILURE_DEFAULT = "the file could not be deleted; see the Nomarr log"
+
+
+def _why(exc: OSError) -> str:
+    return _FAILURE_TEXT.get(classify_os_error(exc), _FAILURE_DEFAULT)
 
 
 def remove_duplicate_songs_workflow(db: Database, keep: SongIdentity, songs: Sequence[SongIdentity]) -> RemovalResult:
@@ -72,7 +87,7 @@ def remove_duplicate_songs_workflow(db: Database, keep: SongIdentity, songs: Seq
             failed.append((song.path, "the file is already gone; a rescan removes it from the list"))
             continue
         except OSError as exc:
-            failed.append((song.path, str(exc)))
+            failed.append((song.path, _why(exc)))
             continue
         if os.path.samestat(stat, kept_stat):
             failed.append((song.path, "this is the kept file under another name"))
@@ -91,11 +106,21 @@ def remove_duplicate_songs_workflow(db: Database, keep: SongIdentity, songs: Seq
         return RemovalResult(removed=0, failed=tuple(failed))
 
     for identity, song_path in doomed:
+        # The kept file must still be there at the moment of each delete, not only when we started.
+        try:
+            kept_now = (
+                kept_path.is_file() and not kept_path.is_symlink() and os.path.samestat(kept_path.stat(), kept_stat)
+            )
+        except OSError:
+            kept_now = False
+        if not kept_now:
+            failed.append((song_path, "the file to keep changed or went away; nothing more was deleted"))
+            continue
         try:
             Path(song_path).unlink()
         except OSError as exc:
             logger.warning("[duplicates] Could not delete %s: %s", song_path, exc)
-            failed.append((song_path, str(exc)))
+            failed.append((song_path, _why(exc)))
             continue
         note_converted_file(db, song_path)  # Lidarr rescans the folder it manages; a no-op when it is off
         try:

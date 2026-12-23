@@ -173,8 +173,16 @@ def _retag(dest: Path, source: Path, codec: str) -> None:
         ]:
             del id3[key]
         id3.delall("APIC")
+        used: set[str] = set()
         for picture in pictures:
-            id3.add(APIC(encoding=3, mime=picture.mime, type=picture.type, desc=picture.desc, data=picture.data))
+            # ID3 keys a picture by its description, so pictures sharing one (usually empty) would
+            # replace each other and only the last would survive.
+            desc, copy = picture.desc, 1
+            while desc in used:
+                copy += 1
+                desc = f"{picture.desc} ({copy})".strip()
+            used.add(desc)
+            id3.add(APIC(encoding=3, mime=picture.mime, type=picture.type, desc=desc, data=picture.data))
         id3.save(str(dest), v2_version=4)
     elif codec == "aac":
         mp4 = MP4(str(dest))
@@ -224,14 +232,19 @@ def _parse_gain(value: object) -> float | None:
 
 
 def read_pictures(path: Path) -> list[_Picture]:
-    """Embedded pictures of any format mutagen reads; an unreadable file has none."""
+    """Embedded pictures of any format mutagen reads; ``[]`` only for a file that was read and has none.
+
+    Raises:
+        TranscodeError: The file or one of its pictures could not be read, so the art would be lost.
+
+    """
     try:
         audio = mutagen.File(str(path))
-    except Exception:  # mutagen raises many types; art is best effort
+    except Exception as exc:  # mutagen raises many types
         logger.warning("[conversion] Could not read cover art from %s", path)
-        return []
+        raise TranscodeError("the original's cover art could not be read") from exc
     if audio is None:
-        return []
+        raise TranscodeError("the original's cover art could not be read")
     pictures: list[_Picture] = []
     if isinstance(audio, FLAC):
         pictures = [_Picture(p.data, p.mime, p.type, p.desc) for p in audio.pictures]
@@ -244,9 +257,11 @@ def read_pictures(path: Path) -> list[_Picture]:
         pictures = [_Picture(f.data, f.mime, int(f.type), str(f.desc)) for f in audio.tags.getall("APIC")]
     elif audio.tags is not None:
         for encoded in audio.tags.get("METADATA_BLOCK_PICTURE", []):
-            with contextlib.suppress(Exception):
+            try:
                 picture = Picture(base64.b64decode(encoded))
-                pictures.append(_Picture(picture.data, picture.mime, picture.type, picture.desc))
+            except Exception as exc:
+                raise TranscodeError("a cover picture of the original could not be read") from exc
+            pictures.append(_Picture(picture.data, picture.mime, picture.type, picture.desc))
     return pictures
 
 

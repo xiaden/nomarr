@@ -215,9 +215,12 @@ def update_scan_progress(
         status: Scan status (``'idle'``, ``'scanning'``, ``'complete'``, ``'error'``)
         progress: Files processed so far
         total: Total files to scan
-        scan_error: Error message (only when ``status='error'``)
+        scan_error: Error message. An error with no explicit status closes the scan as
+            ``'error'``, so a crashed scan cannot stay ``in_progress`` and block the next one.
 
     """
+    if scan_error is not None and status is None:
+        status = "error"
     # A progress update is also the scan heartbeat. Keep this separate from
     # started_at so scan duration and the API's start time remain immutable.
     db.library.record_scan_progress(

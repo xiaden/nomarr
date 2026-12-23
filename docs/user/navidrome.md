@@ -47,8 +47,6 @@ Connecting lets Nomarr trigger a Navidrome rescan after tags are written.
 
 These three fields are stored as the settings `navidrome_api_url`, `navidrome_api_user` and `navidrome_api_password`.
 
-If Navidrome sees your music at a different path than Nomarr does, set **Navidrome path mapping** (`navidrome_path_prefix_map`, comma-separated `from:to` pairs such as `/music:/media/music`) under **Settings**, in the **Playlists and imports** group.
-
 ### Show Nomarr's tags in Navidrome
 
 Navidrome only shows tags it has been told about. On the **Navidrome** tab, open **Show Nomarr's tags in Navidrome**, then the `navidrome.toml` section, and click **Copy**. Add that snippet to Navidrome's `navidrome.toml`, restart Navidrome, and rescan. It maps Nomarr's `nom:` tags to fields Navidrome can filter and sort on, and smart playlists depend on it.
@@ -149,18 +147,16 @@ Personal playlists are built from a *taste profile*: genre-scoped clusters deriv
 
 ### Settings
 
-Personal mix settings are under **Settings**, in the **Personal mixes** group (an Advanced section: in Simple mode, pin it or switch to Expert). Turn on **Generate personal mixes** (`pp_enabled`) first. The plugin must also have personal playlists enabled in its own settings.
+Personal mix settings are under **Settings**, in the **Personal mixes** group (an Advanced section: in Simple mode, pin it or switch to Expert). The plugin must have personal playlists enabled in its own settings.
 
 | Setting | Default | Description |
 | --------- | --------- | ------------- |
-| `pp_enabled` | `false` | Enable personal playlist generation |
 | `pp_backbone_id` | `effnet` | Embedding backbone used for similarity calculations |
 | `pp_half_life_days` | `30` | Half-life in days for time-decay weighting of play history |
 | `pp_max_songs` | `50` | Maximum songs per generated playlist |
 | `pp_min_songs` | `10` | Minimum songs required for a playlist to be kept |
 | `pp_max_genre_playlists` | `5` | Maximum number of genre-focused playlists per run (max: 25) |
 | `pp_max_clusters` | `10` | Maximum number of genre clusters per taste profile. Caps ANN query count to clusters x 4 builders. |
-| `pp_overwrite_playlists` | `true` | Replace existing playlists instead of appending |
 | `pp_artist_repeat_step` | `0.18` | How far each song already taken from an artist pushes that artist's next song back, as a share of the playlist length; `0` keeps pure similarity order |
 | `pp_genre_families` | built-in list | How genre mixes are grouped: `Family: keyword, keyword | Family: ...`; empty means one mix per genre tag |
 

@@ -17,7 +17,7 @@ from nomarr.components.ml.vectors.ml_song_path_comp import (
 )
 from nomarr.components.ml.vectors.ml_vector_math_comp import OppositeVectorsError, slerp, unit
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.vector_params_helper import get_ef_search, get_ef_search_for_limit
+from nomarr.helpers.vector_params_helper import get_ef_search_for_limit
 
 _REFUSED = "20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-"
 _EVEN = "20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-"
@@ -100,7 +100,7 @@ def test_a_smoothing_round_that_does_not_even_the_steps_out_is_not_kept(monkeypa
 
 @pytest.mark.spec(_FAST)
 def test_ef_search_for_a_limit_is_at_least_the_default_and_the_limit_and_at_most_1000() -> None:
-    assert get_ef_search_for_limit(40) == get_ef_search(0) == 100
+    assert get_ef_search_for_limit(40) == 100
     assert get_ef_search_for_limit(1) == 100
     assert get_ef_search_for_limit(300) == 300
     assert get_ef_search_for_limit(1000) == 1000

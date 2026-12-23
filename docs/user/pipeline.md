@@ -91,9 +91,11 @@ Keeping these phases separate gives you control:
 Under **Library controls** you will also find:
 
 - **Full rescan** and **Cancel scan**. The **Scan for changes** button on the card runs a quick scan that re-reads only files whose size or modified time differ.
-- **Repair tags** - marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong. ML results are kept.
+- **Repair tags** - marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong, or to read what a newer version of Nomarr reads from files (such as MusicBrainz recording IDs). ML results are kept. Edits made in Curate that are not written to the files yet are lost, so write them first.
 - **Watch for changes** - `off`, `poll` or `event`. Poll checks every 5 minutes and works on any drive, including network shares. Event reacts instantly but only works on local disks. Off means you scan by hand.
-- **Rename** and **Remove**. Removing forgets the library and its analysis; your music files are not touched.
+- **Rename**, **Root path** and **Remove**. Removing forgets the library and its analysis; your music files are not touched. A large library is removed in batches; if that is interrupted, remove it again and it carries on. A name cannot be blank. Changing the root path (and a write-mode change while a write runs) is refused with `409` while a scan or tag write runs, and nothing else in the request is applied; after the change the next scan walks every folder again so the songs move to the new root.
+
+A scan removes a song from Nomarr only when it proves the file is gone. A folder that lists as completely empty (an unmounted share, a mount that came back empty) proves nothing, so its songs are kept; the same holds for a library root holding only Nomarr's own `.ignore` folder. Empty a folder for real by removing it, or leave other files in it. Reconcile with `delete_invalid` never removes songs of a disabled library.
 
 ## Partial writes
 
@@ -106,9 +108,9 @@ When this happens:
 
 To resume, click **Write tags** again. Nomarr attempts to write each pending file at most 3 times per run, and a new run starts with a fresh retry budget, so files still pending after one run are picked up again on the next.
 
-Files changed by another app (a tag editor, a Lidarr retag) are skipped by a normal write. The Curate area counts them and offers to resolve them; see [Curate](curate.md#files-another-app-changed). In **Library controls**, **Write now, with authority** offers the same choice per library: **Normal** (skip files changed outside Nomarr), **Trust files** (re-baseline same-audio files that changed elsewhere, then write) and **Trust Nomarr** (refresh Nomarr's record from same-audio files that changed elsewhere).
+Files changed by another app (a tag editor, a Lidarr retag) are skipped by a normal write. The Curate area counts them and offers to resolve them; see [Curate](curate.md#files-another-app-changed). In **Library controls**, **Write now, with authority** offers the same choice per library: **Normal** (skip files changed outside Nomarr), **Trust Nomarr** (write Nomarr's tags over same-audio files that changed elsewhere) and **Trust files** (take the tags of same-audio files that changed elsewhere; unwritten edits to those songs are lost). The last two ask before they run.
 
-A scan or write request can also be rejected with HTTP `409 Conflict` while another lifecycle operation owns the library. The response detail includes `code`, `operation`, `scan_state`, `tag_write_state`, and `not_hydrated_count`. Do not treat this as a permanent failure: wait for the active scan/write or hydration work to finish, then retry. Automatic watchers and pipeline workers apply the same rule by deferring work so it remains resumable.
+A scan or write request can also be rejected with HTTP `409 Conflict` while another lifecycle operation owns the library. The response detail includes `code`, `operation`, `scan_state`, `tag_write_state`, and `not_hydrated_count`. Do not treat this as a permanent failure: wait for the active scan/write or hydration work to finish, then retry. Automatic watchers and pipeline workers apply the same rule by deferring work so it remains resumable: a watcher scan that is refused is tried again after 30 seconds, and a second scan request while one runs gets this `409` as well.
 
 When a pending file was changed outside Nomarr, the write result records recovery evidence and a terminal outcome. Nomarr compares the current file fingerprint with the persisted fingerprint: a matching fingerprint may be rebaselined and retried in `files` mode, or refreshed in `database` mode; a different fingerprint is replaced for re-import when that recovery intent is available. A race during the retry remains pending and resumable. Review the recovery outcome before retrying a file that is still pending.
 
@@ -156,6 +158,8 @@ and waits there until you click **Write tags**. With auto-write enabled, it cont
 ```text
 ... -> Calibrating moods -> Writing tags into your files -> Up to date
 ```
+
+A library counts as calibrated only when none of its songs is still waiting for calibration. If a calibration run stops with an error or leaves songs behind, the library goes back to `not_calibrated` and the next run (or the next start) resumes it. A library whose analysis finishes while a run is going gets its own run when that one ends. Starting a scan while one is already running, or asking for the write mode a library already has, changes nothing: the scan is refused with `409`, and no file is queued for rewriting.
 
 For a library below the 100-file calibration minimum, the pipeline stops after the analyse step; the Calibrate and Write tags steps stay waiting. Once you add more music and rescan, the pipeline continues from there.
 

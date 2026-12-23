@@ -10,7 +10,9 @@ Uses spotipy library for API access and pagination handling.
 import logging
 from typing import Any
 
+import requests
 import spotipy
+from spotipy.exceptions import SpotifyOauthError
 from spotipy.oauth2 import SpotifyClientCredentials
 
 from nomarr.helpers.dto.playlist_import_dto import PlaylistMetadata, PlaylistTrackInput
@@ -109,6 +111,11 @@ def fetch_spotify_playlist(
                 "cannot be fetched with app credentials. Only public playlists are supported."
             ) from e
         raise SpotifyFetchError(f"Spotify API error: {e}") from e
+    except SpotifyOauthError as e:
+        # The token is fetched lazily, so wrong credentials surface here
+        raise SpotifyCredentialsError(f"Spotify rejected the client credentials: {e}") from e
+    except requests.RequestException as e:
+        raise SpotifyFetchError(f"Spotify request failed: {e}") from e
 
 
 def _fetch_all_tracks(client: spotipy.Spotify, playlist_id: str) -> list[PlaylistTrackInput]:

@@ -369,10 +369,19 @@ class ConfigService:
             existing_keys = {str(doc.key)[7:] for doc in docs}  # Strip 'config_' prefix
 
             # Seed: write only keys NOT already in DB
+            defaults = self._default_config()
             for key in STORED_CONFIG_KEYS:
                 if key not in existing_keys and key in bootstrap_config:
                     value = bootstrap_config[key]
-                    db.app.set_config_option(key, self._stored_form(key, str(value) if value is not None else ""))
+                    text = str(value) if value is not None else ""
+                    try:
+                        self._coerce_value(key, text)
+                    except ValueError as e:
+                        # A value the setting cannot hold must not be stored, or it would be cached as text.
+                        self._logger.warning("[ConfigService] Ignoring %s from file/environment: %s", key, e)
+                        default = defaults.get(key)
+                        text = str(default) if default is not None else ""
+                    db.app.set_config_option(key, self._stored_form(key, text))
 
             # Load: read all config_* keys back into cache
             all_docs = db.app.list_config_options()
@@ -382,7 +391,10 @@ class ConfigService:
                 if config_key in SENSITIVE_CONFIG_KEYS:
                     self._cache[config_key] = self._open_stored(db, config_key, str(meta_doc.value))
                 elif config_key in STORED_CONFIG_KEYS:
-                    self._cache[config_key] = self._parse_db_value(str(meta_doc.value))
+                    try:
+                        self._cache[config_key] = self._coerce_value(config_key, str(meta_doc.value))
+                    except ValueError as e:
+                        self._logger.warning("[ConfigService] Ignoring stored setting: %s", e)
                 else:
                     db.app.remove_config_option(config_key)
                     self._logger.info(
@@ -390,27 +402,11 @@ class ConfigService:
                     )
             for key in BOOTSTRAP_ONLY_KEYS:
                 if bootstrap_config.get(key) is not None:
-                    self._cache[key] = bootstrap_config[key]
+                    self._cache[key] = str(bootstrap_config[key])  # an unquoted YAML number is still a password
 
             self._logger.debug("Config bootstrap complete: %d keys loaded", len(self._cache))
         finally:
             db.close()
-
-    @staticmethod
-    def _parse_db_value(value: str) -> bool | int | float | str:
-        """Parse a DB string value to the appropriate Python type."""
-        if value.lower() in ("true", "false"):
-            return value.lower() == "true"
-        # Handle negative integers: strip optional leading minus for digit check
-        stripped = value.lstrip("-")
-        if stripped.isdigit() and (len(stripped) == len(value) or len(value) == len(stripped) + 1):
-            return int(value)
-        if value.replace(".", "", 1).replace("-", "", 1).isdigit():
-            try:
-                return float(value)
-            except ValueError:
-                return value
-        return value
 
     def _build_bootstrap_config(self) -> dict[str, Any]:
         """Build bootstrap config from defaults → YAML → ENV (no DB).
@@ -484,9 +480,8 @@ class ConfigService:
         Scans os.environ for keys prefixed with NOMARR_.  Only keys present in
         ALL_CONFIG_KEYS (derived from StaticConfig + DynamicConfig) are accepted.
 
-        Values are parsed with the same ``_parse_db_value`` logic used for
-        DB reads, which correctly handles booleans, negative integers, floats,
-        and plain strings.
+        Values stay text here; they are parsed to the setting's declared type
+        when they are seeded and loaded.
 
         Internal constants cannot be overridden via environment.
         """
@@ -502,11 +497,7 @@ class ConfigService:
                 self._logger.debug("Ignoring environment override for unknown key: %s", key)
                 continue
 
-            try:
-                cfg[key] = self._parse_db_value(env_value)
-            except Exception as e:
-                self._logger.warning("Failed to parse env override %s=%r: %s", env_key, env_value, e)
-                continue
+            cfg[key] = env_value
 
     def make_processor_config(self) -> ProcessorConfig:
         """Build a ProcessorConfig from the current configuration.

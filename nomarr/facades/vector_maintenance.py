@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from nomarr.services.config_svc import ConfigService
 
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_vector_backbones
-from nomarr.helpers.vector_params_helper import get_ef_construction
 from nomarr.workflows.platform.promote_and_rebuild_vectors_wf import (
     promote_and_rebuild_workflow,
 )
@@ -40,33 +39,18 @@ class VectorMaintenanceFacade:
     def promote_and_rebuild(
         self,
         backbone_id: str,
-        nlists: int | None = None,
     ) -> None:
         """Promote vectors from hot to cold and rebuild vector index.
 
-        If nlists not provided, calculates optimal value based on cold tier size.
-
         Args:
             backbone_id: Backbone identifier (e.g., "effnet", "yamnet")
-            nlists: Number of HNSW graph lists (optional, auto-calculated if None)
 
         Raises:
             ValueError: If backbone not found or embed_dim cannot be determined
             RuntimeError: If hot not empty after drain
 
         """
-        # Auto-calculate ef_construction if not provided
-        if nlists is None:
-            stats = self.get_hot_cold_stats(backbone_id)
-            # Use cold count + hot count for sizing (total vectors after merge)
-            total_count = stats["hot_count"] + stats["cold_count"]
-            nlists = self.calculate_optimal_ef_construction(total_count)
-            logger.info(
-                f"Auto-calculated ef_construction={nlists} for backbone={backbone_id} "
-                f"(hot={stats['hot_count']}, cold={stats['cold_count']})"
-            )
-
-        logger.info(f"Starting promote & rebuild: backbone={backbone_id}, nlists={nlists}")
+        logger.info(f"Starting promote & rebuild: backbone={backbone_id}")
 
         try:
             promote_and_rebuild_workflow(
@@ -97,7 +81,7 @@ class VectorMaintenanceFacade:
         stats = self.db.ml.get_embedding_stats(backbone_id, library_id=None)
         return {
             **stats,
-            "index_exists": self.db.ml.has_embedding_index(),
+            "index_exists": self.db.ml.has_vector_index(backbone_id),
         }
 
     def get_backbone_vector_stats(self) -> list[dict[str, str | int | bool]]:
@@ -124,35 +108,17 @@ class VectorMaintenanceFacade:
             )
         return stats
 
-    def calculate_optimal_ef_construction(self, doc_count: int) -> int:
-        """Calculate optimal HNSW ef_construction for vector index based on document count.
-
-        Delegates to :func:`~nomarr.helpers.vector_params_helper.get_ef_construction`
-        which scales the build-time parameter by collection size.
-
-        Args:
-            doc_count: Total number of documents
-
-        Returns:
-            Optimal ef_construction value (100-500)
-
-        """
-        return get_ef_construction(doc_count)
-
     def rebuild_index(
         self,
         backbone_id: str,
-        nlists: int | None = None,
     ) -> None:
         """Drop and rebuild the vector index without promoting hot vectors.
 
-        Use this to update index parameters (e.g. nLists) when cold is already
-        fully populated. Faster than promote_and_rebuild when there is no
+        Use this when cold is already fully populated. Faster than promote_and_rebuild when there is no
         pending hot data.
 
         Args:
             backbone_id: Backbone identifier (e.g., "effnet", "yamnet")
-            nlists: Number of Voronoi cells (auto-calculated if None)
 
         Raises:
             ValueError: If backbone not found, cold tier missing,
@@ -160,14 +126,7 @@ class VectorMaintenanceFacade:
             RuntimeError: If index creation fails
 
         """
-        if nlists is None:
-            stats = self.get_hot_cold_stats(backbone_id)
-            nlists = self.calculate_optimal_ef_construction(int(stats["cold_count"]))
-            logger.info(
-                f"Auto-calculated ef_construction={nlists} for backbone={backbone_id} (cold={stats['cold_count']})"
-            )
-
-        logger.info(f"Starting index rebuild: backbone={backbone_id}, nlists={nlists}")
+        logger.info(f"Starting index rebuild: backbone={backbone_id}")
 
         try:
             self.db.ml.rebuild_vector_index(backbone_id)

@@ -211,8 +211,8 @@ def test_resolve_many_seeds_reads_titles_in_one_query_and_keeps_order() -> None:
         "music/a.flac",
     ]
     cast("MagicMock", db.library.find_songs_with_tag_values_ci).assert_called_once()
-    # A title the batch misses falls back to the single ILIKE search, once.
-    cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_called_once_with("title", "Nowhere", limit=None)
+    # A title the batch does not find costs no further query.
+    cast("MagicMock", db.library.find_songs_with_tag_pattern).assert_not_called()
 
 
 @pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")

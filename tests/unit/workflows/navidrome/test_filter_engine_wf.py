@@ -270,3 +270,28 @@ class TestResolveTagKey:
         with patch("nomarr.workflows.navidrome.filter_engine_wf.resolve_field_to_storage_names", return_value=[]):
             assert filter_engine_wf._resolve_tag_key(object(), self._HAPPY) == [self._HAPPY]  # type: ignore[arg-type]
             assert filter_engine_wf._resolve_tag_key(object(), "artist") == ["artist"]  # type: ignore[arg-type]
+
+
+class TestNegatedConditions:
+    """notcontains and != exclude a song when any one of its values matches."""
+
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.unit
+    @pytest.mark.parametrize(("operator", "positive"), [("notcontains", "CONTAINS"), ("!=", "=")])
+    def test_song_with_a_matching_value_is_excluded(self, operator: str, positive: str) -> None:
+        # rock_pop carries both values, so it matches the positive query and must drop out
+        carriers = {"rock_pop", "pop_only"}
+
+        def fake_find(db, name, operator, value):
+            return carriers if value == "" else {"rock_pop"}
+
+        with (
+            patch.object(filter_engine_wf, "_resolve_tag_key", return_value=["genre"]),
+            patch.object(filter_engine_wf, "find_files_matching_tag", side_effect=fake_find),
+        ):
+            result = filter_engine_wf._execute_single_condition(
+                None,  # type: ignore[arg-type]
+                TagCondition(tag_key="genre", operator=operator, value="rock"),  # type: ignore[arg-type]
+            )
+
+        assert result == {"pop_only"}

@@ -713,3 +713,48 @@ class TestRehydrationKeepsOwnerTags:
 
         assert _song_tags(pg_session, song_id) >= self._OWNER
         assert ("nom:nom_version", "1.0.0") not in _song_tags(pg_session, song_id)
+
+
+@pytest.mark.requires_database
+@pytest.mark.spec("20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-")
+def test_refresh_hydrated_song_runs_inside_the_admitted_tag_write_job(pg_session) -> None:
+    """Database-mode recovery refreshes a song while its own tag-write job holds the write axis."""
+    from nomarr.helpers.constants.pipeline_states import WRITE_IN_PROGRESS, WRITE_STATE_FIELD
+    from nomarr.persistence.database.pipeline_repo import PipelineRepository
+
+    SongStateRepository(pg_session).bootstrap_states([])
+    library_id, song_id = _create_library_and_song(pg_session)
+    pipeline = PipelineRepository(pg_session)
+    pipeline.upsert_pipeline_state(library_id, WRITE_STATE_FIELD, {"state": WRITE_IN_PROGRESS})
+    repo = SongHydrationRepository(
+        session=pg_session,
+        song_repo=SongRepository(pg_session),
+        tag_repo=TagRepository(pg_session),
+        song_tag_repo=SongTagRepository(pg_session),
+        song_state_repo=SongStateRepository(pg_session),
+        library_repo=LibraryRepository(pg_session),
+        pipeline_repo=pipeline,
+    )
+
+    repo.refresh_hydrated_song(_locator(pg_session, song_id), _make_input(), 2000, 4321)
+
+    row = pg_session.execute(select(Song.modified_time, Song.file_size).where(Song.id == song_id)).one()
+    assert tuple(row) == (2000, 4321)
+
+
+@pytest.mark.requires_database
+@pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
+def test_a_curation_replace_keeps_what_analysis_published(pg_session) -> None:
+    """A whole-song replace from an earlier read must not delete the mood owner's tiers and head scores."""
+    SongStateRepository(pg_session).bootstrap_states([])
+    _, song_id = _create_library_and_song(pg_session)
+    _seed_owner_tags(pg_session, song_id)
+    genre = TagRepository(pg_session).get_or_create_tags_batch(
+        [{"namespace": "default", "name": "genre", "value": "rock"}]
+    )
+    edge = {"song_id": song_id, "tag_id": genre[("default", "genre", "rock")]}
+
+    SongTagRepository(pg_session).replace_song_tags(song_id, [edge], keep_nomarr_owned=True)
+
+    tags = _song_tags(pg_session, song_id)
+    assert {("nom:mood-strict", "happy"), (_HEAD_SCORE, "0.91"), ("genre", "rock")} <= tags

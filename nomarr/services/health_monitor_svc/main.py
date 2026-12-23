@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import math
 import threading
 import time
 from multiprocessing.connection import Connection, wait
@@ -274,7 +275,7 @@ class HealthMonitorService(StateTransitionOpsMixin, DeadlineOpsMixin):
             # Wait for any pipe to have data
             try:
                 ready = wait(pipes, timeout=self.cfg.monitor_poll_timeout_s)
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 # Pipe closed or invalid during wait
                 ready = []
 
@@ -339,8 +340,18 @@ class HealthMonitorService(StateTransitionOpsMixin, DeadlineOpsMixin):
         try:
             json_str = data[len(HEALTH_FRAME_PREFIX) :]
             frame = json.loads(json_str)
+            if not isinstance(frame, dict):
+                logger.warning("Dropped HEALTH frame that is not an object from %s", component_id)
+                return
             reported_status = frame.get("status")
             recover_for_s = frame.get("recover_for_s")
+            if recover_for_s is not None and (
+                isinstance(recover_for_s, bool)
+                or not isinstance(recover_for_s, int | float)
+                or not math.isfinite(recover_for_s)
+            ):
+                logger.warning("Dropped HEALTH frame with a bad recover_for_s from %s", component_id)
+                return
 
             if reported_status == "healthy":
                 self._transition_to_healthy(component_id)

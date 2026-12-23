@@ -10,8 +10,9 @@ import pytest
 
 from nomarr.facades.library.admin import LibraryAdminMixin, LibraryDataServices
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryPipelineState
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.exceptions import DuplicateEntityError
+from nomarr.helpers.exceptions import DuplicateEntityError, LibraryOperationConflict
 from nomarr.helpers.task_ids import library_task_id, write_tags_task_id
 from nomarr.services.pipeline_svc import LibraryPipelineService
 
@@ -111,6 +112,76 @@ class TestUpdateLibrary:
             pytest.raises(ValueError, match="Library name already exists: Existing"),
         ):
             mixin.update_library(library, name="Existing", root_path="new")
+
+    @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    @pytest.mark.parametrize(
+        ("state", "changes"),
+        [
+            (LibraryPipelineState(scan_state="scanning"), {"root_path": "new"}),
+            (LibraryPipelineState(tag_write_state="writing"), {"root_path": "new"}),
+            (LibraryPipelineState(tag_write_state="writing"), {"name": "Renamed", "file_write_mode": "none"}),
+        ],
+    )
+    def test_a_refused_update_changes_nothing(self, state: LibraryPipelineState, changes: dict[str, str]) -> None:
+        """Root and write-mode changes wait for running work; the name is not applied first."""
+        mock_db = MagicMock()
+        mock_db.library.get_pipeline_state.return_value = state
+        mixin = _ConcreteAdminMixin(mock_db, MagicMock())
+        library = _make_library()
+
+        with (
+            patch.object(mixin, "_get_library_or_error", return_value=library),
+            patch("nomarr.facades.library.admin.resolve_library_root") as resolve_root,
+            patch("nomarr.facades.library.admin.update_library_record") as update_record,
+            patch.object(mixin, "update_library_metadata") as update_metadata,
+            pytest.raises(LibraryOperationConflict),
+        ):
+            mixin.update_library(library, **changes)
+
+        resolve_root.assert_not_called()
+        update_record.assert_not_called()
+        update_metadata.assert_not_called()
+        mock_db.library.change_write_mode.assert_not_called()
+
+    @pytest.mark.spec("20261223-194624-a-library-name-holds-no-slash-and-no-percent-sign")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    @pytest.mark.parametrize("name", ["", "   ", "Rock/Pop", "100% Live"])
+    def test_a_name_no_url_can_carry_is_refused(self, name: str) -> None:
+        """Such a library could not be addressed by any route afterwards."""
+        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
+        library = _make_library()
+
+        with (
+            patch.object(mixin, "_get_library_or_error", return_value=library),
+            patch("nomarr.facades.library.admin.UpdateLibraryMetadataComp") as comp,
+            pytest.raises(ValueError, match="must not"),
+        ):
+            mixin.update_library(library, name=name)
+
+        comp.assert_not_called()
+
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_a_moved_root_drops_the_folder_cache_so_the_next_quick_scan_rebases_every_song(self) -> None:
+        mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
+        library = _make_library()
+
+        with (
+            patch.object(mixin, "_get_library_or_error", return_value=library),
+            patch("nomarr.facades.library.admin.resolve_library_root", side_effect=lambda _db, _base, _lib, root: root),
+            patch("nomarr.facades.library.admin.update_library_record"),
+            patch("nomarr.facades.library.admin.cleanup_stale_folders") as cleanup,
+        ):
+            mixin.update_library(library, root_path="/mnt/nas/rock")
+            cleanup.assert_called_once_with(mixin.db, library, set())
+
+            cleanup.reset_mock()
+            mixin.update_library(library, root_path="/music/rock")  # the same root: cache stays
+            cleanup.assert_not_called()
 
 
 class TestDeleteLibrary:
@@ -402,3 +473,35 @@ class TestBuildSongLocator:
             normalized_path="album/track.flac",
         )
         mock_db.library.get_song.assert_called_once_with(result)
+
+
+class TestOverlappingDestructiveMaintenance:
+    """A second clear or delete must not restart workers in the middle of the first."""
+
+    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_a_clear_during_a_delete_is_refused_and_leaves_the_delete_running(self) -> None:
+        first = _ConcreteAdminMixin(MagicMock(), MagicMock())
+        first.file_watcher_service = MagicMock()
+        second = _ConcreteAdminMixin(MagicMock(), MagicMock())
+        second.cfg.library_root = "/music"
+        second.file_watcher_service = MagicMock()
+        library = _make_library()
+        refused: list[Exception] = []
+
+        def _delete_while_second_asks(*, db: MagicMock, library: Library) -> bool:
+            try:
+                second.clear_library_data()
+            except RuntimeError as error:
+                refused.append(error)
+            return True
+
+        with patch("nomarr.facades.library.admin.delete_library", side_effect=_delete_while_second_asks):
+            first.delete_library(library)
+
+        assert len(refused) == 1
+        second.file_watcher_service.stop_all.assert_not_called()  # it touched nothing
+        # And the lock is free again afterwards.
+        with patch("nomarr.facades.library.admin.clear_library_data"):
+            second.clear_library_data()

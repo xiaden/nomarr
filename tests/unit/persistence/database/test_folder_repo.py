@@ -106,3 +106,32 @@ class TestFolderRepository:
         assert "/music/new1" in paths
         assert "/music/new2" in paths
         assert "/music/old1" not in paths
+
+
+@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.requires_database
+@pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+def test_reading_one_folder_never_loads_the_libraries_folder_list(pg_session, monkeypatch) -> None:
+    """A scan saves one folder at a time; each save must not read every folder of the library."""
+    lib_id = _create_library(pg_session)
+    repo = FolderRepository(pg_session)
+    parent_id = repo.add_library_folder(
+        lib_id, {"parent_id": None, "path": "a", "name": "a", "mtime": 1, "file_count": 1, "last_scanned_at": 1}
+    )
+    repo.add_library_folder(
+        lib_id, {"parent_id": parent_id, "path": "a/b", "name": "b", "mtime": 1, "file_count": 1, "last_scanned_at": 1}
+    )
+
+    def forbidden(_library_id: int) -> dict[int, str]:
+        raise AssertionError("read the whole folder list")
+
+    monkeypatch.setattr(repo, "_path_by_id", forbidden)
+
+    child = repo.get_folder_by_path(lib_id, "a/b")
+    root = repo.get_folder_by_path(lib_id, "a")
+
+    assert child is not None
+    assert child.parent_path == "a"
+    assert root is not None
+    assert root.parent_path is None

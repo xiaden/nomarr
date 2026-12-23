@@ -38,6 +38,8 @@ async function playLink(fileId: string): Promise<string> {
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const retried = useRef(false);
+  // Which start() is current: a slow link or an interrupted play() of an earlier song must not touch the later one.
+  const latest = useRef(0);
   const [state, setState] = useState<PlayerState>({
     song: null,
     playing: false,
@@ -50,9 +52,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const start = useCallback(async (song: PlayableSong, at = 0) => {
     const element = audio.current;
     if (!element) return;
+    const mine = ++latest.current;
     setState({ song, playing: false, loading: true, position: at, duration: 0, error: null });
     try {
-      element.src = await playLink(song.fileId);
+      const link = await playLink(song.fileId);
+      if (mine !== latest.current) return;
+      element.src = link;
       element.currentTime = at;
       await element.play();
       if ("mediaSession" in navigator) {
@@ -63,6 +68,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch (error) {
+      if (mine !== latest.current) return;
       setState((current) => ({
         ...current,
         loading: false,
@@ -91,6 +97,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const stop = useCallback(() => {
+    latest.current++;
     const element = audio.current;
     if (element) {
       element.pause();

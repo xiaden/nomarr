@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import BigInteger, Float, case, cast, delete, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from nomarr.helpers.constants.db_batches import TAG_READ_SONG_BATCH
 from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     MoodBatchResult,
@@ -22,6 +23,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
     is_nomarr_owned_tag,
 )
 from nomarr.helpers.dto.repo_dto import NumericSongTagMatchRow, SongRow
+from nomarr.helpers.like_pattern_helper import escape_like
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_mood_calibration_marker import SongMoodCalibrationMarker
@@ -45,11 +47,6 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
-
-
-def _escape_like_search(value: str) -> str:
-    """Escape LIKE metacharacters in a literal search value."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 _T: Table = Tag.__table__  # type: ignore[assignment]  # Model.__table__ is typed as FromClause; we know it's Table
@@ -283,11 +280,21 @@ class SongTagRepository:
         ).all()
         return [int(tag_id) for tag_id, name in found if is_nomarr_owned_tag(name)]
 
-    def replace_song_tags(self, song_id: int, tags: list[dict[str, Any]]) -> None:
-        """Delete all existing tag assignments for a song and insert new ones."""
+    def replace_song_tags(self, song_id: int, tags: list[dict[str, Any]], *, keep_nomarr_owned: bool = False) -> None:
+        """Delete a song's tag assignments and insert new ones.
+
+        ``keep_nomarr_owned`` leaves the mood owner's tiers and head scores in place, as in
+        ``replace_song_tags_batch``: a caller that read the song earlier must not put back
+        or delete what analysis published since.
+        """
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
-                self._session.execute(delete(_ST).where(_ST.c.song_id == song_id))
+                stmt = delete(_ST).where(_ST.c.song_id == song_id)
+                if keep_nomarr_owned:
+                    owned_tag_ids = self._nomarr_owned_tag_ids([song_id])
+                    if owned_tag_ids:
+                        stmt = stmt.where(_ST.c.tag_id.not_in(owned_tag_ids))
+                self._session.execute(stmt)
                 if tags:
                     now_ms = int(time.time() * 1000)
                     rows = [
@@ -300,7 +307,10 @@ class SongTagRepository:
                         }
                         for t in tags
                     ]
-                    self._session.execute(pg_insert(_ST).values(rows))
+                    insert_stmt = pg_insert(_ST).values(rows)
+                    if keep_nomarr_owned:
+                        insert_stmt = insert_stmt.on_conflict_do_nothing(index_elements=["song_id", "tag_id"])
+                    self._session.execute(insert_stmt)
             self._session.commit()
 
     # ── dedicated mood replacement (owner transaction) ──────────
@@ -551,37 +561,38 @@ class SongTagRepository:
         ``source`` (from ``song_tags`` only).
         """
         with map_persistence_exceptions(self._session):
-            if not song_ids:
-                return []
-            stmt = (
-                select(
-                    _ST.c.song_id,
-                    _ST.c.tag_id,
-                    _T.c.name,
-                    _T.c.value,
-                    _T.c.namespace,
-                    _ST.c.confidence,
-                    _ST.c.source,
+            rows: list[dict[str, Any]] = []
+            for start in range(0, len(song_ids), TAG_READ_SONG_BATCH):
+                chunk = song_ids[start : start + TAG_READ_SONG_BATCH]
+                stmt = (
+                    select(
+                        _ST.c.song_id,
+                        _ST.c.tag_id,
+                        _T.c.name,
+                        _T.c.value,
+                        _T.c.namespace,
+                        _ST.c.confidence,
+                        _ST.c.source,
+                    )
+                    .join(_T, _T.c.id == _ST.c.tag_id)
+                    .where(_ST.c.song_id.in_(chunk))
+                    .order_by(_ST.c.song_id, _ST.c.id)  # each song's tags in the order they were written
                 )
-                .join(_T, _T.c.id == _ST.c.tag_id)
-                .where(_ST.c.song_id.in_(song_ids))
-                .order_by(_ST.c.song_id, _ST.c.id)  # each song's tags in the order they were written
-            )
-            if name_starts_with is not None:
-                stmt = stmt.where(_T.c.name.like(name_starts_with + "%"))
-            result = self._session.execute(stmt)
-            return [
-                {
-                    "song_id": r[0],
-                    "tag_id": r[1],
-                    "tag_name": r[2],
-                    "tag_value": r[3],
-                    "namespace": r[4],
-                    "confidence": r[5],
-                    "source": r[6],
-                }
-                for r in result.all()
-            ]
+                if name_starts_with is not None:
+                    stmt = stmt.where(_T.c.name.like(escape_like(name_starts_with) + "%", escape="\\"))
+                rows.extend(
+                    {
+                        "song_id": r[0],
+                        "tag_id": r[1],
+                        "tag_name": r[2],
+                        "tag_value": r[3],
+                        "namespace": r[4],
+                        "confidence": r[5],
+                        "source": r[6],
+                    }
+                    for r in self._session.execute(stmt).all()
+                )
+            return rows
 
     def get_song_tags(self, song_id: int, nomarr_only: bool = False) -> list[dict[str, Any]]:
         """Return tags for a song, optionally filtered to ``nom:`` namespace.
@@ -719,6 +730,7 @@ class SongTagRepository:
                 .join(_ST, _S.c.id == _ST.c.song_id)
                 .join(_T, _T.c.id == _ST.c.tag_id)
                 .where(_T.c.namespace == namespace, _T.c.name == tag_key, _T.c.value == value)
+                .order_by(_S.c.id)  # stable paging
             )
             if offset:
                 stmt = stmt.offset(offset)
@@ -729,7 +741,7 @@ class SongTagRepository:
 
     def count_tag_co_occurrence(
         self,
-        specs: Sequence[tuple[str, str | None, bool]],
+        specs: Sequence[tuple[str, str | None]],
         x: Sequence[int],
         y: Sequence[int],
         *,
@@ -737,25 +749,20 @@ class SongTagRepository:
     ) -> dict[tuple[int, int], int]:
         """Songs carrying both spec *x[i]* and spec *y[j]*, counted in one statement.
 
-        A spec is ``(name, value, contains)``: ``value`` ``None`` matches any value of
-        tag *name* in any namespace; otherwise the value must equal it, or, with
-        *contains*, a ``nom``-namespace value must contain it (ILIKE). Only pairs with
-        at least one song are returned, keyed by ``(spec index of x, spec index of y)``.
+        A spec is ``(name, value)``: ``value`` ``None`` matches any value of tag *name* in
+        any namespace; otherwise the value must equal it. Only pairs with at least one
+        song are returned, keyed by ``(spec index of x, spec index of y)``.
         """
         if not specs or not x or not y:
             return {}
         parts = []
-        for index, (name, value, contains) in enumerate(specs):
+        for index, (name, value) in enumerate(specs):
             part = (
                 select(literal(index).label("spec"), _ST.c.song_id.label("song_id"))
                 .select_from(_ST.join(_T, _T.c.id == _ST.c.tag_id))
                 .where(_T.c.name == name)
             )
-            if value is not None and contains:
-                part = part.where(
-                    _T.c.namespace == "nom", _T.c.value.ilike(f"%{_escape_like_search(value)}%", escape="\\")
-                )
-            elif value is not None:
+            if value is not None:
                 part = part.where(_T.c.value == value)
             if library_id is not None:
                 part = part.join(_S, _S.c.id == _ST.c.song_id).where(_S.c.library_id == library_id)
@@ -789,8 +796,9 @@ class SongTagRepository:
                 .where(
                     _T.c.namespace == namespace,
                     _T.c.name == tag_key,
-                    _T.c.value.ilike(f"%{_escape_like_search(value)}%", escape="\\"),
+                    _T.c.value.ilike(f"%{escape_like(value)}%", escape="\\"),
                 )
+                .order_by(_S.c.id)
             )
             if limit is not None:
                 stmt = stmt.limit(limit)
@@ -805,7 +813,7 @@ class SongTagRepository:
         namespace: str,
         limit: int | None = None,
     ) -> list[SongRow]:
-        """Return songs whose tag value matches an ILIKE *pattern* in *namespace*."""
+        """Return songs whose tag value matches an ILIKE *pattern* in *namespace*; backslash escapes ``%`` and ``_``."""
         with map_persistence_exceptions(self._session):
             stmt = (
                 select(_S)
@@ -814,8 +822,9 @@ class SongTagRepository:
                 .where(
                     _T.c.namespace == namespace,
                     _T.c.name == tag_name,
-                    _T.c.value.ilike(pattern),
+                    _T.c.value.ilike(pattern, escape="\\"),
                 )
+                .order_by(_S.c.id)
             )
             if limit is not None:
                 stmt = stmt.limit(limit)

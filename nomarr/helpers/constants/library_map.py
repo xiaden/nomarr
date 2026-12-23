@@ -51,6 +51,10 @@ OTHER_FAMILY = "Other"
 #: whether it changed (seconds).
 SNAPSHOT_CHECK_SECONDS = 15.0
 
+#: How often the map's colours look for changed genre and mood tags. The look reads every such tag
+#: (2-6 s on 46,500 songs), so it runs in the background while the colours at hand are served.
+COLOUR_CHECK_SECONDS = 60.0
+
 #: Colour codes one byte holds: the genre families shown, plus one for "other".
 MAP_MAX_FAMILY_CODES = 256
 

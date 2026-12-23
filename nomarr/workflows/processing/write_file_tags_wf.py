@@ -122,8 +122,14 @@ def _replacement_input(song: Song, library_path: LibraryPath) -> SongReplacement
     from nomarr.components.library.metadata_extraction_comp import extract_metadata
     from nomarr.helpers.dataclasses.song_command_dataclass import SongReplacementInput, SongScanUpdate
 
-    metadata = extract_metadata(library_path)
+    # Stat before reading: a file replaced while its metadata is read must not be recorded
+    # with the new file's time and size next to the old file's tags.
     stat_result = os.stat(library_path.absolute)
+    metadata = extract_metadata(library_path)
+    after = os.stat(library_path.absolute)
+    if (after.st_mtime_ns, after.st_size) != (stat_result.st_mtime_ns, stat_result.st_size):
+        msg = "file changed while it was read"
+        raise OSError(msg)
     duration = metadata.get("duration")
     return SongReplacementInput(
         path=song.path,
@@ -350,15 +356,23 @@ def write_file_tags_workflow(
                 pass
             elif evidence_class == "fingerprint_same" and requested_mode == "files":
                 try:
-                    fresh_mtime_ms = int(os.stat(library_path.absolute).st_mtime * 1000)
-                    result = tag_writer.write_safe(library_path, tags_to_write, library_root, fresh_mtime_ms, standard)
+                    # The guard time is the one the fingerprint was judged against: a file
+                    # replaced during the decode must not be accepted by a fresh stat.
+                    if file_state is None:
+                        raise OSError("file state unreadable")
+                    result = tag_writer.write_safe(library_path, tags_to_write, library_root, file_state[0], standard)
                     terminal_outcome = cast("RecoveryTerminalOutcome", "rebaselined" if result.success else "raced")
                 except OSError, ValueError:
                     terminal_outcome = cast("RecoveryTerminalOutcome", "raced")
             elif evidence_class == "fingerprint_same" and requested_mode == "database":
                 try:
-                    refresh_input = _refresh_input(library_path)
                     fresh = os.stat(library_path.absolute)
+                    if file_state is None or (int(fresh.st_mtime * 1000), fresh.st_size) != file_state:
+                        raise OSError("file changed after it was fingerprinted")
+                    refresh_input = _refresh_input(library_path)
+                    after = os.stat(library_path.absolute)
+                    if (after.st_mtime_ns, after.st_size) != (fresh.st_mtime_ns, fresh.st_size):
+                        raise OSError("file changed while it was read")
                     db.library.refresh_hydrated_song(file_key, refresh_input, int(fresh.st_mtime * 1000), fresh.st_size)
                     terminal_outcome = cast("RecoveryTerminalOutcome", "refreshed")
                     _release_failed_write(db, file_key, worker_id)
@@ -372,6 +386,8 @@ def write_file_tags_workflow(
                         terminal_outcome=terminal_outcome,
                         resumable=False,
                     )
+                except LibraryOperationConflict:
+                    raise
                 except OSError, RuntimeError, ValueError, TypeError:
                     terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
             elif evidence_class == "fingerprint_different":
@@ -383,6 +399,8 @@ def write_file_tags_workflow(
                         staged = (file_key, _replacement_input(song, library_path))
                         replacement_stage.append(staged)
                         terminal_outcome = cast("RecoveryTerminalOutcome", "replaced")
+                    except LibraryOperationConflict:
+                        raise
                     except LookupError, OSError, RuntimeError, ValueError, TypeError:
                         terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
                 else:
@@ -391,6 +409,8 @@ def write_file_tags_workflow(
                         try:
                             replacement(file_key, _replacement_input(song, library_path))
                             terminal_outcome = cast("RecoveryTerminalOutcome", "replaced")
+                        except LibraryOperationConflict:
+                            raise
                         except LookupError, OSError, RuntimeError, ValueError, TypeError:
                             terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
                     else:

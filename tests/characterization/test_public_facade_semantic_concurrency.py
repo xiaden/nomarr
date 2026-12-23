@@ -24,7 +24,12 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongScanUpdate,
     SongUpsertInput,
 )
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import (
+    CalibrationMoodMarker,
+    MoodAssignments,
+    SongTagAssignment,
+    TagRef,
+)
 from nomarr.helpers.song_locator_codec import decode_song_locator
 
 if TYPE_CHECKING:
@@ -61,17 +66,18 @@ def _upsert(db: Database, library: Library, *, title: str, artist: str) -> SongI
     assert result == identity
     db.library.ensure_tag(TagRef(name="title", value=title))
     db.library.ensure_tag(TagRef(name="artist", value=artist))
-    db.library.ensure_tag(TagRef(name="nom:mood-strict", value=f"{title}-strict", namespace="nom"))
-    db.library.ensure_tag(TagRef(name="nom:mood-regular", value=f"{title}-regular", namespace="nom"))
     db.library.replace_song_tags(
         identity,
         [
             SongTagAssignment(name="title", value=title),
             SongTagAssignment(name="artist", value=artist),
             SongTagAssignment(name="album", value="Shared Album"),
-            SongTagAssignment(name="nom:mood-strict", value=f"{title}-strict", namespace="nom"),
-            SongTagAssignment(name="nom:mood-regular", value=f"{title}-regular", namespace="nom"),
         ],
+    )
+    db.library.tags.replace_mood_tags(
+        identity,
+        MoodAssignments(strict=(f"{title}-strict",), regular=(f"{title}-regular",)),
+        CalibrationMoodMarker.uncalibrated(),
     )
     return identity
 

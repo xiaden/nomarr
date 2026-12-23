@@ -72,6 +72,32 @@ class TestWebAdminRestartEndpoint:
 
     @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
     @pytest.mark.slow
+    def test_a_failing_stop_does_not_prevent_the_restart(self, client: TestClient) -> None:
+        captured: list[Coroutine[Any, Any, None]] = []
+
+        class FakeTask:
+            def add_done_callback(self, _callback: object) -> None:
+                pass
+
+        def fake_create_task(coro: Coroutine[Any, Any, None]) -> FakeTask:
+            captured.append(coro)
+            return FakeTask()
+
+        with (
+            patch("nomarr.interfaces.api.web.admin_if.asyncio.create_task", side_effect=fake_create_task),
+            patch("nomarr.interfaces.api.web.admin_if.asyncio.sleep", new_callable=AsyncMock),
+            patch("nomarr.app.application") as mock_application,
+            patch("nomarr.interfaces.api.web.admin_if.os.execv", side_effect=SystemExit(0)) as mock_execv,
+        ):
+            mock_application.stop.side_effect = RuntimeError("a service refused to stop")
+            client.post("/api/admin/restart")
+            with pytest.raises(SystemExit):
+                asyncio.run(captured[0])
+
+        mock_execv.assert_called_once()
+
+    @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
+    @pytest.mark.slow
     def test_do_restart_calls_stop_before_execv(self, client: TestClient) -> None:
         class FakeTask:
             def __init__(self) -> None:

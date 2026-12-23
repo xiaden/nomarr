@@ -9,12 +9,14 @@ export type NextStep =
   | { kind: "working"; names: string[] }
   | { kind: "scan"; library: Library }
   | { kind: "write"; library: Library; files: number }
+  | { kind: "stopped"; names: string[] }
   | { kind: "explore" };
 
 /**
  * Which step comes next. Order matters, most urgent first:
  * no library -> add one; any step running -> wait; a library never scanned -> scan it;
- * analysed tags not yet in files -> write them; otherwise everything is done -> explore.
+ * analysed tags not yet in files -> write them; a library idle but not finished -> say so;
+ * otherwise everything is done -> explore.
  */
 export function nextStep(libraries: Library[] | undefined, snapshot: StatusSnapshot | undefined): NextStep {
   if (!libraries) return { kind: "connecting" };
@@ -31,5 +33,7 @@ export function nextStep(libraries: Library[] | undefined, snapshot: StatusSnaps
   if (scan) return { kind: "scan", library: scan.library };
   const write = views.find(({ view }) => view.next === "write");
   if (write) return { kind: "write", library: write.library, files: write.status?.pipeline?.pending_write_count ?? 0 };
+  const unfinished = views.filter(({ view }) => view.steps.analyse !== "done" || view.steps.calibrate !== "done");
+  if (unfinished.length > 0) return { kind: "stopped", names: unfinished.map(({ library }) => library.name) };
   return { kind: "explore" };
 }

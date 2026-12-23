@@ -1,0 +1,15 @@
+# Developer overlay, not loaded by plain `docker compose up`.
+# Use it explicitly:  docker compose -f compose.yaml -f compose.dev.yaml up -d
+# It runs a locally built image (nomarr-local:dev), mounts ./media, needs no GPU
+# and publishes PostgreSQL on 127.0.0.1:5432.
+services:
+  nomarr:
+    image: nomarr-local:dev
+    volumes:
+      - ./config:/app/config
+      - ./media:/media
+    # `!reset` drops the base file's GPU reservation; an empty mapping would merge with it.
+    deploy: !reset {}
+  nomarr-postgres:
+    ports:
+      - "127.0.0.1:5432:5432"

@@ -74,6 +74,11 @@ function IndexCard({ state }: { state: State }) {
           Build the index
         </Button>
       )}
+      {build.isError && (
+        <Status kind="error" className="mt-2">
+          {build.error.message}
+        </Status>
+      )}
       {progress.error && (
         <Status kind="error" className="mt-2">
           Last build failed: {progress.error}
@@ -223,7 +228,12 @@ export function CompareTab() {
     mutationFn: async () => unwrap(await api.POST("/api/web/research/compare/reveal")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
-  if (!state.data) return null;
+  if (!state.data)
+    return state.isError ? (
+      <Status kind="error">{state.error.message}</Status>
+    ) : (
+      <Status kind="loading">Loading…</Status>
+    );
   const { experiment, result, history } = state.data;
   const anyReady = state.data.index.backbones.some((b) => b.ready);
   return (
@@ -271,6 +281,11 @@ export function CompareTab() {
             >
               Reveal now
             </ConfirmButton>
+            {reveal.isError && (
+              <Status kind="error" className="mt-2">
+                {reveal.error.message}
+              </Status>
+            )}
           </div>
         )}
         <Advanced id="research.compare.setup" title="New experiment">

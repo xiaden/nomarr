@@ -131,9 +131,12 @@ def fetch_deezer_playlist(
             response.raise_for_status()
             if response.is_redirect:
                 logger.warning("[deezer] Next page redirected; not followed")
-                break
+                raise DeezerFetchError("Deezer redirected a later page; the playlist is incomplete")
             page_data = response.json()
-            tracks.extend(_extract_tracks(page_data.get("data", [])))
+            if "error" in page_data or not isinstance(page_data.get("data"), list):
+                # Deezer answers quota errors with HTTP 200 and an error body
+                raise DeezerFetchError("Deezer returned an error on a later page; the playlist is incomplete")
+            tracks.extend(_extract_tracks(page_data["data"]))
             next_url = page_data.get("next")
         except requests.RequestException as e:
             raise DeezerFetchError(f"Deezer API request failed on a later page; playlist is incomplete: {e}") from e

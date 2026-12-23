@@ -67,12 +67,6 @@ class VectorPromoteRequest(BaseModel):
     """
 
     backbone_id: str = Field(..., description="Backbone identifier (e.g., 'effnet', 'yamnet')")
-    nlists: int | None = Field(
-        None,
-        description="Number of HNSW graph lists (auto-calculated if omitted)",
-        ge=10,
-        le=5000,
-    )
 
 
 class VectorPromoteResponse(BaseModel):
@@ -99,12 +93,6 @@ class VectorRebuildIndexRequest(BaseModel):
     """
 
     backbone_id: str = Field(..., description="Backbone identifier (e.g., 'effnet', 'yamnet')")
-    nlists: int | None = Field(
-        None,
-        description="Number of Voronoi cells (auto-calculated if omitted)",
-        ge=10,
-        le=5000,
-    )
 
 
 class VectorRebuildIndexResponse(BaseModel):

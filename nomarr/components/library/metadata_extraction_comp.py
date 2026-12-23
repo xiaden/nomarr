@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import mutagen
 from mutagen.flac import FLAC
-from mutagen.id3 import ID3
+from mutagen.id3 import ID3, ID3NoHeaderError
 from mutagen.mp4 import MP4
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
@@ -212,6 +212,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
 
     Raises:
         ValueError: If path is invalid
+        OSError: If the file cannot be read; the caller decides whether the song or the mount is at fault
 
     Note:
         Handles MP3 (ID3), M4A/MP4, FLAC and Ogg Opus/Vorbis.
@@ -251,13 +252,13 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
             _extract_ogg_metadata(audio, metadata)
         elif file_ext in (".mp3", ".mp2", ".aac"):
             _extract_mp3_metadata(file_path, metadata)
-    except OSError as e:
-        logger.warning("[metadata_extraction] Failed to extract metadata from %s: %s", file_path, e, exc_info=True)
+    except ID3NoHeaderError:
+        pass  # A file with no ID3 header carries no tags; that is an empty read, not an error.
     return metadata
 
 
 def _apply_common_tag_fields(metadata: dict[str, Any]) -> None:
-    """Populate artist, title, album, genre, year, track_number and isrc from all_tags.
+    """Populate artist, title, album, genre, label, year, track_number and isrc from all_tags.
 
     Mutates *metadata* in place. Called after each format-specific normalizer
     has populated ``metadata["all_tags"]``. ISRC is the file's own standard
@@ -274,6 +275,7 @@ def _apply_common_tag_fields(metadata: dict[str, Any]) -> None:
     metadata["album"] = _parse_single_value(metadata["all_tags"].get("album"))
     metadata["album_artist"] = _parse_single_value(metadata["all_tags"].get("album_artist"))
     metadata["genre"] = _parse_multi_values(metadata["all_tags"].get("genre"))
+    metadata["label"] = _parse_multi_values(metadata["all_tags"].get("label"))
     year_str = _parse_single_value(metadata["all_tags"].get("year")) or _parse_single_value(
         metadata["all_tags"].get("date"),
     )
@@ -322,24 +324,27 @@ def _extract_mp3_metadata(file_path: LibraryPath, metadata: dict[str, Any]) -> N
     """Extract metadata from MP3 files using ID3 tags."""
     try:
         id3 = ID3(str(file_path.absolute))
-        metadata["musicbrainz"] = read_musicbrainz_ids(id3)
-        metadata["all_tags"] = normalize_id3_tags(dict(id3))
-        _apply_common_tag_fields(metadata)
-    except OSError as e:
-        logger.warning("[metadata_extraction] Failed to extract MP3 tags from %s: %s", file_path, e, exc_info=True)
+    except ID3NoHeaderError:
+        return  # No ID3 header: no tags, but the duration read from the stream stays.
+    metadata["musicbrainz"] = read_musicbrainz_ids(id3)
+    metadata["all_tags"] = normalize_id3_tags(dict(id3))
+    _apply_common_tag_fields(metadata)
 
 
-def compute_chromaprint_for_file(path: LibraryPath) -> str:
-    """Compute chromaprint for an audio file.
+def compute_chromaprint_and_duration_for_file(path: LibraryPath) -> tuple[str, float | None]:
+    """Compute an audio file's chromaprint and the duration of the whole file it decoded.
 
     Single component call that handles audio loading and chromaprint computation.
-    Standardizes on 16kHz sample rate for consistent fingerprinting.
+    Standardizes on 16kHz sample rate for consistent fingerprinting. The fingerprint
+    covers only the leading span of the audio, so the duration is the only thing that
+    tells two recordings with the same opening apart.
 
     Args:
         path: Validated LibraryPath to audio file
 
     Returns:
-        Chromaprint fingerprint string
+        ``(chromaprint, duration_seconds)``; the duration is ``None`` when the decoder
+        reported none.
 
     Raises:
         RuntimeError: If audio loading or chromaprint computation fails
@@ -352,4 +357,10 @@ def compute_chromaprint_for_file(path: LibraryPath) -> str:
         # The loader's own error is not a RuntimeError; callers (tag writes after an
         # outside change, move detection) treat RuntimeError as "no fingerprint".
         raise RuntimeError(str(exc)) from exc
-    return compute_chromaprint(result.waveform, result.sample_rate)
+    chromaprint = compute_chromaprint(result.waveform, result.sample_rate)
+    return chromaprint, (result.duration if result.duration > 0 else None)
+
+
+def compute_chromaprint_for_file(path: LibraryPath) -> str:
+    """Compute chromaprint for an audio file (see :func:`compute_chromaprint_and_duration_for_file`)."""
+    return compute_chromaprint_and_duration_for_file(path)[0]

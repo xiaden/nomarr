@@ -226,8 +226,9 @@ class TestMetadataTraversal:
         ):
             result = service.list_albums_for_artist("Metallica", limit=10)
         assert [album["id"] for album in result] == ["Alpha", "Zeta"]
+        # Every song is read: a cut at some number would silently drop albums found only on later songs.
         mock_db.library.find_songs_with_tag.assert_called_once_with(
-            TagRef(name="artist", value="Metallica"), limit=10000
+            TagRef(name="artist", value="Metallica"), limit=None
         )
 
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
@@ -250,4 +251,4 @@ class TestMetadataTraversal:
         ):
             result = service.list_artists_for_album("Record", limit=1)
         assert [artist["id"] for artist in result] == ["Alpha"]
-        mock_db.library.find_songs_with_tag.assert_called_once_with(TagRef(name="album", value="Record"), limit=10000)
+        mock_db.library.find_songs_with_tag.assert_called_once_with(TagRef(name="album", value="Record"), limit=None)

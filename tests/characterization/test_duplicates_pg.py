@@ -124,3 +124,34 @@ def test_a_removed_copys_season_mark_passes_to_the_kept_song(db, library, tmp_pa
     assert result.removed == 1
     assert db.seasonal.list_confirmed() == {songs["a.flac"]: "christmas"}
     db.seasonal.set_marks([songs["a.flac"]], season=None, status=None, source=None)
+
+
+@pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+def test_the_same_relative_path_in_two_libraries_keeps_its_own_facts(
+    db, library, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """The fixture removes the second library too."""
+    _, _, songs = library
+    root = tmp_path_factory.mktemp("other")
+    lib = db.library.create_library(Library(name="OtherLib", root_path=str(root)))
+    identity = LibraryIdentity(library_uuid=lib.library_uuid or "", name=lib.name, root_path=lib.root_path)
+    (other,) = db.library.add_songs_to_library_batch(
+        [
+            SongUpsertInput(
+                library=identity,
+                path=str(root / "a.flac"),
+                scan=SongScanUpdate(
+                    normalized_path="a.flac", file_size=7, modified_time=now_ms().value, duration_seconds=10.0
+                ),
+            )
+        ]
+    )
+    for song, title in ((songs["a.flac"], "One"), (other, "Two")):
+        db.library.replace_song_tags(
+            song, [SongTagAssignment(name="title", value=title, namespace="default", source="file")]
+        )
+
+    facts = db.library.duplicates.song_facts([songs["a.flac"], other, songs["b.opus"]])
+
+    assert {(f.title, f.file_size) for f in facts.values()} == {("One", 100), ("Two", 7), ("", 100)}
+    assert facts[other].title == "Two"

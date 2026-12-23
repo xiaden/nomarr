@@ -105,7 +105,8 @@ def clear_library_data(db: Database) -> None:
 def _resolve_library_name(db: Database, name: str | None, abs_path: str) -> str:
     """Resolve library name - generate from path or validate uniqueness."""
     if not name or not name.strip():
-        generated_name = os.path.basename(abs_path.rstrip(os.sep)) or "Library"
+        # "%" cannot be part of a library name: names are used in URLs.
+        generated_name = os.path.basename(abs_path.rstrip(os.sep)).replace("%", "").strip() or "Library"
         base_name = generated_name
         counter = 1
         while get_library_by_name(db, generated_name):

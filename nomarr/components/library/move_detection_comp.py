@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, Any
 from nomarr.components.infrastructure.path_comp import build_library_path_in_library
 from nomarr.components.library.library_song_mutation_comp import set_chromaprint, update_song_path
 from nomarr.components.library.library_song_query_comp import find_move_candidates_by_chromaprint
-from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
+from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_and_duration_for_file
+from nomarr.helpers.constants.move_detection import FINGERPRINT_WORKERS, MOVE_DURATION_TOLERANCE_SECONDS
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
     SongIdentity,
@@ -36,8 +37,6 @@ if TYPE_CHECKING:
     from nomarr.persistence import Database
 
 logger = logging.getLogger(__name__)
-
-_DURATION_TOLERANCE_SECONDS = 1.0
 
 
 def _library_identity(library: Library) -> LibraryIdentity:
@@ -110,11 +109,6 @@ def relocate_song(
     return update_song_path(db, command) is not None
 
 
-FINGERPRINT_WORKERS = 4
-"""Files fingerprinted at once. Each fingerprint is a full decode (~250 ms, GIL
-released), which made it ~90% of a new file's scan time when done one by one."""
-
-
 def _library_path_to_fingerprint(
     new_path: str, library: Library, canonical_root: Path | None = None
 ) -> LibraryPath | None:
@@ -131,16 +125,18 @@ def _library_path_to_fingerprint(
     return library_path
 
 
-def _checked_chromaprint(new_path: str, compute: Callable[[], str]) -> str | None:
+def _checked_fingerprint(
+    new_path: str, compute: Callable[[], tuple[str, float | None]]
+) -> tuple[str | None, float | None]:
     try:
-        chromaprint = compute()
+        chromaprint, duration = compute()
     except (OSError, RuntimeError) as e:
         logger.warning("Failed to compute chromaprint for %s: %s", new_path, e)
-        return None
+        return None, None
     if not chromaprint:
         logger.warning("Empty chromaprint for %s; skipping move detection", new_path)
-        return None
-    return chromaprint
+        return None, None
+    return chromaprint, duration
 
 
 def fingerprint_new_files(new_file_entries: Sequence[dict[str, Any]], library: Library) -> dict[str, str | None]:
@@ -150,7 +146,10 @@ def fingerprint_new_files(new_file_entries: Sequence[dict[str, Any]], library: L
     fingerprints up front gives :func:`detect_move_for_new_file` exactly what it
     would compute itself; the lookups and relocations that follow stay in order.
     Paths are validated here against ``library`` (no database read; its root is
-    canonicalised once); only decoding runs in the pool.
+    canonicalised once); only decoding runs in the pool. The decode also measures
+    the file's duration, which is stored on each entry as ``duration_seconds``: a scan
+    reads no tags, and the move check needs it to refuse a different edit that shares
+    the fingerprinted opening.
     """
     results: dict[str, str | None] = {}
     to_decode: dict[str, LibraryPath] = {}
@@ -171,10 +170,15 @@ def fingerprint_new_files(new_file_entries: Sequence[dict[str, Any]], library: L
         max_workers=min(FINGERPRINT_WORKERS, len(to_decode)), thread_name_prefix="fingerprint"
     ) as pool:
         futures = {
-            path: pool.submit(compute_chromaprint_for_file, library_path) for path, library_path in to_decode.items()
+            path: pool.submit(compute_chromaprint_and_duration_for_file, library_path)
+            for path, library_path in to_decode.items()
         }
+    entries_by_path = {entry["path"]: entry for entry in new_file_entries}
     for path, future in futures.items():
-        results[path] = _checked_chromaprint(path, future.result)
+        chromaprint, duration = _checked_fingerprint(path, future.result)
+        results[path] = chromaprint
+        if chromaprint is not None and duration is not None:
+            entries_by_path[path]["duration_seconds"] = duration
     return results
 
 
@@ -204,11 +208,14 @@ def detect_move_for_new_file(
     new_path = new_file_entry["path"]
     if chromaprint is ...:
         library_path = _library_path_to_fingerprint(new_path, library)
-        chromaprint = (
-            None
-            if library_path is None
-            else _checked_chromaprint(new_path, lambda: compute_chromaprint_for_file(library_path))
-        )
+        if library_path is None:
+            chromaprint = None
+        else:
+            chromaprint, decoded_duration = _checked_fingerprint(
+                new_path, lambda: compute_chromaprint_and_duration_for_file(library_path)
+            )
+            if decoded_duration is not None:
+                new_file_entry.setdefault("duration_seconds", decoded_duration)
     if chromaprint is None:
         return None
 
@@ -231,7 +238,7 @@ def detect_move_for_new_file(
         if (
             candidate_duration is not None
             and new_duration is not None
-            and abs(candidate_duration - new_duration) > _DURATION_TOLERANCE_SECONDS
+            and abs(candidate_duration - new_duration) > MOVE_DURATION_TOLERANCE_SECONDS
         ):
             logger.warning(
                 "Chromaprint collision: %s vs %s (duration %ss vs %ss)",

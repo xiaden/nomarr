@@ -39,6 +39,7 @@ def _make_bare_application() -> Application:
     app.services = {}
     app.worker_system = None
     app._running = False
+    app._starting = False
     return app
 
 
@@ -142,6 +143,7 @@ class TestApplicationWorkerCount:
         app, worker_system, config_service = app_with_mocks
         config_service.get_worker_count.return_value = 5  # new desired
         worker_system.get_worker_count.return_value = 2  # current
+        worker_system.worker_count = 2
 
         app._on_tagger_worker_count_changed("tagger_worker_count", 5)
 
@@ -157,6 +159,7 @@ class TestApplicationWorkerCount:
         app, worker_system, config_service = app_with_mocks
         config_service.get_worker_count.return_value = 1  # new desired
         worker_system.get_worker_count.return_value = 4  # current
+        worker_system.worker_count = 4
 
         app._on_tagger_worker_count_changed("tagger_worker_count", 1)
 
@@ -170,11 +173,29 @@ class TestApplicationWorkerCount:
         app, worker_system, config_service = app_with_mocks
         config_service.get_worker_count.return_value = 3
         worker_system.get_worker_count.return_value = 3
+        worker_system.worker_count = 3
 
         app._on_tagger_worker_count_changed("tagger_worker_count", 3)
 
         worker_system.add_workers.assert_not_called()
         worker_system.remove_workers.assert_not_called()
+
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.unit
+    def test_a_lower_setting_never_adds_workers_to_a_short_pool(
+        self, app_with_mocks: tuple[Application, MagicMock, MagicMock]
+    ) -> None:
+        """Four were asked for and two are alive; lowering to three does not add one."""
+        app, worker_system, config_service = app_with_mocks
+        config_service.get_worker_count.return_value = 3
+        worker_system.get_worker_count.return_value = 2
+        worker_system.worker_count = 4
+
+        app._on_tagger_worker_count_changed("tagger_worker_count", 3)
+
+        worker_system.add_workers.assert_not_called()
+        worker_system.remove_workers.assert_not_called()
+        assert worker_system.worker_count == 3
 
 
 class TestApplicationStopOrder:
@@ -198,3 +219,38 @@ class TestApplicationStopOrder:
             if c[0] in ("text_search.signal_stop", "worker_system.stop_all_workers", "text_search.stop")
         ]
         assert names == ["text_search.signal_stop", "worker_system.stop_all_workers", "text_search.stop"]
+
+
+class TestApplicationStopAfterFailedStart:
+    """A start() that fails part-way still leaves a stoppable application."""
+
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.unit
+    def test_stop_tears_down_what_a_failed_start_already_started(self) -> None:
+        app = _make_bare_application()
+        app._starting = True  # start() began and raised before it reached the running state
+        app.db = MagicMock()
+        app.worker_system = MagicMock()
+
+        app.stop()
+
+        app.worker_system.stop_all_workers.assert_called_once()
+        assert app._starting is False
+
+
+class TestApplicationStopsJobs:
+    @pytest.mark.spec("20261223-194624-stopping-the-application-cancels-running-pipeline-jobs-before-it-stops-t")
+    @pytest.mark.unit
+    def test_running_pipeline_jobs_are_stopped_before_the_workers_and_a_failure_does_not_stop_teardown(self) -> None:
+        app = _make_bare_application()
+        app._running = True
+        app.db = MagicMock()
+        calls = MagicMock()
+        calls.pipeline.stop_all_jobs.side_effect = RuntimeError("a conversion is still running")
+        app.worker_system = calls.worker_system
+        app.services["pipeline"] = calls.pipeline
+
+        app.stop()
+
+        names = [c[0] for c in calls.mock_calls if c[0] in ("pipeline.stop_all_jobs", "worker_system.stop_all_workers")]
+        assert names == ["pipeline.stop_all_jobs", "worker_system.stop_all_workers"]

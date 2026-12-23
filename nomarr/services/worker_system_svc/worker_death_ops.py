@@ -90,7 +90,14 @@ class WorkerDeathOpsMixin:
         pending_reset = self._healthy_reset_timers.pop(component_id, None)
         if pending_reset is not None:
             pending_reset.cancel()
-        released_count = release_claims_for_worker(self.db, component_id)
+        try:
+            released_count = release_claims_for_worker(self.db, component_id)
+        except Exception:
+            # The database may be down; the replacement worker must still be scheduled below.
+            released_count = 0
+            logger.warning(
+                "[WorkerSystemService] Failed to release claims of dead worker %s", component_id, exc_info=True
+            )
         if released_count:
             logger.info(
                 "[WorkerSystemService] Released %d claim(s) for dead worker %s - files will be reprocessed",
@@ -113,7 +120,13 @@ class WorkerDeathOpsMixin:
         if existing_timer:
             existing_timer.cancel()
             logger.debug("[WorkerSystemService] Cancelled existing restart timer for %s", component_id)
-        restart_state = self.db.app.get_worker_restart_policy(component_id)
+        try:
+            restart_state = self.db.app.get_worker_restart_policy(component_id)
+        except Exception:
+            # A database outage is not the worker's fault: treat it as a first death and restart it,
+            # or the pool would stay empty with nothing left to retry.
+            logger.warning("[WorkerSystemService] Could not read the restart policy of %s", component_id, exc_info=True)
+            restart_state = None
         restart_count = restart_state.restart_count if restart_state is not None else 0
         last_restart_wall_ms = restart_state.last_restart_wall_ms if restart_state is not None else None
         decision = should_restart_worker(restart_count, last_restart_wall_ms)
@@ -124,7 +137,10 @@ class WorkerDeathOpsMixin:
             decision.reason,
         )
         if decision.action == "restart":
-            self.db.app.record_worker_restart(component_id)
+            try:
+                self.db.app.record_worker_restart(component_id)
+            except Exception:
+                logger.warning("[WorkerSystemService] Could not record the restart of %s", component_id, exc_info=True)
             timer = threading.Timer(decision.backoff_seconds, self._restart_worker, args=(component_id,))
             self._pending_restart_timers[component_id] = timer
             timer.start()
@@ -132,7 +148,10 @@ class WorkerDeathOpsMixin:
         if self.health_monitor:
             self.health_monitor.set_failed(component_id)
         failure_reason = decision.failure_reason or "Restart limit exceeded"
-        self.db.app.mark_worker_restart_failed(component_id, failure_reason)
+        try:
+            self.db.app.mark_worker_restart_failed(component_id, failure_reason)
+        except Exception:
+            logger.warning("[WorkerSystemService] Could not persist the failure of %s", component_id, exc_info=True)
         logger.error(
             "[WorkerSystemService] Worker %s marked as permanently failed: %s", component_id, decision.failure_reason
         )
@@ -171,7 +190,7 @@ class WorkerDeathOpsMixin:
             return
         try:
             worker_index = int(component_id.split(":")[-1])
-        except (ValueError, IndexError):
+        except ValueError, IndexError:
             logger.exception("[WorkerSystemService] Invalid component_id format: %s", component_id)
             return
 

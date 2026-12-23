@@ -26,7 +26,12 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongScanUpdate,
     SongUpsertInput,
 )
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import (
+    CalibrationMoodMarker,
+    MoodAssignments,
+    SongTagAssignment,
+    TagRef,
+)
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -178,16 +183,12 @@ def seed_data(db):
     db.library.replace_song_tags(
         song1,
         [
-            SongTagAssignment(name="nom:mood-strict", value="happy", namespace="nom", confidence=0.95, source="ml"),
             SongTagAssignment(name="nom:genre", value="rock", namespace="nom", confidence=0.88, source="ml"),
         ],
     )
-    db.library.replace_song_tags(
-        song2,
-        [
-            SongTagAssignment(name="nom:mood-strict", value="sad", namespace="nom", confidence=0.72, source="ml"),
-        ],
-    )
+    # Moods belong to the mood writer; an ordinary tag write leaves them alone.
+    for song, mood in ((song1, "happy"), (song2, "sad")):
+        db.library.tags.replace_mood_tags(song, MoodAssignments(strict=(mood,)), CalibrationMoodMarker.uncalibrated())
 
     # Create 1 scan record for library 1 via start_scan.
     scan = db.library.start_scan(lib1, scan_type="full", started_at=now_ms_val.value - 60000)

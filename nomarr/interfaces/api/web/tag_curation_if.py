@@ -2,23 +2,22 @@
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from nomarr.facades.library import LibraryFacade  # FastAPI resolves Annotated[...] at route registration
 from nomarr.facades.tagging import (
     TaggingFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
+from nomarr.helpers.exceptions import TagNotFoundError
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.helpers.tag_handle_codec import TagHandleError, decode_tag_handle, encode_tag_handle
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.id_codec import decode_song_locator_or_400, resolve_optional_library
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_tagging_service
-
-if TYPE_CHECKING:
-    from nomarr.facades.library import LibraryFacade
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +173,8 @@ async def rename_tag(
             new_value=request.new_value,
         )
         return RenameTagResponse.model_validate(result)
+    except TagNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except Exception as e:
@@ -204,6 +205,8 @@ async def merge_tags(
             canonical_tag=canonical_tag,
         )
         return MergeTagsResponse.model_validate(result)
+    except TagNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except Exception as e:
@@ -234,6 +237,8 @@ async def split_tag(
             new_value=request.new_value,
         )
         return SplitTagResponse.model_validate(result)
+    except TagNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except Exception as e:
@@ -259,6 +264,8 @@ async def remove_tag(
         tag = decode_tag_handle(request.tag_id)
         result = await asyncio.to_thread(tagging_service.remove_tag, tag, request.song_ids)
         return RemoveTagResponse.model_validate(result)
+    except TagNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except Exception as e:
@@ -296,7 +303,9 @@ async def list_tag_values(
         )
         tags = [
             TagValueItemResponse(
-                id=encode_tag_handle(TagRef(name=t["name"], value=t["value"], namespace=t.get("namespace", "default"))),
+                id=encode_tag_handle(
+                    TagRef(name=t["name"], value=t["raw_value"], namespace=t.get("namespace", "default"))
+                ),
                 name=t["name"],
                 value=t["value"],
                 song_count=t["song_count"],
@@ -352,15 +361,12 @@ async def get_tag_songs(
 async def commit_pending_tags(
     request: CommitRequest,
     tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
-    library_service: Annotated[
-        LibraryFacade, Depends(get_library_service)
-    ],  # LibraryFacade is a RUNTIME import above (not TYPE_CHECKING-only), so
-    #  FastAPI can resolve this Annotated dependency when it analyzes routes at
-    #  registration. Keep the runtime import; the quoted form is equivalent to
-    #  the unquoted form here and neither is what fixes the 3 TestCommitPendingTags
-    #  422s — the runtime-resolvable import is.
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
+    query_overwrite: Annotated[str | None, Query(alias="overwrite")] = None,
 ) -> CommitResponse:
-    """Commit pending tag writes to files."""
+    """Commit pending tag writes to files; the overwrite decision is in the JSON body only."""
+    if query_overwrite is not None:
+        raise HTTPException(status_code=422, detail="overwrite must be supplied in the JSON body only")
     library = await resolve_optional_library(library_service, request.library_id)
     try:
         result = await asyncio.to_thread(

@@ -20,10 +20,3 @@ class BuildTierTermSetsResult:
     strict_terms: set[str]
     regular_terms: set[str]
     loose_terms: set[str]
-
-
-@dataclass(frozen=True, slots=True)
-class FileTagsRemovalResult:
-    """What removing the namespaced tags from one audio file did, as a named count (zero when it held none)."""
-
-    removed_tags: int

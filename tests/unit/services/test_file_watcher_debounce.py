@@ -99,3 +99,42 @@ def test_no_scan_starts_for_a_library_stopped_during_the_quiet_period() -> None:
     assert _wait_for(lambda: pipeline.start_scan.call_count >= 1)
     time.sleep(0.4)
     assert [c.args[0] for c in pipeline.start_scan.call_args_list] == ["library:B"]
+
+
+@pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
+@pytest.mark.unit
+def test_a_scan_refused_because_the_library_is_busy_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The changed files may lie behind the running scan; no later event is guaranteed."""
+    from nomarr.helpers.exceptions import LibraryAlreadyScanningError, LibraryOperationConflict
+
+    monkeypatch.setattr("nomarr.services.file_watcher_svc.WATCHER_CONFLICT_RETRY_SECONDS", 0.1)
+    watcher, pipeline = _watcher(debounce=0.05)
+    watcher.observers["A"] = MagicMock()  # a library that is still watched
+    pipeline.start_scan.side_effect = [
+        LibraryOperationConflict("scan", scan_state="idle", tag_write_state="write_in_progress"),
+        LibraryAlreadyScanningError("scan running"),
+        None,
+    ]
+
+    watcher._on_file_change("A", "x.mp3")
+
+    assert _wait_for(lambda: pipeline.start_scan.call_count == 3)
+    assert _wait_for(lambda: _debounce_threads() == 0)
+
+
+@pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+@pytest.mark.unit
+def test_a_refused_scan_of_a_library_that_is_no_longer_watched_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    from nomarr.helpers.exceptions import LibraryOperationConflict
+
+    monkeypatch.setattr("nomarr.services.file_watcher_svc.WATCHER_CONFLICT_RETRY_SECONDS", 0.1)
+    watcher, pipeline = _watcher(debounce=0.05)
+    pipeline.start_scan.side_effect = LibraryOperationConflict(
+        "scan", scan_state="idle", tag_write_state="write_in_progress"
+    )
+
+    watcher._on_file_change("A", "x.mp3")  # "A" has no watcher
+
+    assert _wait_for(lambda: pipeline.start_scan.call_count == 1)
+    time.sleep(0.4)
+    assert pipeline.start_scan.call_count == 1

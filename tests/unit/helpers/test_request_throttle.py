@@ -64,3 +64,38 @@ def test_two_trusted_proxy_hops_resolve_to_the_real_client() -> None:
     assert client_key("172.18.0.51", "203.0.113.9, 172.19.0.3", proxies) == "203.0.113.9"
     assert client_key("172.18.0.51", "203.0.113.9", proxies) == "203.0.113.9"
     assert client_key("172.18.0.51", "6.6.6.6, 203.0.113.9, 172.19.0.3", proxies) == "203.0.113.9"
+
+
+_THROTTLE_SPEC = "20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa"
+
+
+@pytest.mark.spec(_THROTTLE_SPEC)
+def test_addresses_of_one_ipv6_network_count_as_one_client() -> None:
+    """A client holding a whole /64 must not get a fresh allowance for every address."""
+    first = client_key("2001:db8:1:2::1", None, [])
+    second = client_key("2001:db8:1:2:ffff::9", None, [])
+    other_network = client_key("2001:db8:1:3::1", None, [])
+    assert first == second
+    assert first != other_network
+    assert client_key("203.0.113.9", None, []) == "203.0.113.9"
+
+
+@pytest.mark.spec(_THROTTLE_SPEC)
+def test_a_full_table_still_throttles_and_expired_entries_are_swept(monkeypatch) -> None:
+    """When the table is full, an expired entry is swept without error; live offenders still throttle newcomers."""
+    monkeypatch.setattr("nomarr.helpers.request_throttle._MAX_TRACKED_CLIENTS", 3)
+    clock = _Clock()
+    throttle = FailureThrottle(limit=2, window_s=60.0, clock=clock)
+    for key in ("a", "b", "c"):
+        throttle.record_failure(key)
+    clock.now += 100  # all three have expired
+    throttle.record_failure("d")  # sweeps the stale entries; must not raise
+    assert throttle.retry_after("d") == 0
+
+    for key in ("e", "f", "g"):
+        throttle.record_failure(key)
+        throttle.record_failure(key)
+    # Table full of live offenders: newcomers share one entry rather than going uncounted.
+    for key in ("new1", "new2"):
+        throttle.record_failure(key)
+    assert throttle.retry_after("new3") > 0

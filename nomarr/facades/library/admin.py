@@ -9,6 +9,7 @@ This module handles:
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -28,10 +29,12 @@ from nomarr.components.library.library_records_comp import (
     list_all_libraries,
     update_library_record,
 )
+from nomarr.components.library.library_scan_file_ops_comp import cleanup_stale_folders
 from nomarr.components.library.update_library_metadata_comp import UpdateLibraryMetadataComp
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
+from nomarr.helpers.constants.pipeline_states import SCAN_IN_PROGRESS, WRITE_IN_PROGRESS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.exceptions import DuplicateEntityError
+from nomarr.helpers.exceptions import DuplicateEntityError, LibraryOperationConflict
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -53,6 +56,10 @@ if TYPE_CHECKING:
 # Maximum seconds to wait for library-scoped background tasks (scan, tag-write)
 # to quiesce before rejecting deletion.
 _QUIESCE_TIMEOUT_SECONDS = 60.0
+
+# One clear or delete at a time: two overlapping would each stop and restart the same workers,
+# so one could restart them while the other is still wiping data.
+_destructive_maintenance = threading.Lock()
 
 
 logger = logging.getLogger(__name__)
@@ -239,7 +246,12 @@ class LibraryAdminMixin:
         Returns:
             The persisted domain ``Library`` value for the created library.
 
+        Raises:
+            ValueError: The name contains ``/`` or ``%``, or is taken, or the path is not usable.
+
         """
+        if name and name.strip():  # a blank name is made from the folder's
+            self._require_usable_name(name)
         library = create_library(
             db=self.db,
             base_library_root=self.cfg.library_root,
@@ -263,13 +275,18 @@ class LibraryAdminMixin:
         Returns:
             The updated domain ``Library`` value.
 
+        Raises:
+            LibraryOperationConflict: A scan or tag write is running for the library.
+
         """
+        self._refuse_root_change_while_busy(library)
         update_library_root(
             db=self.db,
             base_library_root=self.cfg.library_root,
             library=library,
             root_path=root_path,
         )
+        self._forget_folder_cache(library)
         self._sync_watchers()
         return self._get_library_or_error(library)
 
@@ -298,9 +315,25 @@ class LibraryAdminMixin:
         Returns:
             The updated domain ``Library`` value.
 
+        Raises:
+            ValueError: The library does not exist, or a new name is blank.
+            LibraryOperationConflict: A root change is asked for while a scan or tag write
+                runs, or a write-mode change while a tag write runs. Nothing is changed then.
+
         """
         # Validate library exists
         self._get_library_or_error(library)
+        self._require_usable_name(name)
+
+        # Refuse before the first change, so a refused request changes nothing.
+        if root_path is not None:
+            self._refuse_root_change_while_busy(library)
+        if file_write_mode is not None:
+            state = self.db.library.get_pipeline_state(library)
+            if state.tag_write_state == WRITE_IN_PROGRESS:
+                raise LibraryOperationConflict(
+                    "write_mode", scan_state=state.scan_state, tag_write_state=state.tag_write_state
+                )
 
         normalized_root_path = None
         if root_path is not None:
@@ -319,6 +352,8 @@ class LibraryAdminMixin:
                 )
             except DuplicateEntityError as error:
                 raise ValueError(f"Library name already exists: {name}") from error
+            if normalized_root_path != library.root_path:
+                self._forget_folder_cache(library)
         elif name is not None or is_enabled is not None or watch_mode is not None or library_auto_write is not None:
             self.update_library_metadata(
                 library,
@@ -336,6 +371,35 @@ class LibraryAdminMixin:
 
         self._sync_watchers()
         return self.get_library(library)
+
+    def _forget_folder_cache(self, library: Library) -> None:
+        """Drop the library's folder cache after its root moved.
+
+        Songs keep the absolute paths they were stored with, and only a walk of a folder
+        rewrites them. A quick scan skips every folder whose cached time and count still match,
+        so with the cache kept it would leave every song under the old root.
+        """
+        cleanup_stale_folders(self.db, library, set())
+
+    @staticmethod
+    def _require_usable_name(name: str | None) -> None:
+        """A library is addressed by its name in every URL, so a name no URL can carry would lock it out."""
+        if name is None:
+            return
+        if not name.strip():
+            msg = "Library name must not be empty"
+            raise ValueError(msg)
+        if "/" in name or "%" in name:
+            msg = "Library name must not contain / or %"
+            raise ValueError(msg)
+
+    def _refuse_root_change_while_busy(self, library: Library) -> None:
+        """Refuse a root change while a scan or tag write runs against the old root."""
+        state = self.db.library.get_pipeline_state(library)
+        if state.scan_state == SCAN_IN_PROGRESS or state.tag_write_state == WRITE_IN_PROGRESS:
+            raise LibraryOperationConflict(
+                "root_path", scan_state=state.scan_state, tag_write_state=state.tag_write_state
+            )
 
     def update_write_mode(self, library: Library, file_write_mode: str) -> int:
         """Change a library's write mode and mark affected tags for reconciliation.
@@ -430,6 +494,7 @@ class LibraryAdminMixin:
 
         """
         self._get_library_or_error(library)
+        self._require_usable_name(name)
         UpdateLibraryMetadataComp(self.db).update(
             library,
             name=name,
@@ -464,7 +529,23 @@ class LibraryAdminMixin:
 
     @contextmanager
     def _all_library_work_stopped(self) -> Iterator[None]:
-        """Stop the work outside the pipeline jobs, and start it again afterwards whatever happens."""
+        """Stop the work outside the pipeline jobs, and start it again afterwards whatever happens.
+
+        Raises:
+            RuntimeError: Another library clear or delete is already running.
+
+        """
+        if not _destructive_maintenance.acquire(blocking=False):
+            msg = "Another library clear or delete is already running"
+            raise RuntimeError(msg)
+        try:
+            with self._work_stopped():
+                yield
+        finally:
+            _destructive_maintenance.release()
+
+    @contextmanager
+    def _work_stopped(self) -> Iterator[None]:
         services = self.data_services
         ml_workers_were_running = services.ml_workers is not None and services.ml_workers.is_running()
         try:

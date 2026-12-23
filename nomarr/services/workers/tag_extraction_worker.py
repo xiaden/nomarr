@@ -36,10 +36,12 @@ from nomarr.helpers.constants.worker_limits import (
     HYDRATION_DEFER_INITIAL_S,
     HYDRATION_DEFER_MAX_S,
     MAX_CONSECUTIVE_ERRORS,
+    TAG_EXTRACTION_BACKOFF_INITIAL_S,
+    TAG_EXTRACTION_BACKOFF_MAX_S,
     TAG_HYDRATION_BATCH_MAX_WAIT_S,
     TAG_HYDRATION_BATCH_SIZE,
 )
-from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.exceptions import DatabaseStateError, LibraryOperationConflict
 from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
@@ -189,6 +191,8 @@ class TagExtractionWorker(threading.Thread):
         self._consecutive_errors = 0
         self._deferral_started: float | None = None  # monotonic time of the first refusal of this deferral period
         self._defer_wait_s = HYDRATION_DEFER_INITIAL_S
+        self._backoff_s = TAG_EXTRACTION_BACKOFF_INITIAL_S
+        self._claims_may_be_held = False  # a failed release leaves claims that only this worker can free
 
     def stop(self) -> None:
         """Signal the worker to write the batch in hand and stop."""
@@ -219,18 +223,44 @@ class TagExtractionWorker(threading.Thread):
         claimed_at = internal_s().value  # the first song's wait counts from its claim, not the end of its read
         try:
             hydrate_input = _extract_hydrate_input(self._db, song)
-        except Exception:
+        except Exception as exc:
             logger.exception("[%s] Error extracting tags", self._worker_id)
-            self._mark_errored([song])
-            self._consecutive_errors += 1
+            outage = self._is_outage(song, exc)
+            if not outage:
+                self._mark_errored([song])
+                self._consecutive_errors += 1
             try:
                 release_claim(self._db, song, self._worker_id)
             except Exception:
+                self._claims_may_be_held = True
                 logger.exception("[%s] Failed to release claim", self._worker_id)
+            if outage:
+                self._back_off("the database or the library folder is unavailable")
             return
         if not self._batch:
             self._batch_started = claimed_at
         self._batch.append((song, hydrate_input))
+
+    def _is_outage(self, song: SongIdentity, exc: Exception) -> bool:
+        """True when *exc* comes from the database or an unavailable library folder, not from the song's file."""
+        if isinstance(exc, DatabaseStateError):
+            return True
+        if not isinstance(exc, OSError):
+            return False
+        try:
+            from nomarr.components.infrastructure.path_comp import any_library_folder_unavailable
+
+            song_value = self._db.library.get_song(song)
+            return song_value is not None and any_library_folder_unavailable([song_value.path], self._db)
+        except Exception:
+            logger.exception("[%s] Could not tell whether the library folder is available", self._worker_id)
+            return True
+
+    def _back_off(self, reason: str) -> None:
+        """Wait before trying again, doubling the wait up to a maximum; the thread itself keeps running."""
+        logger.warning("[%s] Waiting %.0f s before trying again: %s", self._worker_id, self._backoff_s, reason)
+        self._wait_unless_interrupted(self._backoff_s)
+        self._backoff_s = min(self._backoff_s * 2, TAG_EXTRACTION_BACKOFF_MAX_S)
 
     def _mark_errored(self, songs: list[SongIdentity]) -> None:
         try:
@@ -259,6 +289,7 @@ class TagExtractionWorker(threading.Thread):
             hydrated = _hydrate_batch(self._db, batch, failed)
             if hydrated:
                 self._consecutive_errors = 0
+                self._backoff_s = TAG_EXTRACTION_BACKOFF_INITIAL_S
                 if self._deferral_started is not None:
                     logger.info(
                         "[%s] Hydration resumed after %.0f s deferred by a lifecycle operation",
@@ -288,21 +319,19 @@ class TagExtractionWorker(threading.Thread):
                 # The worker holds exactly the claims of this batch, so one statement frees them all.
                 release_claims_for_worker(self._db, self._worker_id)
             except Exception:
+                self._claims_may_be_held = True
                 logger.exception("[%s] Failed to release claims", self._worker_id)
         if deferred:
             # Wait after releasing the claims, so the files are not held while we back off.
             self._wait_unless_interrupted(self._defer_wait_s)
             self._defer_wait_s = min(self._defer_wait_s * 2, HYDRATION_DEFER_MAX_S)
 
-    def _too_many_errors(self) -> bool:
-        if self._consecutive_errors < MAX_CONSECUTIVE_ERRORS:
-            return False
-        logger.error(
-            "[%s] %d consecutive errors — stopping tag extraction worker",
-            self._worker_id,
-            self._consecutive_errors,
-        )
-        return True
+    def _free_leftover_claims(self) -> None:
+        """Give back claims a failed release left behind; they would keep their songs from every worker."""
+        if not self._claims_may_be_held:
+            return
+        release_claims_for_worker(self._db, self._worker_id)
+        self._claims_may_be_held = False
 
     def run(self) -> None:
         """Worker main loop: claim → extract into the batch → write the batch, repeat."""
@@ -321,20 +350,35 @@ class TagExtractionWorker(threading.Thread):
     def _run_loop(self) -> None:
         while not self._stop_event.is_set():
             if self._pause_requested.is_set():
-                self._flush_batch()  # a pause is acknowledged only once the batch in hand is written
+                try:
+                    self._flush_batch()  # a pause is acknowledged only once the batch in hand is written
+                except Exception:
+                    logger.exception("[%s] Failed to write the batch before pausing", self._worker_id)
                 self._paused.set()
                 self._stop_event.wait(IDLE_SLEEP_S)
                 continue
             self._paused.clear()
-            song = discover_and_claim_file_for_tags(self._db, self._worker_id)
-            if song is None:
-                self._flush_batch()  # nothing more to claim: do not hold a partial batch back
-                if self._too_many_errors():
-                    return
-                self._stop_event.wait(IDLE_SLEEP_S)
-                continue
+            try:
+                self._step()
+            except Exception:
+                # A database outage must not end the thread: nothing restarts it, and no song would be
+                # hydrated again until the container restarts.
+                logger.exception("[%s] Tag extraction step failed", self._worker_id)
+                self._back_off("the step failed")
+
+    def _step(self) -> None:
+        """Claim and extract one song, or write the batch in hand when nothing is claimable."""
+        self._free_leftover_claims()
+        song = discover_and_claim_file_for_tags(self._db, self._worker_id)
+        if song is None:
+            self._flush_batch()  # nothing more to claim: do not hold a partial batch back
+            self._stop_event.wait(IDLE_SLEEP_S)
+        else:
             self._extract_into_batch(song)
             if self._batch_is_due() or self._consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
                 self._flush_batch()
-            if self._too_many_errors():
-                return
+        if self._consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+            # Many songs in a row failing points at the environment more than at the songs; keep going,
+            # but slowly, so a short mount or database fault does not end hydration for good.
+            self._consecutive_errors = 0
+            self._back_off(f"{MAX_CONSECUTIVE_ERRORS} songs failed in a row")

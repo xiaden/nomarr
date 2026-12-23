@@ -118,3 +118,16 @@ def test_resolves_against_uuid_bearing_library_not_path_prefix() -> None:
 
     db.library.list_songs_by_identity.side_effect = resolve
     assert locators_for_carriers(db, [TrackSong(value, {}, None)]) == [SongIdentity(other_identity, "shared.flac")]
+
+
+@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+@pytest.mark.unit
+def test_a_song_that_changed_state_since_it_was_read_still_gets_its_locator() -> None:
+    """A worker may claim or finish tagging a song between two reads; its locator does not change."""
+    read_earlier = song("busy.flac")
+    read_now = replace(read_earlier, write_claimed_by="worker-1", tagged=False, scanned_at=99)
+    db = MagicMock()
+    db.library.list_libraries.return_value = [LIBRARY_RECORD]
+    db.library.list_songs_by_identity.return_value = [read_now]
+
+    assert locators_for_carriers(db, [HydratedSong(read_earlier, {})]) == [SongIdentity(LIBRARY, "busy.flac")]

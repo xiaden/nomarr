@@ -7,9 +7,10 @@ from __future__ import annotations
 #: that: a different master or an edit is below it. A guess for non-duplicates, not measured against them.
 SOUND_DUPLICATE_MIN_SIMILARITY = 0.995
 
-#: Most seconds two songs' lengths may differ for a sound match to count (an encoder's padding is
-#: well under a second; a different edit differs by more).
-SOUND_DUPLICATE_MAX_DURATION_DIFF_S = 2.0
+#: Most seconds two songs' lengths may differ for a fingerprint or sound match to count (an encoder's
+#: padding is well under a second; a different edit differs by more). The fingerprint covers only the
+#: first minute, which a radio edit and an extended mix can share.
+DUPLICATE_MAX_DURATION_DIFF_S = 2.0
 
 #: A member that sounds less like the suggested keeper than this is flagged: the files may not be
 #: the same recording even though their tags or fingerprints agree.

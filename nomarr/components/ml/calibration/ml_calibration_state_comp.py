@@ -249,7 +249,8 @@ def compute_reconciliation_info(
 
     # Get libraries with write modes that use mood tags
     all_libraries = list_library_records(db, include_scan=False)
-    writable_libraries = {lib.id: lib for lib in all_libraries if lib.file_write_mode in ("minimal", "full")}
+    # Status rows carry the library's natural name; the storage id is never exposed.
+    writable_libraries = {lib.name: lib for lib in all_libraries if lib.file_write_mode in ("minimal", "full")}
 
     if not writable_libraries:
         return {"requires_reconciliation": False, "affected_libraries": []}

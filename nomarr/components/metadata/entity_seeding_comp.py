@@ -9,6 +9,7 @@ is compute-only: it never writes to the database.
 
 from typing import Any
 
+from nomarr.helpers.constants.file_tags import TAG_VALUE_MAX_LENGTH
 from nomarr.helpers.constants.musicbrainz import MB_ID_TAGS
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
@@ -157,5 +158,10 @@ def extract_entity_tag_mapping(metadata: dict[str, Any]) -> dict[str, list[str |
     mapping: dict[str, list[str | int | float]] = {}
     for entry in entries:
         for tag in entry["tags"]:
-            mapping.setdefault(str(tag["name"]), []).append(tag["value"])
+            value = tag["value"]
+            # The column holds TAG_VALUE_MAX_LENGTH characters; a longer value (a long credit list)
+            # would otherwise fail the whole song's hydration for good.
+            if isinstance(value, str) and len(value) > TAG_VALUE_MAX_LENGTH:
+                value = value[:TAG_VALUE_MAX_LENGTH]
+            mapping.setdefault(str(tag["name"]), []).append(value)
     return mapping

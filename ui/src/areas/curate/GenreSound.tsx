@@ -28,6 +28,8 @@ type FixAlbum = components["schemas"]["AlbumGenreFixesResponse"];
 type FixSong = components["schemas"]["SongGenreFixesResponse"];
 
 const PAGE = 30;
+/** The most genres one request returns; more only appear as these are dealt with. */
+const SMALL_MAX = 200;
 
 /** Shown for a song the index does not hold while the index is still updating (new or moved songs). */
 const NOT_IN_INDEX_YET = "Waiting for the sound index to finish updating.";
@@ -74,6 +76,12 @@ function useHidden() {
   return {
     has: (key: string) => hidden.has(key),
     hide: (keys: string[]) => setHidden((current) => new Set([...current, ...keys])),
+    show: (keys: string[]) =>
+      setHidden((current) => {
+        const copy = new Set(current);
+        for (const key of keys) copy.delete(key);
+        return copy;
+      }),
   };
 }
 
@@ -268,7 +276,7 @@ function FixPill({ fix, where, dismissedView }: { fix: Fix; where?: string; dism
   });
   const busy = edit.isPending || dismiss.isPending;
   const remove = fix.direction === "remove";
-  const key = `fix:${fix.direction}\u0000${fix.tag_id}\u0000${fix.song_ids.join(",")}`;
+  const key = `fix:${dismissedView ? "dismissed" : "suggested"}\u0000${fix.direction}\u0000${fix.tag_id}\u0000${fix.song_ids.join(",")}`;
   const here = where ? ` (${where})` : "";
   if (undo.isGone(key)) return null;
 
@@ -496,7 +504,14 @@ export function GenreFixes() {
           </Button>
         </div>
       </div>
-      {!first && <Waiting />}
+      {!first && list.isError && (
+        <div className="px-4 py-6">
+          <Status kind="error" next="Press Refresh to try again.">
+            {list.error.message}
+          </Status>
+        </div>
+      )}
+      {!first && !list.isError && <Waiting />}
       {first && (
         <>
           {dismissed && (
@@ -548,7 +563,8 @@ function SmallSongRow({ song, value, targets }: { song: SmallSong; value: SmallV
   const undo = useUndo();
   // The song's own sound-alikes first, then the genre's.
   const options = [...new Set([...song.telling.map((vote) => vote.name), ...targets])];
-  const [target, setTarget] = useState(options[0] ?? "");
+  const [picked, setTarget] = useState(options[0] ?? "");
+  const target = options.includes(picked) ? picked : (options[0] ?? "");
   const move = useMutation({
     mutationFn: async (newValue: string) =>
       unwrap(
@@ -637,7 +653,9 @@ function SmallValueRow({ value, kept, onGone }: { value: SmallValue; kept: boole
   const refresh = useCurateRefresh();
   const undo = useUndo();
   const [open, setOpen] = useState(value.members.length <= 5);
-  const [target, setTarget] = useState(value.values[0]?.tag_id ?? "");
+  const [picked, setTarget] = useState(value.values[0]?.tag_id ?? "");
+  // The sound-alikes are recomputed after every edit: a pick that dropped out is not what the select shows.
+  const target = value.values.some((option) => option.tag_id === picked) ? picked : (value.values[0]?.tag_id ?? "");
   const merge = useMutation({
     mutationFn: async (canonical: string) =>
       unwrap(
@@ -770,7 +788,11 @@ export function SmallValues() {
   const values = useQuery({
     queryKey: ["curate", "sound", "small", kept, shown],
     queryFn: async () =>
-      unwrap(await api.GET("/api/web/genre-sound/small-values", { params: { query: { limit: shown, kept } } })),
+      unwrap(
+        await api.GET("/api/web/genre-sound/small-values", {
+          params: { query: { limit: Math.min(shown, SMALL_MAX), kept } },
+        }),
+      ),
     // Keep the list on screen while "Show more" or a background refresh loads, but never show the other view's list.
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === kept ? previous : undefined),
     // The first request starts the index build; ask again until it answers.
@@ -798,7 +820,17 @@ export function SmallValues() {
           />
         )}
       </div>
-      {!data && <Waiting />}
+      {!data && values.isError && (
+        <div className="flex flex-col items-start gap-2 px-4 py-6">
+          <Status kind="error" next="Try again.">
+            {values.error.message}
+          </Status>
+          <Button size="sm" tone="quiet" onClick={() => void values.refetch()}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {!data && !values.isError && <Waiting />}
       {data && (
         <>
           <ul className="divide-y divide-line">
@@ -809,19 +841,30 @@ export function SmallValues() {
                   key={`${kept}\u0000${value.tag_id}`}
                   value={value}
                   kept={kept}
-                  onGone={() => hidden.hide([`${kept}\u0000${value.tag_id}`])}
+                  onGone={() => {
+                    hidden.hide([`${kept}\u0000${value.tag_id}`]);
+                    // Kept and listed again moves it to the other view, where it must show.
+                    hidden.show([`${!kept}\u0000${value.tag_id}`]);
+                  }}
                 />
               ))}
           </ul>
           {data.values.length === 0 && (
             <p className="px-4 py-6 text-center text-sm text-muted">{kept ? "Nothing kept." : "No genres left."}</p>
           )}
-          <ShowMore
-            total={data.total}
-            shown={data.values.length}
-            onMore={() => setShown(shown + PAGE)}
-            what="genres in all"
-          />
+          {data.values.length < SMALL_MAX && (
+            <ShowMore
+              total={data.total}
+              shown={data.values.length}
+              onMore={() => setShown(Math.min(shown + PAGE, SMALL_MAX))}
+              what="genres in all"
+            />
+          )}
+          {data.values.length >= SMALL_MAX && data.total > SMALL_MAX && (
+            <p className="px-4 py-2 text-center text-xs text-muted">
+              Showing the first {formatCount(SMALL_MAX)}; the rest appear as these are dealt with.
+            </p>
+          )}
         </>
       )}
     </Card>

@@ -37,6 +37,7 @@ from watchdog.observers import Observer
 
 from nomarr.components.library import get_library_watch_config, list_watchable_libraries
 from nomarr.components.library.update_library_metadata_comp import UpdateLibraryMetadataComp
+from nomarr.helpers.constants.file_watcher import WATCHER_CONFLICT_RETRY_SECONDS, WATCHER_RESYNC_SECONDS
 from nomarr.helpers.exceptions import (
     FilesystemError,
     LibraryAlreadyScanningError,
@@ -199,6 +200,13 @@ class FileWatcherService:
         # Libraries scheduled for cleanup (when not found)
         self._pending_cleanups: set[str] = set()
 
+        # Self-repair: a timer re-runs the reconcile so a watcher that could not start (mount not
+        # up yet) or died is brought back. ``stop_all`` pauses it until the next explicit sync.
+        self._resync_lock = threading.Lock()
+        self._resync_timer: threading.Timer | None = None
+        self._resync_paused = False
+        self._start_failed: set[str] = set()  # libraries whose failed start was already logged
+
         logger.debug(
             f"FileWatcherService initialized (debounce={debounce_seconds}s, poll_interval={polling_interval_seconds}s)",
         )
@@ -208,25 +216,55 @@ class FileWatcherService:
 
         Starts watchers for watchable libraries, stops them for libraries that
         were removed, renamed, disabled or set to ``off``, and restarts any
-        whose watch mode or root path changed (#172, #184). Call after any
-        library create, update or delete.
+        whose watch mode or root path changed (#172, #184) or whose watcher has
+        died. Call after any library create, update or delete. It also re-arms
+        a timer that repeats the reconcile, so a library whose root was not
+        mounted at startup is watched once it appears.
         """
-        watchable = {
-            lib["id"]: (str(lib["watch_mode"]), str(lib["root_path"])) for lib in list_watchable_libraries(self._db)
-        }
+        self._resync_paused = False
+        self._reconcile()
 
+    def _reconcile(self) -> None:
+        try:
+            watchable = {
+                lib["id"]: (str(lib["watch_mode"]), str(lib["root_path"])) for lib in list_watchable_libraries(self._db)
+            }
+            self._stop_changed_watchers(watchable)
+            self._start_missing_watchers(watchable)
+        except Exception:
+            self._arm_resync(True)  # a database error says nothing about which libraries are watchable
+            raise
+        self._arm_resync(bool(watchable))
+
+    def _stop_changed_watchers(self, watchable: dict[str, tuple[str, str]]) -> None:
         for library_id in list(self.observers.keys()):
             if library_id not in watchable or self._watching.get(library_id) != watchable[library_id]:
                 logger.info("Library %s watch settings changed or removed; stopping watcher", library_id)
                 self.stop_watching_library(library_id)
+            elif not self._watcher_alive(self.observers[library_id]):
+                logger.warning("Watcher for library %s is no longer running; restarting it", library_id)
+                self.stop_watching_library(library_id)
+        self._start_failed.intersection_update(watchable)
 
+    @staticmethod
+    def _watcher_alive(watcher: Any) -> bool:
+        """True while a poll thread, or an event observer and all its emitters, still run."""
+        if not watcher.is_alive():
+            return False
+        return all(emitter.is_alive() for emitter in getattr(watcher, "emitters", ()))
+
+    def _start_missing_watchers(self, watchable: dict[str, tuple[str, str]]) -> None:
         for library_id in watchable:
             if library_id in self.observers:
                 continue
             try:
                 self.start_watching_library(library_id)
+                self._start_failed.discard(library_id)
             except FilesystemError as e:
-                logger.warning(
+                # Logged once per outage: the timer retries every minute until the root is back.
+                log = logger.debug if library_id in self._start_failed else logger.warning
+                self._start_failed.add(library_id)
+                log(
                     "Could not start watcher for library %s (presence=%s kind=%s errno=%s detail=%s)",
                     library_id,
                     e.fact.presence,
@@ -238,6 +276,28 @@ class FileWatcherService:
                 logger.warning("Could not start watcher for library %s: %s", library_id, e)
             except Exception as e:
                 logger.error("Failed to start watcher for library %s: %s", library_id, e, exc_info=True)
+
+    def _arm_resync(self, any_watchable: bool) -> None:
+        """Schedule the next reconcile while any library is watchable (and nothing paused it)."""
+        with self._resync_lock:
+            if self._resync_timer is not None:
+                self._resync_timer.cancel()
+                self._resync_timer = None
+            if not any_watchable or self._resync_paused:
+                return
+            timer = threading.Timer(WATCHER_RESYNC_SECONDS, self._resync_tick)
+            timer.daemon = True
+            timer.name = "file-watcher-resync"
+            self._resync_timer = timer
+            timer.start()
+
+    def _resync_tick(self) -> None:
+        if self._resync_paused:
+            return
+        try:
+            self._reconcile()
+        except Exception:
+            logger.exception("File watcher resync failed; retrying later")
 
     def _schedule_cleanup(self, library_id: str) -> None:
         """Schedule a library for cleanup (called from polling loop when library not found)."""
@@ -385,45 +445,50 @@ class FileWatcherService:
                 # Stop event was set during sleep — exit cleanly
                 break
 
-            # Validate library still exists and should be watched
-            library = self._db.library.get_library_by_name(library_id)
-            if library is None:
-                logger.info(f"Library {library_id} no longer exists, stopping watcher")
-                self._schedule_cleanup(library_id)
-                return
-
-            library_config = get_library_watch_config(self._db, library)
-            if not library_config:
-                logger.info(f"Library {library_id} no longer exists, stopping watcher")
-                self._schedule_cleanup(library_id)
-                return
-
-            watch_mode = library_config.get("watch_mode", "off")
-            if watch_mode == "off" or not library_config.get("is_enabled", True):
-                logger.info(f"Library {library_id} watch_mode is '{watch_mode}' or disabled, stopping watcher")
-                self._schedule_cleanup(library_id)
-                return
-
-            # Update last poll time
-            self.last_poll_time[library_id] = internal_s()
-
-            logger.debug(f"Polling library {library_id}: triggering quick scan")
-
             try:
-                self._pipeline.start_scan(library)
-            except LibraryNotFoundError:
-                logger.warning(f"Library {library_id} no longer exists, stopping watcher")
-                self._schedule_cleanup(library_id)
-                return
-            except LibraryAlreadyScanningError, LibraryOperationConflict:
-                logger.debug(
-                    "Library %s lifecycle admission conflicted; skipping this poll",
-                    library_id,
-                )
-                # Benign race: watcher work remains resumable and polling continues.
-                continue
+                # Validate library still exists and should be watched
+                library = self._db.library.get_library_by_name(library_id)
+                if library is None:
+                    logger.info(f"Library {library_id} no longer exists, stopping watcher")
+                    self._schedule_cleanup(library_id)
+                    return
+
+                library_config = get_library_watch_config(self._db, library)
+                if not library_config:
+                    logger.info(f"Library {library_id} no longer exists, stopping watcher")
+                    self._schedule_cleanup(library_id)
+                    return
+
+                watch_mode = library_config.get("watch_mode", "off")
+                if watch_mode == "off" or not library_config.get("is_enabled", True):
+                    logger.info(f"Library {library_id} watch_mode is '{watch_mode}' or disabled, stopping watcher")
+                    self._schedule_cleanup(library_id)
+                    return
+
+                # Update last poll time
+                self.last_poll_time[library_id] = internal_s()
+
+                logger.debug(f"Polling library {library_id}: triggering quick scan")
+
+                try:
+                    self._pipeline.start_scan(library)
+                except LibraryNotFoundError:
+                    logger.warning(f"Library {library_id} no longer exists, stopping watcher")
+                    self._schedule_cleanup(library_id)
+                    return
+                except LibraryAlreadyScanningError, LibraryOperationConflict:
+                    logger.debug(
+                        "Library %s lifecycle admission conflicted; skipping this poll",
+                        library_id,
+                    )
+                    # Benign race: watcher work remains resumable and polling continues.
+                    continue
+                except Exception as e:
+                    logger.error(f"Failed to trigger poll scan for library {library_id}: {e}", exc_info=True)
             except Exception as e:
-                logger.error(f"Failed to trigger poll scan for library {library_id}: {e}", exc_info=True)
+                # A database or filesystem error must not end the loop: the library would stay
+                # unpolled while the watcher still looks alive.
+                logger.error(f"Poll of library {library_id} failed; trying again next interval: {e}", exc_info=True)
 
         logger.info(f"Polling loop stopped for library {library_id}")
 
@@ -471,6 +536,11 @@ class FileWatcherService:
     def stop_all(self) -> None:
         """Stop all watchers (for shutdown)."""
         logger.info("Stopping all file watchers")
+        with self._resync_lock:
+            self._resync_paused = True
+            if self._resync_timer is not None:
+                self._resync_timer.cancel()
+                self._resync_timer = None
         for library_id in list(self.observers.keys()):
             self.stop_watching_library(library_id)
 
@@ -576,6 +646,9 @@ class FileWatcherService:
         """Start a scan for each taken library that is still watched.
 
         Folder-level caching in the scan workflow ensures only changed folders are re-scanned.
+        A scan refused because the library is busy (scanning, writing tags) is queued again
+        after ``WATCHER_CONFLICT_RETRY_SECONDS``: the files that changed may lie in a folder the
+        running work has already passed, and no further event is guaranteed.
         """
         while True:
             with self._lock:
@@ -588,7 +661,21 @@ class FileWatcherService:
                     logger.error(f"Library {library_id} not found during debounce scan")
                     continue
                 self._pipeline.start_scan(library)
-            except LibraryOperationConflict:
-                logger.info("Deferred watcher scan for library %s due to lifecycle conflict", library_id)
+            except LibraryOperationConflict, LibraryAlreadyScanningError:
+                logger.info(
+                    "Watcher scan for library %s refused (library busy); trying again in %.0f s",
+                    library_id,
+                    WATCHER_CONFLICT_RETRY_SECONDS,
+                )
+                self._requeue(library_id, WATCHER_CONFLICT_RETRY_SECONDS)
             except Exception as e:
                 logger.error(f"Failed to trigger scan for library {library_id}: {e}", exc_info=True)
+
+    def _requeue(self, library_id: str, delay_seconds: float) -> None:
+        """Put a library back among the pending ones with a new deadline, if it is still watched."""
+        with self._lock:
+            if library_id not in self.observers:
+                return
+            self._pending_libraries.add(library_id)
+            self._debounce_deadline = max(self._debounce_deadline or 0.0, internal_ms().value / 1000 + delay_seconds)
+            self._lock.notify()

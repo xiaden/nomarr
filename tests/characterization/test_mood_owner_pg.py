@@ -687,14 +687,12 @@ class TestMoodReplacementOutcomes:
         happy = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
         retired = "nom:sad_musicnn_mood_sad-msd-musicnn-0"
         db.library.replace_song_tags(
-            identity,
-            [
-                SongTagAssignment(name=retired, value="0.9", namespace="nom", source="ml"),
-                SongTagAssignment(name=happy, value="0.1", namespace="nom", source="ml"),
-                SongTagAssignment(name="nom:source", value="flac", namespace="nom", source="ml"),
-            ],
+            identity, [SongTagAssignment(name="nom:source", value="flac", namespace="nom", source="ml")]
         )
         marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        db.library.tags.replace_mood_tags(identity, None, marker, (HeadScore(retired, "0.9"), HeadScore(happy, "0.1")))
+        assert _non_mood_tags(inference_session, song_id) == {(retired, "0.9"), (happy, "0.1"), ("nom:source", "flac")}
+        inference_session.rollback()
         scores = (HeadScore(happy, "0.7"),)
 
         result = db.library.tags.replace_mood_tags(identity, None, marker, scores)

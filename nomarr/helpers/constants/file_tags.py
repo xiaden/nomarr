@@ -18,3 +18,6 @@ NAVIDROME_FLOAT_TYPE: Final = "float"
 
 MINMAX_CALIBRATION_ID_PREFIX: Final = "minmax_"
 """Start of the calibration id of an output rescaled with its p5/p95 calibration (``minmax_<def hash>``)."""
+
+TAG_VALUE_MAX_LENGTH: Final = 255
+"""Longest tag value the database holds (``tags.value``); a longer value from a file is cut to it."""

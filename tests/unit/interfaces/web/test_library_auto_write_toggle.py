@@ -151,3 +151,23 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service.get_pipeline_status.assert_not_called()
         mock_pipeline_service.handle_auto_write_enabled.assert_not_called()
         mock_pipeline_service.handle_auto_write_disabled.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+def test_a_refused_library_update_answers_the_conflict_not_a_bad_request(
+    client: TestClient, mock_library_service: MagicMock
+) -> None:
+    """A change refused because a scan or write runs is a 409 with the current state."""
+    from nomarr.helpers.exceptions import LibraryOperationConflict
+
+    mock_library_service.get_library_by_name.return_value = make_library(auto_write=False)
+    mock_library_service.update_library = MagicMock(
+        side_effect=LibraryOperationConflict("root_path", scan_state="scanning", tag_write_state="not_written")
+    )
+
+    response = client.patch("/api/web/library/Test%20Library", json={"root_path": "other"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["scan_state"] == "scanning"

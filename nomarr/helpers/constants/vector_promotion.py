@@ -2,8 +2,5 @@
 
 from __future__ import annotations
 
-#: A promotion lock older than this (ms) belongs to a crashed worker and is reaped (10 minutes).
-PROMOTION_STALE_LOCK_MS = 600_000
-
-#: How long a worker holds the promotion lock for one backbone, in seconds (30 minutes).
+#: How long a worker holds the promotion lock for one backbone, in seconds (30 minutes). A lock past it belongs to a crashed worker and is reaped.
 PROMOTION_LOCK_TTL_SECONDS = 1800

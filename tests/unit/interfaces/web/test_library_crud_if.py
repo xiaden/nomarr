@@ -131,6 +131,3 @@ class TestLibraryCrudEndpoints:
         assert response.status_code == 409
         assert response.json() == {"detail": "scan task is still running"}
         mock_library_service.delete_library.assert_called_once_with(library)
-
-    # Per-library vector config endpoints removed per ADR-036/037
-    # vector_group_size is now global-only, managed via general config

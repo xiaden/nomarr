@@ -344,3 +344,55 @@ def test_discovery_skips_the_writer_temp_folder_but_not_other_dot_folders(tmp_pa
     result = discover_library_folders(root, [root])
 
     assert {f.rel_path for f in result.folders} == {".Uzu/My Gamecube Broke. (2019)", "Album/.ignore"}
+
+
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+def test_folder_that_lists_nothing_is_not_proof_its_songs_are_gone(tmp_path: Path) -> None:
+    """An unmounted sub-mount or an emptied share folder lists empty; its songs must stay."""
+    from nomarr.components.library.scan_absence_comp import authorize_absent
+
+    root = _make_library(tmp_path)
+    (root / "Artist" / "Album").mkdir(parents=True)  # a mount point with nothing mounted
+    kept = root / "Other"
+    kept.mkdir()
+    (kept / "cover.jpg").write_bytes(b"x")  # other entries: the listing is real
+
+    result = discover_library_folders(root, [root])
+
+    assert "Artist/Album" in result.uninspected_rel_paths
+    assert "Other" not in result.uninspected_rel_paths
+    witness = {
+        "reconciled_folders": result.enumerated_entries,
+        "unreconciled_folders": set(),
+        "vanished_folders": {"Artist/Album"},
+        "uninspected_scope": result.uninspected_rel_paths,
+    }
+    under_empty = authorize_absent(rel_path="Artist/Album/1.flac", absolute_path="/m/Artist/Album/1.flac", **witness)
+    beside_cover = authorize_absent(rel_path="Other/1.flac", absolute_path="/m/Other/1.flac", **witness)
+    assert under_empty.presence == "unknown"
+    assert beside_cover.presence == "absent"
+
+
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+def test_root_holding_only_the_work_folder_is_not_proof_everything_is_gone(tmp_path: Path) -> None:
+    """A mount that came back empty except for Nomarr's own work folder must not wipe the library."""
+    root = _make_library(tmp_path)
+    (root / ".ignore" / ".nomarr").mkdir(parents=True)
+
+    result = discover_library_folders(root, [root])
+
+    assert "" in result.uninspected_rel_paths
+
+
+@pytest.mark.unit
+@pytest.mark.spec("20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone")
+def test_a_folder_that_lists_empty_is_uninspected_not_gone(tmp_path: Path) -> None:
+    root = _make_library(tmp_path)
+    (root / "album").mkdir()
+    (root / "album" / "a.flac").write_bytes(b"x")
+    (root / "unmounted share").mkdir()
+
+    result = discover_library_folders(root, [root])
+
+    assert {f.rel_path for f in result.folders} == {"album"}
+    assert result.uninspected_rel_paths == {"unmounted share"}

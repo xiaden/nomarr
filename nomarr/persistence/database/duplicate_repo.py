@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, func, or_, select, tuple_
+from sqlalchemy import Table, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import FINGERPRINT_PREFIX_CHARS, SONG_RESOLVE_BATCH
@@ -94,49 +94,55 @@ class DuplicateRepository:
     def song_facts(self, keys: Sequence[SongKey], recording_tag: str) -> dict[SongKey, dict[str, Any]]:
         """What the list shows for each song: path, size, length, title, artist, album, recording ID."""
 
-        def first_value(name: str, song_id: Any) -> Any:
-            return (
-                select(func.min(_TAGS.c.value))
-                .select_from(_ST.join(_TAGS, _TAGS.c.id == _ST.c.tag_id))
-                .where(_ST.c.song_id == song_id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
-                .scalar_subquery()
-            )
-
         facts: dict[SongKey, dict[str, Any]] = {}
         with map_persistence_exceptions(self._session):
-            for chunk in _chunks(list(keys), SONG_RESOLVE_BATCH):
-                stmt = select(
-                    _S.c.library_id,
-                    _S.c.normalized_path,
-                    _S.c.path,
-                    _S.c.file_size,
-                    _S.c.duration_seconds,
-                    first_value("title", _S.c.id),
-                    first_value("artist", _S.c.id),
-                    first_value("album", _S.c.id),
-                    first_value(recording_tag, _S.c.id),
-                ).where(tuple_(_S.c.library_id, _S.c.normalized_path).in_(list(chunk)))
-                for r in self._session.execute(stmt):
-                    facts[(int(r[0]), str(r[1]))] = {
-                        "path": str(r[2]),
-                        "file_size": int(r[3] or 0),
-                        "duration_seconds": float(r[4]) if r[4] is not None else None,
-                        "title": r[5] or "",
-                        "artist": r[6] or "",
-                        "album": r[7] or "",
-                        "recording_id": r[8],
+            key_of = {song_id: key for key, song_id in self._ids(keys).items()}
+            for chunk in _chunks(sorted(key_of), SONG_RESOLVE_BATCH):
+                values: dict[int, dict[str, str]] = {}
+                tags = (
+                    select(_ST.c.song_id, _TAGS.c.name, func.min(_TAGS.c.value))
+                    .select_from(_ST.join(_TAGS, _TAGS.c.id == _ST.c.tag_id))
+                    .where(
+                        _ST.c.song_id.in_(chunk),
+                        _TAGS.c.namespace == "default",
+                        _TAGS.c.name.in_(["title", "artist", "album", recording_tag]),
+                    )
+                    .group_by(_ST.c.song_id, _TAGS.c.name)
+                )
+                for song_id, name, value in self._session.execute(tags):
+                    values.setdefault(int(song_id), {})[str(name)] = str(value)
+                rows = select(_S.c.id, _S.c.path, _S.c.file_size, _S.c.duration_seconds).where(_S.c.id.in_(chunk))
+                for r in self._session.execute(rows):
+                    tag = values.get(int(r[0]), {})
+                    facts[key_of[int(r[0])]] = {
+                        "path": str(r[1]),
+                        "file_size": int(r[2] or 0),
+                        "duration_seconds": float(r[3]) if r[3] is not None else None,
+                        "title": tag.get("title", ""),
+                        "artist": tag.get("artist", ""),
+                        "album": tag.get("album", ""),
+                        "recording_id": tag.get(recording_tag),
                     }
         return facts
 
     def _ids(self, keys: Sequence[SongKey]) -> dict[SongKey, int]:
+        """Storage ids of *keys*, one library at a time.
+
+        A list of (library, path) pairs is compared pair by pair with every song once it is long:
+        5,000 pairs of a 46,500-song library ran over 40 s, the same paths of one library 0.2 s.
+        """
+        paths: dict[int, list[str]] = {}
+        for library_id, path in dict.fromkeys(keys):
+            paths.setdefault(library_id, []).append(path)
         found: dict[SongKey, int] = {}
-        for chunk in _chunks(list(keys), SONG_RESOLVE_BATCH):
-            rows = self._session.execute(
-                select(_S.c.id, _S.c.library_id, _S.c.normalized_path).where(
-                    tuple_(_S.c.library_id, _S.c.normalized_path).in_(list(chunk))
+        for library_id, wanted in paths.items():
+            for chunk in _chunks(wanted, SONG_RESOLVE_BATCH):
+                rows = self._session.execute(
+                    select(_S.c.id, _S.c.normalized_path).where(
+                        _S.c.library_id == library_id, _S.c.normalized_path.in_(chunk)
+                    )
                 )
-            )
-            found.update({(int(r[1]), str(r[2])): int(r[0]) for r in rows})
+                found.update({(library_id, str(r[1])): int(r[0]) for r in rows})
         return found
 
     def dismissed_pairs(self, keys: Sequence[SongKey]) -> set[frozenset[SongKey]]:

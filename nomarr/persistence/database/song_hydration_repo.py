@@ -105,13 +105,16 @@ class SongHydrationRepository:
         """Refresh selected file-derived projections without changing lifecycle state.
 
         Tag edges, supplied metadata/duration values, and the observed modified
-        time and size (a scan compares both) are updated atomically. The hydration-admission guard runs inside
-        the same unit of work and raises :class:`LibraryOperationConflict` when
-        the owning library is actively writing tags.
+        time and size (a scan compares both) are updated atomically. Only a tag-write
+        job calls this, so the guard is the physical-write one: it raises
+        :class:`LibraryOperationConflict` while the library is scanning, never
+        because of the write job that is calling.
         """
         with atomic_unit_of_work(self._session):
             if self._pipeline_repo is not None:
-                self.assert_hydration_allowed(song)
+                library = self._library_repo.get_library_by_uuid(song.library.library_uuid)
+                if library is not None:
+                    self._pipeline_repo.assert_physical_write_allowed(int(library["id"]))
             resolved = self._resolve_song_id(song)
             song_id = int(resolved["id"])
             tag_rows = _expand_tag_rows(input.entity_tags)

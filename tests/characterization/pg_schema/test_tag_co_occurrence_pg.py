@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from nomarr.components.tagging.tag_query_comp import count_tag_co_occurrence
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker, MoodAssignments, SongTagAssignment
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
@@ -18,19 +18,26 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
 def test_matrix_counts_songs_carrying_both_tags(db, seed_data) -> None:
     song1, song2, song3 = seed_data["song_identities"][:3]
-    # song1: happy (strict) + rock; song2: sad; song3 (other library): rock + "happy, upbeat".
+    # song1: happy (strict) + rock; song2: sad; song3 (other library): rock + happy + "not happy".
     db.library.replace_song_tags(
         song3,
         [
             SongTagAssignment(name="nom:genre", value="rock", namespace="nom", source="ml"),
-            SongTagAssignment(name="nom:mood-strict", value="happy, upbeat", namespace="nom", source="ml"),
         ],
+    )
+    db.library.tags.replace_mood_tags(
+        song3, MoodAssignments(strict=("happy",), loose=("not happy",)), CalibrationMoodMarker.uncalibrated()
     )
     x = [("nom:mood-strict", "happy"), ("nom:mood-strict", "sad")]
     y = [("nom:genre", "rock"), ("nom:genre", "*"), ("nom:genre", "jazz")]
 
-    # Spec: matrix[j][i] is the songs with both; a mood matches a value containing it; "*" is any value.
+    # Spec: matrix[j][i] is the songs with both; a value matches exactly; "*" is any value.
     assert count_tag_co_occurrence(db, x, y) == [[2, 0], [2, 0], [0, 0]]
+
+    # Spec: "happy" does not count a song tagged "not happy".
+    assert count_tag_co_occurrence(db, [("nom:mood-loose", "happy"), ("nom:mood-loose", "not happy")], y[:1]) == [
+        [0, 1]
+    ]
 
     # Spec: library scope counts only that library's songs.
     lib1 = next(lib for lib in db.library.list_libraries() if lib.library_uuid == song1.library.library_uuid)

@@ -33,10 +33,11 @@ _T = cast("Table", Song.__table__)
 _TAGS = cast("Table", Tag.__table__)
 _SONG_TAGS = cast("Table", SongTag.__table__)
 # Columns an upsert of an existing song never overwrites: its key, when Nomarr first saw
-# it, and its audio fingerprint. A rescan of a modified file re-reads only its tags, so
-# the stored fingerprint still describes its audio; fingerprints are written only by
-# ``set_chromaprint``.
-_KEEP_ON_RESCAN = frozenset({"library_id", "path", "created_at", "chromaprint"})
+# it, its audio fingerprint and the time it was last tagged. A rescan of a modified file
+# re-reads only its tags, so the stored fingerprint still describes its audio;
+# fingerprints are written only by ``set_chromaprint`` and the tag time only by the
+# tag-write path (a scan entry carries none, so overwriting would blank it).
+_KEEP_ON_RESCAN = frozenset({"library_id", "path", "created_at", "chromaprint", "last_tagged_at"})
 
 
 def _row_to_dto(row: Row) -> SongRow:
@@ -247,7 +248,14 @@ class SongRepository:
                 columns = set().union(*(row.keys() for row in rows_data))
                 rows_data = [{column: row.get(column) for column in columns} for row in rows_data]
                 insert_stmt = pg_insert(_T).values(rows_data)
-                set_clause = {col: insert_stmt.excluded[col] for col in columns if col not in _KEEP_ON_RESCAN}
+                set_clause: dict[str, Any] = {
+                    col: insert_stmt.excluded[col] for col in columns if col not in _KEEP_ON_RESCAN
+                }
+                if "duration_seconds" in set_clause:
+                    # A scan reads no audio, so its entry has no duration; keep the stored one.
+                    set_clause["duration_seconds"] = func.coalesce(
+                        insert_stmt.excluded.duration_seconds, _T.c.duration_seconds
+                    )
                 stmt = insert_stmt.on_conflict_do_update(
                     constraint="uq_songs_library_path",
                     set_=set_clause,
@@ -874,6 +882,9 @@ class SongRepository:
     ) -> tuple[list[int], int]:
         """One page of song ids matching ILIKE filters, ordered by artist, album, title.
 
+        Patterns use ``\\`` as the escape character, so callers escape ``%``, ``_`` and
+        ``\\`` in literal text.
+
         Filters match any value of the ``default``-namespace tag. ``text_pattern``
         matches title, artist or album, or only title when an artist or album
         filter is also given. Sorting is case-insensitive with missing values
@@ -887,7 +898,7 @@ class SongRepository:
         lowered = func.lower(tag.value)
 
         def hit(name: str, pattern: str) -> Any:
-            return func.bool_or(and_(tag.name == name, tag.value.ilike(pattern)))
+            return func.bool_or(and_(tag.name == name, tag.value.ilike(pattern, escape="\\")))
 
         columns: list[Any] = [
             _SONG_TAGS.c.song_id.label("song_id"),
