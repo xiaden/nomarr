@@ -11,7 +11,7 @@ Nomarr connects to [Navidrome](https://www.navidrome.org/) in two ways:
 - **From the web UI** (this page): build smart playlists from Nomarr's tags and download them as `.nsp` files, get the `navidrome.toml` snippet that makes Navidrome show Nomarr's tags, and let Nomarr trigger a Navidrome rescan after it writes tags.
 - **Through the Navidrome plugin** (see [nomarr-navidrome-plugin](https://github.com/xiaden/nomarr-navidrome-plugin)): Instant Mix from audio similarity, scheduled personal playlists built from your listening, and one mood mix per mood. The plugin is the part that talks to Navidrome's playlists; Nomarr only returns portable track descriptors (title, artist, album, duration), so Nomarr and Navidrome only need to hold the same songs.
 
-All of the web UI parts live in the **Playlists** area, in six tabs: **Smart playlists**, **Mood mix**, **Song path**, **Song alchemy**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
+The web UI parts live in the **Playlists** area, in six tabs: **Smart playlists**, **Mood mix**, **Song path**, **Song alchemy**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
 
 ---
 
@@ -91,13 +91,38 @@ On the **Mood mix** tab, find a seed song, pick a mood, and Nomarr lists songs t
 
 ### Song path
 
-On the **Song path** tab, pick a start song and an end song and press **Make path**. Nomarr draws a line between the two songs' sound fingerprints, takes evenly spaced points along it, and picks the nearest unused song to each point, then evens out the steps so no hop is much bigger than the others. No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix. **Advanced** sets the length (3 to 200, default 25) and which sound model to walk through (`effnet` or `musicnn`). Use **Download playlist** to get an `.m3u` file.
+On the **Song path** tab, pick a start song and an end song and press **Make path**. Nomarr draws a line between the two songs' sound fingerprints, takes evenly spaced points along it, and picks the nearest unused song to each point, then evens out the steps so no hop is much bigger than the others. No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix. **Advanced** sets the length (3 to 200, default 25), which sound model to walk through (the models listed on the page; the default is the one set by `pp_backbone_id`, `effnet` unless you changed it) and **Seasonal songs** (see below). Use **Download playlist** to get an `.m3u` file.
 
 ### Song alchemy
 
-On the **Song alchemy** tab, pick songs for **More like these** and, optionally, **Less like these**, then press **Make mix**. The target is the sum of the songs to add minus the songs to subtract; the mix is the songs nearest to it, never the songs you picked. **Advanced** sets a weight (0.1 to 10) per song, how many songs, and the sound model.
+On the **Song alchemy** tab, pick songs for **More like these** and, optionally, **Less like these**, then press **Make mix**. The target is the sum of the songs to add minus the songs to subtract; the mix is the songs nearest to it, never the songs you picked. Each side takes up to 20 songs. **Advanced** sets a weight (0.1 to 10, default 1) per song, how many songs (1 to 200, default 50), the sound model and **Seasonal songs**.
 
-The plugin can ask for the same lists with `POST /api/v1/navidrome/song-path` (`start`, `end`, `length`) and `POST /api/v1/navidrome/song-alchemy` (`add`, `subtract`, `count`), each song a portable descriptor with an optional `weight`; the answer has the same shape as `similar-track`.
+**Seasonal songs.** Songs you confirmed as seasonal in Curate (Seasonal tab) are left out of a path or mix by default. The exception: if the start or end song of a path, or any song you add to a mix, is itself a confirmed seasonal song, the path or mix may contain seasonal songs anyway. A song you subtract does not count. Choose **include** to allow them every time.
+
+#### Asking for the same lists from a client
+
+The plugin API has the same two lists, but the Navidrome plugin does not call them yet; they are there for your own scripts and for later plugin versions. Both need the plugin credential (or the API key) as a bearer token and answer like `similar-track`: `{"songs": [{"title", "artist", "album", "album_artist", "duration_ms", "track_number", "disc_number", "year", "nomarr_file_key", "score"}]}`, best first, `score` being the similarity to the previous song (path) or to the target (alchemy).
+
+`POST /api/v1/navidrome/song-path`:
+
+| Field | Type | Description |
+| ------- | ------ | ------------- |
+| `start`, `end` | track descriptor | The first and last song, each a bare descriptor: `artist` is required; `title`, `album`, `album_artist`, `duration_ms`, `track_number`, `disc_number`, `year` and `nomarr_file_key` are optional. Start and end must be different songs |
+| `length` | int | Songs in the path, 3 to 200, default 25 |
+| `backbone_id` | string or null | Sound model; `null` uses `pp_backbone_id` |
+| `seasonal_songs` | `"exclude"` or `"include"` | Default `"exclude"`; see the exception above |
+
+`POST /api/v1/navidrome/song-alchemy`:
+
+| Field | Type | Description |
+| ------- | ------ | ------------- |
+| `add` | object[] | 1 to 20 entries of the form `{"track": {<descriptor>}, "weight": 1.0}`; the weight is 0.1 to 10 and defaults to 1 |
+| `subtract` | object[] | 0 to 20 entries in the same form |
+| `count` | int | Songs in the mix, 1 to 200, default 50 |
+| `backbone_id` | string or null | Sound model; `null` uses `pp_backbone_id` |
+| `seasonal_songs` | `"exclude"` or `"include"` | Default `"exclude"`; see the exception above |
+
+Here the songs are wrapped in `track` because each carries a weight; in `song-path` they are not. A song that is not analysed or not found answers HTTP 404, a missing sound index 503, and any other refused request (for example start and end the same song, or add and subtract cancelling out) 400. `similar-track` takes `count` (1 to 500, default 50), `backbone_id` (default `effnet`) and `seasonal_songs` the same way; `mood-mix` takes `count` (1 to 100) and `seasonal_songs`.
 
 ### Templates, static playlists and plugin pushes
 
@@ -120,6 +145,7 @@ Personal playlists are built from a *taste profile*: genre-scoped clusters deriv
 | `hidden_gems` | Rarely-played songs that match your taste profile |
 | `genre` | One playlist per top genre family (up to `pp_max_genre_playlists`) |
 | `universal` | A broad mix blending all taste dimensions |
+| `seasonal` | A season's own mix, built from your taste restricted to songs you confirmed for that season; `GET /api/v1/navidrome/seasons` lists each season's dates and whether it is in season now |
 
 ### Settings
 
@@ -151,10 +177,12 @@ Request body:
  | Field | Type | Description |
  | ------- | ------ | ------------- |
  | `user_id` | string | Navidrome user identifier (logged only) |
- | `playlist_type` | string | Exactly one of `familiar`, `discovery`, `hidden_gems`, `universal`, `genre` (required) |
+ | `playlist_type` | string | Exactly one of `familiar`, `discovery`, `hidden_gems`, `universal`, `genre`, `seasonal` (required) |
  | `plays` | object[] | Up to 200 plays, most played first (required). Each has `track` (`title` and `artist` required; `album`, `album_artist`, `duration_ms`, `track_number`, `disc_number` optional), `playcount` (int >= 3) and `last_played` (Unix seconds). Nomarr resolves each track to a song; plays that match no song are counted in `missing_songs` |
  | `max_songs` | int or null | Override max songs per playlist; `null` uses config |
  | `min_songs` | int or null | Override min songs per playlist; `null` uses config |
+ | `season` | string | `christmas` or `halloween`; required with `playlist_type` `seasonal` and refused (HTTP 422) with any other type |
+ | `seasonal_songs` | `"exclude"` or `"include"` | Default `"exclude"`: confirmed seasonal songs stay out of the playlist and out of the taste profile |
  | `max_genre_playlists` | int or null | Override max genre playlists (1-25); only with `playlist_type` `genre`, else HTTP 422; `null` uses config |
 
 Returns `status: "ok"` with a list of generated playlists and `missing_songs`, the number of plays that matched no song (0 when all matched), or `status: "no_data"` when there is insufficient play history. Returns HTTP 422 with `status: "misconfigured"` when the Navidrome API user (`navidrome_api_user`) is not configured.
@@ -216,11 +244,21 @@ For programmatic access, Nomarr provides a REST API. Visit `http://localhost:835
  | `/api/web/navidrome/playlist/push` | POST | Resolve opaque `nom1` SongLocator tokens (request `file_ids`) to portable track descriptors (the plugin pushes to Navidrome) |
  | `/api/web/navidrome/template` | GET | List available templates |
  | `/api/web/navidrome/template` | POST | Batch generate from templates |
-  | `/api/web/navidrome/ping` | POST | Test Navidrome connectivity |
+ | `/api/web/navidrome/ping` | POST | Test Navidrome connectivity |
  | `/api/web/navidrome/status` | GET | Check if Navidrome is configured |
+ | `/api/web/song-mix/path` | POST | Song path from two songs |
+ | `/api/web/song-mix/alchemy` | POST | Song alchemy from songs to add and subtract |
+ | `/api/web/song-mix/backbones` | GET | Sound models a path or mix can use, with their song counts |
+ | `/api/web/text-search` | POST | Find songs from a description (By sound tab) |
+ | `/api/web/text-search/status` | GET | Whether text search is installed and ready, and what is left to prepare |
+ | `/api/web/text-search/backfill` | POST | Start making the song vectors (`/backfill/stop` stops it) |
+ | `/api/web/library-map/points` | GET | The library map's points (`/status`, `/build`, `/songs`, `/colours/genre`, `/colours/mood` and `/moods` serve the rest of the tab) |
  | `/api/v1/navidrome/similar-track` | POST | Plugin: tracks similar to a seed descriptor |
  | `/api/v1/navidrome/mood-mix` | POST | Plugin: songs carrying a mood, seeded from a song or play history |
+ | `/api/v1/navidrome/song-path` | POST | A path from one descriptor to another (see Song path) |
+ | `/api/v1/navidrome/song-alchemy` | POST | A mix from weighted songs to add and subtract (see Song alchemy) |
  | `/api/v1/navidrome/playlist/generate` | POST | Plugin: personal playlists (see above) |
+ | `/api/v1/navidrome/seasons` | GET | Plugin: each season's dates, whether it is in season now, and its song count |
  | `/api/v1/navidrome/enroll` | POST | Plugin: trade a one-time enrolment code for a credential |
 
 ---

@@ -19,12 +19,11 @@ from nomarr.components.library.library_song_query_comp import (
 from nomarr.components.library.library_song_state_comp import (
     library_has_tagged_files,
 )
-from nomarr.helpers.constants.db_batches import SONG_INSERT_BATCH
+from nomarr.helpers.constants.db_batches import SONG_DELETE_BATCH, SONG_INSERT_BATCH
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
     SongIdentity,
-    SongRemoval,
     SongScanUpdate,
     SongUpsertInput,
 )
@@ -169,27 +168,21 @@ def upsert_scanned_files(
 def remove_deleted_files(db: Database, library: Library, paths: list[str]) -> int:
     """Bulk-delete files that are no longer on disk.
 
-    Paths are resolved within the scanning library.  Relative paths can be
-    shared by multiple libraries, so an unscoped lookup could delete another
-    library's song.
+    Paths are deleted within the scanning library, ``SONG_DELETE_BATCH`` per
+    set-based statement. Relative paths can be shared by multiple libraries, so an
+    unscoped delete could remove another library's song. Paths with no row are
+    skipped; derived rows go with the song through the foreign-key cascade.
 
     Returns the number of files deleted.
 
     Raises:
-        ValueError: If ``library`` has no ``library_uuid`` to build a locator.
+        ValueError: If ``library`` has no ``library_uuid``.
 
     """
-    library_identity = _library_identity(library)
+    _library_identity(library)  # same up-front contract as the other scan writes
     removed = 0
-    for path in paths:
-        song = db.library.get_song_by_path(path, library)
-        if song is None:
-            continue
-        command = SongRemoval(
-            song_identity=SongIdentity(library=library_identity, normalized_path=song.normalized_path),
-        )
-        if db.library.remove_song(command):
-            removed += 1
+    for start in range(0, len(paths), SONG_DELETE_BATCH):
+        removed += db.library.remove_songs_by_paths(library, paths[start : start + SONG_DELETE_BATCH])
     return removed
 
 

@@ -12,6 +12,7 @@ from nomarr.persistence.database.library_repo import LibraryRepository
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestLibraryRepository:
     """Tests for LibraryRepository CRUD and query methods."""
 
@@ -50,6 +51,7 @@ def _add_library(repo: LibraryRepository, name: str, path: str, *, seed: int = 2
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestLibraryUuidIdentity:
     """The repository round-trips an immutable minted library UUID."""
 

@@ -144,6 +144,10 @@ def _fake_library_path(path: str, db: Any) -> Any:
     return SimpleNamespace(is_valid=lambda: True, absolute=path)
 
 
+def _fake_library_path_in_library(path: str, library_name: str, library_root: str, **_kwargs: Any) -> Any:
+    return SimpleNamespace(is_valid=lambda: True, absolute=path)
+
+
 @contextmanager
 def _patched_scan(
     module: Any,
@@ -302,6 +306,8 @@ def _patched_scan(
         stack.enter_context(patch.object(module, "validate_library_root"))
         stack.enter_context(patch.object(module, "get_folder_rel_paths", return_value=db_folder_paths or set()))
         stack.enter_context(patch.object(module, "get_cached_folders", return_value=cached_folders or {}))
+        if hasattr(module, "get_song_stat_facts"):
+            stack.enter_context(patch.object(module, "get_song_stat_facts", return_value={}))
         stack.enter_context(
             patch.object(
                 module,
@@ -353,7 +359,9 @@ def _patched_scan(
         stack.enter_context(patch.object(module, "update_scan_progress"))
         stack.enter_context(patch.object(module, "mark_scan_completed"))
 
-        stack.enter_context(patch(f"{_MOVEMENT_MODULE}.build_library_path_from_input", side_effect=_fake_library_path))
+        stack.enter_context(
+            patch(f"{_MOVEMENT_MODULE}.build_library_path_in_library", side_effect=_fake_library_path_in_library)
+        )
         mocks.compute_chromaprint = stack.enter_context(
             patch(f"{_MOVEMENT_MODULE}.compute_chromaprint_for_file", side_effect=_compute)
         )
@@ -384,7 +392,7 @@ def workflow(request: pytest.FixtureRequest) -> tuple[Any, Any]:
 
 
 def _folder(rel_path: str, file_count: int = 1) -> SimpleNamespace:
-    return SimpleNamespace(rel_path=rel_path, abs_path=f"/music/{rel_path}", mtime=100, file_count=file_count)
+    return SimpleNamespace(rel_path=rel_path, abs_path=f"/music/{rel_path}", mtime=100, file_count=file_count, files={})
 
 
 def _upsert_paths(mock: MagicMock) -> set[str]:
@@ -423,7 +431,9 @@ def _scanned_paths(mock: MagicMock) -> set[str]:
 
 def _cached_folder(rel_path: str, *, mtime: int = 100, file_count: int = 1) -> SimpleNamespace:
     """A cached folder record matching :func:`_folder` when mtime/count are unchanged."""
-    return SimpleNamespace(rel_path=rel_path, abs_path=f"/music/{rel_path}", mtime=mtime, file_count=file_count)
+    return SimpleNamespace(
+        rel_path=rel_path, abs_path=f"/music/{rel_path}", mtime=mtime, file_count=file_count, files={}
+    )
 
 
 @pytest.mark.unit
@@ -1790,8 +1800,10 @@ def _real_scan_witness(
         stack.enter_context(patch.object(module, "update_scan_progress"))
         stack.enter_context(patch.object(module, "mark_scan_completed"))
         stack.enter_context(
-            patch(f"{scanner_comp.__name__}.build_library_path_from_input", side_effect=_fake_library_path)
+            patch(f"{scanner_comp.__name__}.build_library_path_in_library", side_effect=_fake_library_path_in_library)
         )
+        # No fingerprint can be decoded here (no audio decoder in unit tests): every new file is a miss.
+        stack.enter_context(patch(f"{_MOVEMENT_MODULE}.compute_chromaprint_for_file", return_value=""))
         # The fault channel: folder discovery and the per-file scanner share the
         # ``os`` module, so this injects the mount-level stat failure into BOTH.
         stack.enter_context(patch.object(scanner_comp.os, "stat", _stat))

@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
 
-from nomarr.components.ml.onnx.ml_discovery_comp import discover_backbones
+from nomarr.components.ml.onnx.ml_discovery_comp import discover_vector_backbones
 from nomarr.helpers.vector_params_helper import get_ef_construction
 from nomarr.workflows.platform.promote_and_rebuild_vectors_wf import (
     promote_and_rebuild_workflow,
@@ -112,7 +112,7 @@ class VectorMaintenanceFacade:
 
         """
         stats: list[dict[str, str | int | bool]] = []
-        for backbone_id in discover_backbones(self.models_dir):
+        for backbone_id in discover_vector_backbones(self.models_dir):
             backbone_stats = self.get_hot_cold_stats(backbone_id)
             stats.append(
                 {

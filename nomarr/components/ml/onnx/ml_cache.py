@@ -36,6 +36,8 @@ from nomarr.components.ml.onnx.ml_discovery_comp import (
 )
 from nomarr.components.ml.onnx.ml_pipeline import ONNXPipelineModel
 from nomarr.components.ml.onnx.ml_pipeline_manifest import load_pipeline_manifest
+from nomarr.components.ml.text_search.ml_vibe_audio_comp import VibeAudioModel
+from nomarr.components.ml.text_search.ml_vibe_text_comp import find_vibe_model
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -83,6 +85,9 @@ class ONNXModelCache:
         # Backbone -> its fused waveform-to-outputs graph (ml_pipeline). Such a backbone and
         # its heads are not loaded: the graph replaces them. GPU only; see _discover_pipelines.
         self.pipelines: dict[str, ONNXPipelineModel] = {}
+        # Text search's audio graph, when the vibe model is installed. It is not a backbone: it has
+        # no heads and makes no tags, only a vector per song.
+        self.vibe: VibeAudioModel | None = None
 
     def _discover(self) -> None:
         """Shared discovery logic. Discovers backbone models from filesystem and head models from database. Called by the create() factory."""
@@ -99,6 +104,8 @@ class ONNXModelCache:
         for head in head_list:
             self.heads.setdefault(head.meta.backbone, []).append(head)
         self._discover_pipelines()
+        vibe_files = find_vibe_model(self._models_dir)
+        self.vibe = VibeAudioModel(str(vibe_files.audio), vibe_files.tag) if vibe_files is not None else None
 
         logger.debug(
             "[cache] Discovered %d backbone(s), %d head(s) in %s (device=%s)",
@@ -155,6 +162,25 @@ class ONNXModelCache:
                 yield from head_list
         yield from self.pipelines.values()
 
+    def _load_vibe(self) -> None:
+        """Load text search's audio graph on the cache's device, best effort, after the tagging models.
+
+        Tagging never depends on it, so a GPU the coordinator has no room on leaves it unloaded
+        (no CPU copy inside a GPU worker: every song would then run it on the CPU); any other
+        failure is one warning. The background backfill makes the vectors of songs analysed
+        without it. A rejection or failed load leaves no session and no VRAM promise behind
+        (``load`` registers the promise only to create the session and releases it on failure).
+        """
+        vibe = self.vibe
+        if vibe is None or vibe._session is not None:
+            return
+        try:
+            vibe.load(self._device)
+        except VramFitError:
+            logger.info("[cache] VRAM coordinator rejected GPU for %s — vibe stays unloaded", vibe._path)
+        except Exception:
+            logger.warning("[cache] Vibe model %s failed to load; it stays unloaded", vibe._path, exc_info=True)
+
     def drop_pipeline(self, backbone: str) -> None:
         """Stop using *backbone*'s fused graph (it failed) and load its separate models instead."""
         pipeline = self.pipelines.pop(backbone, None)
@@ -175,14 +201,19 @@ class ONNXModelCache:
 
     @property
     def warm(self) -> bool:
-        """``True`` when every model in the cache has a loaded ONNX session.
+        """``True`` when every tagging model in the cache has a loaded ONNX session.
+
+        Text search's audio graph (:attr:`vibe`) is not counted: tagging never waits for it.
 
         Setting to ``True`` loads all unloaded sessions.  Models that are
         rejected by the VRAM coordinator (GPU headroom exhausted) are
         automatically retried on CPU.  Worker identity and database are
         retrieved from the process-local registry; no arguments required.
 
-        Setting to ``False`` unloads all sessions immediately.
+        After the tagging models, :attr:`vibe` is loaded on the cache's device only; a GPU the
+        coordinator rejects, or a failed load, leaves it unloaded.
+
+        Setting to ``False`` unloads all sessions immediately, vibe's included.
 
         A cache with no models is trivially warm (vacuous truth).
         """
@@ -203,6 +234,7 @@ class ONNXModelCache:
                         m._path,
                     )
                 loaded += 1
+            self._load_vibe()
             logger.debug(
                 "[cache] Warmed %d model(s) (preferred device=%s)",
                 loaded,
@@ -211,6 +243,8 @@ class ONNXModelCache:
         else:
             for m in self._all_models():
                 m.unload()
+            if self.vibe is not None:
+                self.vibe.unload()
             logger.info("[cache] Unloaded all %d models", self.model_count)
 
     @property
@@ -250,6 +284,9 @@ class ONNXModelCache:
             )
             for m in self._all_models():
                 m.device = value
+            if self.vibe is not None:
+                self.vibe.unload()
+                self._load_vibe()
 
     # ------------------------------------------------------------------
     # Informational

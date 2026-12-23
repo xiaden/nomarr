@@ -104,3 +104,21 @@ models/
 
 The app uses a backbone's fused graph on the GPU while every model it was built from is
 installed unchanged; otherwise, and on the CPU, it runs the separate models.
+
+## Text search model (vibe-embed)
+
+`build_resources/models/vibe/` is **not** committed and is **not** Essentia. It holds the model
+text search uses, [vibe-embed v1.2](https://huggingface.co/Divi19/vibe-embed): an audio encoder
+(EfficientAT mn20, 32 kHz, 10 s windows) and a text encoder (Qwen3-Embedding-0.6B, 8-bit weights,
+CPU) that put songs and descriptions in one 512-number space.
+
+| | |
+| --- | --- |
+| Licence | Apache-2.0 for the model files; EfficientAT code MIT; Qwen3-Embedding-0.6B Apache-2.0. Not the Essentia licence above: no non-commercial term applies to these files |
+| Training music | CC0, CC BY and public-domain songs (Jamendo, Free Music Archive); the credit list is `vibe/CREDITS.csv` |
+| Changes by Nomarr | none: the files are used as published |
+| Size | about 0.9 GB (text encoder 815 MB, audio encoder 72 MB) |
+| Fetched by | `scripts/tools/fetch_vibe_model.py <models-dir>`, from one pinned revision with a SHA-256 for every file; the dockerfile's `vibe-model` stage runs it. It ends by writing `vibe/manifest.json` (revision and each file's hash); the model's version tag is a hash of that manifest and `config.json`, and a folder without the manifest counts as not installed |
+
+Without the folder, text search is off and nothing else changes. The folder is left out of the
+model suite hash (`compute_model_suite_hash`), so installing it never queues a re-analysis.

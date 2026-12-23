@@ -137,6 +137,19 @@ def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows
     assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 3
 
 
+@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.parametrize("move_ok", [True, False])
+def test_only_a_file_put_in_place_queues_its_folder_for_lidarr(library_root: Path, move_ok: bool) -> None:
+    db = _db([_song(library_root, "Band/a.flac")], move_ok=move_ok)
+    db.app.get_config_option.return_value.value = "true"  # the Lidarr connection is on
+    db.lidarr.queue_folders.return_value = 1
+
+    _run(db, library_root)
+
+    queued = [folder for call in db.lidarr.queue_folders.call_args_list for folder in call.args[0]]
+    assert queued == ([str(library_root / "Band")] if move_ok else [])
+
+
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_when_the_database_move_fails_the_original_stays(library_root: Path, caplog: pytest.LogCaptureFixture) -> None:

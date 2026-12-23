@@ -24,7 +24,7 @@ from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +44,18 @@ class FolderMetadata:
     mtime: int  # Modification time in milliseconds
     file_count: int  # Number of audio files
     failed_count: int = 0  # Audio entries that could not be individually stat'd
+    # Audio file name -> (modified time in ms, size in bytes), as ``scan_folder_files``
+    # computes them, so a quick scan can tell a file rewritten in place from an unchanged one.
+    files: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class FolderMeasurement:
-    """Audio-file measurement for one folder: count plus per-entry failures."""
+    """Audio-file measurement for one folder: count, per-entry failures, per-file facts."""
 
     file_count: int
     failed_count: int
+    files: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -82,11 +86,13 @@ def discover_library_folders(
 ) -> FolderDiscovery:
     """Walk the filesystem and discover all folders containing audio files.
 
-    Pure discovery — no cache comparison, no scan policy decisions.
+    Pure discovery — no cache comparison, no scan policy decisions. Each folder is
+    measured from the names ``os.walk`` already listed (one listing per directory,
+    one stat per audio entry).
 
     Discovery failures are explicit rather than silent: a directory that cannot
     be walked (``os.walk`` ``onerror``) or measured (``OSError`` from either
-    ``_get_folder_mtime`` or ``_count_audio_files_in_folder``) is recorded in
+    ``_get_folder_mtime`` or ``_measure_audio_names``) is recorded in
     ``uninspected_rel_paths`` so callers never infer its absence. Successful
     discovery is unchanged.
 
@@ -120,8 +126,8 @@ def discover_library_folders(
             _record_uninspected(error.filename)
         logger.warning("Cannot walk folder %s: %s", error.filename, error)
 
-    def _measure(dirpath: str) -> tuple[int, FolderMeasurement]:
-        return _get_folder_mtime(dirpath), _count_audio_files_in_folder(dirpath)
+    def _measure(dirpath: str, names: tuple[str, ...]) -> tuple[int, FolderMeasurement]:
+        return _get_folder_mtime(dirpath), _measure_audio_names(dirpath, names)
 
     found = 0
     found_lock = threading.Lock()
@@ -152,7 +158,9 @@ def discover_library_folders(
                     dirnames.remove(
                         SHARED_IGNORE_DIR_NAME
                     )  # other programs' files and Nomarr's work folder, never songs
-                measured = pool.submit(_measure, dirpath)
+                # ``os.walk`` already listed this directory: measure from its names
+                # (folders too, since a folder named like audio is a failed entry).
+                measured = pool.submit(_measure, dirpath, (*dirnames, *filenames))
                 measured.add_done_callback(_count_found)
                 walked.append((dirpath, frozenset(dirnames) | frozenset(filenames), measured))
                 _report()
@@ -181,6 +189,7 @@ def discover_library_folders(
                     mtime=folder_mtime,
                     file_count=measurement.file_count,
                     failed_count=measurement.failed_count,
+                    files=measurement.files,
                 ),
             )
 
@@ -209,18 +218,27 @@ def _get_folder_mtime(folder_path: str) -> int:
 
 
 def _count_audio_files_in_folder(folder_path: str) -> FolderMeasurement:
-    """Measure audio entries in one folder (non-recursive), one stat per entry.
+    """List one folder and measure its audio entries (for callers outside a walk)."""
+    return _measure_audio_names(folder_path, os.listdir(folder_path))
 
-    A directory-listing failure, or a mount/storage-level per-entry ``os.stat``
-    failure (``storage_unavailable``, ``unconfirmed_missing``, ``transient_io``),
-    deliberately propagates so discovery can record the folder as uninspected
-    rather than treating an inaccessible directory as empty. An isolated
+
+def _measure_audio_names(folder_path: str, names: Iterable[str]) -> FolderMeasurement:
+    """Measure the audio entries among *names* of one folder, one stat per entry.
+
+    Each regular file's modified time (ms) and size are taken from that stat exactly
+    as ``scan_folder_files`` takes them, and returned per file name.
+
+    A mount/storage-level per-entry ``os.stat`` failure (``storage_unavailable``,
+    ``unconfirmed_missing``, ``transient_io``) deliberately propagates so discovery
+    can record the folder as uninspected rather than treating an inaccessible
+    directory as empty. An isolated
     per-entry failure increments ``failed_count`` while the folder stays
     reconciled; a non-regular entry is likewise a per-entry failure.
     """
     file_count = 0
     failed_count = 0
-    for name in os.listdir(folder_path):
+    files: dict[str, tuple[int, int]] = {}
+    for name in names:
         if not is_audio_file(name):
             continue
         try:
@@ -232,9 +250,10 @@ def _count_audio_files_in_folder(folder_path: str) -> FolderMeasurement:
             continue
         if stat.S_ISREG(entry_stat.st_mode):
             file_count += 1
+            files[name] = (int(entry_stat.st_mtime * 1000), entry_stat.st_size)
         else:
             failed_count += 1
-    return FolderMeasurement(file_count=file_count, failed_count=failed_count)
+    return FolderMeasurement(file_count=file_count, failed_count=failed_count, files=files)
 
 
 def _compute_folder_path(absolute_folder: Path, library_root: Path) -> str:

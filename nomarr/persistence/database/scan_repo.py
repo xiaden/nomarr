@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 from sqlalchemy import Table, delete, func, select, update
 
 from nomarr.helpers.dto.repo_dto import LibraryScanRow
+from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.library_scan import LibraryScan
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import (
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
 _T = cast("Table", LibraryScan.__table__)
+_LIBRARY_T = cast("Table", Library.__table__)
 
 # Columns on the ``library_scans`` table.  Payloads use the canonical
 # ``LibraryScanRow`` names; unknown keys are dropped at the write boundary so
@@ -138,6 +140,30 @@ class ScanRepository:
             .values(**filtered)
             .returning(_T.c.id)
         )
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                updated = self._session.execute(stmt).fetchone() is not None
+            self._session.commit()
+        return updated
+
+    def update_latest_scan_by_library_key(
+        self,
+        name: str,
+        root_path: str,
+        fields: dict[str, Any],
+    ) -> bool:
+        """Update the latest scan of the library with natural key ``(name, root_path)``.
+
+        One SQL statement resolves the library, finds its latest scan and writes
+        *fields*, so a progress heartbeat costs one round trip. Returns ``False``
+        when no row was updated (no such library, or no scan yet).
+        """
+        filtered = {key: value for key, value in fields.items() if key in _SCAN_COLUMNS}
+        library_id = (
+            select(_LIBRARY_T.c.id).where(_LIBRARY_T.c.name == name, _LIBRARY_T.c.path == root_path).scalar_subquery()
+        )
+        latest_scan_id = select(func.max(_T.c.id)).where(_T.c.library_id == library_id).scalar_subquery()
+        stmt = update(_T).where(_T.c.id == latest_scan_id).values(**filtered).returning(_T.c.id)
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 updated = self._session.execute(stmt).fetchone() is not None

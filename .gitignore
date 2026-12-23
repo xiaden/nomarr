@@ -193,3 +193,5 @@ build_resources/models/musicnn/heads/softmax/mood_head_weights.json
 
 # Derived at image build (dockerfile `pipelines` stage) by scripts/tools/build_pipeline_models.py
 build_resources/models/*/pipeline/
+# Text search's model: fetched at image build by scripts/tools/fetch_vibe_model.py
+build_resources/models/vibe/

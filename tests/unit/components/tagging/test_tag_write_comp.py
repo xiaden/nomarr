@@ -34,7 +34,7 @@ def _song_identity(song_id: int) -> SongIdentity:
 class TestSetSongTags:
     """Tests for set_song_tags."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_replaces_requested_tag_name_and_keeps_other_tags(self) -> None:
@@ -56,7 +56,7 @@ class TestSetSongTags:
             ],
         )
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_empty_values_remove_only_requested_name(self) -> None:
@@ -78,7 +78,7 @@ class TestSetSongTags:
 class TestSetSongTagsBatch:
     """Tests for set_song_tags_batch."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_an_entry_namespace_is_the_namespace_its_values_are_stored_in(self) -> None:

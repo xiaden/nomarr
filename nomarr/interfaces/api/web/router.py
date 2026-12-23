@@ -37,6 +37,7 @@ from nomarr.interfaces.api.web import song_mix_if as song_mix
 from nomarr.interfaces.api.web import songs_if as songs
 from nomarr.interfaces.api.web import tag_curation_if as tag_curation
 from nomarr.interfaces.api.web import tags_if as tags
+from nomarr.interfaces.api.web import text_search_if as text_search
 from nomarr.interfaces.api.web import vectors_if as vectors
 
 # Create combined router with /api/web prefix for all browser-facing endpoints
@@ -65,6 +66,7 @@ router.include_router(library_scan.router)
 router.include_router(metadata.router)
 router.include_router(ml.router)
 router.include_router(mood_mix.router)
+router.include_router(text_search.router)
 router.include_router(navidrome.router)
 router.include_router(playlist_import.router)
 router.include_router(tag_curation.router)

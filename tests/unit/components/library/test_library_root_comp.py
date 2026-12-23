@@ -169,7 +169,8 @@ def test_disjoint_library_root_does_not_raise(tmp_path: Path) -> None:
     existing = Library(name="existing", root_path=str(first))
     db.library.list_libraries.return_value = [existing]
 
-    ensure_no_overlapping_library_root(db, str(second))
+    assert ensure_no_overlapping_library_root(db, str(second)) is None
+    db.library.list_libraries.assert_called_once()
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")

@@ -304,3 +304,21 @@ class PushStaticPlaylistResponse(BaseModel):
     track_count: int = Field(..., description="Number of tracks resolved")
     missing_songs: int = Field(0, description="Requested songs that are no longer in the library")
     refused_songs: int = Field(0, description="Requested song tokens that are malformed")
+
+
+class SeasonResponse(BaseModel):
+    """One season: its dates (MM-DD, the end may fall in the next year), whether it is in season now, and its songs."""
+
+    season: str
+    label: str
+    start: str
+    end: str
+    in_season: bool
+    days_until_start: int
+    songs: int
+
+
+class SeasonsResponse(BaseModel):
+    """The seasons Nomarr knows, with the dates the admin set."""
+
+    seasons: list[SeasonResponse]

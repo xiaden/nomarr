@@ -314,10 +314,22 @@ export const LICENSES: { title: string; body: ReactNode }[] = [
     title: "Modified models",
     body: (
       <>
-        On the GPU, Nomarr runs adapted versions of these models, under the same licence. Each one combines a model with
-        its mood and style classifiers in a single graph, which also computes the spectrogram. The musicnn version also
-        runs in half precision, and two of its layers are rewritten as an equivalent matrix product. The full list of
-        changes is in <code>models/README.md</code> and in each graph's <code>pipeline.json</code>.
+        On the GPU, Nomarr runs adapted versions of the Essentia models, under the same licence. Each one combines a
+        model with its mood and style classifiers in a single graph, which also computes the spectrogram. The musicnn
+        version also runs in half precision, and two of its layers are rewritten as an equivalent matrix product. The
+        full list of changes is in <code>models/README.md</code> and in each graph's <code>pipeline.json</code>.
+      </>
+    ),
+  },
+  {
+    title: "Text search model",
+    body: (
+      <>
+        Search by description uses the vibe-embed model by Divi19 (Apache-2.0). It is built from EfficientAT (MIT) and
+        Qwen3-Embedding-0.6B (Apache-2.0), and was trained on CC0, CC BY and public-domain songs. Nomarr does not change
+        its files; they are downloaded as they are and checked. The Essentia licence does not cover it. The credit list
+        for the training songs is <code>CREDITS.csv</code> in the model folder (<code>models/vibe/</code>); the licences
+        are in <code>NOTICE</code>.
       </>
     ),
   },

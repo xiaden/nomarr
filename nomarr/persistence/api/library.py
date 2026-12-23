@@ -352,6 +352,9 @@ class LibraryDb:
     def count_songs_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
         return self._songs.count_songs_in_all_states(states, library=library)
 
+    def list_song_paths_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> list[str]:
+        return self._songs.list_song_paths_in_all_states(states, library=library)
+
     def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[str, str], int]:
         return self._songs.count_songs_in_states_by_library(states)
 
@@ -379,8 +382,10 @@ class LibraryDb:
         """Forward bounded chromaprint matches with explicit completeness."""
         return self._songs.list_library_songs_by_chromaprint(library, chromaprint, limit=limit)
 
-    def refresh_hydrated_song(self, song: SongIdentity, input: HydrateSongInput, modified_time_ms: int) -> None:
-        return self._songs.refresh_hydrated_song(song, input, modified_time_ms)
+    def refresh_hydrated_song(
+        self, song: SongIdentity, input: HydrateSongInput, modified_time_ms: int, file_size: int
+    ) -> None:
+        return self._songs.refresh_hydrated_song(song, input, modified_time_ms, file_size)
 
     def replace_song_for_reimport(self, song: SongIdentity, replacement: SongReplacementInput) -> SongIdentity:
         return self._songs.replace_song_for_reimport(song, replacement)
@@ -425,8 +430,14 @@ class LibraryDb:
     def remove_song_by_path(self, path: str, library: Library) -> None:
         return self._songs.remove_song_by_path(path, library)
 
+    def remove_songs_by_paths(self, library: Library, paths: list[str]) -> int:
+        return self._songs.remove_songs_by_paths(library, paths)
+
     def list_existing_song_paths(self, library: Library, paths: list[str]) -> list[str]:
         return self._songs.list_existing_song_paths(library, paths)
+
+    def list_song_stat_facts(self, library: Library) -> dict[str, tuple[int, int]]:
+        return self._songs.list_song_stat_facts(library)
 
     def get_folder(self, library: Library, folder_path: str) -> LibraryFolder | None:
         return self._songs.get_folder(library, folder_path)
@@ -719,8 +730,8 @@ class LibraryDb:
         progress: int | None = None,
         total: int | None = None,
         scan_error: str | None = None,
-    ) -> LibraryScan:
-        return self._scans.record_scan_progress(
+    ) -> None:
+        self._scans.record_scan_progress(
             library,
             heartbeat_at=heartbeat_at,
             status=status,

@@ -334,21 +334,19 @@ class PipelineRepository:
         *state_key* is one of the four axis keys from ``PIPELINE_AXIS_FIELDS``
         (``scan_state``/``ml_state``/``calibration_state``/``tag_write_state``);
         each row stores its state as ``state_data`` shaped ``{"state": <pole_value>}``.
-        Missing rows use the same default state as higher-level reads. Matching
-        compares ``state_data["state"] == state_value`` on the Python side to
-        avoid the PostgreSQL ``@>`` operator, which is not available on SQLite.
-        Works identically on both backends.
+        Missing rows, and rows without a ``"state"`` entry, use the same default
+        state as higher-level reads.
         """
         with map_persistence_exceptions(self._session):
-            stmt = select(_L.c.id, _T.c.state_data).select_from(
-                _L.outerjoin(
-                    _T,
-                    and_(_T.c.library_id == _L.c.id, _T.c.state_key == state_key),
+            current_state = func.coalesce(_T.c.state_data["state"].astext, PIPELINE_DEFAULTS[state_key])
+            stmt = (
+                select(_L.c.id)
+                .select_from(
+                    _L.outerjoin(
+                        _T,
+                        and_(_T.c.library_id == _L.c.id, _T.c.state_key == state_key),
+                    )
                 )
+                .where(current_state == state_value)
             )
-            result = self._session.execute(stmt)
-            return [
-                row._mapping["id"]
-                for row in result.all()
-                if (row._mapping["state_data"] or {}).get("state", PIPELINE_DEFAULTS[state_key]) == state_value
-            ]
+            return [row._mapping["id"] for row in self._session.execute(stmt).all()]

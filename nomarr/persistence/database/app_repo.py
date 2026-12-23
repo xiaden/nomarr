@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import ColumnElement, Table, delete, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from nomarr.helpers.constants.file_states import STATE_ERRORED, STATE_PROCESSED
 from nomarr.helpers.dataclasses.app_dataclasses import (
@@ -999,10 +998,7 @@ class AppRepository:
         Runs the delete in a single transaction that first locks the matching
         rows with ``SELECT ... FOR UPDATE``. This eliminates the read-
         modify-write race of the old adapter release (list-all, match,
-        delete-by-id): concurrent releases can no longer miss rows. SQLite
-        ignores ``FOR UPDATE`` (no-op) — the atomic no-stale semantics are
-        still exercised by the concurrent integration test; true row-locking
-        requires PostgreSQL (Docker, deferred).
+        delete-by-id): concurrent releases can no longer miss rows.
         """
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
@@ -1071,30 +1067,11 @@ class AppRepository:
             }
             policy_data = _WRP.c.policy_data
             restart_count = func.coalesce(policy_data["restart_count"].as_integer(), 0) + 1
-            restart_value: Any
-            timestamp_value: Any
-            dialect_name = self._session.get_bind().dialect.name
-            if dialect_name == "postgresql":
-                set_json = func.jsonb_set
-                path_restart = "{restart_count}"
-                path_last = "{last_restart_wall_ms}"
-                path_updated = "{updated_at_wall_ms}"
-                restart_value = func.to_jsonb(restart_count)
-                timestamp_value = func.to_jsonb(timestamp_wall_ms)
-            else:
-                set_json = func.json_set
-                path_restart = "$.restart_count"
-                path_last = "$.last_restart_wall_ms"
-                path_updated = "$.updated_at_wall_ms"
-                restart_value = restart_count
-                timestamp_value = timestamp_wall_ms
-
-            updated_data = set_json(policy_data, path_restart, restart_value)
-            updated_data = set_json(updated_data, path_last, timestamp_value)
-            updated_data = set_json(updated_data, path_updated, timestamp_value)
-            insert_factory = pg_insert if dialect_name == "postgresql" else sqlite_insert
+            updated_data = func.jsonb_set(policy_data, "{restart_count}", func.to_jsonb(restart_count))
+            updated_data = func.jsonb_set(updated_data, "{last_restart_wall_ms}", func.to_jsonb(timestamp_wall_ms))
+            updated_data = func.jsonb_set(updated_data, "{updated_at_wall_ms}", func.to_jsonb(timestamp_wall_ms))
             stmt = (
-                insert_factory(_WRP)
+                pg_insert(_WRP)
                 .values(component_id=component_id, policy_data=initial_data)
                 .on_conflict_do_update(
                     index_elements=[_WRP.c.component_id],

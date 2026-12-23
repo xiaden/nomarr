@@ -53,8 +53,7 @@ def _make_library(**overrides: Any) -> LibraryDict:
 class TestComputeWorkStatus:
     """Tests for compute_work_status."""
 
-    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
-    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
     def test_pipeline_libraries_populated_from_pipeline_states(self) -> None:
         """Library in pipeline_states gets its state reflected in result."""

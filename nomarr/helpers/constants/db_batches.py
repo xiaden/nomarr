@@ -20,6 +20,11 @@ SONG_RESOLVE_BATCH = 5000
 #: New songs inserted per transaction. 500 held row locks 441 ms; 1,000 held 1.5 s.
 SONG_INSERT_BATCH = 500
 
+#: Songs deleted per statement and transaction by a scan's cleanup. Each deleted song cascades
+#: to its tag assignments, states and vectors, so the chunk is kept at the insert batch size
+#: to bound how long one transaction holds those row locks.
+SONG_DELETE_BATCH = 500
+
 #: Embeddings moved from the hot to the cold tier per statement. Each row is also added
 #: to the cold HNSW index: 200 rows took 430-480 ms, 250 took 530-550 ms, 1,000 took 2.4 s.
 VECTOR_DRAIN_BATCH = 200
@@ -33,3 +38,6 @@ LIBRARY_CLEAR_LOCK_TIMEOUT_MS = 1000
 #: took 0.7 s on the production-size library and found 915 groups where whole values give 911 (the
 #: candidates are then compared in full).
 FINGERPRINT_PREFIX_CHARS = 120
+
+#: Song paths per query when counting which of a list of songs still lack a vector.
+MISSING_VECTOR_PATH_CHUNK = 1000

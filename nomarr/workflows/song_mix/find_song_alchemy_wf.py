@@ -49,7 +49,7 @@ def _vectors(
         if not SONG_ALCHEMY_MIN_WEIGHT <= weight <= SONG_ALCHEMY_MAX_WEIGHT:
             msg = f"A weight is between {SONG_ALCHEMY_MIN_WEIGHT} and {SONG_ALCHEMY_MAX_WEIGHT}; got {weight}."
             raise ValueError(msg)
-        stored = db.ml.get_song_vector(backbone_id, song)
+        stored = db.ml.get_song_vector(backbone_id, song, include_hot=True)
         if stored is None:
             msg = f"No {backbone_id} vector stored for {song.normalized_path}; analyse it first."
             raise SongMixSeedError(msg)

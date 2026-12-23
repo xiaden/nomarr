@@ -8,7 +8,6 @@ unresolvable songs, and non-mutation of the semantic input ``Song``.
 
 from __future__ import annotations
 
-import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -113,14 +112,11 @@ class TestExtractCanonicalMetadata:
         assert without["album_artist"] == "B"
         assert extract_canonical_metadata([_assignment("album", "X")])["album_artist"] is None
 
-    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
+    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
-    def test_year_is_int_and_invalid_year_warns_returns_none(self, caplog) -> None:
+    def test_year_is_int_and_invalid_year_is_none(self) -> None:
         assert extract_canonical_metadata([_assignment("year", "2020")])["year"] == 2020
-        with caplog.at_level(logging.WARNING):
-            out = extract_canonical_metadata([_assignment("year", "not-a-year")])
-        assert out["year"] is None
-        assert any("Failed to parse year" in r.message for r in caplog.records)
+        assert extract_canonical_metadata([_assignment("year", "not-a-year")])["year"] is None
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit

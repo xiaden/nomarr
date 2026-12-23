@@ -10,7 +10,7 @@ per the tag-curation lifecycle contract.
 
 These are persistence/integration tests (marker ``requires_database``); they
 run in the ``database-tests`` CI tier. Locally they run against a bootstrapped
-PostgreSQL 17 via ``NOMARR_TEST_DB_URL`` (see ``conftest.py``).
+PostgreSQL 17 via ``NOMARR_TEST_DATABASE_URL`` (see ``conftest.py``).
 """
 
 from __future__ import annotations

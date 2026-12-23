@@ -29,6 +29,7 @@ def _insert_model(session, model_id: str = "cal_model") -> str:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestCalibrationRepo:
     """Tests for CalibrationRepo CRUD and query methods."""
 

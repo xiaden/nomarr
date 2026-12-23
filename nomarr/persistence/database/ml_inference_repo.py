@@ -19,8 +19,9 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import Table, delete, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from nomarr.helpers.exceptions import EntityNotFoundError
+from nomarr.helpers.exceptions import DuplicateEntityError, EntityNotFoundError
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.database.embedding_stream_repo import upsert_statement
 from nomarr.persistence.models.embedding import Embedding
@@ -92,8 +93,11 @@ class MlInferenceRepo:
 
         Raises:
             EntityNotFoundError: If *song* cannot be resolved to a storage row.
+            DuplicateEntityError: If *vectors* holds more than one vector (a song has one
+                vector per backbone); nothing is written.
         """
         try:
+            self._require_one_vector_per_backbone([(backbone, vectors)])
             with map_persistence_exceptions(self._session):
                 song_id = self._resolve_song_id(song)
                 with self._session.begin_nested():
@@ -137,6 +141,7 @@ class MlInferenceRepo:
         backbone's vectors and embedding stream are replaced, and it commits once.
         """
         try:
+            self._require_one_vector_per_backbone([(part.backbone, part.vectors) for part in backbones])
             with map_persistence_exceptions(self._session):
                 song_id = self._resolve_song_id(song)
                 with self._session.begin_nested():
@@ -166,6 +171,20 @@ class MlInferenceRepo:
                 self._session.commit()
         except BaseException:
             # Same recovery as replace_song_inference_results: roll back the whole unit.
+            with suppress(BaseException):
+                self._session.rollback()
+            raise
+
+    def replace_song_backbone_vector(self, song: SongIdentity, backbone: str, vector: BackboneVectorWrite) -> None:
+        """Replace one song's vector for one backbone and nothing else (its output streams stay)."""
+        try:
+            with map_persistence_exceptions(self._session):
+                song_id = self._resolve_song_id(song)
+                with self._session.begin_nested():
+                    self._delete_vectors_for_song_backbone(song_id, backbone)
+                    self._insert_vector(song_id, backbone, vector)
+                self._session.commit()
+        except BaseException:
             with suppress(BaseException):
                 self._session.rollback()
             raise
@@ -206,6 +225,22 @@ class MlInferenceRepo:
             )
         remember(song, int(song_id))
         return int(song_id)
+
+    @staticmethod
+    def _require_one_vector_per_backbone(commands: Sequence[tuple[str, Sequence[BackboneVectorWrite]]]) -> None:
+        """Refuse a command that carries more than one vector for the same backbone.
+
+        A song has one vector per backbone. Writing is an upsert (so two concurrent writers of
+        one song's vector both succeed), which would otherwise accept two vectors for the same
+        backbone in one command and keep the last silently. Called before anything is written,
+        by every aggregate path that takes a list of vectors, over ``(backbone, vectors)`` pairs.
+        """
+        counts: dict[str, int] = {}
+        for backbone, vectors in commands:
+            counts[backbone] = counts.get(backbone, 0) + len(vectors)
+        repeated = sorted(backbone for backbone, count in counts.items() if count > 1)
+        if repeated:
+            raise DuplicateEntityError(f"More than one vector for the same backbone in one write: {repeated}")
 
     def _delete_vectors_for_song_backbone(self, song_id: int, backbone: str) -> None:
         """Delete only the ``(song_id, backbone)`` vector scope (no commit)."""
@@ -248,24 +283,35 @@ class MlInferenceRepo:
         self._session.execute(stmt)
 
     def _insert_vector(self, song_id: int, backbone: str, cmd: BackboneVectorWrite) -> None:
-        """Insert one embedding row from a typed command (no commit)."""
+        """Write one embedding row from a typed command (no commit).
+
+        An upsert on ``(song_id, backbone_id)`` that sets every column the insert sets, tier
+        included: two writers of the same song's vector (the analysis worker and the vibe backfill)
+        can both pass their delete, and the later one then replaces the row instead of failing on
+        the unique key and rolling back its whole write.
+        """
         now = now_ms().value
         embedding = list(cmd.vector)
-        stmt = insert(_T_VECTOR).values(
-            song_id=song_id,
-            backbone_id=backbone,
+        values = {
+            "song_id": song_id,
+            "backbone_id": backbone,
             # The semantic suite hash (model_suite_hash) is mapped to the
             # persisted model_id column (preservation oracle); the persisted
             # model_suite_hash column stays "" exactly as the legacy path wrote it.
-            model_id=cmd.model_suite_hash,
-            embed_dim=len(cmd.vector),
-            model_suite_hash="",
-            num_segments=cmd.num_segments,
-            segmentation_hash=None,
-            embedding=embedding,
-            genres=list(cmd.genres) if cmd.genres is not None else None,
-            tier="hot",
-            created_at=now,
-            updated_at=now,
+            "model_id": cmd.model_suite_hash,
+            "embed_dim": len(cmd.vector),
+            "model_suite_hash": "",
+            "num_segments": cmd.num_segments,
+            "segmentation_hash": None,
+            "embedding": embedding,
+            "genres": list(cmd.genres) if cmd.genres is not None else None,
+            "tier": "hot",
+            "created_at": now,
+            "updated_at": now,
+        }
+        stmt = pg_insert(_T_VECTOR).values(**values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[_T_VECTOR.c.song_id, _T_VECTOR.c.backbone_id],
+            set_={column: stmt.excluded[column] for column in values if column not in ("song_id", "backbone_id")},
         )
         self._session.execute(stmt)

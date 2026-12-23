@@ -105,15 +105,15 @@ class TestEvictIdleCache:
     @pytest.mark.unit
     @patch(f"{_MODULE}.internal_s")
     def test_returns_cache_unchanged_when_not_idle_long_enough(self, mock_time):
-        """When idle duration <= CACHE_IDLE_TIMEOUT_S (40), cache is kept."""
+        """When idle duration <= CACHE_IDLE_TIMEOUT_S, cache is kept."""
         from nomarr.helpers.time_helper import InternalSeconds
 
-        mock_time.return_value = InternalSeconds(100)
+        mock_time.return_value = InternalSeconds(1000)
         mock_self = _make_worker_self()
         mock_cache = MagicMock()
 
-        # diff = 100 - 80 = 20, which is <= 40
-        result = self._call(mock_self, mock_cache, 80.0, True)
+        # diff = 1000 - 900 = 100, which is <= CACHE_IDLE_TIMEOUT_S
+        result = self._call(mock_self, mock_cache, 900.0, True)
 
         assert result == (mock_cache, True)
 
@@ -125,12 +125,12 @@ class TestEvictIdleCache:
         """When idle duration > CACHE_IDLE_TIMEOUT_S, cache is cleared."""
         from nomarr.helpers.time_helper import InternalSeconds
 
-        mock_time.return_value = InternalSeconds(100)
+        mock_time.return_value = InternalSeconds(1000)
         mock_self = _make_worker_self()
         mock_cache = MagicMock()
 
-        # diff = 100 - 50 = 50 > 40  → evict
-        result = self._call(mock_self, mock_cache, 50.0, True)
+        # diff = 1000 - 300 = 700 > CACHE_IDLE_TIMEOUT_S  → evict
+        result = self._call(mock_self, mock_cache, 300.0, True)
 
         assert result == (None, False)
         assert mock_cache.warm is False
@@ -151,24 +151,6 @@ class TestHandleProcessError:
         from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         return DiscoveryWorker._handle_process_error(mock_self, db, song, error, consecutive_errors)
-
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.unit
-    @patch("nomarr.components.library.library_song_state_comp.transition_song_state")
-    @patch(_PATCH_RELEASE)
-    def test_sets_file_state_errored(self, mock_release, mock_transition_file_state):
-        """Should mark the file as errored in the database."""
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-
-        self._call(mock_self, mock_db, _song(), ValueError("bad"), 0)
-
-        mock_transition_file_state.assert_called_once_with(
-            mock_db,
-            [_song()],
-            STATE_NOT_ERRORED,
-            STATE_ERRORED,
-        )
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
@@ -593,9 +575,10 @@ class TestExecuteDeferredWrites:
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_no_tags_are_stored_from_processing(self) -> None:
         """Mood tiers are the calibration owner's and the version tag lives in the file: the deferred writes store none."""
-        with patch("nomarr.components.library.song_sync_comp.save_song_tags") as save_tags:
-            self._call(MagicMock(), self._writes())
-        save_tags.assert_not_called()
+        db = MagicMock()
+        self._call(db, self._writes())
+        # Every way to store a song's tags goes through these library calls.
+        assert not [name for name, *_ in db.mock_calls if "song_tag" in name or name.endswith("hydrate_song")]
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")

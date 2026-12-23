@@ -12,7 +12,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, Float, and_, case, cast, delete, exists, func, literal, select, update
+from sqlalchemy import BigInteger, Float, case, cast, delete, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
@@ -614,29 +614,14 @@ class SongTagRepository:
     # ── numeric tag search ─────────────────────────────────────
 
     @staticmethod
-    def _guarded_numeric_value(value_col: Any, dialect_name: str):
+    def _guarded_numeric_value(value_col: Any):
         """Return a SQL expression yielding the numeric value of *value_col* or NULL.
 
         The CASE guard ensures invalid numeric text in ``tags.value`` can NEVER
         reach an unconditional ``CAST`` that raises: PostgreSQL's
-        ``CAST(text AS float)`` aborts the whole statement on bad input, so the
-        guard is essential there. SQLite's ``CAST`` never raises, but the same
-        guard stops non-numeric strings (e.g. ``"rock"``) from being coerced to
-        ``0.0`` and matching a bogus zero distance. The dialect-specific
-        regexp operator (``~`` on PostgreSQL, a GLOB character-class check on
-        SQLite) is selected here so the validity predicate stays explicit.
+        ``CAST(text AS float)`` aborts the whole statement on bad input.
         """
-        if dialect_name == "postgresql":
-            is_numeric = value_col.op("~")(_NUMERIC_TEXT_RE)
-        else:
-            # SQLite has no built-in regexp(); a GLOB character-class check is
-            # sufficient for the integer/decimal values in practice and rejects
-            # non-numeric text. Slightly more permissive than the PostgreSQL
-            # regex (e.g. "1.2.3") — acceptable and covered by query-shape tests.
-            is_numeric = and_(
-                value_col.op("GLOB")("*[0-9]*"),
-                ~value_col.op("GLOB")("*[^0-9.eE+-]*"),
-            )
+        is_numeric = value_col.op("~")(_NUMERIC_TEXT_RE)
         return case((is_numeric, cast(value_col, Float)), else_=None)
 
     def search_songs_by_numeric_tag(
@@ -657,11 +642,7 @@ class SongTagRepository:
         offset/limit in SQL before any rows are materialized in Python.
         """
         with map_persistence_exceptions(self._session):
-            bind = getattr(self._session, "bind", None)
-            dialect = getattr(bind, "dialect", None)
-            dialect_name = dialect.name if dialect is not None else "postgresql"
-
-            numeric_value = self._guarded_numeric_value(_T.c.value, dialect_name)
+            numeric_value = self._guarded_numeric_value(_T.c.value)
             numeric_target = literal(float(target_value))
             distance = func.abs(numeric_value - numeric_target)
             row_number = (
@@ -707,11 +688,7 @@ class SongTagRepository:
         limit and no dependence on the paged query.
         """
         with map_persistence_exceptions(self._session):
-            bind = getattr(self._session, "bind", None)
-            dialect = getattr(bind, "dialect", None)
-            dialect_name = dialect.name if dialect is not None else "postgresql"
-
-            numeric_value = self._guarded_numeric_value(_T.c.value, dialect_name)
+            numeric_value = self._guarded_numeric_value(_T.c.value)
             distance = func.abs(numeric_value - literal(float(target_value)))
             stmt = (
                 select(func.count(func.distinct(_ST.c.song_id)))

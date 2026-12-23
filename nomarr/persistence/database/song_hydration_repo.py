@@ -99,11 +99,13 @@ class SongHydrationRepository:
         if self._pipeline_repo is not None:
             self._pipeline_repo.assert_hydration_allowed(int(library["id"]))
 
-    def refresh_hydrated_song(self, song: SongIdentity, input: HydrateSongInput, modified_time_ms: int) -> None:
+    def refresh_hydrated_song(
+        self, song: SongIdentity, input: HydrateSongInput, modified_time_ms: int, file_size: int
+    ) -> None:
         """Refresh selected file-derived projections without changing lifecycle state.
 
         Tag edges, supplied metadata/duration values, and the observed modified
-        time are updated atomically. The hydration-admission guard runs inside
+        time and size (a scan compares both) are updated atomically. The hydration-admission guard runs inside
         the same unit of work and raises :class:`LibraryOperationConflict` when
         the owning library is actively writing tags.
         """
@@ -123,7 +125,7 @@ class SongHydrationRepository:
                 self._song_repo.update_song_metadata_fields(song_id, dict(input.metadata_cache))
             if input.duration_seconds is not None:
                 self._song_repo.update_song_duration(song_id, input.duration_seconds)
-            self._song_repo.update_song_modified_time(song_id, modified_time_ms)
+            self._song_repo.update_song_stat_facts(song_id, modified_time_ms, file_size)
 
     def hydrate_song(self, song: SongIdentity, input: HydrateSongInput) -> None:
         """Hydrate one song inside a single atomic unit of work.
@@ -131,7 +133,8 @@ class SongHydrationRepository:
         Sequence (state transition LAST = commit point):
           1. Verify the song exists (raises :class:`EntityNotFoundError`).
           2. Resolve/create all tags (entity) and replace the
-             song's tag edges (full-replace, idempotent on retry).
+             song's tag edges (full-replace, idempotent on retry; a file
+             without tags clears them).
           3. Update the supplied metadata-cache fields (no-op on the current
              schema — the songs table has no cache columns, per ADR-045).
           4. Fill ``duration_seconds`` only if the input supplies one AND the
@@ -155,17 +158,18 @@ class SongHydrationRepository:
             resolved = self._resolve_song_id(song)
             song_id = int(resolved["id"])
 
+            # Full replace, also when the file now carries no tags: the edges it had are removed
+            # (owner-written ``nom`` tags stay), exactly as ``hydrate_songs_batch`` does.
             tag_rows = _expand_tag_rows(input.entity_tags)
-            if tag_rows:
-                tag_ids = self._tag_repo.get_or_create_tags_batch(tag_rows)
-                edges = [
-                    {
-                        "song_id": song_id,
-                        "tag_id": tag_ids[(r["namespace"], r["name"], r["value"])],
-                    }
-                    for r in tag_rows
-                ]
-                self._song_tag_repo.replace_song_tags_batch(edges, keep_nomarr_owned=True)
+            tag_ids = self._tag_repo.get_or_create_tags_batch(tag_rows) if tag_rows else {}
+            edges = [
+                {
+                    "song_id": song_id,
+                    "tag_id": tag_ids[(r["namespace"], r["name"], r["value"])],
+                }
+                for r in tag_rows
+            ]
+            self._song_tag_repo.replace_song_tags_batch(edges, song_ids=[song_id], keep_nomarr_owned=True)
 
             if input.metadata_cache:
                 self._song_repo.update_song_metadata_fields(song_id, dict(input.metadata_cache))
@@ -288,7 +292,9 @@ class SongHydrationRepository:
             tag_rows_by_song: dict[int, list[dict[str, Any]]] = {}
             for song_id, (_, input) in zip(song_ids, inputs, strict=True):
                 rows = _expand_tag_rows(input.entity_tags)
-                tag_rows_by_song.setdefault(song_id, []).extend(rows)
+                # A song repeated in the chunk ends with its last input's tags, as sequential
+                # hydrate_song calls would leave it; the tags of every input are still created.
+                tag_rows_by_song[song_id] = rows
                 all_tag_rows.extend(rows)
 
             edges: list[dict[str, Any]] = []
@@ -316,11 +322,11 @@ class SongHydrationRepository:
             self._song_repo.update_song_metadata_fields_batch(cache_by_song)
 
             # One-shot duration fill across the chunk (single statement).
-            durations = {
-                song_id: input.duration_seconds
-                for song_id, (_, input) in zip(song_ids, inputs, strict=True)
-                if input.duration_seconds is not None
-            }
+            # A song repeated in the chunk keeps the first duration, as sequential hydrate_song calls do.
+            durations: dict[int, float] = {}
+            for song_id, (_, input) in zip(song_ids, inputs, strict=True):
+                if input.duration_seconds is not None:
+                    durations.setdefault(song_id, input.duration_seconds)
             self._song_repo.set_durations_if_unset(durations)
 
             # State transition is the LAST write (commit point).

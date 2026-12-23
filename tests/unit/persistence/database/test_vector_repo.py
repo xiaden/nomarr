@@ -9,12 +9,14 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import delete, insert, text
+from sqlalchemy.orm import Session
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts
 from nomarr.persistence.database.vector_repo import (
     VectorRepo,
+    _hnsw_index_name,
     _row_to_similar_result,
 )
 from nomarr.persistence.models.library import Library
@@ -24,6 +26,7 @@ from nomarr.persistence.models.song import Song
 _EMBED_DIM = 1280
 _BACKBONE = "test_backbone"
 _LIBRARY_NAMES = count(1)
+_USED_BACKBONES = (_BACKBONE, "backbone_a", "backbone_b")
 
 
 def _create_library_and_song(session) -> tuple[int, int]:
@@ -57,6 +60,58 @@ def _create_library_and_song(session) -> tuple[int, int]:
     return lib_id, song_id
 
 
+def _remove_committed_vector_rows(engine) -> None:
+    """Delete every library these tests commit (songs and embeddings cascade) and their HNSW indexes."""
+    with Session(engine) as cleaner:
+        cleaner.execute(delete(Library).where(Library.name.like("Vector Lib %")))
+        cleaner.execute(text("DELETE FROM embeddings WHERE backbone_id IN :names").bindparams(names=_USED_BACKBONES))
+        cleaner.commit()
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        for name in _USED_BACKBONES:
+            connection.execute(text(f"DROP INDEX IF EXISTS {_hnsw_index_name(name)}"))
+
+
+@pytest.fixture
+def committed_session(pg_engine):
+    """A session whose work really commits, for tests that build an HNSW index.
+
+    ``drain_hot_to_cold`` builds the cold index with ``CREATE INDEX CONCURRENTLY`` on a
+    separate autocommit connection, which can neither run inside the rolled-back test
+    transaction nor see its uncommitted rows. Whatever these tests commit is removed
+    before and after the test.
+    """
+    _remove_committed_vector_rows(pg_engine)
+    session = Session(pg_engine)
+    try:
+        yield session
+    finally:
+        session.close()
+        _remove_committed_vector_rows(pg_engine)
+
+
+def _create_extra_songs(session, library_id: int, count_: int) -> list[int]:
+    """Add *count_* more songs to a library; return their ids (one embedding per song and backbone)."""
+    ids = []
+    for i in range(count_):
+        path = f"/vector/lib/extra_{library_id}_{i}.mp3"
+        result = session.execute(
+            insert(Song).values(
+                library_id=library_id,
+                path=path,
+                normalized_path=path,
+                file_size=2000 + i,
+                modified_time=2000 + i,
+                duration_seconds=180,
+                needs_tagging=0,
+                is_valid=1,
+                tagged=0,
+                created_at=2000 + i,
+            )
+        )
+        ids.append(result.inserted_primary_key[0])
+    return ids
+
+
 def _random_vector(dim: int = _EMBED_DIM, seed: int | None = None) -> list[float]:
     """Generate a random L2-normalized vector."""
     rng = np.random.default_rng(seed)
@@ -67,10 +122,6 @@ def _random_vector(dim: int = _EMBED_DIM, seed: int | None = None) -> list[float
 
 @pytest.mark.integration
 @pytest.mark.requires_database
-@pytest.mark.skip(
-    reason="Requires pgvector extension — the ``embeddings`` table "
-    "uses HALFVEC type and ``<=>`` operator not supported by SQLite"
-)
 class TestVectorRepo:
     """Tests for VectorRepo methods."""
 
@@ -97,16 +148,16 @@ class TestVectorRepo:
     # ── find_nearest ────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_find_nearest_returns_ordered_results(self, pg_session) -> None:
+    def test_find_nearest_returns_ordered_results(self, committed_session) -> None:
         """find_nearest returns descending cosine similarity scores."""
-        lib_id, song_id = _create_library_and_song(pg_session)
-        repo = VectorRepo(pg_session)
+        lib_id, song_id = _create_library_and_song(committed_session)
+        repo = VectorRepo(committed_session)
 
         # Insert several embeddings — each needs a unique song_id due to FK constraint
         vectors = [_random_vector(seed=i) for i in range(10)]
         song_ids = [song_id]
         for i in range(1, 10):
-            song_r = pg_session.execute(
+            song_r = committed_session.execute(
                 insert(Song).values(
                     library_id=lib_id,
                     path=f"/vector/lib/test_{i}.mp3",
@@ -156,15 +207,16 @@ class TestVectorRepo:
     # ── drain_hot_to_cold ───────────────────────────────────────
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_drain_hot_to_cold(self, pg_session) -> None:
+    def test_drain_hot_to_cold(self, committed_session) -> None:
         """drain_hot_to_cold should update tier and return count."""
-        _, song_id = _create_library_and_song(pg_session)
-        repo = VectorRepo(pg_session)
+        lib_id, song_id = _create_library_and_song(committed_session)
+        song_ids = [song_id, *_create_extra_songs(committed_session, lib_id, 4)]
+        repo = VectorRepo(committed_session)
 
-        # Insert 5 hot embeddings
+        # Insert 5 hot embeddings (one per song: an embedding is unique per song and backbone)
         for i in range(5):
             repo.insert_embedding(
-                song_id=song_id,
+                song_id=song_ids[i],
                 backbone_id=_BACKBONE,
                 model_id="test_model",
                 embedding_vector=_random_vector(seed=100 + i),
@@ -187,7 +239,7 @@ class TestVectorRepo:
     # ── get_embeddings_for_song ─────────────────────────────────
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    def test_multiple_backbones_for_same_song_are_preserved(self, pg_session) -> None:
+    def test_multiple_backbones_for_same_song_are_preserved(self, committed_session) -> None:
         """Inserting embeddings for different backbones of one song preserves both.
 
         The ``embeddings`` table keys rows by ``(song_id, backbone_id)``, so
@@ -195,8 +247,8 @@ class TestVectorRepo:
         ``MlInferenceRepo.replace_song_inference_results``) can replace one
         backbone without erasing others.
         """
-        _, song_id = _create_library_and_song(pg_session)
-        repo = VectorRepo(pg_session)
+        _, song_id = _create_library_and_song(committed_session)
+        repo = VectorRepo(committed_session)
         repo.insert_embedding(
             song_id=song_id,
             backbone_id="backbone_a",
@@ -219,15 +271,16 @@ class TestVectorRepo:
     # ── get_embedding_stats ─────────────────────────────────────
 
     @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
-    def test_get_embedding_stats(self, pg_session) -> None:
+    def test_get_embedding_stats(self, committed_session) -> None:
         """get_embedding_stats should return hot and cold counts."""
-        _, song_id = _create_library_and_song(pg_session)
-        repo = VectorRepo(pg_session)
+        lib_id, song_id = _create_library_and_song(committed_session)
+        song_ids = [song_id, *_create_extra_songs(committed_session, lib_id, 3)]
+        repo = VectorRepo(committed_session)
 
-        # Insert 4 embeddings (all hot)
+        # Insert 4 embeddings (all hot), one per song
         for i in range(4):
             repo.insert_embedding(
-                song_id=song_id,
+                song_id=song_ids[i],
                 backbone_id=_BACKBONE,
                 model_id="test_model",
                 embedding_vector=_random_vector(seed=400 + i),
@@ -526,16 +579,11 @@ class TestSearchSimilarVectorsCompiled:
 
 @pytest.mark.integration
 @pytest.mark.requires_database
-@pytest.mark.skip(
-    reason="Requires pgvector extension — the ``embeddings`` table "
-    "uses HALFVEC type and ``<=>`` operator not supported by SQLite"
-)
 class TestVectorRepoTypedReads:
     """DB-backed semantics of the typed cold read correction.
 
-    Mirrors ``TestVectorRepo`` in requiring pgvector, so it is skipped on the
-    SQLite-backed local unit path but is the authoritative typed-contract
-    regression for the ``database-tests`` (pgvector) gate: actual stored
+    Mirrors ``TestVectorRepo`` in requiring pgvector; it is the authoritative
+    typed-contract regression for the ``database-tests`` (pgvector) gate: actual stored
     vectors and element order, cold-only reads, semantic
     ``model_id``→``model_suite_hash`` mapping (persisted column stays ``""``),
     nullable metadata round-trip, cosine ordering, optional vector payloads,
@@ -614,9 +662,9 @@ class TestVectorRepoTypedReads:
         return identity, song_r.inserted_primary_key[0]
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_get_song_vector_is_cold_only(self, pg_session) -> None:
-        identity, song_id, _lib_id = self._create_song_with_identity(pg_session)
-        repo = VectorRepo(pg_session)
+    def test_get_song_vector_is_cold_only(self, committed_session) -> None:
+        identity, song_id, _lib_id = self._create_song_with_identity(committed_session)
+        repo = VectorRepo(committed_session)
         repo.insert_embedding(
             song_id=song_id,
             backbone_id=_BACKBONE,
@@ -632,20 +680,20 @@ class TestVectorRepoTypedReads:
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_search_similar_vectors_cosine_order_cold_only_and_identities(self, pg_session) -> None:
-        identity0, song0, lib_id = self._create_song_with_identity(pg_session)
+    def test_search_similar_vectors_cosine_order_cold_only_and_identities(self, committed_session) -> None:
+        identity0, song0, lib_id = self._create_song_with_identity(committed_session)
         lib_name = identity0.library.name
         lib_path = identity0.library.root_path
-        repo = VectorRepo(pg_session)
+        repo = VectorRepo(committed_session)
         vectors = [_random_vector(seed=910 + i) for i in range(5)]
         identities = [identity0]
         song_ids = [song0]
         for i in range(1, 5):
-            ident, sid = self._add_song(pg_session, lib_id, lib_name, lib_path, i)
+            ident, sid = self._add_song(committed_session, lib_id, lib_name, lib_path, i)
             identities.append(ident)
             song_ids.append(sid)
         # A sixth song stays HOT so it must never appear in the cold search.
-        hot_ident, hot_sid = self._add_song(pg_session, lib_id, lib_name, lib_path, 99)
+        hot_ident, hot_sid = self._add_song(committed_session, lib_id, lib_name, lib_path, 99)
 
         for i, (sid, vec) in enumerate(zip(song_ids, vectors, strict=True)):
             repo.insert_embedding(
@@ -680,9 +728,9 @@ class TestVectorRepoTypedReads:
         assert distances == sorted(distances)
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    def test_search_similar_vectors_min_score_and_optional_vectors(self, pg_session) -> None:
-        identity, song_id, _lib_id = self._create_song_with_identity(pg_session)
-        repo = VectorRepo(pg_session)
+    def test_search_similar_vectors_min_score_and_optional_vectors(self, committed_session) -> None:
+        identity, song_id, _lib_id = self._create_song_with_identity(committed_session)
+        repo = VectorRepo(committed_session)
         vec = _random_vector(seed=950)
         repo.insert_embedding(
             song_id=song_id,

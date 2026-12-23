@@ -167,11 +167,12 @@ def count_errored_songs(db: Database, library: Library) -> int:
     return db.library.count_songs_with_state(STATE_ERRORED, library=library_identity)
 
 
-def get_uncalibrated_tagged_song_ids(db: Database, library: Library) -> list[SongIdentity]:
-    """Return tagged, not-calibrated SongLocators for one library."""
-    candidates = _state_candidates(db, STATE_PROCESSED, library)
-    not_calibrated = {candidate.identity for candidate in _state_candidates(db, STATE_NOT_CALIBRATED, library)}
-    return [candidate.identity for candidate in candidates if candidate.identity in not_calibrated]
+def get_uncalibrated_tagged_song_paths(db: Database, library: Library) -> list[str]:
+    """Paths of one library's tagged, not-calibrated songs, by normalized path (one query)."""
+    library_identity = _library_identity(library)
+    if library_identity is None:
+        return []
+    return db.library.list_song_paths_in_all_states([STATE_PROCESSED, STATE_NOT_CALIBRATED], library=library_identity)
 
 
 def count_uncalibrated_tagged_songs(db: Database, library: Library) -> int:

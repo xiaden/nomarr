@@ -31,10 +31,13 @@ from nomarr.helpers.constants.pipeline_states import (
     SCAN_IN_PROGRESS,
     SCAN_STATE_FIELD,
 )
+from nomarr.helpers.constants.worker_limits import SCAN_PROGRESS_INTERVAL_MS
 from nomarr.helpers.exceptions import LibraryNotFoundError
-from nomarr.helpers.time_helper import now_ms
+from nomarr.helpers.time_helper import internal_ms, now_ms
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.persistence.db import Database
 
@@ -225,6 +228,40 @@ def update_scan_progress(
         total=total,
         scan_error=scan_error,
     )
+
+
+class ScanProgressThrottle:
+    """Write per-folder scan progress at most once per interval.
+
+    Both scan workflows create one per scan and call :meth:`record` after every
+    folder. The first value is always written; later values are written only once
+    ``SCAN_PROGRESS_INTERVAL_MS`` has passed since the last write. The final value
+    is written by the workflow's unthrottled completion update, and ``total=``,
+    ``status=`` and ``scan_error=`` writes go straight to
+    :func:`update_scan_progress`, so none of them is ever held back.
+    """
+
+    def __init__(
+        self,
+        db: Database,
+        library: Library,
+        *,
+        interval_ms: int = SCAN_PROGRESS_INTERVAL_MS,
+        clock_ms: Callable[[], int] | None = None,
+    ) -> None:
+        self._db = db
+        self._library = library
+        self._interval_ms = interval_ms
+        self._clock_ms = clock_ms if clock_ms is not None else lambda: internal_ms().value
+        self._last_write_ms: int | None = None
+
+    def record(self, progress: int) -> None:
+        """Persist *progress* unless a write happened less than one interval ago."""
+        now = self._clock_ms()
+        if self._last_write_ms is not None and now - self._last_write_ms < self._interval_ms:
+            return
+        update_scan_progress(self._db, self._library, progress=progress)
+        self._last_write_ms = now
 
 
 def is_scan_stale(db: Database, library: Library, timeout_ms: int = 300_000) -> bool:

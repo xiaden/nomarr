@@ -62,4 +62,13 @@ class Song(Base):
         Index("ix_songs_library_tagged", "library_id", "tagged"),
         Index("ix_songs_reacquire_reason", "reacquire_reason"),
         Index("ix_songs_season_status", "season", "season_status"),
+        # Anchored folder-prefix LIKE ('<folder>/%') as an index range. The
+        # collation-aware unique index above cannot serve it on en_US.utf8, and the
+        # trigram GIN index costs ~80 ms cold per folder (#173).
+        Index(
+            "ix_songs_library_norm_path_prefix",
+            "library_id",
+            "normalized_path",
+            postgresql_ops={"normalized_path": "text_pattern_ops"},
+        ),
     )

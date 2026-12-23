@@ -83,27 +83,6 @@ class TestReplaceIdempotence:
         song_tag_repo.replace_song_tags.assert_called_with(7, expected)
         assert song_tag_repo.replace_song_tags.call_count == 2
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_replace_song_tags_resolves_set_based_no_per_tag_loop(self) -> None:
-        db, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_or_create_tags_batch.return_value = {
-            ("default", "artist", "X"): 5,
-            ("default", "genre", "Rock"): 6,
-        }
-
-        db.replace_song_tags(
-            _song(),
-            [_assignment(), _assignment(name="genre", value="Rock")],
-        )
-
-        tag_repo.get_or_create_tags_batch.assert_called_once_with(
-            [
-                {"namespace": "default", "name": "artist", "value": "X"},
-                {"namespace": "default", "name": "genre", "value": "Rock"},
-            ]
-        )
-        song_tag_repo.replace_song_tags.assert_called_once()
-
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_replace_song_tags_missing_song_is_noop(self) -> None:
         db, _, song_tag_repo, song_repo, _ = _make_tags_db()

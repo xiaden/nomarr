@@ -26,6 +26,7 @@ def _create_library(session) -> int:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestFolderRepository:
     """Tests for FolderRepository CRUD and hierarchy query methods."""
 

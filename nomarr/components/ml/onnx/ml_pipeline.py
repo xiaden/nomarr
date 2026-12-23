@@ -14,7 +14,7 @@ boundary, so the patches, embeddings and loudness are those of the whole song.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
@@ -24,8 +24,6 @@ from nomarr.components.ml.onnx.ml_pipeline_manifest import head_output_name
 from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from nomarr.components.ml.onnx.ml_pipeline_manifest import PipelineManifest
 
 
@@ -41,7 +39,7 @@ class PipelineOutputs:
 class ONNXPipelineModel(BaseONNXModel):
     """The fused waveform -> embeddings + loudness + head scores graph of one backbone."""
 
-    def _session_options(self) -> dict[str, Mapping[str, object]]:
+    def _session_options(self) -> dict[str, Any]:
         """The CUDA settings the graph was built and measured with (its manifest): TF32 off,
         so the in-graph DFT stays float32 exact; channels-last where the backbone is FP16."""
         return {"cuda_options": self.manifest.cuda_options} if self.manifest.cuda_options else {}

@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import insert, update
 from sqlalchemy.exc import IntegrityError
 
-from nomarr.helpers.exceptions import DatabaseStateError
+from nomarr.helpers.exceptions import DatabaseStateError, DuplicateEntityError
 from nomarr.persistence.database.song_repo import SongRepository
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
@@ -59,6 +59,7 @@ def _create_song(session, library_id: int, path: str = "/music/test.mp3", normal
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestSongRepository:
     """Tests for SongRepository CRUD and query methods."""
 
@@ -321,17 +322,17 @@ def _move_payload(
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestMoveSongAtomic:
-    """``SongRepository.move_song`` single-statement atomicity on SQLite.
+    """``SongRepository.move_song`` single-statement atomicity on PostgreSQL.
 
     The row is addressed by its source locator ``(library_id,
-    source_normalized_path)`` (ADR-048); SQLite enforces the same unique
+    source_normalized_path)`` (ADR-048); PostgreSQL enforces the unique
     constraints (``uq_songs_library_path``, ``uq_songs_library_norm_path``)
-    declared on the ORM model and the same single-``UPDATE`` semantics, so
+    declared on the ORM model and the single-``UPDATE`` semantics, so
     in-place all-field success, stale/missing source no-ops, uniqueness
-    rollback, and no-partial-row-state are deterministically provable here.
-    PostgreSQL/DuplicateEntityError translation is covered by the
-    facade-boundary mocks and the real-DB characterization suite.
+    rollback (reported as ``DuplicateEntityError``), and no-partial-row-state
+    are provable here.
     """
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
@@ -408,7 +409,7 @@ class TestMoveSongAtomic:
         before = repo.get_song(song_a)
         assert before is not None
 
-        with pytest.raises(DatabaseStateError):
+        with pytest.raises(DuplicateEntityError):
             repo.move_song(lib_id, "/music/a.mp3", _move_payload(path="/music/b.mp3", normalized_path="b.mp3"))
 
         # The move rolled back completely — no partial row state.
@@ -435,7 +436,7 @@ class TestMoveSongAtomic:
         assert before is not None
 
         # Distinct physical path but colliding normalized_path → norm-path conflict.
-        with pytest.raises(DatabaseStateError):
+        with pytest.raises(DuplicateEntityError):
             repo.move_song(
                 lib_id,
                 "/music/a.mp3",
@@ -464,7 +465,7 @@ class TestMoveSongAtomic:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     def test_reload_retry_old_source_stops_resolving_after_success(self, pg_session) -> None:
-        """ADR-048 reload/retry + residual-reoccupation oracle on SQLite.
+        """ADR-048 reload/retry + residual-reoccupation oracle.
 
         After a successful source-locator move the OLD source locator no longer
         resolves: a retry addressed by the stale old source is a ``False`` no-op
@@ -498,7 +499,7 @@ class TestMoveSongAtomic:
 @pytest.mark.unit
 class TestMoveSongPersistenceBoundary:
     """Failure injection at the repo/session boundary: a failure either
-    at statement execution (unique conflict on SQLite/Postgres) or at the final
+    at statement execution (unique conflict) or at the final
     ``commit`` propagates out of ``move_song`` with the single statement never
     partially applied."""
 

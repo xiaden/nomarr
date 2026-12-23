@@ -1,7 +1,8 @@
 """Quick (incremental) library scan workflow.
 
 Uses folder-level caching to skip unchanged folders.  Only folders whose
-mtime or file count changed since the last scan are walked.
+mtime or file count changed since the last scan, or that hold a known file
+rewritten in place (modified time or size differs from its song row), are walked.
 
 Pass 1 of the two-pass scan: fast disk walk → upsert files to DB + seed state edges.
 Pass 2 (audio tag extraction + entity seeding) runs in the background tag extraction worker.
@@ -27,6 +28,7 @@ from nomarr.components.library.library_scan_file_ops_comp import (
 from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
 from nomarr.components.library.library_song_query_comp import (
     get_folder_rel_paths,
+    get_song_stat_facts,
     get_songs_in_exact_folder,
 )
 from nomarr.components.library.library_song_state_comp import transition_song_state
@@ -42,6 +44,7 @@ from nomarr.components.library.scan_absence_comp import (
     scope_uninspected,
 )
 from nomarr.components.library.scan_lifecycle_comp import (
+    ScanProgressThrottle,
     mark_scan_completed,
     resolve_library_for_scan,
     update_scan_progress,
@@ -63,7 +66,9 @@ from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_t
 if TYPE_CHECKING:
     import threading
 
+    from nomarr.components.library.folder_analysis_comp import FolderMetadata
     from nomarr.helpers.dataclasses.library_dataclass import Library
+    from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -78,6 +83,30 @@ def _check_cancelled(stop_event: threading.Event | None) -> None:
         raise ScanCancelledError("Scan cancelled by user")
 
 
+def _unchanged_folder_paths(
+    folders: list[FolderMetadata],
+    cached_folders: dict[str, LibraryFolder],
+    known_stats: dict[str, tuple[int, int]],
+) -> set[str]:
+    """Return the folders a quick scan may skip.
+
+    A folder is unchanged when its cached mtime and audio file count match AND no song
+    already known in it differs on disk in modified time or size: a file rewritten in
+    place leaves the folder's mtime and count alone. A file with no song row does not
+    make a folder changed (a new file changes the folder mtime, and an unreadable file
+    would otherwise rescan its folder forever).
+    """
+    unchanged: set[str] = set()
+    for folder in folders:
+        cached = cached_folders.get(folder.rel_path)
+        if not (cached and cached.mtime == folder.mtime and cached.file_count == folder.file_count):
+            continue
+        prefix = f"{folder.rel_path}/" if folder.rel_path else ""
+        if all(known_stats.get(prefix + name, facts) == facts for name, facts in folder.files.items()):
+            unchanged.add(folder.rel_path)
+    return unchanged
+
+
 def scan_library_quick_workflow(
     db: Database,
     library: Library,
@@ -86,7 +115,9 @@ def scan_library_quick_workflow(
     """Run a quick (incremental) library scan.
 
     Uses folder-level caching to skip unchanged folders.  Only folders
-    whose mtime or file count changed since the last scan are walked.
+    whose mtime or file count changed since the last scan, or that hold a known
+    file rewritten in place (modified time or size differs from its song row),
+    are walked.
 
     Pass 1: fast disk walk — upsert files to DB, seed initial state edges.
     Pass 2: background tag extraction worker reads audio tags and seeds entities.
@@ -164,6 +195,7 @@ def scan_library_quick_workflow(
         # Step 2 — Pre-scan DB lookups
         db_folder_paths = get_folder_rel_paths(db, library)
         cached_folders = get_cached_folders(db, library)
+        known_stats = get_song_stat_facts(db, library)
 
         # Step 3 — Discover folders on disk and track uninspected scope
         discovery = discover_library_folders(
@@ -199,11 +231,8 @@ def scan_library_quick_workflow(
         # Seeding the unreconciled set before the walk keeps skip
         # decisions order-independent.
         reconciled_folder_paths: set[str] = set()
-        unreconciled_folder_paths: set[str] = set()
-        for folder in all_folders:
-            cached = cached_folders.get(folder.rel_path)
-            if cached and cached.mtime == folder.mtime and cached.file_count == folder.file_count:
-                unreconciled_folder_paths.add(folder.rel_path)
+        unchanged_folder_paths = _unchanged_folder_paths(all_folders, cached_folders, known_stats)
+        unreconciled_folder_paths: set[str] = set(unchanged_folder_paths)
 
         # Absence is decided by the corroborated-absence witness (``authorize_absent``);
         # its reconciled mapping is seeded from the discovery listings and overlaid
@@ -223,14 +252,14 @@ def scan_library_quick_workflow(
         # NOT deleted here. The walk working set uses the exact-folder query
         # because ``scan_folder_files`` reads a single directory non-recursively,
         # so descendant rows are never needed by the walk.
+        folder_progress = ScanProgressThrottle(db, library)
         for folder in all_folders:
             _check_cancelled(stop_event)
-            cached = cached_folders.get(folder.rel_path)
-            if cached and cached.mtime == folder.mtime and cached.file_count == folder.file_count:
+            if folder.rel_path in unchanged_folder_paths:
                 stats["folders_skipped"] += 1
                 logger.debug("Skipping unchanged folder: %s", folder.rel_path)
                 processed_file_count += folder.file_count
-                update_scan_progress(db, library, progress=processed_file_count)
+                folder_progress.record(processed_file_count)
                 continue
 
             stats["folders_scanned"] += 1
@@ -242,7 +271,7 @@ def scan_library_quick_workflow(
                         folder_path=Path(folder.abs_path),
                         library_root=library_root,
                         existing_files=existing_for_folder,
-                        db=db,
+                        library=library,
                     )
 
                     stats["files_updated"] += batch.stats["files_updated"]
@@ -293,7 +322,7 @@ def scan_library_quick_workflow(
                         # True moves: a bounded, library-scoped chromaprint lookup
                         # per new file. A live duplicate is never repointed.
                         unmatched: list[dict[str, Any]] = []
-                        fingerprints = fingerprint_new_files(genuine_new, db)
+                        fingerprints = fingerprint_new_files(genuine_new, library)
                         for entry in genuine_new:
                             move = detect_move_for_new_file(
                                 entry,
@@ -366,7 +395,7 @@ def scan_library_quick_workflow(
                         unreconciled_folder_paths.add(folder.rel_path)
 
             processed_file_count += folder.file_count
-            update_scan_progress(db, library, progress=processed_file_count)
+            folder_progress.record(processed_file_count)
 
         # Step 6 — Deferred, exact-folder cleanup. Only successfully-walked
         # (changed) folders and vanished folders are eligible; cache-skipped and

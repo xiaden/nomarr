@@ -328,3 +328,75 @@ class TestTypedAggregateSessionNeutrality:
                 streams=[],
             )
         assert _vector_rows(inference_session, song) == []
+
+    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    def test_database_failure_after_the_vector_was_written_rolls_back_every_table(
+        self, db: Any, inference_session: Any, seed_data: dict
+    ) -> None:
+        """R10: a failure in the database AFTER the vector row was written leaves no partial rows.
+
+        The embedding stream is written last. Its ``backbone_id`` is ``varchar(100)``, so a longer
+        name is refused by the database once the output stream and the new vector are already
+        written. Both tables must be back to their earlier state, the vector stored before must
+        survive unchanged, and the shared session must serve the next write.
+        """
+        from sqlalchemy.exc import DataError
+
+        from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
+
+        song = _song_identity(seed_data)
+        out_id = canonical_output_id("suite-rollback", 0)
+        earlier = BackboneVectorWrite(
+            vector=tuple(_random_vector(seed=11)), num_segments=1, model_suite_hash="earlier", genres=None
+        )
+        _typed_write(
+            db,
+            song,
+            "effnet",
+            vectors=[earlier],
+            streams=[OutputStreamWrite(output_id=out_id, values=[1.0], output_index=0)],
+        )
+        vectors_before = _vector_rows(inference_session, song)
+        streams_before = _stream_rows(inference_session, song)
+        assert len(vectors_before) == 1
+        assert len(streams_before) == 1
+
+        too_long = EmbeddingStream(
+            backbone="b" * 101,
+            n_patches=1,
+            embed_dim=1,
+            patch_seconds=1.0,
+            hop_seconds=1.0,
+            embeddings=b"\x00\x00",
+            loudness_db=b"\x00\x00",
+        )
+        with pytest.raises(DataError):
+            db.ml.replace_song_inference_results(
+                song=song,
+                backbone="effnet",
+                vectors=[
+                    BackboneVectorWrite(
+                        vector=tuple(_random_vector(seed=12)), num_segments=3, model_suite_hash="later", genres=None
+                    )
+                ],
+                output_streams=[OutputStreamWrite(output_id=canonical_output_id("suite-rollback", 1), values=[9.0])],
+                embedding_stream=too_long,
+            )
+
+        assert _vector_rows(inference_session, song) == vectors_before
+        assert _stream_rows(inference_session, song) == streams_before
+
+        # The session is usable afterwards: the next write goes through.
+        _typed_write(
+            db,
+            song,
+            "effnet",
+            vectors=[
+                BackboneVectorWrite(
+                    vector=tuple(_random_vector(seed=13)), num_segments=2, model_suite_hash="after", genres=None
+                )
+            ],
+            streams=[],
+        )
+        assert [r["model_id"] for r in _vector_rows(inference_session, song)] == ["after"]

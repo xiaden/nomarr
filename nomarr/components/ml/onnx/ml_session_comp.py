@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.helpers.constants.resource_limits import ONNX_INTRA_OP_THREADS
+
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -72,6 +74,7 @@ def create_session(
     device: str = "cpu",
     vram_limit_bytes: int | None = None,
     cuda_options: Mapping[str, object] | None = None,
+    intra_op_threads: int = ONNX_INTRA_OP_THREADS,
 ) -> ort.InferenceSession:
     """Create an ONNX Runtime InferenceSession for the given model file.
 
@@ -89,6 +92,9 @@ def create_session(
         vram_limit_bytes: Optional explicit GPU memory limit in bytes.  When
             provided and *device* is ``"gpu"``, applied directly as
             ``gpu_mem_limit`` in the CUDA provider options.
+        cuda_options: Extra CUDA provider options.
+        intra_op_threads: Threads of the session's intra-op pool. With 1 the session has no pool and
+            runs in the calling thread.
 
     Returns:
         A ready-to-use ``onnxruntime.InferenceSession``.
@@ -133,7 +139,7 @@ def create_session(
     # nothing from parallelism; backbone runs on GPU so CPU threads are idle.
     # Without limits, ORT spawns one pool per session x nproc threads, which
     # balloons thread-stack RSS into the gigabytes (nproc x sessions).
-    sess_options.intra_op_num_threads = 2
+    sess_options.intra_op_num_threads = intra_op_threads
     sess_options.inter_op_num_threads = 1
 
     session: ort.InferenceSession = _ort.InferenceSession(

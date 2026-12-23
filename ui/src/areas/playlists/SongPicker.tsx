@@ -85,6 +85,11 @@ export function SongPicker({
           })}
         </ul>
       )}
+      {deferred && !searching && songs.data && songs.data.total > songs.data.files.length && (
+        <p className="mt-1 text-sm text-muted">
+          Showing the first {songs.data.files.length} matches; type more to narrow them.
+        </p>
+      )}
       <p className="mt-2 break-words text-sm">
         {picked ? (
           <>

@@ -17,6 +17,7 @@ import logging
 import os
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.constants.text_search import VIBE_BACKBONE, VIBE_MODEL_DIR
 from nomarr.helpers.exceptions import DatabaseStateError
 from nomarr.helpers.tag_key_mapping import build_head_key
 
@@ -160,6 +161,16 @@ def discover_backbones(models_dir: str) -> list[str]:
             backbones.append(backbone)
 
     return sorted(backbones)
+
+
+def discover_vector_backbones(models_dir: str) -> list[str]:
+    """Every backbone that stores vectors: the audio backbones, and ``vibe`` when text search's model is installed."""
+    from nomarr.components.ml.text_search.ml_vibe_text_comp import find_vibe_model
+
+    backbones = discover_backbones(models_dir)
+    if find_vibe_model(models_dir) is not None:
+        backbones.append(VIBE_BACKBONE)
+    return backbones
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +328,8 @@ def compute_model_suite_hash(
     try:
         entries: list[tuple[str, int]] = []
         for root, _dirs, files in sorted(os.walk(models_dir)):
+            if os.path.relpath(root, models_dir).split(os.sep)[0] == VIBE_MODEL_DIR:
+                continue  # text search's model makes no tags: adding it must not queue a re-analysis
             for filename in sorted(files):
                 if filename.endswith(".onnx"):
                     filepath = os.path.join(root, filename)

@@ -44,7 +44,9 @@ Examples: `worker:tag:0`, `worker:tag:1`. (The `tag` is historical; these are th
 
 **Location:** `nomarr/services/workers/tag_extraction_worker.py`
 
-`TagExtractionWorker` is a single daemon `threading.Thread` started by `Application` when a library root is configured. It is pass 2 of the two-pass scan: it claims songs in the `not_hydrated` state (`discover_and_claim_file_for_tags`), reads their audio tags, and submits one atomic `db.library.songs.hydrate_song` call. It is not a `multiprocessing` worker and is not registered with `HealthMonitorService`. It shares the claim mechanism below and stops after 10 consecutive errors.
+`TagExtractionWorker` is a single daemon `threading.Thread` started by `Application` when a library root is configured. It is pass 2 of the two-pass scan: it claims songs in the `not_hydrated` state (`discover_and_claim_file_for_tags`) one at a time, reads their audio tags, and hydrates the extracted payloads together with one `db.library.songs.hydrate_songs_batch` call (one transaction per batch, not per song). It is not a `multiprocessing` worker and is not registered with `HealthMonitorService`. It shares the claim mechanism below and stops after 10 consecutive errors.
+
+The batch in hand is written at once when nothing more is claimable (a single new song never waits for a batch to fill), when it holds `TAG_HYDRATION_BATCH_SIZE` songs, when `TAG_HYDRATION_BATCH_MAX_WAIT_S` has passed since its first song was claimed, and on stop or pause (`pause()` returns only after the batch is written). The worker holds the claims of the batch until it is written, then releases them all with one `release_claims_for_worker` call; claims carry no lease, so a crash leaves them for the worker-system start-up cleanup as for any worker. If a batch does not commit, its songs are hydrated one at a time with `hydrate_song` and only the songs that still fail are marked `errored`; an extraction error affects only its own song. A lifecycle conflict (a tag write holds the library) defers the whole batch with back-off: no song is marked errored, the claims are released, and until a write succeeds again the worker reads one song at a time as a probe.
 
 ---
 
@@ -235,7 +237,7 @@ For each claimed file:
 When no work is found:
 
 - Sleep for 1 second between polls (`IDLE_SLEEP_S`)
-- After 40 seconds idle (`CACHE_IDLE_TIMEOUT_S`), evict ONNX model cache to free VRAM
+- After 600 seconds idle (`CACHE_IDLE_TIMEOUT_S`), evict ONNX model cache to free VRAM
 - After 3 consecutive empty polls, send an `IDLE|{json}` frame over the health pipe; when every worker is idle, `WorkerSystemService` dispatches one vector promotion task (`idle_promotion_vectors_wf`) on a daemon thread
 
 ### Idle-Path Pipeline Trigger

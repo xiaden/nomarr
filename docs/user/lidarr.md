@@ -12,6 +12,8 @@ Nomarr finds each song in Lidarr by file path. When Lidarr and Nomarr mount the 
 
 **Conversions tell Lidarr.** When a conversion replaces `01 - Song.mp3` with `01 - Song.opus`, Lidarr would find the MP3 missing. Nomarr remembers each changed folder and asks Lidarr to rescan it: Lidarr drops the old track file and imports the new one. Nothing waits for Lidarr: if it is down, the folders stay queued (they survive a restart) and are retried after 1 minute, then 2, doubling up to an hour. Settings shows how many are waiting and the last problem, and can report them at once.
 
+**Removing duplicates tells Lidarr too.** The folders of files deleted with **Remove the others** (Curate, Duplicates) go through the same queue, so Lidarr notices the files are gone. If Lidarr still monitors that track, it may download it again.
+
 **Send to Lidarr.** With the connection on, each row of Curate, Formats, Re-acquire has a **Send to Lidarr** button, and each reason has one for every song shown. Lidarr searches albums, so a song stands for its album: Nomarr runs Lidarr's interactive search, picks the lossless release closest to "artist - album", and tells Lidarr to download it. Searches are 15 seconds apart. Each row then shows what happened: downloading, already in Lidarr's queue, no lossless release found, not found in Lidarr, or the reason it failed (with a **Try again**). The song leaves the list when its replaced file is scanned, or when you dismiss it.
 
 Nomarr never edits Lidarr's quality profiles, cutoffs or indexers.

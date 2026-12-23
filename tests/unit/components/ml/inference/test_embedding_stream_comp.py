@@ -25,7 +25,7 @@ def test_patch_timing_matches_the_backbone_geometry() -> None:
     assert patch_timing("musicnn") == pytest.approx((187 * 256 / 16000, 128 * 256 / 16000))
 
 
-@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+@pytest.mark.spec("20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn")
 def test_silent_patches_read_as_silence() -> None:
     sr = 16000
     tone = 0.5 * np.sin(2 * np.pi * 440 * np.arange(sr * 10) / sr)
@@ -40,7 +40,7 @@ def test_silent_patches_read_as_silence() -> None:
     assert np.all(levels[starts >= 10] == -120.0)
 
 
-@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+@pytest.mark.spec("20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn")
 def test_round_trip_keeps_float16_precision() -> None:
     embeddings = np.random.default_rng(0).normal(size=(5, 1280)).astype(np.float32)
     stream = build_embedding_stream("effnet", embeddings, np.zeros(16000 * 8, dtype=np.float32))

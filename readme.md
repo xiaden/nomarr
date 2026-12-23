@@ -54,7 +54,7 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 
 - **Home** — what is happening and what to do next; the first-run setup lives here until you add a library
 - **Pipeline** — add libraries, scan, watch analysis progress, write tags into files
-- **Explore** — search your music, find similar-sounding tracks, see collection-level stats, and wander a zoomable map of the whole library where songs that sound alike sit together
+- **Explore** — search your music, describe a sound in words and get matching songs, find similar-sounding tracks, see collection-level stats, and wander a zoomable map of the whole library where songs that sound alike sit together
 - **Playlists** — smart playlists, mood mixes, song paths (a playlist that walks from one song to another), song alchemy (a mix steered toward songs to add and away from songs to subtract), playlist import (Spotify/Deezer), Navidrome connection
 - **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags, review seasonal songs (Christmas, Halloween) that Nomarr suggests and keep the ones you confirm out of everyday mixes
 - **Research** — calibration, comparisons, moods, embeddings, models: how the tagging works under the hood
@@ -81,7 +81,7 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 - **Safe rescanning & move detection** — a file is treated as changed when either its modified time or its size differs, so edits that preserve the timestamp are still caught; and move detection refuses automatic relocation whenever the candidate match set was truncated, so a live duplicate is never repointed
 - **File watching** — per-library modes (`off` / `event` / `poll`); the setup dialog turns on `poll`, and libraries created through the API start `off`
 - **Calibration** — tune model output before applying it across your collection
-- **Vector search** — find similar tracks, explore your library by audio similarity, or on the library map (a 2-D layout of every song's embedding, kept current by Nomarr)
+- **Vector search** — find similar tracks, find songs from a description (text search, from a separate model that Nomarr's image downloads; songs analysed before it existed get their vectors from a background run that waits while analysis has work), explore your library by audio similarity, or on the library map (a 2-D layout of every song's embedding, kept current by Nomarr)
 - **Navidrome integration** — not just playlist export, but real integration:
   - **Instant mix** — songs that sound like the one you are playing (through the Navidrome plugin)
   - **Smart playlist builder** — tag-based rules, downloaded as `.nsp` files that Navidrome keeps up to date

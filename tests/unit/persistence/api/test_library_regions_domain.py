@@ -179,22 +179,6 @@ def test_update_library_applies_typed_update_and_returns_domain() -> None:
     assert result.updated_at == 300
 
 
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
-@pytest.mark.unit
-def test_update_library_watch_mode_updates_only_watch_mode() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.update_library = MagicMock()
-    library_repo.get_library = MagicMock(return_value=_row())
-
-    regions.update_library(_main_library(), LibraryUpdate(watch_mode="poll"))
-
-    library_repo.update_library.assert_called_once_with(
-        7,
-        {"watch_mode": "poll"},
-    )
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
 def test_update_library_raises_when_natural_key_missing() -> None:

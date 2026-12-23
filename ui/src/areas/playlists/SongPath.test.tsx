@@ -7,6 +7,7 @@ import { PreferencesProvider } from "@/lib/preferences";
 import { SongAlchemy } from "./SongAlchemy";
 import { SongPath } from "./SongPath";
 
+let manyMatches = false;
 const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
 const files = [
   { file_id: "tok-a", title: "Alpha", artist: "Ann", path: "a.flac" },
@@ -16,7 +17,7 @@ const files = [
 vi.mock("@/lib/api", () => ({
   api: {
     GET: async (path: string) => {
-      if (path === "/api/web/library/file/search") return { data: { files } };
+      if (path === "/api/web/library/file/search") return { data: { files, total: manyMatches ? 312 : files.length } };
       if (path === "/api/web/song-mix/backbones")
         return { data: { backbones: [{ backbone_id: "effnet", songs: 10 }], default: "effnet" } };
       return { data: { mode: "simple", seen_intros: [], open_layers: [] } };
@@ -49,6 +50,7 @@ async function pick(box: string, song: string) {
 
 beforeEach(() => {
   posts.length = 0;
+  manyMatches = false;
 });
 afterEach(cleanup);
 
@@ -103,5 +105,15 @@ describe("Song alchemy", () => {
       subtract: [{ file_id: "tok-b", weight: 1 }],
       count: 50,
     });
+  });
+
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  it("tells a person who sees only the first matches to type more, and says nothing when all are shown", async () => {
+    mount(<SongPath />);
+    await pick("Find a start song", "Alpha");
+    expect(screen.queryByText(/type more to narrow/)).toBeNull();
+    manyMatches = true;
+    fireEvent.change(screen.getByLabelText("Find a start song"), { target: { value: "al" } });
+    await screen.findByText("Showing the first 2 matches; type more to narrow them.");
   });
 });

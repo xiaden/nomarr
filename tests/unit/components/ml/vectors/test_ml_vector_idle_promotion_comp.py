@@ -14,7 +14,7 @@ class TestListHotVectorTargets:
     """Tests for list_hot_vector_targets."""
 
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
-    @patch(f"{ML_IDLE_PROMOTION_MODULE}.discover_backbones")
+    @patch(f"{ML_IDLE_PROMOTION_MODULE}.discover_vector_backbones")
     def test_returns_backbones_with_hot_vectors(self, mock_discover: MagicMock) -> None:
         """Returns backbone IDs where hot count > 0 (no library enumeration)."""
         from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import (
@@ -45,7 +45,7 @@ class TestListHotVectorTargets:
         mock_discover.assert_called_once_with("/models")
 
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
-    @patch(f"{ML_IDLE_PROMOTION_MODULE}.discover_backbones")
+    @patch(f"{ML_IDLE_PROMOTION_MODULE}.discover_vector_backbones")
     def test_returns_empty_when_no_backbones(self, mock_discover: MagicMock) -> None:
         """Returns empty list when no backbones discovered."""
         from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import (
@@ -61,7 +61,7 @@ class TestListHotVectorTargets:
         db.ml.get_embedding_stats.assert_not_called()
 
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
-    @patch(f"{ML_IDLE_PROMOTION_MODULE}.discover_backbones")
+    @patch(f"{ML_IDLE_PROMOTION_MODULE}.discover_vector_backbones")
     def test_filters_out_backbones_with_no_hot_vectors(self, mock_discover: MagicMock) -> None:
         """Backbones with zero or missing hot collections are excluded."""
         from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import (

@@ -415,6 +415,19 @@ class Application:
         from nomarr.facades.seasonal import SeasonalFacade
 
         self.register_service("seasonal", SeasonalFacade(db=self.db, config_service=self._config_service))
+        from nomarr.facades.text_search import TextSearchFacade
+        from nomarr.services.text_search_svc import TextSearchService
+
+        text_search_service = TextSearchService(
+            db=self.db,
+            bts=background_tasks,
+            models_dir=lambda: str(self.models_dir),
+            # The worker system is made further down: until then (and when workers are off) nothing is analysing.
+            is_analysis_active=lambda: self.worker_system is not None and self.worker_system.is_analysis_active(),
+        )
+        self.register_service("text_search_service", text_search_service)
+        self.register_service("text_search", TextSearchFacade(db=self.db, service=text_search_service))
+        text_search_service.start_maintenance()
         from nomarr.facades.format_conversion import FormatConversionFacade
 
         self.register_service(
@@ -469,6 +482,7 @@ class Application:
             library_facade.data_services.section_index = section_index_service
             library_facade.data_services.sound_neighbours = sound_neighbours
             library_facade.data_services.library_map = library_map
+            library_facade.data_services.text_search = text_search_service
         if self.worker_system.is_worker_system_enabled():
             self.worker_system.start_all_workers()
         else:
@@ -569,10 +583,17 @@ class Application:
             self.services["tag_worker"].stop()
             self.services["tag_worker"].join(timeout=5)
             logger.info("[Application] Tag extraction worker stopped")
+        if "text_search_service" in self.services:
+            # Told first without waiting, so the vibe backfill process ends while the workers are stopped: waiting
+            # for it here, ahead of them, could use up docker's stop timeout.
+            self.services["text_search_service"].signal_stop()
         if self.worker_system:
             logger.info("[Application] Stopping worker processes...")
             self.worker_system.stop_all_workers()
             logger.info("[Application] Worker processes stopped")
+        if "text_search_service" in self.services:
+            # Waits (bounded) for the backfill process and its GPU memory promise; the database is still usable.
+            self.services["text_search_service"].stop()
         if "lidarr_runtime" in self.services:
             self.services["lidarr_runtime"].stop()
         if "sound_neighbours" in self.services:

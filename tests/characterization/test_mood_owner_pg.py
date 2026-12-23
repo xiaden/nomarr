@@ -568,8 +568,8 @@ class TestMoodMarkerCapability:
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestMoodReplacementOutcomes:
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     def test_publish_sets_all_tiers_and_preserves_non_mood(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -1091,7 +1091,7 @@ class TestMoodConcurrencyAndReaddress:
         assert _marker(inference_session, song_id) == VERSION_B
         assert _mood_tags(inference_session, song_id) != {("nom:mood-strict", a1)}
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
     def test_delete_recreate_does_not_resurrect_old_marker(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:

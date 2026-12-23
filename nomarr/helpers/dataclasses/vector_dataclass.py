@@ -174,3 +174,11 @@ class NeighbourBatch:
     songs: tuple[SongIdentity, ...]
     vectors: np.ndarray
     hits: tuple[np.ndarray, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SongToEmbed:
+    """A song that has no current vector for a backbone, with the file to make it from."""
+
+    song: SongIdentity
+    path: str

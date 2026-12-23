@@ -27,6 +27,7 @@ def _create_library(session) -> int:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestScanRepository:
     """Tests for ScanRepository CRUD and query methods."""
 

@@ -229,7 +229,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
     injected failure or stale source (ADR-048 §4).
     """
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
     def test_destination_conflict_propagates_and_no_other_write(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         # A (library_id, path|normalized_path) destination collision surfaces as a
@@ -243,7 +243,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         song_repo.delete_song.assert_not_called()
         song_repo.upsert_songs_for_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_stale_source_returns_none_without_fabrication(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         # A stale/missing source is a repo ``False`` miss: the facade returns None
@@ -255,7 +255,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         song_repo.delete_song.assert_not_called()
         song_repo.upsert_songs_for_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_unresolvable_source_library_returns_none_without_write(self) -> None:
         songs, _, song_repo_unused, library_repo = _make_songs()
         _ = song_repo_unused
@@ -346,7 +346,7 @@ class TestMapperIsolation:
 
     # The raw storage row never crosses to the caller as a fallback.
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     def test_get_song_stale_locator_is_none_miss(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         song_repo.get_song_by_normalized_path.return_value = None

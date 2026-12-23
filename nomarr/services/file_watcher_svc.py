@@ -44,7 +44,7 @@ from nomarr.helpers.exceptions import (
     LibraryOperationConflict,
 )
 from nomarr.helpers.fs_contract import probe_fact
-from nomarr.helpers.time_helper import InternalSeconds, internal_s
+from nomarr.helpers.time_helper import InternalSeconds, internal_ms, internal_s
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -152,9 +152,9 @@ class FileWatcherService:
 
     Thread Safety:
     - Event mode: Watchdog callbacks execute on background threads
-    - Uses lock for pending_changes access
+    - Uses one lock (a Condition) for the pending library ids and the debounce deadline
     - Uses threading.Event for polling loop cancellation
-    - Uses threading.Timer for debounce delays
+    - Uses one daemon debounce thread, started by the first event after a quiet period
     """
 
     def __init__(
@@ -183,10 +183,14 @@ class FileWatcherService:
         # Active watchers (event mode: Observer, poll mode: Thread)
         self.observers: dict[str, Any] = {}  # Observer | Thread
 
-        # Debouncing state (thread-safe)
-        self._lock = threading.Lock()
-        self.pending_changes: set[tuple[str, str]] = set()  # (library_id, relative_path)
-        self._debounce_timer: threading.Timer | None = None
+        # Debouncing state (thread-safe). Events only record a library id and push the deadline
+        # forward; one thread waits for the quiet period, so memory and threads do not grow with events.
+        self._lock = threading.Condition()
+        self._pending_libraries: set[str] = set()  # libraries with events since the last scan
+        self._pending_events = 0  # events behind _pending_libraries (for the log line only)
+        self._firing_libraries: set[str] = set()  # taken for scanning, not yet scanned
+        self._debounce_deadline: float | None = None  # internal_ms() clock, in seconds, at the end of the quiet period
+        self._debounce_thread: threading.Thread | None = None
 
         # Polling state
         self.last_poll_time: dict[str, InternalSeconds] = {}
@@ -411,7 +415,7 @@ class FileWatcherService:
                 logger.warning(f"Library {library_id} no longer exists, stopping watcher")
                 self._schedule_cleanup(library_id)
                 return
-            except (LibraryAlreadyScanningError, LibraryOperationConflict):
+            except LibraryAlreadyScanningError, LibraryOperationConflict:
                 logger.debug(
                     "Library %s lifecycle admission conflicted; skipping this poll",
                     library_id,
@@ -459,10 +463,8 @@ class FileWatcherService:
         del self.observers[library_id]
         self._watching.pop(library_id, None)
 
-        # Drop any pending debounced changes for this library so a queued
-        # debounce timer cannot re-trigger a scan after the watcher is gone.
-        with self._lock:
-            self.pending_changes = {(lib_id, path) for lib_id, path in self.pending_changes if lib_id != library_id}
+        # Drop this library from the debounce so no scan starts after the watcher is gone.
+        self._drop_pending(library_id)
 
         logger.info(f"Stopped watching library {library_id}")
 
@@ -503,10 +505,7 @@ class FileWatcherService:
         if library_id in self.observers:
             logger.info(f"Stopping existing watcher for library {library_id} before mode switch")
             self.stop_watching_library(library_id)
-
-        # Clear any pending changes for this library (debounce state)
-        with self._lock:
-            self.pending_changes = {(lib_id, path) for lib_id, path in self.pending_changes if lib_id != library_id}
+        self._drop_pending(library_id)
 
         # Update watch_mode in database
         UpdateLibraryMetadataComp(self._db).update(library, watch_mode=new_mode)
@@ -518,56 +517,71 @@ class FileWatcherService:
         else:
             logger.info(f"Watch mode is 'off' for library {library_id}, no watcher started")
 
-    def _on_file_change(self, library_id: str, relative_path: str) -> None:
+    def _drop_pending(self, library_id: str) -> None:
+        """Forget the library's pending events, including a scan the debounce thread has already taken."""
+        with self._lock:
+            self._pending_libraries.discard(library_id)
+            self._firing_libraries.discard(library_id)
+
+    def _on_file_change(self, library_id: str, _relative_path: str) -> None:
         """Handle file change event from watchdog thread.
 
-        CRITICAL: This runs on a watchdog background thread.
-        Uses threading primitives for thread-safe debounce scheduling.
+        CRITICAL: This runs on a watchdog background thread. It records the library id,
+        pushes the quiet-period deadline forward and makes sure the one debounce thread runs.
+        The path is not kept: a scan covers the whole library.
 
         Args:
             library_id: Library database ID
-            relative_path: Path relative to library root
+            _relative_path: Path relative to library root (unused)
 
         """
-        # Add to pending changes and manage debounce timer (thread-safe)
         with self._lock:
-            self.pending_changes.add((library_id, relative_path))
+            self._pending_libraries.add(library_id)
+            self._pending_events += 1
+            self._debounce_deadline = internal_ms().value / 1000 + self.debounce_seconds
+            if self._debounce_thread is None:
+                self._debounce_thread = threading.Thread(
+                    target=self._debounce_loop, daemon=True, name="file-watcher-debounce"
+                )
+                self._debounce_thread.start()
+            self._lock.notify()
 
-            # Cancel existing debounce timer
-            if self._debounce_timer is not None:
-                self._debounce_timer.cancel()
+    def _debounce_loop(self) -> None:
+        """The one debounce thread: scan the affected libraries once a quiet period has passed.
 
-            # Schedule new debounce timer
-            self._debounce_timer = threading.Timer(self.debounce_seconds, self._trigger_after_debounce)
-            self._debounce_timer.daemon = True
-            self._debounce_timer.start()
-
-    def _trigger_after_debounce(self) -> None:
-        """Wait for quiet period, then trigger scan for affected libraries.
-
-        Called by threading.Timer after the debounce interval elapses.
+        Exits when nothing is pending; the next event starts it again. An event that arrives
+        while scans are being started sets a new deadline, which this loop picks up.
         """
-        # Collect pending changes (thread-safe)
-        with self._lock:
-            changes = self.pending_changes.copy()
-            self.pending_changes.clear()
+        while True:
+            with self._lock:
+                while True:
+                    if not self._pending_libraries:
+                        self._debounce_deadline = None
+                        self._debounce_thread = None
+                        return
+                    remaining = (self._debounce_deadline or 0.0) - internal_ms().value / 1000
+                    if remaining <= 0:
+                        break
+                    self._lock.wait(timeout=remaining)
+                self._firing_libraries = set(self._pending_libraries)
+                events = self._pending_events
+                self._pending_libraries.clear()
+                self._pending_events = 0
+                self._debounce_deadline = None
+                count = len(self._firing_libraries)
+            logger.info(f"Debounce fired: {events} file events across {count} library/libraries")
+            self._scan_firing_libraries()
 
-        if not changes:
-            return
+    def _scan_firing_libraries(self) -> None:
+        """Start a scan for each taken library that is still watched.
 
-        # Group by library — we only need the library IDs
-        affected_libraries: set[str] = set()
-        for library_id, _relative_path in changes:
-            affected_libraries.add(library_id)
-
-        logger.info(
-            f"Debounce fired: {len(changes)} file changes across {len(affected_libraries)} library/libraries",
-        )
-
-        # Trigger a full scan for each affected library.
-        # Folder-level caching in the scan workflow ensures only changed
-        # folders are actually re-scanned.
-        for library_id in affected_libraries:
+        Folder-level caching in the scan workflow ensures only changed folders are re-scanned.
+        """
+        while True:
+            with self._lock:
+                if not self._firing_libraries:
+                    return
+                library_id = self._firing_libraries.pop()
             try:
                 library = self._db.library.get_library_by_name(library_id)
                 if library is None:

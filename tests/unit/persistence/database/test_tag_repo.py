@@ -62,6 +62,7 @@ def _create_tag(session, name: str = "rock", value: str = "rock", namespace: str
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestTagRepository:
     """Tests for TagRepository CRUD and query methods."""
 
@@ -604,6 +605,7 @@ class TestTagRepository:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestTagIdentitySpec:
     """Spec-first repository cases against the immutable user ledger.
 

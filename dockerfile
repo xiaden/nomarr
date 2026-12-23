@@ -57,6 +57,28 @@ COPY build_resources/models/ /build/models/
 RUN python3 scripts/tools/build_pipeline_models.py /build/models
 
 # ----------------------------------------------------------------------
+#  Text search's model (vibe-embed v1.2, Apache-2.0): fetched from one pinned Hugging
+#  Face revision, every file checked against its SHA-256 (scripts/tools/fetch_vibe_model.py).
+#  About 0.9 GB; its own stage so the download is cached until the script changes.
+# ----------------------------------------------------------------------
+FROM ghcr.io/xiaden/nomarr-base:${BASE_TAG} AS vibe-model
+COPY scripts/tools/fetch_vibe_model.py /build/fetch_vibe_model.py
+RUN python3 /build/fetch_vibe_model.py /build/models
+
+# ----------------------------------------------------------------------
+#  The same model's audio graph, made GPU-ready: its STFT node has no CUDA kernel and
+#  would run on one CPU thread, so scripts/tools/build_vibe_graph.py rewrites it as a Conv
+#  and checks the result against the original (the build fails on a mismatch). It runs
+#  on the pipelines stage for onnx (and onnxruntime and numpy from the base image). Only the
+#  vibe folder is copied in, from the cached download stage, and prod takes it from here,
+#  so the model is in the image once.
+# ----------------------------------------------------------------------
+FROM pipelines AS vibe-graph
+COPY --from=vibe-model /build/models/vibe/ /build/vibe-models/vibe/
+COPY scripts/tools/build_vibe_graph.py scripts/tools/
+RUN python3 scripts/tools/build_vibe_graph.py /build/vibe-models
+
+# ----------------------------------------------------------------------
 #  Runtime stage (pre-built base image)
 # ----------------------------------------------------------------------
 FROM ghcr.io/xiaden/nomarr-base:${BASE_TAG} AS prod
@@ -89,6 +111,8 @@ COPY build_resources/models/ /app/models/
 # The fused graphs and their manifests (licence included) come from the pipelines stage.
 COPY --from=pipelines /build/models/effnet/pipeline/ /app/models/effnet/pipeline/
 COPY --from=pipelines /build/models/musicnn/pipeline/ /app/models/musicnn/pipeline/
+# Text search's model, its audio graph rewritten for the GPU (vibe-graph stage).
+COPY --from=vibe-graph /build/vibe-models/vibe/ /app/models/vibe/
 # Mood mixes read the six musicnn mood heads' dense weights from a NumPy file,
 # derived here from the heads this image ships (with its licence notice beside
 # it), never committed. Standard library and numpy only.

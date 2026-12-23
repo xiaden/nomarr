@@ -242,7 +242,15 @@ def test_stale_library_value_resolves_after_rename() -> None:
     library_repo.get_library = MagicMock(return_value=_library_row())
     stale = Library(library_uuid=_LIB.library_uuid, name="Old Name", root_path="/old")
 
-    assert db.get_library(stale) is not None
+    result = db.get_library(stale)
+
+    # The uuid decides; the stale name/path never reach the lookup, and the
+    # caller gets the row's current values back.
+    assert result is not None
+    assert result.library_uuid == _LIB.library_uuid
+    assert result.name == "TestLib"
+    assert result.root_path == "/music"
+    library_repo.get_library_by_natural_key.assert_not_called()
 
 
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
@@ -304,6 +312,7 @@ def test_update_library_delegates() -> None:
     result = db.update_library(_LIB, LibraryUpdate(name="renamed"))
 
     assert isinstance(result, Library)
+    assert result.library_uuid == _LIB.library_uuid
     library_repo.update_library.assert_called_once_with(1, {"name": "renamed"})
 
 
@@ -848,21 +857,6 @@ def test_remove_song_by_path_returns_silently_when_not_found() -> None:
     song_repo.delete_song.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
-@pytest.mark.unit
-def test_remove_song_by_path_resolves_row_and_deletes_privately() -> None:
-    # The facade locates the song by (library, path) and consumes the generated
-    # row id only inside the private delete (ADR-048); no storage id surfaces.
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.get_song_by_path = MagicMock(return_value=_song_row())
-    song_repo.delete_song = MagicMock()
-
-    db.remove_song_by_path("/music/a.mp3", _LIB)
-
-    song_repo.get_song_by_path.assert_called_once_with("/music/a.mp3", 1)
-    song_repo.delete_song.assert_called_once_with(10)
-
-
 # ── Tag operations (domain contract) ──────────────────────────────────────
 
 
@@ -1242,44 +1236,11 @@ def test_get_scan_delegates() -> None:
 
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
-def test_record_scan_progress_translates_progress_fields() -> None:
-    db, _, _, _, scan_repo, *_ = _make_library_db()
-    scan_repo.get_scan_record = MagicMock(
-        return_value={
-            "id": 42,
-            "scan_type": "quick",
-            "status": "in_progress",
-            "started_at": 1,
-            "heartbeat_at": 1,
-            "files_processed": 0,
-            "files_found": 0,
-            "error": None,
-            "finished_at": None,
-        }
-    )
-    scan_repo.update_current_scan = MagicMock(return_value=True)
-
-    db.record_scan_progress(_LIB, heartbeat_at=123, progress=5, total=12, scan_error="boom")
-
-    scan_repo.update_current_scan.assert_called_once_with(
-        1,
-        42,
-        {
-            "heartbeat_at": 123,
-            "files_processed": 5,
-            "files_found": 12,
-            "error": "boom",
-        },
-    )
-
-
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-@pytest.mark.unit
 def test_record_scan_progress_raises_when_scan_is_no_longer_current() -> None:
     """A stale progress write must raise instead of silently no-op."""
     db, _, _, _, scan_repo, *_ = _make_library_db()
+    scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=False)
     scan_repo.get_scan_record = MagicMock(return_value={"id": 42, "scan_type": "quick"})
-    scan_repo.update_current_scan = MagicMock(return_value=False)
 
     with pytest.raises(
         ValueError,

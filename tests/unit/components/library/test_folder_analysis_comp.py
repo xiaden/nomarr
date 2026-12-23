@@ -267,14 +267,14 @@ class TestDiscoverLibraryFoldersParallel:
             for name in names:
                 yield (str(root / name), [], ["x.flac"])
 
-        def fake_count(folder_path: str) -> comp.FolderMeasurement:
+        def fake_count(folder_path: str, _names: Any) -> comp.FolderMeasurement:
             if folder_path != str(root):
                 barrier.wait()  # raises BrokenBarrierError unless all three run together
             return comp.FolderMeasurement(file_count=0 if folder_path == str(root) else 1, failed_count=0)
 
         monkeypatch.setattr(comp.os, "walk", fake_walk)
         monkeypatch.setattr(comp, "_get_folder_mtime", lambda _path: 1000)
-        monkeypatch.setattr(comp, "_count_audio_files_in_folder", fake_count)
+        monkeypatch.setattr(comp, "_measure_audio_names", fake_count)
 
         result = discover_library_folders(root, [root])
 
@@ -292,7 +292,7 @@ class TestDiscoverLibraryFoldersParallel:
             yield (str(root / "first"), [], ["x.flac"])
             yield (str(root / "last"), [], ["x.flac"])
 
-        def fake_count(folder_path: str) -> comp.FolderMeasurement:
+        def fake_count(folder_path: str, _names: Any) -> comp.FolderMeasurement:
             if folder_path.endswith("first"):
                 assert last_done.wait(timeout=5)
             else:
@@ -301,7 +301,7 @@ class TestDiscoverLibraryFoldersParallel:
 
         monkeypatch.setattr(comp.os, "walk", fake_walk)
         monkeypatch.setattr(comp, "_get_folder_mtime", lambda _path: 1000)
-        monkeypatch.setattr(comp, "_count_audio_files_in_folder", fake_count)
+        monkeypatch.setattr(comp, "_measure_audio_names", fake_count)
 
         result = discover_library_folders(root, [root])
 

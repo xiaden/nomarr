@@ -8,23 +8,25 @@ embeddings.
 from __future__ import annotations
 
 import re
+import time
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 from pgvector.sqlalchemy import HALFVEC
-from sqlalchemy import Float, Table, delete, func, insert, select, text, update
+from sqlalchemy import Float, Table, delete, exists, func, insert, or_, select, text, update
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.dialects import postgresql
 
-from nomarr.helpers.constants.db_batches import VECTOR_DRAIN_BATCH
+from nomarr.helpers.constants.db_batches import MISSING_VECTOR_PATH_CHUNK, VECTOR_DRAIN_BATCH
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED
-from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY
+from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY, HNSW_LOCK_POLL_SECONDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import (
     ColdVectors,
     ColdVectorSignature,
     EmbeddingCounts,
     NeighbourBatch,
+    SongToEmbed,
     SongVector,
     VectorMatch,
 )
@@ -288,6 +290,9 @@ class VectorRepo:
         the 30 s statement timeout and moved nothing (25,809 effnet rows), so the
         rows move in chunks of *chunk*, each its own statement and commit. Rows
         added while the drain runs are moved too. Returns the number moved.
+
+        Afterwards the backbone has a VALID index whenever it has cold rows, also when an earlier
+        build was interrupted after its rows moved (or left an invalid index behind).
         """
         moved = 0
         while True:
@@ -307,12 +312,23 @@ class VectorRepo:
             moved += count
             if count < chunk:
                 break
-        if moved:
+        if not self.has_cold_hnsw_index(backbone_id) and self._has_cold_rows(backbone_id):
             self.ensure_cold_hnsw_index(backbone_id)
         return moved
 
+    def _has_cold_rows(self, backbone_id: str) -> bool:
+        with map_persistence_exceptions(self._session):
+            return bool(
+                self._session.execute(
+                    select(exists().where(_T.c.backbone_id == backbone_id, _T.c.tier == "cold"))
+                ).scalar()
+            )
+
     def ensure_cold_hnsw_index(self, backbone_id: str) -> None:
-        """Create the backbone's partial cold-tier HNSW index if it does not exist.
+        """Create the backbone's partial cold-tier HNSW index if it has no valid one.
+
+        An invalid index left by an interrupted ``CREATE INDEX CONCURRENTLY`` is dropped first
+        (``IF NOT EXISTS`` would skip over it).
 
         The index is on ``embedding::halfvec(dim)`` where ``dim`` is the
         backbone's embedding size, with the same cosine ops and build
@@ -327,14 +343,34 @@ class VectorRepo:
         with map_persistence_exceptions(self._session):
             name = _hnsw_index_name(backbone_id)
             with self._index_build_connection() as connection:
-                connection.execute(
-                    text(
-                        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON embeddings "
-                        f"USING hnsw ((embedding::halfvec({int(dim)})) halfvec_cosine_ops) "
-                        "WITH (m = 16, ef_construction = 200) "
-                        "WHERE tier = 'cold' AND backbone_id = :backbone"
-                    ).bindparams(backbone=backbone_id)
-                )
+                # One build per backbone at a time: an index that is invalid while another session
+                # builds it must not be taken for an interrupted one. Its state is read under the lock.
+                # The lock is tried, not waited for: a statement that waits keeps a snapshot, and the
+                # other session's CREATE INDEX CONCURRENTLY waits for older snapshots to end, so a
+                # waiting lock statement would deadlock with it. Between tries nothing is held.
+                self._acquire_build_lock(connection, name)
+                try:
+                    state = self._index_state(name, connection)
+                    if state is True:
+                        return
+                    if state is False:
+                        connection.execute(text(f'DROP INDEX CONCURRENTLY IF EXISTS "{name}"'))
+                    connection.execute(
+                        text(
+                            f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON embeddings "
+                            f"USING hnsw ((embedding::halfvec({int(dim)})) halfvec_cosine_ops) "
+                            "WITH (m = 16, ef_construction = 200) "
+                            "WHERE tier = 'cold' AND backbone_id = :backbone"
+                        ).bindparams(backbone=backbone_id)
+                    )
+                finally:
+                    connection.execute(text("SELECT pg_advisory_unlock(hashtext(:name))"), {"name": name})
+
+    @staticmethod
+    def _acquire_build_lock(connection: Connection, name: str) -> None:
+        """Take the session-level advisory lock of index *name*, polling with ``pg_try_advisory_lock``."""
+        while not connection.execute(text("SELECT pg_try_advisory_lock(hashtext(:name))"), {"name": name}).scalar():
+            time.sleep(HNSW_LOCK_POLL_SECONDS)
 
     # ── queries ─────────────────────────────────────────────────
 
@@ -394,10 +430,13 @@ class VectorRepo:
         row = self._session.execute(stmt).fetchone()
         return row[0] if row is not None else None
 
-    def get_song_vector(self, backbone: str, song: SongIdentity) -> SongVector | None:
-        """Return the single cold-tier stored vector for a ``(backbone, song)``.
+    def get_song_vector(self, backbone: str, song: SongIdentity, *, include_hot: bool = False) -> SongVector | None:
+        """Return the single stored vector for a ``(backbone, song)``.
 
-        Cold-only: only ``tier = 'cold'`` rows are read.  *song* is a natural
+        Cold-only by default: only ``tier = 'cold'`` rows are read.  With *include_hot* a hot row
+        is returned when there is no cold one (a song analysed since the last promotion); hot and
+        cold rows are the same column, the tier only says whether the row is indexed, so the vector
+        is the same normalised form either way.  *song* is a natural
         :class:`SongIdentity` (never a storage id); an unresolved song (missing
         library/path, or a ``root_path``-less name-only identity) returns
         ``None``.  The returned :class:`SongVector` carries the actual stored
@@ -419,12 +458,30 @@ class VectorRepo:
             ).where(
                 _T.c.song_id == song_id,
                 _T.c.backbone_id == backbone,
-                _T.c.tier == "cold",
             )
+            if not include_hot:
+                stmt = stmt.where(_T.c.tier == "cold")
             row = self._session.execute(stmt).fetchone()
             if row is None:
                 return None
             return _row_to_song_vector(row, song, backbone)
+
+    def has_song_vector(self, backbone: str, song: SongIdentity, model_tag: str) -> bool:
+        """Whether *song* has a *backbone* vector (any tier) made by model version *model_tag*."""
+        with map_persistence_exceptions(self._session):
+            song_id = self._resolve_song_storage_id(song)
+            found = False
+            if song_id is not None:
+                found = (
+                    self._session.execute(
+                        select(_T.c.id).where(
+                            _T.c.song_id == song_id, _T.c.backbone_id == backbone, _T.c.model_id == model_tag
+                        )
+                    ).first()
+                    is not None
+                )
+            self._session.rollback()
+            return found
 
     def search_similar_vectors(
         self,
@@ -596,6 +653,67 @@ class VectorRepo:
             vectors = np.stack(rows).astype(np.float32) if rows else np.zeros((0, 0), dtype=np.float32)
             return ColdVectors(songs=tuple(songs), vectors=vectors, signature=signature)
 
+    @staticmethod
+    def _missing_vector_filter(backbone: str, model_tag: str) -> Any:
+        """Valid, analysed songs with no vector of *backbone* made by the model version *model_tag*."""
+        has_current = (
+            select(1)
+            .where(_T.c.song_id == Song.__table__.c.id, _T.c.backbone_id == backbone, _T.c.model_id == model_tag)
+            .exists()
+        )
+        return (Song.__table__.c.is_valid == 1) & (Song.__table__.c.last_tagged_at.is_not(None)) & ~has_current
+
+    def list_songs_missing_vector(self, backbone: str, model_tag: str, limit: int) -> list[SongToEmbed]:
+        """Up to *limit* songs that have no current *backbone* vector, in a stable order, with their file paths."""
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(Library.__table__.c.library_uuid, Song.__table__.c.normalized_path, Song.__table__.c.path)
+                .select_from(
+                    Song.__table__.join(Library.__table__, Song.__table__.c.library_id == Library.__table__.c.id)
+                )
+                .where(self._missing_vector_filter(backbone, model_tag))
+                .order_by(Song.__table__.c.id)
+                .limit(limit)
+            )
+            libraries: dict[str, LibraryIdentity] = {}
+            found = [
+                SongToEmbed(
+                    song=SongIdentity(
+                        library=libraries.setdefault(uuid, LibraryIdentity(library_uuid=uuid)),
+                        normalized_path=normalized,
+                    ),
+                    path=path,
+                )
+                for uuid, normalized, path in self._session.execute(stmt)
+            ]
+            self._session.rollback()
+            return found
+
+    def count_songs_missing_vector(self, backbone: str, model_tag: str) -> int:
+        """How many songs have no current *backbone* vector (see :meth:`list_songs_missing_vector`)."""
+        with map_persistence_exceptions(self._session):
+            count = self._session.execute(
+                select(func.count()).select_from(Song.__table__).where(self._missing_vector_filter(backbone, model_tag))
+            ).scalar_one()
+            self._session.rollback()
+            return int(count)
+
+    def count_songs_missing_vector_among(self, backbone: str, model_tag: str, paths: Sequence[str]) -> int:
+        """How many of the songs stored at *paths* still have no current *backbone* vector."""
+        total = 0
+        with map_persistence_exceptions(self._session):
+            for start in range(0, len(paths), MISSING_VECTOR_PATH_CHUNK):
+                chunk = list(paths[start : start + MISSING_VECTOR_PATH_CHUNK])
+                total += int(
+                    self._session.execute(
+                        select(func.count())
+                        .select_from(Song.__table__)
+                        .where(self._missing_vector_filter(backbone, model_tag), Song.__table__.c.path.in_(chunk))
+                    ).scalar_one()
+                )
+            self._session.rollback()
+        return total
+
     def get_embedding_counts(self, backbone: str, library: LibraryIdentity | None = None) -> EmbeddingCounts:
         """Return hot/cold embedding tallies for a backbone, optionally by library.
 
@@ -654,13 +772,18 @@ class VectorRepo:
             return counts
 
     def has_cold_hnsw_index(self, backbone_id: str) -> bool:
-        """Return whether the backbone's cold-tier HNSW index exists."""
+        """Return whether the backbone's cold-tier HNSW index exists and is valid (a catalog lookup)."""
+        return self._index_state(_hnsw_index_name(backbone_id)) is True
+
+    def _index_state(self, name: str, connection: Connection | None = None) -> bool | None:
+        """``True`` valid, ``False`` invalid (interrupted, or being built), ``None`` no such index."""
+        query = text(
+            "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = :name"
+        )
         with map_persistence_exceptions(self._session):
-            result = self._session.execute(
-                text("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = :name)"),
-                {"name": _hnsw_index_name(backbone_id)},
-            )
-            return bool(result.scalar())
+            executor = connection if connection is not None else self._session
+            result = executor.execute(query, {"name": name}).first()
+            return None if result is None else bool(result[0])
 
     def rebuild_cold_hnsw_index(self, backbone_id: str) -> None:
         """Rebuild (or create) the backbone's cold-tier HNSW index outside a transaction."""
@@ -729,6 +852,20 @@ class VectorRepo:
             return int(result.rowcount)  # type: ignore[attr-defined]
 
     # ── delete / truncate ───────────────────────────────────────
+
+    def delete_vectors_of_other_models(self, backbone_id: str, model_tag: str) -> int:
+        """Delete *backbone_id*'s vectors whose ``model_id`` is not *model_tag* (NULL counts as another version).
+
+        Only rows of that one backbone are touched. Returns the number of rows deleted.
+        """
+        with map_persistence_exceptions(self._session):
+            stmt = delete(_T).where(
+                _T.c.backbone_id == backbone_id,
+                or_(_T.c.model_id.is_(None), _T.c.model_id != model_tag),
+            )
+            result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount)  # type: ignore[attr-defined]
 
     def delete_embeddings_for_song(self, song_id: int, backbone_id: str) -> None:
         """Delete one song's embeddings for a specific backbone."""

@@ -39,6 +39,23 @@ licensed under the same CC BY-NC-SA 4.0 licence. The changes are listed in each
 graph's pipeline.json and ONNX metadata, and in build_resources/models/README.md.
 
 ================================================================================
+Vibe-embed (text search model)
+================================================================================
+
+Text search uses the vibe-embed v1.2 music-and-text model by Divi19:
+https://huggingface.co/Divi19/vibe-embed (pinned revision in scripts/tools/fetch_vibe_model.py)
+
+Licensed under the Apache License, Version 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+It is built from the EfficientAT mn20_as audio model (MIT,
+https://github.com/fschmid56/EfficientAT) and Qwen3-Embedding-0.6B (Apache-2.0,
+https://huggingface.co/Qwen/Qwen3-Embedding-0.6B). It was trained on CC0, CC BY and
+public-domain songs from Jamendo and the Free Music Archive; the credit list is shipped
+with the model as CREDITS.csv. Nomarr changes none of its files: the image build downloads
+them from the pinned revision and checks their SHA-256.
+
+================================================================================
 Essentia Audio Analysis Library
 ================================================================================
 

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -8,6 +9,9 @@ from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import FsFact, canonicalize, fact_from_error
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
     from nomarr.persistence.db import Database
 
 _ConfigStatus = Literal["valid", "invalid_config"]
@@ -103,27 +107,75 @@ def build_library_path_from_input(raw_path: str, db: Database) -> LibraryPath:
             config_reason="Path is outside all configured library roots",
         )
 
-    # Calculate relative path
+    return _build_path_within_library(absolute, library.name, library.root_path)
+
+
+def build_library_path_in_library(
+    raw_path: str,
+    library_name: str,
+    library_root: str,
+    *,
+    canonical_root: Path | None = None,
+) -> LibraryPath:
+    """Build LibraryPath for a path that is checked against ONE already-known library.
+
+    Same resolution and statuses as :func:`build_library_path_from_input` once the
+    owning library is known, but it reads no database: a caller that holds the library
+    (a scan walking one library, a worker holding the song's identity) passes its name
+    and root instead of making every path look the whole library list up again.
+
+    Args:
+        raw_path: Raw file path (absolute or relative)
+        library_name: Natural library ``name`` recorded as ``library_id``
+        library_root: The library's configured ``root_path``
+        canonical_root: ``library_root`` already canonicalised by the caller, so a
+            loop over many paths canonicalises the root once. When ``None`` it is
+            canonicalised here.
+
+    Returns:
+        LibraryPath with derived status and structured filesystem fact
+
+    """
     try:
-        library_root = canonicalize(library.root_path, strict=False)
+        absolute = canonicalize(raw_path, strict=False)
     except OSError as exc:
         return _build_path(
             relative="",
-            absolute=absolute,
-            library_id=library.name,
-            fs_fact=fact_from_error(exc, path=library.root_path),
+            absolute=Path(raw_path),
+            library_id=None,
+            fs_fact=fact_from_error(exc, path=raw_path),
         )
+    return _build_path_within_library(absolute, library_name, library_root, canonical_root)
+
+
+def _build_path_within_library(
+    absolute: Path,
+    library_name: str,
+    root_path: str,
+    canonical_root: Path | None = None,
+) -> LibraryPath:
+    """Relate an already-canonical ``absolute`` path to its owning library's root."""
+    if canonical_root is None:
+        try:
+            canonical_root = canonicalize(root_path, strict=False)
+        except OSError as exc:
+            return _build_path(
+                relative="",
+                absolute=absolute,
+                library_id=library_name,
+                fs_fact=fact_from_error(exc, path=root_path),
+            )
 
     try:
-        relative_path = absolute.relative_to(library_root)
+        relative_path = absolute.relative_to(canonical_root)
         relative_str = str(relative_path).replace("\\", "/")  # Normalize to forward slashes
     except ValueError:
         return _build_path(
             relative="",
             absolute=absolute,
-            library_id=library.name,
+            library_id=library_name,
             config_status="invalid_config",
-            config_reason=f"Path not relative to library root: {library_root}",
+            config_reason=f"Path not relative to library root: {canonical_root}",
         )
 
     # Supported audio format is a config/semantic property (extension-only).
@@ -131,12 +183,12 @@ def build_library_path_from_input(raw_path: str, db: Database) -> LibraryPath:
         return _build_path(
             relative=relative_str,
             absolute=absolute,
-            library_id=library.name,
+            library_id=library_name,
             config_status="invalid_config",
             config_reason="Not a supported audio file format",
         )
 
-    return _build_path(relative=relative_str, absolute=absolute, library_id=library.name)
+    return _build_path(relative=relative_str, absolute=absolute, library_id=library_name)
 
 
 def build_library_path_from_db(
@@ -265,6 +317,21 @@ def build_library_path_from_db(
     return _build_path(relative=relative_str, absolute=absolute, library_id=library_id)
 
 
+def build_library_path_for_song(stored_path: str, library: LibraryIdentity | None, db: Database) -> LibraryPath:
+    """Build LibraryPath for a claimed song's stored path, reading the database only when needed.
+
+    A claimed song's identity carries its library's name and root, so the usual path is
+    checked against them alone. A path that root does not contain (the library moved since
+    the claim), or an identity without them, falls back to :func:`build_library_path_from_db`,
+    which finds the owner in the current library list.
+    """
+    if library is not None and library.name and library.root_path:
+        library_path = build_library_path_in_library(stored_path, library.name, library.root_path)
+        if library_path.is_valid():
+            return library_path
+    return build_library_path_from_db(stored_path, db)
+
+
 def get_library_root(library_path: LibraryPath, db: Database) -> Path | None:
     """Get the library root path for a given LibraryPath.
 
@@ -284,3 +351,40 @@ def get_library_root(library_path: LibraryPath, db: Database) -> Path | None:
         return None
 
     return Path(library.root_path).resolve()
+
+
+def any_library_folder_unavailable(stored_paths: Iterable[str], db: Database) -> bool:
+    """Whether the library folder of any of these stored paths is really unavailable.
+
+    A folder is unavailable when it is missing, cannot be listed (``OSError``), or is empty: an
+    unmounted disk leaves an empty mount point. Each path is matched to the most specific library
+    root containing it (a library nested in another is its own folder). A path no configured
+    library contains says nothing about a disk, so it does not count. Each library folder is
+    looked at once.
+    """
+    try:
+        roots = sorted(
+            (
+                canonicalize(library.root_path, strict=False)
+                for library in db.library.list_libraries(enabled_only=False)
+            ),
+            key=lambda root: len(root.parts),
+            reverse=True,
+        )
+        checked: set[Path] = set()
+        for stored_path in stored_paths:
+            path = canonicalize(stored_path, strict=False)
+            root = next((r for r in roots if path.is_relative_to(r)), None)
+            if root is None or root in checked:
+                continue
+            try:
+                with os.scandir(root) as entries:
+                    has_entries = next(entries, None) is not None
+            except OSError:
+                return True
+            if not has_entries:
+                return True
+            checked.add(root)
+    except OSError:
+        return True
+    return False

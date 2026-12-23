@@ -43,7 +43,7 @@ def _state_identity_clauses(model_id: str, head_name: str, label: str) -> list[A
     ``head_name``/``label`` live inside the ``state_data`` JSONB envelope
     (there are no dedicated columns), so every state predicate filters on the
     stable ``model_id`` plus JSONB ``head_name`` and ``label``.  ``.astext``
-    predicates work on both SQLite (``json_extract``) and PostgreSQL.
+    predicates compile to the PostgreSQL ``->>`` operator.
     """
     return [
         _T_STATE.c.model_id == model_id,
@@ -58,8 +58,8 @@ def _history_identity_clauses(model_id: str, head_name: str, label: str) -> list
     The relational ``calibration_history`` table has no ``head_name``/``label``
     columns — they live inside the ``data`` JSONB envelope — so every scoped
     history predicate filters on the stable ``model_id`` plus JSONB ``head_name``
-    and ``label``.  ``.astext`` predicates work on both SQLite (``json_extract``)
-    and PostgreSQL.
+    and ``label``.  ``.astext`` predicates compile to the PostgreSQL ``->>``
+    operator.
     """
     return [
         _T_HISTORY.c.model_id == model_id,

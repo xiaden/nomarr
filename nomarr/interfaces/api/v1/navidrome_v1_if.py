@@ -49,6 +49,7 @@ from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.helpers.request_throttle import FailureThrottle, client_key, trusted_proxies
 from nomarr.helpers.time_helper import now_s
 from nomarr.interfaces.api.auth import get_key_service, verify_navidrome_access
+from nomarr.interfaces.api.types.navidrome_types import SeasonResponse, SeasonsResponse
 from nomarr.interfaces.api.web.dependencies import (
     get_mood_mix_service,
     get_navidrome_service,
@@ -503,24 +504,6 @@ async def navidrome_generate_playlists(
             for playlist in result.playlists
         ],
     )
-
-
-class SeasonResponse(BaseModel):
-    """One season: its dates (MM-DD, the end may fall in the next year), whether it is in season now, and its songs."""
-
-    season: str
-    label: str
-    start: str
-    end: str
-    in_season: bool
-    days_until_start: int
-    songs: int
-
-
-class SeasonsResponse(BaseModel):
-    """The seasons Nomarr knows, with the dates the admin set."""
-
-    seasons: list[SeasonResponse]
 
 
 @router.get("/seasons", dependencies=[Depends(verify_navidrome_access)])

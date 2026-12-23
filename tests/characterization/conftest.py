@@ -12,19 +12,13 @@ from __future__ import annotations
 import base64
 import dataclasses
 import json
-import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import orjson
 import pytest
-from alembic.config import Config as AlembicConfig
-from pg_testcontainer import loopback_postgres
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
-from alembic import command
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
@@ -34,126 +28,29 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.db import Database
-
-from .db_guard import require_test_database
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from nomarr.persistence.db import Database
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
 SNAPSHOT_DIR = Path(__file__).parent / "snapshots"
-ALEMBIC_INI = Path(__file__).parent.parent.parent / "alembic.ini"
-
-POSTGRES_USER = "nomarr"
-POSTGRES_PASSWORD = "nomarr"
-POSTGRES_DB = "nomarr_test"
 
 
 # ---------------------------------------------------------------------------
-# Session-scoped fixtures: container + database
+# Session-scoped fixtures: container, migrations, ``db``, ``pg_engine`` and
+# ``pg_session`` come from the root ``tests/conftest.py`` (one container per
+# test session). ``inference_session`` is the name these tests use for the
+# per-test rolled-back session.
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="session")
-def postgres_container():
-    """Start a PostgreSQL container with pgvector support.
-
-    The container lives for the entire test session to avoid the overhead
-    of starting/stopping per test.
-    """
-    with loopback_postgres(username=POSTGRES_USER, password=POSTGRES_PASSWORD, dbname=POSTGRES_DB) as pg:
-        yield pg
-
-
-@pytest.fixture(scope="session")
-def test_db_url(request) -> str:
-    """Build the SQLAlchemy URL for the test database.
-
-    Uses psycopg2 (sync driver) for Alembic migrations and Database facade.
-
-    When ``NOMARR_TEST_DATABASE_URL`` is set, that already-running native
-    PostgreSQL/pgvector database is used instead of starting a testcontainer.
-    This additive fast path lets a workspace with a local pgvector cluster run
-    the ``requires_database`` evidence without Docker; CI (no override set)
-    still uses the ``pgvector/pgvector:pg17`` testcontainer unchanged.
-    """
-    override = os.environ.get("NOMARR_TEST_DATABASE_URL")
-    if override:
-        return require_test_database(override)  # never a live database: fixtures delete everything
-    pg = request.getfixturevalue("postgres_container")
-    return (
-        f"postgresql+psycopg2://{pg.username}:{pg.password}"
-        f"@{pg.get_container_host_ip()}:{pg.get_exposed_port(pg.port)}/{pg.dbname}"
-    )
-
-
-@pytest.fixture(scope="session")
-def run_alembic_migrations(test_db_url) -> Generator[str]:
-    """Run Alembic migrations against the test database.
-
-    Executes once per session after the container is up.
-    """
-    alembic_cfg = AlembicConfig(str(ALEMBIC_INI))
-    # Override the database URL from the test container
-    alembic_cfg.set_main_option("sqlalchemy.url", test_db_url)
-    command.upgrade(alembic_cfg, "head")
-    yield test_db_url
-
-
-@pytest.fixture(scope="session")
-def db(run_alembic_migrations) -> Generator[Database]:
-    """Create a Database instance connected to the test database.
-
-    The Database instance is shared across all tests in the session.
-    Tests should use the seed_data fixture to populate test data.
-    """
-    database = Database(url=run_alembic_migrations, echo=False, pool_size=2, max_overflow=5)
-    yield database
-    database.close()
-
-
-@pytest.fixture(scope="session")
-def pg_engine(run_alembic_migrations):
-    """Session-scoped synchronous SQLAlchemy engine on the real migrated PostgreSQL.
-
-    Unlike the SQLite ``pg_engine`` in ``tests/unit/persistence/database/conftest.py``,
-    this engine targets the live pgvector:pg17 container and so can run the ML
-    inference aggregate, whose ``embeddings`` table uses a PostgreSQL-only
-    ``HALFVEC`` column. Schema is provided by the already-run Alembic migrations.
-    """
-    engine = create_engine(run_alembic_migrations, echo=False)
-    try:
-        yield engine
-    finally:
-        engine.dispose()
 
 
 @pytest.fixture()
-def inference_session(pg_engine):
-    """Per-test transactional session on the real PostgreSQL container.
-
-    Mirrors the ``pg_session`` fixture used by SQLite repository tests (a
-    connection-bound SAVEPOINT session that rolls back at the end of every test)
-    but on the real pgvector database, so the ML write aggregate and its
-    ``(song, backbone)``-scoped replacement and rollback semantics can be
-    exercised against the true ``embeddings`` table. After each test the outer
-    transaction rolls back, leaving no residue.
-    """
-    engine = pg_engine
-    conn = engine.connect()
-    conn.begin()
-    conn.begin_nested()
-    session = Session(bind=conn)
-    try:
-        yield session
-    finally:
-        session.close()
-        conn.rollback()
-        conn.close()
+def inference_session(pg_session):
+    """Per-test transactional session on the real PostgreSQL database (see ``pg_session``)."""
+    return pg_session
 
 
 # ---------------------------------------------------------------------------

@@ -11,36 +11,30 @@ executed by the ``database-tests`` CI job (``pytest tests/characterization/
 tests/sabotage/... -m requires_database``). Each test is marked
 ``requires_database`` plus a ``unit``/``integration`` type marker.
 
-It deliberately has its **own** session-scoped PostgreSQL (and runs its own
-Alembic migrations) instead of reusing the sibling ``tests/characterization/
-conftest.py`` container, so this suite is fully data-isolated from the sibling
-ML snapshot/write tests that share that other conftest's database. No parent
-conftest fixture is requested here, so the parent session container is never
-started for this suite.
-
-Local (no-Docker) development: set ``NOMARR_TEST_DB_URL`` to a
-``postgresql+psycopg2://`` URL of a live, migrated PostgreSQL 17 database and
-run ``pytest tests/characterization/tag_curation_lifecycle -m requires_database``.
-testcontainers (Docker) is used only as the CI fallback when that variable is
-unset.
+It uses the session's shared PostgreSQL server (``test_db_url`` in
+``tests/conftest.py``: one container per session, or the server named by
+``NOMARR_TEST_DATABASE_URL``) but its **own database** on that server
+(``<shared name>_curation_test``), migrated separately, so this suite is fully
+data-isolated from the sibling tests that share the main test database while
+no second container is started.
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from alembic.config import Config as AlembicConfig
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 from alembic import command
+from characterization.db_guard import require_test_database
 from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-
-_DB_URL_ENV = "NOMARR_TEST_DB_URL"
 
 
 def _migrate(url: str) -> None:
@@ -67,18 +61,21 @@ def _wipe(db: Database) -> None:
 
 
 @pytest.fixture(scope="session")
-def curation_db_url() -> Generator[str]:
-    """Connection URL for a real, migrated PostgreSQL used by this suite."""
-    override = os.environ.get(_DB_URL_ENV)
-    if override:
-        yield override
-        return
-    from pg_testcontainer import loopback_postgres
-
-    with loopback_postgres(username="nomarr", password="nomarr", dbname="nomarr_curation") as pg:
-        host = pg.get_container_host_ip()
-        port = pg.get_exposed_port(pg.port)
-        yield f"postgresql+psycopg2://{pg.username}:{pg.password}@{host}:{port}/{pg.dbname}"
+def curation_db_url(test_db_url: str) -> Generator[str]:
+    """URL of a dedicated, disposable database on the shared test PostgreSQL server."""
+    base = make_url(test_db_url)
+    name = f"{base.database}_curation_test"
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            conn.execute(text(f'CREATE DATABASE "{name}"'))
+        url = base.set(database=name).render_as_string(hide_password=False)
+        yield require_test_database(url)
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    finally:
+        admin.dispose()
 
 
 @pytest.fixture(scope="session")

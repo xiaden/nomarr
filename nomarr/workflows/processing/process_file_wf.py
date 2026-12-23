@@ -11,12 +11,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.infrastructure.path_comp import build_library_path_from_db
+from nomarr.components.infrastructure.path_comp import build_library_path_for_song
 from nomarr.components.library.library_song_query_comp import stored_chromaprint
 from nomarr.components.ml.audio.ml_audio_comp import (
     AudioLoadCrashError,
     AudioLoadShutdownError,
-    load_audio_mono,
+    load_audio_mono_rates,
 )
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
 from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
@@ -29,8 +29,10 @@ from nomarr.components.ml.inference.ml_embedding_stream_comp import build_embedd
 from nomarr.components.ml.inference.ml_head_pipeline_comp import run_heads
 from nomarr.components.ml.inference.ml_output_stream_store_comp import cached_model_output_index_map
 from nomarr.components.ml.resources.ml_timing_comp import build_timing_summary
+from nomarr.components.ml.text_search.ml_vibe_embed_comp import embed_song_vibe
 from nomarr.components.ml.vectors.ml_vector_persist_comp import persist_backbone_vector
 from nomarr.components.tagging.tagging_aggregation_comp import collect_mood_outputs
+from nomarr.helpers.constants.text_search import VIBE_BACKBONE, VIBE_SAMPLE_RATE
 from nomarr.helpers.dataclasses.tags_dataclass import Tags
 from nomarr.helpers.dto.processing_dto import (
     DeferredBackboneVectorWrite,
@@ -54,13 +56,38 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 
+def _vibe_model_usable(cache: ONNXModelCache) -> bool:
+    """Whether the vibe model is loaded where this cache works: the CPU is no place for it on a GPU cache.
+
+    ``BaseONNXModel.run`` moves a model to the CPU when the GPU is full; every song would then pay the
+    CPU's cost for the vibe vector during tagging. On a CPU-only cache the CPU is where it belongs.
+    """
+    vibe = cache.vibe
+    return vibe is not None and vibe.device is not None and (cache.device == "cpu" or vibe.device == "gpu")
+
+
+def song_needs_vibe_vector(
+    db: Database, song: SongIdentity | None, cache: ONNXModelCache, *, fingerprint_stored: bool
+) -> bool:
+    """Whether analysing this song makes it a new vibe vector (so its 32 kHz decode is wanted).
+
+    False while the vibe model is not loaded (the GPU had no room for it, or it failed to load) or has moved
+    itself to the CPU of a GPU worker: the background backfill makes the vector later. A stored fingerprint stands for the song's audio: a file
+    with other audio is re-imported as a new song, and its old vectors go with the old one, so a vector
+    of the installed model stays and costs no decode. A song without a stored fingerprint gets a new one.
+    """
+    if song is None or cache.vibe is None or not _vibe_model_usable(cache):
+        return False
+    return not (fingerprint_stored and db.ml.has_song_vector(VIBE_BACKBONE, song, cache.vibe.tag))
+
+
 def process_file_workflow(
     path: str,
     config: ProcessorConfig,
     cache: ONNXModelCache,
     db: Database,
     song: SongIdentity | None = None,
-    audio: Future[LoadAudioMonoResult] | None = None,
+    audio: Future[dict[int, LoadAudioMonoResult]] | None = None,
 ) -> ProcessFileResult:
     """Run the full ML tagging pipeline for one audio file.
 
@@ -76,9 +103,11 @@ def process_file_workflow(
             packaged into deferred writes carried on the result; the caller
             resolves the identity to the storage row only inside persistence.
         cache: ONNXModelCache instance. Required; auto-warmed if not already warm.
-        audio: This file's decode, already started elsewhere (the worker decodes the
-            next song while the current one runs). Its errors are handled exactly
-            like an inline decode; a different sample rate falls back to decoding here.
+        audio: This file's decode by sample rate, already started elsewhere (the worker decodes
+            the next song while the current one runs; it includes 32 kHz when the song needs a new
+            vibe vector, decided by ``song_needs_vibe_vector``). Its errors are handled exactly
+            like an inline decode; a rate it lacks is decoded here, together with the others missing.
+            The 32 kHz entry is removed once used, so the waveform is not kept for the rest of the song.
 
     Returns:
         ProcessFileResult with elapsed time, head outcomes, mood aggregations, and tags.
@@ -88,7 +117,7 @@ def process_file_workflow(
         RuntimeError: If no heads are found or all heads fail.
 
     """
-    library_path = build_library_path_from_db(stored_path=path, db=db, library_id=None)
+    library_path = build_library_path_for_song(path, None if song is None else song.library, db)
     if not library_path.is_valid():
         error_message = f"Path validation failed ({library_path.status}): {library_path.reason}"
         logger.error(f"[process_file_workflow] {error_message} - {path}")
@@ -124,10 +153,22 @@ def process_file_workflow(
     t_audio_load = internal_ms()
     first_backbone = next(iter(heads_by_backbone))
     target_sr = cache.backbones[first_backbone].preprocess_params.sample_rate
+    # The scan stores each new file's fingerprint and keeps it when it re-reads a changed file's tags;
+    # compute one only when it is missing (an older library, or a file the scan has not fingerprinted).
+    fingerprint_stored = song is not None and bool(stored_chromaprint(db, song))
     try:
-        shared_audio = audio.result() if audio is not None else None
-        if shared_audio is None or shared_audio.sample_rate != target_sr:
-            shared_audio = load_audio_mono(library_path, target_sr=target_sr)
+        decoded = audio.result() if audio is not None else {}
+        # A prefetch decoded 32 kHz exactly when the worker found the song needs a vector.
+        needs_vibe = (
+            VIBE_SAMPLE_RATE in decoded
+            if audio is not None
+            else song_needs_vibe_vector(db, song, cache, fingerprint_stored=fingerprint_stored)
+        )
+        wanted = [target_sr, VIBE_SAMPLE_RATE] if needs_vibe else [target_sr]
+        missing = [rate for rate in wanted if rate not in decoded]
+        if missing:
+            decoded.update(load_audio_mono_rates(library_path, missing))
+        shared_audio = decoded[target_sr]
     except AudioLoadShutdownError:
         raise
     except AudioLoadCrashError as e:
@@ -145,12 +186,8 @@ def process_file_workflow(
             mood_aggregations=None,
             tags=None,
         )
-    # The scan stores each new file's fingerprint; compute one only when it is missing
-    # (an older library, or a changed file whose fingerprint the rescan cleared).
     shared_chromaprint = (
-        None
-        if song is not None and stored_chromaprint(db, song)
-        else compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
+        None if fingerprint_stored else compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
     )
     timings["audio_load"] = internal_ms().value - t_audio_load.value
     duration_final = float(shared_audio.duration)
@@ -253,6 +290,26 @@ def process_file_workflow(
         # Some heads failed (not skipped) - this is an error
         msg = "No heads produced decisions; refusing to write tags"
         raise RuntimeError(msg)
+    # Text search's vector of the song: the 32 kHz decode made above (the heads' backbones read 16 kHz).
+    # Best effort: whatever goes wrong here, the song's tags are still written.
+    vibe_write: BackboneVectorWrite | None = None
+    vibe_audio = decoded.pop(VIBE_SAMPLE_RATE, None)
+    # Asked again: the model may have moved to the CPU during this song or the one before it (the decode was
+    # started ahead). The song in hand finishes; the vectors it skips are made by the background run.
+    if needs_vibe and vibe_audio is not None and cache.vibe is not None and _vibe_model_usable(cache):
+        t_vibe = internal_ms()
+        try:
+            vibe_write = embed_song_vibe(cache.vibe, vibe_audio.waveform, path)
+        except Exception:
+            logger.warning("[processor] Vibe vector failed for %s", path, exc_info=True)
+        timings["vibe"] = internal_ms().value - t_vibe.value
+    del vibe_audio, decoded
+    if vibe_write is not None:
+        backbone_vector_commands[VIBE_BACKBONE] = [vibe_write]
+    elif song is not None and not fingerprint_stored:
+        # Nothing shows that an old vibe vector was made from this audio, and it would count as current.
+        # An empty vibe part deletes it in the same write, so the backfill makes a new one.
+        backbone_vector_commands[VIBE_BACKBONE] = []
     t_mood = internal_ms()
     mood_tags = collect_mood_outputs(regression_heads, all_head_outputs)
     timings["mood_aggregation"] = internal_ms().value - t_mood.value

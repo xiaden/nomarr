@@ -89,6 +89,7 @@ def _insert_model(session, model_id: str = "test_model") -> str:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestOutputRepo:
     """Tests for OutputRepo CRUD and query methods."""
 

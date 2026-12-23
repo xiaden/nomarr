@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.infrastructure.path_comp import build_library_path_from_input
+from nomarr.components.infrastructure.path_comp import build_library_path_in_library
 from nomarr.components.library.library_song_mutation_comp import set_chromaprint, update_song_path
 from nomarr.components.library.library_song_query_comp import find_move_candidates_by_chromaprint
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
@@ -23,9 +23,11 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongPathUpdate,
     SongScanUpdate,
 )
+from nomarr.helpers.fs_contract import canonicalize
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+    from pathlib import Path
     from types import EllipsisType
 
     from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -113,9 +115,13 @@ FINGERPRINT_WORKERS = 4
 released), which made it ~90% of a new file's scan time when done one by one."""
 
 
-def _library_path_to_fingerprint(new_path: str, db: Database) -> LibraryPath | None:
+def _library_path_to_fingerprint(
+    new_path: str, library: Library, canonical_root: Path | None = None
+) -> LibraryPath | None:
     try:
-        library_path = build_library_path_from_input(new_path, db)
+        library_path = build_library_path_in_library(
+            new_path, library.name, library.root_path, canonical_root=canonical_root
+        )
     except (OSError, RuntimeError) as e:
         logger.warning("Failed to compute chromaprint for %s: %s", new_path, e)
         return None
@@ -137,19 +143,24 @@ def _checked_chromaprint(new_path: str, compute: Callable[[], str]) -> str | Non
     return chromaprint
 
 
-def fingerprint_new_files(new_file_entries: Sequence[dict[str, Any]], db: Database) -> dict[str, str | None]:
+def fingerprint_new_files(new_file_entries: Sequence[dict[str, Any]], library: Library) -> dict[str, str | None]:
     """Chromaprint each new file, several at once; ``None`` where it cannot be computed.
 
     A fingerprint depends only on the file's content, so computing a folder's
     fingerprints up front gives :func:`detect_move_for_new_file` exactly what it
     would compute itself; the lookups and relocations that follow stay in order.
-    Paths are validated here (they read the database); only decoding runs in
-    the pool.
+    Paths are validated here against ``library`` (no database read; its root is
+    canonicalised once); only decoding runs in the pool.
     """
     results: dict[str, str | None] = {}
     to_decode: dict[str, LibraryPath] = {}
+    canonical_root: Path | None
+    try:
+        canonical_root = canonicalize(library.root_path, strict=False) if new_file_entries else None
+    except OSError:
+        canonical_root = None  # each path then reports the root failure itself
     for entry in new_file_entries:
-        library_path = _library_path_to_fingerprint(entry["path"], db)
+        library_path = _library_path_to_fingerprint(entry["path"], library, canonical_root)
         if library_path is None:
             results[entry["path"]] = None
         else:
@@ -192,7 +203,7 @@ def detect_move_for_new_file(
     """
     new_path = new_file_entry["path"]
     if chromaprint is ...:
-        library_path = _library_path_to_fingerprint(new_path, db)
+        library_path = _library_path_to_fingerprint(new_path, library)
         chromaprint = (
             None
             if library_path is None
