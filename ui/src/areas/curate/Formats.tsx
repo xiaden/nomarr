@@ -1,12 +1,14 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Eraser, Play, Square } from "lucide-react";
+import { Check, Eraser, Play, Send, Square } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { CLEAN_TAGS_HOW, FORMATS_HOW, FORMATS_INTRO, FORMATS_WARNING, REACQUIRE_INTRO } from "@/copy/curate";
+import { OUTCOME_LABEL, SEND_LABEL } from "@/copy/lidarr";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { useConfig, useSetConfig } from "@/lib/config";
 import { useLibraries, type Library } from "@/lib/libraries";
+import { useLidarrReady, useLidarrRequests, useSendToLidarr } from "@/lib/lidarr";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { ConfirmButton } from "@/ui/Confirm";
@@ -617,9 +619,7 @@ export function Reacquire() {
   const list = useQuery({
     queryKey: ["formats", "reacquire", "first"],
     queryFn: async () =>
-      unwrap(
-        await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: REACQUIRE_PAGE } } }),
-      ),
+      unwrap(await api.GET("/api/web/format-conversion/reacquire", { params: { query: { limit: REACQUIRE_PAGE } } })),
   });
   const dismiss = useMutation({
     mutationFn: async (songId: string) =>
@@ -629,6 +629,11 @@ export function Reacquire() {
       void queryClient.invalidateQueries({ queryKey: ["curate", "pending"] });
     },
   });
+  // The optional Lidarr connection: nothing below mentions Lidarr unless Settings has it on and complete.
+  const lidarr = useLidarrReady();
+  const requests = useLidarrRequests(lidarr);
+  const send = useSendToLidarr();
+  const sent = new Map((requests.data?.requests ?? []).map((request) => [request.song_id, request]));
 
   return (
     <>
@@ -655,12 +660,18 @@ export function Reacquire() {
           <Status kind="error">{dismiss.error.message}</Status>
         </Card>
       )}
+      {lidarr && send.isError && (
+        <Card>
+          <Status kind="error">{send.error.message}</Status>
+        </Card>
+      )}
       {list.data?.groups.map((group) => (
         <ReacquireGroupCard
           key={group.reason}
           group={group}
           dismissing={dismiss.isPending}
           onDismiss={(songId) => dismiss.mutate(songId)}
+          lidarr={lidarr ? { sent, sending: send.isPending, onSend: (songIds) => send.mutate({ songIds }) } : undefined}
         />
       ))}
     </>
@@ -670,14 +681,28 @@ export function Reacquire() {
 type ReacquireGroup = components["schemas"]["ReacquireResponse"]["groups"][number];
 
 /** One reason's songs: the first page from the list, then "show more" pages by offset until all are shown. */
+type LidarrRequest = components["schemas"]["LidarrRequestResponse"];
+
+/** Present only while the Lidarr connection is on: what was sent, and how to send more. */
+interface LidarrRow {
+  sent: Map<string, LidarrRequest>;
+  sending: boolean;
+  onSend: (songIds: string[]) => void;
+}
+
+/** A song can be sent when it was never sent, or the last try did not work. */
+const SENDABLE = new Set(["failed", "no_lossless", "not_in_lidarr"]);
+
 function ReacquireGroupCard({
   group,
   dismissing,
   onDismiss,
+  lidarr,
 }: {
   group: ReacquireGroup;
   dismissing: boolean;
   onDismiss: (songId: string) => void;
+  lidarr?: LidarrRow;
 }) {
   const [wantMore, setWantMore] = useState(false);
   const more = useInfiniteQuery({
@@ -702,11 +727,27 @@ function ReacquireGroupCard({
     (song) => !seen.has(song.file_id) && seen.add(song.file_id),
   );
   const fetching = more.isFetching;
+  const sendable = (id: string) => {
+    const request = lidarr?.sent.get(id);
+    return request === undefined || SENDABLE.has(request.outcome);
+  };
+  const toSend = lidarr ? songs.filter((song) => sendable(song.file_id)).map((song) => song.file_id) : [];
 
   return (
     <Card className="p-0">
       <div className="border-b border-line px-4 py-3">
-        <CardTitle aside={<span className="text-sm text-muted">{formatCount(group.total)}</span>}>
+        <CardTitle
+          aside={
+            <span className="flex items-center gap-2 text-sm text-muted">
+              {lidarr && toSend.length > 0 && (
+                <Button size="sm" tone="action" disabled={lidarr.sending} onClick={() => lidarr.onSend(toSend)}>
+                  <Send className="size-4" /> {SEND_LABEL}: {formatCount(toSend.length)} shown
+                </Button>
+              )}
+              {formatCount(group.total)}
+            </span>
+          }
+        >
           {group.reason}
         </CardTitle>
       </div>
@@ -722,7 +763,25 @@ function ReacquireGroupCard({
                 {song.album && `${song.album} · `}
                 {song.source ?? ""}
               </p>
+              {lidarr?.sent.get(song.file_id) && (
+                <p className="truncate text-xs text-muted">
+                  {OUTCOME_LABEL[lidarr.sent.get(song.file_id)!.outcome] ?? lidarr.sent.get(song.file_id)!.outcome}
+                  {lidarr.sent.get(song.file_id)!.detail && `: ${lidarr.sent.get(song.file_id)!.detail}`}
+                </p>
+              )}
             </div>
+            {lidarr && sendable(song.file_id) && (
+              <Button
+                size="sm"
+                tone="ghost"
+                className="shrink-0"
+                disabled={lidarr.sending}
+                onClick={() => lidarr.onSend([song.file_id])}
+                aria-label={`${SEND_LABEL}: ${songLabel(song)}`}
+              >
+                <Send className="size-4" /> {lidarr.sent.has(song.file_id) ? "Try again" : SEND_LABEL}
+              </Button>
+            )}
             <Button
               size="sm"
               tone="ghost"

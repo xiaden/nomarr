@@ -14,15 +14,19 @@ from sqlalchemy.orm import scoped_session
 
 from nomarr.persistence.database.app_repo import AppRepository
 from nomarr.persistence.database.calibration_repo import CalibrationRepo
+from nomarr.persistence.database.duplicate_repo import DuplicateRepository
 from nomarr.persistence.database.embedding_stream_repo import EmbeddingStreamRepository
 from nomarr.persistence.database.folder_repo import FolderRepository
+from nomarr.persistence.database.library_map_repo import LibraryMapRepo
 from nomarr.persistence.database.library_repo import LibraryRepository
 from nomarr.persistence.database.library_reset_repo import LibraryResetRepo
+from nomarr.persistence.database.lidarr_repo import LidarrRepository
 from nomarr.persistence.database.ml_inference_repo import MlInferenceRepo
 from nomarr.persistence.database.model_repo import ModelRepo
 from nomarr.persistence.database.output_repo import OutputRepo
 from nomarr.persistence.database.pipeline_repo import PipelineRepository
 from nomarr.persistence.database.scan_repo import ScanRepository
+from nomarr.persistence.database.seasonal_repo import SeasonalRepository
 from nomarr.persistence.database.song_hydration_repo import SongHydrationRepository
 from nomarr.persistence.database.song_repo import SongRepository
 from nomarr.persistence.database.song_state_repo import SongStateRepository
@@ -108,6 +112,7 @@ class Database:
             pipeline_repo=self._pipeline_repo,
         )
         self._vector_repo = VectorRepo(self._scoped)
+        self._library_map_repo = LibraryMapRepo(self._scoped)
         self._model_repo = ModelRepo(self._scoped)
         self._output_repo = OutputRepo(
             self._scoped,
@@ -121,16 +126,20 @@ class Database:
             song_repo=self._song_repo,
         )
         self._ml_inference_repo = MlInferenceRepo(self._scoped)
+        self._lidarr_repo = LidarrRepository(self._scoped)
         self._library_reset_repo = LibraryResetRepo(self._scoped)
 
         # Import here to avoid circular imports
         from nomarr.persistence.api.application import AppDb
         from nomarr.persistence.api.library import LibraryDb
+        from nomarr.persistence.api.library_duplicates import LibraryDuplicatesDb
         from nomarr.persistence.api.library_regions import LibraryRegionsDb
         from nomarr.persistence.api.library_scans import LibraryScansDb
         from nomarr.persistence.api.library_songs import LibrarySongsDb
         from nomarr.persistence.api.library_tags import LibraryTagsDb
+        from nomarr.persistence.api.lidarr import LidarrDb
         from nomarr.persistence.api.ml import MlDb
+        from nomarr.persistence.api.seasonal import SeasonalDb
 
         # Create sub-facades
         self.app = AppDb(
@@ -180,7 +189,12 @@ class Database:
             scans=scans,
             regions=regions,
             library_reset_repo=self._library_reset_repo,
+            duplicates=LibraryDuplicatesDb(
+                duplicate_repo=DuplicateRepository(self._scoped), library_repo=self._library_repo
+            ),
         )
+        self.lidarr = LidarrDb(self._lidarr_repo)
+        self.seasonal = SeasonalDb(seasonal_repo=SeasonalRepository(self._scoped), library_repo=self._library_repo)
         self.ml = MlDb(
             session=self._scoped,
             vector_repo=self._vector_repo,
@@ -189,6 +203,7 @@ class Database:
             calibration_repo=self._calibration_repo,
             embedding_stream_repo=self._embedding_stream_repo,
             ml_inference_repo=self._ml_inference_repo,
+            library_map_repo=self._library_map_repo,
         )
 
     def pinned_song_ids(self) -> AbstractContextManager[None]:

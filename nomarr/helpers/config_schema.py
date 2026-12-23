@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Literal, TypedDict
 
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
+from nomarr.helpers.constants.seasons import DEFAULT_SEASON_WINDOWS
 
 # Per-codec bitrate bars for flagging a lossy source as worth re-acquiring
 # (roughly where each codec matches Opus 160k); "other" covers the rest.
@@ -62,6 +63,10 @@ class DynamicConfig:
     navidrome_api_user: str | None = None
     navidrome_api_password: str | None = None
     navidrome_path_prefix_map: str = ""
+    lidarr_enabled: bool = False
+    lidarr_url: str | None = None
+    lidarr_api_key: str | None = None
+    lidarr_path_map: str = ""
     m3u_output_path: str = ""
     vector_group_size: int = 15
     vector_search_thoroughness: int = 10
@@ -78,6 +83,7 @@ class DynamicConfig:
     pp_artist_repeat_step: float = 0.18
     mood_mix_half_life_days: float = 7.0
     pp_genre_families: str = DEFAULT_GENRE_FAMILIES
+    seasonal_windows: str = DEFAULT_SEASON_WINDOWS
 
     # Format conversion (Curate → Formats)
     format_target: str = "opus"
@@ -150,6 +156,27 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "label": "Navidrome Password",
         "description": "Navidrome admin password for API access",
         "ui_type": "password",
+    },
+    "lidarr_enabled": {
+        "label": "Lidarr connection",
+        "description": "Let Nomarr tell Lidarr about files it converts and ask it to fetch better copies. Off by default.",
+        "ui_type": "boolean",
+    },
+    "lidarr_url": {
+        "label": "Lidarr URL",
+        "description": "Where Lidarr answers, e.g. http://lidarr:8686",
+        "ui_type": "text",
+    },
+    "lidarr_api_key": {
+        "label": "Lidarr API key",
+        "description": "Lidarr's Settings > General > API key. Stored sealed, never shown again.",
+        "ui_type": "password",
+    },
+    "lidarr_path_map": {
+        "label": "Lidarr path mapping",
+        "description": "Only needed when Lidarr sees your music at a different path than Nomarr does. "
+        "Comma-separated lidarr:nomarr prefix pairs, e.g. /data/music:/music",
+        "ui_type": "text",
     },
     "navidrome_path_prefix_map": {
         "label": "Path Prefix Map",
@@ -238,6 +265,15 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
             "Genre mixes are one per family. 'Family: keyword, keyword | Family: ...'; a genre tag joins the first "
             "family with a keyword starting one of its words, else the family its songs most often also carry. "
             "Empty = one mix per genre tag."
+        ),
+        "ui_type": "text",
+    },
+    "seasonal_windows": {
+        "label": "Season Dates",
+        "description": (
+            "When each season's mix is built. 'season: MM-DD to MM-DD | season: ...'; the seasons are "
+            "christmas and halloween, a season left out keeps its default, and an end before the start "
+            "runs into the next year."
         ),
         "ui_type": "text",
     },

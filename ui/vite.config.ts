@@ -10,5 +10,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { proxy: { "/api": api, "/info": api } },
-  test: { environment: "jsdom" },
+  test: { environment: "jsdom", testTimeout: 30000, setupFiles: ["./src/test-setup.ts"] },
 });

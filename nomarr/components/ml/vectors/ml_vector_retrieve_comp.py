@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
     from nomarr.persistence.db import Database
@@ -64,6 +65,7 @@ def search_similar_cold_track_vectors(
     result_limit: int,
     *,
     include_vector: bool = False,
+    seasonal: SeasonalFilter | None = None,
 ) -> tuple[VectorMatch, ...]:
     """Run ANN similarity search against the promoted cold tier.
 
@@ -78,6 +80,7 @@ def search_similar_cold_track_vectors(
         result_limit: Maximum number of similar matches to return.
         include_vector: Whether each returned :class:`VectorMatch` carries its
             stored vector (``False`` by default).
+        seasonal: Narrows the songs searched by their season mark (:class:`SeasonalFilter`).
 
     Returns:
         Ordered tuple of :class:`VectorMatch` matches.  Returns an empty tuple
@@ -97,4 +100,5 @@ def search_similar_cold_track_vectors(
         seed_vector,
         limit=result_limit,
         include_vector=include_vector,
+        seasonal=seasonal,
     )

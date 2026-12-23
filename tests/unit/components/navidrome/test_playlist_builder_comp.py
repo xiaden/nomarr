@@ -67,6 +67,8 @@ def _make_ctx(**overrides: object) -> dict:
         "half_life_days": 30.0,
         "artist_repeat_step": 0.18,
         "genre_families": DEFAULT_GENRE_FAMILIES,
+        "seasonal_songs": "exclude",
+        "season": None,
     }
     base.update(overrides)
     return base

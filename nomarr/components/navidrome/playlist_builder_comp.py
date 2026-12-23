@@ -22,6 +22,8 @@ from nomarr.components.navidrome.artist_rerank_comp import artist_repeat_step, r
 from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.constants.navidrome_limits import GENRE_MIN_SONGS, GENRE_PLAYLISTS_MAX
+from nomarr.helpers.constants.seasons import SEASON_LABELS
+from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.navidrome_dto import (
     NavidromePersonalPlaylistContext,
@@ -154,12 +156,18 @@ def _tokens(picks: Sequence[tuple[SongIdentity, str]]) -> list[str]:
     return [token for _, token in picks]
 
 
+def _seasonal_filter(ctx: NavidromePersonalPlaylistContext) -> SeasonalFilter | None:
+    """Everyday mixes leave confirmed seasonal songs out unless the request lets them in."""
+    return SeasonalFilter("exclude") if ctx["seasonal_songs"] == "exclude" else None
+
+
 def _ann_search_cold(
     db: Database,
     backbone_id: str,
     centroid: list[float],
     max_songs: int,
     fetch_multiplier: int,
+    seasonal: SeasonalFilter | None = None,
 ) -> tuple[VectorMatch, ...] | None:
     """Run ANN search on cold vectors; returns matches or ``None`` if empty."""
     counts = db.ml.embedding_counts(backbone_id)
@@ -171,6 +179,7 @@ def _ann_search_cold(
         backbone_id,
         centroid,
         limit=fetch_limit,
+        seasonal=seasonal,
     )
 
 
@@ -178,8 +187,14 @@ def _search_all_clusters(
     db: Database,
     ctx: NavidromePersonalPlaylistContext,
     fetch_multiplier: int,
+    seasonal: SeasonalFilter | None = None,
 ) -> list[VectorMatch] | None:
-    """Run ANN search across every taste cluster and combine results deduplicated."""
+    """Run ANN search across every taste cluster and combine results deduplicated.
+
+    The songs searched follow the request's seasonal setting (``_seasonal_filter``) unless *seasonal* names
+    another narrowing (a season's own mix).
+    """
+    seasonal = seasonal or _seasonal_filter(ctx)
     seen: set[SongIdentity] = set()
     all_results: list[VectorMatch] = []
     any_searched = False
@@ -190,6 +205,7 @@ def _search_all_clusters(
             cluster["centroid"],
             ctx["max_songs"],
             fetch_multiplier=fetch_multiplier,
+            seasonal=seasonal,
         )
         if raw is None:
             continue
@@ -439,6 +455,7 @@ def build_genre_playlists(
             ctx["backbone_id"],
             genre_centroid,
             limit=fetch_limit,
+            seasonal=_seasonal_filter(ctx),
         )
 
         if len(raw_results) < GENRE_MIN_SONGS:
@@ -462,3 +479,29 @@ def build_genre_playlists(
         )
 
     return playlists
+
+
+def build_seasonal_playlist(
+    db: Database,
+    ctx: NavidromePersonalPlaylistContext,
+) -> list[NavidromePersonalPlaylistEntry]:
+    """Build a season's mix: the songs confirmed for the season, ranked by the user's taste.
+
+    The season's songs are few, so they are ranked exactly rather than through the index; artists are spread
+    like in every other mix. The mix is empty when the request names no known season.
+    """
+    season = ctx["season"]
+    if season not in SEASON_LABELS:
+        return []
+    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=3, seasonal=SeasonalFilter("only", season))
+    if raw_results is None:
+        return []
+    picks = [(match.song, token) for match, token in _match_tokens(db, raw_results)]
+    file_ids = _tokens(_distinct_songs(db, picks, ctx["max_songs"], artist_step=_artist_step(ctx)))
+    return [
+        NavidromePersonalPlaylistEntry(
+            playlist_type=f"seasonal_{season}",
+            playlist_name=f"Your {SEASON_LABELS[season]} Mix",
+            file_ids=file_ids,
+        ),
+    ]

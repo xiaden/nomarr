@@ -10,6 +10,7 @@ _HNSW_EF_SEARCH_MIN = 20
 _HNSW_EF_CONSTRUCTION_MIN = 100
 _HNSW_EF_CONSTRUCTION_MAX = 500
 _HNSW_M = 16
+_HNSW_EF_SEARCH_MAX = 1000  # pgvector rejects hnsw.ef_search above this
 
 
 # ── pgvector HNSW parameter helpers ──────────────────────────────────
@@ -43,6 +44,15 @@ def get_ef_search(doc_count: int) -> int:
     if doc_count <= 100_000:
         return 200
     return 400
+
+
+def get_ef_search_for_limit(limit: int) -> int:
+    """``ef_search`` for a query that wants *limit* rows: the default width, never below *limit*, never above 1000.
+
+    pgvector's HNSW scan returns at most ``ef_search`` rows per index scan, so a limit above the width needs a
+    wider one; 1000 is the largest value pgvector accepts.
+    """
+    return min(max(get_ef_search(0), int(limit)), _HNSW_EF_SEARCH_MAX)
 
 
 def get_ef_construction(doc_count: int) -> int:

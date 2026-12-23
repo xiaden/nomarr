@@ -101,7 +101,7 @@ def comp_shims(monkeypatch: pytest.MonkeyPatch) -> None:
     def _resolve(db, seed_descriptor):  # type: ignore[no-untyped-def]
         return db._seed_token, db._seed_resolution_status
 
-    def _search(db, *, backbone_id, seed_vector, result_limit):  # type: ignore[no-untyped-def]
+    def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None):  # type: ignore[no-untyped-def]
         _captured_state["search"] = {"result_limit": result_limit}
         return _captured_state["ann_matches"]
 
@@ -242,3 +242,37 @@ class TestFindSimilarTracksErrors:
 
         with pytest.raises(ValueError, match="No vector embedding found"):
             find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
+
+
+class TestFindSimilarTracksSeasonalSongs:
+    """Confirmed seasonal songs stay out of an instant mix unless asked for."""
+
+    @staticmethod
+    def _run(monkeypatch: pytest.MonkeyPatch, *, confirmed: set[SongIdentity], **kwargs: object) -> object:
+        seen: dict[str, object] = {}
+
+        def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None):  # type: ignore[no-untyped-def]
+            seen["seasonal"] = seasonal
+            return ()
+
+        monkeypatch.setattr(
+            "nomarr.workflows.navidrome.find_similar_tracks_wf.search_similar_cold_track_vectors",
+            _search,
+        )
+        db = _make_db(seed_song_vector=_seed_vector())
+        db.seasonal.list_confirmed.return_value = confirmed
+        find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db, **kwargs)  # type: ignore[arg-type]
+        return seen["seasonal"]
+
+    @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+    @pytest.mark.unit
+    def test_everyday_seed_excludes_seasonal_songs(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
+
+        assert self._run(monkeypatch, confirmed=set()) == SeasonalFilter("exclude")
+
+    @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+    @pytest.mark.unit
+    def test_seasonal_seed_and_include_flag_lift_the_exclusion(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        assert self._run(monkeypatch, confirmed={_SEED_SONG}) is None
+        assert self._run(monkeypatch, confirmed=set(), seasonal_songs="include") is None

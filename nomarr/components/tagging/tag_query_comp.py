@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Any, cast
 
+from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
 from nomarr.helpers.dto.tag_curation_dto import TagSongItem
@@ -246,59 +247,10 @@ def get_file_ids_matching_tag(db: Database, name: str, operator: str, value: Tag
     return set(_project_song_locators(db, songs))
 
 
-def get_file_ids_for_tags(
-    db: Database,
-    tag_specs: list[tuple[str, str]],
-    library: Library | None = None,
-) -> dict[tuple[str, str], set[SongIdentity]]:
-    """Get song-locator sets for many ``(name, value)`` tag specs.
-
-    Library scope filters the projected locators on the owning
-    ``LibraryIdentity.library_uuid`` rather than rebuilding an integer
-    library-song-id bridge. ``None`` keeps global scope.
-    """
-    result: dict[tuple[str, str], set[SongIdentity]] = {}
-
-    for name, value in tag_specs:
-        tags = list(db.library.list_tags(name=name, limit=None))
-        if value != "*":
-            candidates = _candidate_filter_values(value)
-            tags = [identity for identity in tags if identity.value in candidates]
-
-        songs = [song for identity in tags for song in db.library.find_songs_with_tag(identity, limit=None)]
-        locators = _project_song_locators(db, songs)
-        if library is not None:
-            locators = [locator for locator in locators if locator.library.library_uuid == library.library_uuid]
-        result[(name, value)] = set(locators)
-
-    return result
-
-
 def get_file_ids_with_exact_tag(db: Database, name: str, value: str, namespace: str = "nom") -> set[SongIdentity]:
     """Song locators carrying exactly this tag value (no substring matching: "Happy" is not "Not happy")."""
     songs = db.library.find_songs_with_tag(TagRef(name=name, value=value, namespace=namespace), limit=None)
     return set(_project_song_locators(db, songs))
-
-
-def get_file_ids_for_mood_tags(
-    db: Database,
-    mood_values: list[str],
-    mood_tier: str = "mood-strict",
-    library: Library | None = None,
-) -> dict[str, set[SongIdentity]]:
-    """Return song-locator sets for mood values using CONTAINS array matching."""
-    result: dict[str, set[SongIdentity]] = {}
-    name = f"nom:{mood_tier}" if not mood_tier.startswith("nom:") else mood_tier
-
-    for mood_value in mood_values:
-        identity = TagRef(name=name, value=mood_value, namespace="nom")
-        songs = db.library.find_songs_with_tag_contains(identity, limit=None)
-        locators = _project_song_locators(db, songs)
-        if library is not None:
-            locators = [locator for locator in locators if locator.library.library_uuid == library.library_uuid]
-        result[mood_value] = set(locators)
-
-    return result
 
 
 def get_unique_mood_values(db: Database, mood_tier: str = "mood-strict", limit: int = 100) -> list[str]:
@@ -348,3 +300,31 @@ def get_tag_songs_with_metadata(db: Database, identity: TagRef, limit: int = 50,
             ),
         )
     return result
+
+
+def count_tag_co_occurrence(
+    db: Database,
+    x_tags: list[tuple[str, str]],
+    y_tags: list[tuple[str, str]],
+    library: Library | None = None,
+) -> list[list[int]]:
+    """``matrix[j][i]`` = songs carrying both ``x_tags[i]`` and ``y_tags[j]``, counted in one SQL statement.
+
+    A mood tier key (``nom:mood-strict`` and the like) matches songs whose ``nom`` value
+    list contains the mood; any other key matches its value exactly, ``"*"`` being any
+    value. Library scope is the library's natural identity; ``None`` is every library.
+    """
+
+    def spec(key: str, value: str) -> tuple[str, str | None, bool]:
+        if key.startswith("nom:mood-"):
+            return (key, value, True)
+        return (key, None if value == "*" else value, False)
+
+    identity = (
+        LibraryIdentity(library_uuid=library.library_uuid or "", name=library.name, root_path=library.root_path)
+        if library is not None
+        else None
+    )
+    return db.library.tags.count_tag_co_occurrence(
+        [spec(k, v) for k, v in x_tags], [spec(k, v) for k, v in y_tags], library=identity
+    )

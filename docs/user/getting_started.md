@@ -224,7 +224,7 @@ Copy files into the library folder. With watching on, they are found and analyse
 
 ### Export to Navidrome
 
-Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Import** (Spotify/Deezer to M3U) and **Navidrome** (connection settings). See [Navidrome Integration](navidrome.md).
+Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Song path**, **Song alchemy**, **Import** (Spotify/Deezer to M3U) and **Navidrome** (connection settings). See [Navidrome Integration](navidrome.md).
 
 ### Fix Tags and Convert Formats
 
@@ -235,7 +235,7 @@ Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Impo
 
 ### Explore and Research
 
-**Explore** searches your music and finds similar tracks; **Research** shows calibration, moods, embeddings and models.
+**Explore** searches your music, finds similar tracks and shows the whole library as a zoomable map where songs that sound alike sit close together (distances on it are approximate; colour it by genre family or by a mood, click a song to open it or start a mix from it); **Research** shows calibration, moods, embeddings and models.
 
 ---
 

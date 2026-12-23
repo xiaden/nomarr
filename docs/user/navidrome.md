@@ -11,7 +11,7 @@ Nomarr connects to [Navidrome](https://www.navidrome.org/) in two ways:
 - **From the web UI** (this page): build smart playlists from Nomarr's tags and download them as `.nsp` files, get the `navidrome.toml` snippet that makes Navidrome show Nomarr's tags, and let Nomarr trigger a Navidrome rescan after it writes tags.
 - **Through the Navidrome plugin** (see [nomarr-navidrome-plugin](https://github.com/xiaden/nomarr-navidrome-plugin)): Instant Mix from audio similarity, scheduled personal playlists built from your listening, and one mood mix per mood. The plugin is the part that talks to Navidrome's playlists; Nomarr only returns portable track descriptors (title, artist, album, duration), so Nomarr and Navidrome only need to hold the same songs.
 
-All of the web UI parts live in the **Playlists** area, in four tabs: **Smart playlists**, **Mood mix**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
+All of the web UI parts live in the **Playlists** area, in six tabs: **Smart playlists**, **Mood mix**, **Song path**, **Song alchemy**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
 
 ---
 
@@ -88,6 +88,16 @@ Click **Back to the builder** to return to the rule builder (this discards the h
 ### Mood mix
 
 On the **Mood mix** tab, find a seed song, pick a mood, and Nomarr lists songs tagged with that mood whose *kind* of that mood is closest to the seed's ("happy, but the same happy"), best first. Only songs that carry the mood in their `mood regular` tags (or stronger) are offered. Songs analysed after the last index build join at the next build (Research, then Moods).
+
+### Song path
+
+On the **Song path** tab, pick a start song and an end song and press **Make path**. Nomarr draws a line between the two songs' sound fingerprints, takes evenly spaced points along it, and picks the nearest unused song to each point, then evens out the steps so no hop is much bigger than the others. No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix. **Advanced** sets the length (3 to 200, default 25) and which sound model to walk through (`effnet` or `musicnn`). Use **Download playlist** to get an `.m3u` file.
+
+### Song alchemy
+
+On the **Song alchemy** tab, pick songs for **More like these** and, optionally, **Less like these**, then press **Make mix**. The target is the sum of the songs to add minus the songs to subtract; the mix is the songs nearest to it, never the songs you picked. **Advanced** sets a weight (0.1 to 10) per song, how many songs, and the sound model.
+
+The plugin can ask for the same lists with `POST /api/v1/navidrome/song-path` (`start`, `end`, `length`) and `POST /api/v1/navidrome/song-alchemy` (`add`, `subtract`, `count`), each song a portable descriptor with an optional `weight`; the answer has the same shape as `similar-track`.
 
 ### Templates, static playlists and plugin pushes
 

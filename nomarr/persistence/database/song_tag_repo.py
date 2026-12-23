@@ -750,6 +750,51 @@ class SongTagRepository:
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
+    def count_tag_co_occurrence(
+        self,
+        specs: Sequence[tuple[str, str | None, bool]],
+        x: Sequence[int],
+        y: Sequence[int],
+        *,
+        library_id: int | None = None,
+    ) -> dict[tuple[int, int], int]:
+        """Songs carrying both spec *x[i]* and spec *y[j]*, counted in one statement.
+
+        A spec is ``(name, value, contains)``: ``value`` ``None`` matches any value of
+        tag *name* in any namespace; otherwise the value must equal it, or, with
+        *contains*, a ``nom``-namespace value must contain it (ILIKE). Only pairs with
+        at least one song are returned, keyed by ``(spec index of x, spec index of y)``.
+        """
+        if not specs or not x or not y:
+            return {}
+        parts = []
+        for index, (name, value, contains) in enumerate(specs):
+            part = (
+                select(literal(index).label("spec"), _ST.c.song_id.label("song_id"))
+                .select_from(_ST.join(_T, _T.c.id == _ST.c.tag_id))
+                .where(_T.c.name == name)
+            )
+            if value is not None and contains:
+                part = part.where(
+                    _T.c.namespace == "nom", _T.c.value.ilike(f"%{_escape_like_search(value)}%", escape="\\")
+                )
+            elif value is not None:
+                part = part.where(_T.c.value == value)
+            if library_id is not None:
+                part = part.join(_S, _S.c.id == _ST.c.song_id).where(_S.c.library_id == library_id)
+            parts.append(part.distinct())
+        members = parts[0].union_all(*parts[1:]).cte("members") if len(parts) > 1 else parts[0].cte("members")
+        mx = members.alias("mx")
+        my = members.alias("my")
+        stmt = (
+            select(mx.c.spec, my.c.spec, func.count())
+            .select_from(mx.join(my, mx.c.song_id == my.c.song_id))
+            .where(mx.c.spec.in_(list(x)), my.c.spec.in_(list(y)))
+            .group_by(mx.c.spec, my.c.spec)
+        )
+        with map_persistence_exceptions(self._session):
+            return {(int(a), int(b)): int(n) for a, b, n in self._session.execute(stmt)}
+
     def search_songs_by_tag_contains(
         self,
         tag_key: str,
@@ -813,6 +858,7 @@ class SongTagRepository:
                     .join(Library.__table__, Library.__table__.c.id == _S.c.library_id)
                 )
                 .where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
+                .order_by(_ST.c.id)  # a song's values in the order they were stored, which is the file's order
             )
             return [(str(r[0]), str(r[1]), str(r[2]), str(r[3])) for r in self._session.execute(stmt)]
 

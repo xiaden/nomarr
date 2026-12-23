@@ -17,6 +17,19 @@ Each analysis also stores the backbone's whole per-patch stream in `ml_embedding
 
 Size is about 346 KB per song for effnet and 39 KB for musicnn, roughly 3.8 GB per 10,000 songs. Read a stream with `db.ml.get_embedding_stream(song, backbone)` and decode it with `ml_embedding_stream_comp.stream_embeddings` / `stream_loudness_db`. The pooled vectors in `embeddings` are still computed at analysis time; deriving them from the stored stream (re-segmentation without re-analysis) is the next step.
 
+## Library map
+
+Explore's Library map lays one backbone's cold vectors out on a plane. It is a cache, so Nomarr builds and keeps it
+current itself (`services/library_map_svc.py`); it can be rebuilt from Explore -> Library map -> Advanced.
+
+- Tables: `library_map_layouts` (one row per backbone: algorithm, parameters, fitted projection, mapping to the unit
+  square, counts, revision) and `library_map_points` (x, y per song and backbone; a point goes with its song).
+- Algorithms are registered by name in `ml_library_map_comp.LAYOUT_ALGORITHMS`; each fits a projection and can place
+  vectors it was not fitted on. First pass: PCA of the length-normalised vectors (numpy only).
+- Upkeep: no layout starts one background build; songs that gained a vector are placed by projection (no point moves);
+  when placed plus removed songs reach `LIBRARY_MAP_REBUILD_FRACTION` of the songs it was fitted on, a rebuild starts.
+- API (`/api/web/library-map`): `status`, `build`, `points`, `colours/genre`, `colours/mood`, `moods`, `songs`.
+
 ## Schema
 
 The schema lives in the Alembic baseline, `alembic/versions/001_current_schema_baseline.py`.

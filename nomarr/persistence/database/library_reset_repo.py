@@ -5,10 +5,14 @@ repository reset choreography, a successful admin clear removes the
 documented reset set (``embeddings``, ``ml_output_streams``,
 ``ml_embedding_streams``, ``song_mood_calibration_markers``, ``pipeline_states``,
 ``song_tags``, ``song_state_assignments``, ``songs``, ``library_folders``,
-``tags``, ``library_scans``, ``calibration_states``, ``calibration_history`` and the
+``tags``, ``library_scans``, ``library_map_points``, ``library_map_layouts``,
+``song_duplicate_dismissals``, ``lidarr_requests``, ``calibration_states``, ``calibration_history`` and the
 calibration version/last-run meta keys) while preserving configured ``libraries``,
 model/model-output rows, health, and worker claims. Every table that
-references ``songs`` goes with it; PostgreSQL would cascade them anyway.
+references ``songs`` goes with it; PostgreSQL would cascade them anyway. The Lidarr re-acquire
+requests (keyed by library and song path, no foreign key) describe the songs that are gone, so they
+go too; the Lidarr folder notices (``lidarr_notices``) stay: they name folders on disk Lidarr has yet
+to be told about, which a library clear does not change.
 Calibration goes too: it was computed from the songs that are gone, so keeping it
 would calibrate a re-imported library against data that no longer exists.
 
@@ -37,12 +41,15 @@ from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library_folder import LibraryFolder
+from nomarr.persistence.models.library_map import LibraryMapLayout, LibraryMapPoint
 from nomarr.persistence.models.library_scan import LibraryScan
+from nomarr.persistence.models.lidarr_request import LidarrRequest
 from nomarr.persistence.models.meta import Meta
 from nomarr.persistence.models.ml_embedding_stream import MlEmbeddingStream
 from nomarr.persistence.models.ml_output_stream import MlOutputStream
 from nomarr.persistence.models.pipeline_state import PipelineState
 from nomarr.persistence.models.song import Song
+from nomarr.persistence.models.song_duplicate_dismissal import SongDuplicateDismissal
 from nomarr.persistence.models.song_mood_calibration_marker import SongMoodCalibrationMarker
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 from nomarr.persistence.models.song_tag import SongTag
@@ -67,6 +74,10 @@ _T_LIBRARY_FOLDERS = cast("Table", LibraryFolder.__table__)
 _T_TAGS = cast("Table", Tag.__table__)
 _T_CALIBRATION_STATES = cast("Table", CalibrationState.__table__)
 _T_CALIBRATION_HISTORY = cast("Table", CalibrationHistory.__table__)
+_T_MAP_POINTS = cast("Table", LibraryMapPoint.__table__)
+_T_MAP_LAYOUTS = cast("Table", LibraryMapLayout.__table__)
+_T_DUPLICATE_DISMISSALS = cast("Table", SongDuplicateDismissal.__table__)
+_T_LIDARR_REQUESTS = cast("Table", LidarrRequest.__table__)
 _T_META = cast("Table", Meta.__table__)
 
 # Everything the reset clears, children before parents.
@@ -77,6 +88,10 @@ _RESET_TABLES = (
     _T_MOOD_MARKERS,
     _T_SONG_STATE_ASSIGNMENTS,
     _T_SONG_TAGS,
+    _T_MAP_POINTS,
+    _T_MAP_LAYOUTS,
+    _T_DUPLICATE_DISMISSALS,
+    _T_LIDARR_REQUESTS,
     _T_SONGS,
     _T_PIPELINE_STATES,
     _T_LIBRARY_SCANS,

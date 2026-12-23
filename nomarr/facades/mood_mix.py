@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from nomarr.components.ml.segmentation.ml_mood_subspace_comp import MOODS
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
@@ -50,7 +50,12 @@ class MoodMixFacade:
         return self._setting("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP)
 
     def mix_for_history(
-        self, history: list[dict[str, object]], mood: str, count: int, now: float
+        self,
+        history: list[dict[str, object]],
+        mood: str,
+        count: int,
+        now: float,
+        seasonal_songs: Literal["exclude", "include"] = "exclude",
     ) -> MoodMixFromHistory:
         """The mix seeded from a user's recent plays of songs that carry *mood* (Navidrome plugin).
 
@@ -70,6 +75,7 @@ class MoodMixFacade:
                 now=now,
                 half_life_days=self._setting("mood_mix_half_life_days", DEFAULT_SEED_HALF_LIFE_DAYS),
                 artist_repeat_share=self._artist_repeat_share(),
+                seasonal_songs=seasonal_songs,
             )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
@@ -107,7 +113,9 @@ class MoodMixFacade:
         """Start building the mood mix index now; False if a build is already running."""
         return self._sections.start_build(subspace_only=True)
 
-    def mix_for_locator(self, seed: SongIdentity, mood: str, count: int) -> list[SimilarTrackResult]:
+    def mix_for_locator(
+        self, seed: SongIdentity, mood: str, count: int, seasonal_songs: Literal["exclude", "include"] = "exclude"
+    ) -> list[SimilarTrackResult]:
         """The mix for a seed given by locator (web UI).
 
         Raises:
@@ -117,11 +125,19 @@ class MoodMixFacade:
         """
         index = self._index()
         try:
-            return find_mood_mix(seed, mood, count, index, self._db, self._artist_repeat_share())
+            return find_mood_mix(
+                seed, mood, count, index, self._db, self._artist_repeat_share(), seasonal_songs=seasonal_songs
+            )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
 
-    def mix_for_descriptor(self, seed_descriptor: dict[str, object], mood: str, count: int) -> list[SimilarTrackResult]:
+    def mix_for_descriptor(
+        self,
+        seed_descriptor: dict[str, object],
+        mood: str,
+        count: int,
+        seasonal_songs: Literal["exclude", "include"] = "exclude",
+    ) -> list[SimilarTrackResult]:
         """The mix for a portable seed descriptor (Navidrome plugin).
 
         Raises:
@@ -142,4 +158,4 @@ class MoodMixFacade:
             msg = "Seed descriptor resolved to a malformed SongLocator token."
             raise ValueError(msg) from None
         seed = SongIdentity(library=LibraryIdentity(library_uuid=payload.library_uuid), normalized_path=payload.path)
-        return self.mix_for_locator(seed, mood, count)
+        return self.mix_for_locator(seed, mood, count, seasonal_songs)

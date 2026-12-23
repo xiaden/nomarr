@@ -1,0 +1,150 @@
+"""The library map facade: colours from the family list and mood tiers, details only for the revision drawn."""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+from nomarr.facades.library_map import LibraryMapFacade, MapNotReadyError, MapRevisionError, token_of
+from nomarr.helpers.constants.library_map import LIBRARY_MAP_DETAILS_MAX, OTHER_FAMILY
+from nomarr.helpers.dataclasses.library_map_dataclass import MapSnapshot
+from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+from nomarr.helpers.song_locator_codec import decode_song_locator
+
+LIB = LibraryIdentity(library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c")
+SONGS = tuple(SongIdentity(library=LIB, normalized_path=f"{name}.flac") for name in ("a", "b", "c", "d"))
+FAMILIES = "Metal: metal | Jazz: jazz, swing | Pop: pop"
+
+
+def _facade(*, snapshot: MapSnapshot | None, genres=None, moods=None, tags=None) -> LibraryMapFacade:
+    db, maps, config = MagicMock(), MagicMock(), MagicMock()
+    maps.default_backbone = "effnet"
+    maps.snapshot.return_value = snapshot
+    maps.status.return_value = {"build": {"running": False, "gave_up": False, "error": None}}
+    config.get.return_value = FAMILIES
+
+    def values(names, namespace="default"):
+        return (moods if namespace == "nom" else genres) or {}
+
+    db.library.list_tag_values_by_song.side_effect = values
+    db.library.list_song_tags_for_songs.return_value = tags or {}
+    return LibraryMapFacade(db, maps, config)
+
+
+def _snapshot(revision: int = 3) -> MapSnapshot:
+    return MapSnapshot(revision=revision, songs=SONGS, coordinates=np.linspace(0, 1, 8, dtype=np.float32).reshape(4, 2))
+
+
+@pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
+@pytest.mark.unit
+def test_a_song_takes_the_family_of_its_first_genre_in_the_list_and_others_are_other() -> None:
+    facade = _facade(
+        snapshot=_snapshot(),
+        genres={
+            SONGS[0]: {"genre": ("Death Metal", "Jazz")},
+            SONGS[1]: {"genre": ("Smooth Jazz",)},
+            SONGS[2]: {"genre": ("Throat Singing",)},
+        },  # SONGS[3] has no genre at all
+    )
+
+    _, colours = facade.genre_colours()
+
+    assert colours.families == ("Metal", "Jazz", "Pop", OTHER_FAMILY)
+    assert colours.codes.tolist() == [0, 1, 3, 3]  # song a: Metal, its first genre, wins over its later Jazz
+    assert colours.counts == (1, 1, 0, 2)
+
+
+@pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
+@pytest.mark.unit
+def test_a_mood_colours_each_song_by_the_strongest_tier_it_carries() -> None:
+    facade = _facade(
+        snapshot=_snapshot(),
+        moods={
+            SONGS[0]: {"nom:mood-strict": ("Happy",), "nom:mood-regular": ("Happy",), "nom:mood-loose": ("Happy",)},
+            SONGS[1]: {"nom:mood-regular": ("Happy", "Calm"), "nom:mood-loose": ("Happy", "Calm")},
+            SONGS[2]: {"nom:mood-loose": ("Happy",)},
+        },
+    )
+
+    _, happy = facade.mood_colours("Happy")
+
+    assert happy.tiers.tolist() == [3, 2, 1, 0]
+    assert happy.carriers == 3
+    assert facade.moods() == [("Happy", 3), ("Calm", 1)]  # most common first
+    with pytest.raises(ValueError, match="No song carries"):
+        facade.mood_colours("Furious")
+
+
+@pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
+@pytest.mark.unit
+def test_details_are_given_only_for_the_revision_that_was_drawn() -> None:
+    snapshot = _snapshot()
+    tags = {
+        SONGS[1]: (
+            SongTagAssignment(name="title", value="Blue in Green"),
+            SongTagAssignment(name="artist", value="Miles Davis"),
+        )
+    }
+    facade = _facade(snapshot=snapshot, tags=tags)
+
+    songs = facade.songs(token_of(snapshot), [1])
+
+    assert (songs[0].title, songs[0].artist, songs[0].album) == ("Blue in Green", "Miles Davis", "")
+    assert decode_song_locator(songs[0].file_id).path == "b.flac"
+    with pytest.raises(MapRevisionError):
+        facade.songs("2-4", [1])  # drawn under an earlier revision
+    with pytest.raises(MapRevisionError):
+        facade.songs("3-5", [1])  # the set of points changed since
+
+
+@pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
+@pytest.mark.unit
+def test_details_refuse_too_many_points_and_points_outside_the_map() -> None:
+    snapshot = _snapshot()
+    facade = _facade(snapshot=snapshot)
+
+    with pytest.raises(ValueError, match="At most"):
+        facade.songs(token_of(snapshot), list(range(LIBRARY_MAP_DETAILS_MAX + 1)))
+    for bad in (-1, 4):
+        with pytest.raises(ValueError, match="outside"):
+            facade.songs(token_of(snapshot), [bad])
+
+
+@pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
+@pytest.mark.unit
+def test_points_carry_one_coordinate_pair_per_song_under_a_token() -> None:
+    snapshot = _snapshot(revision=7)
+    facade = _facade(snapshot=snapshot)
+
+    points = facade.points()
+
+    assert points.token == "7-4"
+    assert len(points.x) == len(points.y) == 4
+
+
+@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.unit
+def test_a_map_that_is_not_there_yet_says_whether_it_is_being_built() -> None:
+    facade = _facade(snapshot=None)
+    facade._maps.status.return_value = {"build": {"running": True, "gave_up": False, "error": None}}
+
+    with pytest.raises(MapNotReadyError, match="being built"):
+        facade.points()
+
+    facade._maps.status.return_value = {"build": {"running": False, "gave_up": True, "error": "boom"}}
+    with pytest.raises(MapNotReadyError, match="boom"):
+        facade.points()
+
+
+@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.unit
+def test_a_build_asked_for_a_backbone_with_no_vectors_is_refused_and_starts_nothing() -> None:
+    facade = _facade(snapshot=_snapshot())
+    facade._db.ml.list_vector_collection_names.return_value = ["effnet"]  # type: ignore[attr-defined]
+
+    with pytest.raises(ValueError, match="nothing to map"):
+        facade.rebuild("no-such-backbone", "pca", {})
+    facade._maps.start_build.assert_not_called()  # type: ignore[attr-defined]

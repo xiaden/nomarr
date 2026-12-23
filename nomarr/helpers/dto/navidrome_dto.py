@@ -256,6 +256,9 @@ class NavidromePersonalPlaylistContext(TypedDict):
     (see ``artist_rerank_comp``).
 
     ``genre_families`` is the genre family list (``genre_family_comp``); empty = one mix per tag.
+
+    ``seasonal_songs`` says whether songs confirmed as seasonal may appear in the everyday mixes
+    (``include``) or are left out (``exclude``); ``season`` names the season of a seasonal mix.
     """
 
     backbone_id: str
@@ -267,6 +270,8 @@ class NavidromePersonalPlaylistContext(TypedDict):
     half_life_days: float
     artist_repeat_step: float
     genre_families: str
+    seasonal_songs: Literal["exclude", "include"]
+    season: str | None
 
 
 class NavidromePersonalPlaylistEntry(TypedDict):

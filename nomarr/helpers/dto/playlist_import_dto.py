@@ -20,6 +20,8 @@ class PlaylistTrackInput:
     artist: str
     album: str | None = None
     isrc: str | None = None
+    # MusicBrainz recording ID, when the source carries one (streaming APIs do not)
+    recording_id: str | None = None
     duration_ms: int | None = None
     # Original position in source playlist (0-indexed)
     position: int = 0
@@ -48,7 +50,7 @@ class MatchResult:
     """
 
     input_track: PlaylistTrackInput
-    status: Literal["exact_isrc", "exact_metadata", "fuzzy", "ambiguous", "not_found"]
+    status: Literal["exact_recording", "exact_isrc", "exact_metadata", "fuzzy", "ambiguous", "not_found"]
     confidence: float  # 0.0 to 1.0
     # Matched library file (None if not_found)
     matched_file: MatchedFileInfo | None = None
@@ -81,7 +83,7 @@ class PlaylistConversionResult:
     # Match statistics
     total_tracks: int
     matched_count: int
-    exact_matches: int  # ISRC or exact metadata
+    exact_matches: int  # recording ID, ISRC or exact metadata
     fuzzy_matches: int
     ambiguous_count: int
     not_found_count: int

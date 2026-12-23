@@ -4,6 +4,8 @@
  */
 import type { ReactNode } from "react";
 
+import { LIDARR_INTRO, LIDARR_KEY_HELP, LIDARR_TITLE } from "./lidarr";
+
 export type FieldKind = "text" | "secret" | "number" | "boolean";
 export interface SettingField {
   key: string;
@@ -69,6 +71,33 @@ export const SETTING_GROUPS: SettingGroup[] = [
         label: "Spotify client secret",
         help: "Stored on the server and never shown again.",
         kind: "secret",
+      },
+    ],
+  },
+  {
+    id: "lidarr",
+    title: LIDARR_TITLE,
+    intro: LIDARR_INTRO,
+    fields: [
+      {
+        key: "lidarr_enabled",
+        label: "Connect to Lidarr",
+        help: "Off by default. Nothing about Lidarr appears elsewhere in Nomarr until this is on.",
+        kind: "boolean",
+      },
+      {
+        key: "lidarr_url",
+        label: "Lidarr address",
+        help: "Where Lidarr answers, for example http://lidarr:8686",
+        kind: "text",
+        placeholder: "http://lidarr:8686",
+      },
+      { key: "lidarr_api_key", label: "Lidarr API key", help: LIDARR_KEY_HELP, kind: "secret" },
+      {
+        key: "lidarr_path_map",
+        label: "Lidarr path mapping",
+        help: "Only needed when Lidarr sees your music at a different path than Nomarr does. Pairs of lidarr:nomarr prefixes, e.g. /data/media/music:/music",
+        kind: "text",
       },
     ],
   },
@@ -159,6 +188,12 @@ export const SETTING_GROUPS: SettingGroup[] = [
         key: "pp_genre_families",
         label: "Genre families",
         help: "Which genre tags share a mix. Write it as Family: keyword, keyword | Family: … A tag joins the first family with a keyword that starts one of its words (Melodic Death Metal → Metal), so put specific families before broad ones. Tags with no keyword join the family their songs usually also carry. Leave it empty for one mix per tag.",
+        kind: "text",
+      },
+      {
+        key: "seasonal_windows",
+        label: "Season dates",
+        help: "When each season's mix is built. Write it as season: MM-DD to MM-DD | season: … The seasons are christmas and halloween; one you leave out keeps its default, and an end before the start runs into the next year (12-20 to 01-05). Songs you mark for a season stay out of every other mix all year.",
         kind: "text",
       },
       {

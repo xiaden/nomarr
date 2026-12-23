@@ -38,6 +38,7 @@ class TestApplyCalibrationWorkflow:
         """Chunk size should bound each deferred batch flush even without read prefetching."""
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.side_effect = lambda commands: MoodBatchResult(
             "UPDATED", len(commands), len(commands), changed_songs=tuple(command.song for command in commands)
         )
@@ -90,19 +91,22 @@ class TestApplyCalibrationWorkflow:
         assert write_calls == paths
         assert [len(call.args[0]) for call in db.library.tags.replace_mood_tags_batch.call_args_list] == [2, 2, 1]
         assert [len(call.args[1]) for call in update_file_calibration_hashes_batch.call_args_list] == [2, 2, 1]
-        assert transition_song_state.call_count == 5
-        assert transition_song_state.call_args_list[0].args == (
-            db,
-            [_song_identity(0)],
-            apply_module.STATE_TAGS_CURRENT,
-            apply_module.STATE_TAGS_NOT_FRESH,
-        )
+        # Each chunk queues its changed songs in one transition: every song, once.
+        assert [call.args[1] for call in transition_song_state.call_args_list] == [
+            [_song_identity(0), _song_identity(1)],
+            [_song_identity(2), _song_identity(3)],
+            [_song_identity(4)],
+        ]
+        assert {call.args[2:] for call in transition_song_state.call_args_list} == {
+            (apply_module.STATE_TAGS_CURRENT, apply_module.STATE_TAGS_NOT_FRESH)
+        }
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     def test_mood_flush_failure_reports_files_and_skips_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult("INFRA_FAILURE", 1)
         update_hashes = MagicMock()
         transition_song_state = MagicMock()
@@ -148,6 +152,7 @@ class TestApplyCalibrationWorkflow:
         """An INVALID_VALUE batch fails the whole chunk: no hash update, no reconciliation marking, no retry."""
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult("INVALID_VALUE", 1)
         update_hashes = MagicMock()
         transition_song_state = MagicMock()
@@ -192,6 +197,7 @@ class TestApplyCalibrationWorkflow:
         """A typed MISSING_LOCATOR batch is a failure for the whole chunk and is not retried."""
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult("MISSING_LOCATOR", 1)
         update_hashes = MagicMock()
         transition_song_state = MagicMock()
@@ -238,6 +244,7 @@ class TestApplyCalibrationWorkflow:
         changed, unchanged = _song_identity(1), _song_identity(2)
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult(
             "UPDATED", 2, 1, changed_songs=(changed,)
         )
@@ -273,6 +280,57 @@ class TestApplyCalibrationWorkflow:
         assert (result.processed, result.failed) == (2, 0)
         assert [call.args[1] for call in transition_song_state.call_args_list] == [[changed]]
 
+    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    def test_published_moods_queue_their_files_even_when_the_hash_flush_fails(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Moods that reached the database leave their files stale, so those files are queued at once.
+
+        If the hash flush fails and the queueing is skipped, a retry sees the moods as unchanged and the files
+        keep their old moods for good.
+        """
+        changed = _song_identity(1)
+        db = MagicMock()
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
+        db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult(
+            "UPDATED", 1, 1, changed_songs=(changed,)
+        )
+        transition_song_state = MagicMock()
+        monkeypatch.setattr(apply_module, "discover_heads", MagicMock(return_value=[{"head": "mood"}]))
+        monkeypatch.setattr(apply_module, "load_calibration_lookup", MagicMock(return_value={}))
+        monkeypatch.setattr(apply_module, "get_calibration_version", MagicMock(return_value=_CALIBRATION_VERSION))
+        monkeypatch.setattr(
+            apply_module, "update_file_calibration_hashes_batch", MagicMock(side_effect=RuntimeError("hash table"))
+        )
+        monkeypatch.setattr(apply_module, "transition_song_state", transition_song_state)
+
+        def _write(*, params: Any, batch_ctx: Any, **_: Any) -> bool:
+            with batch_ctx._lock:
+                batch_ctx.pending_mood_commands.append(
+                    MoodReplacementCommand(
+                        song=changed, assignments=None, marker=CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION)
+                    )
+                )
+                batch_ctx.pending_calibration_hashes.append((changed, _CALIBRATION_VERSION))
+            return True
+
+        monkeypatch.setattr(apply_module, "write_calibrated_tags_wf", _write)
+        result = apply_module.apply_calibration_wf(
+            db=db,
+            paths=["/music/changed.flac"],
+            models_dir="/models",
+            namespace="nom",
+            version_tag_key="nom_version",
+            calibrate_heads=False,
+            max_write_workers=1,
+            prefetch_chunk_size=1,
+        )
+
+        assert result.failed == 1  # the hash flush failed and is retried
+        assert [call.args[1:] for call in transition_song_state.call_args_list] == [
+            ([changed], apply_module.STATE_TAGS_CURRENT, apply_module.STATE_TAGS_NOT_FRESH)
+        ]
+
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
     def test_songs_missing_from_the_library_fail_and_get_no_hash_while_the_rest_publish(
         self, monkeypatch: pytest.MonkeyPatch
@@ -280,6 +338,7 @@ class TestApplyCalibrationWorkflow:
         found_song, missing_song = _song_identity(1), _song_identity(2)
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult(
             "UPDATED", 2, 1, missing_songs=(missing_song,), changed_songs=(found_song,)
         )
@@ -326,6 +385,7 @@ class TestApplyCalibrationWorkflow:
 
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult("UPDATED", 1, 1)
         hashed_songs: list[SongIdentity] = []
         update_hashes = MagicMock(side_effect=lambda _db, pending: hashed_songs.extend(song for song, _ in pending))
@@ -372,6 +432,7 @@ class TestApplyCalibrationWorkflow:
     def test_hash_flush_failure_reports_files_after_mood_flush(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
+        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
         db.library.tags.replace_mood_tags_batch.return_value = MoodBatchResult("UPDATED")
         update_hashes = MagicMock(side_effect=RuntimeError("state write failed"))
         transition_song_state = MagicMock()

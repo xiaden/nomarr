@@ -24,13 +24,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from nomarr.helpers.dto.analytics_dto import (
-    ComputeTagCoOccurrenceParams,
     ComputeTagCorrelationMatrixParams,
     ComputeTagFrequenciesParams,
     ComputeTagFrequenciesResult,
     MoodDistributionData,
     MoodTierCountItem,
-    TagCoOccurrenceData,
     TagCorrelationData,
 )
 
@@ -231,30 +229,3 @@ def compute_mood_tier_counts(mood_counts: Mapping[tuple[str, str], int]) -> list
         for mood, tiers in per_mood.items()
     ]
     return sorted(items, key=lambda item: (-item.loose, -item.regular, -item.strict, item.mood))
-
-
-def compute_tag_co_occurrence(params: ComputeTagCoOccurrenceParams) -> TagCoOccurrenceData:
-    """Compute tag co-occurrence matrix from tag file sets.
-
-    Builds a matrix where matrix[j][i] = count of files having both x_tags[i] and y_tags[j].
-
-    Args:
-        params: Parameters containing X/Y tag specs and file ID mappings
-
-    Returns:
-        TagCoOccurrenceData with X/Y tags and co-occurrence matrix
-
-    """
-    logger.info("[analytics] Computing tag co-occurrence matrix: %dx%d", len(params.x_tags), len(params.y_tags))
-    matrix: list[list[int]] = []
-    for y_tag in params.y_tags:
-        row: list[int] = []
-        y_key = (y_tag.key, y_tag.value)
-        y_files = params.tag_data.get(y_key, set())
-        for x_tag in params.x_tags:
-            x_key = (x_tag.key, x_tag.value)
-            x_files = params.tag_data.get(x_key, set())
-            intersection_count = len(y_files & x_files)
-            row.append(intersection_count)
-        matrix.append(row)
-    return TagCoOccurrenceData(x_tags=params.x_tags, y_tags=params.y_tags, matrix=matrix)

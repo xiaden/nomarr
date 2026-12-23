@@ -129,3 +129,50 @@ export const CLEAN_TAGS_HOW: ReactNode = (
     changed since the last scan are left until it has seen them.
   </>
 );
+
+export const DUPLICATES_INTRO: ReactNode = (
+  <>
+    Songs that are the same recording held more than once, found from evidence and shown with how their files differ.
+    Nothing is removed unless you choose which file to keep and confirm.
+  </>
+);
+
+export const DUPLICATES_HOW: ReactNode = (
+  <>
+    Each group says how it was found, most trustworthy first. <b>Same MusicBrainz recording</b>: the files carry the
+    same recording ID in their tags. <b>Identical fingerprint</b>: the first minute of audio is bit for bit the same.{" "}
+    <b>Sounds the same</b>: the stored sound vectors are nearly identical and the lengths differ by under two seconds;
+    this finds copies in different formats. A remaster, a live take or a different edit is a different recording, so it
+    sits in a group only when the evidence says otherwise: check the length and the &ldquo;sounds different&rdquo; flag
+    before removing anything. The copy marked <b>Suggested</b> is lossless if there is one, then the higher bitrate; it
+    is a suggestion, and you can keep any file. <b>Keep both</b> remembers your answer and hides the group until a new
+    copy appears. <b>Remove the others</b> deletes the other files from your disk and cannot be undone.
+  </>
+);
+
+export const DUPLICATES_REMOVE_WARNING: ReactNode = (
+  <>
+    The files are deleted from your music folder. Players that track files by path, such as Navidrome or Lidarr, lose
+    them too. There is no undo.
+  </>
+);
+
+export const SEASONAL_INTRO: ReactNode = (
+  <>
+    Songs that belong to a season, such as Christmas or Halloween, are kept out of every everyday mix all year and
+    appear only in that season&rsquo;s own mix. Nomarr looks for them and suggests; nothing changes a mix until you
+    accept it.
+  </>
+);
+
+export const SEASONAL_HOW: ReactNode = (
+  <>
+    Nomarr looks for evidence in this order, most trusted first. <b>Your own mark</b> on a song always wins.{" "}
+    <b>Genre tag</b>: a genre such as &ldquo;Christmas Music&rdquo; or &ldquo;Holiday&rdquo;. <b>Title or album</b>: a
+    seasonal word such as &ldquo;Christmas&rdquo; or &ldquo;Halloween&rdquo;; the list of words is short on purpose, so
+    a song called &ldquo;Santa Monica&rdquo; is left alone. <b>Sound</b>: songs that sound like the ones you have
+    already marked, offered once you have marked enough of them. Each suggestion shows its reason. Accepting it marks
+    the song; rejecting it is remembered, so a later look never suggests it again. A marked song can be unmarked at any
+    time. The dates of each season are in Settings.
+  </>
+);

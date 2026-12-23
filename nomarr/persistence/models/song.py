@@ -45,6 +45,14 @@ class Song(Base):
     # (Curate > Formats). Nomarr's own record: never written into the file.
     conversion_source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reacquire_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Which season the song belongs to (christmas, halloween), whether that is confirmed, suggested
+    # by evidence or rejected, and where it came from. Nomarr's own record: never written into the file.
+    season: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    season_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    season_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    season_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    season_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    season_decided_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("library_id", "path", name="uq_songs_library_path"),
@@ -53,4 +61,5 @@ class Song(Base):
         Index("ix_songs_chromaprint", "chromaprint", postgresql_using="hash"),
         Index("ix_songs_library_tagged", "library_id", "tagged"),
         Index("ix_songs_reacquire_reason", "reacquire_reason"),
+        Index("ix_songs_season_status", "season", "season_status"),
     )

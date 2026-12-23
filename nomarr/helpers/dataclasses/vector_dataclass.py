@@ -161,3 +161,16 @@ class ColdVectors:
     songs: tuple[SongIdentity, ...]
     vectors: np.ndarray
     signature: ColdVectorSignature
+
+
+@dataclass(frozen=True, slots=True)
+class NeighbourBatch:
+    """The nearest cold songs of several query vectors, found in one read.
+
+    ``songs[i]`` has vector ``vectors[i]`` (float32 [songs, dims]); each distinct song appears once however many
+    queries reach it. ``hits[q]`` holds the positions in ``songs`` of query *q*'s nearest songs, nearest first.
+    """
+
+    songs: tuple[SongIdentity, ...]
+    vectors: np.ndarray
+    hits: tuple[np.ndarray, ...]

@@ -17,6 +17,8 @@ import { EditSong } from "./EditSong";
 import { UndoProvider, useUndo } from "./undo";
 import { Tabs } from "@/ui/Tabs";
 import { GenreFixes, SmallValues, SoundHeader } from "./GenreSound";
+import { Duplicates } from "./Duplicates";
+import { Seasonal } from "./Seasonal";
 import { Formats, Reacquire } from "./Formats";
 import { songLabel, toPlayable } from "@/lib/songs";
 import { formatCount } from "@/lib/format";
@@ -396,9 +398,11 @@ export function Curate() {
                 </>
               ),
             },
+            { value: "seasonal", label: "Seasonal", content: <Seasonal /> },
             { value: "values", label: "All values", content: <AllValues /> },
             { value: "song", label: "Edit one song", content: <EditSong /> },
             { value: "formats", label: "Formats", content: <Formats /> },
+            { value: "duplicates", label: "Duplicates", content: <Duplicates /> },
             { value: "reacquire", label: "Re-acquire", content: <Reacquire /> },
           ]}
         />

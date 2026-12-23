@@ -26,6 +26,7 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
 
 LIBRARY_UUID = "691ebf37-b1e4-5244-a9c0-4758c39eaab6"
@@ -118,6 +119,36 @@ class TestSetFileWritten:
         mock_db.app.remove_claim.assert_called_once_with(
             WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
         )
+
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_an_edit_during_the_write_keeps_the_song_queued(self) -> None:
+        """The file holds the tags it was written from; a newer edit is still owed a write.
+
+        A Curate edit landing during a slow NAS write must not be marked written, or it never reaches the
+        file.
+        """
+        mock_db = _make_mock_db()
+        identity = _identity("song-123.mp3")
+        before = (SongTagAssignment(name="genre", value="rock", namespace="nom"),)
+        mock_db.library.list_tags_for_song.return_value = (
+            SongTagAssignment(name="genre", value="jazz", namespace="nom"),
+        )
+
+        with patch("nomarr.components.library.reconciliation_comp.transition_song_state") as mock_transition:
+            set_file_written(mock_db, identity, "worker:reconcile:0", written=before)
+
+        mock_transition.assert_not_called()
+        mock_db.app.remove_claim.assert_called_once_with(
+            WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
+        )
+
+        # Spec: with the tags unchanged since the write, the song is written.
+        mock_db.library.list_tags_for_song.return_value = before
+        with patch("nomarr.components.library.reconciliation_comp.transition_song_state") as mock_transition:
+            set_file_written(mock_db, identity, "worker:reconcile:0", written=before)
+        assert mock_transition.call_args_list[0].args == (mock_db, [identity], STATE_NOT_WRITTEN, STATE_WRITTEN)
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")

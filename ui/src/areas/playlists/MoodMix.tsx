@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 
 import { MOOD_MIX_HOW, MOOD_MIX_INTRO } from "@/copy/playlists";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
+import type { PickedSong } from "@/lib/songMix";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Select } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 import { Status } from "@/ui/Status";
-import { SearchField } from "@/ui/SearchField";
 import { IndexState } from "@/ui/IndexState";
+
+import { SongPicker } from "./SongPicker";
 
 type Mood = components["schemas"]["MoodMixStatus"]["moods"][number];
 
@@ -58,10 +59,7 @@ export function MoodMix() {
     // A missing index starts building by itself, so keep asking until it is ready.
     refetchInterval: (query) => (query.state.data?.building || query.state.data?.ready === false ? 2000 : false),
   });
-  const [text, setText] = useState("");
-  const deferred = useDeferredValue(text);
-  const songs = useSongSearch(deferred, 0);
-  const [seed, setSeed] = useState<{ fileId: string; label: string }>();
+  const [seed, setSeed] = useState<PickedSong>();
   const [mood, setMood] = useState<Mood>("happy");
   const mix = useMutation({
     mutationFn: async () =>
@@ -73,34 +71,14 @@ export function MoodMix() {
       <Card>
         <CardTitle>Mood mix</CardTitle>
         <p className="mb-4 text-sm text-muted">{MOOD_MIX_INTRO}</p>
-        <SearchField
+        <SongPicker
           label="Find a seed song"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Find a seed song…"
+          picked={seed}
+          onPick={setSeed}
+          none="No seed song picked yet. Search above."
+          pickedPrefix="Seed: "
+          listClassName="max-h-64"
         />
-        {deferred && (
-          <ul className="mt-3 max-h-64 overflow-y-auto text-sm">
-            {songs.data?.files.map((song) => {
-              const label = `${songLabel(song)} · ${song.artist ?? ""}`;
-              return (
-                <li key={song.file_id} className="flex items-center gap-1">
-                  <PlayButton song={toPlayable(song)} />
-                  <button
-                    type="button"
-                    onClick={() => setSeed({ fileId: song.file_id, label })}
-                    className={`w-full truncate rounded px-2 py-1 text-left hover:bg-raised ${song.file_id === seed?.fileId ? "text-accent" : ""}`}
-                  >
-                    {label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="mt-4 break-words text-sm">
-          {seed ? <>Seed: {seed.label}</> : <span className="text-muted">No seed song picked yet. Search above.</span>}
-        </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Select
             className="w-40"

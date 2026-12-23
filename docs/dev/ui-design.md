@@ -19,7 +19,7 @@ do the thing" happy path.
 | Pipeline  | Libraries, scans, progress, tag writing, file watchers                                                                                             |
 | Explore   | Browse and search, similar tracks, collection insights                                                                                             |
 | Playlists | Navidrome smart and personal playlists, playlist import                                                                                            |
-| Curate    | Genre checks by sound, tag curation (rename, merge, split, edit), song edits, and Formats (convert a library's audio format, clean container tags) |
+| Curate    | Genre checks by sound, tag curation (rename, merge, split, edit), song edits, Seasonal (mark and review Christmas/Halloween songs), and Formats (convert a library's audio format, clean container tags) |
 | Research  | Calibration (histograms, thresholds), compare, duels, moods, tag relations, embeddings and vector store, models and heads, inspect tags            |
 | Settings  | Config, API key, restart, clean `nom:` tags, VRAM probe, licences                                                                                  |
 

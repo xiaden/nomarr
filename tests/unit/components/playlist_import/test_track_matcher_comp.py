@@ -123,3 +123,37 @@ def test_no_match_has_no_file_info() -> None:
     assert result.status == "not_found"
     assert result.matched_file is None
     assert result.confidence == 0.0
+
+
+@pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+class TestRecordingIdMatch:
+    REC = "b9ad642e-b012-41c7-b72a-42cf4911f9ff"
+
+    def _tracks(self) -> list[LibraryTrack]:
+        mk = lambda path, title, rec, isrc=None: LibraryTrack.from_track_song(  # noqa: E731
+            SongIdentity(library=_LIBRARY, normalized_path=path),
+            TrackSong(song=_song(path), metadata={"title": title, "artist": "A"}, isrc=isrc, recording_id=rec),
+        )
+        return [mk("other.flac", "Title Match", None, isrc="US1"), mk("rec.flac", "Different Title", self.REC.upper())]
+
+    def test_recording_id_wins_over_isrc_and_title(self) -> None:
+        track = PlaylistTrackInput(title="Title Match", artist="A", isrc="US1", recording_id=self.REC)
+        result = match_track(track, self._tracks())
+        assert result.status == "exact_recording"
+        assert result.confidence == 1.0
+        assert result.matched_file is not None
+        assert result.matched_file.path.endswith("rec.flac")
+
+    def test_unknown_recording_id_falls_through_to_isrc(self) -> None:
+        track = PlaylistTrackInput(
+            title="x", artist="y", isrc="US1", recording_id="c0ffee00-1111-4222-8333-444455556666"
+        )
+        assert match_track(track, self._tracks()).status == "exact_isrc"
+
+    def test_no_recording_id_changes_nothing(self) -> None:
+        track = PlaylistTrackInput(title="Title Match", artist="A")
+        assert match_track(track, self._tracks()).status == "exact_metadata"
+
+    def test_a_song_without_a_recording_id_never_matches_by_it(self) -> None:
+        track = PlaylistTrackInput(title="zzz", artist="qqq", recording_id=self.REC)
+        assert match_track(track, [self._tracks()[0]]).status == "not_found"

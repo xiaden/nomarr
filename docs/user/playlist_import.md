@@ -27,7 +27,7 @@ Fetch playlist from API (Spotify/Deezer)
     ↓
 Load library tracks from database
     ↓
-Match tracks (ISRC → Exact → Fuzzy)
+Match tracks (Recording ID → ISRC → Exact → Fuzzy)
     ↓
 Generate M3U file
     ↓
@@ -36,6 +36,7 @@ Display results & allow download
 
 **Matching Strategy** (each track gets the first rule that applies):
 
+0. **Exact, by MusicBrainz recording ID (confidence 100%)** - the track carries a MusicBrainz recording ID and a library file's tags carry the same one. Spotify and Deezer do not send recording IDs, so this rule applies to sources that do; it is tried first.
 1. **Exact, by ISRC (confidence 100%)** - the track's International Standard Recording Code equals a library file's ISRC
 2. **Exact, by metadata (confidence 95%)** - title and artist are identical after normalization
 3. **Fuzzy (confidence 85% or more)** - title (70%) and artist (30%) are strongly similar. If a second candidate scores within 5 points, the match is reported as ambiguous instead

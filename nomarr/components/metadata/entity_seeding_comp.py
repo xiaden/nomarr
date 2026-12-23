@@ -9,6 +9,7 @@ is compute-only: it never writes to the database.
 
 from typing import Any
 
+from nomarr.helpers.constants.musicbrainz import MB_ID_TAGS
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
 _ENTITY_TAG_KEYS = ("artist", "artists", "album", "album_artist", "title", "label", "genre", "year", "isrc")
@@ -24,7 +25,10 @@ def _extract_entity_tags(metadata: dict[str, Any]) -> dict[str, Any]:
         Dict with only the entity tag keys
 
     """
-    return {k: metadata.get(k) for k in _ENTITY_TAG_KEYS}
+    entity = {k: metadata.get(k) for k in _ENTITY_TAG_KEYS}
+    # MusicBrainz IDs the file carries (source metadata, like the ISRC): one tag per identifier kind.
+    entity.update((name, ids) for name, ids in (metadata.get("musicbrainz") or {}).items() if name in MB_ID_TAGS)
+    return entity
 
 
 def _build_song_tag_entries(tags: dict[str, Any]) -> list[dict[str, Any]]:
@@ -104,6 +108,13 @@ def _build_song_tag_entries(tags: dict[str, Any]) -> list[dict[str, Any]]:
     isrc_raw = tags.get("isrc")
     if isrc_raw:
         tag_payloads.append({"name": "isrc", "value": isrc_raw[0] if isinstance(isrc_raw, list) else isrc_raw})
+
+    # — MusicBrainz identifiers (multi for artists, singular otherwise) —
+    for mb_name in MB_ID_TAGS:
+        mb_raw = tags.get(mb_name)
+        if mb_raw:
+            mb_values = [str(v) for v in mb_raw if v] if isinstance(mb_raw, list) else [str(mb_raw)]
+            tag_payloads.extend({"name": mb_name, "value": v} for v in mb_values)
 
     if not tag_payloads:
         return []

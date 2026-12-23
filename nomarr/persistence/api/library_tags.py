@@ -433,6 +433,31 @@ class LibraryTagsDb:
         )
         return tuple(tag_usage_from_row(r) for r in rows)
 
+    def count_tag_co_occurrence(
+        self,
+        x_specs: Sequence[tuple[str, str | None, bool]],
+        y_specs: Sequence[tuple[str, str | None, bool]],
+        library: LibraryIdentity | None = None,
+    ) -> list[list[int]]:
+        """``matrix[j][i]`` = songs carrying both ``x_specs[i]`` and ``y_specs[j]``, counted in SQL.
+
+        A spec is ``(name, value, contains)`` as in the repository: ``value`` ``None``
+        is any value; *contains* is a ``nom``-namespace substring match. An unknown
+        library counts nothing.
+        """
+        library_id: int | None = None
+        if library is not None:
+            row = self._library_repo.get_library_by_uuid(library.library_uuid)
+            if row is None:
+                return [[0] * len(x_specs) for _ in y_specs]
+            library_id = int(row["id"])
+        unique = list(dict.fromkeys([*x_specs, *y_specs]))
+        index = {spec: i for i, spec in enumerate(unique)}
+        counts = self._song_tag_repo.count_tag_co_occurrence(
+            unique, [index[s] for s in x_specs], [index[s] for s in y_specs], library_id=library_id
+        )
+        return [[counts.get((index[xs], index[ys]), 0) for xs in x_specs] for ys in y_specs]
+
     def count_distinct_values_in_library(self, name: str, library: LibraryIdentity) -> int:
         """Distinct values of tag *name* among one library's songs (0 for an unknown library)."""
         row = self._library_repo.get_library_by_uuid(library.library_uuid)
@@ -537,7 +562,7 @@ class LibraryTagsDb:
         """
         try:
             normalized = LibraryTagsDb._normalize_mood_commands(commands)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return MoodBatchResult("INVALID_VALUE")
         if not normalized:
             return MoodBatchResult("UNCHANGED")

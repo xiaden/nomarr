@@ -1,7 +1,8 @@
 """Track matcher for matching playlist tracks against library.
 
 Implements tiered matching strategy:
-1. ISRC exact match (highest confidence)
+0. MusicBrainz recording ID exact match (highest confidence)
+1. ISRC exact match
 2. Title + Artist exact match (normalized)
 3. Fuzzy match with configurable threshold
 """
@@ -45,6 +46,7 @@ class LibraryTrack:
     artist: str
     album: str | None
     isrc: str | None
+    recording_id: str | None
     # Pre-normalized versions for matching
     normalized_title: str
     normalized_artist: str
@@ -72,6 +74,7 @@ class LibraryTrack:
             artist=artist,
             album=album,
             isrc=track.isrc,
+            recording_id=track.recording_id,
             normalized_title=normalize_title(title),
             normalized_artist=normalize_artist(artist),
         )
@@ -95,6 +98,7 @@ def match_track(
     """Match a single playlist track against library tracks.
 
     Tries matching strategies in order of confidence:
+    0. MusicBrainz recording ID exact match
     1. ISRC exact match
     2. Title + Artist exact match (normalized)
     3. Fuzzy title match with artist verification
@@ -117,6 +121,18 @@ def match_track(
     # Pre-normalize input track
     input_title_norm = normalize_title(input_track.title)
     input_artist_norm = normalize_artist(input_track.artist)
+
+    # Strategy 0: MusicBrainz recording ID (one ID names one recording)
+    if input_track.recording_id:
+        wanted = input_track.recording_id.lower()
+        for lib_track in library_tracks:
+            if lib_track.recording_id and lib_track.recording_id.lower() == wanted:
+                return MatchResult(
+                    input_track=input_track,
+                    status="exact_recording",
+                    confidence=1.0,
+                    matched_file=_to_file_info(lib_track),
+                )
 
     # Strategy 1: ISRC exact match
     if input_track.isrc:

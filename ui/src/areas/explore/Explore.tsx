@@ -17,6 +17,7 @@ import { Tabs } from "@/ui/Tabs";
 import { PlayButton } from "@/ui/PlayButton";
 
 import { rowMoods } from "./moods";
+import { LibraryMap } from "./LibraryMap";
 import { SongPanel } from "./SongPanel";
 import { formatCount } from "@/lib/format";
 import { Status } from "@/ui/Status";
@@ -201,6 +202,7 @@ export function Explore() {
         tabs={[
           { value: "music", label: "Your music", content: <YourMusic /> },
           { value: "collection", label: "Collection", content: <Collection /> },
+          { value: "map", label: "Library map", content: <LibraryMap /> },
         ]}
       />
     </AreaPage>

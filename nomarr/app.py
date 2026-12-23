@@ -399,17 +399,50 @@ class Application:
         self.register_service("genre_sound", genre_sound)
         genre_sound.preload()
         sound_neighbours.start_maintenance()
+        from nomarr.facades.library_map import LibraryMapFacade
+        from nomarr.services.library_map_svc import LibraryMapService
+
+        library_map = LibraryMapService(
+            db=self.db,
+            bts=background_tasks,
+            backbone=lambda: str(self._config_service.get("pp_backbone_id", "effnet")),
+        )
+        self.register_service("library_map_builder", library_map)
+        self.register_service(
+            "library_map", LibraryMapFacade(db=self.db, maps=library_map, config_service=self._config_service)
+        )
+        library_map.start_maintenance()
+        from nomarr.facades.seasonal import SeasonalFacade
+
+        self.register_service("seasonal", SeasonalFacade(db=self.db, config_service=self._config_service))
         from nomarr.facades.format_conversion import FormatConversionFacade
 
         self.register_service(
             "format_conversion",
             FormatConversionFacade(db=self.db, pipeline=pipeline_svc, config_service=self._config_service),
         )
+        from nomarr.facades.lidarr import LidarrFacade
+        from nomarr.services.lidarr_svc import LidarrService
+
+        lidarr_service = LidarrService(db=self.db, config_service=self._config_service)
+        lidarr_service.start()
+        self.register_service("lidarr_runtime", lidarr_service)
+        self.register_service("lidarr", LidarrFacade(db=self.db, service=lidarr_service))
+
+        from nomarr.facades.duplicates import DuplicatesFacade
+
+        self.register_service(
+            "duplicates", DuplicatesFacade(db=self.db, neighbours=sound_neighbours, pipeline=pipeline_svc)
+        )
         from nomarr.facades.mood_mix import MoodMixFacade
 
         self.register_service(
             "mood_mix", MoodMixFacade(db=self.db, sections=section_index_service, config_service=self._config_service)
         )
+
+        from nomarr.facades.song_mix import SongMixFacade
+
+        self.register_service("song_mix", SongMixFacade(db=self.db, config_service=self._config_service))
 
         vector_maintenance_service = VectorMaintenanceFacade(
             db=self.db,
@@ -435,6 +468,7 @@ class Application:
             library_facade.data_services.ml_workers = self.worker_system
             library_facade.data_services.section_index = section_index_service
             library_facade.data_services.sound_neighbours = sound_neighbours
+            library_facade.data_services.library_map = library_map
         if self.worker_system.is_worker_system_enabled():
             self.worker_system.start_all_workers()
         else:
@@ -539,8 +573,12 @@ class Application:
             logger.info("[Application] Stopping worker processes...")
             self.worker_system.stop_all_workers()
             logger.info("[Application] Worker processes stopped")
+        if "lidarr_runtime" in self.services:
+            self.services["lidarr_runtime"].stop()
         if "sound_neighbours" in self.services:
             self.services["sound_neighbours"].stop()
+        if "library_map_builder" in self.services:
+            self.services["library_map_builder"].stop()
         if "section_index" in self.services:
             self.services["section_index"].stop()
         if "info" in self.services:
