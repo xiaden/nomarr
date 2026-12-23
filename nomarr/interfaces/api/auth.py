@@ -34,12 +34,7 @@ async def verify_key(creds: HTTPAuthorizationCredentials = Depends(auth_scheme))
         raise HTTPException(status_code=401, detail="Missing Authorization header")
     token = creds.credentials.strip()
 
-    key_service = get_key_service()
-    api_key = key_service.get_api_key()
-
-    if api_key is None:
-        raise HTTPException(status_code=500, detail="API key not initialized")
-    if not hmac.compare_digest(token, api_key):
+    if not get_key_service().verify_api_key(token):
         raise HTTPException(status_code=403, detail="Invalid API key")
 
 
@@ -49,8 +44,7 @@ async def verify_navidrome_access(creds: HTTPAuthorizationCredentials | None = D
         raise HTTPException(status_code=401, detail="Missing Authorization header")
     token = creds.credentials.strip()
     key_service = get_key_service()
-    api_key = key_service.get_api_key()
-    if api_key is not None and hmac.compare_digest(token, api_key):
+    if key_service.verify_api_key(token):
         return
     if key_service.verify_navidrome_client(token):
         return
@@ -113,7 +107,7 @@ _PLAY_LINK_KEY = secrets.token_bytes(32)
 
 def _play_signature(file_id: str, expires: int) -> str:
     message = f"{file_id}:{expires}".encode()
-    return hmac.new(_PLAY_LINK_KEY, message, hashlib.sha256).hexdigest()
+    return hmac.new(_PLAY_LINK_KEY, message, hashlib.sha384).hexdigest()
 
 
 def sign_play_link(file_id: str, *, now: float | None = None) -> tuple[int, str]:

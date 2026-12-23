@@ -11,10 +11,10 @@ import logging
 import os
 import stat
 import threading
-from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from nomarr.helpers.constants.concurrency_limits import DISCOVERY_CONCURRENCY
 from nomarr.helpers.constants.library_layout import SHARED_IGNORE_DIR_NAME
@@ -22,6 +22,9 @@ from nomarr.helpers.constants.worker_limits import DISCOVERY_PROGRESS_INTERVAL_M
 from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import internal_ms
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 

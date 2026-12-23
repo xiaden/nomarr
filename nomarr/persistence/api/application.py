@@ -562,13 +562,13 @@ class AppDb:
     # API key / admin credentials
     # ------------------------------------------------------------------
 
-    def get_api_key(self) -> str | None:
-        """Return the stored API key, or ``None`` when not set."""
-        return self._app_repo.get_api_key()
+    def get_api_key_digest(self) -> str | None:
+        """Return the stored API key digest, or ``None`` when no key has been made."""
+        return self._app_repo.get_api_key_digest()
 
-    def set_api_key(self, value: str) -> None:
-        """Persist the API key. Key generation stays with the key service."""
-        self._app_repo.set_api_key(value)
+    def set_api_key_digest(self, digest: str) -> None:
+        """Persist the API key digest. Key generation stays with the key service."""
+        self._app_repo.set_api_key_digest(digest)
 
     def get_admin_password_hash(self) -> str | None:
         """Return the stored admin password hash, or ``None`` when not set."""

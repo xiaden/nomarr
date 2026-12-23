@@ -1,6 +1,6 @@
 """API key management endpoints.
 
-Exposes the Nomarr API key used by external integrations, and manages Navidrome
+Makes the Nomarr API key used by external integrations (shown once), and manages Navidrome
 plugin enrolment (one-time codes, enrolled clients).
 Auth: session token (verify_session).
 """
@@ -13,11 +13,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from nomarr.facades.keys import (
-    KeyFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    KeyFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.interfaces.api.auth import get_key_service, verify_session
 from nomarr.interfaces.api.types.api_key_types import (
     ApiKeyResponse,
+    ApiKeyStatusResponse,
     NavidromeClientResponse,
     NavidromeEnrolmentCodeResponse,
 )
@@ -25,20 +26,19 @@ from nomarr.interfaces.api.types.api_key_types import (
 router = APIRouter(prefix="/api-key", tags=["API Key"], dependencies=[Depends(verify_session)])
 
 
-@router.get("", response_model=ApiKeyResponse)
-async def get_api_key(
+@router.get("", response_model=ApiKeyStatusResponse)
+async def get_api_key_status(
     key_service: Annotated[KeyFacade, Depends(get_key_service)],
-) -> ApiKeyResponse:
-    """Return the current API key."""
-    key = await asyncio.to_thread(key_service.get_or_create_api_key)
-    return ApiKeyResponse(api_key=key)
+) -> ApiKeyStatusResponse:
+    """Say whether an API key exists. Only its digest is stored, so it cannot be shown again."""
+    return ApiKeyStatusResponse(is_set=await asyncio.to_thread(key_service.has_api_key))
 
 
 @router.post("/regenerate", response_model=ApiKeyResponse)
 async def regenerate_api_key(
     key_service: Annotated[KeyFacade, Depends(get_key_service)],
 ) -> ApiKeyResponse:
-    """Regenerate the API key and return the new value."""
+    """Make a new API key and return it: the only time it is sent."""
     key = await asyncio.to_thread(key_service.regenerate_api_key)
     return ApiKeyResponse(api_key=key)
 

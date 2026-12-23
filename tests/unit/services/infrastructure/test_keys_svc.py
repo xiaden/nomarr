@@ -33,7 +33,7 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     """Resetting the password invalidates sessions before and after restart."""
     app_db = MagicMock()
     persisted_sessions = [
-        AuthSession(token="existing-token", expires_at=4_000_000_000.0, data={"user": "admin"}),
+        AuthSession(token=keys_svc._digest("existing-token"), expires_at=4_000_000_000.0, data={"user": "admin"}),
     ]
     app_db.find_active_sessions.side_effect = lambda _: list(persisted_sessions)
     deleted_sessions: list[AuthSession] = []
@@ -46,10 +46,10 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     db = MagicMock()
     db.app = app_db
     service = KeyFacade(db)
-    keys_svc._session_cache["existing-token"] = 4_000_000_000.0
+    keys_svc._session_cache[keys_svc._digest("existing-token")] = 4_000_000_000.0
     # Cache-only token never returned by find_active_sessions — reset must clear the
     # whole cache, not just DB-matched entries.
-    keys_svc._session_cache["orphan-cache-token"] = 4_000_000_000.0
+    keys_svc._session_cache[keys_svc._digest("orphan-cache-token")] = 4_000_000_000.0
 
     assert service.validate_session("existing-token") is True
 
@@ -62,13 +62,13 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     assert service.validate_session("existing-token") is False
     assert keys_svc._session_cache == {}
     # Simulate the live API process retaining its cache while the CLI reset deletes DB rows.
-    keys_svc._session_cache["existing-token"] = 4_000_000_000.0
+    keys_svc._session_cache[keys_svc._digest("existing-token")] = 4_000_000_000.0
     assert service.validate_session("existing-token") is False
-    assert "existing-token" not in keys_svc._session_cache
+    assert keys_svc._digest("existing-token") not in keys_svc._session_cache
     # A selective-clear implementation removing only DB-matched tokens would leave this
     # orphan in the cache — reset must evict every entry.
     assert service.validate_session("orphan-cache-token") is False
-    assert [session.token for session in deleted_sessions] == ["existing-token"]
+    assert [session.token for session in deleted_sessions] == [keys_svc._digest("existing-token")]
     app_db.set_admin_password_hash.assert_called_once_with("new-hash")
 
     assert "revoked 1 active session(s)" in caplog.text
@@ -78,3 +78,61 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     assert restarted_service.load_sessions_from_db() == 0
     assert restarted_service.validate_session("existing-token") is False
     assert app_db.find_active_sessions.call_count == 4
+
+
+@pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_session_token_is_stored_only_as_its_digest() -> None:
+    """The token signs in; what the database holds does not."""
+    saved: list[AuthSession] = []
+    app_db = MagicMock()
+    app_db.save_session.side_effect = saved.append
+    app_db.find_active_sessions.side_effect = lambda _now: list(saved)
+    db = MagicMock()
+    db.app = app_db
+    service = KeyFacade(db)
+
+    token = service.create_session()
+
+    assert [s.token for s in saved] == [keys_svc._digest(token)]
+    assert token not in keys_svc._session_cache
+    assert service.validate_session(token) is True
+    assert service.validate_session(saved[0].token) is False
+
+
+@pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_the_api_key_is_stored_only_as_its_digest() -> None:
+    """The made key verifies; the stored digest does not, and nothing stored is the key."""
+    stored: dict[str, str] = {}
+    app_db = MagicMock()
+    app_db.set_api_key_digest.side_effect = lambda digest: stored.update(digest=digest)
+    app_db.get_api_key_digest.side_effect = lambda: stored.get("digest")
+    db = MagicMock()
+    db.app = app_db
+    service = KeyFacade(db)
+
+    assert service.has_api_key() is False
+    assert service.verify_api_key("anything") is False
+
+    key = service.regenerate_api_key()
+
+    assert stored["digest"] != key
+    assert service.verify_api_key(key) is True
+    assert service.verify_api_key(stored["digest"]) is False
+
+
+@pytest.mark.spec("20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite")
+@pytest.mark.unit
+def test_secret_digests_and_play_link_signatures_are_sha_384() -> None:
+    """CNSA 2.0: a hash or MAC that protects a secret is SHA-384 or longer."""
+    import hashlib
+    import hmac
+
+    from nomarr.interfaces.api import auth
+
+    assert keys_svc._digest("token") == hashlib.sha384(b"token").hexdigest()
+    expires, signature = auth.sign_play_link("song-1", now=1_000.0)
+    assert signature == hmac.new(auth._PLAY_LINK_KEY, f"song-1:{expires}".encode(), hashlib.sha384).hexdigest()

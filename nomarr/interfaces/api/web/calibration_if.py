@@ -9,10 +9,10 @@ from typing import Annotated, Any, cast
 from fastapi import APIRouter, Depends, HTTPException
 
 from nomarr.facades.calibration import (
-    CalibrationFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    CalibrationFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.facades.tagging import (
-    TaggingFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    TaggingFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.logging_helper import sanitize_exception_message

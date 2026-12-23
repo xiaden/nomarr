@@ -273,7 +273,7 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     def test_missing_library_root_releases_claim(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch

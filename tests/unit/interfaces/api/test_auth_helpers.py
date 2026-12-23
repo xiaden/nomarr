@@ -57,7 +57,7 @@ class TestVerifyNavidromeAccess:
         from fastapi.security import HTTPAuthorizationCredentials
 
         keys = MagicMock()
-        keys.get_api_key.return_value = "the-api-key"
+        keys.verify_api_key.side_effect = lambda presented: presented == "the-api-key"
         keys.verify_navidrome_client.return_value = client_ok
         creds = None if token is None else HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
         with patch.object(auth, "get_key_service", return_value=keys):

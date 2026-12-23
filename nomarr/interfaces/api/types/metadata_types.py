@@ -13,7 +13,7 @@ class EntityResponse(BaseModel):
     song_count: int | None = Field(None, description="Optional: count of songs for this entity")
 
     @classmethod
-    def from_dto(cls, dto: EntityDict) -> "EntityResponse":
+    def from_dto(cls, dto: EntityDict) -> EntityResponse:
         return cls(
             entity_id=dto["id"],
             display_name=dto["display_name"],
@@ -30,7 +30,7 @@ class EntityListResponse(BaseModel):
     offset: int
 
     @classmethod
-    def from_dto(cls, dto: EntityListResult) -> "EntityListResponse":
+    def from_dto(cls, dto: EntityListResult) -> EntityListResponse:
         return cls(
             entities=[EntityResponse.from_dto(e) for e in dto["entities"]],
             total=dto["total"],
@@ -48,7 +48,7 @@ class SongListResponse(BaseModel):
     offset: int
 
     @classmethod
-    def from_dto(cls, dto: SongListForEntityResult) -> "SongListResponse":
+    def from_dto(cls, dto: SongListForEntityResult) -> SongListResponse:
         return cls(
             song_ids=list(dto["song_ids"]),
             total=dto["total"],

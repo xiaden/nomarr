@@ -143,4 +143,5 @@ def silence_mask(loudness_db: np.ndarray, *, relative_db: float = 30.0, floor_db
     levels = np.asarray(loudness_db, dtype=np.float32)
     if levels.size == 0:
         return np.zeros(0, dtype=bool)
-    return (levels >= np.median(levels) - relative_db) & (levels >= floor_db)
+    usable: np.ndarray = (levels >= np.median(levels) - relative_db) & (levels >= floor_db)
+    return usable

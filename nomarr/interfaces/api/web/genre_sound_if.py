@@ -9,9 +9,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from nomarr.facades.genre_sound import GenreSoundFacade  # noqa: TC001 - FastAPI resolves Annotated at runtime
+from nomarr.facades.genre_sound import GenreSoundFacade
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
-from nomarr.helpers.dto.genre_sound_dto import (  # noqa: TC001 - used at runtime by pydantic models nearby
+from nomarr.helpers.dto.genre_sound_dto import (
     GenreFixView,
     TellingVote,
 )

@@ -1,0 +1,27 @@
+# Nomarr's TLS policy for every outbound connection (Python ssl, requests, spotipy).
+# CNSA 2.0 (ASR 20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite):
+# offer ML-KEM-1024 first (hybrid with P-384, then pure), then the hybrid ML-KEM-768 the
+# big services accept today (checked 2026-12-23: Cloudflare, Google, Spotify, MusicBrainz
+# all negotiate X25519MLKEM768), then classical groups for servers without ML-KEM.
+# A leading * sends a key share for that group in the first message.
+# Loaded through OPENSSL_CONF (dockerfile.base).
+openssl_conf = nomarr_init
+
+[nomarr_init]
+providers = provider_sect
+ssl_conf = ssl_sect
+
+[provider_sect]
+default = default_sect
+
+[default_sect]
+activate = 1
+
+[ssl_sect]
+system_default = nomarr_tls
+
+[nomarr_tls]
+MinProtocol = TLSv1.2
+CipherString = DEFAULT:@SECLEVEL=2
+Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256
+Groups = *SecP384r1MLKEM1024:MLKEM1024:*X25519MLKEM768:X25519:secp384r1:secp256r1

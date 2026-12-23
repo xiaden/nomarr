@@ -23,6 +23,7 @@ def _make_service() -> ConfigService:
     service._lock = threading.Lock()
     service._write_lock = threading.Lock()
     service._logger = MagicMock()  # type: ignore[assignment]
+    service._secret_key = bytes(32)
     return service
 
 
@@ -140,6 +141,69 @@ class TestBootstrapAndLoad:
             service._bootstrap_and_load()
 
         assert not service._cache
+
+
+_STORED_KEYS_SPEC = "20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch"
+
+
+class TestStoredKeys:
+    """Only settings this version knows are stored; the first admin password never is.
+
+    Values of settings that no longer exist must not stay stored: one of them was the first-start admin
+    password, in plain text, after it had been changed.
+    """
+
+    @pytest.mark.spec(_STORED_KEYS_SPEC)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_startup_deletes_stored_keys_this_version_does_not_store(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service = _make_service()
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
+        stored = [
+            ConfigOption(key="config_library_root", value="/music"),
+            ConfigOption(key="config_pp_min_play_count", value="3"),
+            ConfigOption(key="config_admin_password", value="old-plaintext"),
+        ]
+
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            app = mock_database.return_value.app
+            app.list_config_options = MagicMock(side_effect=[stored, stored])
+
+            service._bootstrap_and_load()
+
+        removed = sorted(call.args[0] for call in app.remove_config_option.call_args_list)
+        assert removed == ["admin_password", "pp_min_play_count"]
+        assert service._cache == {"library_root": "/music"}
+
+    @pytest.mark.spec(_STORED_KEYS_SPEC)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_the_first_admin_password_is_read_from_bootstrap_and_never_stored(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service = _make_service()
+        monkeypatch.setattr(
+            service,
+            "_build_bootstrap_config",
+            MagicMock(return_value={"admin_password": "first", "library_root": "/m"}),
+        )
+
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            app = mock_database.return_value.app
+            app.list_config_options = MagicMock(side_effect=[[], []])
+
+            service._bootstrap_and_load()
+
+        assert [call.args[0] for call in app.set_config_option.call_args_list] == ["library_root"]
+        assert service._cache["admin_password"] == "first"
+
+    @pytest.mark.spec(_STORED_KEYS_SPEC)
+    @pytest.mark.unit
+    def test_setting_the_admin_password_as_configuration_is_refused(self) -> None:
+        service = _make_service()
+
+        with pytest.raises(ValueError, match="not an allowed config key"):
+            service.set("admin_password", "new")
 
 
 class TestSetCallbacks:
@@ -313,3 +377,46 @@ class TestGetConfigForWeb:
         assert result.config["navidrome_api_password"] is None
         assert result.config["spotify_client_secret"] is None
         assert result.config["calibrate_heads"] is False
+
+
+class TestSecretsAtRest:
+    """The database holds secret settings only sealed; the running service sees plaintext."""
+
+    @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_a_secret_setting_is_stored_sealed_and_read_back_plain(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service = _make_service()
+        written: dict[str, str] = {}
+        monkeypatch.setattr(service, "_write_to_db", lambda key, value: written.update({key: value}))
+
+        service.set("spotify_client_secret", "s3cret")
+
+        assert written["spotify_client_secret"].startswith("enc:v1:")
+        assert "s3cret" not in written["spotify_client_secret"]
+        assert service.get("spotify_client_secret") == "s3cret"
+
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
+        stored = [ConfigOption(key="config_spotify_client_secret", value=written["spotify_client_secret"])]
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            mock_database.return_value.app.list_config_options = MagicMock(side_effect=[stored, stored])
+            reloaded = _make_service()
+            reloaded._bootstrap_and_load()
+
+        assert reloaded._cache["spotify_client_secret"] == "s3cret"
+
+    @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_a_stored_secret_that_does_not_decrypt_is_dropped_not_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service = _make_service()
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
+        stored = [ConfigOption(key="config_navidrome_api_password", value="plaintext-from-before")]
+
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            app = mock_database.return_value.app
+            app.list_config_options = MagicMock(side_effect=[stored, stored])
+            service._bootstrap_and_load()
+
+        assert service._cache["navidrome_api_password"] == ""
+        assert [call.args[0] for call in app.remove_config_option.call_args_list] == ["navidrome_api_password"]

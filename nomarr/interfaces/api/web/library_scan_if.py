@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/library", tags=["Library"])
 
 
-async def _resolve_library(library_service: "LibraryFacade", raw_name: str):
+async def _resolve_library(library_service: LibraryFacade, raw_name: str):
     """Resolve a URL-encoded natural library name to a domain ``Library``.
 
     Returns ``None`` when the library does not exist (the caller decides whether
@@ -60,7 +60,7 @@ def _library_conflict_response(error: LibraryOperationConflict) -> HTTPException
 @router.post("/{library_name}/scan/quick", dependencies=[Depends(verify_session)])
 async def scan_library_quick(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> StartScanWithStatusResponse:
     """Start a quick scan for a library.
 
@@ -88,7 +88,7 @@ async def scan_library_quick(
 @router.post("/{library_name}/scan/full", dependencies=[Depends(verify_session)])
 async def scan_library_full(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> StartScanWithStatusResponse:
     """Start a full scan for a library.
 
@@ -115,7 +115,7 @@ async def scan_library_full(
 @router.post("/{library_name}/scan/cancel", dependencies=[Depends(verify_session)])
 async def cancel_library_scan(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> dict[str, bool]:
     """Request cooperative cancellation of a running library scan."""
     library = await _resolve_library(library_service, library_name)
@@ -136,7 +136,7 @@ async def cancel_library_scan(
 @router.post("/{library_name}/repair-tags", dependencies=[Depends(verify_session)])
 async def repair_library_tags(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> StartScanWithStatusResponse:
     """Mark all files for tag re-hydration and start a full scan."""
     library = await _resolve_library(library_service, library_name)
@@ -158,7 +158,7 @@ async def repair_library_tags(
 @router.post("/{library_name}/reconcile", dependencies=[Depends(verify_session)])
 async def reconcile_library_paths(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     policy: Annotated[
         Literal["mark_invalid", "delete_invalid"],
         Query(
@@ -206,8 +206,8 @@ async def write_library_tags(
     request: Request,
     body: WriteTagRequest | None = Body(default=None),
     query_overwrite: Annotated[str | None, Query(alias="overwrite")] = None,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)] = cast("LibraryFacade", None),
-    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)] = cast("TaggingFacade", None),
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)] = cast("LibraryFacade", None),
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)] = cast("TaggingFacade", None),
 ) -> StartTagWriteResponse:
     """Start writing pending file tags for a library.
 
@@ -247,7 +247,7 @@ async def write_library_tags(
 @router.get("/{library_name}/pipeline", dependencies=[Depends(verify_session)])
 async def get_library_pipeline_status(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     pipeline_service: Annotated[LibraryPipelineService, Depends(get_pipeline_service)],
 ) -> PipelineStatusResponse:
     """Get the current pipeline status for a single library."""
@@ -273,7 +273,7 @@ async def get_library_pipeline_status(
 async def update_write_mode(
     library_name: str,
     file_write_mode: Annotated[str, Query(description="New write mode: 'none', 'minimal', or 'full'")],
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> UpdateWriteModeResponse:
     """Update the file write mode for a library; reports the songs it marked for a tag rewrite."""
     library = await _resolve_library(library_service, library_name)

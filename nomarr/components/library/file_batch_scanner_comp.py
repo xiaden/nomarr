@@ -8,17 +8,20 @@ Audio tag extraction is handled by the background tag extraction worker.
 import logging
 import os
 import stat
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_input
-from nomarr.components.library.song_query_types import StateTaggedSong
 from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence import Database
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from nomarr.components.library.song_query_types import StateTaggedSong
+    from nomarr.persistence import Database
 
 logger = logging.getLogger(__name__)
 

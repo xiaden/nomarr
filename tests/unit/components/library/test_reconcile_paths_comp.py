@@ -37,7 +37,7 @@ def _hydrated(path: str) -> HydratedSong:
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.unit
 def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     """Rows shifted into a page by deletion must still be reconciled."""
@@ -182,7 +182,7 @@ def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(li
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_mark_invalid_never_deletes_invalid_rows() -> None:

@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING, Annotated, Literal, cast
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from nomarr.facades.keys import KeyFacade  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+from nomarr.facades.keys import KeyFacade  # FastAPI resolves Annotated[...] at route registration
 from nomarr.facades.mood_mix import (
     MoodMixFacade,  # FastAPI resolves Annotated[...] at route registration
     MoodMixUnavailableError,
 )
 from nomarr.facades.navidrome import (
-    NavidromeFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    NavidromeFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.helpers.constants import PLAYLIST_TOP_PLAYS
 from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_MAX

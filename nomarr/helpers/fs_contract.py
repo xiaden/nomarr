@@ -142,14 +142,19 @@ def probe_fact(path: str | os.PathLike[str]) -> FsFact:
 
 
 def canonicalize(path: str | os.PathLike[str], *, strict: bool) -> Path:
-    """Return ``Path(path).resolve(strict=strict)`` with failures normalised to ``OSError``.
+    """Return ``Path(path).resolve(strict=strict)``, raising ``OSError`` for a symlink loop.
 
-    ``Path.resolve()`` can raise ``RuntimeError`` for a symlink loop; that failure mode is
-    normalised to ``OSError(errno.ELOOP, ...)`` chained from the original, so callers can
-    classify every failure with :func:`fact_from_error`. This stdlib-only module raises no
-    ``nomarr``-typed error.
+    Since Python 3.13 a non-strict ``resolve()`` stops at a symlink loop and returns the
+    path still holding the looping link, instead of raising. A loop is never a usable
+    path, so it is raised here as ``OSError(errno.ELOOP, ...)`` in both modes, and callers
+    classify every failure with :func:`fact_from_error`. A path that merely does not exist
+    stays allowed in non-strict mode. This stdlib-only module raises no ``nomarr``-typed error.
     """
-    try:
-        return Path(path).resolve(strict=strict)
-    except RuntimeError as exc:
-        raise OSError(errno.ELOOP, str(exc)) from exc
+    resolved = Path(path).resolve(strict=strict)
+    if not strict:
+        try:
+            os.stat(resolved)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise
+    return resolved

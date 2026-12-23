@@ -171,7 +171,7 @@ def test_build_library_path_from_db_containment_failure_returns_unknown_with_fs_
     assert result.fs_fact.kind == "invalid_path"
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_build_library_path_from_input_outside_all_roots_is_invalid_config(tmp_path: Path) -> None:
     """A path outside every configured root is a config miss, not a filesystem fact."""
     other_root = tmp_path / "elsewhere"
@@ -185,7 +185,7 @@ def test_build_library_path_from_input_outside_all_roots_is_invalid_config(tmp_p
     assert result.fs_fact is None
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.parametrize("library", [None, _library("/nonexistent", name="gone-lib")], ids=["missing", "disabled"])
 def test_build_library_path_from_db_unknown_or_disabled_library_is_invalid_config(
     library: Library | None,
@@ -228,7 +228,7 @@ def test_build_library_path_from_db_named_library_broken_root_returns_unknown_wi
     assert result.library_id == "broken-lib"
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_build_library_path_from_db_stored_path_outside_named_root_is_invalid_config(tmp_path: Path) -> None:
     """A stored path under a different root than its *named* library is config drift.
 
@@ -253,7 +253,7 @@ def test_build_library_path_from_db_stored_path_outside_named_root_is_invalid_co
     assert "no longer within library root" in result.reason
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_build_library_path_from_db_stored_path_outside_all_roots_is_invalid_config(tmp_path: Path) -> None:
     """An unnamed stored path contained by no configured root is a config miss, not a fact."""
     db = _mock_db(None)
@@ -265,7 +265,7 @@ def test_build_library_path_from_db_stored_path_outside_all_roots_is_invalid_con
     assert result.reason == "Stored path is outside all configured library roots"
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_build_library_path_from_input_non_audio_extension_is_invalid_config(tmp_path: Path) -> None:
     """A path inside a configured root with a non-audio extension is ``invalid_config``.
 

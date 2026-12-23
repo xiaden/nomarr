@@ -135,7 +135,7 @@ def test_validate_library_root_not_a_directory_reports_enotdir(tmp_path: Path) -
     assert exc_info.value.errno == errno.ENOTDIR
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_validate_library_root_empty_directory_raises(tmp_path: Path) -> None:
     """An existing but empty directory is rejected as an unusable library root."""
     empty_root = tmp_path / "empty"
@@ -145,7 +145,7 @@ def test_validate_library_root_empty_directory_raises(tmp_path: Path) -> None:
         validate_library_root(empty_root)
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_overlapping_library_root_raises_when_candidate_contains_existing(tmp_path: Path) -> None:
     """REVERSE containment: an existing root nested inside the candidate is rejected."""
     nested = tmp_path / "nested"
@@ -158,7 +158,7 @@ def test_overlapping_library_root_raises_when_candidate_contains_existing(tmp_pa
         ensure_no_overlapping_library_root(db, str(tmp_path))
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_disjoint_library_root_does_not_raise(tmp_path: Path) -> None:
     """A candidate unrelated to every existing root is accepted silently."""
     first = tmp_path / "first"
@@ -172,7 +172,7 @@ def test_disjoint_library_root_does_not_raise(tmp_path: Path) -> None:
     ensure_no_overlapping_library_root(db, str(second))
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_normalize_library_root_absolute_path_within_base_resolves(tmp_path: Path) -> None:
     """An existing absolute directory under the base root resolves to its canonical path.
 
@@ -203,7 +203,7 @@ def test_normalize_library_root_absolute_symlink_loop_raises_filesystem_error(tm
     assert error.fact.kind == "invalid_path"
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_ensure_no_overlapping_library_root_skips_ignored_library(tmp_path: Path) -> None:
     """The ``ignore``-match skip is exercised in both directions.
 
@@ -259,7 +259,7 @@ def test_validate_library_root_generic_oserror_preserves_errno(
     assert exc_info.value.errno == errno.EIO
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_get_base_library_root_unconfigured_raises_plain_value_error() -> None:
     """An unconfigured base root is a plain config ``ValueError``, never a filesystem failure.
 
@@ -294,7 +294,7 @@ def test_get_base_library_root_symlink_loop_is_invalid_path_filesystem_error(tmp
     assert error.fact.errno == errno.ELOOP
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_normalize_library_root_traversal_rewraps_plain_value_error(tmp_path: Path) -> None:
     """A plain ``ValueError`` from resolution is re-wrapped with context, not passed through.
 

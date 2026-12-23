@@ -230,7 +230,7 @@ def test_detect_move_returns_none_when_chromaprint_is_empty() -> None:
     mock_candidate.assert_not_called()
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.unit
 def test_detect_move_returns_none_when_library_path_invalid() -> None:
     """An unresolvable library-relative path is not decoded and never looked up."""

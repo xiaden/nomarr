@@ -67,7 +67,7 @@ def _wipe(db: Database) -> None:
 
 
 @pytest.fixture(scope="session")
-def curation_db_url() -> Generator[str, None, None]:
+def curation_db_url() -> Generator[str]:
     """Connection URL for a real, migrated PostgreSQL used by this suite."""
     override = os.environ.get(_DB_URL_ENV)
     if override:
@@ -87,7 +87,7 @@ def curation_db_url() -> Generator[str, None, None]:
 
 
 @pytest.fixture(scope="session")
-def curation_db(curation_db_url: str) -> Generator[Database, None, None]:
+def curation_db(curation_db_url: str) -> Generator[Database]:
     """Session Database facade on the migrated PostgreSQL."""
     _migrate(curation_db_url)
     db = Database(url=curation_db_url)
@@ -98,7 +98,7 @@ def curation_db(curation_db_url: str) -> Generator[Database, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def _curation_clean(curation_db: Database) -> Generator[None, None, None]:
+def _curation_clean(curation_db: Database) -> Generator[None]:
     """Empty the schema before and after each test in this directory."""
     _wipe(curation_db)
     yield

@@ -2,10 +2,12 @@
 
 import logging
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from nomarr.helpers import ManagedTask
 from nomarr.helpers.exceptions import TaskCancelledError
+
+if TYPE_CHECKING:
+    from nomarr.helpers import ManagedTask
 
 logger = logging.getLogger(__name__)
 

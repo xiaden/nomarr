@@ -8,17 +8,20 @@ Implements tiered matching strategy:
 
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from rapidfuzz import fuzz
 
-from nomarr.components.library.song_query_types import TrackSong
 from nomarr.components.playlist_import.metadata_normalizer_comp import (
     normalize_artist,
     normalize_title,
 )
-from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 from nomarr.helpers.dto.playlist_import_dto import MatchedFileInfo, MatchResult, PlaylistTrackInput
 from nomarr.helpers.song_locator_codec import encode_song_locator
+
+if TYPE_CHECKING:
+    from nomarr.components.library.song_query_types import TrackSong
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +50,7 @@ class LibraryTrack:
     normalized_artist: str
 
     @classmethod
-    def from_track_song(cls, locator: SongIdentity, track: TrackSong) -> "LibraryTrack":
+    def from_track_song(cls, locator: SongIdentity, track: TrackSong) -> LibraryTrack:
         """Build a semantic ``LibraryTrack`` from a typed ``TrackSong`` carrier.
 
         ``locator`` is the UUID-bearing ``SongIdentity`` resolved by the public

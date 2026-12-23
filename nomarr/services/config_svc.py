@@ -19,7 +19,9 @@ import yaml
 from nomarr.components.ml.onnx.ml_discovery_comp import compute_model_suite_hash
 from nomarr.helpers.config_schema import (
     ALL_CONFIG_KEYS,
+    BOOTSTRAP_ONLY_KEYS,
     OBSERVABLE_KEYS,
+    STORED_CONFIG_KEYS,
     WEB_EDITABLE_KEYS,
     DynamicConfig,
     StaticConfig,
@@ -28,6 +30,13 @@ from nomarr.helpers.constants.worker_limits import TAGGER_WORKER_COUNT_MAX, TAGG
 from nomarr.helpers.database_url_helper import database_url
 from nomarr.helpers.dto.config_dto import ConfigResult, GetInternalInfoResult, WebConfigResult
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
+from nomarr.helpers.secret_box import (
+    SealedValueError,
+    load_or_create_secret_key,
+    open_sealed,
+    seal,
+    secret_key_path,
+)
 from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
@@ -68,6 +77,7 @@ _ALLOWED_CONFIG_KEYS = ALL_CONFIG_KEYS
 # Keys whose values must never be transmitted to the web UI in plaintext.
 # Returned as None from get_config_for_web so the frontend knows a value exists
 # but cannot read it. The frontend must treat None as "unchanged" on save.
+# They are also stored encrypted (nomarr.helpers.secret_box); the cache holds plaintext.
 SENSITIVE_CONFIG_KEYS: frozenset[str] = frozenset(
     {
         "navidrome_api_password",
@@ -95,6 +105,8 @@ class ConfigService:
         self._write_lock = threading.Lock()
         self._subscriptions: dict[str, list[Callable[[str, Any], None]]] = {}
         self._logger = logging.getLogger(__name__)
+        # Read (or made) now, so an unusable key file stops startup with its name.
+        self._secret_key: bytes | None = load_or_create_secret_key(secret_key_path())
         self._bootstrap_and_load()
 
     def get_config(self) -> ConfigResult:
@@ -130,7 +142,7 @@ class ConfigService:
         registered callbacks run after both writes.
 
         Args:
-            key: Config key (must be in _ALLOWED_CONFIG_KEYS)
+            key: Config key (must be in STORED_CONFIG_KEYS)
             value: Typed value, or a web-form string parsed per the schema
 
         Raises:
@@ -139,14 +151,14 @@ class ConfigService:
             Exception: Whatever the database raises when persistence fails.
 
         """
-        if key not in _ALLOWED_CONFIG_KEYS:
+        if key not in STORED_CONFIG_KEYS:
             msg = f"Config key '{key}' is not an allowed config key"
             raise ValueError(msg)
 
         value = self._coerce_value(key, value)
 
         with self._write_lock:
-            self._write_to_db(key, str(value) if value is not None else "")
+            self._write_to_db(key, self._stored_form(key, str(value) if value is not None else ""))
             with self._lock:
                 self._cache[key] = value
                 callbacks: list[Callable[[str, Any], None]] = (
@@ -217,6 +229,32 @@ class ConfigService:
             self._subscriptions.setdefault(key, []).append(callback)
 
         self._logger.debug("Subscribed callback for observable key '%s'", key)
+
+    def _key(self) -> bytes:
+        """The settings-secret key, read (or made, on first start) when first needed."""
+        if self._secret_key is None:
+            self._secret_key = load_or_create_secret_key(secret_key_path())
+        return self._secret_key
+
+    def _stored_form(self, key: str, value: str) -> str:
+        """What the database holds for *value*: sealed for secret settings, as-is otherwise."""
+        if key in SENSITIVE_CONFIG_KEYS and value:
+            return seal(self._key(), key, value)
+        return value
+
+    def _open_stored(self, db: Database, key: str, value: str) -> str:
+        """Open a stored secret setting. One that does not open is dropped, so the admin sets it again."""
+        if not value:
+            return value
+        try:
+            return open_sealed(self._key(), key, value)
+        except SealedValueError:
+            db.app.remove_config_option(key)
+            self._logger.warning(
+                "[ConfigService] Stored setting %r could not be decrypted (a different secret key?); set it again",
+                key,
+            )
+            return ""
 
     def _write_to_db(self, key: str, value: str) -> None:
         """Persist a configuration value via the semantic config intent using a throwaway connection (sync).
@@ -310,7 +348,10 @@ class ConfigService:
         Opens a throwaway Database connection and performs:
         1. Compose bootstrap config (defaults → YAML → ENV)
         2. Seed to DB: write keys NOT already present (preserves web UI changes)
-        3. Load all config_* keys from DB into self._cache (parsed to Python types)
+        3. Load all config_* keys from DB into self._cache (parsed to Python types),
+           deleting stored keys this version does not store (removed settings, and
+           bootstrap-only keys such as the first admin password)
+        4. Cache bootstrap-only keys from the file/env layers, never the DB
 
         Cache holds parsed Python types (bool, int, float, str).
         DB holds string representations.
@@ -324,21 +365,28 @@ class ConfigService:
             existing_keys = {str(doc.key)[7:] for doc in docs}  # Strip 'config_' prefix
 
             # Seed: write only keys NOT already in DB
-            for key in _ALLOWED_CONFIG_KEYS:
+            for key in STORED_CONFIG_KEYS:
                 if key not in existing_keys and key in bootstrap_config:
                     value = bootstrap_config[key]
-                    db.app.set_config_option(
-                        key,
-                        str(value) if value is not None else "",
-                    )
+                    db.app.set_config_option(key, self._stored_form(key, str(value) if value is not None else ""))
 
             # Load: read all config_* keys back into cache
             all_docs = db.app.list_config_options()
             for meta_doc in all_docs:
                 meta_key = str(meta_doc.key)
                 config_key = meta_key[7:]  # Strip 'config_' prefix
-                if config_key in _ALLOWED_CONFIG_KEYS:
+                if config_key in SENSITIVE_CONFIG_KEYS:
+                    self._cache[config_key] = self._open_stored(db, config_key, str(meta_doc.value))
+                elif config_key in STORED_CONFIG_KEYS:
                     self._cache[config_key] = self._parse_db_value(str(meta_doc.value))
+                else:
+                    db.app.remove_config_option(config_key)
+                    self._logger.info(
+                        "[ConfigService] Removed stored setting %r: not stored by this version", config_key
+                    )
+            for key in BOOTSTRAP_ONLY_KEYS:
+                if bootstrap_config.get(key) is not None:
+                    self._cache[key] = bootstrap_config[key]
 
             self._logger.debug("Config bootstrap complete: %d keys loaded", len(self._cache))
         finally:

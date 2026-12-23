@@ -100,7 +100,7 @@ def test_db_url(request) -> str:
 
 
 @pytest.fixture(scope="session")
-def run_alembic_migrations(test_db_url) -> Generator[str, None, None]:
+def run_alembic_migrations(test_db_url) -> Generator[str]:
     """Run Alembic migrations against the test database.
 
     Executes once per session after the container is up.
@@ -113,7 +113,7 @@ def run_alembic_migrations(test_db_url) -> Generator[str, None, None]:
 
 
 @pytest.fixture(scope="session")
-def db(run_alembic_migrations) -> Generator[Database, None, None]:
+def db(run_alembic_migrations) -> Generator[Database]:
     """Create a Database instance connected to the test database.
 
     The Database instance is shared across all tests in the session.
@@ -360,7 +360,7 @@ def _mask_song_locator(token: str) -> str:
     try:
         raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
         payload = json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    except ValueError, UnicodeDecodeError, json.JSONDecodeError:
         return "<SONG_LOCATOR>"
     if not isinstance(payload, dict) or set(payload) != {"library_uuid", "path"}:
         return "<SONG_LOCATOR>"

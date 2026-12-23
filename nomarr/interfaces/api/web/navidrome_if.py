@@ -38,7 +38,7 @@ router = APIRouter(prefix="/navidrome", tags=["Navidrome"])
 
 @router.get("/preview", dependencies=[Depends(verify_session)])
 async def web_navidrome_preview(
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> PreviewTagStatsResponse:
     """Get preview of tags for Navidrome config generation (web UI proxy)."""
     try:
@@ -52,7 +52,7 @@ async def web_navidrome_preview(
 @router.get("/tag-value", dependencies=[Depends(verify_session)])
 async def web_navidrome_tag_values(
     name: str,
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> TagValuesResponse:
     """Get distinct values for a specific tag name."""
     try:
@@ -65,7 +65,7 @@ async def web_navidrome_tag_values(
 
 @router.get("/config", dependencies=[Depends(verify_session)])
 async def web_navidrome_config(
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> NavidromeConfigResponse:
     """Generate Navidrome TOML configuration (web UI proxy)."""
     try:
@@ -78,7 +78,7 @@ async def web_navidrome_config(
 
 @router.post("/playlist/preview", dependencies=[Depends(verify_session)])
 async def web_navidrome_playlist_preview(
-    request: PlaylistPreviewRequest, navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)]
+    request: PlaylistPreviewRequest, navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)]
 ) -> PlaylistPreviewResponse:
     """Preview Smart Playlist query results."""
     try:
@@ -99,7 +99,7 @@ async def web_navidrome_playlist_preview(
 
 @router.post("/playlist/generate", dependencies=[Depends(verify_session)])
 async def web_navidrome_playlist_generate(
-    request: PlaylistGenerateRequest, navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)]
+    request: PlaylistGenerateRequest, navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)]
 ) -> GeneratePlaylistResponse:
     """Generate Navidrome Smart Playlist (.nsp) from query."""
     try:
@@ -123,7 +123,7 @@ async def web_navidrome_playlist_generate(
 
 @router.get("/template", dependencies=[Depends(verify_session)])
 async def web_navidrome_templates_list(
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> GetTemplateSummaryResponse:
     """Get list of all available playlist templates."""
     try:
@@ -137,7 +137,7 @@ async def web_navidrome_templates_list(
 @router.post("/template", dependencies=[Depends(verify_session)])
 async def web_navidrome_templates_generate(
     _request: GenerateTemplateFilesRequest,
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> GenerateTemplateFilesResponse:
     """Generate all playlist templates as a batch."""
     try:
@@ -154,7 +154,7 @@ async def web_navidrome_templates_generate(
 
 @router.post("/playlist/static", dependencies=[Depends(verify_session)])
 async def web_navidrome_static_playlist(
-    request: StaticPlaylistRequest, navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)]
+    request: StaticPlaylistRequest, navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)]
 ) -> StaticPlaylistResponse:
     """Generate a static M3U playlist from a list of SongLocator tokens."""
     try:
@@ -178,7 +178,7 @@ async def web_navidrome_static_playlist(
 @router.post("/playlist/push", dependencies=[Depends(verify_session)])
 async def web_navidrome_push_playlist(
     request: StaticPlaylistRequest,
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> PushStaticPlaylistResponse:
     """Resolve opaque ``nom1`` SongLocator tokens to portable track descriptors for plugin-side playlist push.
 
@@ -213,7 +213,7 @@ async def web_navidrome_push_playlist(
 
 @router.post("/ping", response_model=PingResponse, dependencies=[Depends(verify_session)])
 async def navidrome_ping(
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> PingResponse:
     """Test connectivity to the Navidrome server."""
     ok, error = await asyncio.to_thread(navidrome_service.ping)
@@ -222,7 +222,7 @@ async def navidrome_ping(
 
 @router.get("/status", response_model=NavidromeStatusResponse, dependencies=[Depends(verify_session)])
 async def navidrome_status(
-    navidrome_service: Annotated["NavidromeFacade", Depends(get_navidrome_service)],
+    navidrome_service: Annotated[NavidromeFacade, Depends(get_navidrome_service)],
 ) -> NavidromeStatusResponse:
     """Check whether Navidrome integration is configured (no connection attempt)."""
     configured = navidrome_service.is_navidrome_configured()

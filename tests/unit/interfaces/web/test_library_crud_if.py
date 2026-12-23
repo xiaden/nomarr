@@ -94,7 +94,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestLibraryCrudEndpoints:
     """Tests for library CRUD and vector endpoints."""
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_create_library_explains_overlapping_roots(
         self,
         client: TestClient,

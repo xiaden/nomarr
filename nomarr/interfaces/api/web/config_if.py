@@ -21,7 +21,7 @@ router = APIRouter(prefix="/config", tags=["Config"])
 @router.get("")
 def get_config(
     _session: Annotated[dict, Depends(verify_session)],
-    config_service: Annotated["ConfigService", Depends(get_config_service)],
+    config_service: Annotated[ConfigService, Depends(get_config_service)],
 ) -> ConfigResponse:
     """Get current configuration values (Web UI editable subset only)."""
     try:
@@ -36,7 +36,7 @@ def get_config(
 async def update_config(
     request: ConfigUpdateRequest,
     _session: Annotated[dict, Depends(verify_session)],
-    config_service: Annotated["ConfigService", Depends(get_config_service)],
+    config_service: Annotated[ConfigService, Depends(get_config_service)],
 ) -> ConfigUpdateResponse:
     """Update a web-editable configuration value (non-infrastructure keys only)."""
     try:

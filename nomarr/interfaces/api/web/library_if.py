@@ -93,7 +93,7 @@ class ClearLibraryDataResponse(BaseModel):
 
 @router.get("/stats", dependencies=[Depends(verify_session)])
 async def web_library_stats(
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> LibraryStatsResponse:
     """Get library statistics (total files, artists, albums, duration)."""
     try:
@@ -106,7 +106,7 @@ async def web_library_stats(
 
 @router.get("", dependencies=[Depends(verify_session)])
 async def list_libraries(
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     enabled_only: bool = False,
 ) -> ListLibrariesResponse:
     """List all configured libraries."""
@@ -125,7 +125,7 @@ async def list_libraries(
 @router.get("/{library_name}", dependencies=[Depends(verify_session)])
 async def get_library(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> LibraryResponse:
     """Get a library by natural name (mechanism A)."""
     try:
@@ -141,7 +141,7 @@ async def get_library(
 @router.post("", dependencies=[Depends(verify_session)])
 async def create_library(
     request: CreateLibraryRequest,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> LibraryResponse:
     """Create a new library."""
     try:
@@ -169,7 +169,7 @@ async def create_library(
 async def update_library(
     library_name: str,
     request: UpdateLibraryRequest,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     pipeline_service: Annotated[LibraryPipelineService, Depends(get_pipeline_service)],
 ) -> LibraryResponse:
     """Update a library's properties.
@@ -229,7 +229,7 @@ async def update_library(
 @router.delete("/{library_name}", dependencies=[Depends(verify_session)])
 async def delete_library(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> DeleteLibraryResponse:
     """Delete a library.
 
@@ -254,7 +254,7 @@ async def delete_library(
 
 @router.post("/clear-data", dependencies=[Depends(verify_session)])
 async def clear_library_data(
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> ClearLibraryDataResponse:
     """Stop all library work, then clear every library's data (songs, tags, vectors, scans, calibration).
 
@@ -284,8 +284,8 @@ async def clear_library_data(
 @router.get("/{library_name}/vector-stats", dependencies=[Depends(verify_session)])
 async def get_library_vector_stats(
     library_name: str,
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
-    vector_maintenance_service: Annotated["VectorMaintenanceFacade", Depends(get_vector_maintenance_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
+    vector_maintenance_service: Annotated[VectorMaintenanceFacade, Depends(get_vector_maintenance_service)],
 ) -> BackboneVectorStatsResponse:
     """Get vector statistics across all backbones for the requested library."""
     try:

@@ -353,7 +353,7 @@ async def commit_pending_tags(
     request: CommitRequest,
     tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
     library_service: Annotated[
-        "LibraryFacade", Depends(get_library_service)
+        LibraryFacade, Depends(get_library_service)
     ],  # LibraryFacade is a RUNTIME import above (not TYPE_CHECKING-only), so
     #  FastAPI can resolve this Annotated dependency when it analyzes routes at
     #  registration. Keep the runtime import; the quoted form is equivalent to

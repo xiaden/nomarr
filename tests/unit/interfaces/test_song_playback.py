@@ -52,7 +52,7 @@ def _song(path: str) -> SimpleNamespace:
     return SimpleNamespace(library=SimpleNamespace(library_uuid="u", root_path=None), normalized_path=path)
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
     (tmp_path / "Artist").mkdir()
     (tmp_path / "Artist" / "song.flac").write_bytes(b"fLaC")
@@ -60,7 +60,7 @@ def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
     assert (path, media_type) == (tmp_path / "Artist" / "song.flac", "audio/flac")
 
 
-@pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.parametrize("relative", ["../outside.flac", "Artist/missing.flac"])
 def test_paths_outside_the_library_or_missing_files_are_refused(tmp_path, relative: str) -> None:
     (tmp_path.parent / "outside.flac").write_bytes(b"x")

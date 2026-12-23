@@ -12,7 +12,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import TYPE_CHECKING, Annotated, Any
+from pathlib import Path
+from typing import Annotated, Any
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,9 +23,6 @@ from nomarr.helpers.files_helper import resolve_library_path
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_config
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/file-system", tags=["File System"])
@@ -57,7 +55,7 @@ async def list_directory(
         requested_path = resolve_library_path(
             library_root=library_root, user_path=path, must_exist=True, must_be_file=False
         )
-        library_root = await anyio.Path(library_root).resolve()
+        library_root = Path(await anyio.Path(library_root).resolve())
         # One scan in one worker thread: a thread hop per entry took 8.6 s for a cold
         # library root (2026-12-20).
         entries = await asyncio.to_thread(_scan_directory, requested_path)

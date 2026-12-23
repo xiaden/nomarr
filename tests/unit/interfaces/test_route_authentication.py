@@ -202,7 +202,7 @@ def test_every_protected_route_refuses_a_missing_or_wrong_credential(
 
     # The real credential checks, against a key store that knows no key, client or session.
     keys = SimpleNamespace(
-        get_api_key=lambda: "the-real-key", verify_navidrome_client=lambda _t: False, validate_session=lambda _t: False
+        verify_api_key=lambda _t: False, verify_navidrome_client=lambda _t: False, validate_session=lambda _t: False
     )
     monkeypatch.setattr(nomarr.app, "application", SimpleNamespace(services={"keys": keys}))
 
