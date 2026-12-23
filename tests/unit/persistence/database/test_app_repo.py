@@ -104,13 +104,15 @@ class TestAppRepository:
     # ── Lock ────────────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
-    def test_release_lock(self, pg_session) -> None:
-        """release_lock should delete the lock."""
+    def test_release_lock_if_held_leaves_a_lock_taken_over_meanwhile(self, pg_session) -> None:
+        """A release or takeover that read an older lock must not delete the new holder's lock."""
         repo = AppRepository(pg_session)
-        repo.upsert_lock("resource3", {"value": {"holder": "worker1"}})
-        repo.release_lock("resource3")
-        result = repo.get_lock("resource3")
-        assert result is None
+        repo.upsert_lock("resource-held", {"value": {"holder": "worker2", "acquired_at": 2000.0}})
+
+        assert repo.release_lock_if_held("resource-held", "worker1", 1000.0) is False
+        assert repo.get_lock("resource-held") is not None
+        assert repo.release_lock_if_held("resource-held", "worker2", 2000.0) is True
+        assert repo.get_lock("resource-held") is None
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_acquire_lock_success(self, pg_session) -> None:

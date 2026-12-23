@@ -204,9 +204,11 @@ class AppDb:
         """Return all locks as domain values."""
         return [self._lock_from_row(row) for row in self._app_repo.list_locks()]
 
-    def remove_lock(self, lock_type: str, resource_id: str) -> None:
-        """Remove a lock by its logical identity."""
-        self._app_repo.release_lock(self._lock_key(lock_type, resource_id))
+    def remove_lock_if_held(self, lock: LockEntry) -> bool:
+        """Remove a lock only while the stored one is still *lock*; true when it was removed."""
+        return self._app_repo.release_lock_if_held(
+            self._lock_key(lock.lock_type, lock.resource_id), lock.holder, lock.acquired_at
+        )
 
     def upsert_lock(self, lock: LockEntry) -> None:
         """Replace lock state for a logical lock identity."""

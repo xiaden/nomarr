@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from nomarr.components.library.library_song_state_comp import count_untagged_files
 from nomarr.helpers.constants.file_states import STATE_ERRORED, STATE_NOT_PROCESSED
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongScanUpdate, SongUpsertInput
@@ -85,3 +86,20 @@ def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
 
     assert len(picked) == len(songs) - 3  # every song except the two errored and the typed claim
     assert picked[0].library.name == "Alpha"  # byte order: "Alpha" < "Zeta" < "alpha" < "beta"
+
+
+@pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
+def test_an_errored_song_is_not_counted_as_waiting_for_analysis(db, queue) -> None:
+    """Workers never claim an errored song. One that still counted as waiting kept its library in
+    analysis forever, so calibration and tag writing never started."""
+    libraries, songs = queue
+    library = libraries[0]
+    own = [song for song in songs if song.library == _identity(library)]
+    assert count_untagged_files(db, library) == len(own)
+
+    db.app.set_song_state(own[:1], STATE_ERRORED)
+    assert count_untagged_files(db, library) == len(own) - 1
+
+    db.app.set_song_state(own[1:], STATE_ERRORED)
+    assert count_untagged_files(db, library) == 0
+    assert db.library.count_songs_with_state(STATE_NOT_PROCESSED, library=_identity(library)) == len(own)

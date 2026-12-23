@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any
+
+from nomarr.components.library.library_root_comp import validate_library_root
 
 logger = logging.getLogger(__name__)
 
@@ -59,16 +62,26 @@ def save_m3u(
 ) -> str:
     """Write M3U content to a file inside the library.
 
-    The file is saved as ``{library_root}/{m3u_output_path}/{safe_name}.m3u``.
+    The file is saved as ``{library_root}/{m3u_output_path}/{safe_name}.m3u``. The root
+    must exist and hold files (never created here), and the folder must lie inside it.
     """
     safe_name = _UNSAFE_FILENAME_RE.sub("_", playlist_name).strip(". ")
     if not safe_name:
         safe_name = "playlist"
 
-    out_dir = Path(library_root) / m3u_output_path
+    root = Path(library_root).resolve()
+    # An unmounted share looks like a missing or empty root: refuse before anything is created there.
+    validate_library_root(root)
+    out_dir = (root / m3u_output_path).resolve()
+    if not out_dir.is_relative_to(root):
+        msg = "m3u_output_path must stay inside the library root"
+        raise ValueError(msg)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     out_file = out_dir / f"{safe_name}.m3u"
-    out_file.write_text(m3u_content, encoding="utf-8")
+    # Write beside the target and rename, so a crash never leaves a truncated playlist
+    tmp_file = out_dir / f".{safe_name}.m3u.tmp"
+    tmp_file.write_text(m3u_content, encoding="utf-8")
+    os.replace(tmp_file, out_file)
     logger.info("[navidrome] M3U playlist saved to %s", out_file)
     return str(out_file)

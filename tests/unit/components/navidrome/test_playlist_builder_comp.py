@@ -744,3 +744,64 @@ def test_genre_mixes_are_one_per_family() -> None:
     playlists = build_genre_playlists(db, ctx)
 
     assert [(p["playlist_type"], p["playlist_name"]) for p in playlists] == [("genre_metal", "Your Metal Mix")]
+
+
+_PLAYLIST_SPEC = "20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-"
+
+
+def _scored(song_id: int, score: float) -> VectorMatch:
+    return VectorMatch(song=_song_identity(song_id), backbone="backbones/1", score=score)
+
+
+@pytest.mark.spec(_PLAYLIST_SPEC)
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_discovery_ranks_the_merged_clusters_by_score() -> None:
+    """A later cluster's better match outranks an earlier cluster's weaker one."""
+    ctx = _make_ctx(max_songs=2)
+    db = _make_db(
+        search_results=[[_scored(1, 0.5), _scored(2, 0.4)], [_scored(3, 0.9), _scored(4, 0.8)]],
+        tags_by_song_id={i: {"title": f"T{i}", "artist": f"A{i}"} for i in range(1, 5)},
+    )
+
+    result = build_discovery_playlist(db, ctx)
+
+    assert result[0]["file_ids"] == [_token_for(3), _token_for(4)]
+
+
+@pytest.mark.spec(_PLAYLIST_SPEC)
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_discovery_leaves_out_another_copy_of_a_played_song() -> None:
+    ctx = _make_ctx(max_songs=10, played_file_ids=[_token_for(1)])
+    db = _make_db(
+        search_results=[[_scored(1, 0.9), _scored(2, 0.8), _scored(3, 0.7)], []],
+        tags_by_song_id={
+            1: {"title": "Hit", "artist": "Band"},
+            2: {"title": "Hit", "artist": "Band"},
+            3: {"title": "Other", "artist": "Band"},
+        },
+    )
+
+    result = build_discovery_playlist(db, ctx)
+
+    assert result[0]["file_ids"] == [_token_for(3)]
+
+
+@pytest.mark.spec(_PLAYLIST_SPEC)
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_hidden_gems_knows_artists_from_the_artist_tag_alone() -> None:
+    ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
+    db = _make_db(
+        search_results=[[_scored(10, 0.9), _scored(11, 0.8)], [], [], []],
+        tags_by_song_id={
+            1: {"artist": "Radiohead"},
+            10: {"artist": "radiohead"},
+            11: {"artist": "Someone Else"},
+        },
+    )
+
+    result = build_hidden_gems_playlist(db, ctx)
+
+    assert result[0]["file_ids"] == [_token_for(11)]

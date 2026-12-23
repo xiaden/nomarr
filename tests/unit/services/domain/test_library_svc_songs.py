@@ -81,6 +81,25 @@ class TestRetryErroredSongs:
         ]
 
     @pytest.mark.spec("20261221-073412-retrying-errored-songs-resets-their-error-and-processed-state")
+    @pytest.mark.unit
+    @patch("nomarr.facades.library.songs.transition_song_state")
+    @patch(
+        "nomarr.facades.library.songs.get_errored_song_ids",
+        return_value=[_STATE_A, _STATE_B],
+    )
+    def test_an_empty_selection_retries_nothing(
+        self,
+        _mock_get_errored_song_ids: MagicMock,
+        mock_transition_song_state: MagicMock,
+    ) -> None:
+        mixin = _ConcreteSongsMixin(MagicMock())
+
+        result = mixin.retry_errored_songs(_make_library(), songs=[])
+
+        assert result == RetryErroredResult(changed_songs=0, unchanged_songs=0, missing_songs=0)
+        mock_transition_song_state.assert_not_called()
+
+    @pytest.mark.spec("20261221-073412-retrying-errored-songs-resets-their-error-and-processed-state")
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @patch("nomarr.facades.library.songs.transition_song_state")

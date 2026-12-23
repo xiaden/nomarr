@@ -42,6 +42,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
 )
 from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
+from nomarr.helpers.like_pattern_helper import escape_like
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.mappers.song_mapper import song_row_to_domain
 from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
@@ -452,9 +453,9 @@ class LibrarySongsDb:
     ) -> tuple[list[SongStateCandidate], int]:
         """One sorted page of songs matching text/artist/album substrings, plus the total."""
         song_ids, total = self._song_repo.search_song_page(
-            text_pattern=f"%{text}%" if text else None,
-            artist_pattern=f"%{artist}%" if artist else None,
-            album_pattern=f"%{album}%" if album else None,
+            text_pattern=f"%{escape_like(text)}%" if text else None,
+            artist_pattern=f"%{escape_like(artist)}%" if artist else None,
+            album_pattern=f"%{escape_like(album)}%" if album else None,
             limit=limit,
             offset=offset,
         )
@@ -565,8 +566,10 @@ class LibrarySongsDb:
         candidates = self._candidates_for_song_ids([song_id])
         return candidates[0] if candidates else None
 
-    def count_songs_with_state(self, state: str, *, library: LibraryIdentity | None = None) -> int:
-        """Count the distinct songs ``list_songs_with_state(state)`` would return, in one query."""
+    def count_songs_with_state(
+        self, state: str, *, excluding_states: Sequence[str] = (), library: LibraryIdentity | None = None
+    ) -> int:
+        """Count the distinct songs in *state* and in none of *excluding_states*, in one query."""
         if not isinstance(state, str) or not state.strip():
             return 0
         library_id: int | None = None
@@ -574,7 +577,9 @@ class LibrarySongsDb:
             library_id = self._try_resolve_library_identity(library)
             if library_id is None:
                 return 0
-        return self._song_state_repo.count_distinct_songs_in_state(state, library_id=library_id)
+        return self._song_state_repo.count_distinct_songs_in_state(
+            state, excluding_states=excluding_states, library_id=library_id
+        )
 
     def list_songs_with_state_among(
         self,

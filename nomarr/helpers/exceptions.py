@@ -9,6 +9,7 @@ Rules:
 from __future__ import annotations
 
 import os
+import zipfile
 from typing import Any
 
 from nomarr.helpers.fs_contract import FsFact  # noqa: TC001 - runtime import required by plan decision D-A2
@@ -18,8 +19,16 @@ class PlaylistQueryError(Exception):
     """Raised when a smart playlist query is invalid or cannot be parsed."""
 
 
+class AudioTooShortError(RuntimeError):
+    """Raised when a song has too little audio for one model patch: nothing failed, there is nothing to analyse."""
+
+
 class LibraryNotFoundError(ValueError):
     """Raised when a library row cannot be found by its ID."""
+
+
+class TagNotFoundError(ValueError):
+    """Raised when a well-formed tag identity names a tag that no longer exists."""
 
 
 class LibraryRootOverlapError(ValueError):
@@ -64,6 +73,10 @@ class OutdatedCacheError(ValueError):
 
     Loaders raise it; services log one line (no traceback) and rebuild.
     """
+
+
+#: What reading a torn or truncated index cache file can raise: the file is damaged and is rebuilt.
+DAMAGED_CACHE_ERRORS: tuple[type[BaseException], ...] = (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile)
 
 
 class MisconfiguredError(ValueError):

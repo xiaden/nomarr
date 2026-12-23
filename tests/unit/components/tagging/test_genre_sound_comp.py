@@ -365,3 +365,16 @@ def test_unanimous_needs_the_full_voter_count() -> None:
     )
 
     assert [a.album for a in group_fixes([few, full], {})] == ["Full", "Few"]
+
+
+@pytest.mark.spec("20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album")
+@pytest.mark.unit
+def test_songs_without_an_album_tag_never_share_a_fix() -> None:
+    """Singles by one artist are not one album: the same fix on two of them is offered per song."""
+    remove_rock = GenreFix("remove", "Rock", "Rock", 0, 60, 0.2, 5.0)  # type: ignore[arg-type]
+    songs = [SongFixes(_song(i), _labels(("Rock",), "Solo", title=f"t{i}"), 60, (), (remove_rock,)) for i in range(2)]
+
+    albums = group_fixes(songs, {("", "Solo"): 2})
+
+    assert len(albums) == 2
+    assert all(not a.shared and a.songs_on_album == 1 for a in albums)

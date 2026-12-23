@@ -5,7 +5,7 @@ from __future__ import annotations
 import errno
 import shutil
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import mutagen
 import pytest
@@ -247,12 +247,7 @@ class TestWriteSafeRealCallerPath:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """The real closure contains ``_write_to_path``'s ``RuntimeError`` for unknown extensions.
-
-        A ``.wav`` original routes to no writer; the real ``TagWriter.write_safe`` closure raises
-        ``RuntimeError('Unsupported file type for writing: .wav')`` inside ``write_fn`` and the
-        non-``OSError`` containment returns a failure result instead of letting it escape.
-        """
+        """A ``.wav`` original has no writer: the real ``write_safe`` refuses it and leaves the file alone."""
         original = tmp_path / "song.wav"
         original.write_bytes(b"headerless audio bytes")
         lib_path = LibraryPath(relative="song.wav", absolute=original, library_id=1, status="valid")
@@ -270,7 +265,7 @@ class TestWriteSafeRealCallerPath:
         result = writer.write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
 
         assert result.success is False
-        assert result.outcome == "write_failed"
+        assert result.outcome == "probe_unsupported"
         assert original.read_bytes() == b"headerless audio bytes"
         assert list(tmp_path.glob(".*.nomarr-tmp")) == []
 
@@ -660,3 +655,20 @@ class TestFileTagNamesRealWrite:
         assert result.success is True
         written = {str(f.desc): list(f.text) for f in ID3(str(original)).values() if hasattr(f, "desc")}
         assert written == {"nom:happy": ["0.83"], "nom:mood-strict": ["happy"]}
+
+
+class TestWriteSafeUnwritableFormat:
+    """A scanned format Nomarr cannot write is refused before any copy of the file is made."""
+
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_wav_is_refused_without_copying_the_file(self, tmp_path: Path) -> None:
+        wav = tmp_path / "song.wav"
+        wav.write_bytes(b"RIFF")
+        with patch("nomarr.components.tagging.tagging_writer_comp.safe_write_tags") as safe_write:
+            result = TagWriter().write_safe(_valid_library_path(str(wav)), _make_tags(), tmp_path, 0)
+
+        assert result.success is False
+        assert result.outcome == "probe_unsupported"
+        safe_write.assert_not_called()

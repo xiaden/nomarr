@@ -35,6 +35,8 @@ from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
     from sqlalchemy.schema import Table
@@ -86,13 +88,13 @@ class PipelineRepository:
             self._session.commit()
 
     def admit_scan(self, library_id: int) -> dict[str, str]:
-        """Atomically admit a scan when tag writing is not active.
+        """Atomically admit a scan when no scan or tag write is active.
 
         The parent library row is locked as the serialization boundary, even
         when no pipeline-state rows exist yet. The scan axis is then evaluated
         and transitioned in the same short transaction, so concurrent scan and
         tag-write admission for one library cannot both pass their predicates.
-        Raises :class:`LibraryOperationConflict` when tag writing is active.
+        Raises :class:`LibraryOperationConflict` when a scan or tag write is active.
         """
         return self._admit(library_id, operation="scan")
 
@@ -139,41 +141,53 @@ class PipelineRepository:
                         scan_state=values[SCAN_STATE_FIELD],
                         tag_write_state=values[WRITE_STATE_FIELD],
                     )
-                self._session.execute(
-                    update(_L)
-                    .where(_L.c.id == library_id)
-                    .values(file_write_mode=file_write_mode, updated_at=int(time.time() * 1000))
-                )
-                tags_current_id = select(_SS.c.id).where(_SS.c.name == STATE_TAGS_CURRENT).scalar_subquery()
+                current_mode = self._session.execute(select(_L.c.file_write_mode).where(_L.c.id == library_id)).scalar()
+                # A request for the mode already set differs in nothing, so no song is marked for rewriting.
                 stale_song_ids = (
-                    self._session.execute(
-                        delete(_SSA)
-                        .where(
-                            _SSA.c.state_id == tags_current_id,
-                            _SSA.c.song_id.in_(select(_S.c.id).where(_S.c.library_id == library_id)),
-                        )
-                        .returning(_SSA.c.song_id)
-                    )
-                    .scalars()
-                    .all()
+                    [] if current_mode == file_write_mode else self._apply_write_mode(library_id, file_write_mode)
                 )
-                if stale_song_ids:
-                    tags_not_fresh_id = self._session.execute(
-                        select(_SS.c.id).where(_SS.c.name == STATE_TAGS_NOT_FRESH)
-                    ).scalar_one()
-                    now = int(time.time() * 1000)
-                    self._session.execute(
-                        pg_insert(_SSA)
-                        .values(
-                            [
-                                {"song_id": song_id, "state_id": tags_not_fresh_id, "created_at": now}
-                                for song_id in stale_song_ids
-                            ]
-                        )
-                        .on_conflict_do_nothing(index_elements=["song_id", "state_id"])
-                    )
             self._session.commit()
             return len(stale_song_ids)
+
+    def _apply_write_mode(self, library_id: int, file_write_mode: str) -> Sequence[int]:
+        """Store the new mode and move the library's ``tags_current`` songs to ``tags_not_fresh``.
+
+        Runs inside the caller's savepoint and lock. Returns the ids of the songs it moved.
+        """
+        self._session.execute(
+            update(_L)
+            .where(_L.c.id == library_id)
+            .values(file_write_mode=file_write_mode, updated_at=int(time.time() * 1000))
+        )
+        tags_current_id = select(_SS.c.id).where(_SS.c.name == STATE_TAGS_CURRENT).scalar_subquery()
+        stale_song_ids = (
+            self._session.execute(
+                delete(_SSA)
+                .where(
+                    _SSA.c.state_id == tags_current_id,
+                    _SSA.c.song_id.in_(select(_S.c.id).where(_S.c.library_id == library_id)),
+                )
+                .returning(_SSA.c.song_id)
+            )
+            .scalars()
+            .all()
+        )
+        if stale_song_ids:
+            tags_not_fresh_id = self._session.execute(
+                select(_SS.c.id).where(_SS.c.name == STATE_TAGS_NOT_FRESH)
+            ).scalar_one()
+            now = int(time.time() * 1000)
+            self._session.execute(
+                pg_insert(_SSA)
+                .values(
+                    [
+                        {"song_id": song_id, "state_id": tags_not_fresh_id, "created_at": now}
+                        for song_id in stale_song_ids
+                    ]
+                )
+                .on_conflict_do_nothing(index_elements=["song_id", "state_id"])
+            )
+        return stale_song_ids
 
     def assert_hydration_allowed(self, library_id: int) -> None:
         """Lock lifecycle state and reject hydration while writing is active.
@@ -240,7 +254,9 @@ class PipelineRepository:
                     )
                 not_hydrated_count = 0
                 if operation == "scan":
-                    allowed = values[WRITE_STATE_FIELD] != WRITE_IN_PROGRESS
+                    allowed = (
+                        values[WRITE_STATE_FIELD] != WRITE_IN_PROGRESS and values[SCAN_STATE_FIELD] != SCAN_IN_PROGRESS
+                    )
                     target_axis, target_value = SCAN_STATE_FIELD, SCAN_IN_PROGRESS
                 else:
                     # Songs still waiting for hydration. An errored one is not waiting:

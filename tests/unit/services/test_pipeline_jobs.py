@@ -220,6 +220,37 @@ def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
     db.library.remove_unowned_namespace_tags.assert_not_called()
 
 
+@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.unit
+def test_clean_nom_tags_refuses_while_a_library_scans() -> None:
+    """A scan re-reads these tags from the files, so cleaning during one can bring them back."""
+    from types import SimpleNamespace
+
+    from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
+    from nomarr.helpers.constants.pipeline_states import SCAN_IN_PROGRESS
+    from nomarr.helpers.exceptions import LibraryOperationConflict
+
+    db = MagicMock()
+    db.library.list_libraries.return_value = [LIBRARY]
+    pipeline = MagicMock()
+    pipeline.is_write_running.return_value = False
+    pipeline.get_pipeline_status.return_value = SimpleNamespace(
+        scan_state=SCAN_IN_PROGRESS, tag_write_state="not_written"
+    )
+    facade = TaggingFacade(
+        database=db,
+        cfg=TaggingFacadeConfig(models_dir="/m", namespace="nom", version_tag_key="v"),
+        pipeline=pipeline,
+        config_service=MagicMock(),
+    )
+
+    with pytest.raises(LibraryOperationConflict) as refused:
+        facade.clean_nom_tags()
+
+    assert refused.value.scan_state == SCAN_IN_PROGRESS
+    db.library.remove_unowned_namespace_tags.assert_not_called()
+
+
 @pytest.mark.spec("20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest")
 @pytest.mark.unit
 def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> None:

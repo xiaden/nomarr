@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { STAGE_EXPLAINERS, WATCH_EXPLAINER, WRITE_MODES } from "@/copy/pipeline";
 import { cn } from "@/lib/cn";
-import { useLibraryActions } from "@/lib/libraries";
+import { useLibraryActions, type Library } from "@/lib/libraries";
 import { Button } from "@/ui/Button";
 import { Advanced, Explain } from "@/ui/Layers";
 import { FolderPicker } from "@/ui/FolderPicker";
@@ -24,19 +24,24 @@ export function Setup({ onDone }: { onDone?: () => void }) {
   const [writeMode, setWriteMode] = useState<WriteMode>("minimal");
   const [watch, setWatch] = useState<WatchMode>("poll");
   const [error, setError] = useState<string | null>(null);
+  // Kept so a retry after a failed first scan scans this library instead of adding it a second time.
+  const [created, setCreated] = useState<Library>();
   const defaultName = folder ? folder.split("/").pop()! : "Music";
 
   async function start() {
     setError(null);
     try {
-      const library = await actions.create.mutateAsync({
-        name: name.trim() || defaultName,
-        root_path: folder,
-        file_write_mode: writeMode,
-        library_auto_write: writeMode !== "none",
-        watch_mode: watch,
-        is_enabled: true,
-      });
+      const library =
+        created ??
+        (await actions.create.mutateAsync({
+          name: name.trim() || defaultName,
+          root_path: folder,
+          file_write_mode: writeMode,
+          library_auto_write: writeMode !== "none",
+          watch_mode: watch,
+          is_enabled: true,
+        }));
+      setCreated(library);
       await actions.scan.mutateAsync({ library, full: true });
       onDone?.();
     } catch (err) {

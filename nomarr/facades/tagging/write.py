@@ -7,23 +7,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
+from nomarr.helpers.constants.pipeline_states import SCAN_IN_PROGRESS, WRITE_IN_PROGRESS
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     NomTagCleanPreview,
     NomTagCleanResult,
     is_nomarr_owned_tag,
 )
 from nomarr.helpers.exceptions import LibraryOperationConflict
-from nomarr.workflows.library.file_tags_io_wf import read_file_tags_workflow, remove_file_tags_workflow
+from nomarr.workflows.library.file_tags_io_wf import read_file_tags_workflow
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
-    from nomarr.helpers.dto.tagging_dto import FileTagsRemovalResult
     from nomarr.persistence.db import Database
     from nomarr.services.pipeline_svc import LibraryPipelineService
 
 
 class TaggingWriteMixin:
-    """Read and remove file tags directly; write library tags as a pipeline job."""
+    """Read file tags directly; write library tags as a pipeline job."""
 
     db: Database
     _pipeline: LibraryPipelineService
@@ -31,10 +31,6 @@ class TaggingWriteMixin:
     def read_file_tags(self, path: str, namespace: str) -> dict[str, Any]:
         """Read one audio file's tags in ``namespace``."""
         return read_file_tags_workflow(db=self.db, path=path, namespace=namespace)
-
-    def remove_file_tags(self, path: str, namespace: str) -> FileTagsRemovalResult:
-        """Remove one audio file's tags in ``namespace``; the result carries removed_tags."""
-        return remove_file_tags_workflow(db=self.db, path=path, namespace=namespace)
 
     def start_write_tags_background(
         self, library: Library, requested_mode: Literal["none", "files", "database"] = "none"
@@ -63,13 +59,20 @@ class TaggingWriteMixin:
         start it now, others on their next tag write.
 
         Raises:
-            LibraryOperationConflict: A library is writing tags right now.
+            LibraryOperationConflict: A library is scanning or writing tags right now.
 
         """
         libraries = self.db.library.list_libraries()
-        writing = [library for library in libraries if self._pipeline.is_write_running(library)]
-        if writing:
-            raise LibraryOperationConflict("clean_nom_tags", scan_state="unknown", tag_write_state="writing")
+        for library in libraries:
+            status = self._pipeline.get_pipeline_status(library)
+            scan_state = status.scan_state if status is not None else "unknown"
+            write_state = status.tag_write_state if status is not None else "unknown"
+            if self._pipeline.is_write_running(library):
+                write_state = WRITE_IN_PROGRESS
+            # A scan re-reads these tags from the files while they are being removed, and a
+            # conversion or tag clean holds the write axis under another task.
+            if scan_state == SCAN_IN_PROGRESS or write_state == WRITE_IN_PROGRESS:
+                raise LibraryOperationConflict("clean_nom_tags", scan_state=scan_state, tag_write_state=write_state)
         result = self.db.library.remove_unowned_namespace_tags("nom", is_nomarr_owned_tag)
         if result.changed_songs:
             for library in libraries:

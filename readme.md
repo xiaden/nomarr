@@ -128,6 +128,7 @@ cp nomarr-postgres.env.example nomarr-postgres.env
 # music folder too if it writes tags or converts formats.
 mkdir -p config && sudo chown 1000:1000 config
 docker compose up -d
+# No NVIDIA GPU? Run instead: docker compose -f compose.yaml -f compose.cpu.yaml up -d
 docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"
 ```
 

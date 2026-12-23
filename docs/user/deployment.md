@@ -120,7 +120,7 @@ Two files, both in `docker/`:
 
 ### 2. Optional `config/config.yaml`
 
-Nomarr reads `/app/config/config.yaml` (host: `./config/config.yaml`) when present; none is required. Every key can also be set as an `NOMARR_<KEY>` environment variable (for example `NOMARR_TAGGER_WORKER_COUNT=2`). `./config` must be writable by uid 1000.
+Nomarr reads `/app/config/config.yaml` (host: `./config/config.yaml`) when present; none is required. Every key can also be set as an `NOMARR_<KEY>` environment variable (for example `NOMARR_TAGGER_WORKER_COUNT=2`). Values from the file and the environment are read into the database **on the first start only**; after that the stored value wins, so later edits to `config.yaml` or `NOMARR_*` variables change nothing for a setting that is already stored. Change those settings in **Settings** in the web UI. `library_root` and `models_dir` have no Settings field, so set them correctly before the first start. `./config` must be writable by uid 1000.
 
 ```yaml
 library_root: "/media"
@@ -130,14 +130,10 @@ library_root: "/media"
  | --------- | --------- | ------------- |
  | `library_root` | `/media` | Base path of the library folder picker, inside the container |
  | `tagger_worker_count` | auto (1) | Number of ML worker processes (1–8) |
- | `library_auto_tag` | `true` | Queue new and changed files for analysis after a scan |
- | `library_ignore_patterns` | empty | Comma-separated path patterns scans skip (e.g. `*/Audiobooks/*,*.tmp`) |
- | `vector_group_size` | 15 | Songs per similarity neighbourhood (5–100) |
- | `vector_search_thoroughness` | 10 | Percent of neighbourhoods searched (1–100) |
  | `calibrate_heads` | `false` | Development calibration bundles; leave off |
- | `admin_password` | unset | Initial admin password; only used on first start. Otherwise one is generated and logged once |
+ | `admin_password` | unset | Initial admin password (at most 72 bytes); only used on first start. Otherwise one is generated and logged once |
 
-Spotify (`spotify_client_id`, `spotify_client_secret`) and Navidrome (`navidrome_api_url`, `navidrome_api_user`, `navidrome_api_password`, `navidrome_path_prefix_map`) settings, and personal-mix settings (`pp_*`), are in the same file. Most settings can also be changed in **Settings** at runtime; `library_root` and `admin_password` cannot.
+Spotify (`spotify_client_id`, `spotify_client_secret`) and Navidrome (`navidrome_api_url`, `navidrome_api_user`, `navidrome_api_password`) settings, and personal-mix settings (`pp_*`), are in the same file. Most settings can also be changed in **Settings** at runtime; `library_root` and `admin_password` cannot.
 
 ### 3. Production `compose.yaml`
 
@@ -167,7 +163,7 @@ networks:
 - The container runs as non-root `1000:1000`; `./config` and the music folder must be writable by it
 - Mount the music folder `:ro` **only** if every library writes no tags and you never use Curate → Formats (which rewrites files and deletes originals)
 - The `nomarr` service waits for the database health check
-- GPU reservation (`deploy.resources.reservations.devices`) stays in the file; remove it for CPU-only
+- The GPU reservation (`deploy.resources.reservations.devices`) stays in `compose.yaml`; for CPU-only, add `-f compose.yaml -f compose.cpu.yaml` to every `docker compose` command
 - Database data lives in the `pg_data` volume; `docker compose down -v` deletes it
 
 ---

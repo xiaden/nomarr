@@ -451,8 +451,12 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
     return out;
   }, [colourBy, isolated, genreData, moodData, count]);
 
-  const [hover, setHover] = useState<{ index: number; at: { x: number; y: number } } | null>(null);
-  const [picked, setPicked] = useState<number | null>(null);
+  // A rebuilt or extended map renumbers its points: a pick or hover made on an older one names another song.
+  const mapToken = points.data?.token;
+  const [hoverAt, setHover] = useState<{ index: number; at: { x: number; y: number }; map?: string } | null>(null);
+  const [pickedAt, setPicked] = useState<{ index: number; map?: string } | null>(null);
+  const hover = hoverAt?.map === mapToken ? hoverAt : null;
+  const picked = pickedAt && pickedAt.map === mapToken ? pickedAt.index : null;
   const [open, setOpen] = useState<Song | null>(null);
   const stale = useCallback(() => void queryClient.invalidateQueries({ queryKey: ["library-map"] }), [queryClient]);
   const songs = usePointSongs(points.data?.token, backbone, stale);
@@ -517,8 +521,8 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
           colourOf={colours}
           dimmed={dimmed}
           selected={picked}
-          onHover={(index, at) => setHover(index === null || at === null ? null : { index, at })}
-          onPick={(index) => setPicked(index)}
+          onHover={(index, at) => setHover(index === null || at === null ? null : { index, at, map: mapToken })}
+          onPick={(index) => setPicked({ index, map: mapToken })}
         />
         {hover && (
           <div

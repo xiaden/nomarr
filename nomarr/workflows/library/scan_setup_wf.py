@@ -15,7 +15,7 @@ from nomarr.components.library.scan_lifecycle_comp import (
     check_interrupted_scan,
     mark_scan_started,
 )
-from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.exceptions import DuplicateEntityError, LibraryOperationConflict
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -44,7 +44,7 @@ def scan_setup_workflow(
         The domain ``Library`` value being scanned.
 
     Raises:
-        LibraryAlreadyScanningError: If the library is already being scanned.
+        LibraryOperationConflict: If the library is already being scanned or written.
 
     """
     try:
@@ -73,6 +73,14 @@ def scan_setup_workflow(
 
     # The setup workflow runs before the background scan starts, so it owns
     # creation of the scan row.  Progress updates require that row to exist.
-    mark_scan_started(db, library, scan_type)
+    try:
+        mark_scan_started(db, library, scan_type)
+    except DuplicateEntityError as exc:
+        # The database allows one active scan per library; another request got there first.
+        # The running scan owns the scan axis, so it is left alone.
+        state = db.library.get_pipeline_state(library)
+        raise LibraryOperationConflict(
+            "scan", scan_state=state.scan_state, tag_write_state=state.tag_write_state
+        ) from exc
 
     return library

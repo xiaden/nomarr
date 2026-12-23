@@ -86,7 +86,7 @@ class _Item:
     assessed: bool  # source already recorded: never re-assess
     assignments: tuple[SongTagAssignment, ...]  # the song's tags when claimed
     tags: Tags | None  # the nom: tags to write, for the library's write mode
-    library_path: LibraryPath | None  # the original, to compare curated fields against
+    library_path: LibraryPath | None  # the original, to compare curated fields against; ``None``: not inside the root
 
 
 @dataclass(frozen=True)
@@ -206,7 +206,7 @@ def _prepare(
         assignments = tuple(db.library.list_tags_for_song(identity))
         try:
             library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
-        except Exception:  # no curated-field comparison; the nom: tags are still written
+        except Exception:  # not provably inside the library root: the song is left alone
             library_path = None
     except Exception:
         release_claim(db, identity, worker_id)
@@ -225,6 +225,9 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> 
     """File work for one song (worker thread): probe, assess, decide, encode into a temp file."""
     song = item.song
     source_path = Path(song.path)
+    if item.library_path is None:
+        # The stored path no longer resolves inside the library root (a moved root, a folder link out of it).
+        return _Work("fail", reason="the file is outside the library's folder")
     changed = _changed_on_disk(source_path, song)
     if changed == "missing":
         return _Work("fail", reason="missing on disk")
@@ -255,7 +258,7 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> 
         return _Work("fail", reason=f"cannot prepare a temp file: {exc}")
     try:
         converted = transcode(source_path, temp, audio, policy, soxr=soxr)
-        standard = standard_changes(item.assignments, item.library_path) if item.library_path is not None else {}
+        standard = standard_changes(item.assignments, item.library_path)
         TagWriter(overwrite=True).write_unplaced(temp, item.tags, ext=dest.suffix.lstrip("."), standard=standard)
     except TranscodeError as exc:
         return _Work("fail", reason=str(exc))

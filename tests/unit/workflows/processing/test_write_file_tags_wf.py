@@ -430,6 +430,36 @@ class TestWriteFileTagsWorkflow:
         assert workflow.writer_cls.return_value.write_safe.call_count == 1
 
     @pytest.mark.spec("20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-")
+    def test_database_refresh_conflict_aborts_the_batch_instead_of_failing_the_file(
+        self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        workflow.db.library.get_song.return_value = _song(chromaprint="fingerprint")
+        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
+            success=False, outcome="modified_externally"
+        )
+        monkeypatch.setattr(
+            "nomarr.components.library.metadata_extraction_comp.compute_chromaprint_for_file",
+            lambda _path: "fingerprint",
+            raising=False,
+        )
+        monkeypatch.setattr(f"{_MODULE}._refresh_input", lambda _path: object())
+        monkeypatch.setattr(
+            "os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=100)
+        )
+        workflow.db.library.refresh_hydrated_song.side_effect = LibraryOperationConflict(
+            "physical_write", scan_state="scanning", tag_write_state="writing"
+        )
+        with pytest.raises(LibraryOperationConflict):
+            write_file_tags_workflow(
+                workflow.db,
+                workflow.identity,
+                worker_id="reconcile:uuid-lib1",
+                target_mode="full",
+                has_calibration=True,
+                requested_mode="database",
+            )
+
+    @pytest.mark.spec("20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-")
     def test_same_fingerprint_database_refresh_commits_before_success(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -443,7 +473,9 @@ class TestWriteFileTagsWorkflow:
             raising=False,
         )
         monkeypatch.setattr(f"{_MODULE}._refresh_input", lambda _path: object())
-        monkeypatch.setattr("os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_size=100))
+        monkeypatch.setattr(
+            "os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=100)
+        )
         workflow.db.library.refresh_hydrated_song.return_value = None
         result = write_file_tags_workflow(
             workflow.db,
@@ -476,7 +508,7 @@ class TestWriteFileTagsWorkflow:
             lambda path: decodes.append(path) or "fingerprint",
             raising=False,
         )
-        file = SimpleNamespace(st_mtime=2.0, st_size=100)
+        file = SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=100)
         monkeypatch.setattr("os.stat", lambda _path, **_kwargs: file)
 
         def run() -> object:
@@ -514,7 +546,9 @@ class TestWriteFileTagsWorkflow:
             lambda _path: "fingerprint",
             raising=False,
         )
-        monkeypatch.setattr("os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_size=100))
+        monkeypatch.setattr(
+            "os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=100)
+        )
         result = write_file_tags_workflow(
             workflow.db,
             workflow.identity,
@@ -525,6 +559,38 @@ class TestWriteFileTagsWorkflow:
         )
         assert result.success is True
         assert EXTERNAL_CHANGES.count() == 0
+
+    @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")
+    def test_files_mode_guard_uses_the_time_the_fingerprint_was_judged_against(
+        self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A file replaced while it is decoded must still be refused by the retry's guard.
+        workflow.db.library.get_song.return_value = _song(chromaprint="fingerprint")
+        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
+            success=False, outcome="modified_externally"
+        )
+        file = SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=100)
+
+        def decode_while_replaced(_path):
+            file.st_mtime, file.st_mtime_ns = 9.0, 9_000_000_000
+            return "fingerprint"
+
+        monkeypatch.setattr(
+            "nomarr.components.library.metadata_extraction_comp.compute_chromaprint_for_file",
+            decode_while_replaced,
+            raising=False,
+        )
+        monkeypatch.setattr("os.stat", lambda _path, **_kwargs: file)
+        write_file_tags_workflow(
+            workflow.db,
+            workflow.identity,
+            worker_id="reconcile:uuid-lib1",
+            target_mode="full",
+            has_calibration=True,
+            requested_mode="files",
+        )
+        retry = workflow.writer_cls.return_value.write_safe.call_args_list[-1]
+        assert retry.args[3] == 2000
 
     @pytest.mark.spec("20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import")
     def test_different_fingerprint_requires_successful_replacement(
@@ -539,7 +605,9 @@ class TestWriteFileTagsWorkflow:
             lambda _path: "new",
             raising=False,
         )
-        monkeypatch.setattr("os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_size=100))
+        monkeypatch.setattr(
+            "os.stat", lambda _path, **_kwargs: SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=100)
+        )
         workflow.db.library.replace_song_for_reimport.side_effect = RuntimeError("replacement failed")
         monkeypatch.setattr(
             f"{_MODULE}._replacement_input",

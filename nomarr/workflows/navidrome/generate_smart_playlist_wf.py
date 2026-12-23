@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.dto.navidrome_dto import STANDARD_TAG_NAMES
 from nomarr.helpers.exceptions import PlaylistQueryError
 from nomarr.helpers.tag_key_mapping import FileTagNames, navidrome_field_name
 from nomarr.workflows.navidrome.parse_smart_playlist_query_wf import (
@@ -167,15 +168,21 @@ def _tag_condition_to_nsp_rule(condition: TagCondition, namespace: str, file_nam
 
     """
     tag_key = condition.tag_key
+    nsp_op = NSP_OPERATORS[condition.operator]
+
+    # Standard Navidrome fields (artist, year, ...) stay unprefixed, as in the preview
+    if tag_key.removeprefix(f"{namespace}:") in STANDARD_TAG_NAMES:
+        return {nsp_op: {tag_key.removeprefix(f"{namespace}:"): condition.value}}
+
+    # The Navidrome field form (nom_happy, nom-happy) is already a field name
+    if tag_key.startswith((f"{namespace}_", f"{namespace}-")):
+        return {nsp_op: {navidrome_field_name(tag_key): condition.value}}
 
     # Ensure nom: prefix for processing
     if not tag_key.startswith(f"{namespace}:"):
         tag_key = f"{namespace}:{tag_key}"
 
     field_name = navidrome_field_name(file_names.file_name(tag_key))
-
-    # Map operator to .nsp format
-    nsp_op = NSP_OPERATORS[condition.operator]
 
     # Build rule
     return {nsp_op: {field_name: condition.value}}

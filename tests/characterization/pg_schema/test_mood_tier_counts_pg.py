@@ -14,13 +14,9 @@ from nomarr.components.analytics.analytics_comp import compute_mood_tier_counts
 from nomarr.components.analytics.mood_analysis_comp import get_mood_value_counts
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongScanUpdate, SongUpsertInput
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker, MoodAssignments
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
-
-
-def _tag(tier: str, value: str) -> SongTagAssignment:
-    return SongTagAssignment(name=f"nom:mood-{tier}", value=value, namespace="nom", confidence=0.9, source="ml")
 
 
 @pytest.fixture
@@ -40,9 +36,13 @@ def three_songs(db):
         ]
     )
     # Tiers are inclusive: a strict mood is also regular and loose.
-    db.library.replace_song_tags(songs[0], [_tag("strict", "Happy"), _tag("regular", "Happy"), _tag("loose", "Happy")])
-    db.library.replace_song_tags(songs[1], [_tag("regular", "Happy"), _tag("loose", "Happy")])
-    db.library.replace_song_tags(songs[2], [_tag("loose", "Happy"), _tag("loose", "Calm")])
+    moods = (
+        MoodAssignments(strict=("Happy",), regular=("Happy",), loose=("Happy",)),
+        MoodAssignments(regular=("Happy",), loose=("Happy",)),
+        MoodAssignments(loose=("Happy", "Calm")),
+    )
+    for song, assignments in zip(songs, moods, strict=True):
+        db.library.tags.replace_mood_tags(song, assignments, CalibrationMoodMarker.uncalibrated())
     yield songs
     for existing in db.library.list_libraries():
         db.library.remove_library(existing)

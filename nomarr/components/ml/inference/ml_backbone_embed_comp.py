@@ -16,6 +16,7 @@ import numpy as np
 from nomarr.components.ml.audio.ml_mel_frontend_comp import gpu_mel_frontend
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel
 from nomarr.components.ml.onnx.ml_backbone import mel_key
+from nomarr.helpers.exceptions import AudioTooShortError
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
@@ -57,6 +58,9 @@ class BackboneEmbeddingResult:
 
     errors: dict[str, str] = field(default_factory=dict)
     """Backbones that failed; value is the error message."""
+
+    too_short: dict[str, str] = field(default_factory=dict)
+    """Backbones the audio is too short for; value is the reason. Not a failure: a retry changes nothing."""
 
     timings: dict[str, float] = field(default_factory=dict)
     """Timing entries: ``emb_wall`` (parallel only) and ``emb_<backbone>`` per backbone."""
@@ -139,8 +143,10 @@ def compute_backbone_embeddings(
             bb = future_to_backbone[future]
             try:
                 result.embeddings.append(future.result())
+            except AudioTooShortError as e:
+                result.too_short[bb] = str(e)
             except (RuntimeError, ValueError, KeyError) as e:
-                logger.warning("[embeddings] Skipping backbone %s: %s", bb, e)
+                logger.warning("[embeddings] Backbone %s failed: %s", bb, e)
                 result.errors[bb] = str(e)
         wall_ms = internal_ms().value - t_wall.value
         sequential_ms = sum(v for k, v in result.timings.items() if k.startswith("emb_"))
@@ -155,8 +161,10 @@ def compute_backbone_embeddings(
         for backbone, backbone_heads in backbone_items:
             try:
                 result.embeddings.append(_run_one(backbone, backbone_heads))
+            except AudioTooShortError as e:
+                result.too_short[backbone] = str(e)
             except (RuntimeError, ValueError, KeyError) as e:
-                logger.warning("[embeddings] Skipping backbone %s: %s", backbone, e)
+                logger.warning("[embeddings] Backbone %s failed: %s", backbone, e)
                 result.errors[backbone] = str(e)
 
     return result

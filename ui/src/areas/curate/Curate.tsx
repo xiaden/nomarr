@@ -212,8 +212,8 @@ function AllValues() {
   const [name, setName] = useState("artist");
   const [prefix, setPrefix] = useState("");
   const deferred = useDeferredValue(prefix);
-  const [selected, setSelected] = useState<Map<string, TagValue>>(new Map());
-  const [canonical, setCanonical] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pickedCanonical, setCanonical] = useState("");
   const invalidate = useInvalidate();
   const values = useQuery({
     queryKey: ["curate", "values", name, deferred],
@@ -230,15 +230,19 @@ function AllValues() {
       unwrap(await api.POST("/api/web/tag-curation/merge", { body })),
     onSuccess: () => void invalidate(),
   });
+  // Only values still on screen count: a removed, renamed or searched-away row is not part of the merge.
+  const chosen = (values.data?.tags ?? []).filter((tag) => selected.has(tag.id) && !undo.isGone(`value:${tag.id}`));
+  const canonicalTag = chosen.find((tag) => tag.id === pickedCanonical);
+  const canonical = canonicalTag?.id ?? "";
   const startMerge = () => {
-    const sources = [...selected.keys()].filter((id) => id !== canonical);
-    const into = selected.get(canonical)?.value ?? "";
+    const sources = chosen.map((tag) => tag.id).filter((id) => id !== canonical);
+    const into = canonicalTag?.value ?? "";
     undo.schedule(
       sources.map((id) => `value:${id}`),
       `Merged ${formatCount(sources.length)} value${sources.length === 1 ? "" : "s"} into “${into}”`,
       () => merge.mutateAsync({ canonical_tag_id: canonical, source_tag_ids: sources }),
     );
-    setSelected(new Map());
+    setSelected(new Set());
     setCanonical("");
   };
   return (
@@ -254,7 +258,8 @@ function AllValues() {
             value={name}
             onChange={(event) => {
               setName(event.target.value);
-              setSelected(new Map());
+              setSelected(new Set());
+              setCanonical("");
             }}
           >
             {NAMES.map((tagName) => (
@@ -271,12 +276,12 @@ function AllValues() {
             placeholder="Search values…"
           />
         </div>
-        {selected.size > 1 && (
+        {chosen.length > 1 && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raised px-4 py-3 text-sm">
-            Merge {selected.size} values into
+            Merge {chosen.length} values into
             <Select className="h-8 w-56" value={canonical} onChange={(event) => setCanonical(event.target.value)}>
               <option value="">choose one…</option>
-              {[...selected.values()].map((tag) => (
+              {chosen.map((tag) => (
                 <option key={tag.id} value={tag.id}>
                   {tag.value}
                 </option>
@@ -294,8 +299,8 @@ function AllValues() {
               tag={tag}
               selected={selected.has(tag.id)}
               onSelect={(on) => {
-                const next = new Map(selected);
-                if (on) next.set(tag.id, tag);
+                const next = new Set(selected);
+                if (on) next.add(tag.id);
                 else next.delete(tag.id);
                 setSelected(next);
               }}
@@ -338,6 +343,7 @@ export function Curate() {
             {CURATE_INTRO}
           </Explain>
         </div>
+        {pending.isError && <Status kind="error">{pending.error.message}</Status>}
         {count > 0 && (
           <Card className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span>
@@ -346,6 +352,11 @@ export function Curate() {
             <Button size="sm" tone="primary" disabled={commit.isPending} onClick={() => commit.mutate("none")}>
               Write them now
             </Button>
+            {commit.isError && (
+              <Status kind="error" className="w-full">
+                {commit.error.message}
+              </Status>
+            )}
             {changed > 0 && (
               <div className="flex w-full flex-col gap-2 rounded-lg bg-raised p-3 text-sm">
                 <span>
@@ -353,9 +364,16 @@ export function Curate() {
                   Nomarr read them, so Nomarr left them alone. Which tags should win?
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" tone="action" disabled={commit.isPending} onClick={() => commit.mutate("files")}>
+                  <ConfirmButton
+                    title="Write Nomarr's tags over them?"
+                    body={`The tags those ${formatCount(changed)} files have now are replaced by Nomarr's. Nomarr can't bring the other app's tags back.`}
+                    confirmLabel="Write Nomarr's tags"
+                    tone="danger"
+                    disabled={commit.isPending}
+                    onConfirm={() => commit.mutate("files")}
+                  >
                     Write Nomarr&rsquo;s tags over them
-                  </Button>
+                  </ConfirmButton>
                   <ConfirmButton
                     title="Keep the files' tags?"
                     body={`Nomarr takes the tags those ${formatCount(changed)} files have now. Edits you made to those songs here and haven't written yet are lost.`}

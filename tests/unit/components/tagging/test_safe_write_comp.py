@@ -1029,3 +1029,29 @@ class TestHardlinkProbeCache:
 
         assert safe_write_comp._hardlink_probes == {}
         assert errno.EXDEV in safe_write_comp._LINK_UNSUPPORTED_ERRNOS
+
+
+class TestSafeWriteChangeDuringWrite:
+    """An edit made by another program while Nomarr copies and writes is never overwritten."""
+
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.parametrize("force", [_force_fallback, _force_hardlink])
+    def test_edit_during_the_write_keeps_the_other_programs_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force
+    ) -> None:
+        original = tmp_path / "song.mp3"
+        original.write_bytes(_OLD_BYTES)
+        mtime_ms = int(original.stat().st_mtime * 1000)
+        force(monkeypatch)
+        _stub_probe(monkeypatch)
+
+        def write_while_another_app_edits(temp_path: Path) -> None:
+            Path(temp_path).write_bytes(_NEW_BYTES)
+            original.write_bytes(b"edited by another app!")
+
+        result = safe_write_tags(_make_library_path(original), tmp_path, write_while_another_app_edits, mtime_ms)
+
+        assert result.success is False
+        assert result.outcome == "modified_externally"
+        assert original.read_bytes() == b"edited by another app!"
+        assert _leftover_names(tmp_path, ".nomarr-tmp") == []

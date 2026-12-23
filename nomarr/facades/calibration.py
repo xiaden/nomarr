@@ -129,7 +129,7 @@ class CalibrationFacade:
             raise RuntimeError(msg)
         save_head_thresholds(self._db, head_name, thresholds)
         bulk_set_not_calibrated(self._db)
-        return self._pipeline.start_calibration_apply()
+        return self._pipeline.reapply_calibration()
 
     def clear_calibration(self) -> dict[str, int]:
         """Clear all calibration data from the database.

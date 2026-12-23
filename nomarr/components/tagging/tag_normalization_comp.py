@@ -81,7 +81,7 @@ ID3_TAG_MAP: dict[str, str] = {
     "TPOS": "discnumber",
     "TCOM": "composer",
     "TEXT": "lyricist",
-    "TPUB": "publisher",
+    "TPUB": "label",  # the frame taggers write a record label to
     "TBPM": "bpm",
     "TSRC": "isrc",
 }
@@ -219,7 +219,16 @@ def _extract_tag_strings(value: object) -> list[str]:
     if isinstance(value, list):
         if len(value) == 0:
             return []
-        return [item.decode("utf-8", errors="replace") if isinstance(item, bytes) else str(item) for item in value]
+        # mutagen hands MP4 track and disc numbers as a list of (number, total) tuples.
+        return [
+            text
+            for item in value
+            for text in (
+                _extract_tag_strings(item)
+                if isinstance(item, tuple)
+                else [item.decode("utf-8", errors="replace") if isinstance(item, bytes) else str(item)]
+            )
+        ]
 
     if isinstance(value, bytes):
         return [value.decode("utf-8", errors="replace")]

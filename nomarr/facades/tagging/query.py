@@ -11,7 +11,7 @@ from nomarr.components.library.library_song_query_comp import (
     locators_for_carriers,
     search_songs_by_tag,
 )
-from nomarr.components.library.library_song_state_comp import count_pending_tag_writes
+from nomarr.components.library.reconciliation_comp import count_files_needing_reconciliation
 from nomarr.components.library.search_files_comp import get_unique_tag_values
 from nomarr.components.library.song_query_types import TaggedSong, TagMatchedSong
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
@@ -30,7 +30,7 @@ from nomarr.helpers.dto.library_dto import (
     UniqueTagKeysResult,
 )
 from nomarr.helpers.dto.tag_curation_dto import CommitResult, TagListResult, TagSongItem, TagValueItem
-from nomarr.helpers.exceptions import LibraryOperationConflict
+from nomarr.helpers.exceptions import LibraryOperationConflict, TagNotFoundError
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_tags_workflow
 
@@ -80,6 +80,7 @@ class TaggingQueryMixin:
                 id=t["id"],
                 name=t["name"],
                 value=str(t["value"]),
+                raw_value=t["value"],
                 namespace=t.get("namespace", "default"),
                 song_count=t.get("song_count", 0),
             )
@@ -105,6 +106,9 @@ class TaggingQueryMixin:
             Dict with songs list and total count.
 
         """
+        if self.db.library.get_tag(identity) is None:
+            msg = "Tag not found"
+            raise TagNotFoundError(msg)
         raw_songs = get_tag_songs_with_metadata(self.db, identity, limit=limit, offset=offset)
         total = count_songs_for_tag(self.db, identity)
 
@@ -121,14 +125,18 @@ class TaggingQueryMixin:
         return {"songs": songs, "total": total}
 
     def get_pending_commit_count(self) -> int:
-        """Count files with pending tag writes (tags_not_written state).
+        """Count files with pending tag writes.
 
         Returns:
-            Number of files that have been tagged in the database but
-            have not yet had their tags written to the audio file.
+            Number of files whose database tags have not yet been written to the audio file:
+            not written, or written with tags that are no longer fresh (a cleaned namespace,
+            an applied calibration, a changed write mode). The write job takes the same files.
 
         """
-        return count_pending_tag_writes(self.db)
+        return self._pending_writes(list_all_libraries(self.db))
+
+    def _pending_writes(self, libraries: Sequence[Library]) -> int:
+        return sum(count_files_needing_reconciliation(self.db, library) for library in libraries)
 
     def count_changed_on_disk(self) -> int:
         """Files with pending writes that another app changed after Nomarr read them.
@@ -157,11 +165,11 @@ class TaggingQueryMixin:
         """
         # Natural-name threading keeps the library identity semantic.
         # curation.py is under concurrent edit; preserve adjacent hunks.
-        pending = count_pending_tag_writes(self.db)
+        libraries = [library] if library is not None else list_all_libraries(self.db)
+        pending = self._pending_writes(libraries)
         if pending == 0:
             return CommitResult(started=False, pending_files=0)
 
-        libraries = [library] if library is not None else list_all_libraries(self.db)
         for lib in libraries:
             try:
                 self._pipeline.start_write(lib, requested_mode)

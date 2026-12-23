@@ -203,7 +203,7 @@ def get_year_distribution(db: Database, library: Library | None = None) -> list[
 
     rows.sort(
         key=lambda row: (
-            _numeric_value(row["year"]) is None,
+            _numeric_value(row["year"]) is not None,
             _numeric_value(row["year"]) if _numeric_value(row["year"]) is not None else str(row["year"]),
         ),
         reverse=True,

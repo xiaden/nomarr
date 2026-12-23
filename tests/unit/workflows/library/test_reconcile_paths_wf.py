@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.components.library.song_query_types import HydratedSong
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.workflows.library.reconcile_paths_wf import reconcile_library_paths_workflow
@@ -18,27 +17,36 @@ def _make_library() -> Library:
     return Library(name="Rock Library", root_path="/music")
 
 
-def _hydrated(path: str) -> HydratedSong:
-    """Build the semantic ``HydratedSong`` a paged library read returns."""
-    return HydratedSong(
-        song=Song(
-            path=path,
-            normalized_path=path.lstrip("/"),
-            file_size=0,
-            modified_time=0,
-            duration_seconds=None,
-            chromaprint=None,
-            needs_tagging=False,
-            is_valid=True,
-            tagged=False,
-            calibration_hash=None,
-            write_claimed_by=None,
-            last_tagged_at=None,
-            scanned_at=None,
-            created_at=0,
-        ),
-        metadata={},
+def _song(path: str) -> Song:
+    """Build the domain ``Song`` a keyset page returns."""
+    return Song(
+        path=path,
+        normalized_path=path.lstrip("/"),
+        file_size=0,
+        modified_time=0,
+        duration_seconds=None,
+        chromaprint=None,
+        needs_tagging=False,
+        is_valid=True,
+        tagged=False,
+        calibration_hash=None,
+        write_claimed_by=None,
+        last_tagged_at=None,
+        scanned_at=None,
+        created_at=0,
     )
+
+
+def _serve_pages(db: MagicMock, rows: list[Song]) -> None:
+    """Page *rows* (which may shrink while paging) by normalized path."""
+
+    def page(_library: Library, *, after_normalized_path: str | None, limit: int) -> list[Song]:
+        ordered = sorted(rows, key=lambda song: song.normalized_path)
+        return [s for s in ordered if after_normalized_path is None or s.normalized_path > after_normalized_path][
+            :limit
+        ]
+
+    db.library.list_songs_after_normalized_path.side_effect = page
 
 
 class TestRealReconcileLibraryPathsWorkflow:
@@ -53,53 +61,11 @@ class TestRealReconcileLibraryPathsWorkflow:
 
         db = MagicMock()
         library = _make_library()
-        rows = [
-            HydratedSong(
-                song=Song(
-                    path="/config",
-                    normalized_path="config",
-                    file_size=0,
-                    modified_time=0,
-                    duration_seconds=None,
-                    chromaprint=None,
-                    needs_tagging=False,
-                    is_valid=True,
-                    tagged=False,
-                    calibration_hash=None,
-                    write_claimed_by=None,
-                    last_tagged_at=None,
-                    scanned_at=None,
-                    created_at=0,
-                ),
-                metadata={},
-            ),
-            HydratedSong(
-                song=Song(
-                    path="/storage",
-                    normalized_path="storage",
-                    file_size=0,
-                    modified_time=0,
-                    duration_seconds=None,
-                    chromaprint=None,
-                    needs_tagging=False,
-                    is_valid=True,
-                    tagged=False,
-                    calibration_hash=None,
-                    write_claimed_by=None,
-                    last_tagged_at=None,
-                    scanned_at=None,
-                    created_at=0,
-                ),
-                metadata={},
-            ),
-        ]
-        db.library.remove_song_by_path.side_effect = lambda _path, _lib: rows.__setitem__(0, rows[1])
-        list_calls = 0
-
-        def list_rows(*_args: object, **_kwargs: object) -> tuple[list[HydratedSong], int]:
-            nonlocal list_calls
-            list_calls += 1
-            return (rows, len(rows)) if list_calls == 1 else ([], 0)
+        rows = [_song("/config"), _song("/storage")]
+        _serve_pages(db, rows)
+        db.library.remove_song_by_path.side_effect = lambda path, _lib: rows.__setitem__(
+            slice(None), [row for row in rows if row.path != path]
+        )
 
         paths = {
             "/config": LibraryPath("config", Path("/music/config"), "Rock Library", "invalid_config", "bad config"),
@@ -113,11 +79,6 @@ class TestRealReconcileLibraryPathsWorkflow:
             ),
         }
         with (
-            patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 2}),
-            patch(
-                "nomarr.components.library.reconcile_paths_comp.list_songs",
-                side_effect=list_rows,
-            ),
             patch(
                 "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
                 side_effect=lambda **kwargs: paths[kwargs["stored_path"]],
@@ -145,16 +106,11 @@ class TestRealReconcileLibraryPathsWorkflow:
 
         db = MagicMock()
         library = _make_library()
-        rows = [_hydrated("/config"), _hydrated("/storage")]
-        list_calls = 0
-
-        def list_rows(*_args: object, **_kwargs: object) -> tuple[list[HydratedSong], int]:
-            nonlocal list_calls
-            list_calls += 1
-            return (list(rows), len(rows)) if list_calls == 1 else ([], 0)
+        rows = [_song("/config"), _song("/storage")]
+        _serve_pages(db, rows)
 
         def remove_song(path: str, _library: Library) -> None:
-            rows[:] = [row for row in rows if row.song.path != path]
+            rows[:] = [row for row in rows if row.path != path]
 
         db.library.remove_song_by_path.side_effect = remove_song
 
@@ -170,8 +126,6 @@ class TestRealReconcileLibraryPathsWorkflow:
             ),
         }
         with (
-            patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 2}),
-            patch("nomarr.components.library.reconcile_paths_comp.list_songs", side_effect=list_rows),
             patch(
                 "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
                 side_effect=lambda **kwargs: paths[kwargs["stored_path"]],
@@ -183,7 +137,7 @@ class TestRealReconcileLibraryPathsWorkflow:
         assert result["invalid_config"] == 1
         assert result["unknown_status"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
-        assert [row.song.path for row in rows] == ["/storage"]
+        assert [row.path for row in rows] == ["/storage"]
 
 
 class TestReconcileLibraryPathsWorkflow:

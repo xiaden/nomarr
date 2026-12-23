@@ -15,6 +15,7 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
 from nomarr.components.tagging.safe_write_comp import SafeWriteResult, safe_write_tags
+from nomarr.helpers.constants.audio_extensions import WRITABLE_EXTENSIONS
 from nomarr.helpers.constants.file_tags import ITUNES_FREEFORM_PREFIX
 from nomarr.helpers.fs_contract import FsFact
 from nomarr.helpers.tag_key_mapping import vorbis_key
@@ -376,6 +377,11 @@ class TagWriter:
                 success=False,
                 fs_fact=FsFact(presence="unknown", kind="invalid_path", errno=None),
             )
+
+        # Refuse a format Nomarr cannot write before the safe write copies the whole file
+        # off the library's storage only to fail on the copy.
+        if f".{str(path.absolute).lower().rsplit('.', 1)[-1]}" not in WRITABLE_EXTENSIONS:
+            return SafeWriteResult(success=False, outcome="probe_unsupported")
 
         tags_dict = tags.to_dict() if tags is not None else {}
         # Derive the source format ONCE from the original path. The temp file passed to

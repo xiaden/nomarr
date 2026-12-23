@@ -51,7 +51,7 @@ from nomarr.components.ml.segmentation.ml_section_index_comp import (
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.constants.retry_policy import CACHE_STALE_CHECK_SECONDS
 from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
-from nomarr.helpers.exceptions import OutdatedCacheError
+from nomarr.helpers.exceptions import DAMAGED_CACHE_ERRORS, OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 from nomarr.helpers.time_helper import internal_s
 
@@ -153,7 +153,7 @@ class SectionIndexService:
             except OutdatedCacheError as outdated:
                 logger.info("[sections] %s", outdated)
                 return None
-            except (OSError, ValueError, KeyError):  # a damaged file
+            except DAMAGED_CACHE_ERRORS:  # a damaged file
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             loaded = LoadedIndex(info, keys, index, {key: i for i, key in enumerate(keys)})
@@ -176,7 +176,7 @@ class SectionIndexService:
             except OutdatedCacheError as outdated:
                 logger.info("[sections] %s", outdated)
                 return None
-            except (OSError, ValueError, KeyError):  # a damaged file
+            except DAMAGED_CACHE_ERRORS:  # a damaged file
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             return self._mood
@@ -194,7 +194,7 @@ class SectionIndexService:
             except OutdatedCacheError as outdated:
                 logger.info("[sections] %s", outdated)
                 return None
-            except (OSError, ValueError, KeyError):  # a damaged file
+            except DAMAGED_CACHE_ERRORS:  # a damaged file
                 logger.warning("[sections] Could not read %s; rebuild it", path, exc_info=True)
                 return None
             return self._subspace

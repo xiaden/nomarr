@@ -154,13 +154,14 @@ def _execute_single_condition(db: Database, condition: TagCondition) -> set[Song
                 operator="CONTAINS",
                 value=str(condition.value),
             )
-        elif condition.operator == "notcontains":
-            file_ids = find_files_matching_tag(
-                db,
-                name=name,
-                operator="NOTCONTAINS",
-                value=str(condition.value),
-            )
+        elif condition.operator in {"notcontains", "!="}:
+            # A song has several values, so "not" is the songs carrying the tag
+            # minus the songs with a matching value; per-value negation would keep
+            # a song for its other values.
+            positive = "CONTAINS" if condition.operator == "notcontains" else "="
+            value = str(condition.value) if condition.operator == "notcontains" else condition.value
+            carriers = find_files_matching_tag(db, name=name, operator="CONTAINS", value="")
+            file_ids = carriers - find_files_matching_tag(db, name=name, operator=positive, value=value)
         else:
             # Numeric comparison query
             file_ids = find_files_matching_tag(

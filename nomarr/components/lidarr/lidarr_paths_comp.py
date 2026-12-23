@@ -46,7 +46,7 @@ def lidarr_paths_for(
 ) -> list[str]:
     """Where Lidarr may hold *nomarr_path* (a file or a folder in a library), best first.
 
-    The path map decides when it covers the path; with no map, the library-relative path is
+    The path map decides when it covers the path; otherwise the library-relative path is
     looked for under each of Lidarr's root folders. With *nfc* each path is NFC-normalised for
     comparing with Lidarr's paths; without it the path keeps the bytes Nomarr has, which is the
     form to send to Lidarr (a library stored as NFD would not be found under the NFC spelling).
@@ -56,7 +56,7 @@ def lidarr_paths_for(
         if _under(nomarr_path, nomarr_prefix):
             out.append(lidarr_prefix + nomarr_path[len(nomarr_prefix) :])
     root = library_root.rstrip("/")
-    if not path_map and _under(nomarr_path, root):
+    if not out and _under(nomarr_path, root):
         rel = nomarr_path[len(root) :].lstrip("/")
         out.extend(f"{folder.rstrip('/')}/{rel}".rstrip("/") for folder in root_folders)
     found = list(dict.fromkeys(out))

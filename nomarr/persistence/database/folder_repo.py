@@ -62,9 +62,16 @@ class FolderRepository:
         return path_by_id.get(int(parent_id))
 
     def _single_to_domain(self, row: Row, library_id: int) -> LibraryFolder:
-        """Map one row, resolving its parent path with a focused lookup."""
-        path_by_id = self._path_by_id(library_id)
-        return _row_to_domain(row, self._resolve_parent_path(row, path_by_id))
+        """Map one row, reading only its parent's path (never the library's whole folder list)."""
+        parent_id = row._mapping["parent_id"]
+        parent_path = (
+            None
+            if parent_id is None
+            else self._session.execute(
+                select(_T.c.path).where(_T.c.id == parent_id, _T.c.library_id == library_id)
+            ).scalar_one_or_none()
+        )
+        return _row_to_domain(row, parent_path)
 
     def add_folder(self, payload: dict[str, Any]) -> int:
         """Insert a new folder row and return its ``id``."""

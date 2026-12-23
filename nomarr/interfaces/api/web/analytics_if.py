@@ -118,20 +118,13 @@ async def web_analytics_tag_co_occurrences(
     """Get tag co-occurrence matrix for arbitrary tag sets.
 
     Computes a matrix where matrix[j][i] = count of files having both x[i] and y[j].
-    Maximum 16x16 matrix size. Inputs exceeding limits are trimmed with warning.
+    Each axis takes at most ``TAG_MATRIX_MAX_AXIS_SPECS`` tags; longer requests are rejected by the request model.
     Optionally filtered by library name.
     """
     library = await resolve_optional_library(library_service, library_id)
     try:
-        x_tags = request.x_axis[:16]
-        y_tags = request.y_axis[:16]
-        if len(request.x_axis) > 16 or len(request.y_axis) > 16:
-            logger.warning(
-                f"[Web API] Tag co-occurrence request exceeded 16x16 limit. "
-                f"Trimmed from {len(request.x_axis)}x{len(request.y_axis)} to {len(x_tags)}x{len(y_tags)}"
-            )
-        x_tuples = [(tag.key, tag.value) for tag in x_tags]
-        y_tuples = [(tag.key, tag.value) for tag in y_tags]
+        x_tuples = [(tag.key, tag.value) for tag in request.x_axis]
+        y_tuples = [(tag.key, tag.value) for tag in request.y_axis]
         result_dto = await asyncio.to_thread(
             analytics_service.get_tag_co_occurrence,
             x_tags=x_tuples,

@@ -8,32 +8,42 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.reconcile_paths_comp import reconcile_library_paths
-from nomarr.components.library.song_query_types import HydratedSong
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_dataclass import Song
 
 
-def _hydrated(path: str) -> HydratedSong:
-    """Build the semantic ``HydratedSong`` a paged library read returns."""
-    return HydratedSong(
-        song=Song(
-            path=path,
-            normalized_path=path.lstrip("/"),
-            file_size=0,
-            modified_time=0,
-            duration_seconds=None,
-            chromaprint=None,
-            needs_tagging=False,
-            is_valid=True,
-            tagged=False,
-            calibration_hash=None,
-            write_claimed_by=None,
-            last_tagged_at=None,
-            scanned_at=None,
-            created_at=0,
-        ),
-        metadata={},
+def _song(path: str) -> Song:
+    """Build the domain ``Song`` a keyset page returns."""
+    return Song(
+        path=path,
+        normalized_path=path.lstrip("/"),
+        file_size=0,
+        modified_time=0,
+        duration_seconds=None,
+        chromaprint=None,
+        needs_tagging=False,
+        is_valid=True,
+        tagged=False,
+        calibration_hash=None,
+        write_claimed_by=None,
+        last_tagged_at=None,
+        scanned_at=None,
+        created_at=0,
     )
+
+
+def _serve_pages(db: MagicMock, rows: list[Song], cursors: list[str | None] | None = None) -> None:
+    """Make ``db.library`` page *rows* (mutable, may shrink while paging) by normalized path."""
+
+    def page(_library: Library, *, after_normalized_path: str | None, limit: int) -> list[Song]:
+        if cursors is not None:
+            cursors.append(after_normalized_path)
+        ordered = sorted(rows, key=lambda song: song.normalized_path)
+        return [s for s in ordered if after_normalized_path is None or s.normalized_path > after_normalized_path][
+            :limit
+        ]
+
+    db.library.list_songs_after_normalized_path.side_effect = page
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
@@ -43,20 +53,12 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     """Rows shifted into a page by deletion must still be reconciled."""
     db = MagicMock()
     library = Library(name="Test Library", root_path="/music")
-    rows = [
-        _hydrated("/invalid/one"),
-        _hydrated("/invalid/two"),
-        _hydrated("/valid"),
-    ]
-    offsets: list[int] = []
-
-    def list_rows(_db: object, *, library: Library, limit: int, offset: int) -> tuple[list[HydratedSong], int]:
-        del library, limit
-        offsets.append(offset)
-        return rows[offset : offset + 2], len(rows)
+    rows = [_song("/invalid/one"), _song("/invalid/two"), _song("/valid")]
+    cursors: list[str | None] = []
+    _serve_pages(db, rows, cursors)
 
     def remove_song(path: str, _library: Library) -> None:
-        rows[:] = [row for row in rows if row.song.path != path]
+        rows[:] = [row for row in rows if row.path != path]
 
     db.library.remove_song_by_path.side_effect = remove_song
 
@@ -67,19 +69,9 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
             )
         return SimpleNamespace(status="valid", reason=None, fs_fact=None, is_valid=lambda: True)
 
-    with (
-        patch(
-            "nomarr.components.library.reconcile_paths_comp.get_library_stats",
-            return_value={"total_files": 3},
-        ),
-        patch(
-            "nomarr.components.library.reconcile_paths_comp.list_songs",
-            side_effect=list_rows,
-        ),
-        patch(
-            "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
-            side_effect=build_path,
-        ),
+    with patch(
+        "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
+        side_effect=build_path,
     ):
         result = reconcile_library_paths(db, library=library, policy="delete_invalid", batch_size=2)
 
@@ -87,8 +79,8 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     assert result["invalid_config"] == 2
     assert result["deleted_files"] == 2
     assert result["valid_files"] == 1
-    assert offsets == [0, 0, 1]
-    assert [row.song.path for row in rows] == ["/valid"]
+    assert cursors == [None, "invalid/two", "valid"]
+    assert [row.path for row in rows] == ["/valid"]
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
@@ -149,23 +141,12 @@ def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(li
     """
     db = MagicMock()
     library = Library(name="Test Library", root_path="/music")
-    row = _hydrated("/candidate")
+    row = _song("/candidate")
     rows = [row]
+    _serve_pages(db, rows)
     db.library.remove_song_by_path.side_effect = AssertionError("must not delete")
 
-    calls = 0
-
-    def list_rows(_db: object, *, library: Library, limit: int, offset: int) -> tuple[list[HydratedSong], int]:
-        nonlocal calls
-        del _db, library, limit, offset
-        calls += 1
-        return (rows, len(rows)) if calls == 1 else ([], 0)
-
-    with (
-        patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 1}),
-        patch("nomarr.components.library.reconcile_paths_comp.list_songs", side_effect=list_rows),
-        patch("nomarr.components.library.reconcile_paths_comp.build_library_path_from_db", return_value=library_path),
-    ):
+    with patch("nomarr.components.library.reconcile_paths_comp.build_library_path_from_db", return_value=library_path):
         result = reconcile_library_paths(db, library=library, policy="delete_invalid", batch_size=2)
 
     assert result["deleted_files"] == 0
@@ -193,16 +174,9 @@ def test_mark_invalid_never_deletes_invalid_rows() -> None:
     """
     db = MagicMock()
     library = Library(name="Test Library", root_path="/music")
-    rows = [_hydrated("/invalid/config"), _hydrated("/missing/file")]
+    rows = [_song("/invalid/config"), _song("/missing/file")]
+    _serve_pages(db, rows)
     db.library.remove_song_by_path.side_effect = AssertionError("must not delete")
-
-    calls = 0
-
-    def list_rows(_db: object, *, library: Library, limit: int, offset: int) -> tuple[list[HydratedSong], int]:
-        nonlocal calls
-        del _db, library, limit, offset
-        calls += 1
-        return (rows, len(rows)) if calls == 1 else ([], 0)
 
     def build_path(*, stored_path: str, **_kwargs: object) -> SimpleNamespace:
         if stored_path == "/invalid/config":
@@ -216,18 +190,37 @@ def test_mark_invalid_never_deletes_invalid_rows() -> None:
             is_valid=lambda: False,
         )
 
-    with (
-        patch("nomarr.components.library.reconcile_paths_comp.get_library_stats", return_value={"total_files": 2}),
-        patch("nomarr.components.library.reconcile_paths_comp.list_songs", side_effect=list_rows),
-        patch(
-            "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
-            side_effect=build_path,
-        ),
+    with patch(
+        "nomarr.components.library.reconcile_paths_comp.build_library_path_from_db",
+        side_effect=build_path,
     ):
         result = reconcile_library_paths(db, library=library, policy="mark_invalid", batch_size=2)
 
     assert result["deleted_files"] == 0
     assert result["invalid_config"] == 1
     assert result["unknown_status"] == 1
-    assert [row.song.path for row in rows] == ["/invalid/config", "/missing/file"]
+    assert [row.path for row in rows] == ["/invalid/config", "/missing/file"]
     db.library.remove_song_by_path.assert_not_called()
+
+
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_disabled_library_rows_survive_delete_invalid() -> None:
+    """A disabled library reads as invalid config for every path; no scan proved any file absent."""
+    db = MagicMock()
+    library = Library(name="Test Library", root_path="/music", is_enabled=False)
+    rows = [_song("/music/a.flac"), _song("/music/b.flac")]
+    _serve_pages(db, rows)
+    db.library.remove_song_by_path.side_effect = AssertionError("must not delete")
+    disabled = SimpleNamespace(
+        status="invalid_config", reason="Library is disabled", fs_fact=None, is_valid=lambda: False
+    )
+
+    with patch("nomarr.components.library.reconcile_paths_comp.build_library_path_from_db", return_value=disabled):
+        result = reconcile_library_paths(db, library=library, policy="delete_invalid", batch_size=1)
+
+    assert result["total_files"] == 2
+    assert result["invalid_config"] == 2
+    assert result["deleted_files"] == 0
+    assert len(rows) == 2

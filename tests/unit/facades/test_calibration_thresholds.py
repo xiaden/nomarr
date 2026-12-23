@@ -21,7 +21,7 @@ def _facade(*, running: bool = False) -> tuple[CalibrationFacade, MagicMock]:
     pipeline = MagicMock()
     pipeline.is_calibration_generation_running.return_value = running
     pipeline.is_calibration_apply_running.return_value = False
-    pipeline.start_calibration_apply.return_value = True
+    pipeline.reapply_calibration.return_value = True
     return CalibrationFacade(MagicMock(), CalibrationConfig(models_dir="/m", namespace="nom"), pipeline), pipeline
 
 
@@ -37,7 +37,7 @@ def test_saving_requeues_songs_and_starts_apply() -> None:
     assert save.call_args.args[1] == "mood_happy"
     assert save.call_args.args[2].strict == 0.7
     requeue.assert_called_once()
-    pipeline.start_calibration_apply.assert_called_once()
+    pipeline.reapply_calibration.assert_called_once()
 
 
 @pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
@@ -72,4 +72,4 @@ def test_rejected_changes_store_nothing(
     ):
         facade.set_head_thresholds(head, values)
     save.assert_not_called()
-    pipeline.start_calibration_apply.assert_not_called()
+    pipeline.reapply_calibration.assert_not_called()

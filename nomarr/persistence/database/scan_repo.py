@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, func, select, update
+from sqlalchemy import Table, and_, delete, func, select, update
 
 from nomarr.helpers.dto.repo_dto import LibraryScanRow
 from nomarr.persistence.models.library import Library
@@ -151,17 +151,23 @@ class ScanRepository:
         name: str,
         root_path: str,
         fields: dict[str, Any],
+        *,
+        library_uuid: str | None = None,
     ) -> bool:
-        """Update the latest scan of the library with natural key ``(name, root_path)``.
+        """Update the latest scan of a library, found by its UUID or else its natural key ``(name, root_path)``.
 
-        One SQL statement resolves the library, finds its latest scan and writes
+        The UUID wins when given: a library renamed or moved while a scan runs is still the
+        same library, and the scan must be able to report progress and finish. One SQL statement resolves the library, finds its latest scan and writes
         *fields*, so a progress heartbeat costs one round trip. Returns ``False``
         when no row was updated (no such library, or no scan yet).
         """
         filtered = {key: value for key, value in fields.items() if key in _SCAN_COLUMNS}
-        library_id = (
-            select(_LIBRARY_T.c.id).where(_LIBRARY_T.c.name == name, _LIBRARY_T.c.path == root_path).scalar_subquery()
+        by_key = (
+            _LIBRARY_T.c.library_uuid == library_uuid
+            if library_uuid is not None
+            else and_(_LIBRARY_T.c.name == name, _LIBRARY_T.c.path == root_path)
         )
+        library_id = select(_LIBRARY_T.c.id).where(by_key).scalar_subquery()
         latest_scan_id = select(func.max(_T.c.id)).where(_T.c.library_id == library_id).scalar_subquery()
         stmt = update(_T).where(_T.c.id == latest_scan_id).values(**filtered).returning(_T.c.id)
         with map_persistence_exceptions(self._session):

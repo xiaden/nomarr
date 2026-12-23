@@ -160,9 +160,9 @@ All development targets the `develop` branch. Clone the repository and switch to
 
    ```bash
    # From repo root
-   docker compose -f docker/compose.yaml up -d nomarr-postgres  # Start database only
+   docker compose -f docker/compose.yaml -f docker/compose.dev.yaml up -d nomarr-postgres  # Start database only
 
-   # In one terminal - backend. It needs a database URL; the compose file publishes
+   # In one terminal - backend. It needs a database URL; compose.dev.yaml publishes
    # PostgreSQL on localhost:5432 and docker/nomarr-postgres.env holds the credentials
    # (the default URL is in docker/nomarr.env.example, with host nomarr-postgres -> localhost).
    source .venv/bin/activate

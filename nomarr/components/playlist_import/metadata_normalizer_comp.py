@@ -11,11 +11,14 @@ Normalizes artist/title/album strings to improve matching accuracy:
 import re
 import unicodedata
 
-# Pattern to match featuring indicators and everything after
+# A featuring credit is the word feat./ft./featuring, either in brackets or
+# after a space, up to the end of the text. "with" is a credit only in brackets
+# ("Stay (with Justin Bieber)"); outside them "with", "x" and "&" are part of
+# names ("Hall & Oates", "Dance with Me").
 _FEATURING_PATTERN = re.compile(
-    r"\s*[\(\[]?\s*"
-    r"(?:feat(?:uring)?\.?|ft\.?|with|&|x)\s+"
-    r"[^\)\]]*[\)\]]?"
+    r"(?:\s*[\(\[]\s*(?:with\b|(?:feat(?:uring)?|ft)\b\.?)"
+    r"|\s+(?:feat(?:uring)?|ft)\b\.?)"
+    r"(?:\s+[^\)\]]*)?[\)\]]?"
     r"$",
     re.IGNORECASE,
 )
@@ -41,7 +44,7 @@ _SUFFIX_PATTERN = re.compile(
 )
 
 # Pattern to match punctuation except apostrophes
-_PUNCTUATION_PATTERN = re.compile(r"[^\w\s'']")
+_PUNCTUATION_PATTERN = re.compile(r"[^\w\s'\u2018\u2019\u02bc`]")
 
 # Multiple spaces
 _WHITESPACE_PATTERN = re.compile(r"\s+")
@@ -53,7 +56,7 @@ def normalize_for_matching(text: str) -> str:
     Applies multiple normalization steps to maximize match potential:
     1. Unicode NFKC normalization (handles accents, ligatures)
     2. Lowercase conversion
-    3. Strip featuring suffixes (feat., ft., with, &)
+    3. Strip featuring credits (feat., ft., featuring)
     4. Strip version suffixes (Remastered, Live, etc.)
     5. Remove punctuation (except apostrophes)
     6. Collapse whitespace
@@ -85,23 +88,18 @@ def normalize_for_matching(text: str) -> str:
     # Lowercase
     result = result.lower()
 
-    # Strip featuring suffixes (iteratively in case of multiple)
+    # Strip credits and version suffixes together, since either can come last
     prev = None
     while prev != result:
         prev = result
         result = _FEATURING_PATTERN.sub("", result)
-
-    # Strip version suffixes (iteratively)
-    prev = None
-    while prev != result:
-        prev = result
         result = _SUFFIX_PATTERN.sub("", result)
 
     # Remove punctuation (keep apostrophes for contractions)
     result = _PUNCTUATION_PATTERN.sub(" ", result)
 
-    # Normalize apostrophes to standard form then remove
-    result = result.replace("'", "").replace("'", "")
+    # Typographic apostrophes (U+2018, U+2019, U+02BC) and backtick count as the plain one
+    result = re.sub("['\u2018\u2019\u02bc`]", "", result)
 
     # Collapse whitespace
     result = _WHITESPACE_PATTERN.sub(" ", result)

@@ -295,6 +295,35 @@ class TestSongRepository:
         assert repo.count_recently_tagged(4000) == 1
         assert repo.count_recently_tagged(6000) == 0
 
+    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
+    def test_rescan_upsert_keeps_tag_time_and_duration(self, pg_session) -> None:
+        """A scan entry carries neither a tag time nor a duration; the rescan must not blank them."""
+        lib_id = _create_library(pg_session)
+        song_id = _create_song(pg_session, lib_id, "/music/known.mp3", "known.mp3")
+        repo = SongRepository(pg_session)
+        repo.update_song(song_id, {"last_tagged_at": 5000})
+
+        repo.upsert_songs_for_library(
+            lib_id,
+            [
+                {
+                    "path": "/music/known.mp3",
+                    "normalized_path": "known.mp3",
+                    "file_size": 2048,
+                    "modified_time": 2000,
+                    "duration_seconds": None,
+                    "last_tagged_at": None,
+                }
+            ],
+        )
+
+        song = repo.get_song_by_path_unscoped("/music/known.mp3")
+        assert song is not None
+        assert song["file_size"] == 2048
+        assert song["modified_time"] == 2000
+        assert song["last_tagged_at"] == 5000
+        assert song["duration_seconds"] == 180
+
     # ── mutation / maintenance ──────────────────────────────────
 
 

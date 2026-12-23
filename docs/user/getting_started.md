@@ -109,6 +109,7 @@ Set a database password: replace `change-me` with the same new password in both 
 The `docker/` directory holds everything Compose needs:
 
 - `compose.yaml` — two services: `nomarr` (the app, port 8356) and `nomarr-postgres` (PostgreSQL 17 with pgvector)
+- `compose.cpu.yaml` — optional overlay for hosts without an NVIDIA GPU (see below). `compose.dev.yaml` is for developers and is not needed to run Nomarr.
 - `nomarr.env` — gives the app its database connection (`PG_DATABASE_URL`); the example already points at the `nomarr-postgres` service
 - `nomarr-postgres.env` — the database's `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`; the user, password and database name in `PG_DATABASE_URL` must match them
 
@@ -127,7 +128,7 @@ Edit `compose.yaml` and change the music volume on the `nomarr` service:
 
 - The container runs as user `1000:1000`. `./config` must be writable by that user (`mkdir -p config && sudo chown 1000:1000 config`).
 - Nomarr writes tags into your files (and Curate → Formats rewrites and deletes files), so the music folder must be **writable** by uid 1000. Only mount it `:ro` if every library is set to not write tags and you will not use Curate → Formats.
-- Remove the `deploy.resources` GPU section if running CPU-only (not recommended).
+- No NVIDIA GPU, or no NVIDIA Container Toolkit? Add `-f compose.yaml -f compose.cpu.yaml` to every `docker compose` command (for example `docker compose -f compose.yaml -f compose.cpu.yaml up -d`). It drops the GPU reservation. CPU analysis works but is slow.
 
 ### 5. Optional: `config/config.yaml`
 
@@ -138,7 +139,7 @@ Nomarr reads `/app/config/config.yaml` (that is `./config/config.yaml` on the ho
 library_root: "/media"
 ```
 
-Any setting can also be set as an `NOMARR_<KEY>` environment variable in `nomarr.env` (for example `NOMARR_LIBRARY_ROOT=/media`). Defaults and the full list are in [Deployment](deployment.md).
+Any setting can also be set as an `NOMARR_<KEY>` environment variable in `nomarr.env` (for example `NOMARR_LIBRARY_ROOT=/media`). The file and environment are read on the first start only; afterwards change settings in Settings in the web UI. Defaults and the full list are in [Deployment](deployment.md).
 
 ### 6. Start Nomarr
 
@@ -315,7 +316,7 @@ docker exec -it nomarr nom manage-password reset
 
     Look for worker startup errors.
 
-2. **Check the library card on Pipeline:** make sure a step is not waiting on an earlier one (for example a scan still running), and that **Settings → Analysis → Analyse new songs automatically** is on.
+2. **Check the library card on Pipeline:** make sure a step is not waiting on an earlier one (for example a scan still running).
 
 3. **Restart Nomarr:**
 

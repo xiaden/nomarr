@@ -23,13 +23,15 @@ def song(name: str) -> SongIdentity:
     return SongIdentity(library=_LIB, normalized_path=name)
 
 
-def facts(name: str, *, size: int = 4_000_000, seconds: float | None = 200.0) -> DuplicateSongFacts:
+def facts(
+    name: str, *, size: int = 4_000_000, seconds: float | None = 200.0, title: str = "Title"
+) -> DuplicateSongFacts:
     return DuplicateSongFacts(
         song=song(name),
         path=f"/music/{name}",
         file_size=size,
         duration_seconds=seconds,
-        title=name,
+        title=title,
         artist="Artist",
         album="Album",
         recording_id=None,
@@ -83,6 +85,37 @@ class TestGrouping:
         assert len(groups) == 1
         assert {m.song.song.normalized_path for m in groups[0].members} == {"a", "b"}
         assert groups[0].strength == "sound"
+
+    @pytest.mark.parametrize(
+        ("one", "other", "tied"),
+        [
+            ("Get Down (You\u2019re the One)", "get down (You're The One)", True),
+            ("Falling Up", "Falling Up (English ver.)", False),
+            ("An Interlude", "An Interlude (instrumental)", False),
+            ("Love Me", "F**k Me", False),
+            ("", "", False),
+        ],
+    )
+    def test_sound_ties_only_songs_with_the_same_title(self, one: str, other: str, tied: bool) -> None:
+        """The vectors do not hear language or lyrics; these pairs scored 0.995 or more in a real library."""
+        f = table("a", "b", a={"title": one}, b={"title": other})
+        groups, _ = build_groups([], [SoundPair(song("a"), song("b"), 0.999)], f, set())
+        assert bool(groups) is tied
+
+    def test_a_shared_first_minute_needs_known_similar_lengths(self) -> None:
+        """The fingerprint covers the first minute only: a radio edit and an extended mix can share it."""
+        names = ("radio", "extended", "radio copy", "extended copy", "unknown")
+        f = table(
+            *names,
+            radio={"seconds": 210.0},
+            extended={"seconds": 420.0},
+            **{"radio copy": {"seconds": 210.4}, "extended copy": {"seconds": 419.0}, "unknown": {"seconds": None}},
+        )
+        groups, _ = build_groups([EvidenceGroup("fingerprint", tuple(song(n) for n in names))], [], f, set())
+        assert {frozenset(m.song.song.normalized_path for m in g.members) for g in groups} == {
+            frozenset({"radio", "radio copy"}),
+            frozenset({"extended", "extended copy"}),
+        }
 
     def test_a_song_that_is_gone_ties_nothing(self) -> None:
         f = table("a", "b")

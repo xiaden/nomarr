@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Status } from "@/ui/Status";
 import { useDeferredValue, useState } from "react";
 
 import { INSPECT_HOW } from "@/copy/research";
@@ -58,6 +59,7 @@ export function InspectTab() {
         <Explain id="research.inspect" title="What you're seeing">
           {INSPECT_HOW}
         </Explain>
+        {songs.isError && <Status kind="error">{songs.error.message}</Status>}
         {deferred && (
           <ul className="mt-3 max-h-64 overflow-y-auto text-sm">
             {songs.data?.files.map((song) => (

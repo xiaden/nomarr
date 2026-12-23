@@ -1103,6 +1103,7 @@ def test_replace_song_tags_resolves_set_based() -> None:
     song_tag_repo.replace_song_tags.assert_called_once_with(
         7,
         [{"song_id": 7, "tag_id": 5, "confidence": 1.0, "source": "nomarr"}],
+        keep_nomarr_owned=True,
     )
 
 
@@ -1230,7 +1231,7 @@ def test_get_scan_delegates() -> None:
     assert isinstance(result, LibraryScan)
     assert result.scan_type == "quick"
     assert result.status == "completed"
-    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
+    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
     scan_repo.get_scan_record.assert_called_once_with(1)
 
 

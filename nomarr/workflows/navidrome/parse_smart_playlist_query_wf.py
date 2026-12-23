@@ -46,6 +46,54 @@ from nomarr.helpers.exceptions import PlaylistQueryError
 MAX_QUERY_LENGTH = 4096
 
 
+def _quoted_mask(query: str) -> list[bool]:
+    """Mark every character that sits inside a quoted value (quote marks included).
+
+    A quote opens only at the start of the text or after whitespace, so an
+    apostrophe inside a word ("Guns N' Roses") stays plain text. Backslash
+    escapes the next character inside quotes.
+
+    Raises:
+        PlaylistQueryError: If a quote is never closed
+
+    """
+    mask = [False] * len(query)
+    quote: str | None = None
+    escaped = False
+    for i, char in enumerate(query):
+        if quote is None:
+            if char in ('"', "'") and (i == 0 or query[i - 1].isspace()):
+                quote = char
+                mask[i] = True
+            continue
+        mask[i] = True
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == quote:
+            quote = None
+    if quote is not None:
+        msg = "Unterminated quote in query"
+        raise PlaylistQueryError(msg)
+    return mask
+
+
+def _is_single_group(text: str, mask: list[bool]) -> bool:
+    """True when text starts with '(' and its matching ')' is the last character."""
+    counter = 0
+    for i, char in enumerate(text):
+        if mask[i]:
+            continue
+        if char == "(":
+            counter += 1
+        elif char == ")":
+            counter -= 1
+            if counter == 0 and i < len(text) - 1:
+                return False
+    return True
+
+
 def _tokenize_parentheses(query: str, max_depth: int = MAX_RULE_GROUP_DEPTH) -> tuple[str, list[tuple[int, int, int]]]:
     """Tokenize query by parentheses, track depth, and enforce max depth.
 
@@ -73,8 +121,11 @@ def _tokenize_parentheses(query: str, max_depth: int = MAX_RULE_GROUP_DEPTH) -> 
     max_seen_depth = 0
     group_ranges: list[tuple[int, int, int]] = []
     current_group_start = -1
+    quoted = _quoted_mask(query)
 
     for i, char in enumerate(query):
+        if quoted[i]:
+            continue
         if char == "(":
             depth += 1
             max_seen_depth = max(max_seen_depth, depth)
@@ -97,7 +148,7 @@ def _tokenize_parentheses(query: str, max_depth: int = MAX_RULE_GROUP_DEPTH) -> 
         raise PlaylistQueryError(msg)
 
     # Remove parentheses from query for simpler parsing
-    query_without_parens = query.replace("(", "").replace(")", "")
+    query_without_parens = "".join(c for i, c in enumerate(query) if quoted[i] or c not in "()")
 
     return query_without_parens, group_ranges
 
@@ -117,25 +168,13 @@ def _find_top_level_operators(query: str) -> list[tuple[int, str]]:
     """
     operators: list[tuple[int, str]] = []
     depth = 0
-    quote: str | None = None
-    escaped = False
+    quoted = _quoted_mask(query)
     i = 0
 
     while i < len(query):
         char = query[i]
 
-        if quote is not None:
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == quote:
-                quote = None
-            i += 1
-            continue
-
-        if char in ('"', "'"):
-            quote = char
+        if quoted[i]:
             i += 1
             continue
 
@@ -238,18 +277,7 @@ def _parse_group(query: str, namespace: str, depth: int = 0) -> RuleGroup:
 
     # Check if entire query wrapped in outer parentheses
     if query.startswith("(") and query.endswith(")"):
-        # Verify these are matching outer parens
-        depth_counter = 0
-        is_outer_parens = True
-        for i, char in enumerate(query):
-            if char == "(":
-                depth_counter += 1
-            elif char == ")":
-                depth_counter -= 1
-                if depth_counter == 0 and i < len(query) - 1:
-                    # Closing paren isn't at the end - not outer parens
-                    is_outer_parens = False
-                    break
+        is_outer_parens = _is_single_group(query, _quoted_mask(query))
 
         if is_outer_parens:
             # These are outer parens - strip and recurse
@@ -280,17 +308,7 @@ def _parse_group(query: str, namespace: str, depth: int = 0) -> RuleGroup:
 
         # Check if segment is parenthesized
         if segment.startswith("(") and segment.endswith(")"):
-            # Check if entire segment is one group
-            is_single_group = True
-            depth_counter = 0
-            for i, char in enumerate(segment):
-                if char == "(":
-                    depth_counter += 1
-                elif char == ")":
-                    depth_counter -= 1
-                    if depth_counter == 0 and i < len(segment) - 1:
-                        is_single_group = False
-                        break
+            is_single_group = _is_single_group(segment, _quoted_mask(segment))
 
             if is_single_group:
                 # Recursively parse as nested group
@@ -411,7 +429,9 @@ def _parse_condition(condition: str, namespace: str) -> TagCondition:
     operator = operator.lower()
 
     # Add namespace prefix if not present
-    full_tag_key = f"{namespace}:{tag_key}" if not tag_key.startswith(f"{namespace}:") else tag_key
+    # (also the Navidrome field forms nom_happy / nom-happy, which the filter engine resolves)
+    already_namespaced = tag_key.startswith((f"{namespace}:", f"{namespace}_", f"{namespace}-"))
+    full_tag_key = tag_key if already_namespaced else f"{namespace}:{tag_key}"
 
     # Convert value to appropriate type. Quoted values may contain boolean words.
     value = value.strip()

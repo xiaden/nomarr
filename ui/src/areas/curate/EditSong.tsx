@@ -14,6 +14,23 @@ import { SearchField } from "@/ui/SearchField";
 
 const COMMON = ["title", "artist", "album_artist", "album", "genre", "year", "composer", "label"];
 
+/** Tags that hold one value: a ";" inside one is part of the text, not a separator. */
+const SINGLE_VALUED = ["title", "album", "year"];
+
+/**
+ * The values a field's text stands for. Several values are shown joined by "; ", so
+ * the text splits there, except for tags that hold one value, and for a field
+ * whose one existing value already contains ";" (it is not several values).
+ */
+export function fieldValues(key: string, text: string, original: string[]): string[] {
+  const oneValueWithSemicolon = original.length === 1 && original[0].includes(";");
+  if (SINGLE_VALUED.includes(key) || oneValueWithSemicolon) return text.trim() ? [text.trim()] : [];
+  return text
+    .split(";")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
 function TagEditor({ fileId }: { fileId: string }) {
   const queryClient = useQueryClient();
   const tags = useQuery({
@@ -36,10 +53,7 @@ function TagEditor({ fileId }: { fileId: string }) {
   const save = useMutation({
     mutationFn: async () => {
       for (const [name, text] of Object.entries(draft)) {
-        const values = text
-          .split(";")
-          .map((value) => value.trim())
-          .filter(Boolean);
+        const values = fieldValues(name, text, current.find(([key]) => key === name)?.[1] ?? []);
         unwrap(
           await api.PATCH("/api/web/tag-curation/file/{file_id}/tag", {
             params: { path: { file_id: fileId } },
@@ -53,7 +67,8 @@ function TagEditor({ fileId }: { fileId: string }) {
       void queryClient.invalidateQueries({ queryKey: ["curate"] });
     },
   });
-  if (!tags.data) return null;
+  if (tags.isPending) return <Status kind="loading">Loading the tags…</Status>;
+  if (!tags.data) return <Status kind="error">{tags.error?.message ?? "The tags could not be loaded."}</Status>;
   return (
     <div className="mt-4">
       <p className="mb-2 flex items-center gap-1 break-all text-xs text-muted">
@@ -108,6 +123,7 @@ export function EditSong() {
       <Explain id="curate.edit-song" title="How editing works">
         {EDIT_SONG}
       </Explain>
+      {songs.isError && <Status kind="error">{songs.error.message}</Status>}
       {deferred && !fileId && (
         <ul className="mt-2 max-h-56 overflow-y-auto text-sm">
           {songs.data?.files.map((song) => (

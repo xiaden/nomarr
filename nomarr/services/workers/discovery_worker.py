@@ -119,6 +119,10 @@ def configure_subprocess_logging() -> None:
     logging.basicConfig(level=logging.INFO, handlers=[file_handler, console_handler], force=True)
 
 
+class _LibraryUnavailableError(Exception):
+    """The library folder of a claimed song cannot be read; the song itself is not at fault."""
+
+
 class _NextSong(NamedTuple):
     """The song claimed ahead of time, with its decode (waveform by sample rate) already running."""
 
@@ -260,6 +264,14 @@ def _execute_deferred_writes(
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, writes.song)
             transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
+            if writes.failed_backbones:
+                transition_song_state(db, [writes.song], STATE_NOT_ERRORED, STATE_ERRORED)
+                logger.error(
+                    "[%s] %s marked errored; stored without the failed backbones: %s",
+                    worker_id,
+                    writes.path,
+                    writes.failed_backbones,
+                )
             logger.debug("[%s] Async writes done for %s", worker_id, writes.path)
         except Exception:
             try:
@@ -268,7 +280,11 @@ def _execute_deferred_writes(
                 logger.warning("[%s] Failed to set errored state for %s", worker_id, writes.path, exc_info=True)
             logger.exception("[%s] Async write failed for %s — file will be retried", worker_id, writes.path)
         finally:
-            release_claim(db, writes.song, worker_id)
+            try:
+                release_claim(db, writes.song, worker_id)
+            except Exception:
+                # Raising here would fail the write's Future and with it every later song's wait on it.
+                logger.warning("[%s] Failed to release the claim of %s", worker_id, writes.path, exc_info=True)
             if record is not None:
                 record("write", internal_ms().value - started)
 
@@ -622,10 +638,20 @@ class DiscoveryWorker(multiprocessing.Process):
         self._record_time("trim", internal_ms().value - started)
         if pending_write is not None:
             started = internal_ms().value
-            pending_write.result()
+            try:
+                pending_write.result()
+            except Exception:
+                # The earlier song's write failed and has been dealt with there; it is not this song's failure.
+                logger.exception("[%s] The previous song's write failed", self.worker_id)
             self._record_time("write_wait", internal_ms().value - started)
             pending_write = None
         if result.head_results.get("_crash", {}).get("status") == "crash":
+            from nomarr.components.infrastructure.path_comp import any_library_folder_unavailable
+
+            if any_library_folder_unavailable([file_path], db):
+                # An unmounted or stalled library fails every read: the songs are fine, so none is marked errored.
+                release_claim(db, song, self.worker_id)
+                raise _LibraryUnavailableError(file_path)
             # Errored keeps the song and its data but takes it out of the queue until the
             # file changes on disk or errored songs are retried; releasing it alone would
             # re-claim the same undecodable file at once, hundreds of times a minute.
@@ -748,6 +774,7 @@ class DiscoveryWorker(multiprocessing.Process):
         setup = self._preflight_and_connect()
         if setup is None:
             return
+        from nomarr.components.ml.audio.ml_audio_comp import AudioLoadShutdownError
         from nomarr.components.workers.worker_discovery_comp import discover_and_claim_file, release_claim
 
         db, config, rm_config = setup
@@ -850,6 +877,14 @@ class DiscoveryWorker(multiprocessing.Process):
                         consecutive_errors = 0
                         self._record_time("loop", internal_ms().value - loop_started)
                         progress.song_done(files_processed)
+                except _LibraryUnavailableError as exc:
+                    logger.warning("[%s] Library unavailable (%s); backing off", self.worker_id, exc)
+                    self._current_status = "recovering"
+                    recovering_until = internal_s().value + RESOURCE_EXHAUSTED_BACKOFF_S
+                except AudioLoadShutdownError:
+                    # The stop arrived before this song's audio was read: the song stays as it was.
+                    release_claim(db, song, self.worker_id)
+                    break
                 except Exception as exc:
                     progress.song_failed()
                     consecutive_errors = self._handle_process_error(db, song, exc, consecutive_errors)
@@ -859,12 +894,20 @@ class DiscoveryWorker(multiprocessing.Process):
             while ahead:
                 self._drop_prefetched(db, ahead.popleft())
             prefetch_executor.shutdown(wait=True, cancel_futures=True)
+            write_stuck = False
             if pending_write is not None:
                 try:
                     pending_write.result(timeout=WORKER_PENDING_WRITE_TIMEOUT_S)
+                except TimeoutError:
+                    write_stuck = True
+                    logger.exception("[%s] Pending write did not finish during shutdown", self.worker_id)
                 except Exception:
                     logger.exception("[%s] Pending write failed during shutdown", self.worker_id)
-            write_executor.shutdown(wait=True)
+            # A write that already outlasted its bound is not waited for a second time.
+            if write_stuck:
+                write_executor.shutdown(wait=False, cancel_futures=True)
+            else:
+                write_executor.shutdown(wait=True)
             logger.info("[%s] Discovery worker stopping (processed %d files)", self.worker_id, files_processed)
             db.app.update_health(self.worker_id, status="stopping", last_seen=now_ms().value)
             try:

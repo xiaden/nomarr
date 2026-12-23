@@ -1,0 +1,6 @@
+# CPU-only overlay: drops the GPU reservation from compose.yaml.
+# Use it with:  docker compose -f compose.yaml -f compose.cpu.yaml up -d
+services:
+  nomarr:
+    # `!reset` removes the reservation; an empty mapping would merge with it.
+    deploy: !reset {}

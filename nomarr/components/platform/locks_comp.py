@@ -30,7 +30,8 @@ def acquire_distributed_lock(
     if existing is not None:
         if existing.expires_at >= now and existing.holder != holder:
             return False
-        db.app.remove_lock(lock_type, resource_id)
+        # Only the row that was read is removed: a lock another worker took over meanwhile stays.
+        db.app.remove_lock_if_held(existing)
 
     try:
         if not db.app.acquire_lock(
@@ -55,27 +56,14 @@ def release_distributed_lock(db: Database, lock_type: str, resource_id: str, hol
     if existing is None or existing.holder != holder:
         return False
 
-    db.app.remove_lock(lock_type, resource_id)
-    remaining = db.app.get_lock(lock_type, resource_id)
-    return remaining is None or remaining.holder != holder
+    return db.app.remove_lock_if_held(existing)
 
 
-def reap_stale_locks(db: Database, worker_id: str, stale_after_ms: int) -> None:
-    """Delete stale vector-promotion locks older than the provided age threshold."""
-    stale_threshold = float(now_ms().value - stale_after_ms)
-    stale_locks = db.app.list_locks()
-    for lock in stale_locks:
-        if lock.lock_type != "vector_promotion":
+def reap_stale_locks(db: Database, worker_id: str) -> None:
+    """Delete vector-promotion locks whose lifetime has run out; a live lock is never touched."""
+    now = float(now_ms().value)
+    for lock in db.app.list_locks():
+        if lock.lock_type != "vector_promotion" or lock.expires_at >= now:
             continue
-        if lock.acquired_at >= stale_threshold:
-            continue
-
-        current = db.app.get_lock(lock.lock_type, lock.resource_id)
-        if current is None or current.lock_type != "vector_promotion":
-            continue
-        if current.acquired_at >= stale_threshold:
-            continue
-
-        db.app.remove_lock(lock.lock_type, lock.resource_id)
-        resource_id = lock.resource_id
-        logger.warning("[locks] %s reaped stale promotion lock for %s", worker_id, resource_id)
+        if db.app.remove_lock_if_held(lock):
+            logger.warning("[locks] %s reaped expired promotion lock for %s", worker_id, lock.resource_id)

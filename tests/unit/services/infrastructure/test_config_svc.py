@@ -70,7 +70,7 @@ class TestCoerceValue:
     @pytest.mark.unit
     @pytest.mark.parametrize(
         ("key", "value"),
-        [("calibrate_heads", "maybe"), ("vector_group_size", "lots"), ("pp_half_life_days", "soon")],
+        [("calibrate_heads", "maybe"), ("format_target_kbps", "lots"), ("pp_half_life_days", "soon")],
     )
     def test_rejects_unparseable_typed_values(self, key: str, value: str) -> None:
         """A typed setting never caches a string it could not parse (issue #185)."""
@@ -258,11 +258,11 @@ class TestSet:
         service = _make_service()
         with patch.object(service, "_write_to_db"):
             service.set("calibrate_heads", "false")
-            service.set("vector_group_size", "25")
+            service.set("format_target_kbps", "192")
             service.set("pp_half_life_days", "12.5")
 
         assert service.get("calibrate_heads") is False
-        assert service.get("vector_group_size") == 25
+        assert service.get("format_target_kbps") == 192
         assert service.get("pp_half_life_days") == 12.5
 
     @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
@@ -420,3 +420,68 @@ class TestSecretsAtRest:
 
         assert service._cache["navidrome_api_password"] == ""
         assert [call.args[0] for call in app.remove_config_option.call_args_list] == ["navidrome_api_password"]
+
+
+class TestSeededAndLoadedValuesAreTyped:
+    """Values from a file, the environment or the database take their setting's declared type."""
+
+    _SPEC = "20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch"
+
+    @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_environment_spellings_load_as_typed_values_and_text_stays_text(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service = _make_service()
+        monkeypatch.setenv("NOMARR_LIDARR_ENABLED", "no")
+        monkeypatch.setenv("NOMARR_TAGGER_WORKER_COUNT", "3")
+        monkeypatch.setenv("NOMARR_NAVIDROME_API_USER", "12345678")
+        stored: dict[str, str] = {}
+
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            app = mock_database.return_value.app
+            app.list_config_options = MagicMock(
+                side_effect=lambda: [ConfigOption(key=f"config_{k}", value=v) for k, v in stored.items()]
+            )
+            app.set_config_option = MagicMock(side_effect=lambda k, v: stored.__setitem__(k, v))
+            monkeypatch.setattr(service, "_load_yaml", MagicMock(return_value={}))
+            service._bootstrap_and_load()
+
+        assert service._cache["lidarr_enabled"] is False
+        assert service._cache["tagger_worker_count"] == 3
+        assert service._cache["navidrome_api_user"] == "12345678"
+
+    @pytest.mark.spec(_SPEC)
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_a_value_the_setting_cannot_hold_is_not_stored_and_the_default_is_used(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service = _make_service()
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"tagger_worker_count": "auto"}))
+        stored: dict[str, str] = {}
+
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            app = mock_database.return_value.app
+            app.list_config_options = MagicMock(
+                side_effect=lambda: [ConfigOption(key=f"config_{k}", value=v) for k, v in stored.items()]
+            )
+            app.set_config_option = MagicMock(side_effect=lambda k, v: stored.__setitem__(k, v))
+            service._bootstrap_and_load()
+
+        assert service._cache["tagger_worker_count"] is None
+        assert service.get_worker_count() == 1
+
+    @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    def test_a_numeric_first_admin_password_stays_text(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service = _make_service()
+        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"admin_password": 12345678}))
+
+        with patch("nomarr.services.config_svc.Database") as mock_database:
+            mock_database.return_value.app.list_config_options = MagicMock(return_value=[])
+            service._bootstrap_and_load()
+
+        assert service._cache["admin_password"] == "12345678"

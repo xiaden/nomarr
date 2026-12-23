@@ -29,6 +29,13 @@ _DEFAULTS = DynamicConfig()
 _MAX_WORKERS = 16
 
 
+def _refuse_when_files_are_off_limits(library: Library) -> None:
+    """Raise ValueError for a library set not to change files: conversion replaces and deletes them."""
+    if library.file_write_mode == "none":
+        msg = f"Library {library.name!r} is set not to change files, so Nomarr will not rewrite or delete its files"
+        raise ValueError(msg)
+
+
 class FormatConversionFacade:
     """Curate's format conversion: settings → policy, dry run, job control, re-acquire list."""
 
@@ -65,10 +72,12 @@ class FormatConversionFacade:
         """Start converting *library* (or *folder* in it); returns the job's task id.
 
         Raises:
-            ValueError: Invalid settings, or a conversion is already running.
+            ValueError: Invalid settings, a conversion is already running, or the library
+                is set not to change files.
             LibraryOperationConflict: The library is busy (scanning, writing tags).
 
         """
+        _refuse_when_files_are_off_limits(library)
         workers = min(_MAX_WORKERS, max(1, int(self._config.get("format_workers", _DEFAULTS.format_workers) or 1)))
         return self._pipeline.start_format_conversion(library, self.policy(), folder=folder, workers=workers)
 
@@ -76,10 +85,12 @@ class FormatConversionFacade:
         """Start removing other containers' fields (``major_brand``, ``iTunSMPB``…) from the files' tags.
 
         Raises:
-            ValueError: A conversion or tag clean is already running.
+            ValueError: A conversion or tag clean is already running, or the library is
+                set not to change files.
             LibraryOperationConflict: The library is busy (scanning, writing tags).
 
         """
+        _refuse_when_files_are_off_limits(library)
         return self._pipeline.start_container_tag_clean(library, folder=folder)
 
     def cancel(self, library: Library) -> bool:

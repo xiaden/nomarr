@@ -119,9 +119,7 @@ def build_track_descriptor(carrier: TaggedSong, locator: SongIdentity) -> TrackD
 def _candidate_songs(db: Database, seeds: Sequence[TrackDescriptor]) -> list[list[Song]]:
     """Candidate songs per seed: same title ignoring case, else (no title) the exact artist tag.
 
-    Titles are looked up in one query; a title the batch misses falls back to
-    the single ILIKE search, so case folding Postgres and Python disagree on
-    still resolves.
+    All titles are looked up in one query; a title it does not find has no candidates.
     """
     titled = {seed["title"].lower() for seed in seeds if seed.get("title", "")}
     by_title = db.library.find_songs_with_tag_values_ci("title", titled) if titled else {}
@@ -129,9 +127,7 @@ def _candidate_songs(db: Database, seeds: Sequence[TrackDescriptor]) -> list[lis
     for seed in seeds:
         title = seed.get("title", "")
         if title:
-            songs = by_title.get(title.lower())
-            if songs is None:
-                songs = db.library.find_songs_with_tag_pattern("title", title, limit=None)
+            songs = by_title.get(title.lower(), ())
         elif seed.get("artist", ""):
             songs = db.library.find_songs_with_tag(TagRef(name="artist", value=seed["artist"]), limit=None)
         else:

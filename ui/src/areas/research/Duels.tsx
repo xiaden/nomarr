@@ -219,7 +219,12 @@ export function DuelsTab() {
     mutationFn: async () => unwrap(await api.POST("/api/web/research/duels/reveal")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
-  if (!state.data) return null;
+  if (!state.data)
+    return state.isError ? (
+      <Status kind="error">{state.error.message}</Status>
+    ) : (
+      <Status kind="loading">Loading…</Status>
+    );
   const { experiment, result, history } = state.data;
   return (
     <div className="flex flex-col gap-4">

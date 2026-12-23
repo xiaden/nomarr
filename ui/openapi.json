@@ -9853,20 +9853,6 @@
       "description": "Backbone identifier (e.g., 'effnet', 'yamnet')",
       "title": "Backbone Id",
       "type": "string"
-     },
-     "nlists": {
-      "anyOf": [
-       {
-        "maximum": 5000.0,
-        "minimum": 10.0,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Number of HNSW graph lists (auto-calculated if omitted)",
-      "title": "Nlists"
      }
     },
     "required": [
@@ -9909,20 +9895,6 @@
       "description": "Backbone identifier (e.g., 'effnet', 'yamnet')",
       "title": "Backbone Id",
       "type": "string"
-     },
-     "nlists": {
-      "anyOf": [
-       {
-        "maximum": 5000.0,
-        "minimum": 10.0,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Number of Voronoi cells (auto-calculated if omitted)",
-      "title": "Nlists"
      }
     },
     "required": [
@@ -11224,7 +11196,7 @@
   },
   "/api/web/analytics/tag-co-occurrences": {
    "post": {
-    "description": "Get tag co-occurrence matrix for arbitrary tag sets.\n\nComputes a matrix where matrix[j][i] = count of files having both x[i] and y[j].\nMaximum 16x16 matrix size. Inputs exceeding limits are trimmed with warning.\nOptionally filtered by library name.",
+    "description": "Get tag co-occurrence matrix for arbitrary tag sets.\n\nComputes a matrix where matrix[j][i] = count of files having both x[i] and y[j].\nEach axis takes at most ``TAG_MATRIX_MAX_AXIS_SPECS`` tags; longer requests are rejected by the request model.\nOptionally filtered by library name.",
     "operationId": "web_analytics_tag_co_occurrences_api_web_analytics_tag_co_occurrences_post",
     "parameters": [
      {
@@ -17782,8 +17754,26 @@
   },
   "/api/web/tag-curation/commit": {
    "post": {
-    "description": "Commit pending tag writes to files.",
+    "description": "Commit pending tag writes to files; the overwrite decision is in the JSON body only.",
     "operationId": "commit_pending_tags_api_web_tag_curation_commit_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "overwrite",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Overwrite"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -18266,56 +18256,6 @@
     "summary": "Get Tag Songs",
     "tags": [
      "Tag Curation"
-    ]
-   }
-  },
-  "/api/web/tag/remove": {
-   "delete": {
-    "description": "Remove all namespaced tags from an audio file (web UI proxy).",
-    "operationId": "web_remove_tags_api_web_tag_remove_delete",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "path",
-      "required": true,
-      "schema": {
-       "title": "Path",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Web Remove Tags Api Web Tag Remove Delete",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Web Remove Tags",
-    "tags": [
-     "Tag"
     ]
    }
   },

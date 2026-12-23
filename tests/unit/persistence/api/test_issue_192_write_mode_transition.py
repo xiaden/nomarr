@@ -42,6 +42,14 @@ class _Scalar:
         return self._value
 
 
+class _Mode:
+    def __init__(self, mode: str) -> None:
+        self._mode = mode
+
+    def scalar(self) -> str:
+        return self._mode
+
+
 class _Rows:
     def __init__(self, rows: list[dict[str, object]]) -> None:
         self._rows = rows
@@ -116,6 +124,8 @@ class _ModeChangeSession:
             stale = [song for song, state in self._store.assignments.items() if state == "tags_current"]
             self._pending_stale = stale
             return _ReturningIds(stale)
+        if sql.lstrip().startswith("SELECT") and "libraries.file_write_mode" in sql:
+            return _Mode(self._store.mode)
         if "UPDATE libraries" in sql:
             if "mode" in self._fail_on:
                 raise RuntimeError("mode update failed")
@@ -246,3 +256,17 @@ def test_change_write_mode_with_no_current_songs_still_commits_mode() -> None:
     assert affected == 0
     assert session.commits == 1
     assert store.mode == "minimal"
+
+
+@pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
+def test_requesting_the_mode_already_set_marks_no_song_for_rewriting() -> None:
+    store = _Store(mode="minimal")
+    regions, session = _make_regions(store)
+
+    affected = regions.change_write_mode(_LIBRARY, "minimal")
+
+    assert affected == 0
+    assert set(store.assignments.values()) == {"tags_current"}
+    assert not any(
+        "UPDATE libraries" in sql or "DELETE FROM song_state_assignments" in sql for sql in session.statements
+    )

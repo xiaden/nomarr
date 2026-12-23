@@ -134,7 +134,8 @@ export function HeadThresholds() {
     queryKey: ["research", "thresholds"],
     queryFn: async () => unwrap(await api.GET("/api/web/calibration/thresholds")),
   });
-  if (!list.data) return null;
+  if (!list.data)
+    return list.isError ? <Status kind="error">{list.error.message}</Status> : <Status kind="loading">Loading…</Status>;
   return (
     <div>
       <Explain id="research.thresholds" title="How tiers are decided">

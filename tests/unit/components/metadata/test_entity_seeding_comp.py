@@ -80,3 +80,16 @@ class TestExtractEntityTagMapping:
         mapping = extract_entity_tag_mapping({"artist": "A", "album_artist": "Various Artists"})
 
         assert mapping["album_artist"] == ["Various Artists"]
+
+
+@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.unit
+def test_a_value_longer_than_the_tag_column_is_cut_so_the_song_still_hydrates() -> None:
+    """A 300-character credit list must not fail the song's hydration for good."""
+    from nomarr.helpers.constants.file_tags import TAG_VALUE_MAX_LENGTH
+
+    long_credit = "A" * 300
+    mapping = extract_entity_tag_mapping({"artist": "Short", "album": long_credit})
+
+    assert mapping["album"] == ["A" * TAG_VALUE_MAX_LENGTH]
+    assert mapping["artist"] == ["Short"]

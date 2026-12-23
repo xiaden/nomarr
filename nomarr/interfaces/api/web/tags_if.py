@@ -1,4 +1,4 @@
-"""Tag viewing endpoints for web UI."""
+"""Tag viewing endpoint for web UI."""
 
 import asyncio
 import logging
@@ -29,19 +29,3 @@ async def web_show_tags(
     except RuntimeError as e:
         logger.exception(f"[Web API] Error reading tags from {path}")
         raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to read tags")) from e
-
-
-@router.delete("/remove", dependencies=[Depends(verify_session)])
-async def web_remove_tags(
-    path: str, tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)]
-) -> dict[str, Any]:
-    """Remove all namespaced tags from an audio file (web UI proxy)."""
-    try:
-        namespace = tagging_service.namespace
-        result = await asyncio.to_thread(tagging_service.remove_file_tags, path, namespace)
-        return {"path": path, "namespace": namespace, "removed_tags": result.removed_tags}
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid file path") from None
-    except RuntimeError as e:
-        logger.exception(f"[Web API] Error removing tags from {path}")
-        raise HTTPException(status_code=500, detail=sanitize_exception_message(e, "Failed to remove tags")) from e

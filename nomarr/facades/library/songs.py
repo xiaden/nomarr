@@ -229,7 +229,7 @@ class LibrarySongsMixin:
         Args:
             library: Domain ``Library`` (natural identity) to scope the operation.
             songs: Optional subset of semantic ``SongIdentity`` locators to retry.
-                If None, retries all errored songs.
+                If None, retries all errored songs; an empty list retries none.
 
         Returns:
             RetryErroredResult: ``changed_songs`` (errored songs reset for retry),
@@ -244,11 +244,15 @@ class LibrarySongsMixin:
         errored = get_errored_song_ids(self.db, library, limit=None)
         missing = 0
         unchanged = 0
-        if songs:
+        if songs is not None:
             requested = list(dict.fromkeys(songs))
             allowed = set(requested)
             errored = [locator for locator in errored if locator in allowed]
-            found = {song.normalized_path for song in self.db.library.list_songs_by_identity(requested)}
+            found = (
+                {song.normalized_path for song in self.db.library.list_songs_by_identity(requested)}
+                if requested
+                else set()
+            )
             missing = sum(1 for locator in requested if locator.normalized_path not in found)
             unchanged = len(requested) - missing - len(errored)
         if errored:

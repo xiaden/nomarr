@@ -15,7 +15,12 @@ import pytest
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import (
+    CalibrationMoodMarker,
+    MoodAssignments,
+    SongTagAssignment,
+    TagRef,
+)
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -54,15 +59,10 @@ class TestTagIncidence:
     def test_library_scope_counts_only_that_librarys_songs(self, db, seed_data) -> None:
         # Spec: with a library, only its songs' assignments are returned; song_count counts those songs.
         lib1, lib2 = _libraries(seed_data)
-        _tag_all(
-            db,
-            seed_data,
-            [
-                [_tag("nom:mood-regular", "happy")],
-                [_tag("nom:mood-regular", "calm")],
-                [_tag("nom:mood-regular", "happy")],
-            ],
-        )
+        for song, mood in zip(seed_data["song_identities"], ("happy", "calm", "happy"), strict=True):
+            db.library.tags.replace_mood_tags(
+                song, MoodAssignments(regular=(mood,)), CalibrationMoodMarker.uncalibrated()
+            )
         happy = TagRef("nom:mood-regular", "happy", "nom")
         calm = TagRef("nom:mood-regular", "calm", "nom")
 

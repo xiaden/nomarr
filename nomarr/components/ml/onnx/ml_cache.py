@@ -207,7 +207,8 @@ class ONNXModelCache:
 
         Setting to ``True`` loads all unloaded sessions.  Models that are
         rejected by the VRAM coordinator (GPU headroom exhausted) are
-        automatically retried on CPU.  Worker identity and database are
+        automatically retried on CPU; a fused graph that cannot be loaded is
+        replaced by its separate models.  Worker identity and database are
         retrieved from the process-local registry; no arguments required.
 
         After the tagging models, :attr:`vibe` is loaded on the cache's device only; a GPU the
@@ -223,6 +224,15 @@ class ONNXModelCache:
     def warm(self, value: bool) -> None:
         if value:
             loaded = 0
+            for backbone, pipeline in list(self.pipelines.items()):
+                if pipeline._session is not None:
+                    continue
+                try:
+                    pipeline.device = self._device
+                    loaded += 1
+                except Exception:
+                    logger.warning("[cache] Fused graph of %s failed to load", backbone, exc_info=True)
+                    self.drop_pipeline(backbone)
             for m in self._all_models():
                 if m._session is not None:
                     continue

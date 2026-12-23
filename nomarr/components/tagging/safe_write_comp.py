@@ -89,6 +89,12 @@ class SafeWriteResult:
         return None
 
 
+def _identity(path: Path) -> tuple[int, int, int]:
+    """What changes when another program edits or replaces the file: mtime, size and inode."""
+    stat = os.stat(path)
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
 @dataclass
 class _AudioProperties:
     """Probed audio properties for sanity comparison."""
@@ -239,7 +245,9 @@ def safe_write_tags(
 
     # Pre-flight: abort if file was modified externally since caller read it
     try:
-        actual_mtime_ms = int(os.stat(original_path).st_mtime * 1000)
+        before = os.stat(original_path)
+        actual_mtime_ms = int(before.st_mtime * 1000)
+        seen = (before.st_mtime_ns, before.st_size, before.st_ino)
     except OSError as exc:
         logger.exception(f"[tagging] Failed to stat original file: {exc}")
         return SafeWriteResult(
@@ -266,8 +274,8 @@ def safe_write_tags(
     use_hardlink = _supports_hardlinks(original_path, temp_folder)
 
     if use_hardlink:
-        return _safe_write_hardlink(original_path, library_root, temp_folder, filename, original_props, write_fn)
-    return _safe_write_fallback(original_path, library_root, original_props, write_fn)
+        return _safe_write_hardlink(original_path, library_root, temp_folder, filename, original_props, write_fn, seen)
+    return _safe_write_fallback(original_path, library_root, original_props, write_fn, seen)
 
 
 def _safe_write_hardlink(
@@ -277,6 +285,7 @@ def _safe_write_hardlink(
     filename: str,
     original_props: _AudioProperties,
     write_fn: Callable[[Path], None],
+    seen: tuple[int, int, int],
 ) -> SafeWriteResult:
     """Safe write using the atomic hardlink backup-link swap."""
     temp_path = temp_folder / f"{uuid.uuid4().hex}_{filename}"
@@ -313,6 +322,13 @@ def _safe_write_hardlink(
         # it vanished, abort and preserve the backup (never restore/delete a `.bak`).
         if not original_path.exists():
             return SafeWriteResult(success=False, outcome="write_failed")
+
+        # Copying, writing and probing take a while on a network mount: another program may
+        # have changed the song since the check above. Its copy is then newer than ours.
+        if _identity(original_path) != seen:
+            with contextlib.suppress(OSError):
+                discard_backup(library_root, backup_path)
+            return SafeWriteResult(success=False, outcome="modified_externally")
 
         try:
             os.replace(temp_path, original_path)
@@ -367,6 +383,7 @@ def _safe_write_fallback(
     library_root: Path,
     original_props: _AudioProperties,
     write_fn: Callable[[Path], None],
+    seen: tuple[int, int, int],
 ) -> SafeWriteResult:
     """Safe write through a temp copy (work folder, or beside the song on another mount) + ``os.replace``."""
     try:
@@ -388,6 +405,10 @@ def _safe_write_fallback(
         if _check_audio_properties(original_props, after_props):
             return SafeWriteResult(success=False, outcome="audio_sanity_failed")
         logger.debug("[tagging] Audio properties verified")
+
+        # Another program may have changed the song while we copied and wrote.
+        if _identity(original_path) != seen:
+            return SafeWriteResult(success=False, outcome="modified_externally")
 
         # Step 4: Atomic same-directory replace (no unlink-before-rename window)
         os.replace(temp_path, original_path)

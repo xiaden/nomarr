@@ -24,6 +24,14 @@ export function NextStepLine({ step, libraryCount }: { step: NextStep; libraryCo
     case "working":
       body = <p>Nomarr is working on {step.names.join(", ")}. Nothing for you to do; progress is below.</p>;
       break;
+    case "stopped":
+      body = (
+        <p>
+          {step.names.join(", ")} {step.names.length === 1 ? "isn't" : "aren't"} finished, and nothing is running. The
+          library card below says where it stopped.
+        </p>
+      );
+      break;
     case "scan":
       body = (
         <>

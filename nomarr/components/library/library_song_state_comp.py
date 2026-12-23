@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.constants.db_batches import SONG_INSERT_BATCH
 from nomarr.helpers.constants.file_states import (
     AXIS_PAIRS,
     STATE_CALIBRATED,
@@ -14,7 +15,6 @@ from nomarr.helpers.constants.file_states import (
     STATE_NOT_ERRORED,
     STATE_NOT_HYDRATED,
     STATE_NOT_PROCESSED,
-    STATE_NOT_WRITTEN,
     STATE_PROCESSED,
 )
 
@@ -65,7 +65,9 @@ def transition_song_state(db: Database, songs: Sequence[SongIdentity], from_stat
 
     unique_songs = list(dict.fromkeys(songs))
     # The facade owns locator resolution, assignment transaction, and axis-safe mutation.
-    db.app.transition_song_states(unique_songs, from_state, to_state)
+    # One transaction per bounded chunk keeps a library-wide move inside the statement and row-lock limits.
+    for start in range(0, len(unique_songs), SONG_INSERT_BATCH):
+        db.app.transition_song_states(unique_songs[start : start + SONG_INSERT_BATCH], from_state, to_state)
 
 
 def _library_identity(library: Library) -> LibraryIdentity | None:
@@ -131,11 +133,16 @@ def discover_next_untagged_file(
 
 
 def count_untagged_files(db: Database, library: Library | None = None) -> int:
-    """Count semantic candidates in the ``not_processed`` state (one query)."""
+    """Count the songs still waiting for analysis: not processed and not errored (one query).
+
+    Workers never claim an errored song, so counting one would keep its library in analysis forever.
+    """
     library_identity = _library_identity(library) if library is not None else None
     if library is not None and library_identity is None:
         return 0
-    return db.library.count_songs_with_state(STATE_NOT_PROCESSED, library=library_identity)
+    return db.library.count_songs_with_state(
+        STATE_NOT_PROCESSED, excluding_states=(STATE_ERRORED,), library=library_identity
+    )
 
 
 def discover_next_file_needing_tags(
@@ -145,11 +152,6 @@ def discover_next_file_needing_tags(
 ) -> SongStateCandidate | None:
     """Find the next semantic candidate needing audio tag extraction (one query)."""
     return _next_candidate(db, STATE_NOT_HYDRATED, library, exclude_claimed=exclude_claimed)
-
-
-def count_pending_tag_writes(db: Database) -> int:
-    """Count songs still waiting for tag writeback."""
-    return db.app.count_songs_with_state(STATE_NOT_WRITTEN)
 
 
 def get_errored_song_ids(db: Database, library: Library, limit: int | None = 500) -> list[SongIdentity]:
@@ -231,7 +233,9 @@ def bulk_set_not_hydrated(db: Database, library: Library | None = None) -> int:
     if not identities:
         return 0
 
-    memberships = db.app.song_state_memberships(identities)
+    memberships: dict[SongIdentity, set[str]] = {}
+    for start in range(0, len(identities), SONG_INSERT_BATCH):
+        memberships.update(db.app.song_state_memberships(identities[start : start + SONG_INSERT_BATCH]))
     to_transition = [song for song in identities if STATE_HYDRATED in memberships.get(song, set())]
     to_add = [
         song
@@ -242,8 +246,8 @@ def bulk_set_not_hydrated(db: Database, library: Library | None = None) -> int:
 
     if to_transition:
         transition_song_state(db, to_transition, STATE_HYDRATED, STATE_NOT_HYDRATED)
-    if to_add:
-        db.app.set_song_state(to_add, STATE_NOT_HYDRATED)
+    for start in range(0, len(to_add), SONG_INSERT_BATCH):
+        db.app.set_song_state(to_add[start : start + SONG_INSERT_BATCH], STATE_NOT_HYDRATED)
     if to_recover:
         transition_song_state(db, to_recover, STATE_ERRORED, STATE_NOT_ERRORED)
 

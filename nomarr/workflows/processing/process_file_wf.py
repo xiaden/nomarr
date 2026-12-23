@@ -195,7 +195,7 @@ def process_file_workflow(
     # and every head's scores in one call. If it fails, the cache falls back to the separate
     # models and this song's backbone runs the usual way below.
     pipeline_outputs: dict[str, PipelineOutputs] = {}
-    pipeline_errors: dict[str, str] = {}
+    pipeline_too_short: dict[str, str] = {}
     for backbone in [bb for bb in cache.pipelines if bb in heads_by_backbone]:
         t_pipeline = internal_ms()
         try:
@@ -206,26 +206,30 @@ def process_file_workflow(
             continue
         timings[f"pipeline_{backbone}"] = internal_ms().value - t_pipeline.value
         if outputs is None:
-            pipeline_errors[backbone] = f"No patches produced for backbone {backbone!r} — audio may be too short"
+            pipeline_too_short[backbone] = f"No patches produced for backbone {backbone!r} — audio may be too short"
         else:
             pipeline_outputs[backbone] = outputs
     separate = {
-        bb: heads for bb, heads in heads_by_backbone.items() if bb not in pipeline_outputs and bb not in pipeline_errors
+        bb: heads
+        for bb, heads in heads_by_backbone.items()
+        if bb not in pipeline_outputs and bb not in pipeline_too_short
     }
     embed_result = (
         compute_backbone_embeddings(cache, separate, shared_audio.waveform) if separate else BackboneEmbeddingResult()
     )
     timings.update(embed_result.timings)
-    embed_result.errors.update(pipeline_errors)
+    embed_result.too_short.update(pipeline_too_short)
     embed_result.embeddings.extend(
         BackboneEmbedding(backbone=bb, heads=heads_by_backbone[bb], embeddings=out.embeddings)
         for bb, out in pipeline_outputs.items()
     )
 
-    # Mark skipped heads from failed backbones
-    for bb, error_message in embed_result.errors.items():
-        for head in heads_by_backbone[bb]:
-            all_head_results[head.meta.name] = {"status": "skipped", "reason": error_message}
+    # Too short for a backbone: its heads are skipped. A backbone that failed: its heads are errors, never "skipped",
+    # or the song would count as analysed and nobody would try it again.
+    for status, reasons in (("skipped", embed_result.too_short), ("error", embed_result.errors)):
+        for bb, reason in reasons.items():
+            for head in heads_by_backbone[bb]:
+                all_head_results[head.meta.name] = {"status": status, "reason": reason}
 
     # Process head predictions sequentially (cheap, mutates shared state)
     head_thresholds = load_head_thresholds(db)
@@ -289,6 +293,8 @@ def process_file_workflow(
             )
         # Some heads failed (not skipped) - this is an error
         msg = "No heads produced decisions; refusing to write tags"
+        if embed_result.errors:
+            msg += f" (failed backbones: {embed_result.errors})"
         raise RuntimeError(msg)
     # Text search's vector of the song: the 32 kHz decode made above (the heads' backbones read 16 kHz).
     # Best effort: whatever goes wrong here, the song's tags are still written.
@@ -362,6 +368,7 @@ def process_file_workflow(
                 )
                 for backbone in sorted(set(backbone_vector_commands) | set(embedding_streams))
             ],
+            failed_backbones=dict(embed_result.errors),
         )
     elapsed_ms = internal_ms().value - start_all.value
     elapsed = round(elapsed_ms / 1000, 2)

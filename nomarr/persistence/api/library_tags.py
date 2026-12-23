@@ -41,6 +41,7 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import (
     TagCleanupResult,
     TagRef,
     TagUsage,
+    is_nomarr_owned_tag,
 )
 from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 from nomarr.persistence.mappers.song_tag_mapper import (
@@ -435,15 +436,14 @@ class LibraryTagsDb:
 
     def count_tag_co_occurrence(
         self,
-        x_specs: Sequence[tuple[str, str | None, bool]],
-        y_specs: Sequence[tuple[str, str | None, bool]],
+        x_specs: Sequence[tuple[str, str | None]],
+        y_specs: Sequence[tuple[str, str | None]],
         library: LibraryIdentity | None = None,
     ) -> list[list[int]]:
         """``matrix[j][i]`` = songs carrying both ``x_specs[i]`` and ``y_specs[j]``, counted in SQL.
 
-        A spec is ``(name, value, contains)`` as in the repository: ``value`` ``None``
-        is any value; *contains* is a ``nom``-namespace substring match. An unknown
-        library counts nothing.
+        A spec is ``(name, value)`` as in the repository: ``value`` ``None`` is any value.
+        An unknown library counts nothing.
         """
         library_id: int | None = None
         if library is not None:
@@ -463,9 +463,9 @@ class LibraryTagsDb:
         row = self._library_repo.get_library_by_uuid(library.library_uuid)
         return 0 if row is None else self._song_tag_repo.count_distinct_values_in_library(name, int(row["id"]))
 
-    def tag_values_by_song_signature(self, names: Collection[str]) -> tuple[int, int]:
-        """A cheap fingerprint of ``list_tag_values_by_song(names)``: equal fingerprints mean the same answer."""
-        return self._song_tag_repo.values_by_song_signature(names, namespace="default")
+    def tag_values_by_song_signature(self, names: Collection[str], *, namespace: str = "default") -> tuple[int, int]:
+        """A cheap fingerprint of ``list_tag_values_by_song`` for the same arguments: equal ones mean the same answer."""
+        return self._song_tag_repo.values_by_song_signature(names, namespace=namespace)
 
     def find_songs_with_tag_values_ci(
         self,
@@ -504,6 +504,9 @@ class LibraryTagsDb:
         song_id = self._resolve_song_id(song)
         if song_id is None:
             return
+        # The mood owner's tiers and head scores are never part of an edit: the caller read the
+        # song earlier, and analysis may have published newer ones since.
+        assignments = [a for a in assignments if not (a.namespace == "nom" and is_nomarr_owned_tag(a.name))]
         tag_rows = [
             {"namespace": _ordinary_namespace(a.namespace), "name": a.name, "value": str(a.value)} for a in assignments
         ]
@@ -519,7 +522,7 @@ class LibraryTagsDb:
         ]
         # Repo-owned short transaction: commits the pending tag inserts from
         # get_or_create_tags_batch together with the edge replacement.
-        self._song_tag_repo.replace_song_tags(song_id, edges)
+        self._song_tag_repo.replace_song_tags(song_id, edges, keep_nomarr_owned=True)
 
     def replace_mood_tags(
         self,

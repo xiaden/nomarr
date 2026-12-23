@@ -165,3 +165,24 @@ class TestHandleFrameParsing:
 
         # Status should remain pending
         assert monitor.get_status("test:component:0") == "pending"
+
+
+@pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "[1]",
+        "null",
+        "5",
+        '{"status": "recovering", "recover_for_s": "abc"}',
+        '{"status": "recovering", "recover_for_s": true}',
+    ],
+)
+def test_a_frame_that_is_not_an_object_or_has_a_bad_duration_is_ignored(payload: str) -> None:
+    from nomarr.services.health_monitor_svc import HealthMonitorConfig, HealthMonitorService
+
+    monitor = HealthMonitorService(cfg=HealthMonitorConfig(), db=None)
+    monitor.register_component(component_id="c", handler=MagicMock(), pipe_conn=MagicMock(), policy=ComponentPolicy())
+
+    monitor._handle_frame("c", HEALTH_FRAME_PREFIX + payload)  # must not raise

@@ -46,7 +46,7 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
     # No published port: Nomarr reaches the database over the compose network
-    # (nomarr-postgres:5432). compose.override.yaml publishes it on 127.0.0.1 for local dev.
+    # (nomarr-postgres:5432). compose.dev.yaml publishes it on 127.0.0.1 for local development.
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nomarr"]

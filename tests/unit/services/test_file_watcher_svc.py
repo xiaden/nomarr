@@ -19,6 +19,7 @@ from watchdog.observers import Observer
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.fs_contract import fact_from_error
+from nomarr.helpers.time_helper import internal_s
 from nomarr.services import file_watcher_svc as file_watcher_svc_module
 from nomarr.services.file_watcher_svc import (
     FileWatcherService,
@@ -696,3 +697,109 @@ class TestRootPresenceContract:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+@pytest.mark.unit
+class TestWatcherSelfRepair:
+    """A watcher that could not start, or died, is brought back without a settings change."""
+
+    @staticmethod
+    def _service(monkeypatch: pytest.MonkeyPatch) -> FileWatcherService:
+        monkeypatch.setattr(file_watcher_svc_module, "WATCHER_RESYNC_SECONDS", 0.1)
+        return FileWatcherService(
+            db=MagicMock(), pipeline=MagicMock(), debounce_seconds=0.05, polling_interval_seconds=0.05
+        )
+
+    @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    def test_a_root_that_was_not_mounted_at_startup_is_watched_once_it_appears(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service = self._service(monkeypatch)
+        unmounted = FilesystemError(
+            "Library path is not accessible", fact=fact_from_error(FileNotFoundError(errno.ENOENT, "x"), path="/music")
+        )
+        starts: list[str] = []
+
+        def start(library_id: str) -> None:
+            starts.append(library_id)
+            if len(starts) == 1:
+                raise unmounted
+            service.observers[library_id] = MagicMock()
+            service.observers[library_id].is_alive.return_value = True
+            service.observers[library_id].emitters = ()
+            service._watching[library_id] = ("event", "/music")
+
+        service.start_watching_library = start  # type: ignore[method-assign]
+        try:
+            with patch.object(
+                file_watcher_svc_module,
+                "list_watchable_libraries",
+                return_value=[{"id": "Main", "watch_mode": "event", "root_path": "/music"}],
+            ):
+                service.sync_watchers()
+                assert "Main" not in service.observers
+                deadline = internal_s().value + 5
+                while "Main" not in service.observers and internal_s().value < deadline:
+                    time.sleep(0.02)
+                assert "Main" in service.observers
+        finally:
+            service.stop_all()
+
+    @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    def test_a_watcher_that_died_is_replaced(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service = self._service(monkeypatch)
+        dead = MagicMock()
+        dead.is_alive.return_value = False
+        service.observers["Main"] = dead
+        service._watching["Main"] = ("event", "/music")
+        service.start_watching_library = MagicMock()  # type: ignore[method-assign]
+        try:
+            with patch.object(
+                file_watcher_svc_module,
+                "list_watchable_libraries",
+                return_value=[{"id": "Main", "watch_mode": "event", "root_path": "/music"}],
+            ):
+                service.sync_watchers()
+        finally:
+            service.stop_all()
+
+        dead.stop.assert_called_once()
+        service.start_watching_library.assert_called_once_with("Main")
+
+    @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    def test_stop_all_stops_the_resync(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A clear or delete stops every watcher; none may be restarted behind its back."""
+        service = self._service(monkeypatch)
+        service.start_watching_library = MagicMock()  # type: ignore[method-assign]
+        with patch.object(
+            file_watcher_svc_module,
+            "list_watchable_libraries",
+            return_value=[{"id": "Main", "watch_mode": "event", "root_path": "/music"}],
+        ) as listing:
+            service.sync_watchers()
+            service.stop_all()
+            calls = listing.call_count
+            time.sleep(0.4)
+
+        assert listing.call_count == calls
+
+    def test_a_poll_loop_survives_a_database_error(self) -> None:
+        service = FileWatcherService(db=MagicMock(), pipeline=MagicMock(), polling_interval_seconds=0.05)
+        library = MagicMock()
+        service._db.library.get_library_by_name.side_effect = [RuntimeError("database restarting"), library, library]
+        service._stop_events["Main"] = threading.Event()
+        with patch.object(
+            file_watcher_svc_module,
+            "get_library_watch_config",
+            return_value={"watch_mode": "poll", "is_enabled": True, "root_path": "/music"},
+        ):
+            thread = threading.Thread(target=service._polling_loop, args=("Main",), daemon=True)
+            thread.start()
+            deadline = internal_s().value + 5
+            while service._pipeline.start_scan.call_count == 0 and internal_s().value < deadline:
+                time.sleep(0.02)
+            service._stop_events["Main"].set()
+            thread.join(timeout=5)
+
+        assert service._pipeline.start_scan.call_count >= 1

@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker, SongTagAssignment
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
@@ -17,9 +17,9 @@ _WRITTEN = [
     ("genre", "Rock", "default"),
     ("genre", "Blues", "default"),
     ("artist", "Zed", "default"),
-    ("nom:mood-loose", "Happy", "nom"),
+    ("nom:source", "Happy", "nom"),
     ("genre", "Ambient", "default"),
-    ("nom:mood-loose", "Fringe", "nom"),
+    ("nom:source", "Fringe", "nom"),
 ]
 
 
@@ -38,6 +38,13 @@ def _move_first_rows_to_heap_end(pg_engine, db, song, rows: int) -> None:
             ),
             {"song": song_id, "rows": rows},
         )
+
+
+@pytest.fixture(autouse=True)
+def no_seeded_moods(db, seed_data) -> None:
+    """The seed's moods stay through a tag replace; without them a read returns exactly what the test wrote."""
+    for song in seed_data["song_identities"]:
+        db.library.tags.replace_mood_tags(song, None, CalibrationMoodMarker.uncalibrated())
 
 
 @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")

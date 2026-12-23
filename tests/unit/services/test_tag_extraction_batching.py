@@ -218,3 +218,66 @@ def test_claims_are_released_only_after_the_batch_is_written(monkeypatch: pytest
 
     names = [k for k, _ in h.events]
     assert names == ["batch", "release"]
+
+
+def test_a_database_error_while_claiming_does_not_end_the_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    h = _Harness()
+    worker = h.build(monkeypatch, [_song(0)])
+    real_claim = module.discover_and_claim_file_for_tags
+    calls = [0]
+
+    def claim(db: object, worker_id: str) -> object:
+        calls[0] += 1
+        if calls[0] == 1:
+            raise RuntimeError("connection lost")
+        return real_claim(db, worker_id)
+
+    monkeypatch.setattr(module, "discover_and_claim_file_for_tags", claim)
+    waits: list[float] = []
+    monkeypatch.setattr(worker, "_wait_unless_interrupted", waits.append)
+    worker.run()
+
+    assert h.kinds("batch") == [["track0.flac"]]  # the song was hydrated after the outage
+    assert waits == [module.TAG_EXTRACTION_BACKOFF_INITIAL_S]
+
+
+def test_many_failing_songs_in_a_row_slow_the_thread_down_but_do_not_end_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    count = module.MAX_CONSECUTIVE_ERRORS
+    songs = [_song(n) for n in range(count + 1)]
+    h = _Harness(bad_extractions={s.normalized_path for s in songs[:count]})
+    worker = h.build(monkeypatch, songs)
+    waits: list[float] = []
+    monkeypatch.setattr(worker, "_wait_unless_interrupted", waits.append)
+    worker.run()
+
+    assert h.kinds("batch") == [[f"track{count}.flac"]]  # the song after the bad run was still hydrated
+    assert waits == [module.TAG_EXTRACTION_BACKOFF_INITIAL_S]
+
+
+@pytest.mark.spec("20261223-194624-tag-extraction-waits-out-database-and-library-outages-and-marks-a-song-e")
+def test_an_unavailable_library_folder_does_not_mark_the_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
+    h = _Harness(bad_extractions={"track0.flac"})
+    worker = h.build(monkeypatch, [_song(0), _song(1)])
+    monkeypatch.setattr(worker, "_is_outage", lambda _song, _exc: _song.normalized_path == "track0.flac")
+    waits: list[float] = []
+    monkeypatch.setattr(worker, "_wait_unless_interrupted", waits.append)
+    worker.run()
+
+    assert h.kinds("errored") == []
+    assert h.kinds("release-one") == ["track0.flac"]
+    assert waits == [module.TAG_EXTRACTION_BACKOFF_INITIAL_S]
+    assert h.kinds("batch") == [["track1.flac"]]
+
+
+@pytest.mark.spec("20261223-194624-tag-extraction-waits-out-database-and-library-outages-and-marks-a-song-e")
+def test_only_a_read_error_in_an_unavailable_folder_counts_as_an_outage() -> None:
+    from unittest.mock import patch
+
+    worker = module.TagExtractionWorker(MagicMock())
+    with patch(
+        "nomarr.components.infrastructure.path_comp.any_library_folder_unavailable", return_value=True
+    ) as unavailable:
+        assert worker._is_outage(_song(0), OSError("stale file handle")) is True
+        assert worker._is_outage(_song(0), ValueError("corrupt")) is False
+        unavailable.return_value = False
+        assert worker._is_outage(_song(0), OSError("permission denied")) is False

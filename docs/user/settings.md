@@ -10,17 +10,11 @@ Settings has no screenshot. The page runs top to bottom: display mode, configura
 2. A bar sticks to the bottom of the page: **Save 1 change** (or **Save N changes**) and **Discard**.
 3. Press Save. "Saved." appears when every change went through. If one fails, the error shows and the edits that did not save stay in the fields.
 
-The first two groups are always visible.
-
-**Analysis**
-
-- **Analyse new songs automatically**: when a scan finds new or changed files, queue them for the models straight away.
-- **Skip these paths**: comma-separated patterns scans pass over, for example `*/Audiobooks/*, *.tmp`.
+The first two groups (Playlists and imports, and Lidarr) are always visible.
 
 **Playlists and imports**
 
 - **Save playlist files to**: a folder inside your library where generated `.m3u` files are written. Leave empty to only offer downloads.
-- **Navidrome path mapping**: only needed when Navidrome sees your music at a different path. Comma-separated `from:to` pairs, for example `/music:/media/music`.
 - **Spotify client ID** and **Spotify client secret**: let playlist import read Spotify links. The secret is stored on the server and is never shown again; the box stays empty, and typing a new value replaces it. See [Playlist Import](playlist_import.md).
 
 Library paths, write modes and watch modes are not here. They are set per library in Pipeline (see [The Pipeline](pipeline.md)).
@@ -49,20 +43,13 @@ Each of these is under **Advanced** with its group name.
 
 - **Analysis workers**: how many songs are analysed in parallel (1 to 8). More workers need more GPU memory.
 
-**Similarity search.** These tune the search index behind similar tracks. Changes apply the next time the index is rebuilt.
-
-- **Songs per neighbourhood** (5 to 100): target size of each group in the index. Smaller groups are more precise but rebuild more slowly.
-- **Search thoroughness (%)** (1 to 100): share of neighbourhoods checked per search. Higher finds more true neighbours but takes longer.
-
 **Personal mixes.** Built from a Navidrome user's play history: Nomarr finds what they play most and fills playlists with songs that sound like it.
 
-- **Generate personal mixes**: turns generation on.
 - **Backbone**: which embedding backbone decides what "sounds like" means.
 - **Recency half-life (days)**: a play this many days ago counts half as much as one today.
 - **Songs per mix (max)** and **Songs per mix (min)**: a mix with fewer songs than the minimum is not created.
 - **Genre mixes (max)**: cap on genre-focused mixes per run.
 - **Taste clusters (max)**: how many distinct corners of someone's taste are followed.
-- **Replace mixes each run**: off keeps adding to existing mixes instead.
 - **Genre families**: which genre tags share a mix. Write it as `Family: keyword, keyword | Family: ...`. A tag joins the first family with a keyword that starts one of its words (Melodic Death Metal joins Metal), so put specific families before broad ones. Tags with no keyword join the family their songs usually also carry. Empty means one mix per tag.
 - **Artist spread**: each song already in a mix from an artist pushes that artist's next song this share of the mix further back (0.18 is 9 places in a 50-song mix). Applies to every mix, Instant Mix and mood mixes. 0 turns it off.
 - **Mood mix memory (days)**: nightly mood mixes start from what someone played lately in that mood. A play this many days old counts half as much.

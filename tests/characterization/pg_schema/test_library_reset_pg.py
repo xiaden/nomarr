@@ -14,7 +14,7 @@ from sqlalchemy import func, insert, select, text
 
 from nomarr.helpers.constants.db_batches import LIBRARY_CLEAR_LOCK_TIMEOUT_MS
 from nomarr.helpers.exceptions import RetryableDatabaseError
-from nomarr.helpers.time_helper import internal_s
+from nomarr.helpers.time_helper import internal_ms
 from nomarr.persistence.database import library_reset_repo
 from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
 from nomarr.persistence.database.library_reset_repo import LibraryResetRepo
@@ -436,12 +436,12 @@ class TestLibraryResetRepoAtomicity:
         with pg_engine.connect() as other:
             other.begin()
             other.execute(text("LOCK TABLE songs IN ACCESS SHARE MODE"))
-            started = internal_s().value
+            started = internal_ms().value
             with pytest.raises(RetryableDatabaseError):
                 repo.reset_library_data()
-            waited = internal_s().value - started
+            waited = internal_ms().value - started
             other.rollback()
 
-        assert waited < LIBRARY_CLEAR_LOCK_TIMEOUT_MS / 1000 + 1
+        assert waited < LIBRARY_CLEAR_LOCK_TIMEOUT_MS + 1000
         for name, tbl in _CLEARED_TABLES.items():
             assert _count(pg_session, tbl) > 0, f"table '{name}' lost rows after a refused reset"

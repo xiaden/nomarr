@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryPipelineState
 from nomarr.helpers.exceptions import DuplicateEntityError, LibraryOperationConflict
 from nomarr.workflows.library.scan_setup_wf import scan_setup_workflow
 
@@ -36,8 +37,9 @@ def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> Non
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 @pytest.mark.mocked
-def test_scan_setup_does_not_reconstruct_admission_after_unique_scan_race() -> None:
+def test_scan_setup_answers_a_second_scan_request_with_a_conflict_and_leaves_the_axis() -> None:
     mock_db = MagicMock()
+    mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(scan_state="scanning")
     library = _make_library()
     with (
         patch("nomarr.workflows.library.scan_setup_wf.check_interrupted_scan", return_value=(False, None)),
@@ -45,8 +47,9 @@ def test_scan_setup_does_not_reconstruct_admission_after_unique_scan_race() -> N
             "nomarr.workflows.library.scan_setup_wf.mark_scan_started",
             side_effect=DuplicateEntityError("active scan already exists"),
         ) as mock_start,
-        pytest.raises(DuplicateEntityError),
+        pytest.raises(LibraryOperationConflict) as exc_info,
     ):
         scan_setup_workflow(mock_db, library, scan_type="quick")
+    assert exc_info.value.scan_state == "scanning"
     mock_db.library.regions.admit_scan.assert_called_once_with(library)
     mock_start.assert_called_once()

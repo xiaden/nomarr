@@ -85,7 +85,7 @@ class TestComputeReconciliationInfo:
         mock_db = MagicMock()
         libraries = [
             LibraryDict(
-                id=1,
+                id=None,
                 name="L1",
                 root_path="/p1",
                 is_enabled=True,
@@ -93,7 +93,7 @@ class TestComputeReconciliationInfo:
                 file_write_mode="none",
             ),
             LibraryDict(
-                id=2,
+                id=None,
                 name="L2",
                 root_path="/p2",
                 is_enabled=True,
@@ -115,7 +115,7 @@ class TestComputeReconciliationInfo:
         mock_db = MagicMock()
         libraries = [
             LibraryDict(
-                id=1,
+                id=None,
                 name="Music",
                 root_path="/music",
                 is_enabled=True,
@@ -124,7 +124,7 @@ class TestComputeReconciliationInfo:
             ),
         ]
         calibration_status = [
-            {"library_id": 1, "not_calibrated_count": 5},
+            {"library_id": "Music", "not_calibrated_count": 5},
         ]
         with (
             patch(
@@ -140,7 +140,7 @@ class TestComputeReconciliationInfo:
         assert result["requires_reconciliation"] is True
         assert len(result["affected_libraries"]) == 1
         affected = result["affected_libraries"][0]
-        assert affected["library_id"] == 1
+        assert affected["library_id"] == "Music"
         assert affected["name"] == "Music"
         assert affected["outdated_files"] == 5
         assert affected["file_write_mode"] == "full"
@@ -151,7 +151,7 @@ class TestComputeReconciliationInfo:
         mock_db = MagicMock()
         libraries = [
             LibraryDict(
-                id=1,
+                id=None,
                 name="Writable",
                 root_path="/p1",
                 is_enabled=True,
@@ -159,7 +159,7 @@ class TestComputeReconciliationInfo:
                 file_write_mode="minimal",
             ),
             LibraryDict(
-                id=2,
+                id=None,
                 name="ReadOnly",
                 root_path="/p2",
                 is_enabled=True,
@@ -167,7 +167,7 @@ class TestComputeReconciliationInfo:
                 file_write_mode="none",
             ),
             LibraryDict(
-                id=3,
+                id=None,
                 name="AlsoWritable",
                 root_path="/p3",
                 is_enabled=True,
@@ -176,9 +176,9 @@ class TestComputeReconciliationInfo:
             ),
         ]
         calibration_status = [
-            {"library_id": 1, "not_calibrated_count": 3},
-            {"library_id": 2, "not_calibrated_count": 10},
-            {"library_id": 3, "not_calibrated_count": 0},
+            {"library_id": "Writable", "not_calibrated_count": 3},
+            {"library_id": "ReadOnly", "not_calibrated_count": 10},
+            {"library_id": "AlsoWritable", "not_calibrated_count": 0},
         ]
         with (
             patch(
@@ -193,7 +193,7 @@ class TestComputeReconciliationInfo:
             result = compute_reconciliation_info(mock_db, "v1")
         assert result["requires_reconciliation"] is True
         assert len(result["affected_libraries"]) == 1
-        assert result["affected_libraries"][0]["library_id"] == 1
+        assert result["affected_libraries"][0]["library_id"] == "Writable"
 
 
 class TestClearAllCalibrationData:

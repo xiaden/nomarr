@@ -57,13 +57,16 @@ class LibraryScansDb:
     def _resolve_library_id(self, library: Library) -> int:
         """Resolve a library for repository calls only.
 
-        A persisted ``library_uuid`` remains the operation identity. This
-        natural ``(name, root_path)`` lookup is a UUID-less construction
-        fallback confined to persistence; it must never be used to construct
+        A persisted ``library_uuid`` is the operation identity, so a ``Library`` value captured
+        before a rename or root move still reaches its row. The natural ``(name, root_path)``
+        lookup is the fallback for a UUID-less value; it must never be used to construct
         a managed task ID or reconciliation worker ID. The generated storage
         id stays private to this facade.
         """
-        row = self._library_repo.get_library_by_natural_key(library.name, library.root_path)
+        if library.library_uuid is not None:
+            row = self._library_repo.get_library_by_uuid(library.library_uuid)
+        else:
+            row = self._library_repo.get_library_by_natural_key(library.name, library.root_path)
         if row is None:
             raise LookupError(f"Library {library.name!r} at {library.root_path!r} does not exist")
         return int(row["id"])
@@ -132,7 +135,9 @@ class LibraryScansDb:
             fields["files_found"] = total
         if scan_error is not None:
             fields["error"] = scan_error
-        if self._scan_repo.update_latest_scan_by_library_key(library.name, library.root_path, fields):
+        if self._scan_repo.update_latest_scan_by_library_key(
+            library.name, library.root_path, fields, library_uuid=library.library_uuid
+        ):
             return
         library_id = self._resolve_library_id(library)  # LookupError: missing library
         if self._scan_repo.get_scan_record(library_id) is None:

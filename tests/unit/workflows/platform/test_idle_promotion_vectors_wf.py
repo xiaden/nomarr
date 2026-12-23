@@ -43,7 +43,7 @@ class TestIdlePromotionVectorsWorkflow:
         assert mock_workflow.call_count == 2
         mock_workflow.assert_any_call(db, "effnet")
         mock_workflow.assert_any_call(db, "musicnn")
-        mock_reap.assert_called_once_with(db, "worker:tag:0", stale_after_ms=600_000)
+        mock_reap.assert_called_once_with(db, "worker:tag:0")
         assert mock_acquire.call_args_list == [
             call(db, "vector_promotion", "effnet", "worker:tag:0", 1800),
             call(db, "vector_promotion", "musicnn", "worker:tag:0", 1800),
@@ -82,7 +82,7 @@ class TestIdlePromotionVectorsWorkflow:
 
         assert result == 0
         mock_workflow.assert_not_called()
-        mock_reap.assert_called_once_with(db, "worker:tag:0", stale_after_ms=600_000)
+        mock_reap.assert_called_once_with(db, "worker:tag:0")
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_not_called()
 
@@ -115,7 +115,7 @@ class TestIdlePromotionVectorsWorkflow:
             result = idle_promotion_vectors_workflow(db, "worker:tag:0", "/models")
 
         assert result == 0
-        mock_reap.assert_called_once_with(db, "worker:tag:0", stale_after_ms=600_000)
+        mock_reap.assert_called_once_with(db, "worker:tag:0")
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0")
 
@@ -147,7 +147,7 @@ class TestIdlePromotionVectorsWorkflow:
             result = idle_promotion_vectors_workflow(db, "worker:tag:0", "/models")
 
         assert result == 1
-        mock_reap.assert_called_once_with(db, "worker:tag:0", stale_after_ms=600_000)
+        mock_reap.assert_called_once_with(db, "worker:tag:0")
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0")
         mock_workflow.assert_called_once_with(db, "effnet")

@@ -46,7 +46,7 @@ def explain_song_moods_workflow(db: Database, models_dir: str, song: SongIdentit
     if stored is None or not heads:
         return {"available": False, "calibrated": False, "heads": [], "moods": {}}
     streams = load_output_streams_for_song(
-        db, song, stored.path, heads, output_lookup=build_output_stream_lookup(db, heads)
+        db, song, stored.path, heads, output_lookup=build_output_stream_lookup(db, heads), requeue=False
     )
     if not streams:
         return {"available": False, "calibrated": False, "heads": [], "moods": {}}

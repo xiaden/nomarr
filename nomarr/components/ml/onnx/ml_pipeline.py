@@ -39,6 +39,9 @@ class PipelineOutputs:
 class ONNXPipelineModel(BaseONNXModel):
     """The fused waveform -> embeddings + loudness + head scores graph of one backbone."""
 
+    #: Built and measured for the GPU (FP16, TF32 off): without room there, the separate models run instead.
+    gpu_only = True
+
     def _session_options(self) -> dict[str, Any]:
         """The CUDA settings the graph was built and measured with (its manifest): TF32 off,
         so the in-graph DFT stays float32 exact; channels-last where the backbone is FP16."""

@@ -158,7 +158,7 @@
     docker exec -it nomarr ls /app/models/
     ```
 
-3. Remove any custom `models_dir` config and restart to use the packaged models.
+3. A `models_dir` set in `config.yaml` or `NOMARR_MODELS_DIR` is stored on the first start only, so removing it later does not undo it. Remove the custom `./models:/app/models` volume instead, and start from a fresh `./config` and `pg_data` if the stored value is wrong.
 
 ---
 
@@ -243,6 +243,8 @@ Switch the library to polling: open **Pipeline**, then **Library controls** on t
 
 Polling mode checks for changes every 5 minutes, which is slower than event mode but works on any filesystem. If you prefer to scan by hand, set it to **Off** and use **Scan for changes**.
 
+A watcher that could not start (the music share was not mounted yet when Nomarr started) or that stopped is started again within a minute once the folder is reachable; no restart is needed.
+
 ---
 
 ### Externally Modified File Remains Pending
@@ -253,7 +255,7 @@ Polling mode checks for changes every 5 minutes, which is slower than event mode
 
 **Solution:**
 
-1. In **Curate**, click **Write Nomarr's tags over them** to overwrite the files, or **Keep the files' tags** to take what the files have now (unwritten edits to those songs are lost). Or, in **Pipeline**, **Library controls**, **Write now, with authority**: **Trust files** rebaselines and writes, **Trust Nomarr** refreshes Nomarr's record from the files.
+1. In **Curate**, click **Write Nomarr's tags over them** to overwrite the files, or **Keep the files' tags** to take what the files have now (unwritten edits to those songs are lost). Or, in **Pipeline**, **Library controls**, **Write now, with authority**: **Trust Nomarr** writes Nomarr's tags over the files, **Trust files** takes the files' tags.
 2. For `fingerprint_same`, those choices work as described. For `fingerprint_different`, review the external edit; Nomarr replaces the database record for re-import when the replacement path is available.
 3. For `fingerprint_indeterminate`, or a `raced` retry, leave the file pending and retry after the file is stable. Pending work is resumable.
 

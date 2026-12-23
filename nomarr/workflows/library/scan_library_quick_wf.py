@@ -253,6 +253,7 @@ def scan_library_quick_workflow(
         # because ``scan_folder_files`` reads a single directory non-recursively,
         # so descendant rows are never needed by the walk.
         folder_progress = ScanProgressThrottle(db, library)
+        folders_to_cache: dict[str, FolderMetadata] = {}
         for folder in all_folders:
             _check_cancelled(stop_event)
             if folder.rel_path in unchanged_folder_paths:
@@ -361,13 +362,10 @@ def scan_library_quick_workflow(
                             transition_song_state(db, song_identities, STATE_HYDRATED, STATE_NOT_HYDRATED)
                             stats["files_added"] += len(genuine_new)
 
-                    save_folder_record(
-                        db,
-                        library,
-                        folder.rel_path,
-                        folder.mtime,
-                        folder.file_count,
-                    )
+                    # Cached only after this folder's cleanup (step 6): a scan that stops in
+                    # between would otherwise leave a cache that looks current while rows of
+                    # deleted files remain, and the next quick scan would skip the folder.
+                    folders_to_cache[folder.rel_path] = folder
                     reconciled_folder_paths.add(folder.rel_path)
                     reconciled_folders[folder.rel_path] = frozenset(batch.enumerated_entries)
                     break
@@ -423,6 +421,9 @@ def scan_library_quick_workflow(
             ]
             if dead:
                 stats["files_removed"] += remove_deleted_files(db, library, dead)
+            walked = folders_to_cache.pop(rel_path, None)
+            if walked is not None:
+                save_folder_record(db, library, walked.rel_path, walked.mtime, walked.file_count)
 
         # Step 7 — Clean up stale folder records. Preserve discovered folders and
         # every folder that could not be authoritatively inspected (itself or an

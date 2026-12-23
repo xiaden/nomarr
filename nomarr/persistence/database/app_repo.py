@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import ColumnElement, Table, delete, func, insert, or_, select, update
+from sqlalchemy import ColumnElement, Float, Table, delete, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.file_states import STATE_ERRORED, STATE_PROCESSED
@@ -174,12 +174,22 @@ class AppRepository:
                 upsert_by_field(_L, "key", data, session=self._session)
             self._session.commit()
 
-    def release_lock(self, resource_id: str) -> None:
-        """Delete a lock by its resource key."""
+    def release_lock_if_held(self, resource_id: str, holder: str, acquired_at: float) -> bool:
+        """Delete a lock only while it is still the one read: same holder, same acquisition time.
+
+        A lock that was taken over in the meantime is left alone.
+        """
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
-                delete_by_key(_L, resource_id, session=self._session, key_col="key")
+                result = self._session.execute(
+                    delete(_L).where(
+                        _L.c.key == resource_id,
+                        _L.c.value["holder"].astext == holder,
+                        _L.c.value["acquired_at"].astext.cast(Float) == acquired_at,
+                    )
+                )
             self._session.commit()
+        return bool(getattr(result, "rowcount", 0))
 
     def get_lock(self, resource_id: str) -> LockRow | None:
         """Fetch a lock row by resource key."""

@@ -62,6 +62,9 @@ class BaseONNXModel(ABC):
     # Extra CUDA provider options for this model's sessions (none by default).
     cuda_options: ClassVar[Mapping[str, object]] = {}
 
+    #: Whether the model may run on the GPU only: it is never moved to the CPU when the GPU has no room.
+    gpu_only: ClassVar[bool] = False
+
     def _session_options(self) -> dict[str, Any]:
         """Keyword arguments for ``create_session``: the model's CUDA options, when it has any."""
         return {"cuda_options": self.cuda_options} if self.cuda_options else {}
@@ -171,7 +174,8 @@ class BaseONNXModel(ABC):
 
         If *value* is ``"gpu"`` and the VRAM coordinator rejects the request,
         the model is loaded on CPU instead and :exc:`VramFitError` is re-raised
-        so the caller knows the preferred device was not honoured.
+        so the caller knows the preferred device was not honoured. A
+        :attr:`gpu_only` model stays unloaded.
         """
         if value == self._device:
             return
@@ -179,6 +183,8 @@ class BaseONNXModel(ABC):
         try:
             self.load(value)
         except VramFitError:
+            if self.gpu_only:
+                raise
             logger.warning(
                 "[model] VRAM coordinator rejected GPU for %s — falling back to CPU",
                 self._path,
@@ -210,6 +216,9 @@ class BaseONNXModel(ABC):
         - the model is running on CPU (no further VRAM adjustments possible),
           in which case the error propagates.
 
+        A :attr:`gpu_only` model never moves to the CPU: when the GPU has no room
+        it is unloaded and the error propagates.
+
         Non-BFC errors (wrong shapes, missing session, etc.) are re-raised
         immediately on the first occurrence.
 
@@ -233,6 +242,9 @@ class BaseONNXModel(ABC):
                 requested = parse_oom_requested_bytes(e)
                 ctx = _worker_ctx.get_worker_context()
                 if requested is None and ctx is not None and is_gpu_resource_error(e):
+                    if self.gpu_only:
+                        self.unload()
+                        raise
                     # The device itself is full (not this session's cap): this
                     # model runs on CPU from here on.
                     logger.warning("[model] GPU has no room for %s (%s) — moving it to CPU", self._path, e)
@@ -260,6 +272,8 @@ class BaseONNXModel(ABC):
                 try:
                     self.load("gpu")
                 except VramFitError:
+                    if self.gpu_only:
+                        raise
                     # Coordinator rejected the larger limit — not enough free
                     # VRAM in the fleet.  Model is already on CPU after the
                     # VramFitError path in load().  Loop will see

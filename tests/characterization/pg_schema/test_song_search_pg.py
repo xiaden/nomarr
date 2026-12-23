@@ -58,3 +58,19 @@ def test_search_filters_combine_and_untagged_songs_sort_last(db, seed_data) -> N
 
     none, total = db.library.search_song_page(text="zzz", limit=10)
     assert (total, none) == (0, [])
+
+
+@pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
+def test_search_text_is_matched_literally(db, seed_data) -> None:
+    """Wildcards and a trailing backslash in the search box match themselves, not other songs."""
+    song1, song2, _song3 = seed_data["song_identities"]
+    db.library.replace_song_tags(song1, _tag(song1, artist="x", album="y", title="100% sure"))
+    db.library.replace_song_tags(song2, _tag(song2, artist="x", album="y", title="100 sure"))
+
+    percent, _ = db.library.search_song_page(text="100%", limit=10)
+    underscore, _ = db.library.search_song_page(text="1_0", limit=10)
+    trailing_backslash, total = db.library.search_song_page(text="sure\\", limit=10)
+
+    assert len(percent) == 1
+    assert underscore == []
+    assert trailing_backslash == [] and total == 0

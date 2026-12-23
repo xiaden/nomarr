@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import list_hot_vector_targets
 from nomarr.components.platform import locks_comp
-from nomarr.helpers.constants.vector_promotion import PROMOTION_LOCK_TTL_SECONDS, PROMOTION_STALE_LOCK_MS
+from nomarr.helpers.constants.vector_promotion import PROMOTION_LOCK_TTL_SECONDS
 from nomarr.workflows.platform.promote_and_rebuild_vectors_wf import promote_and_rebuild_workflow
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ def idle_promotion_vectors_workflow(db: Database, worker_id: str, models_dir: st
 
     Steps:
     1. Find backbones with pending hot vectors.
-    2. Reap stale locks (crashed workers, >10 min).
+    2. Reap expired locks (crashed workers).
     3. For each target, attempt to acquire lock.
     4. If acquired, promote and rebuild (lock always released).
 
@@ -61,8 +61,8 @@ def idle_promotion_vectors_workflow(db: Database, worker_id: str, models_dir: st
         len(targets),
     )
 
-    # Step 2: Reap stale locks (crashed workers, >10 minutes)
-    locks_comp.reap_stale_locks(db, worker_id, stale_after_ms=PROMOTION_STALE_LOCK_MS)
+    # Step 2: Reap locks whose lifetime has run out (crashed workers)
+    locks_comp.reap_stale_locks(db, worker_id)
 
     # Step 3-4: Acquire lock, promote and rebuild
     promoted = 0

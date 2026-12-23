@@ -73,6 +73,10 @@ def _is_retryable(fact: FsFact | None, outcome: WriteOutcome | None) -> bool:
     return not non_retryable
 
 
+# Returned by a write that was handed back because the run was stopped before it began.
+_NOT_STARTED = object()
+
+
 def reconcile_tags_batch(
     db: Database,
     library: Library,
@@ -83,8 +87,12 @@ def reconcile_tags_batch(
     retry_counts: dict[SongIdentity, int] | None = None,
     requested_mode: Literal["none", "files", "database"] = "none",
     replacement_stage: list[tuple[SongIdentity, Any]] | None = None,
+    stop_event: threading.Event | None = None,
 ) -> WriteTagsResult:
     """Execute one admitted write batch without reacquiring lifecycle state.
+
+    Once ``stop_event`` is set, files that have not started are handed back
+    unwritten; the writes already in flight finish.
 
     Modified files whose fingerprint differs are appended to the shared
     ``replacement_stage`` while ordinary candidates are processed. Staged
@@ -155,6 +163,10 @@ def reconcile_tags_batch(
     # yields no candidates from the claim read, so the loop is a no-op for that case.
     def _write_one(file_key: SongIdentity) -> Any:
         """Write one claimed file; releases its claim on failure. Runs on a pool thread."""
+        if stop_event is not None and stop_event.is_set():
+            release_claim(db, file_key, worker_id)
+            db.release_thread_session()
+            return _NOT_STARTED
         try:
             result = write_file_tags_workflow(
                 db=db,
@@ -219,6 +231,8 @@ def reconcile_tags_batch(
                 for pending in futures:
                     pending.cancel()
                 continue
+            if result is _NOT_STARTED:
+                continue
             if result is None:
                 # The attempt counter is incremented independently of the best-effort
                 # release, so a failed release cannot break termination.
@@ -257,7 +271,7 @@ def reconcile_tags_batch(
                     raise LookupError("replacement intent unavailable")
                 replacement(file_key, replacement_input)
                 replacement_debt.add(file_key)
-            except (LookupError, OSError, RuntimeError, ValueError, TypeError):
+            except LookupError, OSError, RuntimeError, ValueError, TypeError:
                 failed += 1
             finally:
                 replacement_stage.remove((file_key, replacement_input))
@@ -304,6 +318,7 @@ def reconcile_library_tags_workflow(
             exclude_locators=exclude,
             retry_counts=retry_counts,
             requested_mode=requested_mode,
+            stop_event=stop_event,
         )
         last_result = result
         if result.remaining == 0:

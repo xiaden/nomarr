@@ -159,3 +159,26 @@ class TestScanRepository:
         assert result["finished_at"] == 5000
         assert result["files_processed"] == 50
         assert result["started_at"] == 4000  # unchanged
+
+
+@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.requires_database
+def test_progress_of_a_scan_reaches_a_library_renamed_while_it_ran(pg_session) -> None:
+    lib_id = _create_library(pg_session)
+    library_uuid = pg_session.execute(select(Library.library_uuid).where(Library.id == lib_id)).scalar_one()
+    repo = ScanRepository(pg_session)
+    repo.create_scan(
+        {"library_id": lib_id, "scan_type": "full", "status": "in_progress", "started_at": 1, "heartbeat_at": 1}
+    )
+    pg_session.execute(Library.__table__.update().where(Library.id == lib_id).values(name="Renamed", path="/moved"))
+
+    stale_key_only = repo.update_latest_scan_by_library_key("Scan Lib", "/scan/lib", {"files_processed": 4})
+    by_uuid = repo.update_latest_scan_by_library_key(
+        "Scan Lib", "/scan/lib", {"files_processed": 4}, library_uuid=library_uuid
+    )
+
+    assert stale_key_only is False
+    assert by_uuid is True
+    assert repo.get_scan_record(lib_id)["files_processed"] == 4

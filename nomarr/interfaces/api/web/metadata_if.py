@@ -51,23 +51,40 @@ async def list_entities(
     return EntityListResponse.from_dto(result)
 
 
-@router.get("/{collection}/{entity_id}", dependencies=[Depends(verify_session)])
-async def get_entity(
-    collection: EntityCollection,  # FastAPI path param name is part of the URL contract
-    entity_id: str,
-    metadata_service: Annotated[MetadataFacade, Depends(get_metadata_service)],
-) -> EntityResponse:
-    """Get entity details by natural tag value.
+# Entity ids are tag values and may contain "/" (AC/DC), so they are ":path" parameters.
+# A ":path" parameter backtracks, so the routes with a fixed suffix are declared first.
 
-    ``entity_id`` is URL-encoded by the client; ``collection`` selects the tag name.
+
+@router.get("/album/{album_id:path}/artist", dependencies=[Depends(verify_session)])
+async def list_artists_for_album(
+    album_id: str,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    metadata_service: MetadataFacade = Depends(get_metadata_service),
+) -> list[EntityResponse]:
+    """List artists for an album via traversal (album→songs→artists).
+
+    Returns deduplicated artists sorted by display_name.
     """
-    entity = await asyncio.to_thread(metadata_service.get_entity, collection, entity_id)
-    if not entity:
-        raise HTTPException(status_code=404, detail="Entity not found")
-    return EntityResponse.from_dto(entity)
+    artists = await asyncio.to_thread(metadata_service.list_artists_for_album, album_id, limit=limit)
+    return [EntityResponse.from_dto(a) for a in artists]
 
 
-@router.get("/{collection}/{entity_id}/song", dependencies=[Depends(verify_session)])
+@router.get("/artist/{artist_id:path}/album", dependencies=[Depends(verify_session)])
+async def list_albums_for_artist(
+    artist_id: str,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    metadata_service: MetadataFacade = Depends(get_metadata_service),
+) -> list[EntityResponse]:
+    """List albums for an artist via traversal (artist→songs→albums).
+
+    Returns deduplicated albums sorted by display_name.
+    Traversal album results currently omit song counts.
+    """
+    albums = await asyncio.to_thread(metadata_service.list_albums_for_artist, artist_id, limit=limit)
+    return [EntityResponse.from_dto(a) for a in albums]
+
+
+@router.get("/{collection}/{entity_id:path}/song", dependencies=[Depends(verify_session)])
 async def list_songs_for_entity(
     collection: EntityCollection,  # FastAPI path param name is part of the URL contract
     entity_id: str,
@@ -86,30 +103,17 @@ async def list_songs_for_entity(
     return SongListResponse.from_dto(result)
 
 
-@router.get("/album/{album_id}/artist", dependencies=[Depends(verify_session)])
-async def list_artists_for_album(
-    album_id: str,
-    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-    metadata_service: MetadataFacade = Depends(get_metadata_service),
-) -> list[EntityResponse]:
-    """List artists for an album via traversal (album→songs→artists).
+@router.get("/{collection}/{entity_id:path}", dependencies=[Depends(verify_session)])
+async def get_entity(
+    collection: EntityCollection,  # FastAPI path param name is part of the URL contract
+    entity_id: str,
+    metadata_service: Annotated[MetadataFacade, Depends(get_metadata_service)],
+) -> EntityResponse:
+    """Get entity details by natural tag value.
 
-    Returns deduplicated artists sorted by display_name.
+    ``entity_id`` is URL-encoded by the client; ``collection`` selects the tag name.
     """
-    artists = await asyncio.to_thread(metadata_service.list_artists_for_album, album_id, limit=limit)
-    return [EntityResponse.from_dto(a) for a in artists]
-
-
-@router.get("/artist/{artist_id}/album", dependencies=[Depends(verify_session)])
-async def list_albums_for_artist(
-    artist_id: str,
-    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-    metadata_service: MetadataFacade = Depends(get_metadata_service),
-) -> list[EntityResponse]:
-    """List albums for an artist via traversal (artist→songs→albums).
-
-    Returns deduplicated albums sorted by display_name.
-    Traversal album results currently omit song counts.
-    """
-    albums = await asyncio.to_thread(metadata_service.list_albums_for_artist, artist_id, limit=limit)
-    return [EntityResponse.from_dto(a) for a in albums]
+    entity = await asyncio.to_thread(metadata_service.get_entity, collection, entity_id)
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    return EntityResponse.from_dto(entity)

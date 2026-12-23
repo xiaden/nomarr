@@ -37,7 +37,11 @@ function RuleRow({ rule, onChange, onRemove }: { rule: Rule; onChange: (rule: Ru
         className="order-1 sm:order-none"
         aria-label="Tag to match"
         value={rule.tag}
-        onChange={(event) => onChange({ ...rule, tag: event.target.value, value: "", op: ops[0] })}
+        onChange={(event) => {
+          // The operators depend on the tag being picked, not the one being left.
+          const pickedNumeric = tags.data?.find((tag) => tag.key === event.target.value)?.numeric ?? false;
+          onChange({ ...rule, tag: event.target.value, value: "", op: (pickedNumeric ? NUMBER_OPS : STRING_OPS)[0] });
+        }}
       >
         {tags.data?.map((tag) => (
           <option key={tag.key} value={tag.key}>

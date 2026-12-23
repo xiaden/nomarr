@@ -1,22 +1,26 @@
 """Group songs that are the same recording held more than once, and say how sure each group is.
 
 Pure logic over evidence read elsewhere. Evidence, most trusted first: a shared MusicBrainz recording
-ID, an identical audio fingerprint, and near-identical stored vectors with the same length. Nothing
+ID, then an identical audio fingerprint or near-identical stored vectors, both only with the same
+length (the fingerprint covers the first minute, which different edits of a song share), and the
+vectors only with the same title (they do not hear language or lyrics). Nothing
 here decides anything for the user: a group is a suggestion with its evidence and the differences
 between its files.
 """
 
 from __future__ import annotations
 
+import unicodedata
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from nomarr.helpers.constants.duplicates import (
+    DUPLICATE_MAX_DURATION_DIFF_S,
     LOSSLESS_EXTENSIONS,
     MAX_GROUP_SONGS,
     SOUND_DOUBT_BELOW_SIMILARITY,
-    SOUND_DUPLICATE_MAX_DURATION_DIFF_S,
     SOUND_DUPLICATE_MIN_SIMILARITY,
 )
 from nomarr.helpers.dto.duplicate_dto import (
@@ -75,6 +79,30 @@ def copy_rank_key(facts: DuplicateSongFacts) -> tuple[int, float, int, str]:
     return (lossless, -kbps, -facts.file_size, facts.path)
 
 
+def same_length(a: DuplicateSongFacts | None, b: DuplicateSongFacts | None) -> bool:
+    """Whether both songs' lengths are known and close enough to be the same recording."""
+    if a is None or b is None or a.duration_seconds is None or b.duration_seconds is None:
+        return False
+    return abs(a.duration_seconds - b.duration_seconds) <= DUPLICATE_MAX_DURATION_DIFF_S
+
+
+def _title_letters(title: str) -> str:
+    """*title* without case, spaces and punctuation; accents and every word (also "live", "English ver.") stay."""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", title).casefold() if ch.isalnum())
+
+
+def sound_match_counts(a: DuplicateSongFacts | None, b: DuplicateSongFacts | None) -> bool:
+    """Whether a near-identical sound may tie these songs: the same length and the same title.
+
+    The vectors do not hear language or lyrics: a Japanese or English version, an instrumental and a
+    censored version of a song all pass the similarity bar.
+    """
+    if a is None or b is None or not same_length(a, b):
+        return False
+    title = _title_letters(a.title)
+    return bool(title) and title == _title_letters(b.title)
+
+
 class _Groups:
     def __init__(self) -> None:
         self._parent: dict[SongIdentity, SongIdentity] = {}
@@ -115,19 +143,26 @@ def build_groups(
 ) -> tuple[list[DuplicateGroup], int]:
     """Groups of songs tied by evidence, strongest first, and how many groups the user already reviewed.
 
-    A sound pair counts only when both songs' lengths are known and differ by little. A group the user
+    A fingerprint or sound match counts only when both songs' lengths are known and differ by little,
+    a sound match also only when the titles are the same. A group the user
     reviewed (every pair of its songs marked "keep both") is left out; a new copy makes it reappear.
     """
     union = _Groups()
     for group in evidence:
         present = [s for s in group.songs if s in facts]
-        if len(present) > 1:
+        if group.kind == "fingerprint":
+            # Neighbours by length: songs further apart than the limit are joined only through one between them.
+            timed = sorted(
+                (facts[s] for s in present if facts[s].duration_seconds is not None),
+                key=lambda f: f.duration_seconds or 0.0,
+            )
+            for shorter, longer in pairwise(timed):
+                if same_length(shorter, longer):
+                    union.join([shorter.song, longer.song], group.kind)
+        elif len(present) > 1:
             union.join(present, group.kind)
     for pair in pairs:
-        fa, fb = facts.get(pair.a), facts.get(pair.b)
-        if fa is None or fb is None or fa.duration_seconds is None or fb.duration_seconds is None:
-            continue
-        if abs(fa.duration_seconds - fb.duration_seconds) <= SOUND_DUPLICATE_MAX_DURATION_DIFF_S:
+        if sound_match_counts(facts.get(pair.a), facts.get(pair.b)):
             union.join([pair.a, pair.b], "sound")
 
     groups: list[DuplicateGroup] = []

@@ -177,8 +177,10 @@ class SongStateRepository:
             row = self._session.execute(stmt).first()
             return int(row[0]) if row is not None else None
 
-    def count_distinct_songs_in_state(self, state: str, *, library_id: int | None = None) -> int:
-        """Count distinct songs in *state* (whose library exists), in one query."""
+    def count_distinct_songs_in_state(
+        self, state: str, *, excluding_states: Sequence[str] = (), library_id: int | None = None
+    ) -> int:
+        """Count distinct songs in *state* and none of *excluding_states* (whose library exists), in one query."""
         songs = cast("Table", Song.__table__)
         libraries = cast("Table", Library.__table__)
         with map_persistence_exceptions(self._session):
@@ -188,6 +190,8 @@ class SongStateRepository:
                 .select_from(songs.join(libraries, libraries.c.id == songs.c.library_id))
                 .where(songs.c.id.in_(in_state))
             )
+            if excluding_states:
+                stmt = stmt.where(songs.c.id.not_in(_song_ids_in_states(excluding_states)))
             if library_id is not None:
                 stmt = stmt.where(songs.c.library_id == library_id)
             return int(self._session.execute(stmt).scalar_one())

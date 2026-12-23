@@ -663,16 +663,6 @@ class MlDb:
             return self._vector_repo.get_embedding_stats(backbone_id)
         return self._vector_repo.get_embedding_stats(backbone_id, library_id=library_id)
 
-    def has_embedding_index(self) -> bool:
-        """Return whether the backbone has an ANN index.
-
-        The partial HNSW index is created once by the schema migration and
-        maintained automatically by PostgreSQL — it covers all cold-tier
-        rows and is updated on VACUUM.  There is no per-backbone index
-        creation or teardown, so this always returns ``True``.
-        """
-        return True
-
     def index_backbone_embeddings(self, backbone_id: str) -> int:
         """Drain hot embeddings to cold tier for a backbone.
 

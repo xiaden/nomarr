@@ -117,3 +117,18 @@ def test_a_nom_write_clears_old_nom_isrc_and_never_touches_the_standard_isrc_fie
     assert not any("nom" in key.lower() and "isrc" in key.lower() for key in _keys(path))
     assert not any("mood-strict" in key.lower() for key in _keys(path))
     assert extract_metadata(_lib_path(path))["isrc"] == _ISRC
+
+
+@pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+def test_a_files_record_label_reaches_the_entity_tags(tmp_path: Path) -> None:
+    """The label a file carries must come out of extraction, so the song is stored with it."""
+    path = tmp_path / "labelled.flac"
+    shutil.copy2(_FIXTURE_DIR / "cooltrack.flac", path)
+    flac = FLAC(str(path))
+    if flac.tags is None:
+        flac.add_tags()
+    assert flac.tags is not None
+    flac.tags["LABEL"] = ["Warp"]
+    flac.save()
+
+    assert extract_entity_tag_mapping(extract_metadata(_lib_path(path)))["label"] == ["Warp"]

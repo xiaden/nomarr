@@ -20,6 +20,7 @@ if __name__ == "__main__":
 
     import uvicorn
 
+    from nomarr.helpers.constants.worker_limits import API_GRACEFUL_SHUTDOWN_S
     from nomarr.helpers.logging_helper import NomarrLogFilter
 
     # Configure logging BEFORE importing nomarr.app.
@@ -61,7 +62,12 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, shutdown_handler)
     signal.signal(signal.SIGINT, shutdown_handler)
-    application.start()
+    try:
+        application.start()
+    except BaseException:
+        # Workers started before the failure are not daemons: without a stop the process would hang on exit.
+        application.stop()
+        raise
     config_service = application.get_service("config")
     logger.debug(
         "Effective config: models_dir=%s api=%s:%d worker_poll_interval=%d tagger=%d scanner=%d recal=%d",
@@ -79,6 +85,9 @@ if __name__ == "__main__":
             host=application.api_host,
             port=application.api_port,
             timeout_keep_alive=90,
+            # The UI holds an event stream open; without a limit uvicorn waits for it forever and
+            # application.stop() never runs before Docker kills the container.
+            timeout_graceful_shutdown=API_GRACEFUL_SHUTDOWN_S,
             log_level="warning",
             access_log=False,
         )

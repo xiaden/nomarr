@@ -101,6 +101,32 @@ def test_an_index_rebuild_runs_with_the_statement_timeout_off(db, seed_data) -> 
 
 
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, seed_data) -> None:
+    """The build's own settings must not reach the later requests that reuse its connection."""
+    repo = db._vector_repo
+    engine = db._scoped.get_bind()
+    song_ids = [repo._resolve_song_storage_id(song) for song in seed_data["song_identities"]][:2]
+    try:
+        for i, song_id in enumerate(song_ids):
+            repo.insert_embedding(song_id, "bb_pooled", "model", [1.0, float(i)])
+        repo.drain_hot_to_cold("bb_pooled")
+        repo.rebuild_cold_hnsw_index("bb_pooled")
+        held = [engine.connect() for _ in range(engine.pool.checkedin() + 1)]
+        try:
+            settings = {c.execute(text("SHOW statement_timeout")).scalar() for c in held}
+            memory = {c.execute(text("SHOW maintenance_work_mem")).scalar() for c in held}
+        finally:
+            for conn in held:
+                conn.close()
+        assert settings == {"30s"}
+        assert "2GB" not in memory
+    finally:
+        db._scoped.execute(text("DELETE FROM embeddings WHERE backbone_id = 'bb_pooled'"))
+        db._scoped.execute(text("DROP INDEX IF EXISTS ix_embeddings_cold_hnsw_bb_pooled"))
+        db._scoped.commit()
+
+
+@pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
 def test_a_rebuild_drops_the_invalid_copy_an_interrupted_rebuild_left(db, seed_data) -> None:
     """A failed rebuild leaves an invalid ``ix_embeddings_cold_hnsw_effnet_ccnew`` behind (164 MB on a large
     library).

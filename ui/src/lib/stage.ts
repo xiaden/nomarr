@@ -122,6 +122,14 @@ export function describeLibrary(
       busy: false,
     };
   }
+  if (snapshot?.calibration.generation_error) {
+    return {
+      headline: "Calibration failed",
+      detail: snapshot.calibration.generation_error,
+      steps,
+      busy: false,
+    };
+  }
   return { headline: "Waiting for the next step", steps, busy: false };
 }
 

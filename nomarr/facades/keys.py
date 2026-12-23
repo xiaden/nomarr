@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 import bcrypt
 
 from nomarr.helpers.constants.navidrome_limits import ENROLMENT_CODE_TTL_SECONDS
+from nomarr.helpers.constants.password_limits import MAX_PASSWORD_BYTES
 from nomarr.helpers.dataclasses.session_dataclass import AuthSession
 from nomarr.helpers.time_helper import now_s
 
@@ -188,7 +189,7 @@ class KeyFacade:
             return None, None
         try:
             data = json.loads(self._cf_access_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             logger.exception("[KeyManagement] Cannot read the Cloudflare Access token file.")
             return None, None
         data = data.get("result", data)
@@ -210,6 +211,9 @@ class KeyFacade:
 
         """
         pwd_bytes = password.encode("utf-8")
+        if len(pwd_bytes) > MAX_PASSWORD_BYTES:
+            msg = f"Password is too long: at most {MAX_PASSWORD_BYTES} bytes are allowed (non-ASCII characters take 2-4 bytes each)"
+            raise ValueError(msg)
         salt = bcrypt.gensalt(rounds=12)
         pwd_hash = bcrypt.hashpw(pwd_bytes, salt)
         return str(pwd_hash.decode("utf-8"))
@@ -230,7 +234,7 @@ class KeyFacade:
             pwd_bytes = password.encode("utf-8")
             hash_bytes = password_hash.encode("utf-8")
             return bool(bcrypt.checkpw(pwd_bytes, hash_bytes))
-        except (ValueError, AttributeError, ImportError):
+        except ValueError, AttributeError, ImportError:
             return False
 
     def get_admin_password_hash(self) -> str:

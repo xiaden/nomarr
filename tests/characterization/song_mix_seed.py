@@ -127,6 +127,8 @@ def seed_library(
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text("SET maintenance_work_mem = '1GB'"))
         conn.execute(text(index_sql))
+        # Without fresh statistics the planner may skip the vector index, depending on when autovacuum last ran.
+        conn.execute(text("ANALYZE libraries, songs, embeddings, tags, song_tags"))
     identity = LibraryIdentity(library_uuid=library_uuid)
     return SeededLibrary(
         library_uuid=library_uuid,

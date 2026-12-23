@@ -300,8 +300,10 @@ class LibraryDb:
             state, excluding_states=excluding_states, exclude_claimed=exclude_claimed, library=library
         )
 
-    def count_songs_with_state(self, state: str, *, library: LibraryIdentity | None = None) -> int:
-        return self._songs.count_songs_with_state(state, library=library)
+    def count_songs_with_state(
+        self, state: str, *, excluding_states: Sequence[str] = (), library: LibraryIdentity | None = None
+    ) -> int:
+        return self._songs.count_songs_with_state(state, excluding_states=excluding_states, library=library)
 
     def search_song_page(
         self,
@@ -655,8 +657,8 @@ class LibraryDb:
     def count_distinct_values_in_library(self, name: str, library: LibraryIdentity) -> int:
         return self._tags.count_distinct_values_in_library(name, library)
 
-    def tag_values_by_song_signature(self, names: Collection[str]) -> tuple[int, int]:
-        return self._tags.tag_values_by_song_signature(names)
+    def tag_values_by_song_signature(self, names: Collection[str], *, namespace: str = "default") -> tuple[int, int]:
+        return self._tags.tag_values_by_song_signature(names, namespace=namespace)
 
     def find_songs_with_tag_values_ci(self, tag_name: str, values: Collection[str]) -> dict[str, tuple[Song, ...]]:
         return self._tags.find_songs_with_tag_values_ci(tag_name, values)

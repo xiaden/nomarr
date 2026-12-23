@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -10,6 +11,7 @@ import pytest
 from nomarr.components.ml.audio.ml_preprocess_comp import get_params
 from nomarr.components.ml.inference import ml_backbone_embed_comp
 from nomarr.components.ml.inference.ml_backbone_embed_comp import compute_backbone_embeddings
+from nomarr.helpers.exceptions import AudioTooShortError
 
 _MEL = np.zeros((300, 96), dtype=np.float32)
 
@@ -19,6 +21,13 @@ def _stub_spectrogram():
     """Essentia lives only in the image; the spectrogram itself is not under test here."""
     with patch.object(ml_backbone_embed_comp, "compute_log_mel", return_value=_MEL) as stub:
         yield stub
+
+
+@pytest.fixture(autouse=True)
+def _own_pool():
+    """The shared pool closes for good when a worker ends, and worker tests run in this process too."""
+    with ThreadPoolExecutor(max_workers=2) as pool, patch.object(ml_backbone_embed_comp, "_BACKBONE_POOL", pool):
+        yield
 
 
 def _make_model_mock(embedding: np.ndarray, backbone: str = "effnet") -> MagicMock:
@@ -53,6 +62,20 @@ class TestComputeBackboneEmbeddings:
         # Working backbone should still succeed
         successful_backbones = {e.backbone for e in result.embeddings}
         assert "working" in successful_backbones
+
+    @pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
+    @pytest.mark.parametrize("backbones", [["effnet"], ["effnet", "musicnn"]])
+    def test_audio_too_short_is_not_an_error(self, backbones: list[str]) -> None:
+        """One backbone runs in line, two run in the pool; both tell a short song from a failed model."""
+        cache = MagicMock()
+        cache.backbones = {name: _make_model_mock(np.empty(0), name) for name in backbones}
+        for model in cache.backbones.values():
+            model.run.side_effect = AudioTooShortError("no patches")
+
+        result = compute_backbone_embeddings(cache, {name: [] for name in backbones}, np.zeros(10, dtype=np.float32))
+
+        assert result.too_short == dict.fromkeys(backbones, "no patches")
+        assert result.errors == {}
 
 
 @pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")

@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING, NoReturn
 
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_backbones
+from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -91,6 +92,9 @@ class VectorSearchFacade:
             self._raise_missing_seed(backbone_id)
         seed_vector = song_vector.vector
 
+        # Songs confirmed as seasonal stay out, as in every mix, unless the source is one itself.
+        seasonal = None if song in self.db.seasonal.list_confirmed() else SeasonalFilter("exclude")
+
         # Single ANN search on the per-backbone cold tier, requesting the
         # stored vector for each match so the API can echo it.
         matches = self.db.ml.search_similar_vectors(
@@ -99,6 +103,7 @@ class VectorSearchFacade:
             limit=limit,
             min_score=min_score,
             include_vector=True,
+            seasonal=seasonal,
         )
 
         # Matches arrive distance-ordered (highest score first). Preserve the

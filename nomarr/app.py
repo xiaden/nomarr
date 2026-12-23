@@ -32,6 +32,7 @@ from nomarr.facades.library import LibraryFacade, LibraryFacadeConfig
 from nomarr.facades.navidrome import NavidromeFacade
 from nomarr.facades.playlist_import import PlaylistImportFacade
 from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
+from nomarr.helpers.constants.worker_limits import JOBS_STOP_TIMEOUT_S
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.db import Database
 from nomarr.services.config_svc import ConfigService
@@ -129,6 +130,7 @@ class Application:
         self.health_monitor: HealthMonitorService | None = None
         self._heartbeat_thread: threading.Thread | None = None
         self._running = False
+        self._starting = False  # start() has begun: stop() must tear down what it already started
 
     def register_service(self, name: str, service: Any) -> None:
         """Register a service in the DI container.
@@ -226,6 +228,7 @@ class Application:
         if self._running:
             logger.warning("[Application] Already running, ignoring start() call")
             return
+        self._starting = True
         logger.debug("[Application] Starting...")
         logger.debug("[Application] Cleaning ephemeral runtime state...")
         self.db.app.truncate_health()
@@ -547,8 +550,12 @@ class Application:
             logger.debug("[Application] _on_tagger_worker_count_changed: no worker_system, ignoring")
             return
         new_count = self._config_service.get_worker_count("tagger")
+        asked_for = self.worker_system.worker_count
+        self.worker_system.worker_count = new_count  # later starts and the status use the new setting
         current_count = self.worker_system.get_worker_count()
-        delta = new_count - current_count
+        # A pool that is short (dead workers, a refused tier) must not turn a lower setting into added
+        # workers, so only a raised setting adds and only a lowered one removes.
+        delta = max(new_count - current_count, 0) if new_count > asked_for else min(new_count - current_count, 0)
         if delta > 0:
             logger.info(
                 "[Application] tagger_worker_count changed: %d → %d, adding %d worker(s)",
@@ -570,7 +577,7 @@ class Application:
 
     def stop(self) -> None:
         """Stop the application - clean shutdown of all services and workers."""
-        if not self._running:
+        if not (self._running or self._starting):
             return
         logger.info("[Application] Shutting down...")
         if "file_watcher" in self.services:
@@ -578,6 +585,13 @@ class Application:
             file_watcher = self.services["file_watcher"]
             file_watcher.stop_all()
             logger.info("[Application] File watchers stopped")
+        if "pipeline" in self.services:
+            # Format conversions, tag writes and calibration run in non-daemon threads: without this the
+            # process waits for them until Docker kills it, and a restart cuts them off mid-file.
+            try:
+                self.services["pipeline"].stop_all_jobs(JOBS_STOP_TIMEOUT_S)
+            except Exception:
+                logger.warning("[Application] Background jobs did not all stop", exc_info=True)
         if "tag_worker" in self.services:
             logger.info("[Application] Stopping tag extraction worker...")
             self.services["tag_worker"].stop()
@@ -620,6 +634,7 @@ class Application:
         except Exception as e:
             logger.warning(f"[Application] DB unavailable during shutdown (expected if containers stopping): {e}")
         self._running = False
+        self._starting = False
         logger.info("[Application] Shutdown complete - all workers stopped")
 
     def is_running(self) -> bool:

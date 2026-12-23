@@ -55,31 +55,24 @@ class DynamicConfig:
 
     calibrate_heads: bool = False
     tagger_worker_count: int | None = None  # 1-8, None = auto (default 1)
-    library_auto_tag: bool = True
-    library_ignore_patterns: str = ""
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
     navidrome_api_url: str | None = None
     navidrome_api_user: str | None = None
     navidrome_api_password: str | None = None
-    navidrome_path_prefix_map: str = ""
     lidarr_enabled: bool = False
     lidarr_url: str | None = None
     lidarr_api_key: str | None = None
     lidarr_path_map: str = ""
     m3u_output_path: str = ""
-    vector_group_size: int = 15
-    vector_search_thoroughness: int = 10
 
     # Personal playlists
-    pp_enabled: bool = False
     pp_backbone_id: str = "effnet"
     pp_half_life_days: float = 30.0
     pp_max_songs: int = 50
     pp_min_songs: int = 10
     pp_max_genre_playlists: int = 5
     pp_max_clusters: int = 10
-    pp_overwrite_playlists: bool = True
     pp_artist_repeat_step: float = 0.18
     mood_mix_half_life_days: float = 7.0
     pp_genre_families: str = DEFAULT_GENRE_FAMILIES
@@ -120,16 +113,6 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
     "tagger_worker_count": {
         "label": "Worker Threads",
         "description": "Number of parallel worker processes for tagging (1-8)",
-        "ui_type": "text",
-    },
-    "library_auto_tag": {
-        "label": "Auto-Tag New Files",
-        "description": "Automatically process new files found during library scans",
-        "ui_type": "boolean",
-    },
-    "library_ignore_patterns": {
-        "label": "Ignore Patterns",
-        "description": "Comma-separated patterns to ignore during scanning (e.g., */Audiobooks/*,*.tmp)",
         "ui_type": "text",
     },
     "spotify_client_id": {
@@ -178,14 +161,6 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "Comma-separated lidarr:nomarr prefix pairs, e.g. /data/music:/music",
         "ui_type": "text",
     },
-    "navidrome_path_prefix_map": {
-        "label": "Path Prefix Map",
-        "description": (
-            "Comma-separated from:to path prefix pairs when Navidrome and Nomarr mount "
-            "the same files at different paths (e.g. /music:/media/music or /music/: to strip a prefix)."
-        ),
-        "ui_type": "text",
-    },
     "m3u_output_path": {
         "label": "M3U Output Path",
         "description": (
@@ -194,28 +169,7 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         ),
         "ui_type": "text",
     },
-    "vector_group_size": {
-        "label": "Songs per Neighborhood",
-        "description": (
-            "Target number of songs in each similarity neighborhood (5-100). "
-            "Lower values create more precise groupings but may slow index rebuilds."
-        ),
-        "ui_type": "number",
-    },
-    "vector_search_thoroughness": {
-        "label": "Search Thoroughness (%)",
-        "description": (
-            "Percentage of neighborhoods to scan per search (1-100). "
-            "Higher values improve recall at the cost of latency."
-        ),
-        "ui_type": "number",
-    },
     # -- Personal playlists --
-    "pp_enabled": {
-        "label": "Enabled",
-        "description": "Enable personal playlist generation",
-        "ui_type": "boolean",
-    },
     "pp_backbone_id": {
         "label": "Backbone ID",
         "description": "Embedding backbone model ID used for similarity calculations",
@@ -245,11 +199,6 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "label": "Max Taste Clusters",
         "description": "Maximum number of genre clusters per taste profile. Caps ANN query count to clusters x 4 builders.",
         "ui_type": "number",
-    },
-    "pp_overwrite_playlists": {
-        "label": "Overwrite Playlists",
-        "description": "Replace existing playlists on each generation run instead of appending",
-        "ui_type": "boolean",
     },
     "pp_artist_repeat_step": {
         "label": "Artist Spread",

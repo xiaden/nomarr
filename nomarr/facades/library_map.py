@@ -10,6 +10,7 @@ genre tags in (setting ``pp_genre_families``), and a song's mood strength is the
 
 from __future__ import annotations
 
+import logging
 import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,7 @@ from nomarr.components.ml.vectors.ml_library_map_comp import LAYOUT_ALGORITHMS
 from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
 from nomarr.helpers.constants.library_map import (
+    COLOUR_CHECK_SECONDS,
     DEFAULT_LAYOUT_ALGORITHM,
     LIBRARY_MAP_DETAILS_MAX,
     MAP_MAX_FAMILY_CODES,
@@ -28,6 +30,7 @@ from nomarr.helpers.constants.library_map import (
     OTHER_FAMILY,
 )
 from nomarr.helpers.song_locator_codec import encode_song_locator
+from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -37,6 +40,8 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
     from nomarr.services.library_map_svc import LibraryMapService
+
+logger = logging.getLogger(__name__)
 
 _MOOD_NAMES = tuple(MOOD_TIER_STRENGTH)
 
@@ -90,7 +95,8 @@ class MapSong:
 @dataclass(frozen=True, slots=True)
 class _ColourTable:
     token: str
-    inputs: tuple[object, ...]  # what the table was read from; it is read again when any of it changes
+    tags_signature: tuple[object, ...]  # of the genre and mood tags the table was read from
+    setting: str  # the genre family list it was read with
     families: tuple[str, ...]
     family_counts: tuple[int, ...]
     family_codes: np.ndarray
@@ -117,6 +123,8 @@ class LibraryMapFacade:
         self._maps = maps
         self._config = config_service
         self._colours: dict[str, _ColourTable] = {}
+        self._checked: dict[str, float] = {}  # backbone -> when its tags were last looked at
+        self._checking: set[str] = set()
         self._lock = threading.Lock()
 
     # ── state ───────────────────────────────────────────────────
@@ -208,27 +216,56 @@ class LibraryMapFacade:
         return table.token, MoodColours(mood, table.mood_counts[row], table.mood_tiers[row])
 
     def _table(self, snapshot: MapSnapshot, backbone: str | None) -> _ColourTable:
+        """The colours of *snapshot*: those at hand, or read now when there are none for these points or families.
+
+        Changed tags are looked for in the background (see ``_schedule_check``), so a request never waits for it.
+        """
         key = backbone or self._maps.default_backbone
         token = token_of(snapshot)
         setting = str(self._config.get("pp_genre_families", DEFAULT_GENRE_FAMILIES))
-        # The tables change only with the points, the tags or the family list: a cheap signature of the
-        # tags decides, instead of re-reading every song's tags on a timer.
-        inputs = (
-            token,
-            setting,
-            self._db.library.tag_values_by_song_signature(("genre",)),
-            self._db.library.tag_values_by_song_signature(_MOOD_NAMES),
-        )
         with self._lock:
             held = self._colours.get(key)
-            if held is not None and held.inputs == inputs:
+            if held is None or (held.token, held.setting) != (token, setting):
+                held = self._colours[key] = self._read_colours(snapshot, token, self._tags_signature(), setting)
+                self._checked[key] = internal_s().value
                 return held
-            table = self._read_colours(snapshot, token, inputs, setting)
-            self._colours[key] = table
-            return table
+            self._schedule_check(key, snapshot, held)
+            return held
+
+    def _tags_signature(self) -> tuple[object, ...]:
+        """Changes whenever a genre or mood tag of any song does."""
+        return (
+            self._db.library.tag_values_by_song_signature(("genre",)),
+            self._db.library.tag_values_by_song_signature(_MOOD_NAMES, namespace="nom"),
+        )
+
+    def _schedule_check(self, key: str, snapshot: MapSnapshot, held: _ColourTable) -> None:
+        """Look for changed tags in the background, at most every ``COLOUR_CHECK_SECONDS`` and one at a time."""
+        if key in self._checking or internal_s().value - self._checked[key] < COLOUR_CHECK_SECONDS:
+            return
+        self._checking.add(key)
+        threading.Thread(
+            target=self._check, args=(key, snapshot, held), name="library-map-colours", daemon=True
+        ).start()
+
+    def _check(self, key: str, snapshot: MapSnapshot, held: _ColourTable) -> None:
+        """Read the colours again beside *held* if the tags changed, and swap them in."""
+        try:
+            signature = self._tags_signature()
+            if signature != held.tags_signature:
+                table = self._read_colours(snapshot, held.token, signature, held.setting)
+                with self._lock:
+                    if self._colours.get(key) is held:
+                        self._colours[key] = table
+        except Exception:  # the colours at hand stay; the next check tries again
+            logger.warning("[library-map] Looking for changed tags failed", exc_info=True)
+        finally:
+            with self._lock:
+                self._checked[key] = internal_s().value
+                self._checking.discard(key)
 
     def _read_colours(
-        self, snapshot: MapSnapshot, token: str, inputs: tuple[object, ...], setting: str
+        self, snapshot: MapSnapshot, token: str, tags_signature: tuple[object, ...], setting: str
     ) -> _ColourTable:
         position = snapshot.position
         count = len(snapshot.songs)
@@ -266,7 +303,8 @@ class LibraryMapFacade:
         ranked = sorted(by_mood, key=lambda m: (-int(np.count_nonzero(by_mood[m])), m))[:MOODS_OFFERED]
         return _ColourTable(
             token=token,
-            inputs=inputs,
+            tags_signature=tags_signature,
+            setting=setting,
             families=(*names, OTHER_FAMILY),
             family_counts=tuple(int(n) for n in tally),
             family_codes=codes,

@@ -25,25 +25,6 @@ export interface SettingGroup {
 
 export const SETTING_GROUPS: SettingGroup[] = [
   {
-    id: "analysis",
-    title: "Analysis",
-    fields: [
-      {
-        key: "library_auto_tag",
-        label: "Analyse new songs automatically",
-        help: "When a scan finds new or changed files, queue them for the models straight away.",
-        kind: "boolean",
-      },
-      {
-        key: "library_ignore_patterns",
-        label: "Skip these paths",
-        help: "Comma-separated patterns scans pass over, e.g. */Audiobooks/*, *.tmp",
-        kind: "text",
-        placeholder: "*/Audiobooks/*, *.tmp",
-      },
-    ],
-  },
-  {
     id: "playlists",
     title: "Playlists and imports",
     fields: [
@@ -53,12 +34,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
         help: "A folder inside your library where generated .m3u files are written. Leave empty to only offer downloads.",
         kind: "text",
         placeholder: "Playlists",
-      },
-      {
-        key: "navidrome_path_prefix_map",
-        label: "Navidrome path mapping",
-        help: "Only needed when Navidrome sees your music at a different path. Comma-separated from:to pairs, e.g. /music:/media/music",
-        kind: "text",
       },
       {
         key: "spotify_client_id",
@@ -115,38 +90,12 @@ export const SETTING_GROUPS: SettingGroup[] = [
     ],
   },
   {
-    id: "search",
-    title: "Similarity search",
-    advanced: true,
-    intro: "These tune the search index behind “similar tracks”. Changes apply the next time the index is rebuilt.",
-    fields: [
-      {
-        key: "vector_group_size",
-        label: "Songs per neighbourhood",
-        help: "Target size of each group in the index (5–100). Smaller groups are more precise but rebuild more slowly.",
-        kind: "number",
-      },
-      {
-        key: "vector_search_thoroughness",
-        label: "Search thoroughness (%)",
-        help: "Share of neighbourhoods checked per search (1–100). Higher finds more true neighbours but takes longer.",
-        kind: "number",
-      },
-    ],
-  },
-  {
     id: "personal",
     title: "Personal mixes",
     advanced: true,
     intro:
       "Personal mixes are built from a Navidrome user's play history: Nomarr finds what they play most and fills playlists with songs that sound like it.",
     fields: [
-      {
-        key: "pp_enabled",
-        label: "Generate personal mixes",
-        help: "Turn personal mix generation on.",
-        kind: "boolean",
-      },
       {
         key: "pp_backbone_id",
         label: "Backbone",
@@ -177,12 +126,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
         label: "Taste clusters (max)",
         help: "How many distinct corners of someone's taste are followed.",
         kind: "number",
-      },
-      {
-        key: "pp_overwrite_playlists",
-        label: "Replace mixes each run",
-        help: "Off keeps adding to existing mixes instead.",
-        kind: "boolean",
       },
       {
         key: "pp_genre_families",
