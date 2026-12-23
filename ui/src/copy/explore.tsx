@@ -53,3 +53,43 @@ export const INSIGHTS: ReactNode = (
     years come from your files' own tags; moods come from Nomarr.
   </>
 );
+
+export const MUSICBRAINZ_IDS: ReactNode = (
+  <>
+    These identifiers come from the file's own tags (taggers such as MusicBrainz Picard write them). Nomarr only reads
+    them; it never looks them up or changes them. Each links to its page on musicbrainz.org, which opens in a new tab. A
+    matching <b>recording</b> ID is the strongest sign that two files are the same recording.
+  </>
+);
+
+export const LIBRARY_MAP_INTRO: ReactNode = (
+  <>Every analysed song is a dot. Dots that sit close together sound alike. Scroll to zoom, drag to move.</>
+);
+
+export const LIBRARY_MAP_WHY: ReactNode = (
+  <>
+    Each song has an embedding: a long list of numbers a backbone model produces from the sound. The map flattens those
+    lists onto a plane so that songs with similar embeddings land near each other. <b>Distances are approximate</b>: a
+    flat sheet cannot keep every distance between thousands of songs, so two songs that sound alike can still sit apart,
+    and a crowded area may hide several sounds in one place. Colours come from your tags and moods, not from the layout:
+    the layout uses only the sound. New songs are placed by themselves; when enough of the library has changed the whole
+    map is rebuilt.
+  </>
+);
+
+export const LIBRARY_MAP_COLOUR: ReactNode = (
+  <>
+    <b>Genre family</b> groups each song's genre tags the way genre mixes do (the family list is in Settings). A mood
+    colours every song that carries it: the stronger the tier (loose, regular, strict) the brighter the dot, and songs
+    without that mood fade into the background.
+  </>
+);
+
+export const LIBRARY_MAP_BUILD: ReactNode = (
+  <>
+    The map is built from the stored embeddings of one backbone, with no models running, and kept in the database. It
+    builds itself when it is missing, places songs analysed later without moving the others, and rebuilds once about a
+    tenth of the library has been added or removed since the last build. Change the settings here only to compare
+    layouts; the defaults suit most libraries.
+  </>
+);

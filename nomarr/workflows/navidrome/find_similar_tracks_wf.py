@@ -7,7 +7,7 @@ Navidrome ID mapping.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from nomarr.components.ml.vectors.ml_vector_retrieve_comp import (
     search_similar_cold_track_vectors,
@@ -24,6 +24,7 @@ from nomarr.components.navidrome.descriptor_match_comp import (
     resolve_seed_descriptor_to_file,
     same_song_key,
 )
+from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 
@@ -56,6 +57,7 @@ def find_similar_tracks(
     backbone_id: str,
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
+    seasonal_songs: Literal["exclude", "include"] = "exclude",
 ) -> list[SimilarTrackResult]:
     """Find tracks similar to a portable seed descriptor.
 
@@ -72,6 +74,9 @@ def find_similar_tracks(
         count: Maximum number of similar tracks to return.
         backbone_id: Vector backbone identifier (e.g., "effnet").
         db: Database instance passed through to components.
+        artist_repeat_share: Artist re-ranking push-back as a share of ``count``.
+        seasonal_songs: ``exclude`` leaves songs confirmed as seasonal out of the result, unless the seed is
+            itself one (asking for more of a Christmas song means Christmas songs).
 
     Returns:
         List of similar tracks with portable descriptors and score,
@@ -114,11 +119,17 @@ def find_similar_tracks(
     # 3. ANN search on per-backbone cold tier. Fetch extra so results stay
     # full after dropping the seed, duplicate library copies and capped artists.
     fetch_limit = 6 * count + 1
+    seasonal = (
+        SeasonalFilter("exclude")
+        if seasonal_songs == "exclude" and seed_identity not in db.seasonal.list_confirmed()
+        else None
+    )
     raw_matches = search_similar_cold_track_vectors(
         db=db,
         backbone_id=backbone_id,
         seed_vector=seed_vector,
         result_limit=fetch_limit,
+        seasonal=seasonal,
     )
 
     # Exclude the seed track itself by comparing natural identities.

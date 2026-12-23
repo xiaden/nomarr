@@ -1639,9 +1639,174 @@
   "title": "A tag write stores the rewritten file's modified time and size together",
   "version": "1"
  },
+ "20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-": {
+  "kind": "SPEC",
+  "title": "A duplicate group shows how its files differ and only suggests which to keep",
+  "version": "1"
+ },
+ "20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic": {
+  "kind": "SPEC",
+  "title": "A file's MusicBrainz IDs are read from every container into five canonical source tags",
+  "version": "1"
+ },
+ "20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r": {
+  "kind": "SPEC",
+  "title": "A playlist track's recording ID matches the library song with the same recording ID as an exact match first",
+  "version": "1"
+ },
+ "20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before": {
+  "kind": "SPEC",
+  "title": "Curate's Duplicates tab lists groups with their evidence and asks before removing",
+  "version": "1"
+ },
+ "20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show": {
+  "kind": "SPEC",
+  "title": "Duplicate groups are tied by evidence in a fixed order of trust and shown strongest first",
+  "version": "1"
+ },
+ "20261223-054122-hydration-stores-a-file-s-musicbrainz-ids-as-ordinary-source-tags-and-ta": {
+  "kind": "SPEC",
+  "title": "Hydration stores a file's MusicBrainz IDs as ordinary source tags and tag writes leave them alone",
+  "version": "1"
+ },
+ "20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro": {
+  "kind": "SPEC",
+  "title": "Keeping both copies is remembered per pair and a new copy brings the group back",
+  "version": "1"
+ },
+ "20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t": {
+  "kind": "SPEC",
+  "title": "Removing duplicates deletes only the files the user named from a group that still stands",
+  "version": "1"
+ },
+ "20261223-054122-the-song-panel-lists-a-song-s-musicbrainz-ids-each-linking-to-musicbrain": {
+  "kind": "SPEC",
+  "title": "The song panel lists a song's MusicBrainz IDs, each linking to musicbrainz.org",
+  "version": "1"
+ },
  "20261223-054503-the-pipeline-status-counts-songs-awaiting-calibration-with-one-count": {
   "kind": "SPEC",
   "title": "The pipeline status counts songs awaiting calibration with one COUNT",
+  "version": "1"
+ },
+ "20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-": {
+  "kind": "SPEC",
+  "title": "Map colours follow the genre family list setting and the strongest mood tier a song carries",
+  "version": "2"
+ },
+ "20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild": {
+  "kind": "SPEC",
+  "title": "The library map builds itself, places new songs by projection and rebuilds once enough of the library has changed",
+  "version": "2"
+ },
+ "20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co": {
+  "kind": "SPEC",
+  "title": "The library map layout is a stored cache computed from one backbone's cold vectors by a replaceable algorithm",
+  "version": "2"
+ },
+ "20261223-055500-the-library-map-screen-draws-on-a-canvas-and-discloses-its-layers-map-pl": {
+  "kind": "SPEC",
+  "title": "The Library map screen draws on a canvas and discloses its layers: map, plain explanation, power tools",
+  "version": "2"
+ },
+ "20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click": {
+  "kind": "SPEC",
+  "title": "The map's points are served as compact columnar data and hover and click details are resolved against the layout revision",
+  "version": "2"
+ },
+ "20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an": {
+  "kind": "SPEC",
+  "title": "A song path lists each recording once with its start and end in place, and spreads artists",
+  "version": "1"
+ },
+ "20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-": {
+  "kind": "SPEC",
+  "title": "Conversions queue the folders they changed and Lidarr is told to rescan them, retrying while it is away",
+  "version": "2"
+ },
+ "20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check": {
+  "kind": "SPEC",
+  "title": "Lidarr settings: four keys, a sealed and redacted API key, an address checked before use, and a connection test",
+  "version": "2"
+ },
+ "20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a": {
+  "kind": "SPEC",
+  "title": "Re-acquire asks Lidarr for the song's album, grabs one lossless release, and leaves quality profiles alone",
+  "version": "2"
+ },
+ "20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub": {
+  "kind": "SPEC",
+  "title": "Song alchemy steers a target vector toward added songs and away from subtracted songs",
+  "version": "1"
+ },
+ "20261223-055551-the-navidrome-plugin-routes-for-song-path-and-song-alchemy-exchange-port": {
+  "kind": "SPEC",
+  "title": "The Navidrome plugin routes for song path and song alchemy exchange portable descriptors",
+  "version": "1"
+ },
+ "20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r": {
+  "kind": "SPEC",
+  "title": "The song path and song alchemy web routes take song locator tokens and require a session",
+  "version": "1"
+ },
+ "20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-": {
+  "kind": "SPEC",
+  "title": "With the Lidarr connection off nothing in the UI mentions Lidarr except Settings; with it on, Curate offers Send to Lidarr",
+  "version": "2"
+ },
+ "20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se": {
+  "kind": "SPEC",
+  "title": "A path or alchemy request on a 46,000-song library answers in under a second",
+  "version": "1"
+ },
+ "20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-": {
+  "kind": "SPEC",
+  "title": "A song path interpolates between the two songs' embeddings and evens out the step lengths",
+  "version": "1"
+ },
+ "20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-": {
+  "kind": "SPEC",
+  "title": "A song path or alchemy mix is refused when its songs, backbone or length cannot be used",
+  "version": "1"
+ },
+ "20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se": {
+  "kind": "SPEC",
+  "title": "Confirmed seasonal songs are left out of every list that is not their season's own mix, applied in one place per route",
+  "version": "1"
+ },
+ "20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr": {
+  "kind": "SPEC",
+  "title": "Evidence for a season is read in a fixed order of trust and only ever produces suggestions: genre tag, then title and album words, then sound similarity to confirmed songs",
+  "version": "1"
+ },
+ "20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b": {
+  "kind": "SPEC",
+  "title": "Season dates are one setting of season, start and end per season; an end before the start runs over New Year and an unreadable value falls back to the defaults",
+  "version": "1"
+ },
+ "20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-": {
+  "kind": "SPEC",
+  "title": "Seasonal suggestions are reviewed in Curate: accept, reject, mark yourself or mark all, and nothing affects a mix until a mark is confirmed",
+  "version": "1"
+ },
+ "20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-": {
+  "kind": "SPEC",
+  "title": "The Navidrome API takes seasonal_songs (exclude by default, or include) on similar-track, mood-mix and playlist/generate, and a season for seasonal playlists",
+  "version": "1"
+ },
+ "20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths": {
+  "kind": "SPEC",
+  "title": "The Playlists area offers Song path and Song alchemy in three depths",
+  "version": "1"
+ },
+ "20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir": {
+  "kind": "SPEC",
+  "title": "The seasonal mix is built from the user's own taste restricted to confirmed songs of one season, named Your <Season> Mix",
+  "version": "1"
+ },
+ "20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li": {
+  "kind": "SPEC",
+  "title": "A song is matched to its Lidarr album by path, through the path map or Lidarr's root folders",
   "version": "1"
  }
 }

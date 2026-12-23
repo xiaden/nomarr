@@ -19,7 +19,7 @@ from collections import deque
 from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
 from nomarr.helpers.constants.navidrome_limits import DEFAULT_ARTIST_REPEAT_STEP
 
@@ -83,3 +83,25 @@ def rerank_by_artist[T](
         if waiting[artist]:
             push_head(artist)
     return out
+
+
+def pick_spread[T](
+    ranked: Iterable[T],
+    artist_of: Callable[[T], str],
+    taken: Mapping[str, int],
+    step: int,
+) -> T | None:
+    """The best of the ranked ``ranked`` items under the same rule, when the order is fixed by something else.
+
+    For a list whose positions are decided one at a time (a song path), ``taken`` says how many songs each
+    artist already has on it; an item's effective position is ``rank + step * taken``, the lowest wins and
+    ties go to the better rank. Items whose artist is unknown (empty key) are never pushed back.
+    ``None`` when ``ranked`` is empty.
+    """
+    best: tuple[int, T] | None = None
+    for rank, item in enumerate(ranked):
+        artist = artist_of(item)
+        effective = rank + (step * taken.get(artist, 0) if artist else 0)
+        if best is None or effective < best[0]:
+            best = (effective, item)
+    return None if best is None else best[1]

@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.persistence.db import Database
     from nomarr.services.file_watcher_svc import FileWatcherService
+    from nomarr.services.library_map_svc import LibraryMapService
     from nomarr.services.pipeline_svc import LibraryPipelineService
     from nomarr.services.section_index_svc import SectionIndexService
     from nomarr.services.sound_neighbour_svc import SoundNeighbourService
@@ -69,6 +70,7 @@ class LibraryDataServices:
     tag_worker: TagExtractionWorker | None = None
     section_index: SectionIndexService | None = None
     sound_neighbours: SoundNeighbourService | None = None
+    library_map: LibraryMapService | None = None
 
 
 class LibraryAdminMixin:
@@ -471,7 +473,11 @@ class LibraryAdminMixin:
             if services.tag_worker is not None and not services.tag_worker.pause(_QUIESCE_TIMEOUT_SECONDS):
                 msg = "Tag reading is still running"
                 raise RuntimeError(msg)
-            for name, index in (("section index", services.section_index), ("sound index", services.sound_neighbours)):
+            for name, index in (
+                ("section index", services.section_index),
+                ("sound index", services.sound_neighbours),
+                ("library map", services.library_map),
+            ):
                 if index is not None and not index.stop_and_wait(_QUIESCE_TIMEOUT_SECONDS):
                     msg = f"The {name} build is still running"
                     raise RuntimeError(msg)
@@ -490,5 +496,7 @@ class LibraryAdminMixin:
             services.section_index.discard()
         if services.sound_neighbours is not None:
             services.sound_neighbours.discard()
+        if services.library_map is not None:
+            services.library_map.discard()
         EXTERNAL_CHANGES.clear()
         self.pipeline.forget_job_results()

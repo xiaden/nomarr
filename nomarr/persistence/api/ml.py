@@ -16,6 +16,8 @@ from nomarr.helpers.time_helper import now_ms
 
 # This mapper edit accompanies the concurrent ML facade migration: keeping the
 # conversion here makes the table repository's storage DTOs unable to escape.
+from nomarr.persistence.api.library_map import LibraryMapDb
+from nomarr.persistence.database.library_map_repo import LibraryMapRepo
 from nomarr.persistence.mappers.calibration_mapper import (
     calibration_history_from_record,
     calibration_state_from_joined_record,
@@ -31,6 +33,7 @@ from nomarr.persistence.mappers.output_mapper import model_output_from_record
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    import numpy as np
     from sqlalchemy.orm import Session, scoped_session
 
     from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
@@ -38,11 +41,13 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
     from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
+    from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
     from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
     from nomarr.helpers.dataclasses.vector_dataclass import (
         ColdVectors,
         ColdVectorSignature,
         EmbeddingCounts,
+        NeighbourBatch,
         SongVector,
         VectorMatch,
     )
@@ -96,6 +101,7 @@ class MlDb:
         calibration_repo: CalibrationRepo | None = None,
         embedding_stream_repo: EmbeddingStreamRepository | None = None,
         ml_inference_repo: MlInferenceRepo | None = None,
+        library_map_repo: LibraryMapRepo | None = None,
     ) -> None:
         """Initialise the ML persistence facade.
 
@@ -124,6 +130,7 @@ class MlDb:
             raise ValueError("CalibrationRepo is required")
         assert calibration_repo is not None, "CalibrationRepo not wired"
         self.maintenance = MlMaintenanceDb(calibration_repo)
+        self.library_map = LibraryMapDb(library_map_repo or LibraryMapRepo(session))
 
     # ------------------------------------------------------------------
     # Canonical routine top-level methods aligned with the DD contract
@@ -206,8 +213,11 @@ class MlDb:
         limit: int,
         min_score: float = 0.0,
         include_vector: bool = False,
+        seasonal: SeasonalFilter | None = None,
     ) -> tuple[VectorMatch, ...]:
         """Return nearest-neighbour matches as domain :class:`VectorMatch` values.
+
+        ``seasonal`` narrows the songs by their season mark (:class:`SeasonalFilter`).
 
         Thin delegation to :meth:`VectorRepo.search_similar_vectors`. Keeps the
         exact keyword-only signature/defaults (``limit`` required, ``min_score``
@@ -222,7 +232,18 @@ class MlDb:
             limit=limit,
             min_score=min_score,
             include_vector=include_vector,
+            seasonal=seasonal,
         )
+
+    def search_neighbours_batch(
+        self, backbone: str, queries: np.ndarray, *, limit: int, seasonal: SeasonalFilter | None = None
+    ) -> NeighbourBatch:
+        """The *limit* nearest cold songs of each query vector (rows of *queries*), their vectors, in one read.
+
+        ``seasonal`` narrows the songs by their season mark before the limit applies (:class:`SeasonalFilter`).
+        """
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.search_neighbours_batch(backbone, queries, limit=limit, seasonal=seasonal)
 
     def cold_vector_signature(self, backbone: str) -> ColdVectorSignature:
         """Count and newest change time of *backbone*'s cold vectors; a cache key for indexes built from them."""

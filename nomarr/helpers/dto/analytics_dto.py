@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
-    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 
 
@@ -80,15 +79,6 @@ class ComputeTagFrequenciesParams:
     artist_rows: Sequence[tuple[str, int]]
     genre_rows: Sequence[tuple[str, int]]
     album_rows: Sequence[tuple[str, int]]
-
-
-@dataclass
-class ComputeTagCoOccurrenceParams:
-    """Parameters for compute_tag_co_occurrence."""
-
-    x_tags: list[TagSpec]
-    y_tags: list[TagSpec]
-    tag_data: dict[tuple[str, str], set[SongIdentity]]  # (key, value) -> set of song locators
 
 
 # ──────────────────────────────────────────────────────────────────────

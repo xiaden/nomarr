@@ -24,7 +24,10 @@ from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.health import Health
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.library_folder import LibraryFolder
+from nomarr.persistence.models.library_map import LibraryMapLayout, LibraryMapPoint
 from nomarr.persistence.models.library_scan import LibraryScan
+from nomarr.persistence.models.lidarr_notice import LidarrNotice
+from nomarr.persistence.models.lidarr_request import LidarrRequest
 from nomarr.persistence.models.meta import Meta
 from nomarr.persistence.models.ml_embedding_stream import MlEmbeddingStream
 from nomarr.persistence.models.ml_model import MlModel
@@ -32,6 +35,7 @@ from nomarr.persistence.models.ml_model_output import MlModelOutput
 from nomarr.persistence.models.ml_output_stream import MlOutputStream
 from nomarr.persistence.models.pipeline_state import PipelineState
 from nomarr.persistence.models.song import Song
+from nomarr.persistence.models.song_duplicate_dismissal import SongDuplicateDismissal
 from nomarr.persistence.models.song_state import SongState
 from nomarr.persistence.models.song_state_assignment import SongStateAssignment
 from nomarr.persistence.models.song_tag import SongTag
@@ -57,6 +61,10 @@ _CLEARED_TABLES = {
     "ml_embedding_streams": MlEmbeddingStream.__table__,
     "calibration_states": CalibrationState.__table__,
     "calibration_history": CalibrationHistory.__table__,
+    "library_map_layouts": LibraryMapLayout.__table__,
+    "library_map_points": LibraryMapPoint.__table__,
+    "song_duplicate_dismissals": SongDuplicateDismissal.__table__,
+    "lidarr_requests": LidarrRequest.__table__,
 }
 
 # Tables the reset must leave untouched (boundary preservation).
@@ -67,6 +75,7 @@ _PRESERVED_TABLES = {
     "worker_health": Health.__table__,
     "worker_claims": WorkerClaim.__table__,
     "song_states": SongState.__table__,
+    "lidarr_notices": LidarrNotice.__table__,
 }
 
 
@@ -288,6 +297,44 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
             created_at=1000,
         )
     )
+
+    # Library map (a layout and a point per song), a reviewed duplicate pair, a Lidarr request for a song
+    # path (cleared) and a Lidarr folder notice (preserved).
+    session.execute(
+        insert(LibraryMapLayout).values(
+            backbone_id="backbone-a",
+            algorithm="pca",
+            params={"k": 1.0},
+            basis=b"\x00",
+            origin_x=0.0,
+            origin_y=0.0,
+            scale=1.0,
+            built_count=2,
+            placed_count=2,
+            vector_count=2,
+            vector_updated_ms=1000,
+            built_at_ms=1000,
+            revision=1,
+        )
+    )
+    for song_id in (song_a, song_b):
+        session.execute(insert(LibraryMapPoint).values(song_id=song_id, backbone_id="backbone-a", x=0.5, y=0.5))
+    session.execute(
+        insert(SongDuplicateDismissal).values(
+            song_a_id=min(song_a, song_b), song_b_id=max(song_a, song_b), created_at=1000
+        )
+    )
+    session.execute(
+        insert(LidarrRequest).values(
+            library_uuid="00000000-0000-0000-0000-000000000001",
+            normalized_path="b.mp3",
+            album_id=1,
+            outcome="searching",
+            detail=None,
+            requested_at=1000,
+        )
+    )
+    session.execute(insert(LidarrNotice).values(folder="/reset/lib", queued_at=1000, attempts=0, next_try_at=1000))
 
     # Empty library (no songs) that still owns pipeline-state + scan rows.
     empty_lib_id = _seed_library(session, "/reset/empty")

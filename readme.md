@@ -54,9 +54,9 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 
 - **Home** — what is happening and what to do next; the first-run setup lives here until you add a library
 - **Pipeline** — add libraries, scan, watch analysis progress, write tags into files
-- **Explore** — search your music, find similar-sounding tracks, see collection-level stats
-- **Playlists** — smart playlists, mood mixes, playlist import (Spotify/Deezer), Navidrome connection
-- **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags
+- **Explore** — search your music, find similar-sounding tracks, see collection-level stats, and wander a zoomable map of the whole library where songs that sound alike sit together
+- **Playlists** — smart playlists, mood mixes, song paths (a playlist that walks from one song to another), song alchemy (a mix steered toward songs to add and away from songs to subtract), playlist import (Spotify/Deezer), Navidrome connection
+- **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags, review seasonal songs (Christmas, Halloween) that Nomarr suggests and keep the ones you confirm out of everyday mixes
 - **Research** — calibration, comparisons, moods, embeddings, models: how the tagging works under the hood
 - **Settings** — configuration, API key, maintenance (clean old `nom:` tags, re-measure GPU memory, restart), licences. A switch in the top bar toggles Simple and Expert mode; every area is reachable in both.
 
@@ -81,13 +81,15 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 - **Safe rescanning & move detection** — a file is treated as changed when either its modified time or its size differs, so edits that preserve the timestamp are still caught; and move detection refuses automatic relocation whenever the candidate match set was truncated, so a live duplicate is never repointed
 - **File watching** — per-library modes (`off` / `event` / `poll`); the setup dialog turns on `poll`, and libraries created through the API start `off`
 - **Calibration** — tune model output before applying it across your collection
-- **Vector search** — find similar tracks, explore your library by audio similarity
+- **Vector search** — find similar tracks, explore your library by audio similarity, or on the library map (a 2-D layout of every song's embedding, kept current by Nomarr)
 - **Navidrome integration** — not just playlist export, but real integration:
   - **Instant mix** — songs that sound like the one you are playing (through the Navidrome plugin)
   - **Smart playlist builder** — tag-based rules, downloaded as `.nsp` files that Navidrome keeps up to date
   - **Personal and mood-mix playlists** — built by the plugin from your listening history and from each song's moods
+- **Lidarr connection (optional, off by default)** — tells Lidarr about files a conversion renames so it does not see them missing, and sends songs from Curate's Re-acquire list to Lidarr for a lossless copy; see [Lidarr](docs/user/lidarr.md)
 - **Playlist import** — pull Spotify or Deezer playlists into local M3U files with fuzzy matching
 - **Tag curation** — fix genre and other tag values in bulk, and convert your library to a single format and bitrate
+- **MusicBrainz IDs & duplicates** — reads the MusicBrainz IDs your files already carry (shown on each song, used first when matching imported playlists), and lists songs held more than once by recording ID, audio fingerprint and sound; you choose which copy to keep, and nothing is removed automatically
 - **Full web UI** — Home, Pipeline, Explore, Playlists, Curate, Research, Settings
 - **API access** — session auth for the UI, API keys for automation; failed logins are throttled (see `NOMARR_TRUSTED_PROXIES` in `docs/user/deployment.md`)
 
@@ -198,6 +200,7 @@ mirror each gate.
 - [The Pipeline](docs/user/pipeline.md)
 - [Curate](docs/user/curate.md)
 - [Navidrome Integration](docs/user/navidrome.md)
+- [Lidarr Connection](docs/user/lidarr.md)
 - [Playlist Import](docs/user/playlist_import.md)
 - [Troubleshooting](docs/user/troubleshooting.md)
 

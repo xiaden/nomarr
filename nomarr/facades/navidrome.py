@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
 from nomarr.components.navidrome.descriptor_match_comp import (
@@ -364,6 +364,7 @@ class NavidromeFacade:
         seed_descriptor: dict[str, object],
         count: int,
         backbone_id: str = "effnet",
+        seasonal_songs: Literal["exclude", "include"] = "exclude",
     ) -> list[SimilarTrackResult]:
         """Find tracks similar to a seed descriptor via vector ANN search.
 
@@ -371,6 +372,7 @@ class NavidromeFacade:
             seed_descriptor: Portable seed descriptor from Navidrome plugin.
             count: Maximum number of similar tracks to return.
             backbone_id: Vector backbone identifier.
+            seasonal_songs: ``exclude`` leaves songs confirmed as seasonal out, unless the seed is one.
 
         Returns:
             List of similar tracks as portable descriptors plus score.
@@ -385,6 +387,7 @@ class NavidromeFacade:
             backbone_id=backbone_id,
             db=self._db,
             artist_repeat_share=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
+            seasonal_songs=seasonal_songs,
         )
 
     # ------------------------------------------------------------------
@@ -401,6 +404,8 @@ class NavidromeFacade:
         min_songs: int | None = None,
         max_genre_playlists: int | None = None,
         max_clusters: int | None = None,
+        seasonal_songs: Literal["exclude", "include"] = "exclude",
+        season: str | None = None,
     ) -> NavidromeGeneratePlaylistsResult:
         """Generate personal playlists for a Navidrome user.
 
@@ -418,6 +423,8 @@ class NavidromeFacade:
             min_songs: Override for min songs per playlist. Falls back to config.
             max_genre_playlists: Override for max genre playlists (1-25). Falls back to config.
             max_clusters: Override for max clusters (1-25). Falls back to config.
+            seasonal_songs: ``exclude`` keeps songs confirmed as seasonal out of the everyday mixes.
+            season: The season of a ``seasonal`` mix.
 
         Returns:
             DTO containing playlist generation status and generated playlists.
@@ -450,6 +457,8 @@ class NavidromeFacade:
             pp_max_clusters=resolved_max_clusters,
             artist_repeat_step=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
             genre_families=self._config_service.get("pp_genre_families", DEFAULT_GENRE_FAMILIES),
+            seasonal_songs=seasonal_songs,
+            season=season,
         )
 
         if playlists:

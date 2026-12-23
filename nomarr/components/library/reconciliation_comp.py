@@ -17,10 +17,11 @@ from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, Worke
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Sequence
 
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
+    from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
     from nomarr.persistence.db import Database
 
 
@@ -72,12 +73,27 @@ def claim_files_for_reconciliation(
     return claimed
 
 
-def set_file_written(db: Database, song: SongIdentity, worker_id: str) -> None:
-    """Advance processing state after a successful tag write."""
+def set_file_written(
+    db: Database, song: SongIdentity, worker_id: str, written: Sequence[SongTagAssignment] | None = None
+) -> None:
+    """Advance processing state after a successful tag write.
+
+    *written* is the tag set the file was written from. When the song's tags no
+    longer match it (a Curate edit landed during the write), the file holds the
+    old tags: the song stays queued for another write and only the claim goes.
+    An edit that lands after this check queues its own write.
+    """
+    if written is not None and _tag_set(db.library.list_tags_for_song(song)) != _tag_set(written):
+        db.app.remove_claim(WorkerClaimIdentity(song=song, worker_id=worker_id, claim_type="reconcile"))
+        return
     transition_song_state(db, [song], STATE_NOT_WRITTEN, STATE_WRITTEN)
     if STATE_TAGS_NOT_FRESH in db.app.song_state_membership(song):
         transition_song_state(db, [song], STATE_TAGS_NOT_FRESH, STATE_TAGS_CURRENT)
     db.app.remove_claim(WorkerClaimIdentity(song=song, worker_id=worker_id, claim_type="reconcile"))
+
+
+def _tag_set(assignments: Sequence[SongTagAssignment]) -> set[tuple[str | None, str, str]]:
+    return {(a.namespace, a.name, str(a.value)) for a in assignments}
 
 
 def release_claim(db: Database, song: SongIdentity, worker_id: str) -> None:

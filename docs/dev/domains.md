@@ -285,6 +285,29 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 ---
 
+### seasonal
+
+**Components:** `components/seasonal/`
+
+**Owns:**
+
+- The `season*` columns on `songs` (`season`, `season_status`, `season_source`, `season_reason`, `season_score`, `season_decided_at`). Nomarr's own record, never written to the file. A song holds at most one mark.
+
+**Invariants:**
+
+- Only `confirmed` marks affect generated lists; `suggested` and `rejected` never do
+- A scan replaces earlier suggestions but never overwrites a `confirmed` or `rejected` mark
+- Evidence ranks `user` > `tag` > `text` > `sound`; suggestions only fill songs with no mark
+- Exclusion of seasonal songs is applied in one place per route: `SeasonalFilter` in the vector search, the mood-mix carrier set, and the taste-profile plays
+
+**Key components:**
+
+- `season_evidence_comp.py` — Suggestions from genre tags, title/album words and sound similarity to confirmed songs
+
+Season dates live in the `seasonal_windows` setting (`helpers/season_windows_helper.py`); words and limits in `helpers/constants/seasons.py`.
+
+---
+
 ### workers
 
 **Components:** `components/workers/`
@@ -380,6 +403,26 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `audio_probe_comp.py` — Probe a file's codec and bitrate
 
 Jobs are orchestrated by `workflows/library/convert_library_format_wf.py` and `clean_container_tags_wf.py`, started by `LibraryPipelineService`.
+
+---
+
+### lidarr
+
+**Components:** `components/lidarr/`; service `services/lidarr_svc.py`; facade `facades/lidarr.py`; persistence `db.lidarr`
+
+**Owns:**
+
+- Tables `lidarr_notices` (changed folders waiting to be reported to Lidarr, with attempts and the last error) and `lidarr_requests` (what became of each song sent to Lidarr, keyed by library uuid and library-relative path)
+- The optional connection's four settings (`lidarr_enabled`, `lidarr_url`, `lidarr_api_key` (sealed), `lidarr_path_map`)
+
+**Key components:**
+
+- `lidarr_client_comp.py` — Lidarr v1 HTTP client; the key goes only in a header
+- `lidarr_paths_comp.py` / `lidarr_match_comp.py` — Nomarr path to Lidarr artist, album and track file
+- `lidarr_release_comp.py` — which interactive-search release to grab (lossless, overridable rejections only)
+- `lidarr_notice_comp.py` — `note_converted_file` (the hook a conversion calls; queues a folder, never raises, no-op while off) and `flush_notices` (RescanFolders commands, retried with backoff)
+
+`LidarrService` runs two idle-while-off threads (notice flush every 30 s; the re-acquire queue). Nothing here changes Lidarr's quality profiles.
 
 ---
 

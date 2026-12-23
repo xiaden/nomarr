@@ -46,7 +46,7 @@ def _index(angles: dict[str, float]) -> MoodSubspaceIndex:
 @pytest.fixture
 def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     """Titles/artists by song name, and the set of songs carrying the mood (patched into the workflow)."""
-    state: dict[str, object] = {"titles": {}, "carriers": set()}
+    state: dict[str, object] = {"titles": {}, "carriers": set(), "seasonal": set()}
 
     def descriptor(_db: object, locator: SongIdentity) -> dict[str, object]:
         name = locator.normalized_path.removesuffix(".flac")
@@ -59,6 +59,7 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 
     monkeypatch.setattr(wf, "descriptor_for_locator", descriptor)
     monkeypatch.setattr(wf, "songs_with_mood", lambda _db, _mood: state["carriers"])
+    monkeypatch.setattr(wf, "_seasonal_songs", lambda _db: state["seasonal"])
     return state
 
 
@@ -204,3 +205,17 @@ def test_history_without_a_play_carrying_the_mood_has_no_seed(library: dict[str,
 
     with pytest.raises(MoodMixNoHistoryError):
         find_mood_mix_from_history([_played("x", 0)], "happy", 10, index, _tag_db(library), now=NOW)  # type: ignore[arg-type]
+
+
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.unit
+def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dict[str, object]) -> None:
+    index = _index({"seed": 0.0, "a": 0.1, "carol": 0.2, "b": 0.3})
+    library["carriers"] = {_song(n) for n in ("a", "carol", "b")}
+    library["seasonal"] = {_song("carol")}
+
+    default = find_mood_mix(_song("seed"), "happy", 10, index, db=None)  # type: ignore[arg-type]
+    asked = find_mood_mix(_song("seed"), "happy", 10, index, db=None, seasonal_songs="include")  # type: ignore[arg-type]
+
+    assert _names(default) == ["a", "b"]
+    assert _names(asked) == ["a", "carol", "b"]

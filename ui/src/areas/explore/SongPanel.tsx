@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { BACKBONES, MOOD_TIERS, MOOD_WHY, SIMILAR_WHY } from "@/copy/explore";
+import { BACKBONES, MOOD_TIERS, MOOD_WHY, MUSICBRAINZ_IDS, SIMILAR_WHY } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
+import { musicBrainzLinks } from "@/lib/musicbrainz";
 import { usePreferences } from "@/lib/preferences";
 import {
   type Song,
@@ -179,6 +180,36 @@ function Similar({ song }: { song: Song }) {
   );
 }
 
+function MusicBrainz({ song }: { song: Song }) {
+  const links = musicBrainzLinks(song);
+  if (links.length === 0) return null;
+  return (
+    <section className="mt-6">
+      <h3 className="mb-2 font-medium">MusicBrainz</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {links.map((link) => (
+          <div key={`${link.label}-${link.id}`} className="contents">
+            <dt className="text-muted">{link.label}</dt>
+            <dd className="min-w-0 truncate">
+              <a
+                href={link.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="font-mono text-xs text-accent hover:underline"
+              >
+                {link.id}
+              </a>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Explain id="explore.musicbrainz" title="Where do these come from?">
+        {MUSICBRAINZ_IDS}
+      </Explain>
+    </section>
+  );
+}
+
 /** Side panel for one song: its moods (and why), similar tracks, raw tags. */
 export function SongPanel({ song, onClose }: { song: Song | null; onClose: () => void }) {
   return (
@@ -213,6 +244,7 @@ export function SongPanel({ song, onClose }: { song: Song | null; onClose: () =>
             </Explain>
             <MoodWhy song={song} />
           </section>
+          <MusicBrainz song={song} />
           <Similar song={song} />
           <Advanced id="explore.raw-tags" title="Everything Nomarr knows">
             <p className="mb-2 break-all text-xs text-muted">{song.path}</p>

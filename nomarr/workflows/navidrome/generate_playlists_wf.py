@@ -7,7 +7,7 @@ Universal) via vector ANN search on cold collections.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
 from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
@@ -16,6 +16,7 @@ from nomarr.components.navidrome.playlist_builder_comp import (
     build_familiar_playlist,
     build_genre_playlists,
     build_hidden_gems_playlist,
+    build_seasonal_playlist,
     build_universal_playlist,
 )
 from nomarr.components.navidrome.taste_profile_comp import compute_taste_profile
@@ -25,6 +26,7 @@ from nomarr.helpers.dto.navidrome_dto import (
     NavidromePersonalPlaylistEntry,
     TrackPlayData,
 )
+from nomarr.helpers.song_locator_codec import encode_song_locator
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
@@ -37,6 +39,7 @@ _BUILDERS = {
     "hidden_gems": build_hidden_gems_playlist,
     "universal": build_universal_playlist,
     "genre": build_genre_playlists,
+    "seasonal": build_seasonal_playlist,
 }
 
 
@@ -54,6 +57,8 @@ def generate_playlists(
     pp_max_clusters: int = 10,
     artist_repeat_step: float = DEFAULT_ARTIST_REPEAT_STEP,
     genre_families: str = DEFAULT_GENRE_FAMILIES,
+    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    season: str | None = None,
 ) -> list[NavidromePersonalPlaylistEntry]:
     """Generate personal playlists for *user_id* from caller-provided play history.
 
@@ -80,12 +85,21 @@ def generate_playlists(
         pp_max_clusters: Maximum number of genre clusters for taste profile computation.
         artist_repeat_step: Artist re-ranking push-back as a share of ``max_songs``.
         genre_families: Genre family list for genre mixes (``genre_family_comp``); empty = one per tag.
+        seasonal_songs: ``exclude`` leaves songs confirmed as seasonal out of the everyday mixes (and out of
+            the plays their taste is read from); ``include`` lets them in. The ``seasonal`` type ignores it.
+        season: The season of a ``seasonal`` mix.
 
     Returns:
         List of generated playlists, each containing ``playlist_type``,
         ``playlist_name``, and Nomarr file-reference ``file_ids``.
 
     """
+    # Plays of seasonal songs do not shape everyday mixes (a December of carols is not the user's taste);
+    # a season's own mix reads every play.
+    if seasonal_songs == "exclude" and enabled_types != ["seasonal"]:
+        seasonal_tokens = {encode_song_locator(song) for song in db.seasonal.list_confirmed()}
+        top_plays = [p for p in top_plays if p["file_id"] not in seasonal_tokens]
+
     # Step 1: Compute taste profile from caller-provided play data
     profile = compute_taste_profile(
         db=db,
@@ -122,6 +136,8 @@ def generate_playlists(
         half_life_days=half_life_days,
         artist_repeat_step=artist_repeat_step,
         genre_families=genre_families,
+        seasonal_songs=seasonal_songs,
+        season=season,
     )
 
     # Step 4: Dispatch enabled types to component builders

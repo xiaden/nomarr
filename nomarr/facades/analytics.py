@@ -12,12 +12,11 @@ while properly separating persistence (SQL) from computation (analytics).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from nomarr.components.analytics.analytics_comp import (
     compute_mood_distribution,
     compute_mood_tier_counts,
-    compute_tag_co_occurrence,
     compute_tag_frequencies,
 )
 from nomarr.components.analytics.collection_overview_comp import CollectionOverviewResult, compute_collection_overview
@@ -28,11 +27,10 @@ from nomarr.components.analytics.mood_analysis_comp import (
     get_mood_value_counts,
 )
 from nomarr.components.library.library_song_query_comp import get_artist_album_frequencies
-from nomarr.components.tagging.tag_query_comp import get_file_ids_for_mood_tags, get_file_ids_for_tags
+from nomarr.components.tagging.tag_query_comp import count_tag_co_occurrence
 from nomarr.components.tagging.tag_stats_comp import get_tag_frequencies
 from nomarr.helpers.dto import TagSpec
 from nomarr.helpers.dto.analytics_dto import (
-    ComputeTagCoOccurrenceParams,
     ComputeTagFrequenciesParams,
     MoodDistributionItem,
     MoodDistributionResult,
@@ -45,7 +43,6 @@ from nomarr.helpers.dto.analytics_dto import (
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
-    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
 
@@ -213,52 +210,12 @@ class AnalyticsFacade:
             TagCoOccurrenceData with matrix where matrix[j][i] = count of files with both
 
         """
-        # Convert tuples to TagSpec objects
-        x_tag_specs = [TagSpec(key=k, value=v) for k, v in x_tags]
-        y_tag_specs = [TagSpec(key=k, value=v) for k, v in y_tags]
-
-        # Separate mood tags (need CONTAINS matching) from regular tags (exact match)
-        all_specs = x_tags + y_tags
-        mood_specs: dict[str, list[str]] = {}  # tier -> [values]
-        regular_specs: list[tuple[str, str]] = []
-
-        for key, value in all_specs:
-            if key.startswith("nom:mood-"):
-                tier = key[4:]  # Remove "nom:" prefix, keep "mood-strict" etc.
-                if tier not in mood_specs:
-                    mood_specs[tier] = []
-                if value not in mood_specs[tier]:
-                    mood_specs[tier].append(value)
-            else:
-                regular_specs.append((key, value))
-
-        # Fetch song locators using appropriate query method
-        tag_data: dict[tuple[str, str], set[SongIdentity]] = {}
-
-        # Regular tags: use exact match
-        if regular_specs:
-            regular_tag_data = get_file_ids_for_tags(
-                self._db,
-                tag_specs=regular_specs,
-                library=library,
-            )
-            for tag_key, file_ids in regular_tag_data.items():
-                tag_data[tag_key] = set(file_ids)
-
-        # Mood tags: use CONTAINS matching for each tier
-        for tier, values in mood_specs.items():
-            mood_data = get_file_ids_for_mood_tags(
-                self._db,
-                mood_values=values,
-                mood_tier=tier,
-                library=library,
-            )
-            # Convert mood_value -> file_ids to (key, value) -> file_ids format
-            for mood_value, file_ids in mood_data.items():
-                tag_data[(f"nom:{tier}", mood_value)] = set(file_ids)
-
-        params = ComputeTagCoOccurrenceParams(x_tags=x_tag_specs, y_tags=y_tag_specs, tag_data=tag_data)
-        return cast("TagCoOccurrenceData", compute_tag_co_occurrence(params=params))
+        matrix = count_tag_co_occurrence(self._db, x_tags, y_tags, library)
+        return TagCoOccurrenceData(
+            x_tags=[TagSpec(key=k, value=v) for k, v in x_tags],
+            y_tags=[TagSpec(key=k, value=v) for k, v in y_tags],
+            matrix=matrix,
+        )
 
     # ──────────────────────────────────────────────────────────────────────────────
     # Collection Profile Analytics

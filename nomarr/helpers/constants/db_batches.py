@@ -27,3 +27,9 @@ VECTOR_DRAIN_BATCH = 200
 #: Longest wait for the table locks of a library clear before it gives up. The clear
 #: itself takes about 20 ms; waiting longer would queue every other query behind it.
 LIBRARY_CLEAR_LOCK_TIMEOUT_MS = 1000
+
+#: Characters of a song's audio fingerprint grouped on to find identical fingerprints. Grouping on
+#: the whole 1.8 KB value took 3.0 s (it unpacks every stored fingerprint); the first 120 characters
+#: took 0.7 s on the production-size library and found 915 groups where whole values give 911 (the
+#: candidates are then compared in full).
+FINGERPRINT_PREFIX_CHARS = 120

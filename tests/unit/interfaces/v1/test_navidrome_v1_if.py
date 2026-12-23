@@ -134,6 +134,7 @@ class TestSimilarTracksEndpoint:
             },
             count=10,
             backbone_id="effnet",
+            seasonal_songs="exclude",
         )
         mock_navidrome_service.resolve_files_to_nd.assert_not_called()
         mock_navidrome_service.sync_navidrome.assert_not_called()

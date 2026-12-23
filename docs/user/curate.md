@@ -2,7 +2,7 @@
 
 **Tidy the tags your music came with, check genres against how songs sound, and convert a library to one format**
 
-The **Curate** area of the web UI has six tabs: **Genres**, **Small genres**, **All values**, **Edit one song**, **Formats** and **Re-acquire**. A banner above the tabs appears when edits are waiting to be written into your files.
+The **Curate** area of the web UI has seven tabs: **Genres**, **Small genres**, **All values**, **Edit one song**, **Formats**, **Duplicates** and **Re-acquire**. A banner above the tabs appears when edits are waiting to be written into your files.
 
 ## How edits reach your files
 
@@ -70,6 +70,21 @@ New tags for converted songs are written on the next tag write, which starts by 
 ### Clean format-specific tags
 
 Converted files can carry fields from the old container as if they were tags: an M4A's `major_brand`, `minor_version`, `compatible_brands`, `vendor_id`, `media_type`, `handler_name`, `creation_time`, and iTunes' `iTunSMPB` and `iTunNORM`, plus a `language` of "und". The **Clean format-specific tags** button on the Formats tab removes them from Opus, Ogg, FLAC and MP3 files in the chosen library and folder. M4A files keep their own fields, MP3s keep the gapless data iTunes writes, and every other tag stays. Only files that carry such tags are rewritten.
+
+## Duplicates
+
+Lists songs that are the same recording held more than once. Each group says how it was found, most trustworthy first:
+
+1. **Same MusicBrainz recording** - the files carry the same recording ID in their tags (Picard and similar taggers write it).
+2. **Identical fingerprint** - the first minute of audio is the same, bit for bit.
+3. **Sounds the same** - the stored sound vectors are nearly identical (cosine similarity 0.995 or more) and the lengths differ by at most two seconds. This finds copies in different formats. It needs the sound index (see Genres), and the tab says so while it is still being built.
+
+A remaster, a live take or a different edit is a different recording; check each file's length, and the red "Sounds different from the suggested copy" note, before removing anything. The copy marked **Suggested** is the lossless one if there is one, then the higher bitrate; any file can be kept by choosing it.
+
+- **Keep both** remembers your answer for every pair in the group and hides it (undo is offered). A new copy of the song brings the group back.
+- **Remove the others** asks for confirmation, then deletes the other files from disk and removes them from Nomarr. It cannot be undone, and apps that track files by path (Navidrome, Lidarr) lose them too. It is refused while the library is scanning or writing tags, and in a library whose write mode is "none".
+
+Nothing is ever removed automatically.
 
 ## Re-acquire
 

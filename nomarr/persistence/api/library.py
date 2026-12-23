@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     )
     from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
     from nomarr.helpers.dto.hydration_dto import HydrateSongInput
+    from nomarr.persistence.api.library_duplicates import LibraryDuplicatesDb
     from nomarr.persistence.api.library_regions import LibraryRegionsDb
     from nomarr.persistence.api.library_scans import LibraryScansDb
     from nomarr.persistence.api.library_songs import LibrarySongsDb
@@ -102,6 +103,7 @@ class LibraryDb:
         scans: LibraryScansDb,
         regions: LibraryRegionsDb,
         library_reset_repo: LibraryResetRepo | None = None,
+        duplicates: LibraryDuplicatesDb | None = None,
     ) -> None:
         self._session = session
         self._songs = songs
@@ -119,6 +121,16 @@ class LibraryDb:
 
             library_reset_repo = LibraryResetRepo(self._session)
         self.maintenance = LibraryMaintenanceDb(library_reset_repo)
+        # ``db.library.duplicates``: evidence of duplicate songs and the pairs the user has reviewed.
+        if duplicates is None:
+            from nomarr.persistence.api.library_duplicates import LibraryDuplicatesDb
+            from nomarr.persistence.database.duplicate_repo import DuplicateRepository
+            from nomarr.persistence.database.library_repo import LibraryRepository
+
+            duplicates = LibraryDuplicatesDb(
+                duplicate_repo=DuplicateRepository(self._session), library_repo=LibraryRepository(self._session)
+            )
+        self.duplicates: LibraryDuplicatesDb = duplicates
 
     @property
     def songs(self) -> LibrarySongsDb:

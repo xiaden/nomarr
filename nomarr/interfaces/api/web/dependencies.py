@@ -10,9 +10,12 @@ from fastapi import HTTPException
 if TYPE_CHECKING:
     from nomarr.facades.analytics import AnalyticsFacade
     from nomarr.facades.calibration import CalibrationFacade
+    from nomarr.facades.duplicates import DuplicatesFacade
     from nomarr.facades.format_conversion import FormatConversionFacade
     from nomarr.facades.genre_sound import GenreSoundFacade
     from nomarr.facades.library import LibraryFacade
+    from nomarr.facades.library_map import LibraryMapFacade
+    from nomarr.facades.lidarr import LidarrFacade
     from nomarr.facades.metadata import MetadataFacade
     from nomarr.facades.ml import MLFacade
     from nomarr.facades.mood_mix import MoodMixFacade
@@ -22,6 +25,8 @@ if TYPE_CHECKING:
     from nomarr.facades.research_compare import CompareFacade
     from nomarr.facades.research_duels import DuelFacade
     from nomarr.facades.research_moods import MoodDuelFacade
+    from nomarr.facades.seasonal import SeasonalFacade
+    from nomarr.facades.song_mix import SongMixFacade
     from nomarr.facades.tagging import TaggingFacade
     from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
     from nomarr.facades.vector_search import VectorSearchFacade
@@ -206,6 +211,16 @@ def get_mood_mix_service() -> MoodMixFacade:
     return cast("MoodMixFacade", service)
 
 
+def get_song_mix_service() -> SongMixFacade:
+    """Get SongMixFacade instance (song path and song alchemy)."""
+    from nomarr.app import application
+
+    service = application.services.get("song_mix")
+    if not service:
+        raise HTTPException(status_code=503, detail="Song mixes not available")
+    return cast("SongMixFacade", service)
+
+
 def get_vector_search_service() -> VectorSearchFacade:
     """Get VectorSearchFacade instance."""
     from nomarr.app import application
@@ -258,6 +273,26 @@ def get_genre_sound_service() -> GenreSoundFacade:
     return cast("GenreSoundFacade", service)
 
 
+def get_library_map_service() -> LibraryMapFacade:
+    """Get LibraryMapFacade instance (Explore's library map)."""
+    from nomarr.app import application
+
+    service = application.services.get("library_map")
+    if not service:
+        raise HTTPException(status_code=503, detail="Library map not available")
+    return cast("LibraryMapFacade", service)
+
+
+def get_seasonal_service() -> SeasonalFacade:
+    """Get SeasonalFacade instance (Curate's seasonal songs)."""
+    from nomarr.app import application
+
+    service = application.services.get("seasonal")
+    if not service:
+        raise HTTPException(status_code=503, detail="Seasonal songs not available")
+    return cast("SeasonalFacade", service)
+
+
 def get_format_conversion_service() -> FormatConversionFacade:
     """Get FormatConversionFacade instance (Curate's format conversion)."""
     from nomarr.app import application
@@ -266,3 +301,23 @@ def get_format_conversion_service() -> FormatConversionFacade:
     if not service:
         raise HTTPException(status_code=503, detail="Format conversion not available")
     return cast("FormatConversionFacade", service)
+
+
+def get_lidarr_service() -> LidarrFacade:
+    """Get LidarrFacade instance (the optional Lidarr connection)."""
+    from nomarr.app import application
+
+    service = application.services.get("lidarr")
+    if not service:
+        raise HTTPException(status_code=503, detail="Lidarr connection not available")
+    return cast("LidarrFacade", service)
+
+
+def get_duplicates_service() -> DuplicatesFacade:
+    """Get DuplicatesFacade instance (Curate's duplicate songs)."""
+    from nomarr.app import application
+
+    service = application.services.get("duplicates")
+    if not service:
+        raise HTTPException(status_code=503, detail="Duplicate songs not available")
+    return cast("DuplicatesFacade", service)

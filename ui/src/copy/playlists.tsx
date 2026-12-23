@@ -98,3 +98,67 @@ export const MOOD_MIX_HOW: ReactNode = (
     Nomarr builds the index by itself when it is missing or songs have changed; you can also rebuild it here.
   </>
 );
+
+export const SONG_PATH_INTRO: ReactNode = (
+  <>
+    Pick a song to start from and a song to end on. Nomarr makes a playlist that moves from one to the other in small,
+    even steps of sound, without repeating a song and without bunching one artist together.
+  </>
+);
+
+export const SONG_PATH_HOW: ReactNode = (
+  <>
+    Every analysed song has a fingerprint of its sound. Nomarr draws a straight line between the fingerprints of your
+    two songs and marks evenly spaced points along it, one per song in the playlist. For each point it looks at the
+    songs that sound closest, then tidies the choice so no step is a much bigger jump than the others. A song is used
+    once, and each artist's next song is pushed further down, the same rule every Nomarr mix follows.
+  </>
+);
+
+export const SONG_MIX_BACKBONE: ReactNode = (
+  <>
+    The sound model is the analysis whose fingerprints the search compares. The default is the one Nomarr is set up to
+    use and suits most libraries. Another model can group songs differently; the number beside each is how many songs it
+    has analysed.
+  </>
+);
+
+export const SONG_MIX_SEASONAL_LABEL = "Seasonal songs";
+
+export const SONG_MIX_SEASONAL: ReactNode = (
+  <>
+    Songs you confirmed as seasonal (Christmas, Halloween) stay out of the result by default. Choose to include them
+    when you want them.
+  </>
+);
+
+export const SONG_PATH_ADVANCED: ReactNode = <>A longer path takes smaller steps between songs.</>;
+
+export const ALCHEMY_INTRO: ReactNode = (
+  <>
+    Pick songs you want more of and, if you like, songs you want less of. Nomarr makes a mix that sounds like the first
+    group and steers away from the second.
+  </>
+);
+
+export const ALCHEMY_HOW: ReactNode = (
+  <>
+    Each song becomes a point in the sound space. Nomarr adds up the songs you want more of, subtracts the songs you
+    want less of, and looks for the songs closest to the result. A song with a higher weight pulls harder. The songs you
+    picked never appear in the mix, and each artist's next song is pushed further down, as in every Nomarr mix.
+  </>
+);
+
+export const ALCHEMY_ADVANCED: ReactNode = (
+  <>
+    A weight of 1 is an equal say; 0.1 is a nudge, 10 is a shove. If what you add and subtract cancel out exactly, there
+    is no direction to search and Nomarr says so.
+  </>
+);
+
+export const SONG_MIX_SAVE: ReactNode = (
+  <>
+    Download the playlist as an <code>.m3u</code> file for Navidrome&rsquo;s playlists folder. The Navidrome plugin can
+    ask Nomarr for the same playlists and push them for you.
+  </>
+);

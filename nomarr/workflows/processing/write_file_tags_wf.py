@@ -431,7 +431,7 @@ def write_file_tags_workflow(
             db.library.set_modified_time(file_key, result.new_mtime_ms, file_size=result.new_size)
 
         # Update file projection state in database
-        set_file_written(db, file_key, worker_id)
+        set_file_written(db, file_key, worker_id, written=assignments)
         EXTERNAL_CHANGES.forget(file_key)
 
         logger.debug(

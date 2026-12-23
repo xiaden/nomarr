@@ -91,6 +91,12 @@ def upgrade() -> None:
         sa.Column("calibration_hash", sa.String(length=255), nullable=True),
         sa.Column("conversion_source", sa.String(length=255), nullable=True),
         sa.Column("reacquire_reason", sa.String(length=255), nullable=True),
+        sa.Column("season", sa.String(length=32), nullable=True),
+        sa.Column("season_status", sa.String(length=16), nullable=True),
+        sa.Column("season_source", sa.String(length=16), nullable=True),
+        sa.Column("season_reason", sa.String(length=255), nullable=True),
+        sa.Column("season_score", sa.Float(), nullable=True),
+        sa.Column("season_decided_at", sa.BigInteger(), nullable=True),
         sa.Column("write_claimed_by", sa.String(length=255), nullable=True),
         sa.Column("last_tagged_at", sa.BigInteger(), nullable=True),
         sa.Column("scanned_at", sa.BigInteger(), nullable=True),
@@ -109,6 +115,7 @@ def upgrade() -> None:
     op.create_index("ix_songs_needs_tagging_valid", "songs", ["needs_tagging", "is_valid"])
     op.create_index("ix_songs_library_tagged", "songs", ["library_id", "tagged"])
     op.create_index("ix_songs_reacquire_reason", "songs", ["reacquire_reason"])
+    op.create_index("ix_songs_season_status", "songs", ["season", "season_status"])
 
     # tags
     op.create_table(
@@ -132,6 +139,19 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["song_id"], ["songs.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("song_id"),
     )
+
+    # song_duplicate_dismissals: pairs the user reviewed in Curate > Duplicates and chose to keep
+    op.create_table(
+        "song_duplicate_dismissals",
+        sa.Column("song_a_id", sa.Integer(), nullable=False),
+        sa.Column("song_b_id", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.BigInteger(), nullable=False),
+        sa.CheckConstraint("song_a_id < song_b_id", name="ck_song_duplicate_dismissals_order"),
+        sa.ForeignKeyConstraint(["song_a_id"], ["songs.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["song_b_id"], ["songs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("song_a_id", "song_b_id"),
+    )
+    op.create_index("ix_song_duplicate_dismissals_song_b_id", "song_duplicate_dismissals", ["song_b_id"])
 
     # song_tags
     op.create_table(
@@ -399,6 +419,31 @@ def upgrade() -> None:
     )
     op.create_index("ix_vram_promises_worker_id", "vram_promises", ["worker_id"])
 
+    # lidarr_notices (folders the optional Lidarr connection has yet to report)
+    op.create_table(
+        "lidarr_notices",
+        sa.Column("folder", sa.Text(), nullable=False),
+        sa.Column("queued_at", sa.BigInteger(), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("next_try_at", sa.BigInteger(), nullable=False),
+        sa.Column("last_error", sa.Text(), nullable=True),
+        sa.PrimaryKeyConstraint("folder"),
+    )
+    op.create_index("ix_lidarr_notices_next_try_at", "lidarr_notices", ["next_try_at"])
+
+    # lidarr_requests (songs sent to Lidarr to be fetched again)
+    op.create_table(
+        "lidarr_requests",
+        sa.Column("library_uuid", sa.String(length=36), nullable=False),
+        sa.Column("normalized_path", sa.Text(), nullable=False),
+        sa.Column("album_id", sa.Integer(), nullable=True),
+        sa.Column("outcome", sa.String(length=20), nullable=False),
+        sa.Column("detail", sa.Text(), nullable=True),
+        sa.Column("requested_at", sa.BigInteger(), nullable=False),
+        sa.PrimaryKeyConstraint("library_uuid", "normalized_path"),
+    )
+    op.create_index("ix_lidarr_requests_album_id", "lidarr_requests", ["album_id"])
+
     # embeddings (HNSW indexes are per backbone, created at runtime)
     op.create_table(
         "embeddings",
@@ -424,9 +469,43 @@ def upgrade() -> None:
     op.create_index("ix_embeddings_model_id", "embeddings", ["model_id"])
     op.create_index("ix_embeddings_backbone_tier", "embeddings", ["backbone_id", "tier"])
 
+    # library_map_layouts / library_map_points (the library map: a cache built from cold embeddings)
+    op.create_table(
+        "library_map_layouts",
+        sa.Column("backbone_id", sa.String(length=100), nullable=False),
+        sa.Column("algorithm", sa.String(length=50), nullable=False),
+        sa.Column("params", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("basis", sa.LargeBinary(), nullable=False),
+        sa.Column("origin_x", sa.Float(), nullable=False),
+        sa.Column("origin_y", sa.Float(), nullable=False),
+        sa.Column("scale", sa.Float(), nullable=False),
+        sa.Column("built_count", sa.Integer(), nullable=False),
+        sa.Column("placed_count", sa.Integer(), nullable=False),
+        sa.Column("vector_count", sa.Integer(), nullable=False),
+        sa.Column("vector_updated_ms", sa.BigInteger(), nullable=False),
+        sa.Column("built_at_ms", sa.BigInteger(), nullable=False),
+        sa.Column("revision", sa.BigInteger(), nullable=False),
+        sa.PrimaryKeyConstraint("backbone_id"),
+    )
+    op.create_table(
+        "library_map_points",
+        sa.Column("song_id", sa.Integer(), nullable=False),
+        sa.Column("backbone_id", sa.String(length=100), nullable=False),
+        sa.Column("x", sa.Float(), nullable=False),
+        sa.Column("y", sa.Float(), nullable=False),
+        sa.ForeignKeyConstraint(["song_id"], ["songs.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["backbone_id"], ["library_map_layouts.backbone_id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("song_id", "backbone_id"),
+    )
+    op.create_index("ix_library_map_points_backbone_id", "library_map_points", ["backbone_id"])
+
 
 def downgrade() -> None:
     """Drop the complete baseline schema."""
+    op.drop_index("ix_lidarr_requests_album_id", table_name="lidarr_requests")
+    op.drop_table("lidarr_requests")
+    op.drop_index("ix_lidarr_notices_next_try_at", table_name="lidarr_notices")
+    op.drop_table("lidarr_notices")
     op.drop_index("ix_vram_promises_worker_id", table_name="vram_promises")
     op.drop_table("vram_promises")
     op.drop_constraint(
@@ -477,10 +556,17 @@ def downgrade() -> None:
     op.drop_table("song_state_assignments")
     op.drop_table("song_states")
     op.drop_table("song_mood_calibration_markers")
+    op.drop_index("ix_song_duplicate_dismissals_song_b_id", table_name="song_duplicate_dismissals")
+    op.drop_table("song_duplicate_dismissals")
     op.drop_index("ix_song_tags_tag_id", table_name="song_tags")
     op.drop_index("ix_song_tags_song_id", table_name="song_tags")
     op.drop_table("song_tags")
     op.drop_table("tags")
+
+    # library map tables must be dropped BEFORE songs (FK: library_map_points.song_id → songs.id)
+    op.drop_index("ix_library_map_points_backbone_id", table_name="library_map_points")
+    op.drop_table("library_map_points")
+    op.drop_table("library_map_layouts")
 
     # embeddings must be dropped BEFORE songs (FK: embeddings.song_id → songs.id)
     op.drop_index("ix_embeddings_backbone_tier", table_name="embeddings")
@@ -489,6 +575,7 @@ def downgrade() -> None:
     op.drop_index("ix_embeddings_song_id", table_name="embeddings")
     op.drop_table("embeddings")
 
+    op.drop_index("ix_songs_season_status", table_name="songs")
     op.drop_index("ix_songs_reacquire_reason", table_name="songs")
     op.drop_index("ix_songs_library_tagged", table_name="songs")
     op.drop_index("ix_songs_needs_tagging_valid", table_name="songs")

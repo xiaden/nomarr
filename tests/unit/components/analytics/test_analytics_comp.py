@@ -10,15 +10,12 @@ import pytest
 from nomarr.components.analytics.analytics_comp import (
     compute_mood_distribution,
     compute_mood_tier_counts,
-    compute_tag_co_occurrence,
     compute_tag_correlation_matrix,
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
 from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
 from nomarr.helpers.dto.analytics_dto import (
-    ComputeTagCoOccurrenceParams,
     ComputeTagCorrelationMatrixParams,
-    TagSpec,
 )
 
 
@@ -163,53 +160,6 @@ class TestComputeTagCorrelationMatrix:
         result = compute_tag_correlation_matrix(params)
         assert result.mood_correlations["happy"] == {"happy": 1.0, "calm": 0.5}
         assert result.mood_correlations["calm"] == {"calm": 1.0, "happy": 1.0}
-
-
-@pytest.mark.unit
-class TestComputeTagCoOccurrence:
-    """Tests for ``compute_tag_co_occurrence``."""
-
-    @pytest.mark.spec("20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices")
-    def test_empty_tags_produce_empty_matrix(self) -> None:
-        params = ComputeTagCoOccurrenceParams(x_tags=[], y_tags=[], tag_data={})
-        result = compute_tag_co_occurrence(params)
-        assert result.matrix == []
-        assert result.x_tags == []
-        assert result.y_tags == []
-
-    @pytest.mark.spec("20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices")
-    def test_intersection_count_in_matrix(self) -> None:
-        x_tags = [TagSpec(key="mood-strict", value="happy")]
-        y_tags = [TagSpec(key="mood-strict", value="calm")]
-        tag_data = {
-            ("mood-strict", "happy"): {"file_1", "file_2", "file_3"},
-            ("mood-strict", "calm"): {"file_2", "file_3", "file_4"},
-        }
-        params = ComputeTagCoOccurrenceParams(x_tags=x_tags, y_tags=y_tags, tag_data=tag_data)
-        result = compute_tag_co_occurrence(params)
-        # matrix[0][0] = intersection of calm&happy = {file_2, file_3} = 2
-        assert result.matrix[0][0] == 2
-
-    @pytest.mark.spec("20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices")
-    def test_zero_intersection_when_no_shared_files(self) -> None:
-        x_tags = [TagSpec(key="genre", value="rock")]
-        y_tags = [TagSpec(key="genre", value="jazz")]
-        tag_data = {
-            ("genre", "rock"): {"file_1", "file_2"},
-            ("genre", "jazz"): {"file_3", "file_4"},
-        }
-        params = ComputeTagCoOccurrenceParams(x_tags=x_tags, y_tags=y_tags, tag_data=tag_data)
-        result = compute_tag_co_occurrence(params)
-        assert result.matrix[0][0] == 0
-
-    @pytest.mark.spec("20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices")
-    def test_missing_tag_in_data_treated_as_empty_set(self) -> None:
-        x_tags = [TagSpec(key="genre", value="country")]
-        y_tags = [TagSpec(key="mood-strict", value="happy")]
-        tag_data: dict[tuple[str, str], set[str]] = {}  # no entries
-        params = ComputeTagCoOccurrenceParams(x_tags=x_tags, y_tags=y_tags, tag_data=tag_data)
-        result = compute_tag_co_occurrence(params)
-        assert result.matrix[0][0] == 0
 
 
 @pytest.mark.unit

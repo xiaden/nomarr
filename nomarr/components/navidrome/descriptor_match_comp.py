@@ -177,6 +177,14 @@ def descriptor_for_locator(db: Database, locator: SongIdentity) -> TrackDescript
     return _descriptor_from_carrier(carrier, locator)
 
 
+def descriptors_for_locators(db: Database, locators: Sequence[SongIdentity]) -> dict[SongIdentity, TrackDescriptor]:
+    """Portable descriptors for many locators in one read; a locator that no longer names a song is left out."""
+    return {
+        locator: _descriptor_from_carrier(carrier, locator)
+        for locator, carrier in tagged_songs_with_locators(db, locators)
+    }
+
+
 def _descriptors_by_key(db: Database, locators: Sequence[SongIdentity]) -> dict[str, TrackDescriptor]:
     """Build descriptors keyed by the opaque locator token for each candidate, in one read."""
     return {

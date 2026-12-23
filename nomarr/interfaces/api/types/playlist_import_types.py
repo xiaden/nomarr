@@ -55,6 +55,7 @@ class PlaylistTrackInputResponse(BaseModel):
     artist: str = Field(..., description="Artist name(s)")
     album: str | None = Field(None, description="Album name")
     isrc: str | None = Field(None, description="ISRC code if available")
+    recording_id: str | None = Field(None, description="MusicBrainz recording ID if the source carries one")
     position: int = Field(..., description="Position in source playlist (0-indexed)")
 
     @classmethod
@@ -65,6 +66,7 @@ class PlaylistTrackInputResponse(BaseModel):
             artist=dto.artist,
             album=dto.album,
             isrc=dto.isrc,
+            recording_id=dto.recording_id,
             position=dto.position,
         )
 
@@ -94,7 +96,7 @@ class MatchResultResponse(BaseModel):
     """Result of matching a single track."""
 
     input_track: PlaylistTrackInputResponse = Field(..., description="Original track from streaming playlist")
-    status: Literal["exact_isrc", "exact_metadata", "fuzzy", "ambiguous", "not_found"] = Field(
+    status: Literal["exact_recording", "exact_isrc", "exact_metadata", "fuzzy", "ambiguous", "not_found"] = Field(
         ..., description="Type of match achieved"
     )
     confidence: float = Field(..., ge=0.0, le=1.0, description="Match confidence score (0-1)")
@@ -144,7 +146,7 @@ class ConvertPlaylistResponse(BaseModel):
     m3u_content: str = Field(..., description="Generated M3U playlist content (ready to save)")
     total_tracks: int = Field(..., description="Total tracks in source playlist")
     matched_count: int = Field(..., description="Successfully matched tracks (exact + fuzzy)")
-    exact_matches: int = Field(..., description="Tracks matched by ISRC or exact metadata")
+    exact_matches: int = Field(..., description="Tracks matched by recording ID, ISRC or exact metadata")
     fuzzy_matches: int = Field(..., description="Tracks matched via fuzzy matching")
     ambiguous_count: int = Field(..., description="Tracks with multiple possible matches (need review)")
     not_found_count: int = Field(..., description="Tracks that could not be matched")

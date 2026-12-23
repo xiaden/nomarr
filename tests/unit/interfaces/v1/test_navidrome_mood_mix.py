@@ -74,7 +74,7 @@ def test_success_returns_descriptors_with_scores(client: TestClient, service: Ma
     assert response.json()["songs"][0]["title"] == "Song A"
     assert response.json()["songs"][0]["score"] == 0.93
     args = service.mix_for_descriptor.call_args.args
-    assert args[1:] == ("happy", 7)
+    assert args[1:] == ("happy", 7, "exclude")
 
 
 @pytest.mark.spec("20261221-073412-the-navidrome-mood-mix-endpoint-requires-exactly-one-of-seed-or-history-")
@@ -109,8 +109,8 @@ def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClien
     assert response.status_code == 200
     assert response.json()["seed"]["title"] == "Song A"
     assert response.json()["window_days"] == 14
-    history, mood, count, now = service.mix_for_history.call_args.args
-    assert (mood, count, now) == ("party", 5, 1_700_000_000)
+    history, mood, count, now, seasonal_songs = service.mix_for_history.call_args.args
+    assert (mood, count, now, seasonal_songs) == ("party", 5, 1_700_000_000, "exclude")
     assert history == [
         {
             "track": {"title": "Seed", "artist": "Artist", "album": "", "album_artist": "", "duration_ms": None,

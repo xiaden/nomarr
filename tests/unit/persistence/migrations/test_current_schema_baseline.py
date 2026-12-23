@@ -38,6 +38,11 @@ _EXPECTED_TABLES = {
     "worker_restart_policies",
     "vram_promises",
     "embeddings",
+    "song_duplicate_dismissals",
+    "lidarr_notices",
+    "lidarr_requests",
+    "library_map_layouts",
+    "library_map_points",
 }
 
 

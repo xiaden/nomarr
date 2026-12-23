@@ -8,6 +8,7 @@ import { Input } from "@/ui/Field";
 import { Advanced } from "@/ui/Layers";
 import { Status } from "@/ui/Status";
 import { Checkbox } from "@/ui/Checkbox";
+import { LidarrStatus } from "./LidarrStatus";
 
 function FieldRow({
   field,
@@ -81,6 +82,7 @@ function Group({
           />
         ))}
       </div>
+      {group.id === "lidarr" && <LidarrStatus />}
     </>
   );
 

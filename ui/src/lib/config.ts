@@ -15,6 +15,10 @@ export function useSetConfig() {
   return useMutation({
     mutationFn: async ({ key, value }: { key: string; value: string }) =>
       unwrap(await api.POST("/api/web/config", { body: { key, value } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["config"] }),
+    onSuccess: (_data, { key }) => {
+      // The Lidarr card and Curate read the connection's status from the server, which reads these settings.
+      if (key.startsWith("lidarr_")) void queryClient.invalidateQueries({ queryKey: ["lidarr"] });
+      return queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
   });
 }

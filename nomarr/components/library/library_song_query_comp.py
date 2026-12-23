@@ -29,6 +29,7 @@ from nomarr.components.library.tag_hydration_comp import (
 )
 from nomarr.components.library.tag_mapping_comp import is_numeric_tag_value
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
+from nomarr.helpers.constants.musicbrainz import MB_RECORDING_TAG
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
@@ -652,7 +653,10 @@ def get_tracks_for_matching(db: Database, library: Library | None = None) -> lis
         identity = _song_identity(song, library_identity)
         song_assignments = assignments.get(identity, ())
         isrc = next((str(a.value) for a in song_assignments if a.name == "isrc" and a.namespace == "default"), None)
-        result.append(TrackSong(song=song, metadata=song_metadata, isrc=isrc))
+        recording_id = next(
+            (str(a.value) for a in song_assignments if a.name == MB_RECORDING_TAG and a.namespace == "default"), None
+        )
+        result.append(TrackSong(song=song, metadata=song_metadata, isrc=isrc, recording_id=recording_id))
     return result
 
 

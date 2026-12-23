@@ -19,6 +19,7 @@ from mutagen.mp4 import MP4
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
+from nomarr.components.library.musicbrainz_ids_comp import read_musicbrainz_ids
 from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError, load_audio_mono
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
 from nomarr.components.tagging.tag_normalization_comp import (
@@ -207,6 +208,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
         - track_number: int | None
         - all_tags: dict[str, str] (all tags as strings)
         - isrc: str | None (the file's ISRC field)
+        - musicbrainz: dict[str, list[str]] (canonical tag name -> MusicBrainz IDs the file carries)
 
     Raises:
         ValueError: If path is invalid
@@ -232,6 +234,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
         "track_number": None,
         "all_tags": {},
         "isrc": None,
+        "musicbrainz": {},
     }
     file_ext = os.path.splitext(path_str)[1].lower()
     try:
@@ -292,6 +295,7 @@ def _extract_mp4_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     """Extract metadata from M4A/MP4 files using MP4 atoms."""
     if not isinstance(audio, MP4) or not audio.tags:
         return
+    metadata["musicbrainz"] = read_musicbrainz_ids(audio.tags)
     metadata["all_tags"] = normalize_mp4_tags(audio.tags)
     _apply_common_tag_fields(metadata)
 
@@ -300,6 +304,7 @@ def _extract_flac_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     """Extract metadata from FLAC files using Vorbis comments."""
     if not isinstance(audio, FLAC):
         return
+    metadata["musicbrainz"] = read_musicbrainz_ids(audio.tags)
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio))
     _apply_common_tag_fields(metadata)
 
@@ -308,6 +313,7 @@ def _extract_ogg_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     """Extract metadata from Ogg Opus/Vorbis files (Vorbis comments, as FLAC)."""
     if not isinstance(audio, OggOpus | OggVorbis) or not audio.tags:
         return
+    metadata["musicbrainz"] = read_musicbrainz_ids(audio.tags)
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio.tags))
     _apply_common_tag_fields(metadata)
 
@@ -316,6 +322,7 @@ def _extract_mp3_metadata(file_path: LibraryPath, metadata: dict[str, Any]) -> N
     """Extract metadata from MP3 files using ID3 tags."""
     try:
         id3 = ID3(str(file_path.absolute))
+        metadata["musicbrainz"] = read_musicbrainz_ids(id3)
         metadata["all_tags"] = normalize_id3_tags(dict(id3))
         _apply_common_tag_fields(metadata)
     except OSError as e:

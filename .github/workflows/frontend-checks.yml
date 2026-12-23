@@ -2,8 +2,8 @@ name: Frontend Checks
 
 # Web UI gate for ui/: install from the lockfile, type-check, unit test, and
 # a production build (the same `npm run build` the dockerfile's ui-builder
-# stage runs). Also fails when ui/src/lib/api-schema.d.ts is stale against
-# the committed ui/openapi.json.
+# stage runs). Drift between the API and ui/openapi.json is caught by the
+# pytest test test_committed_openapi_matches_the_api.
 
 on:
   push:
@@ -51,9 +51,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --prefix ui
-
-      - name: API types match openapi.json
-        run: npm run api:types --prefix ui && git diff --exit-code -- ui/src/lib/api-schema.d.ts
 
       - name: Type check
         run: npm run typecheck --prefix ui

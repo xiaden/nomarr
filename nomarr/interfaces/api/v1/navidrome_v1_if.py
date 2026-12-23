@@ -1,6 +1,8 @@
 """Navidrome v1 API endpoints for integration use.
 
-Routes: /v1/navidrome/similar-track, /v1/navidrome/mood-mix, /v1/navidrome/playlist/generate, /v1/navidrome/enroll.
+Routes: /v1/navidrome/similar-track, /v1/navidrome/mood-mix, /v1/navidrome/song-path,
+/v1/navidrome/song-alchemy, /v1/navidrome/playlist/generate, /v1/navidrome/seasons,
+/v1/navidrome/enroll.
 Auth: the API key or an enrolled plugin credential (verify_navidrome_access);
 /enroll is authorised by its one-time code alone.
 """
@@ -22,14 +24,37 @@ from nomarr.facades.mood_mix import (
 from nomarr.facades.navidrome import (
     NavidromeFacade,  # FastAPI resolves Annotated[...] at route registration
 )
+from nomarr.facades.seasonal import SeasonalFacade  # FastAPI resolves Annotated[...] at route registration
+from nomarr.facades.song_mix import (
+    SongMixFacade,  # FastAPI resolves Annotated[...] at route registration
+    SongMixSeedError,
+    SongMixUnavailableError,
+    SongNotFoundError,
+)
 from nomarr.helpers.constants import PLAYLIST_TOP_PLAYS
 from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_MAX
+from nomarr.helpers.constants.seasons import SEASONAL_SONGS_DESCRIPTION
+from nomarr.helpers.constants.song_mix import (
+    SONG_ALCHEMY_DEFAULT_COUNT,
+    SONG_ALCHEMY_DEFAULT_WEIGHT,
+    SONG_ALCHEMY_MAX_SEEDS,
+    SONG_ALCHEMY_MAX_WEIGHT,
+    SONG_ALCHEMY_MIN_WEIGHT,
+    SONG_MIX_MAX_LENGTH,
+    SONG_PATH_DEFAULT_LENGTH,
+    SONG_PATH_MIN_LENGTH,
+)
 from nomarr.helpers.dto.navidrome_dto import TrackPlayData
 from nomarr.helpers.exceptions import MisconfiguredError
 from nomarr.helpers.request_throttle import FailureThrottle, client_key, trusted_proxies
 from nomarr.helpers.time_helper import now_s
 from nomarr.interfaces.api.auth import get_key_service, verify_navidrome_access
-from nomarr.interfaces.api.web.dependencies import get_mood_mix_service, get_navidrome_service
+from nomarr.interfaces.api.web.dependencies import (
+    get_mood_mix_service,
+    get_navidrome_service,
+    get_seasonal_service,
+    get_song_mix_service,
+)
 
 if TYPE_CHECKING:
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
@@ -38,6 +63,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["navidrome"], prefix="/v1/navidrome")
 
+SeasonName = Literal["christmas", "halloween"]
+
 
 class SimilarTracksRequest(BaseModel):
     """Request body for similar tracks endpoint."""
@@ -45,6 +72,7 @@ class SimilarTracksRequest(BaseModel):
     seed: SeedTrackDescriptor
     count: int = Field(default=50, ge=1, le=500)
     backbone_id: str = "effnet"
+    seasonal_songs: Literal["exclude", "include"] = Field(default="exclude", description=SEASONAL_SONGS_DESCRIPTION)
 
 
 class SeedTrackDescriptor(BaseModel):
@@ -106,6 +134,7 @@ async def navidrome_similar_tracks(
             seed_descriptor=body.seed.model_dump(),
             count=body.count,
             backbone_id=body.backbone_id,
+            seasonal_songs=body.seasonal_songs,
         )
     except ValueError as exc:
         logger.warning(
@@ -161,6 +190,7 @@ class MoodMixRequest(BaseModel):
     now: float | None = None
     mood: Literal["happy", "sad", "aggressive", "relaxed", "party", "danceable"]
     count: int = Field(default=50, ge=1, le=100)
+    seasonal_songs: Literal["exclude", "include"] = Field(default="exclude", description=SEASONAL_SONGS_DESCRIPTION)
 
     @model_validator(mode="after")
     def _one_seed_source(self) -> MoodMixRequest:
@@ -201,7 +231,7 @@ async def navidrome_mood_mix(
         ]
         now = body.now if body.now is not None else float(now_s().value)
         try:
-            mix = await asyncio.to_thread(svc.mix_for_history, history, body.mood, body.count, now)
+            mix = await asyncio.to_thread(svc.mix_for_history, history, body.mood, body.count, now, body.seasonal_songs)
         except MoodMixUnavailableError as exc:
             logger.warning("[navidrome] mood-mix unavailable: %s", exc)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -223,7 +253,9 @@ async def navidrome_mood_mix(
         body.count,
     )
     try:
-        results = await asyncio.to_thread(svc.mix_for_descriptor, seed.model_dump(), body.mood, body.count)
+        results = await asyncio.to_thread(
+            svc.mix_for_descriptor, seed.model_dump(), body.mood, body.count, body.seasonal_songs
+        )
     except MoodMixUnavailableError as exc:
         logger.warning("[navidrome] mood-mix unavailable: %s", exc)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -233,6 +265,88 @@ async def navidrome_mood_mix(
         )
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return MoodMixResponse(songs=[SongDescriptor(**r) for r in results])
+
+
+class PluginSongPathRequest(BaseModel):
+    """Request body for the song path endpoint: the first and last song, and how many songs the path has."""
+
+    start: SeedTrackDescriptor
+    end: SeedTrackDescriptor
+    length: int = Field(default=SONG_PATH_DEFAULT_LENGTH, ge=SONG_PATH_MIN_LENGTH, le=SONG_MIX_MAX_LENGTH)
+    backbone_id: str | None = None
+    seasonal_songs: Literal["exclude", "include"] = Field(default="exclude", description=SEASONAL_SONGS_DESCRIPTION)
+
+
+class WeightedTrack(BaseModel):
+    """A song to add to or subtract from an alchemy mix, with its weight."""
+
+    track: SeedTrackDescriptor
+    weight: float = Field(default=SONG_ALCHEMY_DEFAULT_WEIGHT, ge=SONG_ALCHEMY_MIN_WEIGHT, le=SONG_ALCHEMY_MAX_WEIGHT)
+
+
+class PluginSongAlchemyRequest(BaseModel):
+    """Request body for the song alchemy endpoint."""
+
+    add: list[WeightedTrack] = Field(min_length=1, max_length=SONG_ALCHEMY_MAX_SEEDS)
+    subtract: list[WeightedTrack] = Field(default_factory=list, max_length=SONG_ALCHEMY_MAX_SEEDS)
+    count: int = Field(default=SONG_ALCHEMY_DEFAULT_COUNT, ge=1, le=SONG_MIX_MAX_LENGTH)
+    backbone_id: str | None = None
+    seasonal_songs: Literal["exclude", "include"] = Field(default="exclude", description=SEASONAL_SONGS_DESCRIPTION)
+
+
+def _song_mix_refusal(error: Exception) -> HTTPException:
+    """503 no index, 404 a song that is not analysed or not found, 400 any other refused request."""
+    if isinstance(error, SongMixUnavailableError):
+        return HTTPException(status_code=503, detail=str(error))
+    if isinstance(error, SongMixSeedError | SongNotFoundError):
+        return HTTPException(status_code=404, detail=str(error))
+    return HTTPException(status_code=400, detail=str(error))
+
+
+@router.post("/song-path", dependencies=[Depends(verify_navidrome_access)])
+async def navidrome_song_path(
+    body: PluginSongPathRequest,
+    svc: Annotated[SongMixFacade, Depends(get_song_mix_service)],
+) -> SimilarTracksResponse:
+    """A playlist that walks from the start song to the end song through the sound space (score: cosine to the previous song)."""
+    logger.info("[navidrome] song-path request: length=%d", body.length)
+    try:
+        results = await asyncio.to_thread(
+            svc.path_for_descriptors,
+            body.start.model_dump(),
+            body.end.model_dump(),
+            body.length,
+            body.backbone_id,
+            body.seasonal_songs,
+        )
+    except (SongMixUnavailableError, ValueError) as exc:
+        logger.warning("[navidrome] song-path refused: %s", exc)
+        raise _song_mix_refusal(exc) from exc
+    return SimilarTracksResponse(songs=[SongDescriptor(**r) for r in results])
+
+
+@router.post("/song-alchemy", dependencies=[Depends(verify_navidrome_access)])
+async def navidrome_song_alchemy(
+    body: PluginSongAlchemyRequest,
+    svc: Annotated[SongMixFacade, Depends(get_song_mix_service)],
+) -> SimilarTracksResponse:
+    """A mix steered toward the songs to add and away from the songs to subtract (score: cosine to the target)."""
+    logger.info(
+        "[navidrome] song-alchemy request: add=%d subtract=%d count=%d", len(body.add), len(body.subtract), body.count
+    )
+    try:
+        results = await asyncio.to_thread(
+            svc.alchemy_for_descriptors,
+            [(t.track.model_dump(), t.weight) for t in body.add],
+            [(t.track.model_dump(), t.weight) for t in body.subtract],
+            body.count,
+            body.backbone_id,
+            body.seasonal_songs,
+        )
+    except (SongMixUnavailableError, ValueError) as exc:
+        logger.warning("[navidrome] song-alchemy refused: %s", exc)
+        raise _song_mix_refusal(exc) from exc
+    return SimilarTracksResponse(songs=[SongDescriptor(**r) for r in results])
 
 
 class Play(BaseModel):
@@ -251,16 +365,28 @@ class GeneratePlaylistsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_id: str
-    playlist_type: Literal["familiar", "discovery", "hidden_gems", "universal", "genre"]
+    playlist_type: Literal["familiar", "discovery", "hidden_gems", "universal", "genre", "seasonal"]
     plays: list[Play] = Field(max_length=PLAYLIST_TOP_PLAYS, description="Most played first.")
     max_songs: int | None = Field(default=None, ge=1)
     min_songs: int | None = Field(default=None, ge=1)
     max_genre_playlists: int | None = Field(default=None, ge=1, le=GENRE_PLAYLISTS_MAX)
+    season: SeasonName | None = Field(default=None, description="The season of a 'seasonal' playlist.")
+    seasonal_songs: Literal["exclude", "include"] = Field(
+        default="exclude",
+        description=SEASONAL_SONGS_DESCRIPTION + " Plays of seasonal songs also leave out of the taste profile.",
+    )
 
     @model_validator(mode="after")
     def _genre_cap_needs_genre(self) -> GeneratePlaylistsRequest:
         if self.max_genre_playlists is not None and self.playlist_type != "genre":
             msg = "max_genre_playlists only applies to playlist_type 'genre'"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _season_goes_with_seasonal(self) -> GeneratePlaylistsRequest:
+        if (self.playlist_type == "seasonal") != (self.season is not None):
+            msg = "season is required for playlist_type 'seasonal' and only applies to it"
             raise ValueError(msg)
         return self
 
@@ -323,6 +449,8 @@ async def navidrome_generate_playlists(
             max_songs=body.max_songs,
             min_songs=body.min_songs,
             max_genre_playlists=body.max_genre_playlists,
+            seasonal_songs=body.seasonal_songs,
+            season=body.season,
         )
     except MisconfiguredError as exc:
         raise HTTPException(
@@ -375,6 +503,35 @@ async def navidrome_generate_playlists(
             for playlist in result.playlists
         ],
     )
+
+
+class SeasonResponse(BaseModel):
+    """One season: its dates (MM-DD, the end may fall in the next year), whether it is in season now, and its songs."""
+
+    season: str
+    label: str
+    start: str
+    end: str
+    in_season: bool
+    days_until_start: int
+    songs: int
+
+
+class SeasonsResponse(BaseModel):
+    """The seasons Nomarr knows, with the dates the admin set."""
+
+    seasons: list[SeasonResponse]
+
+
+@router.get("/seasons", dependencies=[Depends(verify_navidrome_access)])
+async def navidrome_seasons(svc: Annotated[SeasonalFacade, Depends(get_seasonal_service)]) -> SeasonsResponse:
+    """Each season's dates, whether it is in season today and how many songs are confirmed for it.
+
+    A client builds a season's mix (``playlist/generate`` with ``playlist_type`` 'seasonal') while
+    ``in_season`` is true and removes it when the season ends.
+    """
+    seasons = await asyncio.to_thread(svc.seasons)
+    return SeasonsResponse(seasons=[SeasonResponse(**s) for s in seasons])
 
 
 class EnrolRequest(BaseModel):

@@ -147,7 +147,8 @@ def workflow(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     def record_release(database: object, file_key: SongIdentity, worker_id: str) -> None:
         release_calls.append((database, file_key, worker_id))
 
-    def record_set_written(database: object, file_key: SongIdentity, worker_id: str) -> None:
+    def record_set_written(database: object, file_key: SongIdentity, worker_id: str, written: object = None) -> None:
+        assert written is not None  # the writer always says which tag set the file now holds
         written_calls.append((database, file_key, worker_id))
 
     monkeypatch.setattr(f"{_MODULE}.release_claim", record_release)

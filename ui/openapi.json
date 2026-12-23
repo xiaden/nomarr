@@ -989,6 +989,53 @@
     "title": "ConfigUpdateResponse",
     "type": "object"
    },
+   "ConfirmAllRequest": {
+    "properties": {
+     "season": {
+      "enum": [
+       "christmas",
+       "halloween"
+      ],
+      "title": "Season",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "enum": [
+         "user",
+         "tag",
+         "text",
+         "sound"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     }
+    },
+    "required": [
+     "season"
+    ],
+    "title": "ConfirmAllRequest",
+    "type": "object"
+   },
+   "ConfirmAllResponse": {
+    "properties": {
+     "changed_songs": {
+      "title": "Changed Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "changed_songs"
+    ],
+    "title": "ConfirmAllResponse",
+    "type": "object"
+   },
    "ConversionCancelResponse": {
     "properties": {
      "cancelled": {
@@ -1566,7 +1613,7 @@
       "type": "array"
      },
      "exact_matches": {
-      "description": "Tracks matched by ISRC or exact metadata",
+      "description": "Tracks matched by recording ID, ISRC or exact metadata",
       "title": "Exact Matches",
       "type": "integer"
      },
@@ -1672,6 +1719,70 @@
      "root_path"
     ],
     "title": "CreateLibraryRequest",
+    "type": "object"
+   },
+   "DecideRequest": {
+    "description": "A decision about songs: mark for a season, accept, reject, put back to review, or forget.",
+    "properties": {
+     "decision": {
+      "enum": [
+       "mark",
+       "confirm",
+       "reject",
+       "suggest",
+       "clear"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "enum": [
+         "christmas",
+         "halloween"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "title": "Song Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "song_ids",
+     "decision"
+    ],
+    "title": "DecideRequest",
+    "type": "object"
+   },
+   "DecisionResponse": {
+    "properties": {
+     "changed_songs": {
+      "title": "Changed Songs",
+      "type": "integer"
+     },
+     "unchanged_songs": {
+      "title": "Unchanged Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "changed_songs",
+     "unchanged_songs"
+    ],
+    "title": "DecisionResponse",
     "type": "object"
    },
    "DeleteLibraryResponse": {
@@ -2032,6 +2143,191 @@
      }
     },
     "title": "DuelVote",
+    "type": "object"
+   },
+   "DuplicateGroupResponse": {
+    "properties": {
+     "evidence": {
+      "items": {
+       "enum": [
+        "recording",
+        "fingerprint",
+        "sound"
+       ],
+       "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+     },
+     "members": {
+      "items": {
+       "$ref": "#/components/schemas/DuplicateMemberResponse"
+      },
+      "title": "Members",
+      "type": "array"
+     },
+     "strength": {
+      "enum": [
+       "recording",
+       "fingerprint",
+       "sound"
+      ],
+      "title": "Strength",
+      "type": "string"
+     },
+     "truncated": {
+      "title": "Truncated",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "strength",
+     "evidence",
+     "members",
+     "truncated"
+    ],
+    "title": "DuplicateGroupResponse",
+    "type": "object"
+   },
+   "DuplicateMemberResponse": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "duration_diff_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration Diff S"
+     },
+     "duration_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration Seconds"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "file_size": {
+      "title": "File Size",
+      "type": "integer"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "recording_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recording Id"
+     },
+     "sound_doubt": {
+      "title": "Sound Doubt",
+      "type": "boolean"
+     },
+     "sound_similarity": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Cosine similarity to the suggested keeper, if known",
+      "title": "Sound Similarity"
+     },
+     "suggested_keeper": {
+      "title": "Suggested Keeper",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "album",
+     "path",
+     "file_size",
+     "duration_seconds",
+     "recording_id",
+     "suggested_keeper",
+     "sound_doubt",
+     "duration_diff_s"
+    ],
+    "title": "DuplicateMemberResponse",
+    "type": "object"
+   },
+   "DuplicatesResponse": {
+    "properties": {
+     "by_strength": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "By Strength",
+      "type": "object"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/DuplicateGroupResponse"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "reviewed_groups": {
+      "title": "Reviewed Groups",
+      "type": "integer"
+     },
+     "sound_index_ready": {
+      "title": "Sound Index Ready",
+      "type": "boolean"
+     },
+     "total_extra_copies": {
+      "description": "Songs beyond one per group, across every group",
+      "title": "Total Extra Copies",
+      "type": "integer"
+     },
+     "total_groups": {
+      "title": "Total Groups",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "groups",
+     "total_groups",
+     "total_extra_copies",
+     "by_strength",
+     "reviewed_groups",
+     "sound_index_ready"
+    ],
+    "title": "DuplicatesResponse",
     "type": "object"
    },
    "EnrolRequest": {
@@ -2470,7 +2766,8 @@
        "discovery",
        "hidden_gems",
        "universal",
-       "genre"
+       "genre",
+       "seasonal"
       ],
       "title": "Playlist Type",
       "type": "string"
@@ -2483,6 +2780,32 @@
       "maxItems": 200,
       "title": "Plays",
       "type": "array"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "enum": [
+         "christmas",
+         "halloween"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The season of a 'seasonal' playlist.",
+      "title": "Season"
+     },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in. Plays of seasonal songs also leave out of the taste profile.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
      },
      "user_id": {
       "title": "User Id",
@@ -3142,6 +3465,37 @@
     "title": "IndexBuildStarted",
     "type": "object"
    },
+   "KeepBothRequest": {
+    "properties": {
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 2,
+      "title": "Song Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "song_ids"
+    ],
+    "title": "KeepBothRequest",
+    "type": "object"
+   },
+   "KeepBothResponse": {
+    "properties": {
+     "pairs": {
+      "title": "Pairs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pairs"
+    ],
+    "title": "KeepBothResponse",
+    "type": "object"
+   },
    "KeepRequest": {
     "description": "Keep a small genre value as it is (``kept``), or list it again.",
     "properties": {
@@ -3422,6 +3776,502 @@
      "tags"
     ],
     "title": "LibraryFileWithTagsResponse",
+    "type": "object"
+   },
+   "LibraryMapBuildRequest": {
+    "description": "Build the map now.",
+    "properties": {
+     "algorithm": {
+      "default": "pca",
+      "title": "Algorithm",
+      "type": "string"
+     },
+     "backbone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Defaults to the backbone the similarity features use",
+      "title": "Backbone"
+     },
+     "edge_clip": {
+      "anyOf": [
+       {
+        "maximum": 0.2,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Share of songs at each end of each axis pulled to the edge",
+      "title": "Edge Clip"
+     }
+    },
+    "title": "LibraryMapBuildRequest",
+    "type": "object"
+   },
+   "LibraryMapBuildStarted": {
+    "description": "Whether a build started (false: one is already running).",
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "LibraryMapBuildStarted",
+    "type": "object"
+   },
+   "LibraryMapBuildState": {
+    "description": "The background build or placement, if one runs or just failed.",
+    "properties": {
+     "backbone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backbone"
+     },
+     "done": {
+      "default": 0,
+      "title": "Done",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the last build failed",
+      "title": "Error"
+     },
+     "gave_up": {
+      "default": false,
+      "description": "Automatic builds stopped after repeated failures; Build starts them again",
+      "title": "Gave Up",
+      "type": "boolean"
+     },
+     "kind": {
+      "default": "",
+      "description": "'build' or 'place'",
+      "title": "Kind",
+      "type": "string"
+     },
+     "phase": {
+      "default": "",
+      "description": "reading, fitting, writing or placing",
+      "title": "Phase",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "total": {
+      "default": 0,
+      "description": "0 while the total is not known yet",
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "running"
+    ],
+    "title": "LibraryMapBuildState",
+    "type": "object"
+   },
+   "LibraryMapFamily": {
+    "description": "One genre family of the legend.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "count"
+    ],
+    "title": "LibraryMapFamily",
+    "type": "object"
+   },
+   "LibraryMapGenreColours": {
+    "description": "Genre family of every point: base64 uint8 codes indexing ``families``.",
+    "properties": {
+     "codes": {
+      "title": "Codes",
+      "type": "string"
+     },
+     "families": {
+      "items": {
+       "$ref": "#/components/schemas/LibraryMapFamily"
+      },
+      "title": "Families",
+      "type": "array"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "families",
+     "codes"
+    ],
+    "title": "LibraryMapGenreColours",
+    "type": "object"
+   },
+   "LibraryMapMood": {
+    "description": "A mood some songs carry.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "count"
+    ],
+    "title": "LibraryMapMood",
+    "type": "object"
+   },
+   "LibraryMapMoodColours": {
+    "description": "Strongest tier of one mood for every point: base64 uint8, 0 none, 1 loose, 2 regular, 3 strict.",
+    "properties": {
+     "carriers": {
+      "title": "Carriers",
+      "type": "integer"
+     },
+     "mood": {
+      "title": "Mood",
+      "type": "string"
+     },
+     "tiers": {
+      "title": "Tiers",
+      "type": "string"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "mood",
+     "carriers",
+     "tiers"
+    ],
+    "title": "LibraryMapMoodColours",
+    "type": "object"
+   },
+   "LibraryMapMoods": {
+    "description": "Moods that can colour the map, most common first.",
+    "properties": {
+     "moods": {
+      "items": {
+       "$ref": "#/components/schemas/LibraryMapMood"
+      },
+      "title": "Moods",
+      "type": "array"
+     }
+    },
+    "required": [
+     "moods"
+    ],
+    "title": "LibraryMapMoods",
+    "type": "object"
+   },
+   "LibraryMapPoints": {
+    "description": "Every point: x and y as base64 little-endian uint16 over the unit square, in one fixed song order.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "token": {
+      "description": "Names this exact set of points; send it back when asking about points",
+      "title": "Token",
+      "type": "string"
+     },
+     "x": {
+      "title": "X",
+      "type": "string"
+     },
+     "y": {
+      "title": "Y",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "count",
+     "x",
+     "y"
+    ],
+    "title": "LibraryMapPoints",
+    "type": "object"
+   },
+   "LibraryMapSong": {
+    "description": "One point's song.",
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "description": "Opaque SongLocator token",
+      "title": "File Id",
+      "type": "string"
+     },
+     "index": {
+      "title": "Index",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "index",
+     "file_id",
+     "title",
+     "artist",
+     "album"
+    ],
+    "title": "LibraryMapSong",
+    "type": "object"
+   },
+   "LibraryMapSongs": {
+    "description": "The songs at the asked points.",
+    "properties": {
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/LibraryMapSong"
+      },
+      "title": "Songs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "songs"
+    ],
+    "title": "LibraryMapSongs",
+    "type": "object"
+   },
+   "LibraryMapSongsRequest": {
+    "description": "Which points to name.",
+    "properties": {
+     "backbone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backbone"
+     },
+     "indices": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 200,
+      "title": "Indices",
+      "type": "array"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "indices"
+    ],
+    "title": "LibraryMapSongsRequest",
+    "type": "object"
+   },
+   "LibraryMapStatus": {
+    "description": "Whether a map exists for a backbone, how current it is, and the state of its build.",
+    "properties": {
+     "algorithm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Algorithm"
+     },
+     "algorithms": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Algorithms",
+      "type": "array"
+     },
+     "backbone": {
+      "title": "Backbone",
+      "type": "string"
+     },
+     "backbones": {
+      "description": "Backbones with analysed songs, which a map can be built for",
+      "items": {
+       "type": "string"
+      },
+      "title": "Backbones",
+      "type": "array"
+     },
+     "build": {
+      "$ref": "#/components/schemas/LibraryMapBuildState"
+     },
+     "built_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Built At Ms"
+     },
+     "built_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Songs the layout was fitted on",
+      "title": "Built Count"
+     },
+     "changed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Songs placed, waiting or removed since it was fitted",
+      "title": "Changed"
+     },
+     "default_algorithm": {
+      "default": "pca",
+      "title": "Default Algorithm",
+      "type": "string"
+     },
+     "default_backbone": {
+      "title": "Default Backbone",
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Params",
+      "type": "object"
+     },
+     "placed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Songs placed on it since it was fitted",
+      "title": "Placed"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "rebuild_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Changed songs at which it rebuilds by itself",
+      "title": "Rebuild At"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Points on the map",
+      "title": "Songs"
+     },
+     "waiting": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Analysed songs not on the map yet; they are placed by themselves",
+      "title": "Waiting"
+     }
+    },
+    "required": [
+     "backbone",
+     "ready",
+     "build",
+     "backbones",
+     "default_backbone",
+     "algorithms"
+    ],
+    "title": "LibraryMapStatus",
     "type": "object"
    },
    "LibraryPipelineInfoResponse": {
@@ -3717,6 +4567,178 @@
     "title": "LibraryResponse",
     "type": "object"
    },
+   "LidarrFlushResponse": {
+    "properties": {
+     "reported": {
+      "title": "Reported",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "reported"
+    ],
+    "title": "LidarrFlushResponse",
+    "type": "object"
+   },
+   "LidarrReacquireRequest": {
+    "properties": {
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Song Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "song_ids"
+    ],
+    "title": "LidarrReacquireRequest",
+    "type": "object"
+   },
+   "LidarrReacquireResponse": {
+    "properties": {
+     "accepted": {
+      "title": "Accepted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "accepted"
+    ],
+    "title": "LidarrReacquireResponse",
+    "type": "object"
+   },
+   "LidarrRequestResponse": {
+    "properties": {
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "outcome": {
+      "title": "Outcome",
+      "type": "string"
+     },
+     "requested_at": {
+      "title": "Requested At",
+      "type": "integer"
+     },
+     "song_id": {
+      "title": "Song Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "song_id",
+     "outcome",
+     "detail",
+     "requested_at"
+    ],
+    "title": "LidarrRequestResponse",
+    "type": "object"
+   },
+   "LidarrRequestsResponse": {
+    "properties": {
+     "requests": {
+      "items": {
+       "$ref": "#/components/schemas/LidarrRequestResponse"
+      },
+      "title": "Requests",
+      "type": "array"
+     }
+    },
+    "required": [
+     "requests"
+    ],
+    "title": "LidarrRequestsResponse",
+    "type": "object"
+   },
+   "LidarrStatusResponse": {
+    "properties": {
+     "configured": {
+      "title": "Configured",
+      "type": "boolean"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "last_error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Error"
+     },
+     "queued_folders": {
+      "title": "Queued Folders",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "enabled",
+     "configured",
+     "queued_folders",
+     "last_error"
+    ],
+    "title": "LidarrStatusResponse",
+    "type": "object"
+   },
+   "LidarrTestResponse": {
+    "properties": {
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "root_folders": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Root Folders",
+      "type": "array"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "ok",
+     "message",
+     "version",
+     "root_folders"
+    ],
+    "title": "LidarrTestResponse",
+    "type": "object"
+   },
    "ListLibrariesResponse": {
     "description": "Response wrapper for list of libraries.",
     "properties": {
@@ -3847,6 +4869,7 @@
      "status": {
       "description": "Type of match achieved",
       "enum": [
+       "exact_recording",
        "exact_isrc",
        "exact_metadata",
        "fuzzy",
@@ -5410,6 +6433,18 @@
       "title": "Position",
       "type": "integer"
      },
+     "recording_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "MusicBrainz recording ID if the source carries one",
+      "title": "Recording Id"
+     },
      "title": {
       "description": "Track title",
       "title": "Title",
@@ -5422,6 +6457,106 @@
      "position"
     ],
     "title": "PlaylistTrackInputResponse",
+    "type": "object"
+   },
+   "PluginSongAlchemyRequest": {
+    "description": "Request body for the song alchemy endpoint.",
+    "properties": {
+     "add": {
+      "items": {
+       "$ref": "#/components/schemas/WeightedTrack"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Add",
+      "type": "array"
+     },
+     "backbone_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backbone Id"
+     },
+     "count": {
+      "default": 50,
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
+     },
+     "subtract": {
+      "items": {
+       "$ref": "#/components/schemas/WeightedTrack"
+      },
+      "maxItems": 20,
+      "title": "Subtract",
+      "type": "array"
+     }
+    },
+    "required": [
+     "add"
+    ],
+    "title": "PluginSongAlchemyRequest",
+    "type": "object"
+   },
+   "PluginSongPathRequest": {
+    "description": "Request body for the song path endpoint: the first and last song, and how many songs the path has.",
+    "properties": {
+     "backbone_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backbone Id"
+     },
+     "end": {
+      "$ref": "#/components/schemas/SeedTrackDescriptor"
+     },
+     "length": {
+      "default": 25,
+      "maximum": 200.0,
+      "minimum": 3.0,
+      "title": "Length",
+      "type": "integer"
+     },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
+     },
+     "start": {
+      "$ref": "#/components/schemas/SeedTrackDescriptor"
+     }
+    },
+    "required": [
+     "start",
+     "end"
+    ],
+    "title": "PluginSongPathRequest",
     "type": "object"
    },
    "PreviewTagStatsResponse": {
@@ -5780,6 +6915,68 @@
     "title": "ReconcilePathsResponse",
     "type": "object"
    },
+   "RemoveFailureResponse": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "reason"
+    ],
+    "title": "RemoveFailureResponse",
+    "type": "object"
+   },
+   "RemoveRequest": {
+    "properties": {
+     "keep_song_id": {
+      "title": "Keep Song Id",
+      "type": "string"
+     },
+     "remove_song_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Remove Song Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "keep_song_id",
+     "remove_song_ids"
+    ],
+    "title": "RemoveRequest",
+    "type": "object"
+   },
+   "RemoveResponse": {
+    "properties": {
+     "failed": {
+      "items": {
+       "$ref": "#/components/schemas/RemoveFailureResponse"
+      },
+      "title": "Failed",
+      "type": "array"
+     },
+     "removed": {
+      "title": "Removed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "removed",
+     "failed"
+    ],
+    "title": "RemoveResponse",
+    "type": "object"
+   },
    "RemoveTagRequest": {
     "properties": {
      "song_ids": {
@@ -6010,6 +7207,286 @@
     "title": "SearchFilesResponse",
     "type": "object"
    },
+   "SeasonInfoResponse": {
+    "properties": {
+     "days_until_start": {
+      "title": "Days Until Start",
+      "type": "integer"
+     },
+     "end": {
+      "title": "End",
+      "type": "string"
+     },
+     "in_season": {
+      "title": "In Season",
+      "type": "boolean"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "start": {
+      "title": "Start",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "label",
+     "start",
+     "end",
+     "in_season",
+     "days_until_start",
+     "songs"
+    ],
+    "title": "SeasonInfoResponse",
+    "type": "object"
+   },
+   "SeasonOverviewResponse": {
+    "properties": {
+     "confirmed": {
+      "items": {
+       "$ref": "#/components/schemas/SourceCountResponse"
+      },
+      "title": "Confirmed",
+      "type": "array"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "rejected": {
+      "title": "Rejected",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "suggested": {
+      "items": {
+       "$ref": "#/components/schemas/SourceCountResponse"
+      },
+      "title": "Suggested",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "label",
+     "confirmed",
+     "suggested",
+     "rejected"
+    ],
+    "title": "SeasonOverviewResponse",
+    "type": "object"
+   },
+   "SeasonResponse": {
+    "description": "One season: its dates (MM-DD, the end may fall in the next year), whether it is in season now, and its songs.",
+    "properties": {
+     "days_until_start": {
+      "title": "Days Until Start",
+      "type": "integer"
+     },
+     "end": {
+      "title": "End",
+      "type": "string"
+     },
+     "in_season": {
+      "title": "In Season",
+      "type": "boolean"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "start": {
+      "title": "Start",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "label",
+     "start",
+     "end",
+     "in_season",
+     "days_until_start",
+     "songs"
+    ],
+    "title": "SeasonResponse",
+    "type": "object"
+   },
+   "SeasonalOverviewResponse": {
+    "description": "Every season with its dates and what is marked for it.",
+    "properties": {
+     "marks": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonOverviewResponse"
+      },
+      "title": "Marks",
+      "type": "array"
+     },
+     "seasons": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonInfoResponse"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "seasons",
+     "marks"
+    ],
+    "title": "SeasonalOverviewResponse",
+    "type": "object"
+   },
+   "SeasonalPageResponse": {
+    "properties": {
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonalSongResponse"
+      },
+      "title": "Songs",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "songs"
+    ],
+    "title": "SeasonalPageResponse",
+    "type": "object"
+   },
+   "SeasonalScanResponse": {
+    "properties": {
+     "songs_read": {
+      "title": "Songs Read",
+      "type": "integer"
+     },
+     "sound_note": {
+      "title": "Sound Note",
+      "type": "string"
+     },
+     "suggested": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonOverviewResponse"
+      },
+      "title": "Suggested",
+      "type": "array"
+     }
+    },
+    "required": [
+     "songs_read",
+     "suggested",
+     "sound_note"
+    ],
+    "title": "SeasonalScanResponse",
+    "type": "object"
+   },
+   "SeasonalSongResponse": {
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "title": "File Id",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_id",
+     "season",
+     "status",
+     "source",
+     "reason",
+     "score",
+     "title",
+     "artist",
+     "album",
+     "path"
+    ],
+    "title": "SeasonalSongResponse",
+    "type": "object"
+   },
+   "SeasonsResponse": {
+    "description": "The seasons Nomarr knows, with the dates the admin set.",
+    "properties": {
+     "seasons": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonResponse"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "seasons"
+    ],
+    "title": "SeasonsResponse",
+    "type": "object"
+   },
    "SectionIndexBackbone": {
     "properties": {
      "backbone": {
@@ -6230,6 +7707,16 @@
       "title": "Count",
       "type": "integer"
      },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
+     },
      "seed": {
       "$ref": "#/components/schemas/SeedTrackDescriptor"
      }
@@ -6392,6 +7879,62 @@
      "values"
     ],
     "title": "SmallGenreValuesResponse",
+    "type": "object"
+   },
+   "SongAlchemyRequest": {
+    "description": "Songs to add (\"more like these\") and subtract (\"less like this\"), and how many songs to return.",
+    "properties": {
+     "add": {
+      "items": {
+       "$ref": "#/components/schemas/WeightedSong"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Add",
+      "type": "array"
+     },
+     "backbone_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Backbone to search; the personal-mix backbone if empty",
+      "title": "Backbone Id"
+     },
+     "count": {
+      "default": 50,
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
+     },
+     "subtract": {
+      "items": {
+       "$ref": "#/components/schemas/WeightedSong"
+      },
+      "maxItems": 20,
+      "title": "Subtract",
+      "type": "array"
+     }
+    },
+    "required": [
+     "add"
+    ],
+    "title": "SongAlchemyRequest",
     "type": "object"
    },
    "SongDescriptor": {
@@ -6569,6 +8112,161 @@
     "title": "SongListResponse",
     "type": "object"
    },
+   "SongMixBackbone": {
+    "description": "A backbone a path or mix can be made with.",
+    "properties": {
+     "backbone_id": {
+      "title": "Backbone Id",
+      "type": "string"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "backbone_id",
+     "songs"
+    ],
+    "title": "SongMixBackbone",
+    "type": "object"
+   },
+   "SongMixBackbones": {
+    "description": "The backbones with a searchable index, and the one used when a request names none.",
+    "properties": {
+     "backbones": {
+      "items": {
+       "$ref": "#/components/schemas/SongMixBackbone"
+      },
+      "title": "Backbones",
+      "type": "array"
+     },
+     "default": {
+      "title": "Default",
+      "type": "string"
+     }
+    },
+    "required": [
+     "backbones",
+     "default"
+    ],
+    "title": "SongMixBackbones",
+    "type": "object"
+   },
+   "SongMixResponse": {
+    "description": "The songs in order, and the backbone they were found with.",
+    "properties": {
+     "backbone_id": {
+      "title": "Backbone Id",
+      "type": "string"
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/SongMixSong"
+      },
+      "title": "Songs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "songs",
+     "backbone_id"
+    ],
+    "title": "SongMixResponse",
+    "type": "object"
+   },
+   "SongMixSong": {
+    "description": "One song of a path or mix.",
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Opaque SongLocator token (nomarr_file_key)",
+      "title": "File Id"
+     },
+     "score": {
+      "description": "Path: cosine similarity to the previous song (1 for the first). Alchemy: similarity to the target.",
+      "title": "Score",
+      "type": "number"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "artist",
+     "album",
+     "score"
+    ],
+    "title": "SongMixSong",
+    "type": "object"
+   },
+   "SongPathRequest": {
+    "description": "A start song, an end song, and how many songs the path has.",
+    "properties": {
+     "backbone_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Backbone to walk through; the personal-mix backbone if empty",
+      "title": "Backbone Id"
+     },
+     "end_file_id": {
+      "description": "Opaque SongLocator token of the last song",
+      "title": "End File Id",
+      "type": "string"
+     },
+     "length": {
+      "default": 25,
+      "maximum": 200.0,
+      "minimum": 3.0,
+      "title": "Length",
+      "type": "integer"
+     },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
+     },
+     "start_file_id": {
+      "description": "Opaque SongLocator token of the first song",
+      "title": "Start File Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start_file_id",
+     "end_file_id"
+    ],
+    "title": "SongPathRequest",
+    "type": "object"
+   },
    "SoundIndexStatusResponse": {
     "properties": {
      "building": {
@@ -6636,6 +8334,24 @@
      "error"
     ],
     "title": "SoundIndexStatusResponse",
+    "type": "object"
+   },
+   "SourceCountResponse": {
+    "properties": {
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "songs"
+    ],
+    "title": "SourceCountResponse",
     "type": "object"
    },
    "SplitTagRequest": {
@@ -8184,6 +9900,48 @@
     "title": "VramProbeResponse",
     "type": "object"
    },
+   "WeightedSong": {
+    "description": "A song to add to or subtract from an alchemy mix, with its weight.",
+    "properties": {
+     "file_id": {
+      "description": "Opaque SongLocator token",
+      "title": "File Id",
+      "type": "string"
+     },
+     "weight": {
+      "default": 1.0,
+      "maximum": 10.0,
+      "minimum": 0.1,
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "file_id"
+    ],
+    "title": "WeightedSong",
+    "type": "object"
+   },
+   "WeightedTrack": {
+    "description": "A song to add to or subtract from an alchemy mix, with its weight.",
+    "properties": {
+     "track": {
+      "$ref": "#/components/schemas/SeedTrackDescriptor"
+     },
+     "weight": {
+      "default": 1.0,
+      "maximum": 10.0,
+      "minimum": 0.1,
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "track"
+    ],
+    "title": "WeightedTrack",
+    "type": "object"
+   },
    "WorkStatusResponse": {
     "description": "Unified work status for the system.\n\nIndicates if any scanning, ML processing, or tagging is happening.\nUsed by frontend for polling and activity indicators.",
     "properties": {
@@ -8506,6 +10264,16 @@
       ],
       "title": "Now"
      },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
+     },
      "seed": {
       "anyOf": [
        {
@@ -8759,6 +10527,34 @@
     ]
    }
   },
+  "/api/v1/navidrome/seasons": {
+   "get": {
+    "description": "Each season's dates, whether it is in season today and how many songs are confirmed for it.\n\nA client builds a season's mix (``playlist/generate`` with ``playlist_type`` 'seasonal') while\n``in_season`` is true and removes it when the season ends.",
+    "operationId": "navidrome_seasons_api_v1_navidrome_seasons_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Navidrome Seasons",
+    "tags": [
+     "Integration: Navidrome",
+     "navidrome"
+    ]
+   }
+  },
   "/api/v1/navidrome/similar-track": {
    "post": {
     "description": "Find tracks similar to a Navidrome song via vector ANN search.",
@@ -8801,6 +10597,102 @@
      }
     ],
     "summary": "Navidrome Similar Tracks",
+    "tags": [
+     "Integration: Navidrome",
+     "navidrome"
+    ]
+   }
+  },
+  "/api/v1/navidrome/song-alchemy": {
+   "post": {
+    "description": "A mix steered toward the songs to add and away from the songs to subtract (score: cosine to the target).",
+    "operationId": "navidrome_song_alchemy_api_v1_navidrome_song_alchemy_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PluginSongAlchemyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SimilarTracksResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Navidrome Song Alchemy",
+    "tags": [
+     "Integration: Navidrome",
+     "navidrome"
+    ]
+   }
+  },
+  "/api/v1/navidrome/song-path": {
+   "post": {
+    "description": "A playlist that walks from the start song to the end song through the sound space (score: cosine to the previous song).",
+    "operationId": "navidrome_song_path_api_v1_navidrome_song_path_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PluginSongPathRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SimilarTracksResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Navidrome Song Path",
     "tags": [
      "Integration: Navidrome",
      "navidrome"
@@ -9861,6 +11753,244 @@
     ]
    }
   },
+  "/api/web/duplicates": {
+   "get": {
+    "description": "Groups of songs that are the same recording, strongest evidence first.",
+    "operationId": "list_duplicates_api_web_duplicates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only groups whose strongest evidence is this",
+      "in": "query",
+      "name": "strength",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "recording",
+          "fingerprint",
+          "sound"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only groups whose strongest evidence is this",
+       "title": "Strength"
+      }
+     },
+     {
+      "description": "Look again instead of using a scan under a minute old",
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Look again instead of using a scan under a minute old",
+       "title": "Refresh",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DuplicatesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Duplicates",
+    "tags": [
+     "Duplicates"
+    ]
+   }
+  },
+  "/api/web/duplicates/keep-both": {
+   "post": {
+    "description": "The listed songs were reviewed and all stay: the group is not suggested again.",
+    "operationId": "keep_both_api_web_duplicates_keep_both_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepBothRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeepBothResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Keep Both",
+    "tags": [
+     "Duplicates"
+    ]
+   }
+  },
+  "/api/web/duplicates/remove": {
+   "post": {
+    "description": "Delete the other copies' files and records, keeping the named song. This cannot be undone.",
+    "operationId": "remove_duplicates_api_web_duplicates_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RemoveRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RemoveResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Remove Duplicates",
+    "tags": [
+     "Duplicates"
+    ]
+   }
+  },
+  "/api/web/duplicates/show-again": {
+   "post": {
+    "description": "Undo \"keep both\" for these songs.",
+    "operationId": "show_again_api_web_duplicates_show_again_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepBothRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeepBothResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show Again",
+    "tags": [
+     "Duplicates"
+    ]
+   }
+  },
   "/api/web/events": {
    "get": {
     "description": "Stream ``status`` events: the full status snapshot, sent whenever it changes.",
@@ -10918,6 +13048,395 @@
     "summary": "Create Library",
     "tags": [
      "Library"
+    ]
+   }
+  },
+  "/api/web/library-map/build": {
+   "post": {
+    "description": "Build the map now (it also builds itself when missing, and rebuilds after enough of the library changed).",
+    "operationId": "library_map_build_api_web_library_map_build_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LibraryMapBuildRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapBuildStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Build",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/colours/genre": {
+   "get": {
+    "description": "The genre family of every point (codes into the family list).",
+    "operationId": "library_map_genre_colours_api_web_library_map_colours_genre_get",
+    "parameters": [
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapGenreColours"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Genre Colours",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/colours/mood": {
+   "get": {
+    "description": "The strongest tier each point reaches for one mood (0 none, 1 loose, 2 regular, 3 strict).",
+    "operationId": "library_map_mood_colours_api_web_library_map_colours_mood_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "mood",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "title": "Mood",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapMoodColours"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Mood Colours",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/moods": {
+   "get": {
+    "description": "The moods songs carry, most common first.",
+    "operationId": "library_map_moods_api_web_library_map_moods_get",
+    "parameters": [
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapMoods"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Moods",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/points": {
+   "get": {
+    "description": "Every point's x and y (columns of base64 uint16), in one fixed order named by the token.",
+    "operationId": "library_map_points_api_web_library_map_points_get",
+    "parameters": [
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapPoints"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Points",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/songs": {
+   "post": {
+    "description": "The songs at some points of the map drawn under ``token``; 409 when the map changed since.",
+    "operationId": "library_map_songs_api_web_library_map_songs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LibraryMapSongsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapSongs"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Songs",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/status": {
+   "get": {
+    "description": "State of the map (ready, how current, building, failed); starts the build or placement it needs.",
+    "operationId": "library_map_status_api_web_library_map_status_get",
+    "parameters": [
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Status",
+    "tags": [
+     "Library map"
     ]
    }
   },
@@ -12416,6 +14935,161 @@
     "summary": "Write Library Tags",
     "tags": [
      "Library"
+    ]
+   }
+  },
+  "/api/web/lidarr/flush": {
+   "post": {
+    "description": "Report the queued folders to Lidarr now instead of at the next pass.",
+    "operationId": "flush_api_web_lidarr_flush_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrFlushResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Flush",
+    "tags": [
+     "Lidarr"
+    ]
+   }
+  },
+  "/api/web/lidarr/reacquire": {
+   "post": {
+    "description": "Send songs from the re-acquire list to Lidarr; each song's album is searched and a lossless release grabbed.",
+    "operationId": "reacquire_api_web_lidarr_reacquire_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LidarrReacquireRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrReacquireResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reacquire",
+    "tags": [
+     "Lidarr"
+    ]
+   }
+  },
+  "/api/web/lidarr/requests": {
+   "get": {
+    "description": "What became of each song sent to Lidarr and still on the re-acquire list.",
+    "operationId": "list_requests_api_web_lidarr_requests_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrRequestsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Requests",
+    "tags": [
+     "Lidarr"
+    ]
+   }
+  },
+  "/api/web/lidarr/status": {
+   "get": {
+    "description": "Whether the Lidarr connection is on and complete (the UI shows nothing about Lidarr while it is off).",
+    "operationId": "get_status_api_web_lidarr_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Status",
+    "tags": [
+     "Lidarr"
+    ]
+   }
+  },
+  "/api/web/lidarr/test": {
+   "post": {
+    "description": "Ask Lidarr who it is with the saved address and key.",
+    "operationId": "test_connection_api_web_lidarr_test_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrTestResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Test Connection",
+    "tags": [
+     "Lidarr"
     ]
    }
   },
@@ -14444,6 +17118,394 @@
     "summary": "Reveal",
     "tags": [
      "Research"
+    ]
+   }
+  },
+  "/api/web/seasonal": {
+   "get": {
+    "description": "The seasons, their dates and how many songs are confirmed, suggested and rejected for each.",
+    "operationId": "seasonal_overview_api_web_seasonal_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonalOverviewResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Seasonal Overview",
+    "tags": [
+     "Seasonal"
+    ]
+   }
+  },
+  "/api/web/seasonal/confirm-all": {
+   "post": {
+    "description": "Accept every suggestion for a season (from one source when given).",
+    "operationId": "seasonal_confirm_all_api_web_seasonal_confirm_all_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConfirmAllRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConfirmAllResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Seasonal Confirm All",
+    "tags": [
+     "Seasonal"
+    ]
+   }
+  },
+  "/api/web/seasonal/decide": {
+   "post": {
+    "description": "Apply a decision to songs; every decision can be undone by its opposite.",
+    "operationId": "seasonal_decide_api_web_seasonal_decide_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecideRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecisionResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Seasonal Decide",
+    "tags": [
+     "Seasonal"
+    ]
+   }
+  },
+  "/api/web/seasonal/scan": {
+   "post": {
+    "description": "Look for evidence in the library's tags and sound; the result replaces the earlier suggestions.",
+    "operationId": "seasonal_scan_api_web_seasonal_scan_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonalScanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Seasonal Scan",
+    "tags": [
+     "Seasonal"
+    ]
+   }
+  },
+  "/api/web/seasonal/songs": {
+   "get": {
+    "description": "One page of songs with a status, strongest evidence first.",
+    "operationId": "seasonal_songs_api_web_seasonal_songs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "default": "suggested",
+       "enum": [
+        "confirmed",
+        "suggested",
+        "rejected"
+       ],
+       "title": "Status",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "christmas",
+          "halloween"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "user",
+          "tag",
+          "text",
+          "sound"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Source"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonalPageResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Seasonal Songs",
+    "tags": [
+     "Seasonal"
+    ]
+   }
+  },
+  "/api/web/song-mix/alchemy": {
+   "post": {
+    "description": "A mix steered toward the songs to add and away from the songs to subtract.",
+    "operationId": "song_alchemy_api_web_song_mix_alchemy_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SongAlchemyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SongMixResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Song Alchemy",
+    "tags": [
+     "Song path and alchemy"
+    ]
+   }
+  },
+  "/api/web/song-mix/backbones": {
+   "get": {
+    "description": "The backbones with a searchable index and how many songs each covers; the default one.",
+    "operationId": "song_mix_backbones_api_web_song_mix_backbones_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SongMixBackbones"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Song Mix Backbones",
+    "tags": [
+     "Song path and alchemy"
+    ]
+   }
+  },
+  "/api/web/song-mix/path": {
+   "post": {
+    "description": "A playlist that walks from the start song to the end song through the sound space.",
+    "operationId": "song_path_api_web_song_mix_path_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SongPathRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SongMixResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Song Path",
+    "tags": [
+     "Song path and alchemy"
     ]
    }
   },

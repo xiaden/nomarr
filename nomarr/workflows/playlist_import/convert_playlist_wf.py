@@ -118,13 +118,14 @@ def convert_playlist_workflow(
     m3u_content = _generate_m3u(metadata, match_results)
 
     # Calculate statistics
+    exact_recording = sum(1 for r in match_results if r.status == "exact_recording")
     exact_isrc = sum(1 for r in match_results if r.status == "exact_isrc")
     exact_meta = sum(1 for r in match_results if r.status == "exact_metadata")
     fuzzy = sum(1 for r in match_results if r.status == "fuzzy")
     ambiguous = sum(1 for r in match_results if r.status == "ambiguous")
     not_found = sum(1 for r in match_results if r.status == "not_found")
 
-    matched_count = exact_isrc + exact_meta + fuzzy
+    matched_count = exact_recording + exact_isrc + exact_meta + fuzzy
 
     logger.info(f"Match results: {matched_count} matched, {ambiguous} ambiguous, {not_found} not found")
 
@@ -133,7 +134,7 @@ def convert_playlist_workflow(
         m3u_content=m3u_content,
         total_tracks=len(input_tracks),
         matched_count=matched_count,
-        exact_matches=exact_isrc + exact_meta,
+        exact_matches=exact_recording + exact_isrc + exact_meta,
         fuzzy_matches=fuzzy,
         ambiguous_count=ambiguous,
         not_found_count=not_found,
@@ -229,7 +230,7 @@ def _generate_m3u(
     ]
 
     for result in match_results:
-        if result.matched_file and result.status in ("exact_isrc", "exact_metadata", "fuzzy"):
+        if result.matched_file and result.status in ("exact_recording", "exact_isrc", "exact_metadata", "fuzzy"):
             # Add EXTINF with track info
             duration_s = result.input_track.duration_ms // 1000 if result.input_track.duration_ms else -1
             artist = result.input_track.artist

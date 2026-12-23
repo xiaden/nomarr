@@ -235,6 +235,14 @@ def apply_calibration_wf(
                             entry for entry in batch_ctx.pending_calibration_hashes if entry[0] not in missing_songs
                         ]
 
+                if mood_status in ("UPDATED", "UNCHANGED") and changed_songs:
+                    # The moods are published: their files are stale now, whatever happens to the
+                    # hash flush below. Marked here, because a retry sees these moods as unchanged
+                    # and would never mark them.
+                    memberships = db.app.song_state_memberships(list(changed_songs))
+                    stale = [song for song in changed_songs if STATE_TAGS_CURRENT in memberships.get(song, set())]
+                    if stale:
+                        transition_song_state(db, stale, STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
                 if mood_status not in ("UPDATED", "UNCHANGED"):
                     writes_succeeded = False
                     failed_writes = len(mood_commands)
@@ -259,11 +267,6 @@ def apply_calibration_wf(
                     success_count -= failed_writes
                     fail_count += failed_writes
                     logger.warning(f"[apply_calibration] Batch calibration hash flush failed: {e}", exc_info=True)
-
-            if writes_succeeded:
-                for song in changed_songs:
-                    if STATE_TAGS_CURRENT in db.app.song_state_membership(song):
-                        transition_song_state(db, [song], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
 
             logger.debug(f"[apply_calibration] Chunk {chunk_num}/{n_chunks} done in {_t_io_chunk:.2f}s I/O")
 

@@ -109,3 +109,4 @@ class TrackSong:
     song: Song
     metadata: Mapping[str, object]
     isrc: str | None
+    recording_id: str | None = None
