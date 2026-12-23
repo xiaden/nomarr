@@ -205,8 +205,8 @@ export const DANGER_ZONE_INTRO: ReactNode = (
 export const API_KEY_HOW: ReactNode = (
   <>
     The API key lets other programs (scripts, other music tools) use Nomarr's <code>/api/v1</code> endpoints (similar
-    tracks and playlist generation). Anyone with it can control Nomarr, so keep it private. Nomarr shows a key only when it
-    makes it, and making a new one stops the old one working at once.
+    tracks and playlist generation). Anyone with it can control Nomarr, so keep it private. Nomarr shows a key only when
+    it makes it, and making a new one stops the old one working at once.
   </>
 );
 
@@ -238,6 +238,7 @@ export const RESTART_HOW: ReactNode = (
 );
 
 const LICENSE_LINK = "https://creativecommons.org/licenses/by-nc-sa/4.0/";
+const AGPL_LINK = "https://www.gnu.org/licenses/agpl-3.0.html";
 
 /** Licences card. */
 export const LICENSES: { title: string; body: ReactNode }[] = [
@@ -245,11 +246,11 @@ export const LICENSES: { title: string; body: ReactNode }[] = [
     title: "Nomarr",
     body: (
       <>
-        Licensed{" "}
-        <a className="text-accent hover:underline" href={LICENSE_LINK} target="_blank" rel="noreferrer">
-          CC BY-NC-SA 4.0
+        Free software under the{" "}
+        <a className="text-accent hover:underline" href={AGPL_LINK} target="_blank" rel="noreferrer">
+          GNU AGPL v3 or later
         </a>
-        . Non-commercial use only.
+        . Anyone who runs Nomarr as a service for others must give those users its complete source.
       </>
     ),
   },

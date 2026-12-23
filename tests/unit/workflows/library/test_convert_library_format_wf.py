@@ -158,6 +158,65 @@ def test_when_the_database_move_fails_the_original_stays(library_root: Path, cap
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library_root: Path) -> None:
+    """a.flac and a.mp3 both map to a.opus: the first is converted, the second is left as it is.
+
+    The workers check the target in parallel, so both can pass; the second must not replace the first one's
+    file, nor delete it in its cleanup when its move hits the unique path.
+    """
+    _ffmpeg(
+        "-i", str(library_root / "Band/a.flac"), "-c:a", "libmp3lame", "-b:a", "128k", str(library_root / "Band/a.mp3")
+    )
+    songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/a.mp3")]
+    db = _db(songs)
+    taken: set[str] = set()
+
+    def move(command):  # the real table refuses a second row at one normalized path
+        if command.scan.normalized_path in taken:
+            return None
+        taken.add(command.scan.normalized_path)
+        return command.song_identity
+
+    db.library.move_library_song.side_effect = move
+    result = _run(db, library_root)
+
+    # Spec: every file stays with its record: one song moved onto a.opus, the other kept as it was.
+    assert (result.converted, result.failed) == (1, 0)
+    assert result.skip_reasons == {"a.opus already exists": 1}
+    assert (library_root / "Band/a.opus").exists()
+    moved = db.library.move_library_song.call_args_list
+    assert len(moved) == 1
+    kept = "Band/a.mp3" if moved[0].args[0].song_identity.normalized_path == "Band/a.flac" else "Band/a.flac"
+    assert (library_root / kept).exists()
+    assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
+
+
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
+    """A claim or read error in one song's preparation fails that song; the others still convert.
+
+    An exception in preparation must not escape the job loop and leave the in-flight songs' claims and temp
+    files behind.
+    """
+    db = _db([_song(library_root, "Band/a.flac"), _song(library_root, "Band/b.mp3")])
+    real = db.app.add_claim.side_effect
+
+    def add_claim(claim):
+        if claim.identity.song.normalized_path == "Band/a.flac":
+            raise RuntimeError("claim table unavailable")
+        return real(claim)
+
+    db.app.add_claim.side_effect = add_claim
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (1, 1)
+    assert result.failures[0].reason == "unexpected error: claim table unavailable"
+    assert (library_root / "Band/a.flac").exists()
+    assert (library_root / "Band/b.opus").exists()
+    assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
+
+
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 def test_a_file_changed_since_the_last_scan_is_skipped(library_root: Path) -> None:
     song = _song(library_root, "Band/a.flac")
     (library_root / "Band/a.flac").write_bytes((library_root / "Band/a.flac").read_bytes() + b"\x00")

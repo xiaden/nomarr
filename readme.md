@@ -83,9 +83,9 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 - **Calibration** — tune model output before applying it across your collection
 - **Vector search** — find similar tracks, explore your library by audio similarity
 - **Navidrome integration** — not just playlist export, but real integration:
-  - **Instant mix** — "find me 20 songs like this one" on the fly
-  - **Smart playlist builder** — tag-based rules that auto-update
-  - **Daily mixes** — scheduled playlist generation based on your library's characteristics
+  - **Instant mix** — songs that sound like the one you are playing (through the Navidrome plugin)
+  - **Smart playlist builder** — tag-based rules, downloaded as `.nsp` files that Navidrome keeps up to date
+  - **Personal and mood-mix playlists** — built by the plugin from your listening history and from each song's moods
 - **Playlist import** — pull Spotify or Deezer playlists into local M3U files with fuzzy matching
 - **Tag curation** — fix genre and other tag values in bulk, and convert your library to a single format and bitrate
 - **Full web UI** — Home, Pipeline, Explore, Playlists, Curate, Research, Settings
@@ -118,8 +118,9 @@ Let's be honest about what you're getting into:
 ```bash
 git clone https://github.com/xiaden/nomarr.git
 cd nomarr/docker
-# Defaults work for a first try; change the Postgres password in both
-# nomarr.env and nomarr-postgres.env before exposing anything.
+cp nomarr.env.example nomarr.env
+cp nomarr-postgres.env.example nomarr-postgres.env
+# Set the same new database password in both files (replace change-me).
 # Edit compose.yaml: change the /media:/media volume to your music folder.
 # Nomarr runs as uid 1000: it needs to write its config folder, and your
 # music folder too if it writes tags or converts formats.
@@ -157,13 +158,14 @@ If you pull published images from GHCR instead of building locally, use these ta
 - `ghcr.io/xiaden/nomarr:X.Y.Z` — pinned stable release (also `:X.Y` and `:vX.Y.Z`)
 - `ghcr.io/xiaden/nomarr:X.Y.Z-<suffix>` — pre-release build (from a `vX.Y.Z-<suffix>` tag)
 - `ghcr.io/xiaden/nomarr:sha-<commit>` — commit-specific image for an exact build
+- `ghcr.io/xiaden/nomarr:preview` and `:develop` — moving tags, set only by a manual publish
 
 Once running, the API docs live at **`/docs`** (FastAPI's built-in OpenAPI UI).
 
 ### Web UI builds & CI gates
 
 - **The web UI bundle is built by Docker, not committed.** The
-  `dockerfile` builds `ui/` in a Node 24 stage (`npm ci` + `npm run build`) and
+  `dockerfile` builds `ui/` in a Node 26 stage (`npm ci` + `npm run build`) and
   copies the result into the image at `/app/nomarr/public_html/`. The generated
   tree (`nomarr/public_html/`) is gitignored and never checked in.
 - **Source mode does not serve `ui/dist`.** When you run the backend from
@@ -177,7 +179,7 @@ Once running, the API docs live at **`/docs`** (FastAPI's built-in OpenAPI UI).
   independent CI workflows: `backend-quality.yml` (ruff, ruff format, mypy,
   lint-imports, deptry), `backend-tests.yml` (pytest gate + ADR-042
   architecture-QC suite), `frontend-checks.yml` (API types current, `tsc`, Vitest, build of `ui/`),
-  `docker-publish.yml` (image build/publish on push or manual dispatch),
+  `docker-publish.yml` (image build/publish on `v*` release tags or manual dispatch),
   `e2e.yml` (manual-only), `docs-check.yml` (PR docs consistency), and
   `codeql.yml` (security gate on push→main, pull requests →main, and a weekly
   scheduled scan).
@@ -232,11 +234,9 @@ Nomarr writes tags using the `nom:` namespace prefix:
 nom:mood-strict = ["peppy", "party-like", "synth-like", "bright timbre"]
 nom:mood-regular = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to"]
 nom:mood-loose = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to", "has vocals"]
-nom:share-happy = 38
-nom:share-danceable = 89
 ```
 
-Aggregated mood tags combine predictions across multiple model heads into three confidence tiers (strict ⊂ regular ⊂ loose). `nom:share-<name>` is a whole-percent share for one class of a two-class head. Curate → Formats also writes `nom:source` (what the file was before conversion) and `nom:reacquire` (why it is worth re-acquiring). Whether you get any of these depends on each library's write mode (Pipeline → Library controls): `none` writes nothing, `minimal` (the setup default) writes the summary tags; `full` is currently not selectable in the UI.
+Aggregated mood tags combine predictions across multiple model heads into three confidence tiers (strict ⊂ regular ⊂ loose). Mood tiers need a calibration: without one, nothing is written. Whether you get any of them depends on each library's write mode (Pipeline → Library controls): `none` removes Nomarr's tags from the files, `minimal` (the setup default) writes the three mood tiers; `full` also writes each head's calibrated score as `nom:<label>` and is currently not selectable in the UI.
 
 ---
 
@@ -262,4 +262,6 @@ Built with:
 
 ## License
 
-**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Nomarr is free software under the **[GNU Affero General Public License v3.0 or later](LICENSE)**. Nomarr is built for people who self-host their music, not for companies: anyone who runs Nomarr, changed or not, as a service for others must give those users the complete source of what they run, under the same licence.
+
+The analysis models are the Essentia models by the Music Technology Group, Universitat Pompeu Fabra, licensed **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**: they may not be used commercially without a licence from the MTG. Every third-party licence is listed in [NOTICE](NOTICE).

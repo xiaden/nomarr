@@ -170,7 +170,7 @@ def current_calibration_version(db: Database) -> str:
     import hashlib
 
     base = compute_global_calibration_hash(load_all_calibration_states(db))
-    return hashlib.md5(f"{base}|moods={MOOD_TAGS_FORMAT}".encode()).hexdigest()
+    return hashlib.md5(f"{base}|moods={MOOD_TAGS_FORMAT}".encode(), usedforsecurity=False).hexdigest()
 
 
 def refresh_calibration_version(db: Database) -> int | None:
@@ -315,7 +315,7 @@ def load_head_thresholds(db: Database) -> dict[str, HeadThresholds]:
     for head_name, values in stored.items():
         try:
             result[head_name] = HeadThresholds.from_dict(values)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             logger.warning("[calibration] Ignoring invalid stored thresholds for head %s", head_name)
     return result
 

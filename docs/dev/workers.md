@@ -125,7 +125,7 @@ task_id = self.bts.start_task(
 2. **Partial** — `remaining > 0` but no eligible candidate remains (`eligible_remaining == 0` after every retryable failure either succeeded or entered the run-scoped exclusion set): returns a result with `outcome="partial"`. The task still reaches BTS `complete` and `on_complete` fires with a partial signal; the `tag_write` axis returns to `not_written` and the Navidrome rescan is skipped until a later run fully drains the library.
 3. **Cancelled** — `stop_event` set with work outstanding: raises `TaskCancelledError`, so BTS records `cancelled` and skips `on_complete`.
 
-Each locator receives a bounded, run-local retry budget — at most `_MAX_WRITE_ATTEMPTS` (3) total attempts per run, with a fixed `_INTER_ATTEMPT_DELAY_SECONDS` (1.0 s) delay applied via `stop_event.wait` (cancellation-responsive). A non-retryable structured outcome excludes the locator immediately; a retryable failure is excluded once its budget is exhausted. The exclusion set and attempt counters are created fresh per dispatch and never persisted, so a new write-tags run gets a fresh budget.
+Each locator receives a bounded, run-local retry budget — at most `MAX_WRITE_ATTEMPTS` (3, `helpers/constants/retry_policy.py`) total attempts per run, with a fixed `_INTER_ATTEMPT_DELAY_SECONDS` (1.0 s) delay applied via `stop_event.wait` (cancellation-responsive). A non-retryable structured outcome excludes the locator immediately; a retryable failure is excluded once its budget is exhausted. The exclusion set and attempt counters are created fresh per dispatch and never persisted, so a new write-tags run gets a fresh budget.
 
 ### Other pipeline jobs
 
@@ -292,7 +292,7 @@ When `HealthMonitorService` transitions a worker to `dead`, it calls `WorkerSyst
 
 1. **Release file claims:** `release_claims_for_worker(worker_id)` frees all claimed songs for rediscovery
 2. **Release VRAM promises:** Reclaims fleet headroom from the dead worker
-3. **Consult restart policy:** `worker_restart_policy` table tracks per-worker restart count and history
+3. **Consult restart policy:** `worker_restart_policies` table tracks per-worker restart count and history
 4. **Decision:**
    - **Restart:** Increment restart count, schedule replacement worker with backoff delay
    - **Mark failed:** Call `health_monitor.set_failed()` → permanent, no further monitoring
@@ -304,7 +304,7 @@ Restart decisions use `should_restart_worker(restart_count, last_restart_ms)` (`
 - `action="restart"` with `backoff_seconds` (exponential: 1, 2, 4 ... capped at 60 s)
 - `action="mark_failed"` with `failure_reason` when either limit is hit: 5 restarts within a 5-minute window, or 20 restarts in total
 
-**Restart state** is tracked in `worker_restart_policy` table per component ID.
+**Restart state** is tracked in the `worker_restart_policies` table per component ID.
 
 ### Claim Recovery
 
@@ -388,7 +388,7 @@ This means the first few processing runs after a fresh install (or after models 
 
 ```bash
 # Via API
-curl http://127.0.0.1:8356/api/v1/info
+curl -H "Authorization: Bearer <api_key>" http://127.0.0.1:8356/api/v1/info
 ```
 
 ### View Worker Logs
@@ -413,7 +413,7 @@ docker logs nomarr 2>&1 | grep "worker:tag:0"
 
 - Check logs for specific file paths causing crashes
 - Verify VRAM availability (effnet backbone requires significant GPU memory)
-- Check restart count via `worker_restart_policy` table
+- Check restart count via the `worker_restart_policies` table
 - Inspect problematic files with `ffprobe`
 
 **`[vram_probe] OOM self-heal` warnings on startup:**

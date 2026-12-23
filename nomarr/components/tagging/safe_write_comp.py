@@ -68,6 +68,7 @@ class SafeWriteResult:
 
     success: bool
     new_mtime_ms: int | None = None
+    new_size: int | None = None  # the rewritten file's size, read with new_mtime_ms
     fs_fact: FsFact | None = None
     outcome: WriteOutcome | None = None
 
@@ -253,7 +254,7 @@ def safe_write_tags(
         original_props = _probe_audio_properties(original_path)
     except OSError:
         return SafeWriteResult(success=False, outcome="probe_failed_transient")
-    except (RuntimeError, MutagenError):
+    except RuntimeError, MutagenError:
         return SafeWriteResult(success=False, outcome="probe_unsupported")
 
     # Try hardlink approach first
@@ -331,15 +332,18 @@ def _safe_write_hardlink(
             # The write already succeeded; the backup cleanup failure is advisory only.
             advisory_fact = fact_from_error(exc, path=str(backup_path))
 
+        new_mtime_ms: int | None
+        new_size: int | None
         try:
-            new_mtime_ms = int(os.stat(original_path).st_mtime * 1000)
+            written = os.stat(original_path)
+            new_mtime_ms, new_size = int(written.st_mtime * 1000), written.st_size
         except OSError as exc:
             # The write already succeeded; the mtime read failure is advisory only.
             if advisory_fact is None:
                 advisory_fact = fact_from_error(exc, path=str(original_path))
-            new_mtime_ms = None
+            new_mtime_ms = new_size = None
 
-        return SafeWriteResult(success=True, new_mtime_ms=new_mtime_ms, fs_fact=advisory_fact)
+        return SafeWriteResult(success=True, new_mtime_ms=new_mtime_ms, new_size=new_size, fs_fact=advisory_fact)
 
     except OSError as exc:
         logger.exception(f"[tagging] Hardlink write failed: {exc}")
@@ -390,7 +394,7 @@ def _safe_write_fallback(
         logger.debug("[tagging] Fallback replacement complete")
 
         try:
-            new_mtime_ms = int(os.stat(original_path).st_mtime * 1000)
+            written = os.stat(original_path)
         except OSError as exc:
             # The write already succeeded; the mtime read failure is advisory only.
             return SafeWriteResult(
@@ -398,7 +402,7 @@ def _safe_write_fallback(
                 new_mtime_ms=None,
                 fs_fact=fact_from_error(exc, path=str(original_path)),
             )
-        return SafeWriteResult(success=True, new_mtime_ms=new_mtime_ms)
+        return SafeWriteResult(success=True, new_mtime_ms=int(written.st_mtime * 1000), new_size=written.st_size)
 
     except OSError as exc:
         logger.exception(f"[tagging] Fallback write failed: {exc}")

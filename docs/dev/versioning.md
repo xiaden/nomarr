@@ -9,14 +9,14 @@ How Nomarr numbers releases, tags container images, and what CI does on release.
 Nomarr is **alpha** software and uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) with relaxed rules before 1.0:
 
 - Breaking changes are allowed in any release before 1.0.
-- There is one flat Alembic schema baseline and no upgrade path for installed databases; a database built from an older baseline is recreated (see [migrations.md](migrations.md)).
+- There is one flat Alembic schema baseline, edited in place (see [migrations.md](migrations.md)).
 - Config format changes are possible; call them out in release notes.
 
 From 1.0.0, strict SemVer applies and schema changes need real migrations.
 
 ## Where the version lives
 
-- `nomarr/__version__.py` (`__version__`) is the version the running app reports: the API title, `/api/web/info` and the migration runner's "database newer than code" check all read it. During development it carries a PEP 440 dev version (`1.0.0.dev0` for 1.0.0-dev).
+- `nomarr/__version__.py` (`__version__`) is the version the running app reports: the API title, the `/info` and `/api/web/info` endpoints and the info service all read it. During development it carries a PEP 440 dev version (`1.0.0.dev0` for 1.0.0-dev).
 - `pyproject.toml` (and `uv.lock`) carry the same string.
 - Container image tags are **not** read from either file. They come from the git tag that triggers publication (below).
 

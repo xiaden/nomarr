@@ -281,10 +281,12 @@ async def get_status(
 @router.get("/reacquire", dependencies=[Depends(verify_session)], response_model=ReacquireResponse)
 async def list_reacquire(
     service: Annotated[FormatConversionFacade, Depends(get_format_conversion_service)],
-    limit: Annotated[int, Query(ge=1, le=2000, description="Songs listed per reason")] = 500,
+    limit: Annotated[int, Query(ge=1, le=2000, description="Songs listed per reason (one page)")] = 500,
+    offset: Annotated[int, Query(ge=0, description="Songs skipped per reason, by path")] = 0,
+    reason: Annotated[str | None, Query(description="Only this reason's group")] = None,
 ) -> ReacquireResponse:
-    """Songs flagged for re-acquiring, grouped by reason."""
-    groups = await asyncio.to_thread(service.reacquire, limit)
+    """Songs flagged for re-acquiring, grouped by reason; page with offset to reach every song."""
+    groups = await asyncio.to_thread(service.reacquire, limit, offset=offset, reason=reason)
     return ReacquireResponse.model_validate({"groups": [asdict(g) for g in groups]})
 
 

@@ -99,6 +99,8 @@ These exist as API endpoints only; the web UI has no panel for them. See [API In
 
 For Instant Mix, personal playlists and mood-mix playlists inside Navidrome, install the Navidrome plugin. Its [README](https://github.com/xiaden/nomarr-navidrome-plugin) covers building it for your hostnames, installing it, enrolling it with Nomarr, and its settings.
 
+To enrol the plugin, open **Playlists**, then the **Navidrome** tab, and click **Create enrolment code** under **Navidrome plugin**. The code works once and expires after 15 minutes; give it to the plugin, which trades it for its own credential. Plugins already signed in are listed there, and you can sign one out.
+
 Personal playlists are built from a *taste profile*: genre-scoped clusters derived from your most-played tracks, for each Navidrome user the plugin is configured for.
 
 | Type | Description |

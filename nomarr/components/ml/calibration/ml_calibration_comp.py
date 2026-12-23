@@ -105,7 +105,7 @@ def compute_calibration_def_hash(model_id: str, head_name: str, label: str) -> s
     import hashlib
 
     calib_def_str = f"{model_id}:{head_name}:{label}"
-    return hashlib.md5(calib_def_str.encode()).hexdigest()
+    return hashlib.md5(calib_def_str.encode(), usedforsecurity=False).hexdigest()
 
 
 def get_sparse_histogram(
@@ -471,4 +471,4 @@ def compute_global_calibration_hash(calibration_states: list[CalibrationState]) 
         for state in sorted_states
     ]
     combined = "|".join(hash_parts)
-    return hashlib.md5(combined.encode()).hexdigest()
+    return hashlib.md5(combined.encode(), usedforsecurity=False).hexdigest()

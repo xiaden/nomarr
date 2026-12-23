@@ -261,6 +261,15 @@ class SongStateRepository:
             )
             return int(self._session.execute(stmt).scalar() or 0)
 
+    def count_library_songs_in_all_states(self, library_id: int, states: Sequence[str]) -> int:
+        """Count the library's songs that are in every one of *states* (one COUNT, no rows loaded)."""
+        songs = cast("Table", Song.__table__)
+        condition = songs.c.library_id == library_id
+        for state in states:
+            condition = and_(condition, songs.c.id.in_(_song_ids_in_states([state])))
+        with map_persistence_exceptions(self._session):
+            return int(self._session.execute(select(func.count()).select_from(songs).where(condition)).scalar() or 0)
+
     def count_songs_in_state(self, state: str) -> int:
         """Count songs assigned to *state*."""
         with map_persistence_exceptions(self._session):
@@ -298,13 +307,16 @@ class SongStateRepository:
         song_ids: list[int],
         from_state: str,
         to_state: str,
+        *,
+        commit: bool = True,
     ) -> None:
         """Atomically move songs between two poles of one state axis.
 
         Only ``from_state`` is removed; assignments for every other axis are
         preserved.  This is the repository operation behind the caller-facing
         transition intent and prevents the old remove-all/re-add data-loss
-        behavior.
+        behavior. ``commit=False`` leaves the commit to a repository-owned
+        composite intent.
         """
         if (from_state, to_state) not in {(positive, negative) for positive, negative in AXIS_PAIRS.values()} | {
             (negative, positive) for positive, negative in AXIS_PAIRS.values()
@@ -337,7 +349,8 @@ class SongStateRepository:
                 self._session.execute(
                     pg_insert(_A).values(rows).on_conflict_do_nothing(index_elements=["song_id", "state_id"])
                 )
-            self._session.commit()
+            if commit:
+                self._session.commit()
 
     def set_state_for_songs(self, song_ids: list[int], state: str) -> None:
         """Set one axis pole while preserving all assignments on other axes."""

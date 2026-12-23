@@ -79,6 +79,7 @@ def _recording_writer(*, attempts: list[str]) -> type:
                     outcome="write_failed",
                     fs_fact=None,
                     new_mtime_ms=None,
+                    new_size=None,
                     error="Safe write failed: persistent",
                 )
             return SimpleNamespace(
@@ -86,6 +87,7 @@ def _recording_writer(*, attempts: list[str]) -> type:
                 outcome=None,
                 fs_fact=None,
                 new_mtime_ms=expected_mtime_ms,
+                new_size=None,
                 error=None,
             )
 

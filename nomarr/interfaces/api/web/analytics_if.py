@@ -91,7 +91,6 @@ async def web_analytics_mood_tier_counts(
 
 @router.get("/tag-correlations", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_correlations(
-    top_n: int = 20,
     analytics_service: AnalyticsFacade = Depends(get_analytics_service),
 ) -> TagCorrelationsResponse:
     """Get VALUE-based correlation matrix for mood values, genres, and attributes.
@@ -99,7 +98,7 @@ async def web_analytics_tag_correlations(
     Returns mood-to-mood, mood-to-genre, and mood-to-tier correlations.
     """
     try:
-        result_dto = await asyncio.to_thread(analytics_service.get_tag_correlation_matrix, top_n=top_n)
+        result_dto = await asyncio.to_thread(analytics_service.get_tag_correlation_matrix)
         return TagCorrelationsResponse.from_dto(result_dto)
     except Exception as e:
         logger.exception("[Web API] Error getting tag correlations")

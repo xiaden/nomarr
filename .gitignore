@@ -127,6 +127,8 @@ scripts/embedding_research/scripts/
 .env
 .env.local
 .env.*.local
+docker/nomarr.env
+docker/nomarr-postgres.env
 
 # Package manager locks (optional - some teams commit these)
 # package-lock.json

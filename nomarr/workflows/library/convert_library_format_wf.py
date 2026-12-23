@@ -146,7 +146,13 @@ def convert_library_format_workflow(
                 song = next(pending, None)
                 if song is None:
                     break
-                item = _prepare(db, library, song, worker_id, write_mode, has_calibration, file_names)
+                try:
+                    item = _prepare(db, library, song, worker_id, write_mode, has_calibration, file_names)
+                except Exception as exc:  # one song's claim or read failing loses that song, not the job
+                    logger.exception("[convert] Could not prepare %s", song.normalized_path)
+                    _fail(result, song.normalized_path, f"unexpected error: {exc}")
+                    done += 1
+                    continue
                 if item is None:
                     result.busy += 1
                     done += 1
@@ -318,9 +324,17 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
     if _changed_on_disk(source_path, song):
         _fail(result, song.normalized_path, "changed on disk during conversion; original kept")
         return item.identity
+    # Installs run one at a time on this thread, but the workers check the destination in parallel:
+    # a.mp3 and a.m4a both pass that check for a.opus. Check again here so the second never replaces
+    # (and on a failed move deletes) the file the first one installed.
+    if not same_path and (work.dest.exists() or work.dest.is_symlink()):
+        reason = f"{work.dest.name} already exists"
+        result.skipped += 1
+        result.skip_reasons[reason] = result.skip_reasons.get(reason, 0) + 1
+        return item.identity
     os.replace(work.temp, work.dest)
-    stat = work.dest.stat()
     try:
+        stat = work.dest.stat()
         moved = relocate_song(
             db,
             item.identity,

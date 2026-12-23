@@ -2,7 +2,7 @@
 
 ## Project Status
 
-⚠️ **Nomarr is alpha software** under active development. Security features are still being implemented and hardened. **Do not use Nomarr in production environments or expose it directly to the internet.**
+**Nomarr is alpha software** under active development. Security features are still being implemented and hardened. **Do not use Nomarr in production environments or expose it directly to the internet.**
 
 ## Supported Versions
 
@@ -17,8 +17,10 @@ Only the latest commit on the `main` branch (and the newest published image buil
 
 ### Current Security Features
 
-- **API Key Authentication** - Bearer token auth for API endpoints
-- **Session-based Auth** - Web UI logs in with the admin password and receives a session token sent as a Bearer token
+- **API Key Authentication** - Bearer token auth for `/api/v1` endpoints (key made in Settings; only a hash is stored)
+- **Navidrome plugin credentials** - the plugin enrols with a one-time code from the Nomarr UI (valid 15 minutes) and then uses its own credential
+- **Login throttling** - 5 failed logins (or wrong enrolment codes) per client per minute, then HTTP 429 until the minute has passed; behind a reverse proxy set `NOMARR_TRUSTED_PROXIES` so clients are told apart
+- **Session-based Auth** - Web UI logs in with the admin password and receives a session token sent as a Bearer token (expires after 24 hours)
 - **Docker Isolation** - Runs in containerized environment
 - **Database Authentication** - PostgreSQL requires credentials
 - **Local ML** - Models ship in the image and run locally; no analysis data is sent anywhere
@@ -26,7 +28,7 @@ Only the latest commit on the `main` branch (and the newest published image buil
 ### Known Limitations (Alpha)
 
 - **No HTTPS by default** - Run behind a reverse proxy (nginx, Traefik) for TLS
-- **No rate limiting** - Can be abused if exposed to untrusted networks
+- **Rate limiting only on failed logins and enrolment codes** - every other route is unthrottled and can be abused if exposed to untrusted networks
 - **No user management** - Single admin account only
 - **Limited input validation** - File path validation is basic
 - **No audit logging** - Security events are not tracked
@@ -38,7 +40,7 @@ Only the latest commit on the `main` branch (and the newest published image buil
 
 1. **Do not expose to internet** - Run on LAN/VPN only
 2. **Use a reverse proxy** - nginx or Traefik with TLS termination
-3. **Bind to localhost** - Use `127.0.0.1:8356` and proxy from reverse proxy
+3. **Bind to localhost** - Publish the port as `127.0.0.1:8356:8356` (or publish none and share a Docker network) and proxy from the reverse proxy
 4. **Strong passwords** - Change auto-generated admin password immediately
 5. **Regular updates** - Pull latest images frequently during alpha
 6. **Filesystem permissions** - Nomarr writes tags into audio files by default (per-library write mode `full`/`minimal`/`none`). Mount the library read-only (`:ro`) only if you set the write mode to `none`; otherwise give it write access to the library and nothing else
@@ -107,7 +109,7 @@ Use GitHub's private vulnerability reporting:
 
   ```yaml
   volumes:
-    - /path/to/music:/music:ro
+    - /path/to/music:/media:ro
   ```
 
 - **Limit Nomarr's write access** to only necessary directories
@@ -154,19 +156,19 @@ We follow **coordinated disclosure** - vulnerabilities are not made public until
 
 Nomarr relies on:
 
-- **Python 3.12+** - Security updates via official Python channels
+- **Python 3.14** - Security updates via official Python channels
 - **FastAPI** - Web framework security
 - **PostgreSQL** (with pgvector) - Database security
 - **ONNX Runtime** - ML inference
 - **Essentia** - audio decoding and spectrogram preprocessing
 
-**Dependency updates:** Dependabot (`.github/dependabot.yml`) opens update PRs for Python (uv), npm, GitHub Actions and Docker. CodeQL scans run on `main` and weekly.
+**Dependency updates:** Dependabot (`.github/dependabot.yml`) opens update PRs for Python (uv), npm, GitHub Actions and Docker. CodeQL scans run on pushes and pull requests to `main`, and weekly.
 
 ## Future Security Roadmap
 
 - [ ] HTTPS support with Let's Encrypt
 - [ ] User management and RBAC
-- [ ] Rate limiting and request throttling
+- [ ] Rate limiting and request throttling beyond failed logins
 - [ ] Audit logging
 - [ ] CSP headers for web UI
 - [ ] Input sanitization hardening
@@ -176,4 +178,4 @@ Nomarr relies on:
 
 ---
 
-**Last Updated:** December 20, 2026
+**Last Updated:** December 23, 2026

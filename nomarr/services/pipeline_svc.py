@@ -33,7 +33,11 @@ from nomarr.components.library.library_scan_state_comp import (
     get_pipeline_state,
     get_scan_state,
 )
-from nomarr.components.library.library_song_state_comp import count_untagged_files, get_uncalibrated_tagged_song_ids
+from nomarr.components.library.library_song_state_comp import (
+    count_uncalibrated_tagged_songs,
+    count_untagged_files,
+    get_uncalibrated_tagged_song_ids,
+)
 from nomarr.components.library.reconciliation_comp import count_files_needing_reconciliation
 from nomarr.components.library.scan_lifecycle_comp import (
     is_scan_stale,
@@ -1052,7 +1056,7 @@ class LibraryPipelineService:
         if getattr(state, ML_STATE_FIELD) == ML_IN_PROGRESS:
             untagged_count = count_untagged_files(self.db, library)
         elif getattr(state, CAL_STATE_FIELD) in {CAL_NOT_CALIBRATED, CAL_IN_PROGRESS}:
-            uncalibrated_count = len(get_uncalibrated_tagged_song_ids(self.db, library))
+            uncalibrated_count = count_uncalibrated_tagged_songs(self.db, library)
         elif getattr(state, WRITE_STATE_FIELD) in {WRITE_NOT_WRITTEN, WRITE_IN_PROGRESS}:
             reconcile_status = self.get_write_status(library)
             pending_write_count = int(reconcile_status["pending_count"])

@@ -39,17 +39,6 @@ class MoodDistributionData:
 
 
 @dataclass
-class ArtistTagProfile:
-    """Domain result for artist tag profile."""
-
-    artist: str
-    file_count: int
-    top_tags: list[tuple[str, int, float]]  # (tag, count, avg_value)
-    moods: list[tuple[str, int]]
-    avg_tags_per_file: float
-
-
-@dataclass
 class TagSpec:
     """Tag specification for co-occurrence queries."""
 
@@ -76,7 +65,6 @@ class ComputeTagCorrelationMatrixParams:
     """Parameters for compute_tag_correlation_matrix."""
 
     namespace: str
-    top_n: int
     incidence: TagIncidence  # which songs carry each mood and tier tag value
     mood_tag_names: Collection[str]
     tier_tag_keys: Sequence[str]
@@ -92,17 +80,6 @@ class ComputeTagFrequenciesParams:
     artist_rows: Sequence[tuple[str, int]]
     genre_rows: Sequence[tuple[str, int]]
     album_rows: Sequence[tuple[str, int]]
-
-
-@dataclass
-class ComputeArtistTagProfileParams:
-    """Parameters for compute_artist_tag_profile."""
-
-    artist: str
-    file_count: int
-    namespace_prefix: str
-    tag_rows: Sequence[tuple[str, str]]  # (tag_key, tag_value) - tag_value is JSON array string
-    limit: int
 
 
 @dataclass

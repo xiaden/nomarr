@@ -160,14 +160,18 @@ class SongRepository:
             self._session.commit()
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
-    def list_reacquire(self, limit_per_reason: int) -> list[tuple[int, str, str, str | None, int, str, dict[str, str]]]:
+    def list_reacquire(
+        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None
+    ) -> list[tuple[int, str, str, str | None, int, str, dict[str, str]]]:
         """Flagged songs with what the re-acquire list shows, in one statement.
 
         Rows are ``(library_id, normalized_path, reason, source, songs with that
-        reason, path, {"title"|"artist"|"album": value})``: at most
-        *limit_per_reason* songs per reason, by path. A song with several values
-        for one of those tags gets the smallest.
+        reason, path, {"title"|"artist"|"album": value})``: per reason, the
+        *limit_per_reason* songs after the first *offset*, by path; only *reason*
+        when given. A song with several values for one of those tags gets the
+        smallest.
         """
+        flagged = _T.c.reacquire_reason.is_not(None) if reason is None else _T.c.reacquire_reason == reason
         ranked = (
             select(
                 _T.c.id,
@@ -177,9 +181,11 @@ class SongRepository:
                 _T.c.reacquire_reason,
                 _T.c.conversion_source,
                 func.count().over(partition_by=_T.c.reacquire_reason).label("total"),
-                func.row_number().over(partition_by=_T.c.reacquire_reason, order_by=_T.c.normalized_path).label("rank"),
+                func.row_number()
+                .over(partition_by=_T.c.reacquire_reason, order_by=(_T.c.normalized_path, _T.c.library_id, _T.c.id))
+                .label("rank"),
             )
-            .where(_T.c.reacquire_reason.is_not(None))
+            .where(flagged)
             .subquery()
         )
 
@@ -201,7 +207,7 @@ class SongRepository:
             first_value("title"),
             first_value("artist"),
             first_value("album"),
-        ).where(ranked.c.rank <= limit_per_reason)
+        ).where(ranked.c.rank > offset, ranked.c.rank <= offset + limit_per_reason)
         with map_persistence_exceptions(self._session):
             return [
                 (
@@ -276,16 +282,29 @@ class SongRepository:
             self._session.commit()
             return int(result.rowcount)  # type: ignore[attr-defined]
 
-    def set_modified_time_by_locator(self, library_id: int, normalized_path: str, value: int) -> str:
-        """Monotonically write modified time for one private locator."""
-        return self._set_monotonic_scalar(library_id, normalized_path, "modified_time", value)
+    def set_modified_time_by_locator(
+        self, library_id: int, normalized_path: str, value: int, *, file_size: int | None = None
+    ) -> str:
+        """Monotonically write modified time for one private locator.
+
+        *file_size*, when given, is written with it in the same transaction unless
+        the time is stale or the locator is missing: the scanner skips a file only
+        when both match, so a tag write that changes the size must store both.
+        """
+        also = None if file_size is None else {"file_size": file_size}
+        return self._set_monotonic_scalar(library_id, normalized_path, "modified_time", value, also=also)
 
     def set_last_tagged_by_locator(self, library_id: int, normalized_path: str, value: int) -> str:
         """Monotonically write last-tagged time for one private locator."""
         return self._set_monotonic_scalar(library_id, normalized_path, "last_tagged_at", value)
 
-    def _set_monotonic_scalar(self, library_id: int, normalized_path: str, field: str, value: int) -> str:
+    def _set_monotonic_scalar(
+        self, library_id: int, normalized_path: str, field: str, value: int, *, also: dict[str, Any] | None = None
+    ) -> str:
         """Apply one monotonic scalar update in a repository-owned transaction.
+
+        *also* holds plain column values written with an ``UPDATED`` or ``UNCHANGED``
+        value, never with a stale one.
 
         The locator read and conditional update share one savepoint and one commit.
         In particular, no early commit is performed for a missing, stale, or
@@ -307,6 +326,12 @@ class SongRepository:
                             outcome = "STALE_VALUE"
                         elif current == value:
                             outcome = "UNCHANGED"
+                            if also:
+                                self._session.execute(
+                                    update(_T)
+                                    .where(_T.c.library_id == library_id, _T.c.normalized_path == normalized_path)
+                                    .values(**also)
+                                )
                         else:
                             result = self._session.execute(
                                 update(_T)
@@ -315,7 +340,7 @@ class SongRepository:
                                     _T.c.normalized_path == normalized_path,
                                     column == current,
                                 )
-                                .values(**{field: value})
+                                .values(**{field: value, **(also or {})})
                             )
                             outcome = "UPDATED" if result.rowcount else "STALE_VALUE"  # type: ignore[attr-defined]
                 self._session.commit()

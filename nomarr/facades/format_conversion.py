@@ -88,11 +88,16 @@ class FormatConversionFacade:
     def status(self, library: Library) -> dict[str, Any]:
         return self._pipeline.get_format_conversion_status(library)
 
-    def reacquire(self, limit: int = 500) -> list[ReacquireGroup]:
-        """Songs flagged for re-acquiring, grouped by reason, largest group first."""
+    def reacquire(self, limit: int = 500, *, offset: int = 0, reason: str | None = None) -> list[ReacquireGroup]:
+        """Songs flagged for re-acquiring, grouped by reason, largest group first.
+
+        Each group holds the *limit* songs after the first *offset* by path, so a
+        group of any size can be paged through; *reason* narrows to one group.
+        """
         by_reason: dict[str, ReacquireGroup] = {}
-        for locator, reason, source, total, path, shown in self._db.library.list_reacquire(limit):
-            group = by_reason.setdefault(reason, ReacquireGroup(reason=reason, songs=[], total=total))
+        rows = self._db.library.list_reacquire(limit, offset=offset, reason=reason)
+        for locator, reason_, source, total, path, shown in rows:
+            group = by_reason.setdefault(reason_, ReacquireGroup(reason=reason_, songs=[], total=total))
             group.songs.append(
                 ReacquireSong(
                     file_id=encode_song_locator(locator),

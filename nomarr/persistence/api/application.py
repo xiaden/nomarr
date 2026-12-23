@@ -290,12 +290,6 @@ class AppDb:
         """Create or replace a worker's health status."""
         self._app_repo.upsert_health(worker_id, {"status": status, "last_seen": last_seen})
 
-    def upsert_migration(self, name: str, fields: dict) -> None:
-        self._app_repo.upsert_migration(name, fields)
-
-    def list_migrations(self) -> list[dict]:
-        return self._app_repo.list_migrations()
-
     def promise_vram(
         self,
         *,

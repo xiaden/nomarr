@@ -230,9 +230,9 @@ class LibraryDb:
         return self._songs.clear_reacquire(identity)
 
     def list_reacquire(
-        self, limit_per_reason: int
+        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None
     ) -> list[tuple[SongIdentity, str, str | None, int, str, dict[str, str]]]:
-        return self._songs.list_reacquire(limit_per_reason)
+        return self._songs.list_reacquire(limit_per_reason, offset=offset, reason=reason)
 
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
         return self._songs.get_song_by_path(path, library)
@@ -337,6 +337,9 @@ class LibraryDb:
     def count_songs_for_library(self, library: Library) -> int:
         return self._songs.count_songs_for_library(library)
 
+    def count_songs_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
+        return self._songs.count_songs_in_all_states(states, library=library)
+
     def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[str, str], int]:
         return self._songs.count_songs_in_states_by_library(states)
 
@@ -393,8 +396,10 @@ class LibraryDb:
     def update_song_calibration_hashes(self, updates: Sequence[tuple[SongIdentity, str]]) -> int:
         return self._songs.update_song_calibration_hashes(updates)
 
-    def set_modified_time(self, song: SongIdentity, modified_time_ms: int) -> FieldWriteResult:
-        return self._songs.set_modified_time(song, modified_time_ms)
+    def set_modified_time(
+        self, song: SongIdentity, modified_time_ms: int, *, file_size: int | None = None
+    ) -> FieldWriteResult:
+        return self._songs.set_modified_time(song, modified_time_ms, file_size=file_size)
 
     def set_last_tagged(self, song: SongIdentity, tagged_at_ms: int) -> FieldWriteResult:
         return self._songs.set_last_tagged(song, tagged_at_ms)

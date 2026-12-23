@@ -1067,7 +1067,7 @@
  "20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood": {
   "kind": "SPEC",
   "title": "Mood correlations are shares of the songs carrying the first mood",
-  "version": "2"
+  "version": "3"
  },
  "20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t": {
   "kind": "SPEC",
@@ -1182,7 +1182,7 @@
  "20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import": {
   "kind": "SPEC",
   "title": "With a different fingerprint the song is replaced by a re-import",
-  "version": "3"
+  "version": "4"
  },
  "20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-": {
   "kind": "SPEC",
@@ -1617,6 +1617,31 @@
  "20261223-011011-outbound-tls-offers-ml-kem-1024-first-then-hybrid-ml-kem-768-then-classi": {
   "kind": "SPEC",
   "title": "Outbound TLS offers ML-KEM-1024 first, then hybrid ML-KEM-768, then classical groups",
+  "version": "1"
+ },
+ "20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an": {
+  "kind": "SPEC",
+  "title": "Rebuilding a backbone's HNSW index runs without the statement timeout and leaves no invalid copy",
+  "version": "1"
+ },
+ "20261223-034941-nomarr-is-free-software-under-agpl-3-0-or-later-so-whoever-runs-it-as-a-": {
+  "kind": "ASR",
+  "title": "Nomarr is free software under AGPL-3.0-or-later, so whoever runs it as a service must share its source",
+  "version": "1"
+ },
+ "20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-": {
+  "kind": "SPEC",
+  "title": "Every song flagged for re-acquiring can be reached by paging its reason's list",
+  "version": "1"
+ },
+ "20261223-053001-a-tag-write-stores-the-rewritten-file-s-modified-time-and-size-together": {
+  "kind": "SPEC",
+  "title": "A tag write stores the rewritten file's modified time and size together",
+  "version": "1"
+ },
+ "20261223-054503-the-pipeline-status-counts-songs-awaiting-calibration-with-one-count": {
+  "kind": "SPEC",
+  "title": "The pipeline status counts songs awaiting calibration with one COUNT",
   "version": "1"
  }
 }

@@ -280,7 +280,7 @@ Optional best-effort snapshots for audit/debugging. Each interval the monitor up
 
 ```bash
 # Via API
-curl http://127.0.0.1:8356/api/v1/info   # worker_enabled, worker_count, ...
+curl -H "Authorization: Bearer <api_key>" http://127.0.0.1:8356/api/v1/info   # worker_enabled, worker_count, ...
 ```
 
 ### View Health History (PostgreSQL)

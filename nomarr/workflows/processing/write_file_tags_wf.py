@@ -166,7 +166,7 @@ def _file_state(path: LibraryPath) -> tuple[int, int] | None:
 
     try:
         stat = os.stat(path.absolute)
-    except (OSError, TypeError, ValueError):
+    except OSError, TypeError, ValueError:
         return None
     return int(stat.st_mtime * 1000), stat.st_size
 
@@ -340,7 +340,7 @@ def write_file_tags_workflow(
                             "RecoveryEvidence",
                             "fingerprint_same" if computed == persisted else "fingerprint_different",
                         )
-                except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+                except ImportError, OSError, RuntimeError, ValueError, TypeError:
                     evidence_class = cast("RecoveryEvidence", "fingerprint_indeterminate")
                 if file_state is not None and evidence_class != "fingerprint_different":
                     EXTERNAL_CHANGES.remember(file_key, *file_state, evidence_class)
@@ -353,7 +353,7 @@ def write_file_tags_workflow(
                     fresh_mtime_ms = int(os.stat(library_path.absolute).st_mtime * 1000)
                     result = tag_writer.write_safe(library_path, tags_to_write, library_root, fresh_mtime_ms, standard)
                     terminal_outcome = cast("RecoveryTerminalOutcome", "rebaselined" if result.success else "raced")
-                except (OSError, ValueError):
+                except OSError, ValueError:
                     terminal_outcome = cast("RecoveryTerminalOutcome", "raced")
             elif evidence_class == "fingerprint_same" and requested_mode == "database":
                 try:
@@ -372,7 +372,7 @@ def write_file_tags_workflow(
                         terminal_outcome=terminal_outcome,
                         resumable=False,
                     )
-                except (OSError, RuntimeError, ValueError, TypeError):
+                except OSError, RuntimeError, ValueError, TypeError:
                     terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
             elif evidence_class == "fingerprint_different":
                 # Different content is staged for the enclosing reconciliation run.
@@ -383,7 +383,7 @@ def write_file_tags_workflow(
                         staged = (file_key, _replacement_input(song, library_path))
                         replacement_stage.append(staged)
                         terminal_outcome = cast("RecoveryTerminalOutcome", "replaced")
-                    except (LookupError, OSError, RuntimeError, ValueError, TypeError):
+                    except LookupError, OSError, RuntimeError, ValueError, TypeError:
                         terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
                 else:
                     replacement = getattr(db.library, "replace_song_for_reimport", None)
@@ -391,7 +391,7 @@ def write_file_tags_workflow(
                         try:
                             replacement(file_key, _replacement_input(song, library_path))
                             terminal_outcome = cast("RecoveryTerminalOutcome", "replaced")
-                        except (LookupError, OSError, RuntimeError, ValueError, TypeError):
+                        except LookupError, OSError, RuntimeError, ValueError, TypeError:
                             terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
                     else:
                         terminal_outcome = cast("RecoveryTerminalOutcome", "failed")
@@ -426,9 +426,9 @@ def write_file_tags_workflow(
                 resumable=True,
             )
 
-        # Sync mtime in DB so scanner skips this file on next scan
+        # Sync mtime and size in DB so the scanner skips this file on the next scan (it compares both)
         if result.new_mtime_ms is not None:
-            db.library.set_modified_time(file_key, result.new_mtime_ms)
+            db.library.set_modified_time(file_key, result.new_mtime_ms, file_size=result.new_size)
 
         # Update file projection state in database
         set_file_written(db, file_key, worker_id)

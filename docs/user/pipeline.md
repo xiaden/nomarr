@@ -17,7 +17,7 @@ The first three steps work on Nomarr's database. Only the last step changes file
 
 Each library has two settings that control file writeback. Both are under **Library controls** on the library's card (an expandable section; in Simple mode it may need to be opened or pinned):
 
-- **Write tags into files** - `none`, `minimal` or `full`. `none` keeps results inside Nomarr and the Write tags step shows as skipped. `minimal` writes the mood tiers. `full` (every raw score) is disabled in the UI until calibration of the classification heads settles.
+- **Write tags into files** - `none`, `minimal` or `full`. `none` keeps results inside Nomarr and the Write tags step shows as skipped. `minimal` writes the mood tiers. `full` (also each head's score as a `nom:<label>` tag) cannot be chosen in the UI yet, because those scores still move each time moods are re-calibrated.
 - **automatically after analysis** (`library_auto_write`) - decides what happens once analysis and calibration finish.
 
 With auto-write:
@@ -62,7 +62,7 @@ Each library tracks four independent states, one per step. Any of them can move 
 
 The card summarises these in one line: "Not scanned yet", "Reading your files", "Listening to your music", "Calibrating moods", "Writing tags into your files", "Analysed - tags ready to write", or "Up to date". When **Write tags into files** is `none`, the write step shows as skipped and the card says "Up to date (tags kept in Nomarr only)".
 
-The work-status API also reports one combined `state` key per library for compatibility, derived from the four states (first step that still needs work): `scanning`, `scan_ready`, `ml_ready`, `ml_running`, `awaiting_calibration`, `calibrating`, `write_ready`, `writing`, `done`, or `idle` when nothing is recorded. `write_ready` means everything before file writeback is done and the write step has not completed, either because it has not started or because a previous run ended with files still pending.
+The work-status API also reports one combined `state` key per library, derived from the four states (first step that still needs work): `scanning`, `scan_ready`, `ml_ready`, `ml_running`, `awaiting_calibration`, `calibrating`, `write_ready`, `writing`, `done`, or `idle` when nothing is recorded. `write_ready` means everything before file writeback is done and the write step has not completed, either because it has not started or because a previous run ended with files still pending.
 
 ## The two-phase tag model
 
@@ -91,7 +91,7 @@ Keeping these phases separate gives you control:
 Under **Library controls** you will also find:
 
 - **Full rescan** and **Cancel scan**. The **Scan for changes** button on the card runs a quick scan that re-reads only files whose size or modified time differ.
-- **Repair tags** - marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong. ML results are kept. Run it once after upgrading if you have Opus or Ogg files that were scanned by an older version, because those were read with no tags before.
+- **Repair tags** - marks every song for tag re-extraction and runs a full scan. Use it when tags read from files look wrong. ML results are kept.
 - **Watch for changes** - `off`, `poll` or `event`. Poll checks every 5 minutes and works on any drive, including network shares. Event reacts instantly but only works on local disks. Off means you scan by hand.
 - **Rename** and **Remove**. Removing forgets the library and its analysis; your music files are not touched.
 
@@ -135,11 +135,11 @@ The request object is strict: `overwrite` is the only accepted field, and its va
 
 `GET /api/web/machine-learning/work-status` returns overall activity plus a `pipeline_libraries` entry for each library. The top-level fields (`is_scanning`, `is_processing`, `is_busy`, pending/processed/total file counts, and processing velocity) support polling. Each library entry includes these lifecycle and recovery fields:
 
-- `scan_state`, `hydration_state`, `hydration_count`, and `tag_write_state` show scan, hydration, and tag-write progress; `state` remains the compatibility pipeline-state key.
+- `scan_state`, `hydration_state`, `hydration_count`, and `tag_write_state` show scan, hydration, and tag-write progress; `state` is the combined pipeline-state key described above.
 - `requested_mode` records the selected recovery policy (`none`, `files`, or `database`), while `selected_run_counts` contains counts for the selected write run rather than global pending work.
 - `outcome` describes the write lifecycle. Values include `active`, `written`, `partial`, `not_written`, `cancelled`, `conflict`, `indeterminate`, `raced`, `failed`, `replacement`, `deferred`, `unavailable`, and `evicted`.
 - `evidence_class` explains external-change evidence: `fingerprint_same`, `fingerprint_different`, or `fingerprint_indeterminate`.
-- `resumable` says whether pending work can be attempted again. `recovery_action` identifies the next handling (`none`, `manual_reconciliation`, `retry`, `adopt_database_metadata`, `project_database_to_files`, `replacement_reimport_requeue`, `deferred_retry`, or `refresh_status`). `message_code` is a machine-readable explanation code; clients should display it alongside the human-facing status rather than infer meaning from the legacy `write_outcome` field.
+- `resumable` says whether pending work can be attempted again. `recovery_action` identifies the next handling (`none`, `manual_reconciliation`, `retry`, `adopt_database_metadata`, `project_database_to_files`, `replacement_reimport_requeue`, `deferred_retry`, or `refresh_status`). `message_code` is a machine-readable explanation code; clients should display it alongside the human-facing status rather than infer meaning from `write_outcome`.
 
 These fields are optional while no write run has produced recovery information. Poll until `is_busy` is false, then use `outcome`, `resumable`, and `recovery_action` to decide whether to retry or review the pending files.
 

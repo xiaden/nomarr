@@ -16,7 +16,6 @@ ARCHITECTURE:
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 from collections import Counter, defaultdict
@@ -25,8 +24,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from nomarr.helpers.dto.analytics_dto import (
-    ArtistTagProfile,
-    ComputeArtistTagProfileParams,
     ComputeTagCoOccurrenceParams,
     ComputeTagCorrelationMatrixParams,
     ComputeTagFrequenciesParams,
@@ -115,13 +112,13 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
     """Compute VALUE-based correlation matrix from which songs carry which tags.
 
     Args:
-        params: The incidence of mood and tier tags, which names are moods, the tier tag names, and top_n
+        params: The incidence of mood and tier tags, which names are moods, and the tier tag names
 
     Returns:
         TagCorrelationData with mood-to-mood and mood-to-tier correlations
 
     """
-    logger.info("[analytics] Computing VALUE-based correlation matrix (top %d moods)", params.top_n)
+    logger.info("[analytics] Computing VALUE-based correlation matrix")
     incidence = params.incidence
     rows_per_tag = np.bincount(incidence.tag_index, minlength=len(incidence.tags))
     mood_counter: Counter = Counter()
@@ -129,8 +126,8 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
         if tag.name in params.mood_tag_names and rows_per_tag[column]:
             for mood in _tag_values(tag.value):
                 mood_counter[mood] += int(rows_per_tag[column])
-    top_moods = [mood for mood, _ in mood_counter.most_common(params.top_n)]
-    if not top_moods:
+    moods_carried = [mood for mood, _ in mood_counter.most_common()]
+    if not moods_carried:
         return TagCorrelationData(mood_correlations={}, mood_tier_correlations={})
     grid = incidence.matrix()
     values, moods = value_grid(incidence, grid, params.mood_tag_names, split=True)
@@ -139,20 +136,17 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
     together = mood_songs.T @ mood_songs  # songs carrying both moods
     with_tag = mood_songs.T @ grid.astype(np.int32)  # songs carrying the mood and each tag
     mood_correlations: dict[str, dict[str, float]] = {}
-    for mood_a in top_moods:
+    # Every mood against every mood, itself included (1.0): a missing cell would read as 0%.
+    for mood_a in moods_carried:
         a = index[mood_a]
         size_a = int(together[a, a])
         if not size_a:
             continue
-        correlations: dict[str, float] = {}
-        for mood_b in top_moods:
-            if mood_a == mood_b:
-                continue
-            correlations[mood_b] = round(int(together[a, index[mood_b]]) / size_a, 3)
-        top_correlations = sorted(correlations.items(), key=lambda x: x[1], reverse=True)[:10]
-        mood_correlations[mood_a] = dict(top_correlations)
+        mood_correlations[mood_a] = {
+            mood_b: round(int(together[a, index[mood_b]]) / size_a, 3) for mood_b in moods_carried
+        }
     mood_tier_correlations: dict[str, dict[str, float]] = {}
-    for mood in top_moods:
+    for mood in moods_carried:
         a = index[mood]
         size = int(together[a, a])
         if not size:
@@ -167,8 +161,7 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
             for tier_value, count in tier_value_counts.items():
                 correlation_key = f"{tier_value}_{tier_name}"
                 tier_correlations[correlation_key] = round(count / size, 3)
-        top_tiers = sorted(tier_correlations.items(), key=lambda x: x[1], reverse=True)[:10]
-        mood_tier_correlations[mood] = dict(top_tiers)
+        mood_tier_correlations[mood] = dict(sorted(tier_correlations.items(), key=lambda x: x[1], reverse=True))
     return TagCorrelationData(mood_correlations=mood_correlations, mood_tier_correlations=mood_tier_correlations)
 
 
@@ -204,10 +197,10 @@ def compute_mood_distribution(mood_counts: Mapping[tuple[str, str], int]) -> Moo
     all_moods.update(mood_regular_counts)
     all_moods.update(mood_loose_counts)
     return MoodDistributionData(
-        mood_strict=dict(mood_strict_counts.most_common(20)),
-        mood_regular=dict(mood_regular_counts.most_common(20)),
-        mood_loose=dict(mood_loose_counts.most_common(20)),
-        top_moods=all_moods.most_common(30),
+        mood_strict=dict(mood_strict_counts.most_common()),
+        mood_regular=dict(mood_regular_counts.most_common()),
+        mood_loose=dict(mood_loose_counts.most_common()),
+        top_moods=all_moods.most_common(),
     )
 
 
@@ -238,50 +231,6 @@ def compute_mood_tier_counts(mood_counts: Mapping[tuple[str, str], int]) -> list
         for mood, tiers in per_mood.items()
     ]
     return sorted(items, key=lambda item: (-item.loose, -item.regular, -item.strict, item.mood))
-
-
-def compute_artist_tag_profile(params: ComputeArtistTagProfileParams) -> ArtistTagProfile:
-    """Compute tag profile for an artist from raw tag data.
-
-    Args:
-        params: Parameters containing artist info, namespace, and tag data
-
-    Returns:
-        ArtistTagProfile with artist info, top tags, and mood statistics
-
-    """
-    logger.info("[analytics] Computing tag profile for artist: %s", params.artist)
-    if params.file_count == 0:
-        return ArtistTagProfile(artist=params.artist, file_count=0, top_tags=[], moods=[], avg_tags_per_file=0.0)
-    tag_counts: Counter = Counter()
-    tag_values: dict[str, list[float]] = defaultdict(list)
-    mood_counts: Counter = Counter()
-    for tag_key, tag_value in params.tag_rows:
-        tag_name = tag_key.replace(params.namespace_prefix, "")
-        row_values = _tag_values(tag_value)
-        if tag_name in ["mood-strict", "mood-regular", "mood-loose"]:
-            for mood in row_values:
-                mood_counts[mood] += 1
-            continue
-        tag_counts[tag_name] += 1
-        for raw in row_values:
-            with contextlib.suppress(ValueError):
-                tag_values[tag_name].append(float(raw))
-    top_tags = []
-    for tag, count in tag_counts.most_common(params.limit):
-        numbers = tag_values.get(tag)
-        avg_value = sum(numbers) / len(numbers) if numbers else 0.0
-        top_tags.append((tag, count, avg_value))
-    total_non_mood_tags = sum(
-        (count for tag, count in tag_counts.items() if tag not in ["mood-strict", "mood-regular", "mood-loose"])
-    )
-    return ArtistTagProfile(
-        artist=params.artist,
-        file_count=params.file_count,
-        top_tags=top_tags,
-        moods=mood_counts.most_common(15),
-        avg_tags_per_file=total_non_mood_tags / params.file_count if params.file_count else 0.0,
-    )
 
 
 def compute_tag_co_occurrence(params: ComputeTagCoOccurrenceParams) -> TagCoOccurrenceData:

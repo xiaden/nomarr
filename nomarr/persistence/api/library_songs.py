@@ -209,20 +209,21 @@ class LibrarySongsDb:
         return self._song_repo.clear_reacquire(library_id, identity.normalized_path)
 
     def list_reacquire(
-        self, limit_per_reason: int
+        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None
     ) -> list[tuple[SongIdentity, str, str | None, int, str, dict[str, str]]]:
         """Flagged songs as ``(song, reason, source, songs with that reason, path, display tags)``.
 
-        At most *limit_per_reason* per reason; display tags are title, artist and album.
+        Per reason, the *limit_per_reason* songs after the first *offset* by path;
+        only *reason* when given. Display tags are title, artist and album.
         """
         libraries = {
             int(row["id"]): LibraryIdentity(library_uuid=row["library_uuid"], name=row["name"], root_path=row["path"])
             for row in self._library_repo.list_libraries()
         }
         return [
-            (SongIdentity(library=libraries[library_id], normalized_path=npath), reason, source, total, path, shown)
-            for library_id, npath, reason, source, total, path, shown in self._song_repo.list_reacquire(
-                limit_per_reason
+            (SongIdentity(library=libraries[library_id], normalized_path=npath), why, source, total, path, shown)
+            for library_id, npath, why, source, total, path, shown in self._song_repo.list_reacquire(
+                limit_per_reason, offset=offset, reason=reason
             )
             if library_id in libraries
         ]
@@ -425,6 +426,13 @@ class LibrarySongsDb:
         return self._song_state_repo.count_library_songs_in_states(
             library_id, states, excluding_states=excluding_states
         )
+
+    def count_songs_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
+        """Count the library's songs that are in every one of *states* (in SQL)."""
+        library_id = self._try_resolve_library_identity(library)
+        if library_id is None:
+            return 0
+        return self._song_state_repo.count_library_songs_in_all_states(library_id, states)
 
     def search_song_page(
         self,
@@ -804,8 +812,9 @@ class LibrarySongsDb:
 
         The existing row is removed and the replacement row is inserted in one
         facade-owned transaction. The new row receives initialized song-state
-        assignments (including fresh ``not_hydrated`` and ``not_written`` debt),
-        while reconciliation claims for the old row are cleaned up. The
+        assignments (including fresh ``not_hydrated`` and ``not_written`` debt)
+        and is ``scanned``, since it is built from the scan snapshot: a later
+        scan skips the unchanged file and would never mark it, while reconciliation claims for the old row are cleaned up. The
         replacement is addressed by ``SongIdentity`` and returns its new
         normalized-path locator; storage row ids remain private.
 
@@ -846,6 +855,7 @@ class LibrarySongsDb:
                 raise RuntimeError("replacement insert returned an unexpected row count")
             new_id = self._song_repo.get_song_ids_by_paths(library_id, [replacement.path])[replacement.path]
             self._song_state_repo.initialize_song_states([new_id], commit=False)
+            self._song_state_repo.transition_state_for_songs([new_id], "not_scanned", "scanned", commit=False)
             if self._app_repo is None:
                 raise RuntimeError("replacement claim cleanup repository is unavailable")
             self._app_repo._remove_reconcile_claim_for_song_id(
@@ -928,8 +938,13 @@ class LibrarySongsDb:
             return None
         return SongIdentity(library=source.library, normalized_path=scan.normalized_path)
 
-    def set_modified_time(self, song: SongIdentity, modified_time_ms: int) -> FieldWriteResult:
+    def set_modified_time(
+        self, song: SongIdentity, modified_time_ms: int, *, file_size: int | None = None
+    ) -> FieldWriteResult:
         """Set a song's stored modified-time addressed by its locator.
+
+        *file_size*, when given, is stored with the time (same transaction, not
+        with a stale time), so a rewritten file still matches its row on the next scan.
 
         Pre-SQL validation: a non-``SongIdentity`` song, a non-``int``/``bool``
         value, or a negative timestamp returns ``FieldWriteResult("INVALID_VALUE")``
@@ -952,11 +967,15 @@ class LibrarySongsDb:
             return FieldWriteResult("INVALID_VALUE")
         if modified_time_ms < 0:
             return FieldWriteResult("INVALID_VALUE")
+        if file_size is not None and (not isinstance(file_size, int) or isinstance(file_size, bool) or file_size < 0):
+            return FieldWriteResult("INVALID_VALUE")
         library_id = self._try_resolve_library_identity(song.library)
         if library_id is None:
             return FieldWriteResult("MISSING_LOCATOR")
         return FieldWriteResult(
-            self._song_repo.set_modified_time_by_locator(library_id, song.normalized_path, modified_time_ms)
+            self._song_repo.set_modified_time_by_locator(
+                library_id, song.normalized_path, modified_time_ms, file_size=file_size
+            )
         )
 
     def set_last_tagged(self, song: SongIdentity, tagged_at_ms: int) -> FieldWriteResult:

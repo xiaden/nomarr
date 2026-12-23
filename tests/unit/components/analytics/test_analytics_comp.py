@@ -82,7 +82,6 @@ class TestComputeTagCorrelationMatrix:
         # song 1 has "happy", song 2 has both "happy" and "calm"
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom:",
-            top_n=10,
             incidence=_incidence(
                 [
                     (1, _mood(json.dumps(["happy"]))),
@@ -100,17 +99,23 @@ class TestComputeTagCorrelationMatrix:
         assert result.mood_correlations["happy"]["calm"] == 0.5
 
     @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
-    def test_respects_top_n_limit(self) -> None:
-        incidence = _incidence([(i, _mood(json.dumps([f"mood_{i}"]))) for i in range(20)])
+    def test_every_mood_is_compared_with_every_mood_and_with_itself(self) -> None:
+        """The grid holds 100% on its diagonal, and a cell that was left out never shows as 0%.
+
+        Each row kept only its 10 highest correlates and skipped the diagonal, and only the
+        top 20 moods were included; dropped cells showed as 0% on the page.
+        """
+        moods = [f"mood_{i:02d}" for i in range(22)]
+        incidence = _incidence([(song, _mood(json.dumps(moods))) for song in range(3)])
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom:",
-            top_n=5,
             incidence=incidence,
             mood_tag_names=_MOOD_NAMES,
             tier_tag_keys=[],
         )
         result = compute_tag_correlation_matrix(params)
-        assert len(result.mood_correlations) <= 5
+        assert sorted(result.mood_correlations) == moods
+        assert all(row == dict.fromkeys(moods, 1.0) for row in result.mood_correlations.values())
 
     @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
     def test_mood_tier_correlation_is_share_of_mood_songs_carrying_each_tier_value(self) -> None:
@@ -119,7 +124,6 @@ class TestComputeTagCorrelationMatrix:
         tier = lambda value: TagRef(name=energy, value=value, namespace="nom")  # noqa: E731
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom",
-            top_n=10,
             incidence=_incidence(
                 [
                     (1, _mood("happy")),
@@ -138,14 +142,13 @@ class TestComputeTagCorrelationMatrix:
         result = compute_tag_correlation_matrix(params)
         assert result.mood_tier_correlations["happy"] == {"high_energy": 0.667, "low_energy": 0.333}
         assert result.mood_tier_correlations["calm"] == {"high_energy": 1.0}
-        assert result.mood_correlations["happy"] == {"calm": 0.0}
+        assert result.mood_correlations["happy"] == {"happy": 1.0, "calm": 0.0}
 
     @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     def test_a_song_with_a_mood_in_two_tiers_counts_once(self) -> None:
         """Spec: correlations count songs, not assignments (same mood in strict and loose is one song)."""
         params = ComputeTagCorrelationMatrixParams(
             namespace="nom",
-            top_n=10,
             incidence=_incidence(
                 [
                     (1, _mood("happy", "strict")),
@@ -158,8 +161,8 @@ class TestComputeTagCorrelationMatrix:
             tier_tag_keys=[],
         )
         result = compute_tag_correlation_matrix(params)
-        assert result.mood_correlations["happy"] == {"calm": 0.5}
-        assert result.mood_correlations["calm"] == {"happy": 1.0}
+        assert result.mood_correlations["happy"] == {"happy": 1.0, "calm": 0.5}
+        assert result.mood_correlations["calm"] == {"calm": 1.0, "happy": 1.0}
 
 
 @pytest.mark.unit

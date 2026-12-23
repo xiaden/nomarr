@@ -174,6 +174,14 @@ def get_uncalibrated_tagged_song_ids(db: Database, library: Library) -> list[Son
     return [candidate.identity for candidate in candidates if candidate.identity in not_calibrated]
 
 
+def count_uncalibrated_tagged_songs(db: Database, library: Library) -> int:
+    """How many tagged songs in one library are not calibrated (one COUNT; never loads the songs)."""
+    library_identity = _library_identity(library)
+    if library_identity is None:
+        return 0
+    return db.library.count_songs_in_all_states([STATE_PROCESSED, STATE_NOT_CALIBRATED], library=library_identity)
+
+
 def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
     """Return per-library calibrated and not-calibrated counts."""
     counts = db.library.count_songs_in_states_by_library([STATE_CALIBRATED, STATE_NOT_CALIBRATED])

@@ -44,3 +44,25 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     assert db.library.clear_reacquire(first) is True
     assert db.library.clear_reacquire(first) is False
     assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz", None)
+
+
+@pytest.mark.spec("20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-")
+def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
+    """Spec: a reason of any size is walked page by page to its last song, and one reason can be asked for.
+
+    """
+    *songs, other = seed_data["song_identities"][:3]
+    for song in songs:
+        db.library.set_conversion(song, source="mp3 128k", reacquire="lowpass")
+    db.library.set_conversion(other, source="mp3 96k", reacquire="mp3 under 224k")
+
+    by_path = sorted(s.normalized_path for s in songs)
+    pages = [
+        [row[0].normalized_path for row in db.library.list_reacquire(1, offset=offset, reason="lowpass")]
+        for offset in (0, 1, 2)
+    ]
+    assert pages == [by_path[:1], by_path[1:], []]
+    # Spec: each row still carries the reason's full count, so the list knows how far there is to go.
+    assert {row[3] for row in db.library.list_reacquire(1, offset=1, reason="lowpass")} == {2}
+    # Spec: without a reason, every reason gets its own page.
+    assert {row[1] for row in db.library.list_reacquire(1)} == {"lowpass", "mp3 under 224k"}
