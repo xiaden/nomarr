@@ -65,7 +65,7 @@ def test_db_url(postgres_container) -> str:
 
 
 @pytest.fixture(scope="session")
-def run_alembic_migrations(test_db_url) -> Generator[str, None, None]:
+def run_alembic_migrations(test_db_url) -> Generator[str]:
     """Run Alembic migrations against the test database."""
     alembic_cfg = AlembicConfig(str(ALEMBIC_INI))
     alembic_cfg.set_main_option("sqlalchemy.url", test_db_url)
@@ -74,7 +74,7 @@ def run_alembic_migrations(test_db_url) -> Generator[str, None, None]:
 
 
 @pytest.fixture(scope="session")
-def db(run_alembic_migrations) -> Generator[Database, None, None]:
+def db(run_alembic_migrations) -> Generator[Database]:
     """Create a Database instance connected to the test database."""
     database = Database(url=run_alembic_migrations, echo=False, pool_size=2, max_overflow=5)
     yield database

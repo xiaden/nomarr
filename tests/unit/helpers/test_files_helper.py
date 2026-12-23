@@ -28,13 +28,13 @@ pytestmark = [pytest.mark.unit]
 class TestIsAudioFile:
     """Tests for ``is_audio_file``."""
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_returns_true_for_supported_extensions(self):
         """Supported audio extensions return True."""
         for ext in AUDIO_EXTENSIONS:
             assert is_audio_file(f"song{ext}") is True
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_returns_false_for_unsupported_extensions(self):
         """Unsupported extensions return False."""
         assert is_audio_file("song.txt") is False
@@ -61,8 +61,7 @@ class TestIsAudioFile:
 class TestResolveLibraryPath:
     """Tests for ``resolve_library_path`` — the core security validation function."""
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_resolves_valid_relative_path(self, tmp_path: Path):
         """A valid relative path within the library root is resolved correctly."""
         sub = tmp_path / "sub"
@@ -72,8 +71,7 @@ class TestResolveLibraryPath:
         result = resolve_library_path(library_root=tmp_path, user_path="sub/song.mp3")
         assert result == f.resolve()
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_resolves_unicode_path(self, tmp_path: Path):
         """Unicode / kanji paths within the library root are resolved."""
         sub = tmp_path / "アーティスト"
@@ -83,15 +81,13 @@ class TestResolveLibraryPath:
         result = resolve_library_path(library_root=tmp_path, user_path="アーティスト/曲.mp3")
         assert result == f.resolve()
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_rejects_absolute_user_path(self, tmp_path: Path):
         """Absolute user paths are rejected."""
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="/etc/passwd")
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_rejects_parent_directory_traversal(self, tmp_path: Path):
         """Parent directory traversal ('..') is rejected."""
         sub = tmp_path / "sub"
@@ -99,8 +95,7 @@ class TestResolveLibraryPath:
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=sub, user_path="../outside")
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_rejects_double_dot_traversal(self, tmp_path: Path):
         """Paths containing '..' as a component are rejected."""
         sub = tmp_path / "sub"
@@ -108,20 +103,19 @@ class TestResolveLibraryPath:
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=sub, user_path="../../etc/passwd")
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_rejects_nul_byte_in_path(self, tmp_path: Path):
         """NUL bytes in user path are rejected."""
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="valid\x00hidden")
 
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_raises_when_library_root_is_empty(self):
         """Empty library root raises ValueError."""
         with pytest.raises(ValueError, match="Library root not configured"):
             resolve_library_path(library_root="", user_path="song.mp3")
 
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_raises_when_path_does_not_exist_and_must_exist_is_true(self, tmp_path: Path):
         """When must_exist=True, non-existent paths raise ValueError."""
@@ -137,7 +131,7 @@ class TestResolveLibraryPath:
         tmp_path.resolve(strict=True)
         result.resolve(strict=False)  # will fail; let me reconsider
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_validates_file_type_when_must_be_file_true(self, tmp_path: Path):
         """When must_be_file=True, directories are rejected."""
         sub = tmp_path / "sub"
@@ -145,7 +139,7 @@ class TestResolveLibraryPath:
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="sub", must_be_file=True)
 
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_validates_directory_type_when_must_be_file_false(self, tmp_path: Path):
         """When must_be_file=False, files are rejected."""
         f = tmp_path / "song.mp3"
@@ -153,8 +147,7 @@ class TestResolveLibraryPath:
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="song.mp3", must_be_file=False)
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_resolves_symlink_within_boundary(self, tmp_path: Path):
         """Symlinks that point within the library root are allowed."""
         sub = tmp_path / "sub"
@@ -166,8 +159,7 @@ class TestResolveLibraryPath:
         result = resolve_library_path(library_root=tmp_path, user_path="link.mp3")
         assert result == real_file.resolve()
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_rejects_symlink_outside_boundary(self, tmp_path: Path):
         """Symlinks that point outside the library root are rejected."""
         outside = tmp_path.parent / "outside.mp3"
@@ -217,8 +209,7 @@ class TestResolveLibraryPathTypedFailure:
         assert isinstance(error, FilesystemError)
         assert error.fact.kind == "invalid_path"
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
-    @pytest.mark.spec("20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_resolve_library_path_outside_root_is_denied(self, tmp_path: Path):
         """Structural rejection keeps the ``ValueError``/``Access denied`` contract."""
         with pytest.raises(ValueError, match="Access denied"):

@@ -2,13 +2,15 @@
 
 import os
 from logging.config import fileConfig
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import engine_from_config
-from sqlalchemy.engine import Connection
 
 from alembic import context
 from nomarr.persistence.models import Base
+
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection
 
 config = context.config
 if config.config_file_name is not None:

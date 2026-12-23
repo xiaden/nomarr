@@ -95,10 +95,10 @@
     "type": "object"
    },
    "ApiKeyResponse": {
-    "description": "Response containing the Nomarr API key.",
+    "description": "A newly made Nomarr API key: the only time the key is sent.",
     "properties": {
      "api_key": {
-      "description": "The API key for external integrations",
+      "description": "The API key for external integrations; shown once",
       "title": "Api Key",
       "type": "string"
      }
@@ -107,6 +107,21 @@
      "api_key"
     ],
     "title": "ApiKeyResponse",
+    "type": "object"
+   },
+   "ApiKeyStatusResponse": {
+    "description": "Whether an API key exists. The key itself is never sent again.",
+    "properties": {
+     "is_set": {
+      "description": "True once a key has been made",
+      "title": "Is Set",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "is_set"
+    ],
+    "title": "ApiKeyStatusResponse",
     "type": "object"
    },
    "ApplyCalibrationResultResponse": {
@@ -9256,14 +9271,14 @@
   },
   "/api/web/api-key": {
    "get": {
-    "description": "Return the current API key.",
-    "operationId": "get_api_key_api_web_api_key_get",
+    "description": "Say whether an API key exists. Only its digest is stored, so it cannot be shown again.",
+    "operationId": "get_api_key_status_api_web_api_key_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiKeyResponse"
+         "$ref": "#/components/schemas/ApiKeyStatusResponse"
         }
        }
       },
@@ -9275,7 +9290,7 @@
       "HTTPBearer": []
      }
     ],
-    "summary": "Get Api Key",
+    "summary": "Get Api Key Status",
     "tags": [
      "API Key"
     ]
@@ -9382,7 +9397,7 @@
   },
   "/api/web/api-key/regenerate": {
    "post": {
-    "description": "Regenerate the API key and return the new value.",
+    "description": "Make a new API key and return it: the only time it is sent.",
     "operationId": "regenerate_api_key_api_web_api_key_regenerate_post",
     "responses": {
      "200": {

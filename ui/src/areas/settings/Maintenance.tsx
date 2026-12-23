@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
-import { useState } from "react";
+import { Copy, KeyRound } from "lucide-react";
 
 import {
   API_KEY_HOW,
@@ -19,48 +18,62 @@ import { Status } from "@/ui/Status";
 import { formatCount } from "@/lib/format";
 
 export function ApiKey() {
-  const [shown, setShown] = useState(false);
   const queryClient = useQueryClient();
-  const key = useQuery({
+  const status = useQuery({
     queryKey: ["api-key"],
-    enabled: shown,
-    queryFn: async () => unwrap(await api.GET("/api/web/api-key")).api_key,
+    queryFn: async () => unwrap(await api.GET("/api/web/api-key")).is_set,
   });
+  // The key is only ever sent here, once: Nomarr keeps just its digest.
   const regenerate = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/api-key/regenerate")).api_key,
-    onSuccess: (value) => {
-      queryClient.setQueryData(["api-key"], value);
-      setShown(true);
-    },
+    onSuccess: () => queryClient.setQueryData(["api-key"], true),
   });
+  const made = regenerate.data;
+  const makeLabel = (
+    <>
+      <KeyRound className="size-4" /> {status.data ? "New key" : "Make a key"}
+    </>
+  );
   return (
     <Card>
       <CardTitle>API key</CardTitle>
       <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-lg bg-bg px-3 py-2 text-sm">
-          {shown ? (key.data ?? "") : "••••••••••••••••••••••••"}
-        </code>
-        <Button size="sm" tone="ghost" onClick={() => setShown(!shown)} aria-label={shown ? "Hide key" : "Show key"}>
-          {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-        </Button>
-        <ConfirmButton
-          title="Make a new API key?"
-          body="The current key stops working straight away. Anything using it needs the new one."
-          confirmLabel="Make new key"
-          onConfirm={() => regenerate.mutate()}
-          disabled={regenerate.isPending}
-        >
-          <KeyRound className="size-4" /> New key
-        </ConfirmButton>
+        {made ? (
+          <>
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-bg px-3 py-2 text-sm">{made}</code>
+            <Button size="sm" tone="ghost" aria-label="Copy key" onClick={() => navigator.clipboard.writeText(made)}>
+              <Copy className="size-4" />
+            </Button>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1 text-sm text-muted">
+            {status.isPending ? "Checking…" : status.data ? "A key is set." : "No key yet."}
+          </span>
+        )}
+        {status.data ? (
+          <ConfirmButton
+            title="Make a new API key?"
+            body="The current key stops working straight away. Anything using it needs the new one."
+            confirmLabel="Make new key"
+            onConfirm={() => regenerate.mutate()}
+            disabled={regenerate.isPending}
+          >
+            {makeLabel}
+          </ConfirmButton>
+        ) : (
+          <Button tone="action" disabled={regenerate.isPending || status.isPending} onClick={() => regenerate.mutate()}>
+            {makeLabel}
+          </Button>
+        )}
       </div>
-      {shown && key.isPending && (
-        <Status kind="loading" className="mt-2">
-          Loading the key…
-        </Status>
+      {made && (
+        <p className="mt-2 text-sm text-muted">
+          Copy it now. Nomarr keeps only a fingerprint of the key, so it can't show it again.
+        </p>
       )}
-      {(key.isError || regenerate.isError) && (
+      {(status.isError || regenerate.isError) && (
         <Status kind="error" className="mt-2">
-          {(key.error ?? regenerate.error)?.message}
+          {(status.error ?? regenerate.error)?.message}
         </Status>
       )}
       <Explain id="settings.api-key" title="What is it for?">

@@ -73,7 +73,7 @@ class CleanNomTagsResponse(BaseModel):
 
 @router.get("/clean-nom-tags", dependencies=[Depends(verify_session)])
 async def preview_clean_nom_tags(
-    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> CleanNomTagsPreviewResponse:
     """Count the ``nom:`` tags a clean would remove (tags Nomarr did not generate)."""
     preview = await asyncio.to_thread(tagging_service.preview_clean_nom_tags)
@@ -82,7 +82,7 @@ async def preview_clean_nom_tags(
 
 @router.post("/clean-nom-tags", dependencies=[Depends(verify_session)])
 async def clean_nom_tags(
-    tagging_service: Annotated["TaggingFacade", Depends(get_tagging_service)],
+    tagging_service: Annotated[TaggingFacade, Depends(get_tagging_service)],
 ) -> CleanNomTagsResponse:
     """Remove ``nom:`` tags Nomarr did not generate and queue those files for a tag rewrite."""
     try:

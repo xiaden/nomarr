@@ -8,7 +8,7 @@ complete natural identity. These tests exercise that boundary through the real
 HTTP layer (TestClient) with the service mocked below the boundary.
 """
 
-from collections.abc import Iterator
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
@@ -23,6 +23,9 @@ from nomarr.helpers.tag_handle_codec import decode_tag_handle, encode_tag_handle
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web import tag_curation_if
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_tagging_service
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def _handle(name: str, value: object, namespace: str = "default") -> str:

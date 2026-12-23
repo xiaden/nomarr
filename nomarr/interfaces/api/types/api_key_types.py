@@ -4,9 +4,15 @@ from pydantic import BaseModel, Field
 
 
 class ApiKeyResponse(BaseModel):
-    """Response containing the Nomarr API key."""
+    """A newly made Nomarr API key: the only time the key is sent."""
 
-    api_key: str = Field(..., description="The API key for external integrations")
+    api_key: str = Field(..., description="The API key for external integrations; shown once")
+
+
+class ApiKeyStatusResponse(BaseModel):
+    """Whether an API key exists. The key itself is never sent again."""
+
+    is_set: bool = Field(..., description="True once a key has been made")
 
 
 class NavidromeEnrolmentCodeResponse(BaseModel):

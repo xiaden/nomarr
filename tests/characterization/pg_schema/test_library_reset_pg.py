@@ -298,6 +298,7 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
 
 
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestLibraryResetRepoReset:
     """End-to-end clear/preserve boundary of the atomic reset aggregate."""
 
@@ -351,6 +352,7 @@ class TestLibraryResetRepoReset:
 
 
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestLibraryResetRepoAtomicity:
     """Mid-operation failures roll the whole reset back — no partial success."""
 

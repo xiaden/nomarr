@@ -57,7 +57,7 @@
 2. **Verify NVIDIA Container Toolkit:**
 
     ```bash
-    docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+    docker run --rm --gpus all nvidia/cuda:13.5.1-base-ubuntu26.04 nvidia-smi
     ```
 
     If this fails, install the NVIDIA Container Toolkit (see [Getting Started](getting_started.md)).

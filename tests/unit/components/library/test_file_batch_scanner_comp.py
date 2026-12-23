@@ -183,7 +183,7 @@ class TestScanFolderFiles:
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 1, "files_failed": 0, "files_skipped": 0}
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_invalid_path_as_failed(self, tmp_path: Path) -> None:
@@ -209,7 +209,7 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 0, "files_failed": 1, "files_skipped": 0}
         assert result.warnings == [f"Invalid path: {track_path} - path not allowed"]
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_marks_file_outside_library_root_as_failed(self, tmp_path: Path) -> None:

@@ -11,9 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from nomarr.facades.format_conversion import (
-    FormatConversionFacade,  # noqa: TC001 - FastAPI resolves Annotated at runtime
+    FormatConversionFacade,
 )
-from nomarr.facades.library import LibraryFacade  # noqa: TC001 - FastAPI resolves Annotated at runtime
+from nomarr.facades.library import LibraryFacade
 from nomarr.helpers.dto.format_conversion_dto import ConversionResult, TagCleanResult
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.logging_helper import sanitize_exception_message

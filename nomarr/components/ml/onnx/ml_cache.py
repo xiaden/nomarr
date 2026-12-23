@@ -145,7 +145,7 @@ class ONNXModelCache:
             self.pipelines[backbone] = ONNXPipelineModel(manifest)
             logger.info("[cache] %s runs as one fused graph (%d heads)", backbone, len(manifest.heads))
 
-    def _all_models(self) -> Generator[BaseONNXModel, None, None]:
+    def _all_models(self) -> Generator[BaseONNXModel]:
         """Yield every model to load: a fused graph in place of the backbone and heads it covers."""
         for backbone, model in self.backbones.items():
             if backbone not in self.pipelines:

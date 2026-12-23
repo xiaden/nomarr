@@ -91,7 +91,7 @@ class TestUpsertLibraryFile:
         mock_path.absolute = absolute
         return mock_path
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     def test_raises_value_error_for_invalid_path(self) -> None:
         """An invalid path short-circuits before the facade is called."""

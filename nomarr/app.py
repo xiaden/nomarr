@@ -128,7 +128,6 @@ class Application:
         self.worker_system: WorkerSystemService | None = None
         self.health_monitor: HealthMonitorService | None = None
         self._heartbeat_thread: threading.Thread | None = None
-        self.api_key: str | None = None
         self._running = False
 
     def register_service(self, name: str, service: Any) -> None:
@@ -238,7 +237,6 @@ class Application:
         logger.debug("[Application] Initializing authentication...")
         cf_access_file = os.environ.get("NOMARR_NAVIDROME_CF_ACCESS_FILE")
         key_service = KeyFacade(self.db, cf_access_file=Path(cf_access_file) if cf_access_file else None)
-        self.api_key = key_service.get_or_create_api_key()
         key_service.get_or_create_admin_password(self.admin_password_config)
         key_service.load_sessions_from_db()
         self.register_service("keys", key_service)

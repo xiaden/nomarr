@@ -10,7 +10,7 @@ from nomarr.interfaces.api.auth import verify_key
 from nomarr.interfaces.api.types.info_types import PublicInfoResponse
 from nomarr.interfaces.api.web.dependencies import get_info_service
 from nomarr.services.info_svc import (
-    InfoService,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    InfoService,  # FastAPI resolves Annotated[...] at route registration
 )
 
 # Router instance (will be included in main app under /api prefix)

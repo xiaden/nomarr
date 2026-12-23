@@ -57,7 +57,7 @@ def client(app: FastAPI) -> TestClient:
 class TestTagsEndpoints:
     """Test tags interface endpoints."""
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_show_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,
@@ -89,7 +89,7 @@ class TestTagsEndpoints:
         assert response.status_code == 200
         assert response.json() == {"path": "/music/a.flac", "namespace": "nomarr", "removed_tags": removed}
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     def test_remove_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,

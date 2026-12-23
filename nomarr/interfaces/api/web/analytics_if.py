@@ -31,7 +31,7 @@ router = APIRouter(prefix="/analytics", tags=["Analytics"])
 @router.get("/tag-frequencies", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_frequencies(
     limit: int = 50,
-    analytics_service: "AnalyticsFacade" = Depends(get_analytics_service),
+    analytics_service: AnalyticsFacade = Depends(get_analytics_service),
 ) -> TagFrequenciesResponse:
     """Get tag frequency statistics."""
     try:
@@ -47,8 +47,8 @@ async def web_analytics_tag_frequencies(
 
 @router.get("/mood-distribution", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_distribution(
-    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     library_id: str | None = None,
 ) -> MoodDistributionResponse:
     """Get mood tag distribution.
@@ -69,8 +69,8 @@ async def web_analytics_mood_distribution(
 
 @router.get("/mood-tier-counts", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_tier_counts(
-    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     library_id: str | None = None,
 ) -> MoodTierCountsResponse:
     """Get how many songs carry each mood in each tier (strict, regular, loose).
@@ -92,7 +92,7 @@ async def web_analytics_mood_tier_counts(
 @router.get("/tag-correlations", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_correlations(
     top_n: int = 20,
-    analytics_service: "AnalyticsFacade" = Depends(get_analytics_service),
+    analytics_service: AnalyticsFacade = Depends(get_analytics_service),
 ) -> TagCorrelationsResponse:
     """Get VALUE-based correlation matrix for mood values, genres, and attributes.
 
@@ -112,8 +112,8 @@ async def web_analytics_tag_correlations(
 @router.post("/tag-co-occurrences", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_co_occurrences(
     request: TagCoOccurrenceRequest,
-    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     library_id: str | None = None,
 ) -> TagCoOccurrencesResponse:
     """Get tag co-occurrence matrix for arbitrary tag sets.
@@ -150,8 +150,8 @@ async def web_analytics_tag_co_occurrences(
 
 @router.get("/collection-overview", dependencies=[Depends(verify_session)])
 async def web_analytics_collection_overview(
-    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     library_id: str | None = None,
 ) -> CollectionOverviewResponse:
     """Get collection overview statistics.
@@ -173,8 +173,8 @@ async def web_analytics_collection_overview(
 
 @router.get("/mood-analysis", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_analysis(
-    analytics_service: Annotated["AnalyticsFacade", Depends(get_analytics_service)],
-    library_service: Annotated["LibraryFacade", Depends(get_library_service)],
+    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
     library_id: str | None = None,
 ) -> MoodAnalysisResponse:
     """Get mood analysis statistics.

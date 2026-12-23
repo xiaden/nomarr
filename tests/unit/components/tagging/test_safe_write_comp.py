@@ -886,7 +886,7 @@ class TestSafeWriteMtimeGuard:
 class TestSafeWriteInvalidPath:
     """The public ``safe_write_tags`` invalid-path guard returns before touching disk."""
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_invalid_library_path_returns_failure_without_write(
         self,
@@ -915,7 +915,7 @@ class TestSafeWriteInvalidPath:
         assert calls == []
         assert not target.exists()
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     def test_invalid_library_path_without_library_reports_library_unresolved(
         self,

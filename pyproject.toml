@@ -7,7 +7,7 @@ name = "nomarr"
 version = "1.0.0.dev0"
 description = "AI-powered music organization and tagging system"
 readme = "readme.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 license = {text = "Apache-2.0"}
 authors = [
     {name = "xiaden"}
@@ -18,12 +18,12 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Sound/Audio",
 ]
 
 dependencies = [
-    "numpy==1.26.4",           # Pinned: onnxruntime compatibility
+    "numpy>=2.5.5",
     "scipy>=1.17.1",
     "mutagen>=1.48.1",
     "pyyaml>=6.0.5",
@@ -32,6 +32,7 @@ dependencies = [
     "rich>=15.0.0",
     "requests>=2.34.2",
     "bcrypt>=5.1.0",
+    "cryptography>=51.0.1",  # AES-256-GCM for settings secrets at rest (nomarr/helpers/secret_box.py); github.com/pyca/cryptography
     "psycopg2-binary>=2.9.13",
     "sqlalchemy>=2.1.10",
     "pgvector>=0.5.1",
@@ -80,12 +81,11 @@ dev = [
 # Image build stage only (dockerfile `pipelines` stage): builds the fused pipeline graphs from the
 # committed Essentia models. Never installed in the runtime image. PyPI "onnx" is the onnx/onnx
 # project (github.com/onnx/onnx, Apache-2.0).
-# numpy is pinned to 1.26.4 (Python 3.12 only), and onnx 1.24 needs ml-dtypes>=0.5.4, which wants numpy>=2.1 on 3.13+.
-build = ["onnx>=1.24.0; python_full_version < '3.13'"]
+build = ["onnx>=1.24.0"]
 # Mutually exclusive CPU/GPU ONNX forks in one uv.lock. CPU is the default (dev/CI); GPU is the
 # Docker production selection derived from the same lock (no install-then-replace).
 cpu = ["onnxruntime>=1.32.0"]
-gpu = ["onnxruntime-gpu>=1.18.0,<1.27"]  # <1.27 = CUDA 12.x wheels; base image is CUDA 12.8.1
+gpu = ["onnxruntime-gpu>=1.32.0"]  # CUDA 13 wheels; base image is CUDA 13 (dockerfile.base)
 
 [tool.uv]
 default-groups = ["dev", "cpu"]
@@ -137,7 +137,7 @@ markers = [
 
 # === Mypy Configuration ===
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
@@ -165,7 +165,7 @@ ignore_missing_imports = true
 
 # === Ruff Configuration ===
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 120
 fix = true
 output-format = "json"
@@ -225,6 +225,9 @@ ignore = [
 "nomarr/app.py" = ["PLC0415"]
 # FastAPI DI getters must import application lazily to avoid circular deps
 "nomarr/interfaces/api/web/dependencies.py" = ["PLC0415"]
+# FastAPI and pydantic read route and model annotations at runtime, so their imports stay real
+# (Python 3.14's lazy annotations make ruff assume they are only needed for type checking)
+"nomarr/interfaces/api/**" = ["TC001", "TC002", "TC003"]
 # Discovery workers run in separate processes - imports deferred until worker starts
 "nomarr/services/workers/*.py" = ["PLC0415"]
 # ML processing workflows defer imports to control TF/ML component loading order

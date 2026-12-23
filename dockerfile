@@ -13,7 +13,7 @@ ARG BASE_TAG=latest
 #  runtime image below so built output is never committed to git.
 #  Mirrors the frontend-checks.yml CI gate.
 # ----------------------------------------------------------------------
-FROM node:24 AS ui-builder
+FROM node:26 AS ui-builder
 
 WORKDIR /build/ui
 
@@ -67,7 +67,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # ----------------------------------------------------------------------
 #  User and working directory
 # ----------------------------------------------------------------------
-# Ubuntu 24.04 CUDA images already have a user at UID 1000 ('ubuntu'),
+# Ubuntu CUDA images already have a user at UID 1000 ('ubuntu'),
 # so reuse it or create appuser only if UID is free
 RUN if id -nu 1000 >/dev/null 2>&1; then \
         OLD_USER=$(id -nu 1000) && \
@@ -102,20 +102,21 @@ COPY docs/ /app/docs/
 COPY readme.md pyproject.toml alembic.ini LICENSE NOTICE /app/
 COPY alembic/ /app/alembic/
 COPY build_resources/scripts/*.sh /app/docker/
-RUN cp /app/docker/cleanup-cron.sh /app/ && \
-    cp /app/docker/nom-cli.sh /usr/local/bin/nom
+RUN cp /app/docker/nom-cli.sh /usr/local/bin/nom
 
 # The web UI is built in the ui-builder stage; nomarr/public_html/ is
 # gitignored and only ever filled here.
 COPY --from=ui-builder /build/ui/dist/ /app/nomarr/public_html/
 
-# Combine RUN commands to reduce layers (4 commands = 1 layer instead of 4)
-RUN chmod +x /app/cleanup-cron.sh /usr/local/bin/nom && \
-    echo "0 3 * * * /app/cleanup-cron.sh" > /etc/cron.d/nomarr-cleanup && \
-    chmod 0644 /etc/cron.d/nomarr-cleanup && \
-    crontab /etc/cron.d/nomarr-cleanup && \
-    mkdir -p /app/config && \
-    chown -R appuser:appuser /app
+# The code belongs to root and the app user can only read it, so a compromised
+# process cannot rewrite Nomarr. The app user writes only its config (settings
+# file, caches, secret key) and its logs. No file keeps a setuid or setgid bit:
+# nothing in the container may gain privileges.
+RUN chmod +x /usr/local/bin/nom && \
+    mkdir -p /app/config /app/logs && \
+    chown -R root:root /app && chmod -R go-w /app && \
+    chown -R appuser:appuser /app/config /app/logs && \
+    find / -xdev -perm /6000 -type f -exec chmod ug-s {} +
 
 # ----------------------------------------------------------------------
 #  Environment variables

@@ -319,6 +319,9 @@ STATIC_KEYS: frozenset[str] = frozenset(f.name for f in dataclasses.fields(Stati
 DYNAMIC_KEYS: frozenset[str] = frozenset(f.name for f in dataclasses.fields(DynamicConfig))
 ALL_CONFIG_KEYS: frozenset[str] = STATIC_KEYS | DYNAMIC_KEYS
 WEB_EDITABLE_KEYS: frozenset[str] = DYNAMIC_KEYS  # all dynamic keys are web-editable
+# Read from file/env at startup only, never stored: the first admin password is a credential.
+BOOTSTRAP_ONLY_KEYS: frozenset[str] = frozenset({"admin_password"})
+STORED_CONFIG_KEYS: frozenset[str] = ALL_CONFIG_KEYS - BOOTSTRAP_ONLY_KEYS
 OBSERVABLE_KEYS: frozenset[str] = frozenset({"tagger_worker_count"})
 """Keys that support runtime subscription via ConfigService.subscribe().
 

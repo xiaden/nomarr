@@ -1,7 +1,8 @@
 """Tests for the API key web interface (``nomarr.interfaces.api.web.api_key_if``).
 
 Focus: the clean-break wire contract for ``/api/web/api-key`` —
-``ApiKeyResponse{api_key}`` on GET (``""``) and POST (``/regenerate``), the
+``ApiKeyStatusResponse{is_set}`` on GET and ``ApiKeyResponse{api_key}`` on POST
+(``/regenerate``, the only time the key is sent), the
 session-auth requirement on both routes, and the delegation of each to the
 key service.
 """
@@ -57,20 +58,19 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestApiKeyRoutes:
     """Tests for the API key web routes."""
 
-    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
-    def test_get_api_key_returns_current_key(
+    @pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
+    def test_reading_the_api_key_says_only_whether_one_exists(
         self,
         client: TestClient,
         mock_key_service: MagicMock,
     ) -> None:
-        """GET /api-key should return the current key in the flat envelope."""
-        mock_key_service.get_or_create_api_key.return_value = "secret-key-123"
+        """Only the digest is stored, so the key is shown once, when it is made, and never read back."""
+        mock_key_service.has_api_key.return_value = True
 
         response = client.get("/api/web/api-key")
 
         assert response.status_code == 200
-        assert response.json() == {"api_key": "secret-key-123"}
-        mock_key_service.get_or_create_api_key.assert_called_once_with()
+        assert response.json() == {"is_set": True}
 
     @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     def test_regenerate_api_key_returns_new_key(

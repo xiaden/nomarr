@@ -424,14 +424,14 @@ class AppRepository:
         """Persist the schema version."""
         self._upsert_meta("version", {"value": version})
 
-    def get_api_key(self) -> str | None:
-        """Return the stored API key, or ``None`` when not set."""
-        row = self._get_meta("api_key")
+    def get_api_key_digest(self) -> str | None:
+        """Return the stored API key digest, or ``None`` when no key has been made."""
+        row = self._get_meta("api_key_digest")
         return cast("str", row["value"]) if row is not None else None
 
-    def set_api_key(self, value: str) -> None:
-        """Persist the API key."""
-        self._upsert_meta("api_key", {"value": value})
+    def set_api_key_digest(self, digest: str) -> None:
+        """Persist the API key digest (never the key)."""
+        self._upsert_meta("api_key_digest", {"value": digest})
 
     def get_admin_password_hash(self) -> str | None:
         """Return the stored admin password hash, or ``None`` when not set."""

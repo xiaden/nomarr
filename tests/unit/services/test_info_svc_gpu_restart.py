@@ -52,7 +52,7 @@ class TestGPUMonitorRestartFlow:
     @pytest.fixture
     def info_service_with_fake_monitor(
         self,
-    ) -> Generator[tuple[Any, MagicMock, list[FakeGPUMonitor], str], None, None]:
+    ) -> Generator[tuple[Any, MagicMock, list[FakeGPUMonitor], str]]:
         """Create InfoService with fake GPU monitor for testing."""
         from nomarr.services.info_svc import (
             GPU_MONITOR_COMPONENT_ID,

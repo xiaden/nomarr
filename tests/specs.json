@@ -192,7 +192,7 @@
  "20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at": {
   "kind": "SPEC",
   "title": "Failed credential attempts are counted per client in a rolling window and refused with 429, with trusted-proxy attribution",
-  "version": "3"
+  "version": "4"
  },
  "20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa": {
   "kind": "SPEC",
@@ -532,7 +532,7 @@
  "20261221-073410-song-play-links-are-signed-per-song-and-expire": {
   "kind": "SPEC",
   "title": "Song play links are signed per song and expire",
-  "version": "2"
+  "version": "3"
  },
  "20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome": {
   "kind": "SPEC",
@@ -1464,11 +1464,6 @@
   "title": "Every shipped fused graph states its licence, attribution and changes",
   "version": "1"
  },
- "20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots": {
-  "kind": "CSR",
-  "title": "Library operations stay inside the configured, disjoint library roots",
-  "version": "1"
- },
  "20261222-034755-only-fully-configured-registered-ml-heads-tag-songs": {
   "kind": "CSR",
   "title": "Only fully configured, registered ML heads tag songs",
@@ -1482,12 +1477,7 @@
  "20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch": {
   "kind": "CSR",
   "title": "Stored configuration holds only known, valid keys, and the web sees and changes only web-editable keys",
-  "version": "1"
- },
- "20261222-034757-the-web-filesystem-browser-reads-only-inside-the-music-library-root": {
-  "kind": "CSR",
-  "title": "The web filesystem browser reads only, inside the music-library root",
-  "version": "1"
+  "version": "2"
  },
  "20261222-034800-filesystem-outcomes-use-one-typed-vocabulary": {
   "kind": "SPEC",
@@ -1592,6 +1582,41 @@
  "20261222-221213-a-song-whose-hydration-errored-does-not-hold-back-tag-writing-it-is-skip": {
   "kind": "SPEC",
   "title": "A song whose hydration errored does not hold back tag writing; it is skipped until it is hydrated",
+  "version": "1"
+ },
+ "20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked": {
+  "kind": "ASR",
+  "title": "Every library file access stays inside a configured library root, checked on the canonical path",
+  "version": "1"
+ },
+ "20261222-231257-external-programs-run-with-argument-lists-never-through-a-shell": {
+  "kind": "ASR",
+  "title": "External programs run with argument lists, never through a shell",
+  "version": "1"
+ },
+ "20261222-231257-sign-in-secrets-are-stored-only-as-verifiers": {
+  "kind": "ASR",
+  "title": "Sign-in secrets are stored only as verifiers",
+  "version": "2"
+ },
+ "20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite": {
+  "kind": "ASR",
+  "title": "Cryptography in Nomarr follows NSA's CNSA 2.0 suite",
+  "version": "1"
+ },
+ "20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi": {
+  "kind": "ASR",
+  "title": "Settings secrets Nomarr must use are stored encrypted, with the key outside the database",
+  "version": "1"
+ },
+ "20261222-235350-settings-secrets-are-sealed-with-aes-256-gcm-bound-to-the-setting-s-name": {
+  "kind": "SPEC",
+  "title": "Settings secrets are sealed with AES-256-GCM bound to the setting's name",
+  "version": "1"
+ },
+ "20261223-011011-outbound-tls-offers-ml-kem-1024-first-then-hybrid-ml-kem-768-then-classi": {
+  "kind": "SPEC",
+  "title": "Outbound TLS offers ML-KEM-1024 first, then hybrid ML-KEM-768, then classical groups",
   "version": "1"
  }
 }

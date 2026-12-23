@@ -41,7 +41,7 @@ pytestmark = [
 
 
 @pytest.fixture
-def library(db: Database, pg_engine) -> Generator[tuple[Library, SongIdentity, SongIdentity], None, None]:
+def library(db: Database, pg_engine) -> Generator[tuple[Library, SongIdentity, SongIdentity]]:
     """A library with one hydrated song and one not hydrated, both owed a write."""
     suffix = uuid.uuid4().hex[:10]
     created = db.library.create_library(Library(name=f"Errored-{suffix}", root_path=f"/tmp/errored-{suffix}"))

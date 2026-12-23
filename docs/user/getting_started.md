@@ -30,12 +30,12 @@ Nomarr uses ONNX Runtime for audio analysis. CPU-only inference works but is muc
 
 **Supported GPUs:**
 
-- **NVIDIA:** GTX 1060 or newer with CUDA support
+- **NVIDIA:** GTX 16xx / RTX 20xx (Turing) or newer, with driver 580 or newer on the host. The image uses CUDA 13, which has no library support for older cards.
 
 **Not supported:**
 
 - Intel integrated GPUs
-- Older NVIDIA cards (pre-Pascal architecture)
+- Older NVIDIA cards (Pascal, such as the GTX 10xx, and earlier): Nomarr runs on the CPU there
 - AMD GPUs (no ONNX Runtime ROCm support in Nomarr currently)
 
 > **Performance example:** one 30,000-song library took about 8 hours on an RTX 2080 Ti with 2 workers. See the [readme](../../readme.md) for how that compares.

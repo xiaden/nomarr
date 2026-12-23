@@ -205,8 +205,8 @@ export const DANGER_ZONE_INTRO: ReactNode = (
 export const API_KEY_HOW: ReactNode = (
   <>
     The API key lets other programs (scripts, other music tools) use Nomarr's <code>/api/v1</code> endpoints (similar
-    tracks and playlist generation). Anyone with it can control Nomarr, so keep it private. Making a new one stops the
-    old one working at once.
+    tracks and playlist generation). Anyone with it can control Nomarr, so keep it private. Nomarr shows a key only when it
+    makes it, and making a new one stops the old one working at once.
   </>
 );
 

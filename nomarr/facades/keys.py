@@ -39,8 +39,9 @@ _CLIENT_CREDENTIAL_PREFIX = "nmc1"
 _session_cache: dict[str, float] = {}
 
 
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+def _digest(value: str) -> str:
+    """The stored verifier of a high-entropy secret: SHA-384, as CNSA 2.0 sets for hashes."""
+    return hashlib.sha384(value.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -86,43 +87,26 @@ class KeyFacade:
         self._db = db
         self._cf_access_file = cf_access_file
 
-    def get_api_key(self) -> str | None:
-        """Get the public API key (returns None if not found).
+    # ------------------------------------------------------------------
+    # Public API key
+    #
+    # Only the key's digest is stored, so the key is shown once, when it is
+    # made. There is no key until the admin makes one.
+    # ------------------------------------------------------------------
 
-        Returns:
-            API key string if it exists, None otherwise
+    def has_api_key(self) -> bool:
+        """Whether an API key has been made."""
+        return self._db.app.get_api_key_digest() is not None
 
-        Note:
-            Use this for validation. Use get_or_create_api_key() during initialization.
-
-        """
-        return self._db.app.get_api_key()
-
-    def get_or_create_api_key(self) -> str:
-        """Get or create the public API key for external endpoints.
-        This key is used by external integrations.
-
-        Returns:
-            API key string (existing or newly generated)
-
-        """
-        key = self._db.app.get_api_key()
-        if key:
-            return key
-        new_key = secrets.token_urlsafe(32)
-        self._db.app.set_api_key(new_key)
-        logger.info("[KeyManagement] Generated new API key on first run.")
-        return new_key
+    def verify_api_key(self, presented: str) -> bool:
+        """Check a presented key against the stored digest in constant time."""
+        digest = self._db.app.get_api_key_digest()
+        return digest is not None and hmac.compare_digest(_digest(presented), digest)
 
     def regenerate_api_key(self) -> str:
-        """Generate a new API key, replacing the existing one.
-
-        Returns:
-            The newly generated API key string.
-
-        """
+        """Make a new API key, replacing any existing one. The only time the key is returned."""
         new_key = secrets.token_urlsafe(32)
-        self._db.app.set_api_key(new_key)
+        self._db.app.set_api_key_digest(_digest(new_key))
         logger.info("[KeyManagement] API key regenerated.")
         return new_key
 
@@ -132,7 +116,7 @@ class KeyFacade:
     # A plugin's settings are readable by every Navidrome admin, so they must
     # hold no secret. The admin puts a one-time code there instead; the plugin
     # trades it once for its own credential and keeps that in its private store.
-    # Codes and credentials are stored only as SHA-256 hashes (both are 128+
+    # Codes and credentials are stored only as SHA-384 digests (both are 128+
     # bits of randomness, so a fast hash is enough).
     # ------------------------------------------------------------------
 
@@ -140,7 +124,7 @@ class KeyFacade:
         """Create a one-time enrolment code. Returns ``(code, expires_at)``."""
         code = secrets.token_urlsafe(18)
         expires_at = now_s().value + ENROLMENT_CODE_TTL_SECONDS
-        self._db.app.put_navidrome_enrolment_code(_sha256(code), expires_at)
+        self._db.app.put_navidrome_enrolment_code(_digest(code), expires_at)
         logger.info("[KeyManagement] Navidrome enrolment code created (expires %d).", expires_at)
         return code, expires_at
 
@@ -149,7 +133,7 @@ class KeyFacade:
 
         Returns ``None`` when the code is unknown, already used or expired.
         """
-        expires_at = self._db.app.take_navidrome_enrolment_code(_sha256(code.strip()))
+        expires_at = self._db.app.take_navidrome_enrolment_code(_digest(code.strip()))
         if expires_at is None or expires_at < now_s().value:
             logger.warning("[KeyManagement] Navidrome enrolment refused: code unknown, spent or expired.")
             return None
@@ -157,7 +141,7 @@ class KeyFacade:
         secret = secrets.token_urlsafe(32)
         self._db.app.put_navidrome_client(
             client_id,
-            {"secret_hash": _sha256(secret), "name": name.strip()[:80], "created_at": now_s().value},
+            {"secret_hash": _digest(secret), "name": name.strip()[:80], "created_at": now_s().value},
         )
         cf_id, cf_secret = self._cf_access_token()
         logger.info("[KeyManagement] Navidrome client %s (%s) enrolled.", client_id, name)
@@ -176,7 +160,7 @@ class KeyFacade:
         record = self._db.app.get_navidrome_client(parts[1])
         if record is None:
             return False
-        return hmac.compare_digest(_sha256(parts[2]), str(record.get("secret_hash", "")))
+        return hmac.compare_digest(_digest(parts[2]), str(record.get("secret_hash", "")))
 
     def list_navidrome_clients(self) -> list[NavidromeClientInfo]:
         """List enrolled clients, oldest first."""
@@ -332,15 +316,18 @@ class KeyFacade:
         """
         session_token = secrets.token_urlsafe(32)
         expiry = now_s().value + SESSION_TIMEOUT_SECONDS
-        _session_cache[session_token] = expiry
-        self._db.app.save_session(AuthSession(token=session_token, expires_at=expiry, data={"user": "admin"}))
+        # Only the digest is kept, in memory and in the database: a dump signs no one in.
+        digest = _digest(session_token)
+        _session_cache[digest] = expiry
+        self._db.app.save_session(AuthSession(token=digest, expires_at=expiry, data={"user": "admin"}))
         logger.info(f"[KeyManagement] Created new session (expires in {SESSION_TIMEOUT_SECONDS}s)")
         return session_token
 
     def validate_session(self, session_token: str) -> bool:
         """Validate a session token against cache expiry and persisted session state.
 
-        Cache hits are confirmed against persisted active sessions so revocation by
+        Sessions are held by the token's SHA-384 digest. Cache hits are confirmed
+        against persisted active sessions so revocation by
         another process, such as a standalone CLI password reset, takes effect on
         the next request. Cache misses and expired entries return without a DB query.
 
@@ -355,16 +342,17 @@ class KeyFacade:
             through service instances to maintain proper architecture boundaries.
 
         """
-        expiry = _session_cache.get(session_token)
+        digest = _digest(session_token)
+        expiry = _session_cache.get(digest)
         if expiry is None:
             return False
         now = now_s().value
         if now > expiry:
-            _session_cache.pop(session_token, None)
+            _session_cache.pop(digest, None)
             return False
         active_sessions = self._db.app.find_active_sessions(now)
-        if not any(session.token == session_token for session in active_sessions):
-            _session_cache.pop(session_token, None)
+        if not any(hmac.compare_digest(session.token, digest) for session in active_sessions):
+            _session_cache.pop(digest, None)
             return False
         return True
 
@@ -376,8 +364,9 @@ class KeyFacade:
             session_token: Session token to invalidate
 
         """
-        _session_cache.pop(session_token, None)
-        self._db.app.delete_session(session_token)
+        digest = _digest(session_token)
+        _session_cache.pop(digest, None)
+        self._db.app.delete_session(digest)
         logger.info("[KeyManagement] Session invalidated (logout)")
 
     def load_sessions_from_db(self) -> int:

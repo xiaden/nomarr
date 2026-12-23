@@ -1,12 +1,14 @@
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.library.library_records_comp import find_library_containing_path, get_library_by_name
 from nomarr.helpers.dto.path_dto import LibraryPath, PathStatus
 from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import FsFact, canonicalize, fact_from_error
-from nomarr.persistence.db import Database
+
+if TYPE_CHECKING:
+    from nomarr.persistence.db import Database
 
 _ConfigStatus = Literal["valid", "invalid_config"]
 

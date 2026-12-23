@@ -111,44 +111,36 @@ def test_a_deferred_hydration_backs_off_logs_once_and_resumes(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     import threading
-    import time
 
     from nomarr.helpers.exceptions import LibraryOperationConflict
-    from nomarr.helpers.time_helper import internal_s
     from nomarr.services.workers import tag_extraction_worker as module
 
     monkeypatch.setattr(module, "HYDRATION_DEFER_INITIAL_S", 0.05)
     monkeypatch.setattr(module, "HYDRATION_DEFER_MAX_S", 0.2)
     monkeypatch.setattr(module, "discover_and_claim_file_for_tags", lambda _db, _worker: _locator())
     monkeypatch.setattr(module, "release_claim", lambda *_a: None)
-    writing = threading.Event()
-    writing.set()
+    stop = threading.Event()
+    refusals = 6
     attempts: list[bool] = []
 
     def refuse_while_writing(_db: object, _song: object) -> None:
-        attempts.append(writing.is_set())
-        if writing.is_set():
+        refused = len(attempts) < refusals
+        attempts.append(refused)
+        if refused:
             raise LibraryOperationConflict("hydration", scan_state="not_scanned", tag_write_state="writing")
+        stop.set()  # the write ended and this file hydrated: nothing more to watch
 
     monkeypatch.setattr(module, "_process_file", refuse_while_writing)
-    stop = threading.Event()
     worker = module.TagExtractionWorker(MagicMock(), stop_event=stop)
+    waits: list[float] = []
+    monkeypatch.setattr(worker, "_wait_unless_interrupted", waits.append)
     caplog.set_level("INFO")
-    worker.start()
-    try:
-        time.sleep(1.0)
-        deferred_attempts = len(attempts)
-        writing.clear()
-        deadline = internal_s().value + 3.0
-        while not any(not refused for refused in attempts) and internal_s().value < deadline:
-            time.sleep(0.02)
-    finally:
-        stop.set()
-        worker.join(timeout=5)
 
-    # 1 s of refusals at 0.05 s doubling to 0.2 s is about 8 attempts; spinning would be hundreds.
-    assert 2 <= deferred_attempts <= 12
+    worker.run()  # in this thread; returns once the hydration after the refusals sets stop
+
+    # Each refusal waits before the next claim, doubling to the cap instead of spinning.
+    assert waits == [0.05, 0.1, 0.2, 0.2, 0.2, 0.2]
+    assert attempts == [True] * refusals + [False]
     messages = [r.getMessage() for r in caplog.records]
     assert sum("Hydration deferred" in m for m in messages) == 1
     assert sum("Hydration resumed" in m for m in messages) == 1
-    assert any(not refused for refused in attempts)

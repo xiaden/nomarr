@@ -43,7 +43,7 @@ def _hydrated(path: str) -> HydratedSong:
 
 class TestRealReconcileLibraryPathsWorkflow:
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_real_component_delete_invalid_is_config_semantic_only(self) -> None:
@@ -189,7 +189,7 @@ class TestRealReconcileLibraryPathsWorkflow:
 class TestReconcileLibraryPathsWorkflow:
     """Tests for ``reconcile_library_paths_workflow``."""
 
-    @pytest.mark.spec("20261222-034755-library-operations-stay-inside-the-configured-disjoint-library-roots")
+    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize("library_root", [None, ""])

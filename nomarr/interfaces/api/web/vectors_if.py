@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, HTTPException
 
 from nomarr.facades.ml import (
-    MLFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    MLFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.facades.vector_maintenance import (
-    VectorMaintenanceFacade,  # noqa: TC001  # FastAPI resolves Annotated[...] at route registration
+    VectorMaintenanceFacade,  # FastAPI resolves Annotated[...] at route registration
 )
 from nomarr.facades.vector_search import (
     MissingSeedVectorError,
