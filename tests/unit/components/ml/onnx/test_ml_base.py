@@ -136,8 +136,11 @@ class TestBaseONNXModelRunBfcOom:
 
         np.testing.assert_array_equal(result, np.array([[42.0]], dtype=np.float32))
         mock_update.assert_called_once_with(db, "/models/effnet/model.onnx", 1048576)
-        # Model was reloaded: unload() + load("gpu") → create_session called
-        assert mock_create.called
+        # The run was retried exactly once, on a freshly created GPU session (unload + load).
+        assert FailingOnceModel.call_count == 2
+        mock_create.assert_called_once()
+        assert mock_create.call_args.args[:2] == ("/models/effnet/model.onnx", "gpu")
+        assert model._session is mock_create.return_value
 
 
 # ---------------------------------------------------------------------------

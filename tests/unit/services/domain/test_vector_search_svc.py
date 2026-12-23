@@ -114,7 +114,8 @@ class TestSearchSimilarTracksErrors:
         with pytest.raises(MissingSeedVectorError) as exc_info:
             service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
 
-        assert "1" not in str(exc_info.value)
+        # The message names the backbone and nothing else: no row id, no path, no locator.
+        assert str(exc_info.value) == ("No vector found for backbone 'effnet'. Track may not have been processed yet.")
 
 
 @pytest.mark.unit

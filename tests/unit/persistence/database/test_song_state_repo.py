@@ -51,6 +51,7 @@ def _create_library_and_song(session) -> tuple[int, int]:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestSongStateRepository:
     """Tests for SongStateRepository CRUD and query methods."""
 

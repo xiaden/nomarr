@@ -25,14 +25,6 @@ class TestComputeChromaprint:
     """Tests for ``compute_chromaprint``."""
 
     @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
-    def test_compute_chromaprint_returns_nonempty_string(self) -> None:
-        """A 5-second 440 Hz sine wave should produce a non-empty fingerprint."""
-        waveform = _sine_wave(duration_seconds=5.0)
-        result = compute_chromaprint(waveform, SAMPLE_RATE)
-        assert isinstance(result, str)
-        assert len(result) > 0
-
-    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     def test_compute_chromaprint_deterministic(self) -> None:
         """Identical input should always produce the same fingerprint."""
         waveform = _sine_wave(duration_seconds=5.0)

@@ -51,7 +51,7 @@ class TestVerifyNavidromeAccess:
     """Spec: the Navidrome routes accept the API key or an enrolled plugin credential, nothing else."""
 
     @staticmethod
-    def _run(token: str | None, *, client_ok: bool) -> None:
+    def _run(token: str | None, *, client_ok: bool) -> MagicMock:
         import asyncio
 
         from fastapi.security import HTTPAuthorizationCredentials
@@ -62,22 +62,31 @@ class TestVerifyNavidromeAccess:
         creds = None if token is None else HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
         with patch.object(auth, "get_key_service", return_value=keys):
             asyncio.run(auth.verify_navidrome_access(creds))
+        return keys
 
     @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
     def test_api_key_accepted(self) -> None:
-        self._run("the-api-key", client_ok=False)
+        # Accepted on the API key alone: the plugin-credential check is never needed.
+        keys = self._run("the-api-key", client_ok=False)
+        keys.verify_navidrome_client.assert_not_called()
 
     @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
     def test_enrolled_credential_accepted(self) -> None:
-        self._run("nmc1.c1.secret", client_ok=True)
+        keys = self._run("nmc1.c1.secret", client_ok=True)
+        keys.verify_navidrome_client.assert_called_once_with("nmc1.c1.secret")
 
     @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
-    @pytest.mark.parametrize("token", [None, "wrong"])
-    def test_anything_else_refused(self, token: str | None) -> None:
+    @pytest.mark.parametrize(
+        ("token", "status"),
+        [(None, 401), ("wrong", 403), ("nmc1.c1.secret", 403)],  # last: a credential that was revoked or unknown
+    )
+    def test_anything_else_refused(self, token: str | None, status: int) -> None:
         from fastapi import HTTPException
 
-        with pytest.raises(HTTPException):
+        with pytest.raises(HTTPException) as refused:
             self._run(token, client_ok=False)
+
+        assert refused.value.status_code == status

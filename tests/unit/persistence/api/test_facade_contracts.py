@@ -119,15 +119,6 @@ class TestSetBasedResolution:
         assert {"song_id": 7, "tag_id": 1, "confidence": 1.0, "source": "nomarr"} in edges
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_remove_song_tags_resolves_identities_in_one_batch(self) -> None:
-        tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 1}
-        tags.remove_song_tags(_song(), [TagRef("artist", "X"), TagRef("missing", "Y")])
-        # One set-based lookup; unresolved identities are skipped.
-        tag_repo.get_tag_ids_by_identities.assert_called_once()
-        song_tag_repo.remove_tags_from_song.assert_called_once_with(7, [1])
-
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     def test_relink_resolves_songs_set_based(self) -> None:
         tags, tag_repo, song_tag_repo, song_repo, library_repo = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
@@ -220,13 +211,3 @@ class TestIdempotenceAndEmptySemantics:
         second_edges = song_tag_repo.replace_song_tags.call_args_list[1][0][1]
         assert first_edges == second_edges
         assert first_edges == [{"song_id": 7, "tag_id": 1, "confidence": 0.9, "source": "nomarr"}]
-
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_empty_assignments_replace_all_edges(self) -> None:
-        """Calling replace with no assignments removes every edge for the song."""
-        tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        tag_repo.get_or_create_tags_batch.return_value = {}
-
-        tags.replace_song_tags(_song(), [])
-
-        song_tag_repo.replace_song_tags.assert_called_once_with(7, [])

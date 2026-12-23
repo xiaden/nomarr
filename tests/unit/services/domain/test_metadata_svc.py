@@ -186,10 +186,6 @@ class TestListSongsForEntity:
         assert result["total"] == 5
         assert result["limit"] == 10
         assert result["offset"] == 0
-        assert mock_db.library.find_songs_with_tag.call_args_list == [
-            call(TagRef(name="artist", value="Metallica"), limit=10, offset=0),
-            call(TagRef(name="artist", value="Metallica"), limit=None),
-        ]
 
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit

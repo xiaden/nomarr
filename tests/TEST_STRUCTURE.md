@@ -41,7 +41,7 @@ tests/
 │   ├── scripts/             # tests of scripts/ helpers
 │   └── test_app.py, test_transaction_guard.py
 ├── characterization/        # Facade/service behavior snapshots and PostgreSQL contract tests
-├── integration/             # Multi-component tests against a real PostgreSQL (and one VRAM test)
+├── integration/             # Multi-component tests against a real PostgreSQL (including the concurrent VRAM release test)
 ├── sabotage/                # Tests that fail if a forbidden pattern appears (for example facades opening transactions)
 ├── fixtures/                # library/good (sample library), probe audio, a tiny ONNX warm-up model
 ├── test_architecture_qc.py  # ADR-042 gates: import-linter contracts + Essentia isolation (code_smell)
@@ -74,13 +74,12 @@ The default selection (`addopts`) is `-m "not container_only and not requires_da
 | `characterization` | Facade and service behavior snapshots | yes unless also `requires_database` |
 | `mocked` | Informational: uses mocked dependencies | yes |
 | `hnsw_build` | Heavy HNSW index build; skip locally with `-m 'not hnsw_build'` | yes |
-| `serial` | Must not run in parallel | yes |
 
 Use `container_only` for anything that needs a GPU or the container. Do not invent a `gpu_required` marker.
 
 ## Database tests
 
-Tests marked `requires_database` use fixtures in `tests/characterization/conftest.py` and `tests/integration/conftest.py`. They start a `pgvector/pgvector:pg17` container with testcontainers (Docker required), apply the Alembic baseline, and clean up. To use an already-running PostgreSQL instead, set `NOMARR_TEST_DATABASE_URL`. Never point it at a database you care about.
+Tests marked `requires_database` share the fixtures in `tests/conftest.py` (`postgres_container`, `run_alembic_migrations`, `db`, `pg_engine` and the rolled-back `pg_session`); `tests/characterization/conftest.py` adds the seed data. A test session starts one `pgvector/pgvector:pg17` container with testcontainers (Docker required), applies the Alembic baseline once, and cleans up. Each `pg_session` test runs in a transaction that is rolled back, so tests must create the parent rows their foreign keys need and must not rely on sequence values or on rows left by other tests; a test that needs committed data (a concurrent connection, `CREATE INDEX CONCURRENTLY`) commits through its own session and deletes what it wrote. To use an already-running PostgreSQL instead, set `NOMARR_TEST_DATABASE_URL`. Never point it at a database you care about.
 
 ## Running tests
 

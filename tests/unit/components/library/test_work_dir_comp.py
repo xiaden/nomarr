@@ -63,6 +63,7 @@ def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) 
 
 def test_a_missing_work_folder_is_nothing_to_clear(tmp_path: Path) -> None:
     assert clear_work_dir(tmp_path).removed == 0
+    assert list(tmp_path.iterdir()) == []  # clearing a library that was never written to creates nothing
 
 
 @pytest.mark.parametrize("hardlinks", [True, False], ids=["hardlink", "fallback"])

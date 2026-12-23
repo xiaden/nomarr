@@ -132,3 +132,4 @@ _.tags_from_tag_rows  # kept, spec-citing tests call it: test_tag_mapper.py
 _.truncate_song_state_edges  # kept, spec-citing tests call it: conftest.py
 _.update_scan  # kept, spec-citing tests call it: test_scan_repo.py
 _.update_song  # kept, spec-citing tests call it: test_song_hydration_repo.py, test_song_repo.py
+_.dequantise_column  # kept, spec-citing tests call it: test_library_map_codec_helper.py

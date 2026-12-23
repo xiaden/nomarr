@@ -36,7 +36,7 @@ from nomarr.components.library.library_scan_state_comp import (
 from nomarr.components.library.library_song_state_comp import (
     count_uncalibrated_tagged_songs,
     count_untagged_files,
-    get_uncalibrated_tagged_song_ids,
+    get_uncalibrated_tagged_song_paths,
 )
 from nomarr.components.library.reconciliation_comp import count_files_needing_reconciliation
 from nomarr.components.library.scan_lifecycle_comp import (
@@ -873,10 +873,7 @@ class LibraryPipelineService:
             libraries = [lib for lib in list_all_libraries(self.db) if lib.is_enabled]
             paths: list[str] = []
             for library in libraries:
-                for locator in get_uncalibrated_tagged_song_ids(self.db, library):
-                    song = self.db.library.get_song(locator)
-                    if song is not None and song.path:
-                        paths.append(song.path)
+                paths.extend(get_uncalibrated_tagged_song_paths(self.db, library))
             logger.info("Calibration apply: %d files need updating", len(paths))
             result = apply_calibration_wf(
                 db=self.db,

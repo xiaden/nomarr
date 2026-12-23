@@ -19,6 +19,7 @@ from nomarr.components.library.scan_lifecycle_comp import (
     on_scan_complete_pipeline_hook,
     resolve_library_for_scan,
 )
+from nomarr.helpers.constants.db_batches import SONG_DELETE_BATCH
 from nomarr.helpers.constants.pipeline_states import (
     CAL_NOT_CALIBRATED,
     ML_IN_PROGRESS,
@@ -36,7 +37,6 @@ from nomarr.helpers.dataclasses.library_domain_dataclasses import (
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
     SongIdentity,
-    SongRemoval,
 )
 from nomarr.helpers.dataclasses.song_dataclass import Song
 
@@ -213,32 +213,21 @@ class TestRemoveDeletedFiles:
     """Tests for remove_deleted_files."""
 
     @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
-    def test_remove_deleted_files_delegates_cleanup_to_remove_file(self) -> None:
-        """remove_deleted_files resolves file ids and delegates deletion to library.remove_song."""
+    def test_remove_deleted_files_deletes_the_library_paths_in_chunks(self) -> None:
+        """remove_deleted_files hands the scanning library and its paths to one set-based delete per chunk."""
         mock_db = MagicMock()
         library = _library()
-        paths = ["/music/a.mp3", "/music/b.mp3", "/music/c.mp3"]
-        mock_db.library.get_song_by_path.side_effect = [
-            _song(normalized_path="a.mp3"),
-            _song(normalized_path="b.mp3"),
-            None,
-        ]
-        library_identity = LibraryIdentity(
-            library_uuid="2621ebfb-71ff-5168-a812-5342ca310e8c", name="Main", root_path="/tmp"
-        )
+        paths = [f"/music/{i}.mp3" for i in range(SONG_DELETE_BATCH + 1)]
+        mock_db.library.remove_songs_by_paths.side_effect = [SONG_DELETE_BATCH - 1, 1]
 
         result = remove_deleted_files(mock_db, library, paths)
 
-        assert mock_db.library.remove_song.call_args_list == [
-            call(SongRemoval(song_identity=SongIdentity(library=library_identity, normalized_path="a.mp3"))),
-            call(SongRemoval(song_identity=SongIdentity(library=library_identity, normalized_path="b.mp3"))),
+        assert mock_db.library.remove_songs_by_paths.call_args_list == [
+            call(library, paths[:SONG_DELETE_BATCH]),
+            call(library, paths[SONG_DELETE_BATCH:]),
         ]
-        assert mock_db.library.get_song_by_path.call_args_list == [
-            call("/music/a.mp3", library),
-            call("/music/b.mp3", library),
-            call("/music/c.mp3", library),
-        ]
-        assert result == 2
+        assert result == SONG_DELETE_BATCH
+        mock_db.library.get_song_by_path.assert_not_called()
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     def test_remove_deleted_files_raises_without_library_uuid(self) -> None:
@@ -259,8 +248,7 @@ class TestRemoveDeletedFiles:
         with pytest.raises(ValueError, match="has no library_uuid"):
             remove_deleted_files(mock_db, library, ["/music/a.mp3"])
 
-        mock_db.library.get_song_by_path.assert_not_called()
-        mock_db.library.remove_song.assert_not_called()
+        mock_db.library.remove_songs_by_paths.assert_not_called()
 
 
 @pytest.mark.unit

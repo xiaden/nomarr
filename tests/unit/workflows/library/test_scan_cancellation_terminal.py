@@ -71,6 +71,7 @@ class TestScanCancellationTerminal:
                 "nomarr.workflows.library.scan_library_quick_wf.get_cached_folders",
                 return_value={},
             ),
+            patch("nomarr.workflows.library.scan_library_quick_wf.get_song_stat_facts", return_value={}),
             patch(
                 "nomarr.workflows.library.scan_library_quick_wf.discover_library_folders",
                 return_value=FolderDiscovery(

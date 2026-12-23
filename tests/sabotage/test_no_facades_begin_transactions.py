@@ -41,7 +41,10 @@ class TestWriteMethodsWorkWithoutTransaction:
         """Calling a WRITE facade method without transaction() succeeds."""
         library = Library(name="SabotageTestLib", root_path="/tmp/sabotage_test")
         result = db.library.create_library(library)
+        assert isinstance(result, Library)
         assert result.name == library.name
+        assert result.root_path == library.root_path
+        assert db.library.get_library(result) is not None
         db.library.remove_library(result)
 
 
@@ -62,11 +65,9 @@ class TestNoTransactionContract:
     def test_facades_do_not_expose_transaction(self, db):
         """LibraryDb, AppDb, and MlDb must not expose a transaction() method."""
         for facade in (db.library, db.app, db.ml):
-            assert not hasattr(facade, "transaction"), (
-                f"{type(facade).__name__} must not have a transaction() method (AR-SDR-4)."
-            )
+            assert not hasattr(facade, "transaction"), f"{type(facade).__name__} must not have a transaction() method"
             assert not hasattr(facade, "_require_transaction"), (
-                f"{type(facade).__name__} must not have a _require_transaction guard (AR-SDR-4)."
+                f"{type(facade).__name__} must not have a _require_transaction guard"
             )
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
@@ -74,9 +75,7 @@ class TestNoTransactionContract:
     def test_sub_facades_do_not_expose_transaction(self, db):
         """Sub-facades (songs, tags, scans, regions) must not expose transaction()."""
         for sub in (db.library.songs, db.library.tags, db.library.scans, db.library.regions):
-            assert not hasattr(sub, "transaction"), (
-                f"{type(sub).__name__} must not have a transaction() method (AR-SDR-4)."
-            )
+            assert not hasattr(sub, "transaction"), f"{type(sub).__name__} must not have a transaction() method"
 
 
 # ---------------------------------------------------------------------------
@@ -97,12 +96,14 @@ class TestReadMethodsWorkWithoutTransaction:
         """Calling a READ facade method without transaction() succeeds."""
         # list_libraries is a READ method — should work without transaction
         result = db.library.list_libraries()
-        assert isinstance(result, list), "READ methods should return results without requiring transaction()"
+        assert result, "seeded libraries must be listed without requiring transaction()"
+        assert all(isinstance(item, Library) for item in result), "reads return domain entities, not rows"
 
         # get_library is also a READ method
         library = seed_data["libraries"][0]
         lib = db.library.get_library(library)
         assert lib is not None, "get_library should return a result for a valid library ID"
+        assert lib.library_uuid == library.library_uuid
 
 
 # ---------------------------------------------------------------------------
@@ -184,5 +185,8 @@ class TestFacadeMethodsAcceptDomainIdentifiers:
         """
         library = Library(name="DomainShapeTestLib", root_path="/tmp/domain_shape_test")
         result = db.library.create_library(library)
+        assert isinstance(result, Library)
         assert result.name == library.name
+        assert result.root_path == library.root_path
+        assert db.library.get_library(result) is not None
         db.library.remove_library(result)

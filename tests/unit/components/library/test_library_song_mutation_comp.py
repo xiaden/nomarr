@@ -19,17 +19,6 @@ class TestDeleteLibraryFile:
 
     @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
     @pytest.mark.unit
-    def test_deletes_song_by_natural_path_and_library_identity(self) -> None:
-        mock_db = MagicMock()
-        library = Library(name="music", root_path="C:/music", library_uuid="d385dfdd-5f4d-5bdc-a60e-00ca1994ba7d")
-
-        delete_library_song(mock_db, "C:/music/song.mp3", library)
-
-        mock_db.library.remove_song_by_path.assert_called_once_with("C:/music/song.mp3", library)
-        mock_db.library.remove_song.assert_not_called()
-
-    @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
-    @pytest.mark.unit
     def test_numeric_looking_path_is_treated_as_path_not_id(self) -> None:
         mock_db = MagicMock()
         library = Library(name="music", root_path="C:/music", library_uuid="d385dfdd-5f4d-5bdc-a60e-00ca1994ba7d")

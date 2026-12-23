@@ -116,6 +116,12 @@ def upgrade() -> None:
     op.create_index("ix_songs_library_tagged", "songs", ["library_id", "tagged"])
     op.create_index("ix_songs_reacquire_reason", "songs", ["reacquire_reason"])
     op.create_index("ix_songs_season_status", "songs", ["season", "season_status"])
+    op.create_index(
+        "ix_songs_library_norm_path_prefix",
+        "songs",
+        ["library_id", "normalized_path"],
+        postgresql_ops={"normalized_path": "text_pattern_ops"},
+    )
 
     # tags
     op.create_table(
@@ -576,6 +582,7 @@ def downgrade() -> None:
     op.drop_table("embeddings")
 
     op.drop_index("ix_songs_season_status", table_name="songs")
+    op.drop_index("ix_songs_library_norm_path_prefix", table_name="songs")
     op.drop_index("ix_songs_reacquire_reason", table_name="songs")
     op.drop_index("ix_songs_library_tagged", table_name="songs")
     op.drop_index("ix_songs_needs_tagging_valid", table_name="songs")

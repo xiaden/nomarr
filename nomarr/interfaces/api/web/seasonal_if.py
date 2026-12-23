@@ -9,95 +9,30 @@ import asyncio
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
 
 from nomarr.facades.seasonal import SeasonalFacade, SeasonalScanRunningError
-from nomarr.helpers.constants.seasons import SEASONAL_BULK_MAX, SEASONAL_PAGE_SIZE
+from nomarr.helpers.constants.seasons import SEASONAL_PAGE_SIZE
 from nomarr.interfaces.api.auth import verify_session
+from nomarr.interfaces.api.types.seasonal_types import (
+    ConfirmAllRequest,
+    ConfirmAllResponse,
+    DecideRequest,
+    DecisionResponse,
+    Season,
+    SeasonalOverviewResponse,
+    SeasonalPageResponse,
+    SeasonalScanResponse,
+    SeasonalSongResponse,
+    SeasonInfoResponse,
+    SeasonOverviewResponse,
+    Source,
+)
 from nomarr.interfaces.api.web.dependencies import get_seasonal_service
 
 router = APIRouter(prefix="/seasonal", tags=["Seasonal"])
 
 Service = Annotated[SeasonalFacade, Depends(get_seasonal_service)]
-Season = Literal["christmas", "halloween"]
 Status = Literal["confirmed", "suggested", "rejected"]
-Source = Literal["user", "tag", "text", "sound"]
-
-
-class SeasonInfoResponse(BaseModel):
-    season: str
-    label: str
-    start: str
-    end: str
-    in_season: bool
-    days_until_start: int
-    songs: int
-
-
-class SourceCountResponse(BaseModel):
-    source: str
-    songs: int
-
-
-class SeasonOverviewResponse(BaseModel):
-    season: str
-    label: str
-    confirmed: list[SourceCountResponse]
-    suggested: list[SourceCountResponse]
-    rejected: int
-
-
-class SeasonalOverviewResponse(BaseModel):
-    """Every season with its dates and what is marked for it."""
-
-    seasons: list[SeasonInfoResponse]
-    marks: list[SeasonOverviewResponse]
-
-
-class SeasonalSongResponse(BaseModel):
-    file_id: str
-    season: str
-    status: str
-    source: str
-    reason: str
-    score: float | None
-    title: str
-    artist: str
-    album: str
-    path: str
-
-
-class SeasonalPageResponse(BaseModel):
-    total: int
-    songs: list[SeasonalSongResponse]
-
-
-class SeasonalScanResponse(BaseModel):
-    songs_read: int
-    suggested: list[SeasonOverviewResponse]
-    sound_note: str
-
-
-class DecideRequest(BaseModel):
-    """A decision about songs: mark for a season, accept, reject, put back to review, or forget."""
-
-    song_ids: list[str] = Field(min_length=1, max_length=SEASONAL_BULK_MAX)
-    decision: Literal["mark", "confirm", "reject", "suggest", "clear"]
-    season: Season | None = None
-
-
-class DecisionResponse(BaseModel):
-    changed_songs: int
-    unchanged_songs: int
-
-
-class ConfirmAllRequest(BaseModel):
-    season: Season
-    source: Source | None = None
-
-
-class ConfirmAllResponse(BaseModel):
-    changed_songs: int
 
 
 @router.get("", dependencies=[Depends(verify_session)])

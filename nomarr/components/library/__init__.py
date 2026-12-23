@@ -50,6 +50,7 @@ from .scan_absence_comp import (
     scope_uninspected,
 )
 from .scan_lifecycle_comp import (
+    ScanProgressThrottle,
     check_interrupted_scan,
     get_library_scan_histories,
     get_scanning_library_ids,
@@ -62,10 +63,10 @@ from .search_files_comp import (
     get_unique_tag_values,
     search_songs,
 )
-from .song_sync_comp import mark_song_processed, save_song_tags
 from .song_tags_comp import get_song_tags_with_path
 
 __all__ = [
+    "ScanProgressThrottle",
     "authorize_absent",
     "bulk_set_not_hydrated",
     "check_interrupted_scan",
@@ -93,14 +94,12 @@ __all__ = [
     "list_watchable_library_records",
     "mark_scan_completed",
     "mark_scan_started",
-    "mark_song_processed",
     "normalize_library_root",
     "remove_deleted_files",
     "resolve_artists",
     "resolve_library_for_scan",
     "resolve_path_within_library",
     "save_folder_record",
-    "save_song_tags",
     "scope_uninspected",
     "search_songs",
     "set_chromaprint",

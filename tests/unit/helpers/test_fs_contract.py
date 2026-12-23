@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import errno
 import os
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -23,6 +23,9 @@ from nomarr.helpers.fs_contract import (
     fact_from_error,
     probe_fact,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 pytestmark = [pytest.mark.unit]
 
@@ -256,7 +259,7 @@ class TestCanonicalize:
     def test_missing_path_non_strict_does_not_raise(self, tmp_path: Path) -> None:
         """strict=False on a missing path returns a Path without raising."""
         result = canonicalize(tmp_path / "missing", strict=False)
-        assert isinstance(result, Path)
+        assert result == (tmp_path / "missing").resolve()
 
 
 class TestFilesystemError:

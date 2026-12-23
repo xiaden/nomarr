@@ -290,7 +290,8 @@ class TestIdentityRoundTrips:
         value = "Électronique/ロック 😀"
         mock_tagging_service.get_tag_songs.return_value = {"songs": [], "total": 0}
         handle = _handle("genre", value)
-        client.get(f"/tag-curation/{handle}/song")
+        response = client.get(f"/tag-curation/{handle}/song")
+        assert response.status_code == 200
         mock_tagging_service.get_tag_songs.assert_called_once_with(
             identity=TagRef(name="genre", value=value, namespace="default"),
             limit=50,

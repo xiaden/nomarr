@@ -358,8 +358,8 @@ def write_file_tags_workflow(
             elif evidence_class == "fingerprint_same" and requested_mode == "database":
                 try:
                     refresh_input = _refresh_input(library_path)
-                    modified_time_ms = int(os.stat(library_path.absolute).st_mtime * 1000)
-                    db.library.refresh_hydrated_song(file_key, refresh_input, modified_time_ms)
+                    fresh = os.stat(library_path.absolute)
+                    db.library.refresh_hydrated_song(file_key, refresh_input, int(fresh.st_mtime * 1000), fresh.st_size)
                     terminal_outcome = cast("RecoveryTerminalOutcome", "refreshed")
                     _release_failed_write(db, file_key, worker_id)
                     return WriteResult(

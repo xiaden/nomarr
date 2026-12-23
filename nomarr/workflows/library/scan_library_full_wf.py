@@ -43,6 +43,7 @@ from nomarr.components.library.scan_absence_comp import (
     scope_uninspected,
 )
 from nomarr.components.library.scan_lifecycle_comp import (
+    ScanProgressThrottle,
     mark_scan_completed,
     resolve_library_for_scan,
     update_scan_progress,
@@ -215,6 +216,7 @@ def scan_library_full_workflow(
         # NOT deleted here. The walk working set uses the exact-folder query
         # because ``scan_folder_files`` reads a single directory non-recursively,
         # so descendant rows are never needed by the walk.
+        folder_progress = ScanProgressThrottle(db, library)
         for folder in all_folders:
             _check_cancelled(stop_event)
             stats["folders_scanned"] += 1
@@ -225,7 +227,7 @@ def scan_library_full_workflow(
                         folder_path=Path(folder.abs_path),
                         library_root=library_root,
                         existing_files=existing_for_folder,
-                        db=db,
+                        library=library,
                     )
 
                     stats["files_updated"] += batch.stats["files_updated"]
@@ -276,7 +278,7 @@ def scan_library_full_workflow(
                         # True moves: a bounded, library-scoped chromaprint lookup
                         # per new file. A live duplicate is never repointed.
                         unmatched: list[dict[str, Any]] = []
-                        fingerprints = fingerprint_new_files(genuine_new, db)
+                        fingerprints = fingerprint_new_files(genuine_new, library)
                         for entry in genuine_new:
                             move = detect_move_for_new_file(
                                 entry,
@@ -344,7 +346,7 @@ def scan_library_full_workflow(
                         # never cleaned up and none of its rows may source a move.
                         unreconciled_folder_paths.add(folder.rel_path)
 
-            update_scan_progress(db, library, progress=stats["files_discovered"])
+            folder_progress.record(stats["files_discovered"])
 
         # Step 6 — Deferred, exact-folder cleanup. Only successfully-walked and
         # vanished folders are eligible; failed folders are never touched. Cleanup

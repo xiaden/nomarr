@@ -27,6 +27,11 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
+from nomarr.helpers.constants.text_search import (
+    VIBE_BACKFILL_WORKER_ID,
+    VIBE_BACKFILL_YIELD_WAIT_SECONDS,
+    VIBE_SAMPLE_RATE,
+)
 from nomarr.helpers.constants.worker_limits import (
     CACHE_IDLE_TIMEOUT_S,
     INTERNAL_CALIBRATION_MIN_FILES,
@@ -53,6 +58,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 HEALTH_FRAME_INTERVAL_S = 3.0  # Send health frame every 3 seconds (faster than 5s staleness check)
 IDLE_SLEEP_S = 1.0  # Sleep when no work available
+BACKFILL_YIELD_POLL_S = 0.25  # How often a GPU worker looks whether the vibe backfill has left the GPU
 # Minimum gap between idle pipeline-completion DB checks per worker. The first idle poll
 # after work (or after start) always checks, so completion is detected promptly.
 IDLE_PIPELINE_CHECK_INTERVAL_S = 30.0
@@ -73,7 +79,7 @@ WORKER_THREAD_ENV = {"OPENBLAS_NUM_THREADS": "1"}
 
 
 @contextlib.contextmanager
-def _worker_thread_env() -> Iterator[None]:
+def worker_thread_env() -> Iterator[None]:
     """Set WORKER_THREAD_ENV while a worker process is spawned, then restore.
 
     Spawned children copy the parent's environment when they start, so this
@@ -89,11 +95,35 @@ def _worker_thread_env() -> Iterator[None]:
             os.environ.pop(name, None)
 
 
+def configure_subprocess_logging() -> None:
+    """Log to logs/nomarr.log and stdout at INFO, as every worker process does."""
+    import logging.handlers
+    import sys
+    from pathlib import Path
+
+    from nomarr.helpers.logging_helper import NomarrLogFilter
+
+    log_format = "%(asctime)s %(levelname)s %(nomarr_identity_tag)s %(nomarr_role_tag)s%(context_str)s%(message)s"
+    log_dir = Path("logs")
+    log_dir.mkdir(exist_ok=True)
+    file_handler = logging.handlers.RotatingFileHandler(
+        log_dir / "nomarr.log", maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
+    )
+    file_handler.setLevel(logging.INFO)
+    file_handler.setFormatter(logging.Formatter(log_format))
+    file_handler.addFilter(NomarrLogFilter())
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setLevel(logging.INFO)
+    console_handler.setFormatter(logging.Formatter(log_format))
+    console_handler.addFilter(NomarrLogFilter())
+    logging.basicConfig(level=logging.INFO, handlers=[file_handler, console_handler], force=True)
+
+
 class _NextSong(NamedTuple):
-    """The song claimed ahead of time, with its decode already running."""
+    """The song claimed ahead of time, with its decode (waveform by sample rate) already running."""
 
     song: SongIdentity
-    audio: Future[LoadAudioMonoResult]
+    audio: Future[dict[int, LoadAudioMonoResult]]
 
 
 def _validate_database_url(database_url: str) -> None:
@@ -362,30 +392,8 @@ class DiscoveryWorker(multiprocessing.Process):
 
     def start(self) -> None:
         """Spawn the worker process with single-threaded BLAS (see WORKER_THREAD_ENV)."""
-        with _worker_thread_env():
+        with worker_thread_env():
             super().start()
-
-    def _configure_subprocess_logging(self) -> None:
-        import logging.handlers
-        import sys
-        from pathlib import Path
-
-        from nomarr.helpers.logging_helper import NomarrLogFilter
-
-        log_format = "%(asctime)s %(levelname)s %(nomarr_identity_tag)s %(nomarr_role_tag)s%(context_str)s%(message)s"
-        log_dir = Path("logs")
-        log_dir.mkdir(exist_ok=True)
-        file_handler = logging.handlers.RotatingFileHandler(
-            log_dir / "nomarr.log", maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
-        )
-        file_handler.setLevel(logging.INFO)
-        file_handler.setFormatter(logging.Formatter(log_format))
-        file_handler.addFilter(NomarrLogFilter())
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setLevel(logging.INFO)
-        console_handler.setFormatter(logging.Formatter(log_format))
-        console_handler.addFilter(NomarrLogFilter())
-        logging.basicConfig(level=logging.INFO, handlers=[file_handler, console_handler], force=True)
 
     def _send_health_frame(self, status: str) -> None:
         if self._health_pipe is None:
@@ -417,7 +425,7 @@ class DiscoveryWorker(multiprocessing.Process):
         from nomarr.helpers.dto.processing_dto import ProcessorConfig
         from nomarr.persistence.db import Database
 
-        self._configure_subprocess_logging()
+        configure_subprocess_logging()
         faulthandler.enable()
         setproctitle.setproctitle(f"nomarr-{self.worker_id}")
         set_stop_event(self._stop_event)
@@ -479,6 +487,25 @@ class DiscoveryWorker(multiprocessing.Process):
         except (OSError, BrokenPipeError) as exc:
             logger.debug("[%s] Failed to send idle frame: %s", self.worker_id, exc)
 
+    def _wait_for_backfill_to_leave_gpu(self, db: Database) -> None:
+        """Wait until the vibe backfill process holds no GPU memory, so the models load into free memory.
+
+        The not-idle frame has gone out before this runs (see ``run``), which is what makes the backfill
+        leave. Gives up after VIBE_BACKFILL_YIELD_WAIT_SECONDS or on a stop request, and goes on.
+        """
+        deadline = internal_s().value + VIBE_BACKFILL_YIELD_WAIT_SECONDS
+        while any(p.worker_id == VIBE_BACKFILL_WORKER_ID for p in db.app.list_vram_promises()):
+            if self._stop_event.is_set():
+                return
+            if internal_s().value >= deadline:
+                logger.warning(
+                    "[%s] The vibe backfill still holds GPU memory after %.0f s; loading the models anyway",
+                    self.worker_id,
+                    VIBE_BACKFILL_YIELD_WAIT_SECONDS,
+                )
+                return
+            time.sleep(BACKFILL_YIELD_POLL_S)
+
     def _warm_onnx_cache(self, db: Database, config: ProcessorConfig) -> ONNXModelCache | None:
         """Warm the ONNX cache and probe GPU VRAM measurements when needed."""
         from nomarr.components.ml.onnx.ml_cache import ONNXModelCache as _ONNXModelCache
@@ -486,6 +513,8 @@ class DiscoveryWorker(multiprocessing.Process):
         from nomarr.components.platform.resource_monitor_comp import check_nvidia_gpu_capability
 
         try:
+            if self.prefer_gpu:
+                self._wait_for_backfill_to_leave_gpu(db)
             if self.prefer_gpu and check_nvidia_gpu_capability() and not has_model_vram_measurements(db):
                 logger.info("[%s] Running per-model VRAM probe...", self.worker_id)
                 probe_all_models(db, config.models_dir)
@@ -556,7 +585,7 @@ class DiscoveryWorker(multiprocessing.Process):
         onnx_cache: ONNXModelCache | None,
         pending_write: Future[None] | None,
         write_executor: ThreadPoolExecutor,
-        audio: Future[LoadAudioMonoResult] | None = None,
+        audio: Future[dict[int, LoadAudioMonoResult]] | None = None,
     ) -> tuple[Future[None] | None, bool]:
         """Process a claimed file and schedule any deferred database writes."""
         import sys
@@ -653,8 +682,10 @@ class DiscoveryWorker(multiprocessing.Process):
         Decoding releases the GIL, so the next song's decode overlaps the current
         song's mel, inference and writes instead of following them.
         """
-        from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono
+        from nomarr.components.library.library_song_query_comp import stored_chromaprint
+        from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono_rates
         from nomarr.components.workers.worker_discovery_comp import discover_and_claim_file, release_claim
+        from nomarr.workflows.processing.process_file_wf import song_needs_vibe_vector
 
         if onnx_cache is None or self._stop_event.is_set():
             return None
@@ -665,12 +696,15 @@ class DiscoveryWorker(multiprocessing.Process):
         if song_value is None:
             release_claim(db, song, self.worker_id)
             return None
-        sample_rate = next(iter(onnx_cache.backbones.values())).preprocess_params.sample_rate
+        rates = [next(iter(onnx_cache.backbones.values())).preprocess_params.sample_rate]
+        # The 32 kHz decode for the vibe vector rides along in the same pass, only for a song that needs one.
+        if song_needs_vibe_vector(db, song, onnx_cache, fingerprint_stored=bool(stored_chromaprint(db, song))):
+            rates.append(VIBE_SAMPLE_RATE)
 
-        def timed_decode() -> LoadAudioMonoResult:
+        def timed_decode() -> dict[int, LoadAudioMonoResult]:
             started = internal_ms().value
             try:
-                return load_audio_mono(song_value.path, sample_rate)
+                return load_audio_mono_rates(song_value.path, rates)
             finally:
                 self._record_time("decode", internal_ms().value - started)
 
@@ -752,7 +786,7 @@ class DiscoveryWorker(multiprocessing.Process):
                     self._current_status = "healthy"
                     logger.info("[%s] Recovery window expired, resuming work", self.worker_id)
 
-                audio: Future[LoadAudioMonoResult] | None = None
+                audio: Future[dict[int, LoadAudioMonoResult]] | None = None
                 song: SongIdentity | None
                 if ahead:
                     song, audio = ahead.popleft()
@@ -784,6 +818,8 @@ class DiscoveryWorker(multiprocessing.Process):
                 self._record_time("headroom", internal_ms().value - loop_started)
                 if recovering_until is not None:
                     continue
+                # The not-idle frame above (or, for a worker that never reported idle, the supervisor's
+                # default) already tells the backfill to leave the GPU; the warm-up waits for that.
                 if not cache_warmed:
                     logger.debug("[%s] Warming ONNX model cache...", self.worker_id)
                     onnx_cache = self._warm_onnx_cache(db, config)

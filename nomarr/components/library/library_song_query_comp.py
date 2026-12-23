@@ -366,6 +366,11 @@ def get_folder_rel_paths(db: Database, library: Library) -> set[str]:
     return {folder.path for folder in db.library.list_folders_for_library(library) if isinstance(folder.path, str)}
 
 
+def get_song_stat_facts(db: Database, library: Library) -> dict[str, tuple[int, int]]:
+    """Return ``normalized_path -> (modified_time, file_size)`` for every song of one library (one light query)."""
+    return db.library.list_song_stat_facts(library)
+
+
 # ─────────────────────────────────────────────────────────────────────────
 # Single-song semantic lookups
 # ─────────────────────────────────────────────────────────────────────────
@@ -781,10 +786,11 @@ def clear_library_data(db: Database) -> None:
 
 
 def stored_chromaprint(db: Database, song: SongIdentity) -> str | None:
-    """The song's stored fingerprint, or ``None`` (none yet, unknown song, or cleared by a rescan).
+    """The song's stored fingerprint, or ``None`` (none yet, or unknown song).
 
-    A scan clears the fingerprint when it updates a changed file, and stores one for each
-    file it adds, so a stored value always belongs to the file as it is now.
+    The scan stores one for each file it adds and keeps it when it re-reads a changed file's
+    tags. A file whose audio another app replaced is found by the tag writer, which compares
+    fingerprints and re-imports it as a new song, so a stored value stands for the song's audio.
     """
     row = db.library.get_song(song)
     return row.chromaprint if row is not None and row.chromaprint else None

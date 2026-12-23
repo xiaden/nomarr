@@ -122,14 +122,16 @@ def test_the_tag_reader_pauses_after_the_song_in_hand_and_resumes() -> None:
         claimed.append(1)
         return object() if len(claimed) == 1 else None
 
-    def process(_db: object, _song: object) -> None:
+    def extract(_db: object, _song: object) -> object:
         in_hand.set()
         release.wait(5)
+        return object()
 
     with (
         patch.object(module, "discover_and_claim_file_for_tags", side_effect=claim),
-        patch.object(module, "_process_file", side_effect=process),
-        patch.object(module, "release_claim"),
+        patch.object(module, "_extract_hydrate_input", side_effect=extract),
+        patch.object(module, "_hydrate_batch", return_value=1),
+        patch.object(module, "release_claims_for_worker"),
         patch.object(module, "IDLE_SLEEP_S", 0.01),
     ):
         worker = module.TagExtractionWorker(db=MagicMock())

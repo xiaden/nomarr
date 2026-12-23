@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from nomarr.facades.seasonal import SeasonalFacade
     from nomarr.facades.song_mix import SongMixFacade
     from nomarr.facades.tagging import TaggingFacade
+    from nomarr.facades.text_search import TextSearchFacade
     from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
     from nomarr.facades.vector_search import VectorSearchFacade
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -219,6 +220,16 @@ def get_song_mix_service() -> SongMixFacade:
     if not service:
         raise HTTPException(status_code=503, detail="Song mixes not available")
     return cast("SongMixFacade", service)
+
+
+def get_text_search_service() -> TextSearchFacade:
+    """Get TextSearchFacade instance (text search)."""
+    from nomarr.app import application
+
+    service = application.services.get("text_search")
+    if not service:
+        raise HTTPException(status_code=503, detail="Text search not available")
+    return cast("TextSearchFacade", service)
 
 
 def get_vector_search_service() -> VectorSearchFacade:

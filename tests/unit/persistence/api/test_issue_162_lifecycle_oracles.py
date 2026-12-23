@@ -127,15 +127,16 @@ def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.
     transitioned: list[object] = []
 
     monkeypatch.setattr(worker, "discover_and_claim_file_for_tags", lambda *_: next(discover_calls))
+    monkeypatch.setattr(worker, "_extract_hydrate_input", lambda *_: object())
     monkeypatch.setattr(
         worker,
-        "_process_file",
+        "_hydrate_batch",
         lambda *_: (_ for _ in ()).throw(
             LibraryOperationConflict("hydration", scan_state="scanned", tag_write_state="writing")
         ),
     )
     monkeypatch.setattr(worker, "transition_song_state", lambda *args: transitioned.append(args))
-    monkeypatch.setattr(worker, "release_claim", lambda *_: None)
+    monkeypatch.setattr(worker, "release_claims_for_worker", lambda *_: 0)
     monkeypatch.setattr(stop_event, "wait", lambda *_: stop_event.set())
 
     instance = worker.TagExtractionWorker(MagicMock(), stop_event=stop_event)

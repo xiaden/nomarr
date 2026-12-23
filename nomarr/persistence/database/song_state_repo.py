@@ -54,6 +54,14 @@ def _library_songs_in_states(
     return condition
 
 
+def _library_songs_in_all_states(songs: Table, library_id: int, states: Sequence[str]) -> ColumnElement[bool]:
+    """The library's songs that are in every one of *states*."""
+    condition = songs.c.library_id == library_id
+    for state in states:
+        condition = and_(condition, songs.c.id.in_(_song_ids_in_states([state])))
+    return condition
+
+
 def next_song_in_state_statement(
     state: str,
     *,
@@ -264,11 +272,22 @@ class SongStateRepository:
     def count_library_songs_in_all_states(self, library_id: int, states: Sequence[str]) -> int:
         """Count the library's songs that are in every one of *states* (one COUNT, no rows loaded)."""
         songs = cast("Table", Song.__table__)
-        condition = songs.c.library_id == library_id
-        for state in states:
-            condition = and_(condition, songs.c.id.in_(_song_ids_in_states([state])))
         with map_persistence_exceptions(self._session):
-            return int(self._session.execute(select(func.count()).select_from(songs).where(condition)).scalar() or 0)
+            stmt = (
+                select(func.count()).select_from(songs).where(_library_songs_in_all_states(songs, library_id, states))
+            )
+            return int(self._session.execute(stmt).scalar() or 0)
+
+    def list_library_song_paths_in_all_states(self, library_id: int, states: Sequence[str]) -> list[str]:
+        """Paths of the library's songs that are in every one of *states*, by normalized path (one query)."""
+        songs = cast("Table", Song.__table__)
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(songs.c.path)
+                .where(_library_songs_in_all_states(songs, library_id, states), songs.c.path != "")
+                .order_by(songs.c.normalized_path)
+            )
+            return [row[0] for row in self._session.execute(stmt).all()]
 
     def count_songs_in_state(self, state: str) -> int:
         """Count songs assigned to *state*."""

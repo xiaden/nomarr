@@ -11,7 +11,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from nomarr.helpers.dataclasses.app_dataclasses import (
@@ -27,8 +26,6 @@ from nomarr.persistence.api.application import AppDb
 from nomarr.persistence.database.app_repo import AppRepository
 from nomarr.persistence.database.pipeline_repo import PipelineRepository
 from nomarr.persistence.database.song_state_repo import SongStateRepository
-from nomarr.persistence.models.base import Base
-from nomarr.persistence.models.vram_promise import VramPromise as VramPromiseModel
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -69,34 +66,19 @@ def app_db(
 
 
 @pytest.fixture
-def sqlite_app_db() -> AppDb:
-    """End-to-end ``AppDb`` backed by a real in-memory SQLite engine.
+def pg_app_db(pg_session: Session) -> AppDb:
+    """End-to-end ``AppDb`` on the real PostgreSQL session.
 
-    Only the ``vram_promises`` table is created (its columns are all
-    portable — no JSONB, so no PostgreSQL-specific type patching is
-    needed). The other repositories are mocked because the VRAM promise
-    path exercises the real repo SQL layer, which is what catches bugs
-    like the missing-``id`` insert failure.
+    The VRAM promise path exercises the real repo SQL layer, which is what
+    catches bugs like the missing-``id`` insert failure; the other repositories
+    are mocked. The session rolls back at the end of each test.
     """
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine, tables=[VramPromiseModel.__table__])
-    conn = engine.connect()
-    conn.begin()
-    conn.begin_nested()
-    session = Session(bind=conn)
-    app_db = AppDb(
-        session=session,
-        app_repo=AppRepository(session),
+    return AppDb(
+        session=pg_session,
+        app_repo=AppRepository(pg_session),
         song_state_repo=MagicMock(spec=SongStateRepository),
         pipeline_repo=MagicMock(spec=PipelineRepository),
     )
-    try:
-        yield app_db
-    finally:
-        session.close()
-        conn.rollback()
-        conn.close()
-        engine.dispose()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -149,11 +131,12 @@ def _removal_request() -> ClaimRemovalRequest:
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+@pytest.mark.requires_database
 class TestAppDbVramPromiseMethods:
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
-    def test_promise_vram_inserts_end_to_end(self, sqlite_app_db: AppDb) -> None:
-        sqlite_app_db.promise_vram(
+    def test_promise_vram_inserts_end_to_end(self, pg_app_db: AppDb) -> None:
+        pg_app_db.promise_vram(
             worker_id="worker:1",
             pid=999,
             model_path="/models/a.onnx",
@@ -162,7 +145,7 @@ class TestAppDbVramPromiseMethods:
             used_mb=1000.0,
         )
 
-        promises = sqlite_app_db.list_vram_promises()
+        promises = pg_app_db.list_vram_promises()
         assert promises == [
             VramPromise(
                 worker_id="worker:1",
@@ -176,8 +159,8 @@ class TestAppDbVramPromiseMethods:
 
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
-    def test_release_vram_removes_promise_end_to_end(self, sqlite_app_db: AppDb) -> None:
-        sqlite_app_db.promise_vram(
+    def test_release_vram_removes_promise_end_to_end(self, pg_app_db: AppDb) -> None:
+        pg_app_db.promise_vram(
             worker_id="worker:1",
             pid=1,
             model_path="/models/a.onnx",
@@ -185,7 +168,7 @@ class TestAppDbVramPromiseMethods:
             total_mb=8000.0,
             used_mb=1000.0,
         )
-        sqlite_app_db.promise_vram(
+        pg_app_db.promise_vram(
             worker_id="worker:1",
             pid=2,
             model_path="/models/a.onnx",
@@ -193,7 +176,7 @@ class TestAppDbVramPromiseMethods:
             total_mb=8000.0,
             used_mb=1000.0,
         )
-        sqlite_app_db.promise_vram(
+        pg_app_db.promise_vram(
             worker_id="worker:2",
             pid=3,
             model_path="/models/b.onnx",
@@ -202,21 +185,21 @@ class TestAppDbVramPromiseMethods:
             used_mb=1000.0,
         )
 
-        sqlite_app_db.release_vram(worker_id="worker:1", model_path="/models/a.onnx")
+        pg_app_db.release_vram(worker_id="worker:1", model_path="/models/a.onnx")
 
-        remaining = sqlite_app_db.list_vram_promises()
+        remaining = pg_app_db.list_vram_promises()
         assert len(remaining) == 1
         assert remaining[0].worker_id == "worker:2"
 
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
-    def test_release_all_for_worker_removes_matching_end_to_end(self, sqlite_app_db: AppDb) -> None:
+    def test_release_all_for_worker_removes_matching_end_to_end(self, pg_app_db: AppDb) -> None:
         for worker_id, model_path in (
             ("worker:1", "/models/a.onnx"),
             ("worker:1", "/models/b.onnx"),
             ("worker:2", "/models/c.onnx"),
         ):
-            sqlite_app_db.promise_vram(
+            pg_app_db.promise_vram(
                 worker_id=worker_id,
                 pid=1,
                 model_path=model_path,
@@ -225,9 +208,9 @@ class TestAppDbVramPromiseMethods:
                 used_mb=1000.0,
             )
 
-        sqlite_app_db.release_all_for_worker(worker_id="worker:1")
+        pg_app_db.release_all_for_worker(worker_id="worker:1")
 
-        remaining = sqlite_app_db.list_vram_promises()
+        remaining = pg_app_db.list_vram_promises()
         assert len(remaining) == 1
         assert remaining[0].worker_id == "worker:2"
 

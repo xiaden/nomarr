@@ -13,7 +13,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.reconciliation_comp import (
-    release_claim,
     set_file_written,
 )
 from nomarr.helpers.constants.file_states import (
@@ -168,30 +167,3 @@ class TestSetFileWritten:
             STATE_NOT_WRITTEN,
             STATE_WRITTEN,
         )
-
-
-class TestReleaseClaim:
-    """Tests for ``release_claim``."""
-
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_releases_claim_via_app_api(self) -> None:
-        mock_db = _make_mock_db()
-        identity = _identity("song-123.mp3")
-
-        release_claim(mock_db, identity, "worker:reconcile:0")
-
-        mock_db.app.remove_claim.assert_called_once_with(
-            WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
-        )
-
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_does_not_change_state_edges(self) -> None:
-        mock_db = _make_mock_db()
-
-        release_claim(mock_db, _identity("song-123.mp3"), "worker:reconcile:0")
-
-        mock_db.app.song_state_membership.assert_not_called()

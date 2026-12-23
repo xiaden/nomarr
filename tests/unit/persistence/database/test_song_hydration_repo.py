@@ -224,6 +224,7 @@ def _key(row: dict) -> tuple[str, str, str]:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestHydrateSong:
     """Single-song hydrate_song behavior."""
 
@@ -312,6 +313,7 @@ class TestHydrateSong:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestHydrateSongsBatch:
     """Batch hydration: bounded statements + contract edge cases."""
 
@@ -437,6 +439,7 @@ class TestHydrateSongsBatch:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestHydrateSongRollback:
     """Injected failures must roll back the entire unit — no partial writes."""
 
@@ -525,12 +528,13 @@ class TestHydrateSongRollback:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestHydrateIdempotencyGaps:
     """Idempotency gaps not already covered by the existing suite."""
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     def test_empty_no_tag_input_transitions_state_without_tag_writes(self, pg_session) -> None:
-        """Empty/no-tag input: no tag writes, but state still transitions."""
+        """Empty/no-tag input: the song ends with no tags, and state still transitions."""
         state_repo = SongStateRepository(pg_session)
         state_repo.bootstrap_states([])
         _, song_id = _create_library_and_song(pg_session)
@@ -541,7 +545,6 @@ class TestHydrateIdempotencyGaps:
             _make_input(entity_tags={}, metadata_cache={}, duration_seconds=None),
         )
 
-        # No tag writes at all.
         assert _song_tags(pg_session, song_id) == set()
         # But the song still transitions to hydrated.
         states = state_repo.get_song_states(song_id)
@@ -551,6 +554,7 @@ class TestHydrateIdempotencyGaps:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestHydrateBatchBoundedBulk:
     """Bounded-bulk performance across more than one chunk."""
 
@@ -622,6 +626,7 @@ class TestHydrateBatchBoundedBulk:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestHydrateStaleLocator:
     """A deleted song's locator misses — no resurrection (boundary proof)."""
 
@@ -660,6 +665,7 @@ def _seed_owner_tags(session, song_id: int) -> None:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestRehydrationKeepsOwnerTags:
     """Hydration replaces what it owns (file source metadata, entities); the mood owner's tags stay."""
 
@@ -699,7 +705,11 @@ class TestRehydrationKeepsOwnerTags:
         _, song_id = _create_library_and_song(pg_session)
         _seed_owner_tags(pg_session, song_id)
 
-        _build_repo(pg_session).refresh_hydrated_song(_locator(pg_session, song_id), _make_input(), 2000)
+        _build_repo(pg_session).refresh_hydrated_song(_locator(pg_session, song_id), _make_input(), 2000, 4321)
+
+        # The time and size a scan compares are stored together, or the next scan reads the file again.
+        row = pg_session.execute(select(Song.modified_time, Song.file_size).where(Song.id == song_id)).one()
+        assert tuple(row) == (2000, 4321)
 
         assert _song_tags(pg_session, song_id) >= self._OWNER
         assert ("nom:nom_version", "1.0.0") not in _song_tags(pg_session, song_id)

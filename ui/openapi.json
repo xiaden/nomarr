@@ -9108,6 +9108,230 @@
     "title": "TemplateSummaryItemResponse",
     "type": "object"
    },
+   "TextSearchBackfill": {
+    "description": "Progress of the background work that makes the song vectors.",
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the last run failed, if it did",
+      "title": "Error"
+     },
+     "gave_up": {
+      "description": "Only in mode on: automatic runs stopped after repeated failures; Build starts them again",
+      "title": "Gave Up",
+      "type": "boolean"
+     },
+     "mode": {
+      "description": "not_started: nobody has pressed Build, so nothing starts by itself. on: Build was pressed; Nomarr makes missing vectors by itself, also after a restart. stopped: Stop was pressed; nothing starts by itself until the next Build, also after a restart",
+      "enum": [
+       "not_started",
+       "on",
+       "stopped"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "skipped": {
+      "description": "Songs this run could not read",
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "waiting_for_analysis": {
+      "description": "The run is waiting for the analysis of songs to finish",
+      "title": "Waiting For Analysis",
+      "type": "boolean"
+     },
+     "waiting_retry": {
+      "description": "Only in mode on: a run failed and an automatic retry is waiting for its time",
+      "title": "Waiting Retry",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "running",
+     "waiting_for_analysis",
+     "done",
+     "total",
+     "skipped",
+     "error",
+     "gave_up",
+     "waiting_retry",
+     "mode"
+    ],
+    "title": "TextSearchBackfill",
+    "type": "object"
+   },
+   "TextSearchBackfillStarted": {
+    "description": "Whether a run started (false: one is already running, or text search is not installed).",
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "TextSearchBackfillStarted",
+    "type": "object"
+   },
+   "TextSearchRequest": {
+    "description": "A description of how the music should sound, and how many songs to return.",
+    "properties": {
+     "limit": {
+      "default": 50,
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "mood": {
+      "anyOf": [
+       {
+        "enum": [
+         "happy",
+         "sad",
+         "aggressive",
+         "relaxed",
+         "party",
+         "danceable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Keep only songs that carry this mood",
+      "title": "Mood"
+     },
+     "query": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "TextSearchRequest",
+    "type": "object"
+   },
+   "TextSearchResponse": {
+    "description": "The matching songs, best first.",
+    "properties": {
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/TextSearchSong"
+      },
+      "title": "Songs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "songs"
+    ],
+    "title": "TextSearchResponse",
+    "type": "object"
+   },
+   "TextSearchSong": {
+    "description": "One matching song.",
+    "properties": {
+     "album": {
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "file_id": {
+      "description": "Opaque SongLocator token",
+      "title": "File Id",
+      "type": "string"
+     },
+     "score": {
+      "description": "Cosine similarity of the song's sound to the description",
+      "title": "Score",
+      "type": "number"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_id",
+     "title",
+     "artist",
+     "album",
+     "score"
+    ],
+    "title": "TextSearchSong",
+    "type": "object"
+   },
+   "TextSearchStatus": {
+    "description": "Whether text search can answer, and what is left to prepare.",
+    "properties": {
+     "build": {
+      "$ref": "#/components/schemas/TextSearchBackfill"
+     },
+     "installed": {
+      "description": "The vibe model is part of this install",
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "missing": {
+      "description": "Songs without a current vector that an automatic run will still try",
+      "title": "Missing",
+      "type": "integer"
+     },
+     "ready": {
+      "description": "At least one song can be found",
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "unreadable": {
+      "description": "Songs without a vector whose file could not be read (not counted in missing)",
+      "title": "Unreadable",
+      "type": "integer"
+     },
+     "with_vector": {
+      "title": "With Vector",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "installed",
+     "ready",
+     "missing",
+     "unreadable",
+     "with_vector",
+     "build"
+    ],
+    "title": "TextSearchStatus",
+    "type": "object"
+   },
    "TrackDescriptorResponse": {
     "description": "Portable track descriptor for plugin-side Navidrome resolution.",
     "properties": {
@@ -18142,6 +18366,134 @@
     "summary": "Web Show Tags",
     "tags": [
      "Tag"
+    ]
+   }
+  },
+  "/api/web/text-search": {
+   "post": {
+    "description": "The songs whose sound is closest to the description, best first.",
+    "operationId": "text_search_api_web_text_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TextSearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TextSearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Text Search",
+    "tags": [
+     "Text search"
+    ]
+   }
+  },
+  "/api/web/text-search/backfill": {
+   "post": {
+    "description": "Build: make the missing song vectors now, and from then on keep them up to date by itself (mode on).",
+    "operationId": "text_search_backfill_api_web_text_search_backfill_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TextSearchBackfillStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Text Search Backfill",
+    "tags": [
+     "Text search"
+    ]
+   }
+  },
+  "/api/web/text-search/backfill/stop": {
+   "post": {
+    "description": "Stop: end the running backfill after the song it is on; nothing starts by itself until the next Build.",
+    "operationId": "text_search_backfill_stop_api_web_text_search_backfill_stop_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TextSearchBackfillStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Text Search Backfill Stop",
+    "tags": [
+     "Text search"
+    ]
+   }
+  },
+  "/api/web/text-search/status": {
+   "get": {
+    "description": "Whether text search is installed and ready, and how far the song vectors are.",
+    "operationId": "text_search_status_api_web_text_search_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TextSearchStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Text Search Status",
+    "tags": [
+     "Text search"
     ]
    }
   },

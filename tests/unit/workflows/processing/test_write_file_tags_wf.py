@@ -456,6 +456,7 @@ class TestWriteFileTagsWorkflow:
         assert result.success is True
         assert result.terminal_outcome == "refreshed"
         workflow.db.library.refresh_hydrated_song.assert_called_once()
+        assert workflow.db.library.refresh_hydrated_song.call_args.args[2:] == (2000, 100)  # time and size
         workflow.writer_cls.return_value.write_safe.assert_called_once()
 
     @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")

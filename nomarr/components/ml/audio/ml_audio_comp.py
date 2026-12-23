@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import numpy as np
 
     from nomarr.helpers.dto.path_dto import LibraryPath
@@ -41,6 +43,26 @@ def set_stop_event(event: Any) -> None:
     _stop_event = event
 
 
+def _checked_path(path: LibraryPath | str) -> str:
+    """The absolute path to decode.
+
+    Raises:
+        ValueError: If a LibraryPath is invalid.
+        AudioLoadShutdownError: If shutdown was requested before loading.
+    """
+    if isinstance(path, str):
+        path_str = path
+    else:
+        if not path.is_valid():
+            msg = f"Cannot load audio from invalid path ({path.status}): {path.absolute} - {path.reason}"
+            raise ValueError(msg)
+        path_str = str(path.absolute)
+
+    if _stop_event is not None and _stop_event.is_set():
+        raise AudioLoadShutdownError("Shutdown requested before audio load")
+    return path_str
+
+
 def load_audio_mono(path: LibraryPath | str, target_sr: int = 16000) -> LoadAudioMonoResult:
     """Load an audio file as mono float32 in [-1, 1] at target_sr.
 
@@ -61,16 +83,7 @@ def load_audio_mono(path: LibraryPath | str, target_sr: int = 16000) -> LoadAudi
         AudioLoadCrashError: If the file cannot be decoded.
 
     """
-    if isinstance(path, str):
-        path_str = path
-    else:
-        if not path.is_valid():
-            msg = f"Cannot load audio from invalid path ({path.status}): {path.absolute} - {path.reason}"
-            raise ValueError(msg)
-        path_str = str(path.absolute)
-
-    if _stop_event is not None and _stop_event.is_set():
-        raise AudioLoadShutdownError("Shutdown requested before audio load")
+    path_str = _checked_path(path)
 
     try:
         import essentia.standard as _estd  # lazy import
@@ -84,7 +97,54 @@ def load_audio_mono(path: LibraryPath | str, target_sr: int = 16000) -> LoadAudi
         duration = float(len(audio)) / float(sr) if sr > 0 else 0.0
         return LoadAudioMonoResult(waveform=audio, sample_rate=sr, duration=duration)
 
-    except (AudioLoadShutdownError, ValueError):
+    except AudioLoadShutdownError, ValueError:
+        raise
+    except (RuntimeError, OSError) as exc:
+        raise AudioLoadCrashError(f"Failed to decode audio: {path_str}") from exc
+
+
+def load_audio_mono_rates(path: LibraryPath | str, target_rates: Sequence[int]) -> dict[int, LoadAudioMonoResult]:
+    """Decode a file once and give its mono waveform at each of target_rates.
+
+    Does what MonoLoader does inside (AudioLoader, MonoMixer, Resample at quality 4), but runs the
+    decode and the mix once for all rates, so the result for a rate is the same as ``load_audio_mono``
+    gives for it. A rate the file already has is not resampled.
+
+    The first rate is the one the caller cannot do without. If resampling to a later rate fails, that rate is
+    left out of the result and the caller does without it, so a fault on an extra rate never fails the song.
+
+    Raises:
+        ValueError: If LibraryPath is invalid.
+        AudioLoadShutdownError: If shutdown was requested before loading.
+        AudioLoadCrashError: If the file cannot be decoded.
+
+    """
+    path_str = _checked_path(path)
+    try:
+        import essentia.standard as _estd  # lazy import
+
+        stereo, source_rate, channels, *_ = _estd.AudioLoader(filename=path_str)()
+        source_rate = int(source_rate)
+        mono: np.ndarray = _estd.MonoMixer(type="mix")(stereo, channels)
+        del stereo  # the largest buffer (two channels); the rates only need the mix
+        results: dict[int, LoadAudioMonoResult] = {}
+        for rate in dict.fromkeys(int(r) for r in target_rates):
+            try:
+                audio: np.ndarray = (
+                    mono
+                    if rate == source_rate
+                    else _estd.Resample(inputSampleRate=source_rate, outputSampleRate=rate, quality=4)(mono)
+                )
+            except RuntimeError, OSError:
+                if not results:
+                    raise
+                logger.warning("[audio] Could not resample %s to %d Hz; going on without that rate", path_str, rate)
+                continue
+            duration = float(len(audio)) / float(rate) if rate > 0 else 0.0
+            results[rate] = LoadAudioMonoResult(waveform=audio, sample_rate=rate, duration=duration)
+        return results
+
+    except AudioLoadShutdownError, ValueError:
         raise
     except (RuntimeError, OSError) as exc:
         raise AudioLoadCrashError(f"Failed to decode audio: {path_str}") from exc

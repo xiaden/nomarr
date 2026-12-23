@@ -11,7 +11,7 @@ import logging
 import os
 import sys
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import nomarr.components.ml.resources.ml_vram_coordinator_comp as _coordinator
 import nomarr.components.ml.resources.ml_worker_context_comp as _worker_ctx
@@ -62,7 +62,7 @@ class BaseONNXModel(ABC):
     # Extra CUDA provider options for this model's sessions (none by default).
     cuda_options: ClassVar[Mapping[str, object]] = {}
 
-    def _session_options(self) -> dict[str, Mapping[str, object]]:
+    def _session_options(self) -> dict[str, Any]:
         """Keyword arguments for ``create_session``: the model's CUDA options, when it has any."""
         return {"cuda_options": self.cuda_options} if self.cuda_options else {}
 

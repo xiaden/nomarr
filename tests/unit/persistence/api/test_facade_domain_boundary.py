@@ -272,6 +272,7 @@ class TestForwarderDomainIdentity:
         # LibraryDb is the intent facade itself; methods are exposed directly.
         result = db.get_tag(TagRef(name="artist", value="X"))
         assert isinstance(result, TagRef), "spec: forwarder get_tag must accept/return TagRef"
+        assert (result.name, result.value) == ("artist", "X")
 
 
 # ── positive contract tests on the newly-defined domain commands ────────────

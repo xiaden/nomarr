@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal, cast
 
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
 from nomarr.components.navidrome.descriptor_match_comp import (
-    descriptor_for_locator,
+    descriptors_for_locators,
     resolve_seed_descriptors_to_files,
 )
 from nomarr.components.navidrome.genre_family_comp import DEFAULT_GENRE_FAMILIES
@@ -20,6 +20,7 @@ from nomarr.components.navidrome.subsonic_client_comp import SubsonicClient
 from nomarr.components.navidrome.templates_comp import generate_template_files, get_template_summary
 from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
+from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
 from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_DEFAULT, GENRE_PLAYLISTS_MAX
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
@@ -482,11 +483,12 @@ class NavidromeFacade:
         tokens, ``missing_songs`` for well-formed tokens naming no library or song.
         An error while building a descriptor propagates.
         """
+        libraries: dict[str, LibraryIdentity | None] = {}
         token_by_locator: dict[SongIdentity, str] = {}
         refused = missing = 0
         for token in dict.fromkeys(file_ids):
             try:
-                locator = self._locator_for_token(token)
+                locator = self._locator_for_token(token, libraries)
             except SongLocatorFormatError:
                 refused += 1
                 continue
@@ -495,9 +497,15 @@ class NavidromeFacade:
                 continue
             token_by_locator.setdefault(locator, token)
 
+        # Chunked so one read never binds more parameters than the database allows.
+        found: dict[SongIdentity, TrackDescriptor] = {}
+        locators = list(token_by_locator)
+        for start in range(0, len(locators), SONG_RESOLVE_BATCH):
+            found.update(descriptors_for_locators(self._db, locators[start : start + SONG_RESOLVE_BATCH]))
+
         descriptors: dict[str, TrackDescriptor] = {}
         for locator, token in token_by_locator.items():
-            descriptor = descriptor_for_locator(self._db, locator)
+            descriptor = found.get(locator)
             if descriptor is None:
                 missing += 1
             else:
@@ -508,15 +516,22 @@ class NavidromeFacade:
         """``resolve_descriptor_to_token`` for many descriptors in input order, reading the library in batches."""
         return [token for token, _status in resolve_seed_descriptors_to_files(self._db, descriptors)]
 
-    def _locator_for_token(self, token: str) -> SongIdentity | None:
-        """Strictly decode a locator token and resolve its owning library (None when the library is unknown)."""
+    def _locator_for_token(self, token: str, libraries: dict[str, LibraryIdentity | None]) -> SongIdentity | None:
+        """Strictly decode a locator token and resolve its owning library (None when the library is unknown).
+
+        ``libraries`` caches each library UUID's identity so a batch reads every library once.
+        """
         payload = decode_song_locator(token)  # SongLocatorFormatError for a malformed token
-        library = self._db.library.get_library_by_uuid(payload.library_uuid)
-        if library is None:
-            return None
-        identity = LibraryIdentity(
-            library_uuid=library.library_uuid or payload.library_uuid,
-            name=library.name,
-            root_path=library.root_path,
-        )
-        return SongIdentity(library=identity, normalized_path=payload.path)
+        if payload.library_uuid not in libraries:
+            library = self._db.library.get_library_by_uuid(payload.library_uuid)
+            libraries[payload.library_uuid] = (
+                None
+                if library is None
+                else LibraryIdentity(
+                    library_uuid=library.library_uuid or payload.library_uuid,
+                    name=library.name,
+                    root_path=library.root_path,
+                )
+            )
+        identity = libraries[payload.library_uuid]
+        return None if identity is None else SongIdentity(library=identity, normalized_path=payload.path)

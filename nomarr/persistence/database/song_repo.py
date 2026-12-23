@@ -453,9 +453,11 @@ class SongRepository:
             self._session.commit()
             return updated
 
-    def update_song_modified_time(self, song_id: int, modified_time: int) -> None:
-        """Update a song mtime inside a caller-owned unit of work."""
-        self._session.execute(update(_T).where(_T.c.id == song_id).values(modified_time=modified_time))
+    def update_song_stat_facts(self, song_id: int, modified_time: int, file_size: int) -> None:
+        """Update a song's mtime and size inside a caller-owned unit of work."""
+        self._session.execute(
+            update(_T).where(_T.c.id == song_id).values(modified_time=modified_time, file_size=file_size)
+        )
 
     def update_song_metadata_fields(self, song_id: int, fields: dict[str, Any]) -> None:
         """Update ONLY the supplied metadata-cache fields on a song row.
@@ -562,6 +564,22 @@ class SongRepository:
                 delete_by_key(_T, song_id, session=self._session)
             self._session.commit()
 
+    def delete_songs_by_paths(self, library_id: int, paths: list[str]) -> int:
+        """Delete a library's songs whose physical ``path`` is in *paths*; return how many.
+
+        One ``DELETE`` over ``uq_songs_library_path`` and one commit for the whole
+        list, however long it is (callers chunk it). FK CASCADE removes derived
+        rows exactly as :meth:`delete_song` does. Paths that match no row are skipped.
+        """
+        with map_persistence_exceptions(self._session):
+            if not paths:
+                return 0
+            stmt = delete(_T).where(_T.c.library_id == library_id, _T.c.path.in_(paths)).returning(_T.c.id)
+            with self._session.begin_nested():
+                removed = len(self._session.execute(stmt).fetchall())
+            self._session.commit()
+            return removed
+
     # ── filtered queries ────────────────────────────────────────
 
     def get_songs_by_ids(self, song_ids: list[int]) -> list[SongRow]:
@@ -597,6 +615,12 @@ class SongRepository:
                 _T.c.library_id == library_id, _T.c.conversion_source.is_not(None)
             )
             return {row[0] for row in self._session.execute(stmt)}
+
+    def list_song_stat_facts(self, library_id: int) -> dict[str, tuple[int, int]]:
+        """``normalized_path -> (modified_time, file_size)`` for every song in a library, columns only."""
+        with map_persistence_exceptions(self._session):
+            stmt = select(_T.c.normalized_path, _T.c.modified_time, _T.c.file_size).where(_T.c.library_id == library_id)
+            return {r[0]: (r[1], r[2]) for r in self._session.execute(stmt)}
 
     def list_song_sizes(self, library_id: int) -> list[tuple[str, int, float | None]]:
         """``(normalized_path, file_size, duration_seconds)`` for every song in a library."""
@@ -721,8 +745,9 @@ class SongRepository:
         """Return songs that are DIRECT members of exactly one folder.
 
         A direct member's ``normalized_path`` has the folder as its parent
-        (``<folder>/<name>``) with no deeper segment. Nested descendants are
-        excluded by the negative wildcard predicate. Use
+        (``<folder>/<name>``) with no deeper segment. The anchored prefix
+        ``LIKE`` is an index range on ``ix_songs_library_norm_path_prefix``; nested
+        descendants are excluded by the negative wildcard predicate. Use
         :meth:`list_songs_for_folder` for the recursive whole-subtree read.
         """
         with map_persistence_exceptions(self._session):

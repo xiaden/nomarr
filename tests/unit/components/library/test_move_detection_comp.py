@@ -27,9 +27,11 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongIdentity,
 )
 from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song
+from nomarr.helpers.fs_contract import canonicalize
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
+    from pathlib import Path
 
 _COMPONENT = "nomarr.components.library.move_detection_comp"
 
@@ -89,7 +91,7 @@ _LIBRARY_IDENTITY = LibraryIdentity(
 def _patched_detection(candidates: Sequence[Song]) -> Iterator[MagicMock]:
     """Patch chromaprint decode and the bounded DB candidate lookup."""
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input") as mock_build,
+        patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
         patch(f"{_COMPONENT}.compute_chromaprint_for_file") as mock_chromaprint,
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
@@ -159,7 +161,11 @@ def test_detect_move_accepts_candidate_within_duration_tolerance() -> None:
 
     result = _detect(entry, [candidate])
 
+    # 0.9 s apart is inside the 1 s tolerance (the 1.5 s case above is refused).
     assert isinstance(result, FileMove)
+    assert result.old_path == "D:/Music/old/song.flac"
+    assert result.new_path == "D:/Music/new/song.flac"
+    assert result.song_identity == SongIdentity(library=_LIBRARY_IDENTITY, normalized_path="old/song.flac")
 
 
 @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
@@ -221,7 +227,7 @@ def test_detect_move_returns_none_for_ambiguous_multiple_survivors() -> None:
 def test_detect_move_returns_none_when_chromaprint_is_empty() -> None:
     entry = _new_file_entry()
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input") as mock_build,
+        patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
         patch(f"{_COMPONENT}.compute_chromaprint_for_file", return_value=""),
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
@@ -236,7 +242,7 @@ def test_detect_move_returns_none_when_library_path_invalid() -> None:
     """An unresolvable library-relative path is not decoded and never looked up."""
     entry = _new_file_entry()
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input") as mock_build,
+        patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
         patch(f"{_COMPONENT}.compute_chromaprint_for_file") as mock_chromaprint,
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
@@ -255,7 +261,7 @@ def test_detect_move_returns_none_when_chromaprint_decode_raises_oserror() -> No
     """A corrupt/unreadable new file is a safe miss: no candidate lookup runs."""
     entry = _new_file_entry()
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input") as mock_build,
+        patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
         patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=OSError("unreadable")),
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
@@ -272,7 +278,7 @@ def test_detect_move_returns_none_when_chromaprint_decode_raises_runtimeerror() 
     """A decoder runtime failure on the new file is also a safe miss."""
     entry = _new_file_entry()
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input") as mock_build,
+        patch(f"{_COMPONENT}.build_library_path_in_library") as mock_build,
         patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=RuntimeError("decoder failed")),
         patch(f"{_COMPONENT}.find_move_candidates_by_chromaprint") as mock_candidate,
     ):
@@ -326,7 +332,7 @@ def test_detect_move_accepts_candidate_with_unknown_duration() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _valid_library_path(raw_path: str, _db: object) -> MagicMock:
+def _valid_library_path(raw_path: str, *_library: object, **_kw: object) -> MagicMock:
     library_path = MagicMock()
     library_path.is_valid.return_value = True
     library_path.raw = raw_path
@@ -348,10 +354,10 @@ def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
 
     entries = [_new_file_entry(path="/music/a.flac"), _new_file_entry(path="/music/b.flac")]
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input", side_effect=_valid_library_path),
+        patch(f"{_COMPONENT}.build_library_path_in_library", side_effect=_valid_library_path),
         patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=decode),
     ):
-        result = fingerprint_new_files(entries, make_db())
+        result = fingerprint_new_files(entries, _LIBRARY)
 
     assert result == {"/music/a.flac": "fp:/music/a.flac", "/music/b.flac": "fp:/music/b.flac"}
 
@@ -361,8 +367,8 @@ def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
 def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
     from nomarr.components.library.move_detection_comp import fingerprint_new_files
 
-    def build(raw_path: str, db: object) -> MagicMock:
-        library_path = _valid_library_path(raw_path, db)
+    def build(raw_path: str, *library: object, **kw: object) -> MagicMock:
+        library_path = _valid_library_path(raw_path, *library, **kw)
         library_path.is_valid.return_value = raw_path != "/music/outside.flac"
         library_path.reason = "no library for path"
         return library_path
@@ -379,10 +385,10 @@ def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
         for p in ("/music/ok.flac", "/music/outside.flac", "/music/corrupt.flac", "/music/silent.flac")
     ]
     with (
-        patch(f"{_COMPONENT}.build_library_path_from_input", side_effect=build),
+        patch(f"{_COMPONENT}.build_library_path_in_library", side_effect=build),
         patch(f"{_COMPONENT}.compute_chromaprint_for_file", side_effect=decode) as decoded,
     ):
-        result = fingerprint_new_files(entries, make_db())
+        result = fingerprint_new_files(entries, _LIBRARY)
 
     assert result == {
         "/music/ok.flac": "fp:ok",
@@ -428,3 +434,24 @@ def test_the_scan_keeps_each_new_songs_own_fingerprint() -> None:
 
     assert count == 2
     assert store.call_args_list == [call(db, songs[0], "fa"), call(db, songs[2], "fc")]
+
+
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+@pytest.mark.unit
+def test_fingerprinting_a_folder_reads_no_library_list_and_canonicalises_the_root_once(tmp_path: Path) -> None:
+    from nomarr.components.library.move_detection_comp import fingerprint_new_files
+
+    root = tmp_path / "music"
+    root.mkdir()
+    library = Library(library_uuid="45064f6d-d92e-5179-ad4d-6a15c1354737", name="main", root_path=str(root))
+    entries = [_new_file_entry(path=str(root / f"{n}.flac")) for n in range(5)]
+    entries.append(_new_file_entry(path=str(tmp_path / "elsewhere" / "x.flac")))
+
+    with (
+        patch(f"{_COMPONENT}.canonicalize", wraps=canonicalize) as canon,
+        patch(f"{_COMPONENT}.compute_chromaprint_for_file", return_value="fp"),
+    ):
+        result = fingerprint_new_files(entries, library)
+
+    assert [result[e["path"]] for e in entries] == ["fp"] * 5 + [None]  # outside the root: a miss
+    assert canon.call_count == 1  # root canonicalised once, not per file

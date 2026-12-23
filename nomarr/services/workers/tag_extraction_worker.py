@@ -1,17 +1,20 @@
 """Tag extraction worker thread.
 
 Single background threading.Thread that reads audio tags for files in the
-``not_hydrated`` state and submits them to the atomic song-hydration
-intent (``db.library.songs.hydrate_song``).  This is Pass 2 of the
+``not_hydrated`` state and hydrates them in bounded batches with
+``db.library.songs.hydrate_songs_batch``.  This is Pass 2 of the
 two-pass scan pipeline:
 
   Pass 1 (scan): fast disk walk → upsert files → seed initial state edges
-  Pass 2 (this): read audio tags → build one ``HydrateSongInput`` →
-                 hydrate atomically (tags, relationships, duration,
-                 not_hydrated → hydrated in one unit of work)
+  Pass 2 (this): claim a song → read its audio tags → build one
+                 ``HydrateSongInput`` → hold it in the batch in hand;
+                 the batch is hydrated atomically (tags, relationships,
+                 duration, not_hydrated → hydrated in one transaction)
 
   Files are claimed through the shared worker-claim mechanism so multiple
-  extraction workers cannot process the same song concurrently.
+  extraction workers cannot process the same song concurrently.  The claims
+  of the batch in hand are held until the batch is written, then released
+  together.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from typing import TYPE_CHECKING
 from nomarr.components.library.library_song_state_comp import (
     transition_song_state,
 )
-from nomarr.components.workers.worker_discovery_comp import release_claim
+from nomarr.components.workers.worker_discovery_comp import release_claim, release_claims_for_worker
 from nomarr.components.workers.worker_tag_comp import discover_and_claim_file_for_tags
 from nomarr.helpers.constants.file_states import (
     STATE_ERRORED,
@@ -33,12 +36,17 @@ from nomarr.helpers.constants.worker_limits import (
     HYDRATION_DEFER_INITIAL_S,
     HYDRATION_DEFER_MAX_S,
     MAX_CONSECUTIVE_ERRORS,
+    TAG_HYDRATION_BATCH_MAX_WAIT_S,
+    TAG_HYDRATION_BATCH_SIZE,
 )
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dto.hydration_dto import HydrateSongInput
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -46,23 +54,19 @@ logger = logging.getLogger(__name__)
 IDLE_SLEEP_S = 1.0
 
 
-def _process_file(db: Database, song: SongIdentity) -> None:
-    """Extract tags for one song and hydrate it via the atomic intent.
+def _extract_hydrate_input(db: Database, song: SongIdentity) -> HydrateSongInput:
+    """Extract audio metadata for one song and build its hydration payload.
 
     Builds exactly one :class:`HydrateSongInput` from the extracted audio
-    metadata and submits it to ``db.library.songs.hydrate_song``, which
-    owns the whole unit of work: parsed ``nom:`` tags, entity relationships,
-    the forward-compatible (accepted-but-ignored) metadata-cache fields,
-    the one-shot duration fill, and the ``not_hydrated`` → ``hydrated``
-    state transition are committed together (or rolled back together on
-    failure).
+    metadata: parsed entity tags, the forward-compatible (accepted-but-ignored)
+    metadata-cache fields and the duration.  Nothing is written; the worker
+    hydrates the payloads of a batch together (see :func:`_hydrate_batch`).
 
     Steps:
     1. Load track record and resolve absolute path
     2. Extract audio metadata (mutagen via extract_metadata)
     3. Derive entity tags (including the file's ISRC, as ``isrc``) and metadata-cache
        fields in the metadata components; nothing is read from the file's ``nom:`` tags
-    4. Submit one HydrateSongInput to the atomic hydration intent
 
     Args:
         db: Database instance
@@ -72,7 +76,7 @@ def _process_file(db: Database, song: SongIdentity) -> None:
         Exception: Propagated to caller for error counting and state transition
 
     """
-    from nomarr.components.infrastructure.path_comp import build_library_path_from_input
+    from nomarr.components.infrastructure.path_comp import build_library_path_for_song
     from nomarr.components.library.metadata_extraction_comp import extract_metadata
     from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
     from nomarr.components.metadata.metadata_cache_comp import compute_metadata_cache_fields
@@ -83,7 +87,7 @@ def _process_file(db: Database, song: SongIdentity) -> None:
         raise ValueError("Song not found for locator")
     path: str = song_value.path
 
-    library_path = build_library_path_from_input(path, db)
+    library_path = build_library_path_for_song(path, song.library, db)
     if not library_path.is_valid():
         msg = f"Invalid library path: {library_path.reason}"
         raise ValueError(msg)
@@ -95,24 +99,70 @@ def _process_file(db: Database, song: SongIdentity) -> None:
     entity_tags = extract_entity_tag_mapping(metadata)
     metadata_cache = compute_metadata_cache_fields(metadata)
 
-    # One atomic single-song hydration intent (tags, relationships, cache
-    # fields, one-shot duration, state transition all in one unit of work).
     duration = metadata.get("duration")
-    hydrate_input = HydrateSongInput(
+    return HydrateSongInput(
         entity_tags=entity_tags,
         metadata_cache=metadata_cache,
         duration_seconds=float(duration) if duration is not None else None,
     )
-    db.library.songs.hydrate_song(song, hydrate_input)
+
+
+def _hydrate_batch(
+    db: Database,
+    batch: Sequence[tuple[SongIdentity, HydrateSongInput]],
+    failed: list[SongIdentity],
+) -> int:
+    """Hydrate a batch in one transaction; return how many songs were hydrated.
+
+    The batch is one chunk of ``hydrate_songs_batch``: it commits whole or not at
+    all.  When it does not commit (one bad song fails every song in it), each
+    song is hydrated on its own with ``hydrate_song`` so that only the songs that
+    still fail are put in *failed*; their neighbours are hydrated.
+
+    Raises:
+        LibraryOperationConflict: A lifecycle operation holds the library.  Nothing of
+            the song being hydrated is written; songs already hydrated stay hydrated,
+            songs that failed before the refusal are in *failed*.
+
+    """
+    try:
+        committed = db.library.songs.hydrate_songs_batch(batch, chunk_size=len(batch))
+    except LibraryOperationConflict:
+        raise
+    except Exception:
+        logger.exception("Batch hydration failed; hydrating its songs one at a time")
+        committed = 0
+    if committed == len(batch):
+        return committed
+    hydrated = 0
+    for song, hydrate_input in batch:
+        try:
+            db.library.songs.hydrate_song(song, hydrate_input)
+        except LibraryOperationConflict:
+            raise
+        except Exception:
+            logger.exception("Error hydrating %s", song.normalized_path)
+            failed.append(song)
+        else:
+            hydrated += 1
+    return hydrated
 
 
 class TagExtractionWorker(threading.Thread):
     """Background thread that extracts audio tags for unprocessed library files.
 
-    Claims files in the ``not_hydrated`` state, reads their audio metadata
-    via mutagen, and submits one ``HydrateSongInput`` to the atomic
-    ``db.library.songs.hydrate_song`` intent, which writes tags, entity
-    edges, one-shot duration, and the ``hydrated`` state in one unit of work.
+    Claims files in the ``not_hydrated`` state one at a time, reads their audio
+    metadata via mutagen, and hydrates the extracted payloads together with
+    ``db.library.songs.hydrate_songs_batch``, which writes tags, entity edges,
+    one-shot duration and the ``hydrated`` state of the whole batch in one
+    transaction.
+
+    The batch in hand is written at once when no more work is claimable, when it
+    holds ``TAG_HYDRATION_BATCH_SIZE`` songs, when ``TAG_HYDRATION_BATCH_MAX_WAIT_S``
+    has passed since its first song, and on stop or pause (a pause returns only
+    after the batch is written), so a single new song never waits for a batch to
+    fill.  If a batch cannot be written as a whole, its songs are hydrated one at a
+    time and only the songs that still fail are marked errored.
 
     Args:
         db: Shared Database instance (same as the application's main db)
@@ -133,13 +183,19 @@ class TagExtractionWorker(threading.Thread):
         self._stop_event = stop_event or threading.Event()
         self._pause_requested = threading.Event()
         self._paused = threading.Event()
+        # The batch in hand: extracted songs whose claims this worker holds until they are written.
+        self._batch: list[tuple[SongIdentity, HydrateSongInput]] = []
+        self._batch_started: float | None = None  # monotonic time the first song joined the batch
+        self._consecutive_errors = 0
+        self._deferral_started: float | None = None  # monotonic time of the first refusal of this deferral period
+        self._defer_wait_s = HYDRATION_DEFER_INITIAL_S
 
     def stop(self) -> None:
-        """Signal the worker to stop after its current file completes."""
+        """Signal the worker to write the batch in hand and stop."""
         self._stop_event.set()
 
     def pause(self, timeout: float) -> bool:
-        """Stop claiming files and wait until the file in hand is done; False if it is not done in *timeout* s."""
+        """Stop claiming files and wait until the batch in hand is written; False if it is not in *timeout* s."""
         self._pause_requested.set()
         if not self.is_alive():
             return True
@@ -158,70 +214,127 @@ class TagExtractionWorker(threading.Thread):
                 return
             self._stop_event.wait(min(IDLE_SLEEP_S, remaining))
 
-    def run(self) -> None:
-        """Worker main loop: discover → process, repeat."""
-        logger.info("[%s] Tag extraction worker started", self._worker_id)
-        consecutive_errors = 0
-        deferral_started: float | None = None  # monotonic time of the first refusal of this deferral period
-        defer_wait_s = HYDRATION_DEFER_INITIAL_S
+    def _extract_into_batch(self, song: SongIdentity) -> None:
+        """Extract one claimed song into the batch; an extraction error costs only this song."""
+        claimed_at = internal_s().value  # the first song's wait counts from its claim, not the end of its read
+        try:
+            hydrate_input = _extract_hydrate_input(self._db, song)
+        except Exception:
+            logger.exception("[%s] Error extracting tags", self._worker_id)
+            self._mark_errored([song])
+            self._consecutive_errors += 1
+            try:
+                release_claim(self._db, song, self._worker_id)
+            except Exception:
+                logger.exception("[%s] Failed to release claim", self._worker_id)
+            return
+        if not self._batch:
+            self._batch_started = claimed_at
+        self._batch.append((song, hydrate_input))
 
+    def _mark_errored(self, songs: list[SongIdentity]) -> None:
+        try:
+            transition_song_state(self._db, songs, STATE_NOT_ERRORED, STATE_ERRORED)
+        except Exception:
+            logger.exception("[%s] Failed to set error state", self._worker_id)
+
+    def _batch_is_due(self) -> bool:
+        """True when the batch is full or its first song has waited the longest allowed time."""
+        if not self._batch or self._batch_started is None:
+            return False
+        # During a lifecycle deferral one song probes whether hydration is admitted again, so a
+        # refusal does not throw away a whole batch of extraction work every back-off period.
+        limit = 1 if self._deferral_started is not None else TAG_HYDRATION_BATCH_SIZE
+        waited = internal_s().value - self._batch_started
+        return len(self._batch) >= limit or waited >= TAG_HYDRATION_BATCH_MAX_WAIT_S
+
+    def _flush_batch(self) -> None:
+        """Write the batch in hand and release its claims; back off if a lifecycle operation refused it."""
+        batch, self._batch, self._batch_started = self._batch, [], None
+        if not batch:
+            return
+        failed: list[SongIdentity] = []
+        deferred = False
+        try:
+            hydrated = _hydrate_batch(self._db, batch, failed)
+            if hydrated:
+                self._consecutive_errors = 0
+                if self._deferral_started is not None:
+                    logger.info(
+                        "[%s] Hydration resumed after %.0f s deferred by a lifecycle operation",
+                        self._worker_id,
+                        internal_s().value - self._deferral_started,
+                    )
+                    self._deferral_started = None
+                    self._defer_wait_s = HYDRATION_DEFER_INITIAL_S
+                logger.debug("[%s] Hydrated %d song(s)", self._worker_id, hydrated)
+        except LibraryOperationConflict as conflict:
+            # A library lifecycle operation (a tag write) holds the library: back off
+            # instead of claiming the next file at once, and say so once per period.
+            if self._deferral_started is None:
+                self._deferral_started = internal_s().value
+                logger.info(
+                    "[%s] Hydration deferred by lifecycle conflict (%s); waiting up to %.0f s between attempts",
+                    self._worker_id,
+                    conflict,
+                    HYDRATION_DEFER_MAX_S,
+                )
+            deferred = True
+        finally:
+            if failed:
+                self._mark_errored(failed)
+                self._consecutive_errors += len(failed)
+            try:
+                # The worker holds exactly the claims of this batch, so one statement frees them all.
+                release_claims_for_worker(self._db, self._worker_id)
+            except Exception:
+                logger.exception("[%s] Failed to release claims", self._worker_id)
+        if deferred:
+            # Wait after releasing the claims, so the files are not held while we back off.
+            self._wait_unless_interrupted(self._defer_wait_s)
+            self._defer_wait_s = min(self._defer_wait_s * 2, HYDRATION_DEFER_MAX_S)
+
+    def _too_many_errors(self) -> bool:
+        if self._consecutive_errors < MAX_CONSECUTIVE_ERRORS:
+            return False
+        logger.error(
+            "[%s] %d consecutive errors — stopping tag extraction worker",
+            self._worker_id,
+            self._consecutive_errors,
+        )
+        return True
+
+    def run(self) -> None:
+        """Worker main loop: claim → extract into the batch → write the batch, repeat."""
+        logger.info("[%s] Tag extraction worker started", self._worker_id)
+        try:
+            self._run_loop()
+        finally:
+            # Stop, error limit or an unexpected failure: the batch in hand is written (or its
+            # claims released) before the thread ends.
+            try:
+                self._flush_batch()
+            except Exception:
+                logger.exception("[%s] Failed to write the last batch", self._worker_id)
+        logger.info("[%s] Tag extraction worker stopped", self._worker_id)
+
+    def _run_loop(self) -> None:
         while not self._stop_event.is_set():
             if self._pause_requested.is_set():
+                self._flush_batch()  # a pause is acknowledged only once the batch in hand is written
                 self._paused.set()
                 self._stop_event.wait(IDLE_SLEEP_S)
                 continue
             self._paused.clear()
             song = discover_and_claim_file_for_tags(self._db, self._worker_id)
             if song is None:
+                self._flush_batch()  # nothing more to claim: do not hold a partial batch back
+                if self._too_many_errors():
+                    return
                 self._stop_event.wait(IDLE_SLEEP_S)
                 continue
-            deferred = False
-            try:
-                _process_file(self._db, song)
-                consecutive_errors = 0
-                if deferral_started is not None:
-                    logger.info(
-                        "[%s] Hydration resumed after %.0f s deferred by a lifecycle operation",
-                        self._worker_id,
-                        internal_s().value - deferral_started,
-                    )
-                    deferral_started = None
-                    defer_wait_s = HYDRATION_DEFER_INITIAL_S
-                logger.debug("[%s] Extracted tags", self._worker_id)
-            except LibraryOperationConflict as conflict:
-                # A library lifecycle operation (a tag write) holds the library: back off
-                # instead of claiming the next file at once, and say so once per period.
-                if deferral_started is None:
-                    deferral_started = internal_s().value
-                    logger.info(
-                        "[%s] Hydration deferred by lifecycle conflict (%s); waiting up to %.0f s between attempts",
-                        self._worker_id,
-                        conflict,
-                        HYDRATION_DEFER_MAX_S,
-                    )
-                deferred = True
-            except Exception:
-                logger.exception("[%s] Error extracting tags", self._worker_id)
-                try:
-                    transition_song_state(self._db, [song], STATE_NOT_ERRORED, STATE_ERRORED)
-                except Exception:
-                    logger.exception("[%s] Failed to set error state", self._worker_id)
-                consecutive_errors += 1
-                if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
-                    logger.error(
-                        "[%s] %d consecutive errors — stopping tag extraction worker",
-                        self._worker_id,
-                        consecutive_errors,
-                    )
-                    break
-            finally:
-                try:
-                    release_claim(self._db, song, self._worker_id)
-                except Exception:
-                    logger.exception("[%s] Failed to release claim", self._worker_id)
-            if deferred:
-                # Wait after releasing the claim, so the file is not held while we back off.
-                self._wait_unless_interrupted(defer_wait_s)
-                defer_wait_s = min(defer_wait_s * 2, HYDRATION_DEFER_MAX_S)
-
-        logger.info("[%s] Tag extraction worker stopped", self._worker_id)
+            self._extract_into_batch(song)
+            if self._batch_is_due() or self._consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                self._flush_batch()
+            if self._too_many_errors():
+                return

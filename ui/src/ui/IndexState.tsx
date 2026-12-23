@@ -31,6 +31,9 @@ export function IndexState({
   updatingText,
   buildingText,
   notBuiltText,
+  staleText,
+  buildLabel,
+  plural = false,
 }: {
   /** e.g. "mood mix index". */
   name: string;
@@ -40,6 +43,12 @@ export function IndexState({
   updatingText?: string;
   buildingText?: string;
   notBuiltText?: string;
+  /** Replaces the "it updates by itself" line when it will not (for example after Stop). */
+  staleText?: string;
+  /** The name is a plural ("song vectors"), so the default sentences say "were" and "them". */
+  plural?: boolean;
+  /** The button's label when the index is not built or is ready; defaults to "Build it now" and "Rebuild". */
+  buildLabel?: string;
 }) {
   if (!status) return null;
   const button = (label: string) =>
@@ -71,17 +80,21 @@ export function IndexState({
   if (!status.ready) {
     return (
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-        {notBuiltText ?? `The ${name} isn't built yet. Nomarr builds it once songs are analysed.`}
-        {button("Build it now")}
+        {notBuiltText ??
+          (plural
+            ? `The ${name} aren't built yet. Nomarr builds them once songs are analysed.`
+            : `The ${name} isn't built yet. Nomarr builds it once songs are analysed.`)}
+        {button(buildLabel ?? "Build it now")}
       </div>
     );
   }
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
       {status.stale
-        ? `Some songs changed since the ${name} was built; it updates by itself.`
+        ? (staleText ??
+          `Some songs changed since the ${name} ${plural ? "were" : "was"} built; ${plural ? "they update" : "it updates"} by itself.`)
         : `Index ready · ${formatCount(status.songs)} songs`}
-      {button("Rebuild")}
+      {button(buildLabel ?? "Rebuild")}
     </div>
   );
 }

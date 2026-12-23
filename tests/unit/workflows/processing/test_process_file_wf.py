@@ -58,6 +58,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
         "Any",
         SimpleNamespace(
             warm=True,
+            vibe=None,
             pipelines={},
             heads={"bb1": [head_model]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
@@ -94,15 +95,15 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
 
     with (
         caplog.at_level(logging.WARNING, logger="nomarr.workflows.processing.process_file_wf"),
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
         # The suite hash is the startup tagger_version: a per-file rescan of the model tree must not happen.
         patch(
             "nomarr.components.ml.onnx.ml_discovery_comp.compute_model_suite_hash",
             side_effect=AssertionError("model tree rescanned per file"),
         ),
         patch(
-            "nomarr.workflows.processing.process_file_wf.load_audio_mono",
-            return_value=LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=120.0),
+            "nomarr.workflows.processing.process_file_wf.load_audio_mono_rates",
+            return_value={16000: LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=120.0)},
         ),
         patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
         patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
@@ -180,6 +181,7 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
         "Any",
         SimpleNamespace(
             warm=True,
+            vibe=None,
             pipelines={},
             heads={"bb1": [head]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
@@ -191,9 +193,9 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     library_path.absolute = Path("/music/song.flac")
 
     with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
         patch(
-            "nomarr.workflows.processing.process_file_wf.load_audio_mono",
+            "nomarr.workflows.processing.process_file_wf.load_audio_mono_rates",
             side_effect=AudioLoadCrashError("decoder unavailable"),
         ),
     ):
@@ -224,6 +226,7 @@ def test_all_heads_skipped_returns_tags_none() -> None:
         "Any",
         SimpleNamespace(
             warm=True,
+            vibe=None,
             pipelines={},
             heads={"bb1": [head]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
@@ -237,10 +240,10 @@ def test_all_heads_skipped_returns_tags_none() -> None:
     embed_result = BackboneEmbeddingResult(embeddings=[], errors={"bb1": "audio too short"}, timings={})
 
     with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
         patch(
-            "nomarr.workflows.processing.process_file_wf.load_audio_mono",
-            return_value=LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0),
+            "nomarr.workflows.processing.process_file_wf.load_audio_mono_rates",
+            return_value={16000: LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0)},
         ),
         patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
         patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
@@ -276,7 +279,7 @@ def test_invalid_resolution_status_raises_without_song_deletion(status: str) -> 
     library_path.library_id = "music"
 
     with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
         pytest.raises(ValueError, match=rf"Path validation failed \({status}\): not a supported audio file format"),
     ):
         process_file_workflow("song.flac", config, cache, db, song=_song())
@@ -309,6 +312,7 @@ def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, Backb
         "Any",
         SimpleNamespace(
             warm=True,
+            vibe=None,
             pipelines={},
             heads={"bb1": [head]},
             backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
@@ -322,13 +326,15 @@ def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, Backb
     return config, cache, MagicMock(), library_path, embed_result
 
 
-def _future(result: LoadAudioMonoResult | None = None, error: Exception | None = None) -> Future[LoadAudioMonoResult]:
-    future: Future[LoadAudioMonoResult] = Future()
+def _future(
+    result: LoadAudioMonoResult | None = None, error: Exception | None = None
+) -> Future[dict[int, LoadAudioMonoResult]]:
+    future: Future[dict[int, LoadAudioMonoResult]] = Future()
     if error is not None:
         future.set_exception(error)
     else:
         assert result is not None
-        future.set_result(result)
+        future.set_result({result.sample_rate: result})
     return future
 
 
@@ -340,8 +346,8 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
     prefetched = _future(error=AudioLoadCrashError("decoder unavailable"))
 
     with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono") as load,
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono_rates") as load,
     ):
         result = process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
 
@@ -362,7 +368,7 @@ def test_the_worker_fingerprints_only_songs_without_a_stored_fingerprint(stored:
     prefetched = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0))
 
     with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_from_db", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
         patch("nomarr.workflows.processing.process_file_wf.stored_chromaprint", return_value=stored),
         patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp") as fingerprint,
         patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
@@ -387,6 +393,7 @@ def _fused_setup(run_song: Any) -> tuple[Any, Any, Any]:
     pipeline = SimpleNamespace(run_song=MagicMock(side_effect=run_song(outputs)))
     cache = SimpleNamespace(
         warm=True,
+        vibe=None,
         pipelines={"bb1": pipeline},
         heads={"bb1": [head]},
         backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
@@ -420,7 +427,7 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
     audio = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=120.0))
     wf = "nomarr.workflows.processing.process_file_wf"
     with (
-        patch(f"{wf}.build_library_path_from_db", return_value=library_path),
+        patch(f"{wf}.build_library_path_for_song", return_value=library_path),
         patch(f"{wf}.stored_chromaprint", return_value="fp"),
         patch(f"{wf}.compute_backbone_embeddings", return_value=separate_result) as separate,
         patch(f"{wf}.run_heads", return_value=heads_result) as heads,
@@ -450,3 +457,100 @@ def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_so
     assert set(calls["separate"].call_args.args[1]) == {"bb1"}
     assert calls["heads"].call_args.kwargs["precomputed"] is None
     assert calls["stream"].call_args.kwargs["loudness_db"] is None
+
+
+@pytest.mark.spec("20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-")
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.parametrize("mode", ["ok", "fails", "unloaded"])
+def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analysis(
+    mode: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The vibe vector rides in the same deferred write as the song's other results; none is written (and any old one is deleted) when it fails.
+
+    A vibe model that is not loaded (no room on the GPU) is skipped with no second decode and no warning.
+    """
+    vibe_fails = mode == "fails"
+    config = ProcessorConfig(
+        models_dir="models",
+        min_duration_s=30,
+        allow_short=False,
+        batch_size=4,
+        namespace="nom",
+        version_tag_key="tagger_version",
+        tagger_version="v-test",
+    )
+    head_model = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head")))
+    vibe_model = SimpleNamespace(tag="vibe:t", device=None if mode == "unloaded" else "cpu")
+    cache = cast(
+        "Any",
+        SimpleNamespace(
+            warm=True,
+            device="cpu",
+            vibe=vibe_model,
+            heads={"bb1": [head_model]},
+            backbones={"bb1": SimpleNamespace(preprocess_params=SimpleNamespace(sample_rate=16000))},
+            pipelines={},
+        ),
+    )
+    mock_db = MagicMock()
+    mock_db.ml.model_output_index_map.return_value = {}
+    library_path = MagicMock()
+    library_path.is_valid.return_value = True
+    library_path.absolute = Path("/music/song.flac")
+    library_path.library_id = "libraries/lib1"
+    embed_result = BackboneEmbeddingResult(
+        embeddings=[BackboneEmbedding(backbone="bb1", heads=[head_model], embeddings=MagicMock())],
+        errors={},
+        timings={},
+    )
+    head_result = ProcessHeadPredictionsResult(
+        heads_succeeded=1,
+        head_results={"genre-head": {"status": "success"}},
+        regression_heads=[],
+        all_head_outputs=[],
+        raw_output_streams_by_model_path={},
+        per_head_timings={},
+    )
+    vibe_command = BackboneVectorWrite(vector=(0.5, 0.5), model_suite_hash="vibe:t", num_segments=2)
+    sample_rates: list[int] = []
+
+    def load(_path: object, rates: list[int]) -> dict[int, LoadAudioMonoResult]:
+        sample_rates.extend(rates)
+        return {r: LoadAudioMonoResult(waveform=MagicMock(), sample_rate=r, duration=120.0) for r in rates}
+
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.load_audio_mono_rates", side_effect=load),
+        patch("nomarr.workflows.processing.process_file_wf.stored_chromaprint", return_value=None),  # a new song
+        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
+        patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
+        patch("nomarr.workflows.processing.process_file_wf.run_heads", return_value=head_result),
+        patch(
+            "nomarr.workflows.processing.process_file_wf.persist_backbone_vector",
+            return_value=BackboneVectorWrite(vector=(0.25, 0.25), model_suite_hash="suite-hash", num_segments=3),
+        ),
+        patch("nomarr.workflows.processing.process_file_wf.collect_mood_outputs", return_value={}),
+        patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value="timing-summary"),
+        patch(
+            "nomarr.workflows.processing.process_file_wf.embed_song_vibe",
+            side_effect=RuntimeError("vibe broke") if vibe_fails else None,
+            return_value=vibe_command,
+        ),
+    ):
+        result = process_file_workflow(path="song.flac", config=config, cache=cache, db=mock_db, song=_song())
+
+    assert result.tags is not None  # the song is analysed whatever the vibe model does
+    assert result.deferred_writes is not None
+    parts = {part.backbone: part for part in result.deferred_writes.backbone_vectors}
+    assert "bb1" in parts
+    if mode == "unloaded":
+        assert sample_rates == [16000]
+        assert parts["vibe"].vectors == []  # a new song's old vector (if any) is deleted in the same write
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+        return
+    assert sample_rates == [16000, 32000]  # the vibe model reads its own 32 kHz decode
+    if vibe_fails:
+        assert parts["vibe"].vectors == []
+    else:
+        assert parts["vibe"].vectors == [vibe_command]

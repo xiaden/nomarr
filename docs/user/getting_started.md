@@ -228,14 +228,14 @@ Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Song
 
 ### Fix Tags and Convert Formats
 
-**Curate** has tabs for **Genres** (songs that don't sound like their genre, probable genres), **Small genres**, **All values** (rename, merge, split, remove), **Edit one song**, **Formats** and **Re-acquire**.
+**Curate** has tabs for **Genres** (songs that don't sound like their genre, probable genres), **Small genres**, **All values** (rename, merge, split, remove), **Edit one song**, **Seasonal** (Christmas and Halloween songs), **Formats**, **Duplicates** and **Re-acquire**.
 
 - **Formats** converts the whole library to one format and bitrate (for example Opus 160k). **Originals are deleted** once their conversion checks out, and players that track songs by file path will lose them. Songs worth replacing with a better source (for example a 128k MP3) are flagged and listed on **Re-acquire**. Back up first.
 - Curate edits change Nomarr's record immediately; a banner on the Curate page (**Write them now**) puts them into the files.
 
 ### Explore and Research
 
-**Explore** searches your music, finds similar tracks and shows the whole library as a zoomable map where songs that sound alike sit close together (distances on it are approximate; colour it by genre family or by a mood, click a song to open it or start a mix from it); **Research** shows calibration, moods, embeddings and models.
+**Explore** searches your music, finds songs from a description of the sound (**By sound**), finds similar tracks and shows the whole library as a zoomable map where songs that sound alike sit close together (distances on it are approximate; colour it by genre family or by a mood, click a song to open it or start a mix from it); **Research** shows calibration, moods, embeddings and models.
 
 ---
 

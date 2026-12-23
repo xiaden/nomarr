@@ -5,7 +5,7 @@ Exercises ``SongHydrationRepository.hydrate_song`` and
 multi-statement unit-of-work boundary is verified end-to-end across the
 collaborating repositories (song / tag / song-tag / song-state).
 
-Two integration-only invariants are asserted here that the SQLite unit tests
+Two integration-only invariants are asserted here that the repository unit tests
 cover only in isolation:
 
 * **Multi-statement atomicity** — a failure injected at the *final* write step
@@ -16,15 +16,9 @@ cover only in isolation:
   chunks still commit and are counted.
 
 .. note::
-   This suite runs on the SQLite-backed ``pg_session`` fixture from
-   ``tests/integration/conftest.py`` (a temp-file SQLite database with
-   ``Base.metadata.create_all``). It is NOT live PostgreSQL, and it does NOT
-   claim a PostgreSQL startup gate: the corrected fresh-schema initialization
-    against a real PostgreSQL instance is covered by the real-database
-    tag-persistence ownership verification.
-   These tests remain useful for fast repository behavior and transaction
-   rollback semantics, but SQLite-only success must not be treated as evidence
-   for PG-specific behavior or for a PG startup.
+   This suite runs on the shared ``pg_session`` fixture from ``tests/conftest.py``:
+   a rolled-back session on the real, Alembic-migrated PostgreSQL + pgvector
+   database (testcontainer, or ``NOMARR_TEST_DATABASE_URL``).
 """
 
 from __future__ import annotations

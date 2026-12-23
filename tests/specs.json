@@ -292,7 +292,7 @@
  "20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr": {
   "kind": "SPEC",
   "title": "Library scanning supports cached quick and full scans per library and preserves tagged files on moves",
-  "version": "5"
+  "version": "6"
  },
  "20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi": {
   "kind": "SPEC",
@@ -1804,9 +1804,134 @@
   "title": "The seasonal mix is built from the user's own taste restricted to confirmed songs of one season, named Your <Season> Mix",
   "version": "1"
  },
+ "20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis": {
+  "kind": "SPEC",
+  "title": "A song's vibe vector is the normalised mean of its 10 s windows' normalised vectors",
+  "version": "1"
+ },
+ "20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron": {
+  "kind": "SPEC",
+  "title": "A text query is embedded on the CPU with the model's instruction in front, and recent query vectors are reused",
+  "version": "1"
+ },
+ "20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc": {
+  "kind": "SPEC",
+  "title": "The vibe text side tokenizes in plain Python and reproduces the reference token ids exactly",
+  "version": "1"
+ },
+ "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c": {
+  "kind": "SPEC",
+  "title": "A background backfill makes the vibe vector of every song that lacks a current one: it waits for a first Build, then maintains itself until Stop",
+  "version": "3"
+ },
+ "20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-": {
+  "kind": "SPEC",
+  "title": "Every newly analysed song gets a vibe vector in its analysis, and a vibe failure never fails the analysis",
+  "version": "1"
+ },
+ "20261223-060106-installing-the-vibe-model-does-not-change-the-model-suite-hash": {
+  "kind": "SPEC",
+  "title": "Installing the vibe model does not change the model suite hash",
+  "version": "1"
+ },
+ "20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript": {
+  "kind": "SPEC",
+  "title": "POST /api/web/text-search returns the library songs closest to a description and answers 503 when search cannot run",
+  "version": "1"
+ },
+ "20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak": {
+  "kind": "SPEC",
+  "title": "The Explore text search takes a description, lists matching songs, and makes a playlist from them, in three depths",
+  "version": "1"
+ },
+ "20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu": {
+  "kind": "SPEC",
+  "title": "The vibe model is packaged by a pinned, hash-checked download at image build, with its licence and credits shipped beside it",
+  "version": "1"
+ },
+ "20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac": {
+  "kind": "SPEC",
+  "title": "Vibe vectors are moved to the cold tier and indexed like every other backbone's",
+  "version": "1"
+ },
  "20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li": {
   "kind": "SPEC",
   "title": "A song is matched to its Lidarr album by path, through the path map or Lidarr's root folders",
+  "version": "1"
+ },
+ "20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn": {
+  "kind": "SPEC",
+  "title": "A song's embedding stream stores float16 embeddings with per-patch loudness in dB, silence reading as -120 dB",
+  "version": "1"
+ },
+ "20261223-075510-a-song-s-raw-output-streams-read-back-ordered-by-output-index": {
+  "kind": "SPEC",
+  "title": "A song's raw output streams read back ordered by output index",
+  "version": "1"
+ },
+ "20261223-075510-running-heads-returns-each-head-s-raw-output-streams-grouped-by-model-pa": {
+  "kind": "SPEC",
+  "title": "Running heads returns each head's raw output streams grouped by model path, one stream per output in output-index order",
+  "version": "1"
+ },
+ "20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so": {
+  "kind": "SPEC",
+  "title": "Setting a tag on a song replaces that tag name's values and keeps the song's other tags",
+  "version": "1"
+ },
+ "20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-": {
+  "kind": "SPEC",
+  "title": "Stored output streams are matched to a head and label through the model's output index",
+  "version": "1"
+ },
+ "20261223-084721-a-folder-s-direct-members-are-read-through-a-path-prefix-index": {
+  "kind": "SPEC",
+  "title": "A folder's direct members are read through a path-prefix index",
+  "version": "1"
+ },
+ "20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk": {
+  "kind": "SPEC",
+  "title": "A scan deletes missing songs with one statement per bounded chunk",
+  "version": "1"
+ },
+ "20261223-084721-calibration-apply-finds-the-paths-of-the-songs-awaiting-calibration-in-o": {
+  "kind": "SPEC",
+  "title": "Calibration apply finds the paths of the songs awaiting calibration in one statement",
+  "version": "1"
+ },
+ "20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a": {
+  "kind": "SPEC",
+  "title": "Hydrating songs as a batch leaves the same rows as hydrating each song alone",
+  "version": "1"
+ },
+ "20261223-084721-per-folder-scan-progress-is-written-at-most-once-per-interval": {
+  "kind": "SPEC",
+  "title": "Per-folder scan progress is written at most once per interval",
+  "version": "1"
+ },
+ "20261223-084721-recording-scan-progress-is-one-guarded-statement": {
+  "kind": "SPEC",
+  "title": "Recording scan progress is one guarded statement",
+  "version": "1"
+ },
+ "20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar": {
+  "kind": "SPEC",
+  "title": "The file watcher debounces events with one thread however many events arrive",
+  "version": "1"
+ },
+ "20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo": {
+  "kind": "SPEC",
+  "title": "The tag extraction worker hydrates the songs it extracted together, in bounded batches",
+  "version": "1"
+ },
+ "20261223-084721-validating-a-scanned-or-claimed-file-s-path-against-its-own-library-read": {
+  "kind": "SPEC",
+  "title": "Validating a scanned or claimed file's path against its own library reads no library list from the database",
+  "version": "1"
+ },
+ "20261223-084722-resolving-many-locator-tokens-to-descriptors-issues-the-same-number-of-s": {
+  "kind": "SPEC",
+  "title": "Resolving many locator tokens to descriptors issues the same number of SQL statements however many tokens there are",
   "version": "1"
  }
 }

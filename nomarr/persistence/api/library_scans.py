@@ -113,18 +113,16 @@ class LibraryScansDb:
         progress: int | None = None,
         total: int | None = None,
         scan_error: str | None = None,
-    ) -> LibraryScan:
+    ) -> None:
         """Record validated progress fields for the current scan.
 
-        Stale writes are rejected: if the read scan record is no longer the
-        library's latest scan by the time the update runs, a ``ValueError``
-        is raised rather than silently mutating scan history. Returns the
-        updated ``LibraryScan``.
+        One guarded UPDATE resolves the library by its natural key and its
+        latest scan inside the statement, so a progress write is a single round
+        trip and can never touch an older scan. When it updates nothing, the
+        cause is diagnosed (rare path) and raised: ``LookupError`` for a
+        missing library, ``ValueError`` for a library with no scan or whose scan
+        stopped being the latest.
         """
-        library_id = self._resolve_library_id(library)
-        scan = self._scan_repo.get_scan_record(library_id)
-        if scan is None:
-            raise ValueError(f"Cannot record progress for library {library.name!r}: no scan exists")
         fields: dict[str, int | str] = {"heartbeat_at": heartbeat_at}
         if status is not None:
             fields["status"] = status
@@ -134,13 +132,14 @@ class LibraryScansDb:
             fields["files_found"] = total
         if scan_error is not None:
             fields["error"] = scan_error
-        if not self._scan_repo.update_current_scan(library_id, scan["id"], fields):
-            # Do not include the repository row id in caller-visible errors; it
-            # is an implementation detail of the storage repository.
-            raise ValueError(f"Cannot record progress for library {library.name!r}: the scan is no longer current")
-        row = self._scan_repo.get_scan_record(library_id)
-        assert row is not None
-        return scan_from_row(row)
+        if self._scan_repo.update_latest_scan_by_library_key(library.name, library.root_path, fields):
+            return
+        library_id = self._resolve_library_id(library)  # LookupError: missing library
+        if self._scan_repo.get_scan_record(library_id) is None:
+            raise ValueError(f"Cannot record progress for library {library.name!r}: no scan exists")
+        # Do not include the repository row id in caller-visible errors; it
+        # is an implementation detail of the storage repository.
+        raise ValueError(f"Cannot record progress for library {library.name!r}: the scan is no longer current")
 
     def complete_scan(self, library: Library, finished_at: int) -> LibraryScan:
         """Mark the current scan as successfully completed and return it.

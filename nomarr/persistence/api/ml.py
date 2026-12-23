@@ -48,6 +48,7 @@ if TYPE_CHECKING:
         ColdVectorSignature,
         EmbeddingCounts,
         NeighbourBatch,
+        SongToEmbed,
         SongVector,
         VectorMatch,
     )
@@ -193,8 +194,8 @@ class MlDb:
     # to the matching typed VectorRepo methods. No raw persistence DTO, row
     # mapping, integer storage id, table name, or session crosses MlDb here.
 
-    def get_song_vector(self, backbone: str, song: SongIdentity) -> SongVector | None:
-        """Return the single cold-tier stored vector for a ``(backbone, song)``.
+    def get_song_vector(self, backbone: str, song: SongIdentity, *, include_hot: bool = False) -> SongVector | None:
+        """Return the single cold-tier stored vector for a ``(backbone, song)`` (hot too with *include_hot*).
 
         Thin delegation to :meth:`VectorRepo.get_song_vector`. *song* is a
         natural :class:`SongIdentity` (never an integer storage id); an
@@ -203,7 +204,12 @@ class MlDb:
         :class:`SongVector` carrying the actual stored embedding.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.get_song_vector(backbone, song)
+        return self._vector_repo.get_song_vector(backbone, song, include_hot=include_hot)
+
+    def has_song_vector(self, backbone: str, song: SongIdentity, model_tag: str) -> bool:
+        """Whether *song* has a *backbone* vector, hot or cold, made by model version *model_tag*."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.has_song_vector(backbone, song, model_tag)
 
     def search_similar_vectors(
         self,
@@ -525,6 +531,35 @@ class MlDb:
                 raise TypeError("replace_song_analysis_results backbones must be BackboneInferenceWrite commands")
         assert self._ml_inference_repo is not None, "MlInferenceRepo not wired"
         self._ml_inference_repo.replace_song_analysis_results(song, output_streams=output_streams, backbones=backbones)
+
+    def replace_song_backbone_vector(self, song: SongIdentity, backbone: str, vector: BackboneVectorWrite) -> None:
+        """Replace one song's vector for *backbone*, leaving its output streams and other backbones alone."""
+        if not isinstance(song, SongIdentity):
+            raise TypeError(f"replace_song_backbone_vector song must be a SongIdentity, got {type(song).__name__}")
+        if not isinstance(vector, BackboneVectorWrite):
+            raise TypeError("replace_song_backbone_vector vector must be a BackboneVectorWrite command")
+        assert self._ml_inference_repo is not None, "MlInferenceRepo not wired"
+        self._ml_inference_repo.replace_song_backbone_vector(song, backbone, vector)
+
+    def list_songs_missing_vector(self, backbone: str, model_tag: str, limit: int) -> list[SongToEmbed]:
+        """Up to *limit* valid, analysed songs with no *backbone* vector made by model version *model_tag*."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.list_songs_missing_vector(backbone, model_tag, limit)
+
+    def count_songs_missing_vector(self, backbone: str, model_tag: str) -> int:
+        """How many valid, analysed songs have no *backbone* vector made by model version *model_tag*."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.count_songs_missing_vector(backbone, model_tag)
+
+    def count_songs_missing_vector_among(self, backbone: str, model_tag: str, paths: Sequence[str]) -> int:
+        """How many of the songs stored at *paths* still have no *backbone* vector made by *model_tag*."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.count_songs_missing_vector_among(backbone, model_tag, paths)
+
+    def remove_vectors_of_other_models(self, backbone: str, model_tag: str) -> int:
+        """Delete *backbone* vectors not made by model version *model_tag* (NULL counts as another); returns the count."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.delete_vectors_of_other_models(backbone, model_tag)
 
     def remove_song_vectors(self, collection_name: str, song_id: int) -> None:
         """Delete one song's vectors for the requested backbone."""

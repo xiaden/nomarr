@@ -1,6 +1,6 @@
 """A full Apply chunk's tag identities resolve on real PostgreSQL inside the production statement timeout.
 
-The SQLite harness cannot show this: the failure was Postgres planning one OR arm per
+The failure was Postgres planning one OR arm per
 identity (about 22,000 for a 1,000-song chunk with 22 head-score names) past the 30 s
 ``statement_timeout`` that ``pg_engine`` sets for every Nomarr connection.
 """

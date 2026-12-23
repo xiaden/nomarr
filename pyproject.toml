@@ -127,7 +127,6 @@ markers = [
     "code_smell: Architecture/style tests that dont indicate broken functionality (skip in CI)",
     "mocked: Test uses mocked dependencies (informational)",
     "hnsw_build: Heavy HNSW index build tests — skip locally with `-m 'not hnsw_build'`",
-    "serial: Tests that must run serially (SQLite lock avoidance)",
     "characterization: Characterization tests that capture facade and service behavior snapshots",
 ]
 

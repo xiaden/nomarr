@@ -91,7 +91,6 @@ def main() -> int:
     # Time each named step the write calls (the worker imports them inside the function).
     steps: dict[str, list[float]] = defaultdict(list)
     targets = {
-        "save_song_tags": ("nomarr.components.library.song_sync_comp", "save_song_tags"),
         "set_chromaprint": ("nomarr.components.library.library_song_mutation_comp", "set_chromaprint"),
         "transition_song_state": ("nomarr.components.library.library_song_state_comp", "transition_song_state"),
         "release_claim": ("nomarr.components.workers.worker_discovery_comp", "release_claim"),

@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 
 from nomarr.helpers import time_helper
+from nomarr.helpers.constants.text_search import STORED_BACKFILL_MODES, TEXT_SEARCH_MODE_KEY
 from nomarr.helpers.dataclasses.app_dataclasses import (
     CapacityEstimate,
     ConfigOption,
@@ -539,6 +540,26 @@ class AppDb:
     def remove_config_option(self, key: str) -> None:
         """Remove a user configuration value by its configuration identity."""
         self._app_repo.remove_config_option(self._config_storage_key(key))
+
+    def get_text_search_mode(self) -> Any:
+        """The stored text search backfill mode as it was written, or ``None`` when nobody pressed Build or Stop."""
+        option = self._app_repo.get_config_option(TEXT_SEARCH_MODE_KEY)
+        return None if option is None else option.value
+
+    def set_text_search_mode(self, mode: str) -> None:
+        """Keep the text search backfill mode (``on`` after Build, ``stopped`` after Stop) across restarts.
+
+        Stored under its own key, outside the ``config_`` settings: it is not a setting, so it is
+        neither listed among them nor removed with the stored settings this version does not know.
+
+        Raises:
+            ValueError: *mode* is not a stored mode.
+
+        """
+        if mode not in STORED_BACKFILL_MODES:
+            msg = f"The text search backfill mode {mode!r} is not stored; it is one of {list(STORED_BACKFILL_MODES)}."
+            raise ValueError(msg)
+        self._app_repo.set_config_option(TEXT_SEARCH_MODE_KEY, str(mode))
 
     # ------------------------------------------------------------------
     # Schema version

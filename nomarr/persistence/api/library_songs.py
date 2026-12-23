@@ -434,6 +434,13 @@ class LibrarySongsDb:
             return 0
         return self._song_state_repo.count_library_songs_in_all_states(library_id, states)
 
+    def list_song_paths_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> list[str]:
+        """Paths of the library's songs that are in every one of *states*, by normalized path (in SQL)."""
+        library_id = self._try_resolve_library_identity(library)
+        if library_id is None:
+            return []
+        return self._song_state_repo.list_library_song_paths_in_all_states(library_id, states)
+
     def search_song_page(
         self,
         *,
@@ -1042,12 +1049,14 @@ class LibrarySongsDb:
     # Song hydration (transactional intent)
     # ------------------------------------------------------------------
 
-    def refresh_hydrated_song(self, song: SongIdentity, input: HydrateSongInput, modified_time_ms: int) -> None:
+    def refresh_hydrated_song(
+        self, song: SongIdentity, input: HydrateSongInput, modified_time_ms: int, file_size: int
+    ) -> None:
         """Refresh file-derived projections without changing hydration state.
 
         The refresh is an atomic persistence intent that replaces tag edges,
         updates supplied metadata/duration fields, and records the observed
-        modified time. It is admitted only while the owning library is not
+        modified time and size. It is admitted only while the owning library is not
         actively writing tags; the lifecycle guard is held in the same
         repository unit of work as the mutation. Unlike :meth:`hydrate_song`,
         it does not transition ``not_hydrated`` to ``hydrated``.
@@ -1057,12 +1066,13 @@ class LibrarySongsDb:
             input: Already-parsed file metadata and tag payload.
             modified_time_ms: Observed filesystem modification time in epoch
                 milliseconds.
+            file_size: Observed file size in bytes.
 
         Raises:
             LibraryOperationConflict: If tag writing is active for the owning
                 library.
         """
-        self._song_hydration_repo.refresh_hydrated_song(song, input, modified_time_ms)
+        self._song_hydration_repo.refresh_hydrated_song(song, input, modified_time_ms, file_size)
 
     def hydrate_song(self, song: SongIdentity, input: HydrateSongInput) -> None:
         """Hydrate a single song atomically from an already-parsed input.
@@ -1160,10 +1170,29 @@ class LibrarySongsDb:
             return
         self._song_repo.delete_song(int(row["id"]))
 
+    def remove_songs_by_paths(self, library: Library, paths: list[str]) -> int:
+        """Remove the library's songs at the given physical paths in one statement.
+
+        Set-based counterpart of :meth:`remove_song_by_path`: the library is
+        resolved once and the rows are deleted by ``(library, path)`` together, so
+        a path shared with another library never touches that library's song.
+        Returns the number of songs removed; paths with no row are skipped.
+        Callers bound the list (``SONG_DELETE_BATCH``).
+        """
+        if not paths:
+            return 0
+        library_id = self._resolve_library_id(library)
+        return self._song_repo.delete_songs_by_paths(library_id, paths)
+
     def list_existing_song_paths(self, library: Library, paths: list[str]) -> list[str]:
         """Return paths that already have rows in the given library."""
         library_id = self._resolve_library_id(library)
         return self._song_repo.list_existing_song_paths(library_id, paths)
+
+    def list_song_stat_facts(self, library: Library) -> dict[str, tuple[int, int]]:
+        """Return ``normalized_path -> (modified_time, file_size)`` for a library's songs, without full rows."""
+        library_id = self._resolve_library_id(library)
+        return self._song_repo.list_song_stat_facts(library_id)
 
     # ------------------------------------------------------------------
     # Folder operations

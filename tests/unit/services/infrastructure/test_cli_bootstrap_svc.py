@@ -21,11 +21,14 @@ class TestGetDatabase:
     @pytest.mark.spec("20261221-073411-the-cli-reaches-the-database-through-pg-database-url-then-the-secret-fil")
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_uses_pg_database_url_env_var(self) -> None:
-        """get_database() passes PG_DATABASE_URL env var to Database constructor."""
+    def test_uses_pg_database_url_env_var(self, tmp_path: Path) -> None:
+        """PG_DATABASE_URL wins over the secret file when both are present."""
+        secret = tmp_path / "PG_DATABASE_URL"
+        secret.write_text("postgresql://from:secret@nomarr-postgres:5432/nomarr\n", encoding="utf-8")
         with (
             patch("nomarr.cli_bootstrap.Database") as mock_db_cls,
             patch.dict("os.environ", {"PG_DATABASE_URL": "postgresql://custom:url@host:5432/customdb"}),
+            patch("nomarr.helpers.database_url_helper.SECRET_FILE", secret),
         ):
             get_database()
 

@@ -6,72 +6,17 @@ and seed data factory. Mirrors tests/characterization/conftest.py fixtures.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from alembic.config import Config as AlembicConfig
-from pg_testcontainer import loopback_postgres
 
-from alembic import command
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongScanUpdate, SongUpsertInput
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
-ALEMBIC_INI = Path(__file__).parent.parent.parent / "alembic.ini"
-
-POSTGRES_USER = "nomarr"
-POSTGRES_PASSWORD = "nomarr"
-POSTGRES_DB = "nomarr_test"
-
-
-# ---------------------------------------------------------------------------
-# Session-scoped fixtures: container + database
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="session")
-def postgres_container():
-    """Start a PostgreSQL container with pgvector support."""
-    with loopback_postgres(username=POSTGRES_USER, password=POSTGRES_PASSWORD, dbname=POSTGRES_DB) as pg:
-        yield pg
-
-
-@pytest.fixture(scope="session")
-def test_db_url(postgres_container) -> str:
-    """Build the SQLAlchemy URL for the test database."""
-    pg = postgres_container
-    return (
-        f"postgresql+psycopg2://{pg.username}:{pg.password}"
-        f"@{pg.get_container_host_ip()}:{pg.get_exposed_port(pg.port)}/{pg.dbname}"
-    )
-
-
-@pytest.fixture(scope="session")
-def run_alembic_migrations(test_db_url) -> Generator[str]:
-    """Run Alembic migrations against the test database."""
-    alembic_cfg = AlembicConfig(str(ALEMBIC_INI))
-    alembic_cfg.set_main_option("sqlalchemy.url", test_db_url)
-    command.upgrade(alembic_cfg, "head")
-    yield test_db_url
-
-
-@pytest.fixture(scope="session")
-def db(run_alembic_migrations) -> Generator[Database]:
-    """Create a Database instance connected to the test database."""
-    database = Database(url=run_alembic_migrations, echo=False, pool_size=2, max_overflow=5)
-    yield database
-    database.close()
-
+    from nomarr.persistence.db import Database
 
 # ---------------------------------------------------------------------------
 # Function-scoped fixtures: seed data

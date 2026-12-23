@@ -2,7 +2,7 @@
 
 **Tidy the tags your music came with, check genres against how songs sound, and convert a library to one format**
 
-The **Curate** area of the web UI has seven tabs: **Genres**, **Small genres**, **All values**, **Edit one song**, **Formats**, **Duplicates** and **Re-acquire**. A banner above the tabs appears when edits are waiting to be written into your files.
+The **Curate** area of the web UI has eight tabs: **Genres**, **Small genres**, **Seasonal**, **All values**, **Edit one song**, **Formats**, **Duplicates** and **Re-acquire**. A banner above the tabs appears when edits are waiting to be written into your files.
 
 ## How edits reach your files
 
@@ -38,6 +38,14 @@ Genres with the fewest songs first, to catch near-duplicates and typos. For each
 - **Merge every song into it** (the genre it is merged into is chosen from the menu), or **Remove from every song**;
 - **Keep it** if the small genre is intentional. **Kept** lists those, and **List it again** undoes it.
 
+## Seasonal
+
+Songs that belong to a season (Christmas, Halloween) are kept out of everyday mixes and appear only in that season's own mix. Nomarr suggests them; nothing changes a mix until you accept a song. Press **Look for seasonal songs** to scan, then use **Songs to show** to switch between **To review**, **Marked** and **Rejected**. The **Season** and **Evidence** menus narrow the list.
+
+Each suggestion shows why it was suggested, most trusted first: **Your mark** (always wins), **Genre tag** (a genre such as Christmas Music or Holiday), **Title or album** (a short list of seasonal words, so "Santa Monica" is left alone) and **Sound** (songs that sound like ones you marked, offered once you have marked enough). Mark or reject a song with its buttons, or, with one season chosen, **Mark all** to accept every suggestion for it (narrowed by the evidence you chose). A rejected song is never suggested again until you put it back to review, and a marked song can be unmarked. **Mark a song yourself** adds one the scan missed. The dates of each season are set in **Settings**, under **Season dates**.
+
+Song path and Song alchemy leave marked songs out by default and have a **Seasonal songs** choice; see [Navidrome Integration](navidrome.md#song-path).
+
 ## All values
 
 Every value of one tag, most used first: choose the tag (artist, album artist, album, genre, composer, label or year) and search by prefix.
@@ -57,7 +65,7 @@ Converts a library, or one folder of it, to a single format and bitrate. The def
 
 > **Warning: originals are deleted.** Each converted file replaces its original (same folder, same name, new extension) once the conversion checks out. There is no undo; back up first if you want the originals. Players that know songs by file path, such as Navidrome, will see new songs: their stars, ratings and play counts do not carry over for converted files. Nomarr's own Navidrome playlists are unaffected.
 
-> **Library managers keep the old paths.** Lidarr, beets and similar apps that track your files by path still list the deleted originals. While a run goes on, each Lidarr rescan logs "file not found" for every converted song, and Lidarr may decide those songs are missing. Before converting files another app manages, pause its rescans and automatic searches, or run the conversion when it is idle; afterwards tell it to rescan (in Lidarr: **Rescan Folders**, or `POST /api/v1/command` with `{"name": "RescanFolders"}`). Also check that its quality settings accept Opus, so it doesn't try to "upgrade" the converted songs.
+> **Library managers keep the old paths.** With the [Lidarr connection](lidarr.md) on, Nomarr asks Lidarr to rescan the folders it changed, so you don't have to. Without it, Lidarr, beets and similar apps that track your files by path still list the deleted originals. While a run goes on, each Lidarr rescan logs "file not found" for every converted song, and Lidarr may decide those songs are missing. Before converting files another app manages, pause its rescans and automatic searches, or run the conversion when it is idle; afterwards tell it to rescan (in Lidarr: **Rescan Folders**, or `POST /api/v1/command` with `{"name": "RescanFolders"}`). With or without the connection, check that its quality settings accept Opus, so it doesn't try to "upgrade" the converted songs.
 
 Tags and cover art are carried over, and Nomarr moves the song's analysis, tags and edits to the new file, so nothing is analysed again.
 
@@ -82,7 +90,7 @@ Lists songs that are the same recording held more than once. Each group says how
 A remaster, a live take or a different edit is a different recording; check each file's length, and the red "Sounds different from the suggested copy" note, before removing anything. The copy marked **Suggested** is the lossless one if there is one, then the higher bitrate; any file can be kept by choosing it.
 
 - **Keep both** remembers your answer for every pair in the group and hides it (undo is offered). A new copy of the song brings the group back.
-- **Remove the others** asks for confirmation, then deletes the other files from disk and removes them from Nomarr. It cannot be undone, and apps that track files by path (Navidrome, Lidarr) lose them too. It is refused while the library is scanning or writing tags, and in a library whose write mode is "none".
+- **Remove the others** asks for confirmation, then deletes the other files from disk and removes them from Nomarr. It cannot be undone, and apps that track files by path (Navidrome, Lidarr) lose them too; with the [Lidarr connection](lidarr.md) on, Lidarr is told. It is refused while the library is scanning or writing tags, and in a library whose write mode is "none".
 
 Nothing is ever removed automatically.
 

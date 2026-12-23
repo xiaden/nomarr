@@ -17,7 +17,7 @@ Real-DB proof of the ADR-048 move contract exercised end-to-end through
   fabricates no replacement.
 
 Uses the real pgvector:pg17 container (PostgreSQL-only pgcode 23505 →
-``DuplicateEntityError`` translation that SQLite cannot reproduce), so this
+``DuplicateEntityError`` translation), so this
 module is marked ``characterization`` + ``requires_database`` and runs only in
 the CI ``database-tests`` job. It is NOT runnable in this workspace (no Docker);
 it is authored as the concurrency/atomicity oracle the persistence layer

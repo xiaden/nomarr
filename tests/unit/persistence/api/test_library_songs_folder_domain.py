@@ -223,7 +223,9 @@ def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:
 
     songs.list_library_songs_by_chromaprint(_main_library(), "abc")
 
-    song_repo.list_songs_by_chromaprint.assert_called_once_with(7, "abc", limit=50)
+    from nomarr.helpers.constants.move_detection import CHROMAPRINT_MATCH_LIMIT
+
+    song_repo.list_songs_by_chromaprint.assert_called_once_with(7, "abc", limit=CHROMAPRINT_MATCH_LIMIT)
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")

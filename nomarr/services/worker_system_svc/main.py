@@ -73,7 +73,11 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         self._healthy_reset_timers: dict[str, threading.Timer] = {}
         self._gpu_capable: bool | None = None
         self._tier_selection: TierSelection | None = None
-        self._idle_workers: set[str] = set()
+        # The worker object that last reported idle, by worker id. Kept as the object, not the id alone: a restarted
+        # worker has the same id and is a new object, so it counts as busy until it reports idle itself.
+        # Written by the health monitor's thread, read by any thread asking ``is_analysis_active``.
+        self._idle_workers: dict[str, DiscoveryWorker] = {}
+        self._idle_lock = threading.Lock()
         self._promotion_suppressed: bool = False
 
     # ------------------- ComponentLifecycleHandler Protocol ------------------
@@ -115,25 +119,35 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         thread.start()
 
     def _on_worker_idle(self, worker_id: str, is_idle: bool) -> None:
-        """Handle idle/active state transitions from worker processes.
+        """Handle idle/active state transitions from worker processes (called on the health monitor's thread).
 
         When all workers report idle and promotion hasn't been suppressed,
         dispatches a single idle vector promotion task in a daemon thread.
         """
-        if is_idle:
-            self._idle_workers.add(worker_id)
-        else:
-            self._idle_workers.discard(worker_id)
+        worker = next((w for w in list(self._workers) if w.worker_id == worker_id), None)
+        with self._idle_lock:
+            if is_idle and worker is not None:
+                self._idle_workers[worker_id] = worker
+            else:
+                self._idle_workers.pop(worker_id, None)
+        if not is_idle:
             self._promotion_suppressed = False
-
-        total_workers = len(self._workers)
-        if total_workers == 0:
+        if not self._workers:
             return
-
-        all_idle = len(self._idle_workers) >= total_workers
-        if all_idle and not self._promotion_suppressed:
+        if not self.is_analysis_active() and not self._promotion_suppressed:
             self._promotion_suppressed = True
             self._dispatch_idle_promotion()
+
+    def is_analysis_active(self) -> bool:
+        """Whether any worker that is running has not reported idle (it has, or may have, songs to analyse)."""
+        with self._idle_lock:
+            idle = dict(self._idle_workers)
+        return any(w.is_alive() and idle.get(w.worker_id) is not w for w in list(self._workers))
+
+    def _forget_idle(self, worker_id: str) -> None:
+        """A worker was started or removed: whatever it reported before no longer holds."""
+        with self._idle_lock:
+            self._idle_workers.pop(worker_id, None)
 
     def _dispatch_idle_promotion(self) -> None:
         """Dispatch a single idle vector promotion task."""
@@ -206,6 +220,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
             execution_tier=tier_selection.tier,
             prefer_gpu=tier_selection.config.prefer_gpu,
         )
+        self._forget_idle(worker.worker_id)
         worker.start()
         self._workers.append(worker)
         child_conn.close()
@@ -264,6 +279,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
             for worker in stopped:
                 self.health_monitor.unregister_component(worker.worker_id)
         for worker in stopped:
+            self._forget_idle(worker.worker_id)
             try:
                 release_worker_promises(self.db, worker.worker_id)
             except Exception:
@@ -385,6 +401,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                         exc_info=True,
                     )
         for worker in stopped_workers:
+            self._forget_idle(worker.worker_id)
             try:
                 release_claims_for_worker(self.db, worker.worker_id)
                 release_worker_promises(self.db, worker.worker_id)

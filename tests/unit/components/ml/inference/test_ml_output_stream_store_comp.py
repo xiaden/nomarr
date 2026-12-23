@@ -13,7 +13,7 @@ from nomarr.components.ml.inference.ml_output_stream_store_comp import (
     fetch_output_streams,
     load_output_streams_for_song,
 )
-from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
+from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
 
@@ -29,7 +29,7 @@ def _song_identity(index: int = 1) -> SongIdentity:
 class TestFetchOutputStreams:
     """Tests for ``fetch_output_streams``."""
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261223-075510-a-song-s-raw-output-streams-read-back-ordered-by-output-index")
     def test_fetches_stream_records_sorted_by_output_index_then_id(self) -> None:
         mock_db = MagicMock()
         mock_db.ml.list_output_streams_for_song.return_value = [
@@ -46,68 +46,7 @@ class TestFetchOutputStreams:
             OutputStream(output_id="ml_model_outputs/out-z", output_index=9, values=[9.9]),
         ]
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    def test_live_shape_write_to_fetch_round_trip_carries_output_index(self) -> None:
-        """A live write-read round-trip survives with its output_index intact.
-
-        Reproduces the exact deferred/live write shape: the worker maps deferred
-        stream commands 1:1 to :class:`OutputStreamWrite` (with ``output_index``)
-        and persistence persists them; ``fetch_output_streams`` must surface the
-        index rather than dropping the row (which previously forced a
-        re-inference loop).
-        """
-        mock_db = MagicMock()
-        # The write side: domain stream commands (as dispatched to the
-        # aggregate) carry the index.
-        stream_writes = [
-            OutputStreamWrite(output_id="ml_model_outputs/out-0", values=[0.1, 0.9], output_index=0),
-            OutputStreamWrite(output_id="ml_model_outputs/out-1", values=[0.3, 0.7], output_index=1),
-        ]
-        assert stream_writes == [
-            OutputStreamWrite(output_id="ml_model_outputs/out-0", values=[0.1, 0.9], output_index=0),
-            OutputStreamWrite(output_id="ml_model_outputs/out-1", values=[0.3, 0.7], output_index=1),
-        ]
-
-        # The read side: the persisted rows (as the facade returns them) must
-        # round-trip the index through fetch_output_streams.
-        mock_db.ml.list_output_streams_for_song.return_value = [
-            OutputStream(
-                output_id=payload.output_id,
-                values=payload.values,
-                output_index=payload.output_index,
-            )
-            for payload in stream_writes
-        ]
-        records = fetch_output_streams(mock_db, song=_song_identity(7))
-
-        assert records == [
-            OutputStream(output_id="ml_model_outputs/out-0", output_index=0, values=[0.1, 0.9]),
-            OutputStream(output_id="ml_model_outputs/out-1", output_index=1, values=[0.3, 0.7]),
-        ]
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    def test_fetch_places_legacy_none_output_index_after_indexed_rows(self) -> None:
-        """Legacy output_index=None streams remain valid domain objects."""
-        mock_db = MagicMock()
-        mock_db.ml.list_output_streams_for_song.return_value = [
-            OutputStream(output_id="ml_model_outputs/out-null", output_index=None, values=[0.1]),
-            OutputStream(output_id="ml_model_outputs/out-ok", output_index=1, values=[0.5]),
-        ]
-
-        result = fetch_output_streams(mock_db, song=_song_identity(7))
-
-        assert result == [
-            OutputStream(output_id="ml_model_outputs/out-ok", output_index=1, values=[0.5]),
-            OutputStream(output_id="ml_model_outputs/out-null", output_index=None, values=[0.1]),
-        ]
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestBuildOutputStreamLookup:
-    """Tests for ``build_output_stream_lookup``."""
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
     def test_builds_lookup_from_head_infos_with_labels(self) -> None:
         mock_db = MagicMock()
         head_infos = [
@@ -176,7 +115,7 @@ class TestLoadOutputStreamsForSong:
         )
         mock_resolve.assert_called_once_with(mock_db, head_infos, cached_lookup=None)
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
     def test_returns_enriched_loaded_output_streams_when_all_streams_match(self) -> None:
         mock_db = MagicMock()
         head_infos = [

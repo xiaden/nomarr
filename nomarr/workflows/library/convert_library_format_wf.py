@@ -46,6 +46,7 @@ from nomarr.components.library.library_song_state_comp import transition_song_st
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
 from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
 from nomarr.components.library.work_dir_comp import temp_path_for
+from nomarr.components.lidarr.lidarr_notice_comp import note_converted_file
 from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, standard_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
@@ -363,6 +364,7 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
             _fail(result, song.normalized_path, f"converted, but the original could not be deleted: {exc}")
     _fsync_dir(work.dest.parent)
     result.converted += 1
+    note_converted_file(db, work.new_path)  # Lidarr rescans the folder it manages; a no-op when it is off
     result.bytes_before += song.file_size
     result.bytes_after += stat.st_size
     _refresh_chromaprint(db, library, new_identity, work.new_path)

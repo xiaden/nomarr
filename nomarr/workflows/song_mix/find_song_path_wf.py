@@ -61,7 +61,7 @@ def find_song_path(
         raise ValueError(msg)
     ends = []
     for song in (start, end):
-        vector = db.ml.get_song_vector(backbone_id, song)
+        vector = db.ml.get_song_vector(backbone_id, song, include_hot=True)
         if vector is None:
             msg = f"No {backbone_id} vector stored for {song.normalized_path}; analyse it first."
             raise SongMixSeedError(msg)

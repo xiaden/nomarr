@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from typing import cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from nomarr.helpers.dataclasses.app_dataclasses import (
     CapacityEstimate,
@@ -19,8 +18,8 @@ from nomarr.helpers.dataclasses.worker_claim_dataclass import (
     WorkerClaim,
     WorkerClaimIdentity,
 )
-from nomarr.helpers.exceptions import DuplicateEntityError
 from nomarr.persistence.database.app_repo import AppRepository
+from nomarr.persistence.models.worker_claim import WorkerClaim as WorkerClaimModel
 from nomarr.persistence.models.worker_restart_policy import WorkerRestartPolicy
 
 
@@ -38,7 +37,12 @@ def _claim_env(pg_session):
     a resolvable ``SongIdentity`` for that storage song id and ``unregister`` makes
     it missing again.  The mocks resolve both directions (natural identity ->
     storage id for acquisition, storage id -> natural identity for listing).
+
+    The claims table is shared with every other test on the database, so claims
+    committed by other tests are removed inside this test's rolled-back transaction
+    and the counts below see only this test's own claims.
     """
+    pg_session.execute(delete(WorkerClaimModel))
     repo = AppRepository(
         pg_session,
         song_repo=MagicMock(),
@@ -93,6 +97,7 @@ def _claim_env(pg_session):
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestAppRepository:
     """Tests for AppRepository CRUD and query methods."""
 
@@ -116,28 +121,11 @@ class TestAppRepository:
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
     def test_acquire_lock_failure(self, pg_session) -> None:
-        """acquire_lock should return False if lock already exists.
-
-        SQLite does not provide pgcodes, so the real ``map_persistence_exceptions``
-        translates UNIQUE violations to ``DatabaseStateError`` instead of
-        ``DuplicateEntityError``.  We patch the context manager to simulate
-        PostgreSQL behaviour (pgcode 23505 → DuplicateEntityError).
-        """
+        """acquire_lock should return False if lock already exists."""
         repo = AppRepository(pg_session)
-        # First acquire succeeds (uses the real context manager)
         repo.upsert_lock("resource5", {"value": {"holder": "worker1"}})
 
-        @contextmanager
-        def _raise_duplicate(_session=None):
-            raise DuplicateEntityError("Duplicate entity: lock already exists")
-            yield  # unreachable, satisfies generator protocol
-
-        # Patch so acquire_lock sees DuplicateEntityError (as PostgreSQL would)
-        with patch(
-            "nomarr.persistence.database.app_repo.map_persistence_exceptions",
-            side_effect=_raise_duplicate,
-        ):
-            result = repo.acquire_lock("resource5", {"value": {"holder": "worker2"}})
+        result = repo.acquire_lock("resource5", {"value": {"holder": "worker2"}})
         assert result is False
 
     # ── Health ──────────────────────────────────────────────────
@@ -649,6 +637,7 @@ class TestAppRepository:
 
 @pytest.mark.unit
 @pytest.mark.integration
+@pytest.mark.requires_database
 class TestNavidromeEnrolmentStorage:
     """Spec: a Navidrome enrolment code is spent exactly once (nomarr-navidrome-plugin README, Enrolment)."""
 
@@ -671,6 +660,7 @@ class TestNavidromeEnrolmentStorage:
 
 @pytest.mark.spec("20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and")
 @pytest.mark.unit
+@pytest.mark.requires_database
 def test_clearing_research_removes_each_experiment_and_keeps_curate_and_calibration(pg_session) -> None:
     """See the record this names."""
     repo = AppRepository(pg_session)

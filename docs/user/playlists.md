@@ -4,7 +4,7 @@
 
 ![Playlists](../screenshots/playlists.png)
 
-The **Playlists** area has four tabs: **Smart playlists**, **Mood mix**, **Import** and **Navidrome**. The Navidrome side is covered in more depth in [Navidrome Integration](navidrome.md). Importing a Spotify or Deezer link is covered in [Playlist Import](playlist_import.md).
+The **Playlists** area has six tabs: **Smart playlists**, **Mood mix**, **Song path**, **Song alchemy**, **Import** and **Navidrome**. The Navidrome side is covered in more depth in [Navidrome Integration](navidrome.md). Importing a Spotify or Deezer link is covered in [Playlist Import](playlist_import.md).
 
 ## Smart playlists
 
@@ -65,6 +65,34 @@ The mix uses an index. If it is missing, Nomarr builds it by itself and the page
 
 **Advanced - Mood mix index** shows the index state and a **Rebuild** button (**Build it now** if it was never built, **Try again** if Nomarr gave up retrying after a failure).
 
+## Song path
+
+A playlist that moves from one song to another in small, even steps of sound.
+
+1. Under **Find a start song** and **Find an end song**, search and click a song for each.
+2. Press **Make path**. The list shows the songs in order, each with its similarity to the song before it.
+3. Press **Download playlist** for an `.m3u` file for Navidrome's playlists folder.
+
+Both songs must be analysed and must be different songs. A song is used once and each artist's next song is pushed further down, as in every Nomarr mix.
+
+**How it works.** Every analysed song has a fingerprint of its sound. Nomarr draws a straight line between the fingerprints of the two songs, marks evenly spaced points on it, one per song, looks at the songs closest to each point and tidies the choice so no step is much bigger than the others. If the two songs are exact opposites in sound there is no line to follow and Nomarr says so.
+
+**Advanced - Song path options.** The number of songs (3 to 200, default 25), the sound model, and **Seasonal songs**: songs you confirmed as seasonal in Curate stay out by default, unless the start or end song is itself seasonal, in which case seasonal songs may appear in the path. Choose to include them to allow them every time.
+
+## Song alchemy
+
+A mix steered toward songs you want more of and away from songs you want less of.
+
+1. Under **More like these**, search and add one or more songs. Under **Less like these**, optionally add songs to steer away from.
+2. Press **Make mix**. A list of songs appears, each with its similarity to the target.
+3. Press **Download playlist** for an `.m3u` file.
+
+**How it works.** Each song is a point in the sound space. Nomarr adds up the songs to add, subtracts the songs to subtract, and lists the songs closest to the result. The songs you picked never appear in the mix. If what you add and subtract cancel out exactly, there is no direction to search and Nomarr says so.
+
+**Advanced - Song alchemy options.** A weight per song (0.1 to 10, default 1; a higher weight pulls harder), how many songs (1 to 200, default 50), the sound model, and **Seasonal songs**, which works as in Song path: the exception applies when a song you add is seasonal (a song you subtract does not count).
+
+Each side takes up to 20 songs.
+
 ## Import
 
 Paste a Spotify or Deezer link under **Bring in a playlist**, optionally choose a library (**All libraries** by default), and download an `.m3u` of the tracks you own. Tracks that did not match are listed under **Not in your library**. The match types (exact, fuzzy, ambiguous, not found) and Spotify setup are described in [Playlist Import](playlist_import.md).
@@ -73,7 +101,7 @@ Paste a Spotify or Deezer link under **Bring in a playlist**, optionally choose 
 
 Four cards.
 
-**Connect to Navidrome.** Enter **Navidrome address**, **User** and **Password**, then press **Save**. Saving also tests the connection. **Test connection** tests without saving. The result is **Connected** or the error text. Leave **Password** empty to keep the saved one. With a connection, Nomarr can trigger a Navidrome rescan after tags are written, and the Navidrome plugin can ask Nomarr for similar tracks and personal mixes.
+**Connect to Navidrome.** Enter **Navidrome address**, **User** and **Password**, then press **Save**. Saving also tests the connection. **Test connection** tests without saving. The result is **Connected** or the error text. Leave **Password** empty to keep the saved one. With a connection, Nomarr can trigger a Navidrome rescan after tags are written, and the Navidrome plugin can ask Nomarr for similar tracks, mood mixes and personal mixes. Song path and Song alchemy can also be asked for through the plugin API (see [Navidrome Integration](navidrome.md#song-path)), but the plugin does not use them yet.
 
 **Navidrome plugin.** Press **Create enrolment code**. Paste the code into the plugin's Enrolment Code setting and save. The code works once and expires after 15 minutes; the page shows the time. Pressing the button again makes **New enrolment code**. Plugins that have signed in are listed under **Signed-in plugins** with the date. **Sign out** (confirmed first) stops that plugin working until it gets a new code.
 

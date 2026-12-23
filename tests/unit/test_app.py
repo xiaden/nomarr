@@ -175,3 +175,26 @@ class TestApplicationWorkerCount:
 
         worker_system.add_workers.assert_not_called()
         worker_system.remove_workers.assert_not_called()
+
+
+class TestApplicationStopOrder:
+    """The vibe backfill is told to stop before the analysis workers and awaited after them."""
+
+    @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
+    @pytest.mark.unit
+    def test_the_backfill_is_signalled_then_the_workers_stopped_then_the_backfill_awaited(self) -> None:
+        app = _make_bare_application()
+        app._running = True
+        app.db = MagicMock()
+        calls = MagicMock()
+        app.worker_system = calls.worker_system
+        app.services["text_search_service"] = calls.text_search
+
+        app.stop()
+
+        names = [
+            c[0]
+            for c in calls.mock_calls
+            if c[0] in ("text_search.signal_stop", "worker_system.stop_all_workers", "text_search.stop")
+        ]
+        assert names == ["text_search.signal_stop", "worker_system.stop_all_workers", "text_search.stop"]

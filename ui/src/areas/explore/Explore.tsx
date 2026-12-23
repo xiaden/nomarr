@@ -19,6 +19,7 @@ import { PlayButton } from "@/ui/PlayButton";
 import { rowMoods } from "./moods";
 import { LibraryMap } from "./LibraryMap";
 import { SongPanel } from "./SongPanel";
+import { TextSearch } from "./TextSearch";
 import { formatCount } from "@/lib/format";
 import { Status } from "@/ui/Status";
 import { SearchField } from "@/ui/SearchField";
@@ -201,6 +202,7 @@ export function Explore() {
       <Tabs
         tabs={[
           { value: "music", label: "Your music", content: <YourMusic /> },
+          { value: "sound", label: "By sound", content: <TextSearch /> },
           { value: "collection", label: "Collection", content: <Collection /> },
           { value: "map", label: "Library map", content: <LibraryMap /> },
         ]}

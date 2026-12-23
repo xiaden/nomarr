@@ -127,8 +127,9 @@ export const SONG_MIX_SEASONAL_LABEL = "Seasonal songs";
 
 export const SONG_MIX_SEASONAL: ReactNode = (
   <>
-    Songs you confirmed as seasonal (Christmas, Halloween) stay out of the result by default. Choose to include them
-    when you want them.
+    Songs you confirmed as seasonal (Christmas, Halloween) stay out of the result by default. The exception: when the
+    start or end song of a path, or a song you add to a mix, is itself seasonal, seasonal songs are allowed in the
+    result. A song you subtract does not count. Choose to include them to allow them every time.
   </>
 );
 
@@ -158,7 +159,9 @@ export const ALCHEMY_ADVANCED: ReactNode = (
 
 export const SONG_MIX_SAVE: ReactNode = (
   <>
-    Download the playlist as an <code>.m3u</code> file for Navidrome&rsquo;s playlists folder. The Navidrome plugin can
-    ask Nomarr for the same playlists and push them for you.
+    Download the playlist as an <code>.m3u</code> file for Navidrome&rsquo;s playlists folder.
   </>
 );
+
+/** Under a mood mix when the mood or seed song selected now is not the ones the list was made with. */
+export const MOOD_MIX_FORM_CHANGED = "The mood or seed song changed. Press Make mix to update this list.";

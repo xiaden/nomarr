@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from nomarr.services.pipeline_svc import LibraryPipelineService
     from nomarr.services.section_index_svc import SectionIndexService
     from nomarr.services.sound_neighbour_svc import SoundNeighbourService
+    from nomarr.services.text_search_svc import TextSearchService
     from nomarr.services.worker_system_svc import WorkerSystemService
     from nomarr.services.workers.tag_extraction_worker import TagExtractionWorker
 
@@ -71,6 +72,7 @@ class LibraryDataServices:
     section_index: SectionIndexService | None = None
     sound_neighbours: SoundNeighbourService | None = None
     library_map: LibraryMapService | None = None
+    text_search: TextSearchService | None = None
 
 
 class LibraryAdminMixin:
@@ -466,6 +468,8 @@ class LibraryAdminMixin:
         services = self.data_services
         ml_workers_were_running = services.ml_workers is not None and services.ml_workers.is_running()
         try:
+            if services.text_search is not None:
+                services.text_search.pause()  # before its run is stopped: no start slips in meanwhile
             if self.file_watcher_service is not None:
                 self.file_watcher_service.stop_all()
             if services.ml_workers is not None and ml_workers_were_running:
@@ -477,6 +481,7 @@ class LibraryAdminMixin:
                 ("section index", services.section_index),
                 ("sound index", services.sound_neighbours),
                 ("library map", services.library_map),
+                ("song vector backfill", services.text_search),
             ):
                 if index is not None and not index.stop_and_wait(_QUIESCE_TIMEOUT_SECONDS):
                     msg = f"The {name} build is still running"
@@ -485,6 +490,8 @@ class LibraryAdminMixin:
         finally:
             if services.tag_worker is not None:
                 services.tag_worker.resume()
+            if services.text_search is not None:
+                services.text_search.resume()
             if services.ml_workers is not None and ml_workers_were_running:
                 services.ml_workers.start_all_workers()
             self._sync_watchers()
@@ -498,5 +505,7 @@ class LibraryAdminMixin:
             services.sound_neighbours.discard()
         if services.library_map is not None:
             services.library_map.discard()
+        if services.text_search is not None:
+            services.text_search.discard()
         EXTERNAL_CHANGES.clear()
         self.pipeline.forget_job_results()

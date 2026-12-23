@@ -120,16 +120,16 @@ class TestNavidromeServiceDescriptorResolution:
         token = self._token()
         descriptor = self._descriptor()
 
-        with patch(
-            "nomarr.facades.navidrome.descriptor_for_locator",
-            return_value=descriptor,
-        ) as mock_build:
+        def build(_db: object, locators: list[SongIdentity]) -> dict[SongIdentity, object]:
+            return dict.fromkeys(locators, descriptor)
+
+        with patch("nomarr.facades.navidrome.descriptors_for_locators", side_effect=build) as mock_build:
             result = service.resolve_files_to_descriptors([token])
 
         assert result.descriptors == {token: descriptor}
         assert (result.missing_songs, result.refused_songs) == (0, 0)
         mock_build.assert_called_once()
-        resolved_locator = mock_build.call_args.args[1]
+        (resolved_locator,) = mock_build.call_args.args[1]
         assert resolved_locator.normalized_path == "songs/a.mp3"
 
     @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
@@ -138,7 +138,7 @@ class TestNavidromeServiceDescriptorResolution:
         service, _ = _make_service()
         self._configure_library(service)
 
-        with patch("nomarr.facades.navidrome.descriptor_for_locator") as mock_build:
+        with patch("nomarr.facades.navidrome.descriptors_for_locators") as mock_build:
             result = service.resolve_files_to_descriptors(["not-a-valid-token"])
 
         assert result.descriptors == {}
@@ -151,7 +151,7 @@ class TestNavidromeServiceDescriptorResolution:
         service, _ = _make_service()
         self._configure_library(service, present=False)
 
-        with patch("nomarr.facades.navidrome.descriptor_for_locator") as mock_build:
+        with patch("nomarr.facades.navidrome.descriptors_for_locators") as mock_build:
             result = service.resolve_files_to_descriptors([self._token()])
 
         assert result.descriptors == {}
@@ -164,7 +164,7 @@ class TestNavidromeServiceDescriptorResolution:
         service, _ = _make_service()
         self._configure_library(service)
 
-        with patch("nomarr.facades.navidrome.descriptor_for_locator", return_value=None):
+        with patch("nomarr.facades.navidrome.descriptors_for_locators", return_value={}):
             result = service.resolve_files_to_descriptors([self._token()])
 
         assert result.descriptors == {}
@@ -177,7 +177,7 @@ class TestNavidromeServiceDescriptorResolution:
 
         with (
             patch(
-                "nomarr.facades.navidrome.descriptor_for_locator",
+                "nomarr.facades.navidrome.descriptors_for_locators",
                 side_effect=RuntimeError("query failed"),
             ),
             pytest.raises(RuntimeError, match="query failed"),

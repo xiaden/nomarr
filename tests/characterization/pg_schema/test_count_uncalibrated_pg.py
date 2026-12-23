@@ -9,7 +9,7 @@ import pytest
 
 from nomarr.components.library.library_song_state_comp import (
     count_uncalibrated_tagged_songs,
-    get_uncalibrated_tagged_song_ids,
+    get_uncalibrated_tagged_song_paths,
 )
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_PROCESSED, STATE_PROCESSED
 
@@ -25,7 +25,7 @@ def test_count_equals_the_songs_holding_both_states(db, seed_data) -> None:
 
     for library in db.library.list_libraries():
         # Spec: the count is the songs that are processed and not calibrated, as the old list gave.
-        assert count_uncalibrated_tagged_songs(db, library) == len(get_uncalibrated_tagged_song_ids(db, library))
+        assert count_uncalibrated_tagged_songs(db, library) == len(get_uncalibrated_tagged_song_paths(db, library))
     # Spec: in the first library only the first song is processed and still not calibrated.
     lib = next(lib for lib in db.library.list_libraries() if lib.library_uuid == first.library.library_uuid)
     assert count_uncalibrated_tagged_songs(db, lib) == 1

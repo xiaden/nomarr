@@ -12,16 +12,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.infrastructure.path_comp import build_library_path_from_input
+from nomarr.components.infrastructure.path_comp import build_library_path_in_library
 from nomarr.helpers.files_helper import is_audio_file
-from nomarr.helpers.fs_contract import classify_os_error
+from nomarr.helpers.fs_contract import canonicalize, classify_os_error
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from nomarr.components.library.song_query_types import StateTaggedSong
-    from nomarr.persistence import Database
+    from nomarr.helpers.dataclasses.library_dataclass import Library
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def scan_folder_files(
     folder_path: Path,
     library_root: Path,
     existing_files: Mapping[str, StateTaggedSong],
-    db: Database,
+    library: Library,
 ) -> FileBatchResult:
     """Scan all files in a single folder and return batch-ready data.
 
@@ -65,7 +65,8 @@ def scan_folder_files(
             the database already knows about. Only the carrier's prior
             ``modified_time`` and ``file_size`` are consulted; no row, raw
             document, or integer identity crosses this boundary.
-        db: Database instance (for build_library_path_from_input)
+        library: The library being scanned. Its name and root validate every file in
+            the folder, so no database read happens per file.
 
     Returns:
         FileBatchResult with file entries ready for upsert. A folder that is
@@ -126,11 +127,21 @@ def scan_folder_files(
             continue
         files.append((entry_path, entry_stat))
 
+    # Canonicalise the library root once for the whole folder. A failure is left to
+    # each file, which reports it as its own filesystem fact.
+    canonical_root: Path | None
+    try:
+        canonical_root = canonicalize(library.root_path, strict=False) if files else None
+    except OSError:
+        canonical_root = None
+
     # Process each file
     for file_path, file_stat in files:
         try:
             # Validate path
-            library_path = build_library_path_from_input(file_path, db)
+            library_path = build_library_path_in_library(
+                file_path, library.name, library.root_path, canonical_root=canonical_root
+            )
             if not library_path.is_valid():
                 warnings.append(f"Invalid path: {file_path} - {library_path.reason}")
                 stats["files_failed"] += 1

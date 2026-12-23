@@ -175,18 +175,9 @@ def test_start_scan_creates_in_progress_record_and_returns_domain() -> None:
 
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
-def test_record_scan_progress_builds_fields_and_returns_updated() -> None:
+def test_record_scan_progress_builds_fields_for_one_guarded_update() -> None:
     scans, scan_repo, library_repo = _make_scans()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
-    scan_repo.get_scan_record = MagicMock(
-        return_value=_scan_row(
-            files_processed=3,
-            files_found=5,
-            heartbeat_at=3000,
-            status="scanning",
-        )
-    )
-    scan_repo.update_current_scan = MagicMock(return_value=True)
+    scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=True)
 
     result = scans.record_scan_progress(
         _main_library(),
@@ -196,15 +187,13 @@ def test_record_scan_progress_builds_fields_and_returns_updated() -> None:
         total=5,
     )
 
-    scan_repo.update_current_scan.assert_called_once_with(
-        7,
-        41,
+    scan_repo.update_latest_scan_by_library_key.assert_called_once_with(
+        "main",
+        "/music",
         {"heartbeat_at": 3000, "status": "scanning", "files_processed": 3, "files_found": 5},
     )
-    assert isinstance(result, LibraryScan)
-    assert result.files_processed == 3
-    assert result.files_found == 5
-    assert not hasattr(result, "id")
+    assert result is None
+    library_repo.get_library_by_natural_key.assert_not_called()  # resolved inside the statement
 
 
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
@@ -212,10 +201,25 @@ def test_record_scan_progress_builds_fields_and_returns_updated() -> None:
 def test_record_scan_progress_rejects_stale_write() -> None:
     scans, scan_repo, library_repo = _make_scans()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
+    scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=False)
     scan_repo.get_scan_record = MagicMock(return_value=_scan_row())
-    scan_repo.update_current_scan = MagicMock(return_value=False)
 
     with pytest.raises(ValueError, match="no longer current"):
+        scans.record_scan_progress(_main_library(), heartbeat_at=3000)
+
+
+@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+@pytest.mark.unit
+def test_record_scan_progress_names_a_missing_scan_or_library() -> None:
+    scans, scan_repo, library_repo = _make_scans()
+    scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=False)
+    library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
+    scan_repo.get_scan_record = MagicMock(return_value=None)
+    with pytest.raises(ValueError, match="no scan exists"):
+        scans.record_scan_progress(_main_library(), heartbeat_at=3000)
+
+    library_repo.get_library_by_natural_key = MagicMock(return_value=None)
+    with pytest.raises(LookupError):
         scans.record_scan_progress(_main_library(), heartbeat_at=3000)
 
 

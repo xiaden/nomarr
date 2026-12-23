@@ -5,7 +5,7 @@ that translates SQLAlchemy exceptions into domain exceptions using
 PostgreSQL error codes (pgcodes).
 
 Uses ``unittest.mock.Mock`` to create fake SQLAlchemy exceptions with
-specific pgcode values, since SQLite doesn't have PostgreSQL error codes.
+specific pgcode values, so no database is needed.
 """
 
 from __future__ import annotations

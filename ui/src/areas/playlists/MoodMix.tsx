@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { MOOD_MIX_HOW, MOOD_MIX_INTRO } from "@/copy/playlists";
+import { MOOD_MIX_FORM_CHANGED, MOOD_MIX_HOW, MOOD_MIX_INTRO } from "@/copy/playlists";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import type { PickedSong } from "@/lib/songMix";
@@ -62,9 +62,14 @@ export function MoodMix() {
   const [seed, setSeed] = useState<PickedSong>();
   const [mood, setMood] = useState<Mood>("happy");
   const mix = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/web/mood-mix", { body: { file_id: seed!.fileId, mood, count: 50 } })),
+    mutationFn: async (request: { seed: PickedSong; mood: Mood }) =>
+      unwrap(
+        await api.POST("/api/web/mood-mix", { body: { file_id: request.seed.fileId, mood: request.mood, count: 50 } }),
+      ),
   });
+  // The list keeps the seed and mood it was made with, whatever the controls say now.
+  const made = mix.variables;
+  const formChanged = made !== undefined && (made.mood !== mood || made.seed.fileId !== seed?.fileId);
 
   return (
     <>
@@ -96,7 +101,7 @@ export function MoodMix() {
             tone="primary"
             className="shrink-0 whitespace-nowrap"
             disabled={!seed || status.data?.ready === false || mix.isPending}
-            onClick={() => mix.mutate()}
+            onClick={() => seed && mix.mutate({ seed, mood })}
           >
             {mix.isPending ? "Mixing…" : "Make mix"}
           </Button>
@@ -115,8 +120,9 @@ export function MoodMix() {
       {mix.data && (
         <Card>
           <CardTitle aside={<span className="text-sm text-muted">{mix.data.songs.length} songs</span>}>
-            Same kind of {mood}
+            Same kind of {made?.mood ?? mood}
           </CardTitle>
+          {formChanged && <p className="mb-2 text-sm text-muted">{MOOD_MIX_FORM_CHANGED}</p>}
           {mix.data.songs.length === 0 ? (
             <p className="text-sm text-muted">No other songs carry this mood.</p>
           ) : (
