@@ -73,6 +73,11 @@ class SeasonalDb:
             if library_id in libraries
         }
 
+    def decision(self, song: SongIdentity) -> tuple[str, str, str, str | None] | None:
+        """``(season, status, source, reason)`` when the user confirmed or rejected *song*'s season, else ``None``."""
+        keys = self._keys([song])
+        return self._repo.decision(keys[0]) if keys else None
+
     def set_marks(
         self,
         songs: Sequence[SongIdentity],

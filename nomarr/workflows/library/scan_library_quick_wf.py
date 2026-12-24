@@ -39,6 +39,7 @@ from nomarr.components.library.move_detection_comp import (
     song_identity_for,
     store_new_file_fingerprints,
 )
+from nomarr.components.library.replaced_files_comp import reimport_replaced_songs
 from nomarr.components.library.scan_absence_comp import (
     authorize_absent,
     scope_uninspected,
@@ -291,6 +292,7 @@ def scan_library_quick_workflow(
 
                         # Modified files (same absolute path) upsert in place.
                         if modified_entries:
+                            reimport_replaced_songs(db, library, modified_entries, existing_for_folder)
                             song_identities = upsert_scanned_files(db, library, modified_entries)
                             transition_song_state(db, song_identities, STATE_NOT_SCANNED, STATE_SCANNED)
                             transition_song_state(db, song_identities, STATE_ERRORED, STATE_NOT_ERRORED)

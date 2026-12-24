@@ -801,8 +801,9 @@ def stored_chromaprint(db: Database, song: SongIdentity) -> str | None:
     """The song's stored fingerprint, or ``None`` (none yet, or unknown song).
 
     The scan stores one for each file it adds and keeps it when it re-reads a changed file's
-    tags. A file whose audio another app replaced is found by the tag writer, which compares
-    fingerprints and re-imports it as a new song, so a stored value stands for the song's audio.
+    tags. A file whose audio another app replaced is re-imported as a new song, by the scan when
+    the song is flagged for re-acquiring and else by the tag writer (when the file changed since
+    the last scan); both compare fingerprints. A stored value stands for the audio Nomarr analysed.
     """
     row = db.library.get_song(song)
     return row.chromaprint if row is not None and row.chromaprint else None
