@@ -1,19 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
-import { CALIBRATION_HOW, HISTOGRAM_HOW, MOOD_CHANGES_HOW, NO_HISTOGRAM } from "@/copy/research";
+import { CALIBRATION_HOW, CALIBRATION_MOVED, HISTOGRAM_HOW, MOOD_CHANGES_HOW, NO_HISTOGRAM } from "@/copy/research";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { token } from "@/lib/cn";
-import { Button } from "@/ui/Button";
+import { useCalibration } from "@/lib/calibration";
 import { Card, CardTitle } from "@/ui/Card";
 import { useThemeVersion } from "@/lib/theme";
-import { Advanced, Explain } from "@/ui/Layers";
+import { Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 
-import { HeadThresholds } from "./Thresholds";
-import { Status } from "@/ui/Status";
 import { formatCount } from "@/lib/format";
 
 type Histogram = components["schemas"]["CalibrationHistogramItem"];
@@ -74,34 +72,11 @@ function HistogramCard({ item }: { item: Histogram }) {
 }
 
 export function CalibrationTab() {
-  const queryClient = useQueryClient();
   const histograms = useQuery({
     queryKey: ["research", "histograms"],
     queryFn: async () => unwrap(await api.GET("/api/web/calibration/histogram")).calibrations,
   });
-  const status = useQuery({
-    queryKey: ["research", "calibration-status"],
-    queryFn: async () => unwrap(await api.GET("/api/web/calibration/status")),
-  });
-  const generation = useQuery({
-    queryKey: ["research", "generation"],
-    queryFn: async () => unwrap(await api.GET("/api/web/calibration/histogram/status")),
-    refetchInterval: (query) => (query.state.data?.is_running ? 1500 : false),
-  });
-  const apply = useQuery({
-    queryKey: ["research", "apply"],
-    queryFn: async () => unwrap(await api.GET("/api/web/calibration/apply/status")),
-    refetchInterval: (query) => (query.state.data?.is_running ? 1500 : false),
-  });
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["research"] });
-  const generate = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/calibration/histogram/start")),
-    onSuccess: refresh,
-  });
-  const applyNow = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/calibration/apply/start")),
-    onSuccess: refresh,
-  });
+  const { status, generation, apply } = useCalibration();
   const [head, setHead] = useState<string | null>(null);
 
   const byHead = useMemo(() => {
@@ -166,34 +141,8 @@ export function CalibrationTab() {
             <ProgressBar done={apply.data.completed_files} total={apply.data.total_files} />
           </div>
         )}
-        <Advanced id="research.calibration.run" title="Run by hand">
-          <p className="text-sm text-muted">
-            Nomarr regenerates and applies calibration on its own once a library finishes analysis. Run it by hand after
-            changing models or to see the effect straight away.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              disabled={generation.data?.is_running || generate.isPending}
-              onClick={() => generate.mutate()}
-            >
-              Measure again
-            </Button>
-            <Button size="sm" disabled={apply.data?.is_running || applyNow.isPending} onClick={() => applyNow.mutate()}>
-              Apply to songs
-            </Button>
-          </div>
-          {(generate.error ?? applyNow.error) && (
-            <Status kind="error" className="mt-2">
-              {(generate.error ?? applyNow.error)?.message}
-            </Status>
-          )}
-        </Advanced>
+        <p className="mt-3 text-sm text-muted">{CALIBRATION_MOVED}</p>
       </Card>
-
-      <Advanced id="research.thresholds.edit" title="Tier thresholds per head">
-        <HeadThresholds />
-      </Advanced>
 
       <Card>
         <CardTitle>What calibration changed</CardTitle>

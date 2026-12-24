@@ -1,9 +1,8 @@
-"""ML resource management — VRAM coordination, capacity probing, tier selection.
+"""ML resource management — VRAM coordination and worker pool size.
 
 Components for managing ML runtime resources:
 - VRAM promise registration and fleet-wide coordination
-- GPU capacity probing and estimation
-- Execution tier selection (GPU/CPU fallback)
+- How many workers the machine has room for
 - Worker context registration
 - Timing and OOM helper utilities
 

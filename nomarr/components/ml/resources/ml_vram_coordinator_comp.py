@@ -1,30 +1,27 @@
-"""VRAM promise coordinator component.
+"""Which models may load on the GPU, over all of Nomarr's processes.
 
-Provides fleet-aware VRAM coordination for multi-worker GPU model placement.
-Before any model is loaded to GPU, the worker registers a promise here
-after a fit-check: the new model must fit under 90%% of total GPU memory
-both on top of the GPU's actual usage and on top of the fleet's committed
-promises. Stale promises (from crashed workers) are reaped
-periodically so their reserved VRAM becomes available to other workers.
+Before a model loads on the GPU, its process registers a promise for the memory the model may take.
+The promise is granted only while everything fits under ``GPU_MEMORY_SHARE`` of the GPU: what is used
+now, by any program, plus what granted promises have not used yet. The check and the insert are one
+step, so two processes that load at the same time cannot both take the last room.
 
-All four functions are stateless: the ``db`` argument carries all state.
-
-Typical call sequence (executed in ml_onnx_cache or ml_onnx_base):
-    1. register_vram_promise(db, worker_id, pid, model_path, promised_mb)
-       -> True  => proceed to load the model on GPU
-       -> False => fall back to CPU for this model
-    2. (model is loaded and used)
-    3. release_vram_promise(db, worker_id, model_path)  on unload
+A process holds a promise while the model is loaded. The promises of a process that died are released
+by the worker system.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
+from functools import partial
 from typing import TYPE_CHECKING, TypedDict
 
 from nomarr.components.platform import resource_monitor_comp as _resource_monitor
+from nomarr.helpers.constants.resource_limits import CUDA_CONTEXT_MB, GPU_MEMORY_SHARE
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nomarr.components.platform.resource_monitor_comp import VramTelemetry
     from nomarr.helpers.dataclasses.app_dataclasses import VramPromise
     from nomarr.persistence.db import Database
@@ -39,6 +36,23 @@ class FleetVramState(TypedDict):
     vram: VramTelemetry
 
 
+def vram_left_mb(vram: VramTelemetry, by_pid: dict[int, int], promises: Sequence[VramPromise]) -> float:
+    """GPU memory still to give away, after what is used now and what granted promises may still take.
+
+    What a process may still take is its promises and its CUDA context minus what nvidia-smi says it
+    holds. When nvidia-smi lists none of the processes (older drivers in a container), the promises are
+    counted against the whole GPU instead, and the smaller of the two rooms is the answer.
+    """
+    fillable = vram["total_mb"] * GPU_MEMORY_SHARE
+    if not any(p.pid in by_pid for p in promises):
+        return min(fillable - vram["used_mb"], fillable - sum(p.promised_mb for p in promises))
+    promised: defaultdict[int, float] = defaultdict(float)
+    for promise in promises:
+        promised[promise.pid] += promise.promised_mb
+    not_taken_yet = sum(max(0.0, mb + CUDA_CONTEXT_MB - by_pid.get(pid, 0)) for pid, mb in promised.items())
+    return fillable - vram["used_mb"] - not_taken_yet
+
+
 def register_vram_promise(
     db: Database,
     worker_id: str,
@@ -46,109 +60,58 @@ def register_vram_promise(
     model_path: str,
     promised_mb: float,
 ) -> bool:
-    """Register a VRAM promise after a three-step fit-check.
+    """Promise GPU memory for one model if it fits.
 
-    Performs three sequential validations before inserting the promise:
-
-    1. **nvidia-smi availability** — forces a fresh telemetry reading
-       (cache reset) and queries current GPU usage.  If nvidia-smi
-       reports an error the promise is denied immediately.
-    2. **Actual usage** — rejects when the GPU's current usage plus the new
-       promise would exceed 90%% of total VRAM (covers other processes and
-       CUDA contexts, which hold memory no promise accounts for).
-    3. **Fleet headroom fit-check** — queries all existing promises from
-       the database, sums their ``promised_mb``, and rejects the new
-       promise when ``committed_mb + promised_mb`` would exceed 90%% of
-       total GPU VRAM.  The 10%% headroom reserves capacity for driver
-       overhead and memory fragmentation.
-
-     Only when both checks pass is the promise inserted via
-     ``db.app.promise_vram()``.
-
-     Args:
-         db:          Application database (must have ``app`` sub-facade
-                      with VRAM promise methods).
-        worker_id:   Worker identifier (e.g., ``"nomarr-tag:0"``).
+    Args:
+        db:          Application database.
+        worker_id:   Worker identifier (e.g., ``"worker:tag:0"``).
         pid:         Worker OS PID.
         model_path:  Absolute path to the ONNX model file.
-        promised_mb: VRAM required for this model (MB).
+        promised_mb: VRAM the model may take (MB).
 
     Returns:
-        True if the promise was registered and the model may proceed to
-        GPU.  False in two distinct cases: (a) nvidia-smi returned an
-        error and GPU state cannot be determined, or (b) fleet headroom
-        is exhausted (adding this promise would exceed 90%% of total GPU
-        VRAM).  The caller should fall back to CPU on False.
+        True if the promise is registered and the model may load on the GPU. False when it does not fit
+        or the GPU cannot be read; the caller then uses the CPU.
 
     """
-    # Force a fresh nvidia-smi reading; avoid stale TTL-cached values from a
-    # previous model in the same warm cycle.
-    _resource_monitor.reset_telemetry_cache()
+    _resource_monitor.reset_telemetry_cache()  # the model loaded just before this one must be in the reading
     vram = _resource_monitor.get_vram_usage_mb()
-
-    if vram.get("error"):
-        logger.warning(
-            "[vram_coordinator] nvidia-smi error for %s: %s — denying GPU placement",
-            model_path,
-            vram["error"],
-        )
+    if vram["error"]:
+        logger.warning("[vram_coordinator] GPU cannot be read, %s goes to the CPU: %s", model_path, vram["error"])
         return False
-
-    total_mb: float = float(vram["total_mb"])
-    used_mb: float = float(vram["used_mb"])
-
-    # Fleet headroom fit-check: reject if adding this promise would exceed
-    # 90% of total GPU VRAM (10% headroom for driver overhead/fragmentation).
-    # The GPU itself must have room: other processes (and each worker's CUDA
-    # context, which no promise covers) use VRAM the promises do not see.
-    if used_mb + promised_mb > total_mb * 0.90:
-        logger.debug(
-            "[vram_coordinator] GPU nearly full: worker=%s model=%s promised=%.0f MB used=%.0f MB "
-            "total=%.0f MB (threshold=%.0f MB) — rejecting GPU placement",
-            worker_id,
-            model_path,
-            promised_mb,
-            used_mb,
-            total_mb,
-            total_mb * 0.90,
-        )
-        return False
-    existing = db.app.list_vram_promises()
-    committed_mb = sum(p.promised_mb for p in existing)
-    if committed_mb + promised_mb > total_mb * 0.90:
-        logger.debug(
-            "[vram_coordinator] Headroom exhausted: worker=%s model=%s promised=%.0f MB "
-            "committed=%.0f MB total=%.0f MB (threshold=%.0f MB) — rejecting GPU placement",
-            worker_id,
-            model_path,
-            promised_mb,
-            committed_mb,
-            total_mb,
-            total_mb * 0.90,
-        )
-        return False
-
-    db.app.promise_vram(
+    by_pid = _resource_monitor.get_vram_by_pid_mb()
+    granted = db.app.promise_vram_if(
+        partial(_fits, vram, by_pid, promised_mb),
         worker_id=worker_id,
         pid=pid,
         model_path=model_path,
         promised_mb=promised_mb,
-        total_mb=total_mb,
-        used_mb=used_mb,
+        total_mb=float(vram["total_mb"]),
+        used_mb=float(vram["used_mb"]),
     )
-    registered = True
-
-    # registered is always True here — rejection paths return False above.
     logger.debug(
-        "[vram_coordinator] Registered promise: worker=%s model=%s promised=%.0f MB (total=%.0f used=%.0f)",
+        "[vram_coordinator] %s %s: %.0f MB for %s (GPU %d/%d MB used)",
+        "Promised" if granted else "No room for",
         worker_id,
-        model_path,
         promised_mb,
-        total_mb,
-        used_mb,
+        model_path,
+        vram["used_mb"],
+        vram["total_mb"],
     )
+    return granted
 
-    return registered
+
+def _fits(vram: VramTelemetry, by_pid: dict[int, int], needed_mb: float, promises: Sequence[VramPromise]) -> bool:
+    return needed_mb <= vram_left_mb(vram, by_pid, promises)
+
+
+def gpu_has_room(db: Database, needed_mb: float) -> bool:
+    """Whether ``needed_mb`` more would fit on the GPU now. Promises nothing."""
+    _resource_monitor.reset_telemetry_cache()
+    vram = _resource_monitor.get_vram_usage_mb()
+    if vram["error"]:
+        return False
+    return _fits(vram, _resource_monitor.get_vram_by_pid_mb(), needed_mb, db.app.list_vram_promises())
 
 
 def release_vram_promise(
@@ -209,7 +172,7 @@ def release_worker_promises(
 
     Args:
         db:        Application database.
-        worker_id: Worker identifier (e.g., ``"nomarr-tag:0"``).
+        worker_id: Worker identifier (e.g., ``"worker:tag:0"``).
 
     Returns:
         Number of promise documents removed.

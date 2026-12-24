@@ -15,7 +15,6 @@ import "./styles.css";
 
 // Areas load on first visit, so Home doesn't pay for charts and tables.
 const Home = lazy(() => import("@/areas/home/Home").then((m) => ({ default: m.Home })));
-const Pipeline = lazy(() => import("@/areas/pipeline/Pipeline").then((m) => ({ default: m.Pipeline })));
 const Explore = lazy(() => import("@/areas/explore/Explore").then((m) => ({ default: m.Explore })));
 const Playlists = lazy(() => import("@/areas/playlists/Playlists").then((m) => ({ default: m.Playlists })));
 const Curate = lazy(() => import("@/areas/curate/Curate").then((m) => ({ default: m.Curate })));
@@ -49,7 +48,6 @@ createRoot(document.getElementById("root")!).render(
               }
             >
               <Route index element={<Home />} />
-              <Route path="pipeline" element={<Pipeline />} />
               <Route path="explore" element={<Explore />} />
               <Route path="playlists" element={<Playlists />} />
               <Route path="curate" element={<Curate />} />

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { keepSameSearch } from "./songs";
 
-// SPEC: 20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs
+// Spec: 20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs
 describe("song search placeholder", () => {
   const list = ["old results"];
   it("keeps the previous page while another page of the same search loads", () => {

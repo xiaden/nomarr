@@ -185,5 +185,5 @@ def test_a_build_asked_for_a_backbone_with_no_vectors_is_refused_and_starts_noth
     facade._db.ml.list_vector_collection_names.return_value = ["effnet"]  # type: ignore[attr-defined]
 
     with pytest.raises(ValueError, match="nothing to map"):
-        facade.rebuild("no-such-backbone", "pca", {})
+        facade.rebuild("no-such-backbone", "umap", {})
     facade._maps.start_build.assert_not_called()  # type: ignore[attr-defined]

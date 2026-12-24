@@ -50,27 +50,26 @@ GPU inference isn't optional if you value your time.
 
 ## What it looks like
 
-The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at its right end:
+The web UI has five areas, plus Settings behind the gear at the right end of the top bar:
 
-- **Home** — what is happening and what to do next; the first-run setup lives here until you add a library
-- **Pipeline** — add libraries, scan, watch analysis progress, write tags into files
-- **Explore** — search your music, describe a sound in words and get matching songs, find similar-sounding tracks, see collection-level stats, and wander a zoomable map of the whole library where songs that sound alike sit together
-- **Playlists** — smart playlists, mood mixes, song paths (a playlist that walks from one song to another), song alchemy (a mix steered toward songs to add and away from songs to subtract), playlist import (Spotify/Deezer), Navidrome connection
+- **Home** — the pipeline: what is happening, what needs you, and the controls of each step (read files, analyse, calibrate, write tags, prepare search), with your library map filling in as songs arrive; the first-run setup lives here until you add a library
+- **Explore** — get to know your library: a zoomable map where songs that sound alike sit together, with playlists from a box or a line you draw on it; search by name or by describing the sound in words; charts of moods, genres and years
+- **Playlists** — make a mix from a song, a mood, song to song (a playlist that walks from one to the other) or a blend (toward songs to add and away from songs to subtract), smart playlists, playlist import (Spotify/Deezer)
 - **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags, review seasonal songs (Christmas, Halloween) that Nomarr suggests and keep the ones you confirm out of everyday mixes
-- **Research** — calibration, comparisons, moods, embeddings, models: how the tagging works under the hood
-- **Settings** — configuration, API key, maintenance (clean old `nom:` tags, re-measure GPU memory, restart), licences. A switch in the top bar toggles Simple and Expert mode; every area is reachable in both.
+- **Research** — blind experiments that compare ways of matching songs, score charts, models: how the tagging works under the hood
+- **Settings** — every setting and all maintenance in one place, with a search: libraries, analysis, Navidrome, connections, indexes, licences. A switch in the top bar toggles Simple and Expert mode; every area is reachable in both.
 
-<p align="center"><img src="docs/screenshots/motion.gif" alt="Short recording: switching between areas, opening a song and the explanation of its moods" width="720"></p>
+<p align="center"><img src="docs/screenshots/motion.gif" alt="Short recording: Home, a line drawn across the library map that becomes a playlist, a mix from one song, and why a song got its moods" width="720"></p>
 
 | | |
 | --- | --- |
-| ![Pipeline: one library mid-way through writing tags, with the read, analyse, calibrate and write steps](docs/screenshots/pipeline.png) | ![Explore: a song's moods by tier, with the table that explains why it got them](docs/screenshots/explore.png) |
-| **Pipeline** | **Explore** |
-| ![Curate: genre suggestions per album, with the sound check behind each](docs/screenshots/curate.png) | ![Playlists: a smart playlist built from two rules, with the matching songs](docs/screenshots/playlists.png) |
-| **Curate** (Genres) | **Playlists** |
-| ![Home: the next step and a library writing tags](docs/screenshots/home.png) | ![Research: calibration and the score spread of each model head](docs/screenshots/research.png) |
-| **Home** | **Research** |
-| ![Explore in the light theme](docs/screenshots/light.png) | ![Explore on a phone](docs/screenshots/phone.png) |
+| ![Home: the five steps of the pipeline, with the library map beside them](docs/screenshots/home.png) | ![Explore: the library map with a line drawn across it, and the playlist that follows the line](docs/screenshots/explore.png) |
+| **Home** | **Explore** |
+| ![Playlists: a mix of 25 songs that sound like one song](docs/screenshots/playlists.png) | ![A song's moods by tier, with the table that explains why it got them](docs/screenshots/song.png) |
+| **Playlists** | **Why a song has its moods** |
+| ![Curate: genre suggestions per album, with the sound check behind each](docs/screenshots/curate.png) | ![Research: the spread of each model head's scores](docs/screenshots/research.png) |
+| **Curate** | **Research** |
+| ![The library map in the light theme](docs/screenshots/light.png) | ![Home on a phone](docs/screenshots/phone.png) |
 | **Light theme** | **On a phone** |
 
 ---
@@ -81,7 +80,7 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 - **Safe rescanning & move detection** — a file is treated as changed when either its modified time or its size differs, so edits that preserve the timestamp are still caught; and move detection refuses automatic relocation whenever the candidate match set was truncated, so a live duplicate is never repointed
 - **File watching** — per-library modes (`off` / `event` / `poll`); the setup dialog turns on `poll`, and libraries created through the API start `off`
 - **Calibration** — tune model output before applying it across your collection
-- **Vector search** — find similar tracks, find songs from a description (text search, from a separate model that Nomarr's image downloads; songs analysed before it existed get their vectors from a background run that waits while analysis has work), explore your library by audio similarity, or on the library map (a 2-D layout of every song's embedding, kept current by Nomarr)
+- **Vector search** — find similar tracks, find songs from a description (text search, from a separate model that Nomarr's image downloads; songs analysed before it existed get their vectors by themselves in the background, whenever analysis has no work), explore your library by audio similarity, or on the library map (a UMAP layout of every song's embedding, kept current by Nomarr)
 - **Navidrome integration** — not just playlist export, but real integration:
   - **Instant mix** — songs that sound like the one you are playing (through the Navidrome plugin)
   - **Smart playlist builder** — tag-based rules, downloaded as `.nsp` files that Navidrome keeps up to date
@@ -90,7 +89,7 @@ The web UI has seven areas. Six are tabs in the top bar; Settings is the gear at
 - **Playlist import** — pull Spotify or Deezer playlists into local M3U files with fuzzy matching
 - **Tag curation** — fix genre and other tag values in bulk, and convert your library to a single format and bitrate
 - **MusicBrainz IDs & duplicates** — reads the MusicBrainz IDs your files already carry (shown on each song, used first when matching imported playlists), and lists songs held more than once by recording ID, audio fingerprint and sound; you choose which copy to keep, and nothing is removed automatically
-- **Full web UI** — Home, Pipeline, Explore, Playlists, Curate, Research, Settings
+- **Full web UI** — Home, Explore, Playlists, Curate, Research, Settings
 - **API access** — session auth for the UI, API keys for automation; failed logins are throttled (see `NOMARR_TRUSTED_PROXIES` in `docs/user/deployment.md`)
 
 ---
@@ -198,8 +197,12 @@ mirror each gate.
 
 - [Getting Started](docs/user/getting_started.md)
 - [Deployment Guide](docs/user/deployment.md)
-- [The Pipeline](docs/user/pipeline.md)
+- [Home: the pipeline](docs/user/home.md)
+- [Explore](docs/user/explore.md)
+- [Playlists](docs/user/playlists.md)
 - [Curate](docs/user/curate.md)
+- [Research](docs/user/research.md)
+- [Settings](docs/user/settings.md)
 - [Navidrome Integration](docs/user/navidrome.md)
 - [Lidarr Connection](docs/user/lidarr.md)
 - [Playlist Import](docs/user/playlist_import.md)
@@ -240,7 +243,7 @@ nom:mood-regular = ["peppy", "party-like", "synth-like", "bright timbre", "easy 
 nom:mood-loose = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to", "has vocals"]
 ```
 
-Aggregated mood tags combine predictions across multiple model heads into three confidence tiers (strict ⊂ regular ⊂ loose). Mood tiers need a calibration: without one, nothing is written. Whether you get any of them depends on each library's write mode (Pipeline → Library controls): `none` removes Nomarr's tags from the files, `minimal` (the setup default) writes the three mood tiers; `full` also writes each head's calibrated score as `nom:<label>` and is currently not selectable in the UI.
+Aggregated mood tags combine predictions across multiple model heads into three tiers (strict ⊂ regular ⊂ loose). Mood tiers need a calibration: without one, nothing is written. Whether you get any of them depends on each library's write mode (Home → Write tags): `none` removes Nomarr's tags from the files, `minimal` (the setup default) writes the three mood tiers; `full` also writes each head's calibrated score as `nom:<label>` and is currently not selectable in the UI.
 
 ---
 

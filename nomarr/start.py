@@ -70,14 +70,12 @@ if __name__ == "__main__":
         raise
     config_service = application.get_service("config")
     logger.debug(
-        "Effective config: models_dir=%s api=%s:%d worker_poll_interval=%d tagger=%d scanner=%d recal=%d",
+        "Effective config: models_dir=%s api=%s:%d worker_poll_interval=%d worker_limit=%s",
         application.models_dir,
         application.api_host,
         application.api_port,
         application.worker_poll_interval,
-        config_service.get_worker_count("tagger"),
-        config_service.get_worker_count("scanner"),
-        config_service.get_worker_count("recalibration"),
+        config_service.get_worker_limit(),
     )
     try:
         uvicorn.run(

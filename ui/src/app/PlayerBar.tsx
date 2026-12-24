@@ -8,9 +8,10 @@ export function PlayerBar() {
   const player = usePlayer();
   if (!player.song) return null;
   const { song } = player;
+  // On a phone it rides above the bottom bar (4rem tall, plus the safe area).
   return (
     <div
-      className="motion-player fixed inset-x-0 bottom-0 z-30 bg-surface shadow-player"
+      className="motion-player fixed inset-x-0 bottom-0 z-30 bg-surface shadow-player max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))]"
       role="region"
       aria-label="Now playing"
     >

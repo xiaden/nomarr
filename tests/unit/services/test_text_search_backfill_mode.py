@@ -1,14 +1,14 @@
-"""The vibe backfill's three modes: not started, on after a Build, stopped after a Stop.
+"""The vibe backfill starts by itself, as a step of the pipeline, unless a person stopped it.
 
-Nothing may make the song vectors by itself (startup, status poll, search, retry) until a person has pressed
-Build once; the mode is one stored value that a restart keeps.
+A Stop holds against every automatic start (startup, periodic look, status poll, search, retry) until a person
+continues it; the choice is one stored value that a restart keeps.
 """
 
 from __future__ import annotations
 
 import threading
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -16,32 +16,33 @@ import pytest
 from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
 from nomarr.facades.text_search import TextSearchFacade, TextSearchUnavailableError
 from nomarr.helpers.constants.text_search import TEXT_SEARCH_MODE_KEY, BackfillMode
+from nomarr.helpers.dataclasses.vector_dataclass import MissingVectors
 from nomarr.persistence.api.application import AppDb
 from nomarr.services.text_search_svc import TextSearchService
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
 FILES = VibeModelFiles(audio="a", text="t", tokenizer="k", config="c", tag="vibe:t")  # type: ignore[arg-type]
-STORED = {BackfillMode.NOT_STARTED: None, BackfillMode.ON: "on", BackfillMode.STOPPED: "stopped"}
 
 
-def _service(stored: Any = None, *, missing: int = 3) -> tuple[TextSearchService, MagicMock, MagicMock]:
+def _service(
+    stored: Any = None, *, missing: int = 3, analysing: Callable[[], bool] = lambda: False
+) -> tuple[TextSearchService, MagicMock, MagicMock]:
     """A service with *missing* songs and *stored* as the value the store holds; the mode is not yet read."""
     db, bts = MagicMock(), MagicMock()
     db.app.get_text_search_mode.return_value = stored
-    db.ml.count_songs_missing_vector.return_value = missing
-    db.ml.count_songs_missing_vector_among.return_value = 0
+    db.ml.count_songs_missing_vector.return_value = (MissingVectors("lib", missing, 0),)
     db.ml.remove_vectors_of_other_models.return_value = 0
     db.ml.embedding_counts.return_value = SimpleNamespace(cold_count=0, hot_count=0)
-    return TextSearchService(db, bts, lambda: "models"), db, bts
+    return TextSearchService(db, bts, lambda: "models", is_analysis_active=analysing), db, bts
 
 
 def _restart(service: TextSearchService) -> None:
-    """Run the startup path and wait for its check thread."""
+    """Do what the maintenance thread does first at startup."""
     with patch.object(TextSearchService, "files", return_value=FILES):
-        service.start_maintenance()
-        for thread in threading.enumerate():
-            if thread.name == "text-search-startup":
-                thread.join(10)
+        service.maintain_once(at_startup=True)
 
 
 def _mode(service: TextSearchService) -> str:
@@ -49,75 +50,61 @@ def _mode(service: TextSearchService) -> str:
         return service.status()["build"]["mode"]
 
 
-# -- not started: nothing starts by itself -------------------------------------------------------
+# -- by itself, with nothing stored --------------------------------------------------------------
 
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_with_nothing_stored_a_restart_starts_no_run() -> None:
-    """A fresh install, or one where nobody pressed Build: the startup check finds songs and starts nothing."""
-    service, _db, bts = _service(None)
+def test_with_nothing_stored_the_songs_are_prepared_without_anyone_asking() -> None:
+    """A fresh install, or a library analysed before text search existed: startup starts the run."""
+    service, db, bts = _service(None)
     _restart(service)
-    assert _mode(service) == "not_started"
-    bts.start_task.assert_not_called()
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_status_poll_a_search_and_a_retry_start_nothing_before_the_first_build() -> None:
-    """Polls (with nudge), searches that find no vector, and the retry path are all automatic starts: refused."""
-    service, db, bts = _service(None)
-    service._load_mode()
-    with patch.object(TextSearchService, "files", return_value=FILES):
-        service.status(nudge=True)
-        service.ensure_fresh()
-        facade = TextSearchFacade(db, service)
-        facade.status()
-        with pytest.raises(TextSearchUnavailableError, match="press Build"):
-            facade.search("rain", 5)
-        assert service._retry.allowed() is True  # no failure holds it back; the mode alone refuses
-        assert service.start_backfill(automatic=True) is False
-    bts.start_task.assert_not_called()
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_before_the_first_build_the_status_says_not_started_and_no_retry_is_waiting() -> None:
-    """The mode is reported, and gave_up and waiting_retry stay false: no automatic run exists to give up or wait."""
-    service, _db, _bts = _service(None)
-    service._load_mode()
-    for _ in range(5):
-        service._retry.record_failure()  # an old failure count must not read as a pending retry
-    with patch.object(TextSearchService, "files", return_value=FILES):
-        build = service.status()["build"]
-    assert (build["mode"], build["gave_up"], build["waiting_retry"]) == ("not_started", False, False)
-
-
-# -- Build turns it on and stores it -------------------------------------------------------------
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_build_turns_the_mode_on_stores_it_and_makes_the_run() -> None:
-    """The first Build starts the run, sets mode on in memory and stores the value."""
-    service, db, bts = _service(None)
-    service._load_mode()
-    with patch.object(TextSearchService, "files", return_value=FILES):
-        assert service.start_backfill() is True
     assert _mode(service) == "on"
-    db.app.set_text_search_mode.assert_called_once_with(BackfillMode.ON)
+    assert bts.start_task.call_count == 1
+    db.app.set_text_search_mode.assert_not_called()  # the default is not a person's choice
+
+
+@pytest.mark.spec(SPEC)
+@pytest.mark.unit
+def test_a_later_look_starts_a_run_for_songs_whose_analysis_skipped_the_vector() -> None:
+    """Nobody has the UI open: the periodic look finds the songs once the analysis workers are idle."""
+    analysing = [True]
+    service, db, bts = _service(None, analysing=lambda: analysing[0])
+    with patch.object(TextSearchService, "files", return_value=FILES):
+        service.maintain_once()
+        bts.start_task.assert_not_called()
+        db.ml.count_songs_missing_vector.assert_not_called()
+        analysing[0] = False
+        service.maintain_once()
     assert bts.start_task.call_count == 1
 
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_after_a_build_automatic_runs_start_again_by_poll() -> None:
-    """Mode on is today's behaviour: a poll that finds missing songs starts a run (after the first run ended)."""
+def test_the_status_says_per_library_what_is_missing() -> None:
+    """Each library card on Pipeline shows its own songs, not those of the other libraries."""
+    service, db, _bts = _service(None)
+    db.ml.count_songs_missing_vector.return_value = (MissingVectors("a", 3, 1), MissingVectors("b", 4, 0))
+    with patch.object(TextSearchService, "files", return_value=FILES):
+        status = service.status()
+    assert (status["missing"], status["unreadable"]) == (7, 1)
+    assert status["libraries"] == [
+        {"library_uuid": "a", "missing": 3, "unreadable": 1},
+        {"library_uuid": "b", "missing": 4, "unreadable": 0},
+    ]
+
+
+@pytest.mark.spec(SPEC)
+@pytest.mark.unit
+def test_nothing_starts_once_the_application_is_shutting_down() -> None:
+    """A status poll during the shutdown must not start a process that nobody will wait for."""
     service, _db, bts = _service("on")
     service._load_mode()
+    service.signal_stop()
     with patch.object(TextSearchService, "files", return_value=FILES):
         service.status(nudge=True)
-    assert bts.start_task.call_count == 1
+        assert service.start_backfill() is False
+    bts.start_task.assert_not_called()
 
 
 # -- a restart in each of the three modes --------------------------------------------------------
@@ -136,15 +123,20 @@ def test_a_restart_in_mode_on_starts_a_run_and_removes_vectors_of_an_older_vibe_
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_restart_in_mode_stopped_starts_nothing_and_only_a_build_lifts_it() -> None:
-    """Stored stopped: no automatic run; Build runs and turns the mode on."""
+def test_a_restart_in_mode_stopped_starts_nothing_and_only_a_continue_lifts_it() -> None:
+    """Stored stopped: a poll, a search and a look start nothing; Continue runs, turns the mode on and stores it."""
     service, db, bts = _service("stopped")
     _restart(service)
     assert _mode(service) == "stopped"
     bts.start_task.assert_not_called()
     with patch.object(TextSearchService, "files", return_value=FILES):
+        service.maintain_once()
+        with pytest.raises(TextSearchUnavailableError, match="continue it in Pipeline"):
+            TextSearchFacade(db, service).search("rain", 5)
         assert service.start_backfill(automatic=True) is False
+        bts.start_task.assert_not_called()
         assert service.start_backfill() is True
+    assert bts.start_task.call_count == 1
     assert _mode(service) == "on"
     db.app.set_text_search_mode.assert_called_once_with(BackfillMode.ON)
 
@@ -178,13 +170,10 @@ def test_in_mode_stopped_no_failure_count_reads_as_a_retry_or_a_give_up() -> Non
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-@pytest.mark.parametrize("stored", ["stopped", None])
 @pytest.mark.parametrize("failures", [1, 2])
-def test_outside_mode_on_one_or_two_failures_with_missing_songs_are_not_a_waiting_retry(
-    stored: str | None, failures: int
-) -> None:
-    """Retries exist only in mode on: with songs missing and a retry still allowed, other modes report none."""
-    service, _db, _bts = _service(stored, missing=3)
+def test_after_a_stop_one_or_two_failures_with_missing_songs_are_not_a_waiting_retry(failures: int) -> None:
+    """Retries exist only in mode on: with songs missing and a retry still allowed, a stopped run reports none."""
+    service, _db, _bts = _service("stopped", missing=3)
     service._load_mode()
     for _ in range(failures):
         service._retry.record_failure()
@@ -211,39 +200,42 @@ def test_in_mode_on_a_failure_with_missing_songs_is_a_waiting_retry() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-@pytest.mark.parametrize("stored", ["bogus", "not_started", "ON", 1, True, ["on"]])
-def test_an_unknown_stored_value_means_not_started_with_a_warning(
-    stored: Any, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A value that is not a stored mode never starts a run of days; it is logged."""
+@pytest.mark.parametrize("stored", ["bogus", "ON", 1, True, ["on"]])
+def test_an_unknown_stored_value_is_the_default_with_a_warning(stored: Any, caplog: pytest.LogCaptureFixture) -> None:
+    """A value that is not a stored choice says nothing about a Stop: the step runs as on a fresh install."""
     service, _db, bts = _service(stored)
     with caplog.at_level("WARNING"):
         _restart(service)
-    assert _mode(service) == "not_started"
+    assert _mode(service) == "on"
     assert "not known" in caplog.text
-    bts.start_task.assert_not_called()
+    assert bts.start_task.call_count == 1
 
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_an_unreadable_store_at_startup_means_not_started_with_a_warning(caplog: pytest.LogCaptureFixture) -> None:
-    """The read raising is a doubt: no run, and a warning."""
+def test_while_the_store_cannot_be_read_nothing_starts_and_the_next_look_reads_it_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A person may have stopped it, so an unread choice starts nothing; once read, it decides."""
     service, db, bts = _service("on")
     db.app.get_text_search_mode.side_effect = RuntimeError("db down")
     with caplog.at_level("WARNING"):
         _restart(service)
-    assert _mode(service) == "not_started"
-    assert "Could not read the backfill mode" in caplog.text
+    assert "Could not read whether text search was stopped" in caplog.text
     bts.start_task.assert_not_called()
+    db.app.get_text_search_mode.side_effect = None
+    with patch.object(TextSearchService, "files", return_value=FILES):
+        service.maintain_once()
+    assert bts.start_task.call_count == 1
 
 
-# -- refused Builds, failed writes, Stop before the write, library clear -------------------------
+# -- a refused Continue, failed writes, Stop before the write, library clear -------------------------
 
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_build_refused_while_paused_or_without_the_model_leaves_the_mode_alone() -> None:
-    """Paused (library clear) and model not installed refuse the Build; nothing is stored, the mode is unchanged."""
+def test_a_continue_refused_while_paused_or_without_the_model_leaves_the_mode_alone() -> None:
+    """Paused (library clear) and model not installed refuse it; nothing is stored, the mode is unchanged."""
     service, db, bts = _service("stopped")
     service._load_mode()
     service.pause()
@@ -256,18 +248,10 @@ def test_a_build_refused_while_paused_or_without_the_model_leaves_the_mode_alone
     db.app.set_text_search_mode.assert_not_called()
     bts.start_task.assert_not_called()
 
-    fresh, fresh_db, _ = _service(None)
-    fresh._load_mode()
-    fresh.pause()
-    with patch.object(TextSearchService, "files", return_value=FILES):
-        assert fresh.start_backfill() is False
-    assert fresh._mode is BackfillMode.NOT_STARTED
-    fresh_db.app.set_text_search_mode.assert_not_called()
-
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_failed_store_of_a_build_still_runs_and_is_on_in_memory(caplog: pytest.LogCaptureFixture) -> None:
+def test_a_failed_store_of_a_continue_still_runs_and_is_on_in_memory(caplog: pytest.LogCaptureFixture) -> None:
     """The run happens and the mode is on; the failed write is logged."""
     service, db, bts = _service(None)
     service._load_mode()
@@ -314,10 +298,10 @@ def test_a_stop_reaches_the_running_work_before_the_database_write() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-@pytest.mark.parametrize("build_first", [True, False])
-def test_overlapping_build_and_stop_leave_the_store_equal_to_the_memory(build_first: bool) -> None:
+@pytest.mark.parametrize("continue_first", [True, False])
+def test_overlapping_continue_and_stop_leave_the_store_equal_to_the_memory(continue_first: bool) -> None:
     """Whichever of two close requests writes last, the stored value is the in-memory mode at that moment."""
-    service, db, _bts = _service("on" if build_first else "stopped")
+    service, db, _bts = _service("on" if continue_first else "stopped")
     service._load_mode()
     writes: list[str] = []
     db.app.set_text_search_mode.side_effect = lambda mode: writes.append(BackfillMode(mode).value)
@@ -331,8 +315,8 @@ def test_overlapping_build_and_stop_leave_the_store_equal_to_the_memory(build_fi
         original()
 
     with patch.object(TextSearchService, "files", return_value=FILES):
-        if build_first:
-            # Stop changes memory, then Build completes entirely, then Stop's write arrives late.
+        if continue_first:
+            # Stop changes memory, then Continue completes entirely, then Stop's write arrives late.
             with patch.object(service, "_store_mode", late_store):
                 stopper = threading.Thread(target=service.stop_by_person)
                 stopper.start()
@@ -341,7 +325,7 @@ def test_overlapping_build_and_stop_leave_the_store_equal_to_the_memory(build_fi
                 release.set()
                 stopper.join(10)
         else:
-            # Build changes memory, then Stop completes entirely, then Build's write arrives late.
+            # Continue changes memory, then Stop completes entirely, then Continue's write arrives late.
             with patch.object(service, "_store_mode", late_store):
                 builder = threading.Thread(target=service.start_backfill)
                 builder.start()
@@ -372,7 +356,7 @@ def test_a_library_clear_leaves_the_mode_and_the_store_alone(stored: str | None)
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_the_mode_is_stored_once_outside_the_settings_and_never_as_not_started() -> None:
+def test_the_mode_is_stored_once_outside_the_settings_and_nothing_else_is() -> None:
     """One key that is not a ``config_`` key; only ``on`` and ``stopped`` are written; nothing stored reads None."""
     assert not TEXT_SEARCH_MODE_KEY.startswith("config_")
     store: dict[str, Any] = {}
@@ -387,4 +371,4 @@ def test_the_mode_is_stored_once_outside_the_settings_and_never_as_not_started()
     assert app.get_text_search_mode() == "stopped"
     assert type(store[TEXT_SEARCH_MODE_KEY]) is str
     with pytest.raises(ValueError, match="not stored"):
-        app.set_text_search_mode("not_started")
+        app.set_text_search_mode("bogus")

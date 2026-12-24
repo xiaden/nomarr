@@ -1,24 +1,26 @@
 import { AreaPage } from "@/areas/AreaPage";
+import { NO_MUSIC_YET } from "@/copy/areas";
+import { NoMusicYet, useNoMusicYet } from "@/ui/NoMusicYet";
 import { Tabs } from "@/ui/Tabs";
 
 import { ImportPlaylist } from "./Import";
-import { MoodMix } from "./MoodMix";
-import { NavidromeConnection } from "./Navidrome";
+import { MakeMix } from "./MakeMix";
 import { SmartPlaylists } from "./Smart";
-import { SongAlchemy } from "./SongAlchemy";
-import { SongPath } from "./SongPath";
 
+/** Make a mix is the first tab and the default, so a link from the map or a song's sheet needs no `tab` in it. */
 export function Playlists() {
+  const empty = useNoMusicYet();
   return (
-    <AreaPage area="playlists">
+    <AreaPage area="playlists" wide>
       <Tabs
         tabs={[
+          {
+            value: "make",
+            label: "Make a mix",
+            content: empty ? <NoMusicYet>{NO_MUSIC_YET.playlists}</NoMusicYet> : <MakeMix />,
+          },
           { value: "smart", label: "Smart playlists", content: <SmartPlaylists /> },
-          { value: "mood-mix", label: "Mood mix", content: <MoodMix /> },
-          { value: "song-path", label: "Song path", content: <SongPath /> },
-          { value: "song-alchemy", label: "Song alchemy", content: <SongAlchemy /> },
           { value: "import", label: "Import", content: <ImportPlaylist /> },
-          { value: "navidrome", label: "Navidrome", content: <NavidromeConnection /> },
         ]}
       />
     </AreaPage>

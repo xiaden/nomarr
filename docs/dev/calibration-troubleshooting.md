@@ -6,7 +6,7 @@ This guide explains common questions and potential confusion points when working
 
 **How the pieces fit.** ML analysis stores each head's raw per-segment output stream (`ml_output_streams`); nothing re-runs the models after that. Calibration generation pools each song's stream (`pool_output_stream`, a 10% trimmed mean) and takes the library's p5/p95 per head output. Applying calibration re-decides every song's moods from the stored streams: rescale with p5/p95, then the head's tier thresholds. So a calibration change, or a threshold change, reaches every song without a rescan. Generation sends songs back to `not_calibrated` whenever the global calibration version changes.
 
-**Tier thresholds are per head.** Each classification head has its own cut-offs (loose / regular / strict on the calibrated score) and segment-variation caps, stored under the `head_thresholds` app setting and edited in Research → Calibration → Advanced (`/api/web/calibration/thresholds`). Heads without an entry use the defaults in `HeadThresholds` (0.6 / 0.75 / 0.8; caps 0.08 / 0.15 / 0.25), which were set deliberately strict from one collection and are meant to be tuned per head as head streams from more libraries are collected. Saving or resetting a head requeues every song and re-applies.
+**Tier thresholds are per head.** Each classification head has its own cut-offs (loose / regular / strict on the calibrated score) and segment-variation caps, stored under the `head_thresholds` app setting and edited in Research → Cut-offs (Expert mode) (`/api/web/calibration/thresholds`). Heads without an entry use the defaults in `HeadThresholds` (0.6 / 0.75 / 0.8; caps 0.08 / 0.15 / 0.25), which were set deliberately strict from one collection and are meant to be tuned per head as head streams from more libraries are collected. Saving or resetting a head requeues every song and re-applies.
 
 ---
 
@@ -123,7 +123,7 @@ Calibration history is kept in `calibration_history`.
 
 ### Regenerating calibration
 
-Use the UI (Research → Calibration), or the API with a session token:
+Use the UI (Home → Calibrate), or the API with a session token:
 
 ```bash
 TOKEN=$(curl -s -X POST http://127.0.0.1:8356/api/web/authentication/login \

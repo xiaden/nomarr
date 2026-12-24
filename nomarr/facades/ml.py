@@ -19,7 +19,6 @@ from nomarr.components.ml.onnx.ml_model_registry_comp import (
     list_model_outputs_for_model,
     update_model_output_label,
 )
-from nomarr.components.ml.resources.ml_vram_probe_comp import clear_model_vram_measurements
 from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 if TYPE_CHECKING:
@@ -107,13 +106,13 @@ class MLFacade:
             raise RuntimeError(msg) from e
 
     def clear_vram_measurements(self) -> None:
-        """Delete all stored per-model VRAM limits (via db.app.clear_model_vram_limits()).
+        """Forget how much GPU memory each model needs.
 
-        The next discovery worker startup will re-run the probe and record
-        fresh measurements.
+        A model without a stored limit starts small and grows until it runs, so the
+        limits are learned again the next time the workers load their models.
         """
-        clear_model_vram_measurements(self.db)
-        logger.info("[MLFacade] VRAM measurements cleared — probe will re-run on next worker start")
+        removed = self.db.app.clear_model_vram_limits()
+        logger.info("[MLFacade] Forgot the GPU memory limits of %d model(s); they are learned again", removed)
 
     def list_all_models(self) -> list[RegisteredModel]:
         """Return all registered ML model vertices.

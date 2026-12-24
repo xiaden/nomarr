@@ -128,74 +128,19 @@ class TestValidateEnvironment:
 class TestApplicationWorkerCount:
     """Tests for the live config callback ``_on_tagger_worker_count_changed``."""
 
-    @pytest.fixture
-    def app_with_mocks(self) -> tuple[Application, MagicMock, MagicMock]:
-        """Return an ``Application`` with mocked ``worker_system`` and ``_config_service``."""
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.unit
+    @pytest.mark.parametrize("limit", [3, None])
+    def test_a_changed_setting_reaches_the_running_pool(self, limit: int | None) -> None:
+        """The pool gets the setting as the config service reads it (clamped, None when empty)."""
         app = _make_bare_application()
         app.worker_system = MagicMock()
         app._config_service = MagicMock()
-        return app, app.worker_system, app._config_service
+        app._config_service.get_worker_limit.return_value = limit
 
-    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
-    @pytest.mark.unit
-    def test_adds_workers_when_delta_positive(self, app_with_mocks: tuple[Application, MagicMock, MagicMock]) -> None:
-        """When desired > current, ``add_workers(delta)`` is called."""
-        app, worker_system, config_service = app_with_mocks
-        config_service.get_worker_count.return_value = 5  # new desired
-        worker_system.get_worker_count.return_value = 2  # current
-        worker_system.worker_count = 2
+        app._on_tagger_worker_count_changed("tagger_worker_count", "ignored")
 
-        app._on_tagger_worker_count_changed("tagger_worker_count", 5)
-
-        worker_system.add_workers.assert_called_once_with(3)
-        worker_system.remove_workers.assert_not_called()
-
-    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
-    @pytest.mark.unit
-    def test_removes_workers_when_delta_negative(
-        self, app_with_mocks: tuple[Application, MagicMock, MagicMock]
-    ) -> None:
-        """When desired < current, ``remove_workers(abs(delta))`` is called."""
-        app, worker_system, config_service = app_with_mocks
-        config_service.get_worker_count.return_value = 1  # new desired
-        worker_system.get_worker_count.return_value = 4  # current
-        worker_system.worker_count = 4
-
-        app._on_tagger_worker_count_changed("tagger_worker_count", 1)
-
-        worker_system.remove_workers.assert_called_once_with(3)
-        worker_system.add_workers.assert_not_called()
-
-    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
-    @pytest.mark.unit
-    def test_noop_when_delta_zero(self, app_with_mocks: tuple[Application, MagicMock, MagicMock]) -> None:
-        """When desired == current, neither add nor remove is called."""
-        app, worker_system, config_service = app_with_mocks
-        config_service.get_worker_count.return_value = 3
-        worker_system.get_worker_count.return_value = 3
-        worker_system.worker_count = 3
-
-        app._on_tagger_worker_count_changed("tagger_worker_count", 3)
-
-        worker_system.add_workers.assert_not_called()
-        worker_system.remove_workers.assert_not_called()
-
-    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
-    @pytest.mark.unit
-    def test_a_lower_setting_never_adds_workers_to_a_short_pool(
-        self, app_with_mocks: tuple[Application, MagicMock, MagicMock]
-    ) -> None:
-        """Four were asked for and two are alive; lowering to three does not add one."""
-        app, worker_system, config_service = app_with_mocks
-        config_service.get_worker_count.return_value = 3
-        worker_system.get_worker_count.return_value = 2
-        worker_system.worker_count = 4
-
-        app._on_tagger_worker_count_changed("tagger_worker_count", 3)
-
-        worker_system.add_workers.assert_not_called()
-        worker_system.remove_workers.assert_not_called()
-        assert worker_system.worker_count == 3
+        app.worker_system.set_worker_limit.assert_called_once_with(limit)
 
 
 class TestApplicationStopOrder:

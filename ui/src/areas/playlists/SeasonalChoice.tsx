@@ -1,4 +1,4 @@
-import { SONG_MIX_SEASONAL, SONG_MIX_SEASONAL_LABEL } from "@/copy/playlists";
+import { SONG_MIX_SEASONAL_HELP, SONG_MIX_SEASONAL_LABEL } from "@/copy/playlists";
 import type { SeasonalChoice as Choice } from "@/lib/songMix";
 import { Label, Select } from "@/ui/Field";
 
@@ -12,7 +12,7 @@ export function SeasonalChoice({ value, onChange }: { value: Choice; onChange: (
           <option value="include">Include them</option>
         </Select>
       </Label>
-      <p className="mt-2 basis-full text-sm text-muted">{SONG_MIX_SEASONAL}</p>
+      <p className="mt-2 basis-full text-sm text-muted">{SONG_MIX_SEASONAL_HELP}</p>
     </>
   );
 }

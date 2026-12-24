@@ -13,11 +13,11 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 from pgvector.sqlalchemy import HALFVEC
-from sqlalchemy import Float, Table, delete, exists, func, insert, or_, select, text, update
+from sqlalchemy import Float, Table, Text, delete, exists, func, insert, literal, or_, select, text, update
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.dialects import postgresql
 
-from nomarr.helpers.constants.db_batches import MISSING_VECTOR_PATH_CHUNK, VECTOR_DRAIN_BATCH
+from nomarr.helpers.constants.db_batches import VECTOR_DRAIN_BATCH
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED
 from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY, HNSW_EF_SEARCH, HNSW_LOCK_POLL_SECONDS
@@ -26,6 +26,7 @@ from nomarr.helpers.dataclasses.vector_dataclass import (
     ColdVectors,
     ColdVectorSignature,
     EmbeddingCounts,
+    MissingVectors,
     NeighbourBatch,
     SongToEmbed,
     SongVector,
@@ -695,30 +696,29 @@ class VectorRepo:
             self._session.rollback()
             return found
 
-    def count_songs_missing_vector(self, backbone: str, model_tag: str) -> int:
-        """How many songs have no current *backbone* vector (see :meth:`list_songs_missing_vector`)."""
-        with map_persistence_exceptions(self._session):
-            count = self._session.execute(
-                select(func.count()).select_from(Song.__table__).where(self._missing_vector_filter(backbone, model_tag))
-            ).scalar_one()
-            self._session.rollback()
-            return int(count)
+    def count_songs_missing_vector(
+        self, backbone: str, model_tag: str, unreadable_paths: Sequence[str] = ()
+    ) -> tuple[MissingVectors, ...]:
+        """Songs with no current *backbone* vector, per library (see :meth:`list_songs_missing_vector`).
 
-    def count_songs_missing_vector_among(self, backbone: str, model_tag: str, paths: Sequence[str]) -> int:
-        """How many of the songs stored at *paths* still have no current *backbone* vector."""
-        total = 0
+        Songs stored at *unreadable_paths* are counted apart. A library that lacks nothing is left out.
+        """
+        songs = Song.__table__
+        unreadable = songs.c.path == func.any(literal(list(unreadable_paths), postgresql.ARRAY(Text)))
         with map_persistence_exceptions(self._session):
-            for start in range(0, len(paths), MISSING_VECTOR_PATH_CHUNK):
-                chunk = list(paths[start : start + MISSING_VECTOR_PATH_CHUNK])
-                total += int(
-                    self._session.execute(
-                        select(func.count())
-                        .select_from(Song.__table__)
-                        .where(self._missing_vector_filter(backbone, model_tag), Song.__table__.c.path.in_(chunk))
-                    ).scalar_one()
+            stmt = (
+                select(
+                    Library.__table__.c.library_uuid,
+                    func.count().filter(~unreadable),
+                    func.count().filter(unreadable),
                 )
+                .select_from(songs.join(Library.__table__, songs.c.library_id == Library.__table__.c.id))
+                .where(self._missing_vector_filter(backbone, model_tag))
+                .group_by(Library.__table__.c.library_uuid)
+            )
+            found = tuple(MissingVectors(str(uuid), int(m), int(u)) for uuid, m, u in self._session.execute(stmt))
             self._session.rollback()
-        return total
+            return found
 
     def get_embedding_counts(self, backbone: str, library: LibraryIdentity | None = None) -> EmbeddingCounts:
         """Return hot/cold embedding tallies for a backbone, optionally by library.

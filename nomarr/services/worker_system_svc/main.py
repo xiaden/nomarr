@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import threading
 import time
 from multiprocessing import Event, Pipe
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.ml.resources.ml_tier_selection_comp import (
-    ExecutionTier,
-    TierSelection,
-)
 from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_worker_promises
+from nomarr.components.platform.resource_monitor_comp import check_nvidia_gpu_capability
 from nomarr.components.workers.worker_discovery_comp import cleanup_stale_claims, release_claims_for_worker
+from nomarr.helpers.constants.text_search import VIBE_BACKFILL_WORKER_ID
+from nomarr.helpers.constants.worker_limits import WORKER_STOP_TIMEOUT_S
 from nomarr.helpers.dto.health_dto import (
     ComponentLifecycleHandler,
     ComponentStatus,
@@ -25,7 +25,7 @@ from nomarr.services.workers.discovery_worker import (
 )
 
 from ._helpers import DEFAULT_HEARTBEAT_TIMEOUT_MS, DEFAULT_WORKER_POLICY, WORKER_STAGGER_DELAY_S
-from .gpu_admission_ops import GpuAdmissionOpsMixin
+from .pool_size_ops import PoolSizeOpsMixin
 from .worker_death_ops import WorkerDeathOpsMixin
 
 if TYPE_CHECKING:
@@ -37,8 +37,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLifecycleHandler):
-    """Manage discovery workers, admission control, and restart policy."""
+class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecycleHandler):
+    """Manage discovery workers: how many run, their restarts and their end."""
 
     def __init__(
         self,
@@ -46,16 +46,19 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         processor_config: ProcessorConfig,
         pipeline_svc: LibraryPipelineService,
         health_monitor: HealthMonitorService | None = None,
-        worker_count: int = 1,
+        worker_limit: int | None = None,
         default_enabled: bool = True,
     ) -> None:
-        """Initialize worker system service."""
+        """Initialize worker system service.
 
+        ``worker_limit`` is the most workers that may run; None runs as many as the machine has room for.
+        """
+        PoolSizeOpsMixin.__init__(self)
         self.db = db
         self.processor_config = processor_config
         self.pipeline_svc = pipeline_svc
         self.health_monitor = health_monitor
-        self.worker_count = worker_count
+        self.worker_limit = worker_limit
         self.default_enabled = default_enabled
         if self.health_monitor is not None:
             self.health_monitor.set_pipeline_callback(self._trigger_calibration_callback)
@@ -64,15 +67,17 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         self._db_hosts: str = db._url  # full PostgreSQL URL
         self._db_password: str = ""
         self._workers: list[DiscoveryWorker] = []
+        # Held by whatever changes the pool: start, stop, a new limit, a size check, a restart.
+        self._pool_lock = threading.RLock()
         self._shutting_down: bool = False
         # Workers being scaled down on purpose: their exit is not a death to restart.
         self._removing: set[str] = set()
+        # Workers that died too often and are not restarted; they stay in the pool, so the status shows them.
+        self._failed: set[str] = set()
         self._started = False
         self._worker_enabled: bool = default_enabled
         self._pending_restart_timers: dict[str, threading.Timer] = {}
         self._healthy_reset_timers: dict[str, threading.Timer] = {}
-        self._gpu_capable: bool | None = None
-        self._tier_selection: TierSelection | None = None
         # The worker object that last reported idle, by worker id. Kept as the object, not the id alone: a restarted
         # worker has the same id and is a new object, so it counts as busy until it reports idle itself.
         # Written by the health monitor's thread, read by any thread asking ``is_analysis_active``.
@@ -175,40 +180,26 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
     # ---------------------------- Worker Lifecycle ----------------------------
 
     def start_all_workers(self) -> None:
-        """Start worker processes based on admission control and tier selection."""
-        if self._started:
-            logger.debug("[WorkerSystemService] Workers already started")
-            return
-        if not self.is_worker_system_enabled():
-            logger.info("[WorkerSystemService] Worker system disabled, not starting")
-            return
-        self._shutting_down = False  # a start after stop_all_workers restarts dead workers again
-        tier_selection = self._run_admission_control()
-        if tier_selection.tier == ExecutionTier.REFUSE:
-            logger.error(
-                "[WorkerSystemService] Tier 4 (Refuse): %s. No workers will be started.", tier_selection.reason
-            )
+        """Start as many workers as the machine has room for, and keep watching that room."""
+        with self._pool_lock:
+            if self._started:
+                logger.debug("[WorkerSystemService] Workers already started")
+                return
+            if not self.is_worker_system_enabled():
+                logger.info("[WorkerSystemService] Worker system disabled, not starting")
+                return
+            self._shutting_down = False  # a start after stop_all_workers restarts dead workers again
+            removed_claims = self.cleanup_stale_claims()
+            if removed_claims > 0:
+                logger.info("[WorkerSystemService] Cleaned up %d stale claim(s) from previous session", removed_claims)
+            # No worker runs yet: promises left by an earlier run would take room from this one.
+            for worker_id in {p.worker_id for p in self.db.app.list_vram_promises()} - {VIBE_BACKFILL_WORKER_ID}:
+                release_worker_promises(self.db, worker_id)
+            self._fill_pool()
             self._started = True
-            return
-        actual_worker_count = tier_selection.calculated_workers
-        logger.debug(
-            "[WorkerSystemService] Starting %d discovery worker(s) at %s",
-            actual_worker_count,
-            tier_selection.config.description,
-        )
-        removed_claims = self.cleanup_stale_claims()
-        if removed_claims > 0:
-            logger.info("[WorkerSystemService] Cleaned up %d stale claim(s) from previous session", removed_claims)
-        started_workers: list[str] = []
-        for i in range(actual_worker_count):
-            if i > 0:
-                time.sleep(WORKER_STAGGER_DELAY_S)
-            worker = self._spawn_worker(i, tier_selection)
-            started_workers.append(f"worker:tag:{i} (pid={worker.pid})")
-        logger.info("[WorkerSystemService] Started %d worker(s): %s", actual_worker_count, ", ".join(started_workers))
-        self._started = True
+            self._start_pool_checks()
 
-    def _spawn_worker(self, index: int, tier_selection: TierSelection) -> DiscoveryWorker:
+    def _spawn_worker(self, index: int) -> DiscoveryWorker:
         parent_conn, child_conn = Pipe(duplex=False)
         worker = create_discovery_worker(
             worker_index=index,
@@ -217,10 +208,10 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
             processor_config=self.processor_config,
             stop_event=Event(),
             health_pipe=child_conn,
-            execution_tier=tier_selection.tier,
-            prefer_gpu=tier_selection.config.prefer_gpu,
+            prefer_gpu=check_nvidia_gpu_capability(),
         )
         self._forget_idle(worker.worker_id)
+        self._failed.discard(worker.worker_id)
         worker.start()
         self._workers.append(worker)
         child_conn.close()
@@ -235,10 +226,17 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
 
     def stop_all_workers(self, timeout_sec: float = 10.0) -> None:
         """Stop all worker processes gracefully."""
+        # Before the lock: whatever holds it (a start, a size check, a restart) stops adding workers.
+        self._shutting_down = True
+        self._pool_check_stop.set()
+        with self._pool_lock:
+            self._stop_all_workers_locked(timeout_sec)
+
+    def _stop_all_workers_locked(self, timeout_sec: float) -> None:
         if not self._workers:
+            self._started = False
             logger.debug("[WorkerSystemService] No workers to stop")
             return
-        self._shutting_down = True
         logger.info("[WorkerSystemService] Stopping %d worker(s)", len(self._workers))
         for component_id, timer in list(self._pending_restart_timers.items()):
             timer.cancel()
@@ -280,6 +278,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                 self.health_monitor.unregister_component(worker.worker_id)
         for worker in stopped:
             self._forget_idle(worker.worker_id)
+            self._failed.discard(worker.worker_id)
             try:
                 release_worker_promises(self.db, worker.worker_id)
             except Exception:
@@ -296,64 +295,31 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
             logger.info("[WorkerSystemService] All workers stopped")
 
     def add_workers(self, count: int) -> None:
-        """Add worker processes to the pool dynamically.
-
-        Args:
-            count: Number of workers to add. Must be > 0.
-
-        Edge cases handled:
-            - count <= 0: warning, no-op
-            - No tier selection exists: warning, recommends start_all_workers()
-            - Pool is empty: spawns workers without re-running admission control
-
-        """
-        if count <= 0:
-            logger.warning("[WorkerSystemService] add_workers called with count=%d (must be > 0)", count)
-            return
-        if self._tier_selection is None:
-            logger.warning(
-                "[WorkerSystemService] No tier selection exists yet - start_all_workers must be used instead"
-            )
-            return
-        if not self._workers:
-            logger.info("[WorkerSystemService] Pool empty, spawning %d worker(s) with existing tier selection", count)
-        else:
-            logger.info("[WorkerSystemService] Adding %d worker(s) to pool of %d", count, len(self._workers))
-        start_index = len(self._workers)
-        for i in range(count):
-            worker = self._spawn_worker(start_index + i, self._tier_selection)
-            logger.info(
-                "[WorkerSystemService] Added worker %s (pid=%s, index=%d)",
-                worker.worker_id,
-                worker.pid,
-                start_index + i,
-            )
-        logger.info("[WorkerSystemService] Added %d worker(s), total=%d", count, len(self._workers))
+        """Start ``count`` more workers, whatever room there is (see ``set_worker_limit`` for the choice)."""
+        with self._pool_lock:
+            taken = {worker.worker_id for worker in self._workers}
+            free = (index for index in itertools.count() if f"worker:tag:{index}" not in taken)
+            for started in range(count):
+                if started > 0:
+                    time.sleep(WORKER_STAGGER_DELAY_S)
+                if self._shutting_down:
+                    return
+                worker = self._spawn_worker(next(free))
+                logger.info(
+                    "[WorkerSystemService] Started %s (pid=%s); %d worker(s) run",
+                    worker.worker_id,
+                    worker.pid,
+                    len(self._workers),
+                )
 
     def remove_workers(self, count: int) -> None:
-        """Remove worker processes from the pool dynamically.
+        """Stop ``count`` workers for good: those that do not run first, then the newest."""
+        with self._pool_lock:
+            self._remove_workers_locked(count)
 
-        Args:
-            count: Number of workers to remove from the end of the pool. Must be > 0.
-
-        Edge cases handled:
-            - count <= 0: warning, no-op
-            - count >= len(self._workers): stops all workers via stop_all_workers()
-
-        """
-        if count <= 0:
-            logger.warning("[WorkerSystemService] remove_workers called with count=%d (must be > 0)", count)
-            return
-        if count >= len(self._workers):
-            logger.warning(
-                "[WorkerSystemService] remove_workers(%d) >= current pool size (%d) - stopping all workers",
-                count,
-                len(self._workers),
-            )
-            self.stop_all_workers()
-            return
+    def _remove_workers_locked(self, count: int) -> None:
         logger.info("[WorkerSystemService] Removing %d worker(s) from pool of %d", count, len(self._workers))
-        workers_to_remove = self._workers[-count:]
+        workers_to_remove = sorted(self._workers, key=lambda worker: not worker.is_alive())[-count:]
         # Mark them first: the health monitor sees each exit as a death, and without
         # this the death handler restarted them (and replaced them in the pool).
         for worker in workers_to_remove:
@@ -364,7 +330,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         for worker in workers_to_remove:
             worker.stop()
         for worker in workers_to_remove:
-            worker.join(timeout=2.0)
+            worker.join(timeout=WORKER_STOP_TIMEOUT_S)
             if worker.is_alive():
                 logger.warning(
                     "[WorkerSystemService] Worker %s (pid=%s) did not stop gracefully during scale-down, terminating",
@@ -402,6 +368,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
                     )
         for worker in stopped_workers:
             self._forget_idle(worker.worker_id)
+            self._failed.discard(worker.worker_id)
             try:
                 release_claims_for_worker(self.db, worker.worker_id)
                 release_worker_promises(self.db, worker.worker_id)
@@ -427,8 +394,8 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         return len(self._workers)
 
     def is_running(self) -> bool:
-        """Check if any workers are running."""
-        return self._started and any(worker.is_alive() for worker in self._workers)
+        """Whether the pool is started, also while it has no living worker (one waits for its restart or for RAM)."""
+        return self._started
 
     # ---------------------------- Status Methods ----------------------------
 
@@ -439,11 +406,9 @@ class WorkerSystemService(WorkerDeathOpsMixin, GpuAdmissionOpsMixin, ComponentLi
         return {
             "enabled": self.is_worker_system_enabled(),
             "started": self._started,
-            "worker_count": self.worker_count,
+            "worker_count": len(self._workers) if self.worker_limit is None else self.worker_limit,
             "running": len(alive_workers),
-            "tier": self._tier_selection.tier.name if self._tier_selection else None,
-            "tier_reason": self._tier_selection.reason if self._tier_selection else None,
-            "gpu_capable": self._gpu_capable,
+            "size_reason": self._pool_reason,
             "workers": [
                 {
                     "id": worker.worker_id,

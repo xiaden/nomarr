@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { MOODS_HOW } from "@/copy/research";
+import { MOODS_HOW, NEEDS_INDEX } from "@/copy/research";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { Button } from "@/ui/Button";
@@ -12,7 +12,6 @@ import { Advanced, Explain } from "@/ui/Layers";
 import { ProgressBar } from "@/ui/Progress";
 
 import { SongRow, verdict } from "./Compare";
-import { formatCount } from "@/lib/format";
 import { Status } from "@/ui/Status";
 
 type State = components["schemas"]["MoodState"];
@@ -160,50 +159,6 @@ function DuelCard() {
   );
 }
 
-function IndexCard({ index }: { index: State["index"] }) {
-  const queryClient = useQueryClient();
-  const build = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/research/moods/index")),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
-  });
-  const progress = index.build;
-  return (
-    <Card>
-      <CardTitle>Mood index</CardTitle>
-      <p className="text-sm text-muted">
-        {index.ready
-          ? `Ready${index.songs ? ` · ${formatCount(index.songs)} songs` : ""} (musicnn sections at ${index.threshold})`
-          : "Not built yet. It reads each song's stored mood streams; nothing is re-analysed."}
-      </p>
-      {progress.running ? (
-        <div className="mt-3 text-sm text-muted" role="status" aria-live="polite">
-          Building {progress.backbone}… {formatCount(progress.done)} / {formatCount(progress.total)} songs
-          <ProgressBar done={progress.done} total={progress.total} />
-        </div>
-      ) : index.ready ? (
-        <Advanced id="research.moods.index" title="Rebuild the mood index">
-          <p className="text-sm text-muted">
-            Reads each song's stored mood streams again; nothing is re-analysed. Nomarr keeps the index current on its
-            own.
-          </p>
-          <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
-            Rebuild the mood index
-          </Button>
-        </Advanced>
-      ) : (
-        <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
-          Build the mood index
-        </Button>
-      )}
-      {progress.error && (
-        <Status kind="error" className="mt-2">
-          Last build failed: {progress.error}
-        </Status>
-      )}
-    </Card>
-  );
-}
-
 function NewExperiment({ current }: { current: State["experiment"] }) {
   const queryClient = useQueryClient();
   const [target, setTarget] = useState(current.target_votes);
@@ -288,7 +243,7 @@ export function MoodsTab() {
         ) : index.ready ? (
           <DuelCard />
         ) : (
-          <p className="text-sm text-muted">Build the mood index below to start.</p>
+          <p className="text-sm text-muted">{NEEDS_INDEX("mood index")}</p>
         )}
         {!experiment.finished && experiment.votes > 0 && (
           <div className="mt-4">
@@ -308,7 +263,6 @@ export function MoodsTab() {
           <NewExperiment key={experiment.id} current={experiment} />
         </Advanced>
       </Card>
-      <IndexCard index={index} />
       {history.length > 0 && (
         <Card>
           <CardTitle>Earlier experiments</CardTitle>

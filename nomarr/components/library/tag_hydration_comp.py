@@ -76,7 +76,7 @@ def extract_canonical_metadata(song_tags: Sequence[SongTagAssignment]) -> dict[s
     if year_raw:
         try:
             year = int(year_raw[0])
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             logger.warning("Failed to parse year from tag: %s", year_raw[0])
 
     return {

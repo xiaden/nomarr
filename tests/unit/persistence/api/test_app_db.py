@@ -135,8 +135,9 @@ def _removal_request() -> ClaimRemovalRequest:
 class TestAppDbVramPromiseMethods:
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
-    def test_promise_vram_inserts_end_to_end(self, pg_app_db: AppDb) -> None:
-        pg_app_db.promise_vram(
+    def test_promise_vram_if_inserts_end_to_end(self, pg_app_db: AppDb) -> None:
+        pg_app_db.promise_vram_if(
+            lambda _promises: True,
             worker_id="worker:1",
             pid=999,
             model_path="/models/a.onnx",
@@ -160,7 +161,8 @@ class TestAppDbVramPromiseMethods:
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
     def test_release_vram_removes_promise_end_to_end(self, pg_app_db: AppDb) -> None:
-        pg_app_db.promise_vram(
+        pg_app_db.promise_vram_if(
+            lambda _promises: True,
             worker_id="worker:1",
             pid=1,
             model_path="/models/a.onnx",
@@ -168,7 +170,8 @@ class TestAppDbVramPromiseMethods:
             total_mb=8000.0,
             used_mb=1000.0,
         )
-        pg_app_db.promise_vram(
+        pg_app_db.promise_vram_if(
+            lambda _promises: True,
             worker_id="worker:1",
             pid=2,
             model_path="/models/a.onnx",
@@ -176,7 +179,8 @@ class TestAppDbVramPromiseMethods:
             total_mb=8000.0,
             used_mb=1000.0,
         )
-        pg_app_db.promise_vram(
+        pg_app_db.promise_vram_if(
+            lambda _promises: True,
             worker_id="worker:2",
             pid=3,
             model_path="/models/b.onnx",
@@ -199,7 +203,8 @@ class TestAppDbVramPromiseMethods:
             ("worker:1", "/models/b.onnx"),
             ("worker:2", "/models/c.onnx"),
         ):
-            pg_app_db.promise_vram(
+            pg_app_db.promise_vram_if(
+                lambda _promises: True,
                 worker_id=worker_id,
                 pid=1,
                 model_path=model_path,

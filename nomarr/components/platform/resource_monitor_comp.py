@@ -1,12 +1,11 @@
-"""Resource monitoring component for GPU/CPU adaptive resource management.
+"""Readings of the GPU, RAM and CPU that decide how many workers run and where models load.
 
-Provides GPU capability gating and resource telemetry with TTL caching.
-This is a leaf component (no upward imports, no DB access).
+This is a leaf component (no upward imports, no DB access). Every reading that fails says so
+(an error string or ``None``); a failed reading never looks like free room.
 
-Architecture:
-- GPU Capability: Checked once at startup via nvidia-smi, cached forever
-- GPU Telemetry: VRAM usage via nvidia-smi with TTL cache (not called until capability confirmed)
-- RAM Telemetry: Process RSS via psutil with TTL cache
+- GPU capability: checked once at startup via nvidia-smi, cached forever
+- GPU telemetry: memory and load via nvidia-smi with TTL cache (not called until capability confirmed)
+- RAM: what the container and the host still have, and what one process holds
 
 Capability rules:
 - A container is GPU-capable iff nvidia-smi succeeds inside the container
@@ -19,64 +18,38 @@ import contextlib
 import logging
 import os
 import subprocess
-from dataclasses import dataclass
+from pathlib import Path
 from typing import TypedDict
 
 import psutil
 
-from nomarr.helpers.constants.resource_limits import NVIDIA_SMI_TIMEOUT_SECONDS
+from nomarr.helpers.constants.resource_limits import CPU_BUSY_PERCENT, NVIDIA_SMI_TIMEOUT_SECONDS
 from nomarr.helpers.time_helper import internal_ms
 
 logger = logging.getLogger(__name__)
 
 # Probe configuration
-TELEMETRY_CACHE_TTL_MS = 1000  # TTL for VRAM/RAM readings in milliseconds
+TELEMETRY_CACHE_TTL_MS = 1000  # TTL for GPU readings in milliseconds
+
+_MB = 1024 * 1024
+_CGROUP_V1_NO_LIMIT = 9_000_000_000_000_000_000  # cgroup v1 writes "no limit" as a number near 2**63
 
 
 class VramTelemetry(TypedDict):
-    """VRAM usage snapshot from nvidia-smi."""
+    """Memory and load of the GPU Nomarr runs on, from nvidia-smi."""
 
     used_mb: int
     total_mb: int
-    error: str | None
-
-
-class RamTelemetry(TypedDict):
-    """RAM usage snapshot from psutil/cgroup."""
-
-    used_mb: int
-    available_mb: int
+    busy_percent: int
     error: str | None
 
 
 # Cached telemetry state
 _vram_cache: VramTelemetry | None = None
 _vram_cache_ts: int = 0
-_ram_cache: RamTelemetry | None = None
-_ram_cache_ts: int = 0
 
 # GPU capability cache (checked once at startup, cached forever)
 _gpu_capable_cache: bool | None = None
-
-
-@dataclass
-class ResourceStatus:
-    """Resource status for tier selection and backbone placement decisions.
-
-    Attributes:
-        vram_ok: True if VRAM usage is below budget
-        ram_ok: True if RAM usage is below budget
-        vram_used_mb: Current VRAM usage in MB (0 if GPU not available)
-        ram_used_mb: Current RAM usage in MB
-        gpu_capable: True if nvidia-smi succeeded (GPU available)
-
-    """
-
-    vram_ok: bool
-    ram_ok: bool
-    vram_used_mb: int
-    ram_used_mb: int
-    gpu_capable: bool
 
 
 def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> bool:
@@ -110,7 +83,7 @@ def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> 
         # Success if nvidia-smi ran and returned GPU name(s)
         if result.stdout.strip():
             logger.debug(
-                "[resource_monitor] NVIDIA GPU detected (%s) - GPU tiers enabled (%dms)",
+                "[resource_monitor] NVIDIA GPU detected (%s) (%dms)",
                 result.stdout.strip().split("\n")[0],
                 duration_ms,
             )
@@ -118,7 +91,7 @@ def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> 
             return True
 
         # nvidia-smi ran but returned no GPUs
-        logger.warning("[resource_monitor] nvidia-smi returned no GPUs - forcing CPU-only (Tier 3)")
+        logger.warning("[resource_monitor] nvidia-smi returned no GPUs - running CPU-only")
         _gpu_capable_cache = False
         return False
 
@@ -132,7 +105,7 @@ def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> 
         return False
 
     except FileNotFoundError:
-        logger.info("[resource_monitor] nvidia-smi not found - no NVIDIA drivers, running CPU-only (Tier 3)")
+        logger.info("[resource_monitor] nvidia-smi not found - no NVIDIA drivers, running CPU-only")
         _gpu_capable_cache = False
         return False
 
@@ -155,251 +128,134 @@ def check_nvidia_gpu_capability(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> 
 
 
 def get_vram_usage_mb(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> VramTelemetry:
-    """Query VRAM usage via nvidia-smi (GPU telemetry, cached with TTL).
+    """Read memory and load of the first GPU nvidia-smi lists (cached with TTL).
 
-    Only call this after confirming GPU capability via check_nvidia_gpu_capability().
+    Models load on that GPU only (ONNX Runtime's device 0; workers number GPUs as nvidia-smi does, and
+    CUDA_VISIBLE_DEVICES is respected), so another GPU's memory is not room. Only call this after confirming GPU capability via
+    check_nvidia_gpu_capability().
     """
     global _vram_cache, _vram_cache_ts
 
     now = internal_ms().value
-
-    # Return cached result if within TTL
     if _vram_cache is not None and (now - _vram_cache_ts) < TELEMETRY_CACHE_TTL_MS:
         return _vram_cache
 
     try:
-        # Query VRAM usage for all GPUs
-        result = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-gpu=memory.used,memory.total",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=True,
-        )
-
-        # Parse output: "1234, 8192" per line (used, total in MiB)
-        lines = result.stdout.strip().split("\n")
-        total_used_mb = 0
-        total_capacity_mb = 0
-
-        for line in lines:
-            if "," in line:
-                parts = line.split(",")
-                try:
-                    used = int(parts[0].strip())
-                    total = int(parts[1].strip())
-                    total_used_mb += used
-                    total_capacity_mb += total
-                except (ValueError, IndexError):
-                    continue
-
+        output = _nvidia_smi("--query-gpu=memory.used,memory.total,utilization.gpu", timeout)
+        used, total, busy = (part.strip() for part in output.strip().split("\n")[0].split(","))
         _vram_cache = {
-            "used_mb": total_used_mb,
-            "total_mb": total_capacity_mb,
+            "used_mb": int(used),
+            "total_mb": int(total),
+            # Some GPUs do not report their load ("[N/A]"): it is then not a reason to hold a worker back.
+            "busy_percent": int(busy) if busy.isdigit() else 0,
             "error": None,
         }
-        _vram_cache_ts = now
-        return _vram_cache
-
-    except subprocess.TimeoutExpired:
-        logger.warning("[resource_monitor] nvidia-smi timeout during VRAM query")
-        _vram_cache = {"used_mb": 0, "total_mb": 0, "error": "nvidia-smi timeout"}
-        _vram_cache_ts = now
-        return _vram_cache
-
-    except (subprocess.CalledProcessError, FileNotFoundError, OSError) as e:
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
         logger.warning("[resource_monitor] VRAM query failed: %s", e)
-        _vram_cache = {"used_mb": 0, "total_mb": 0, "error": str(e)}
-        _vram_cache_ts = now
-        return _vram_cache
+        _vram_cache = {"used_mb": 0, "total_mb": 0, "busy_percent": 0, "error": str(e) or type(e).__name__}
+    _vram_cache_ts = now
+    return _vram_cache
 
 
-def get_vram_usage_for_pid_mb(pid: int, timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> int:
-    """Query VRAM usage for a specific process via nvidia-smi.
+def get_vram_by_pid_mb(timeout: float = NVIDIA_SMI_TIMEOUT_SECONDS) -> dict[int, int]:
+    """GPU memory in MB of every process nvidia-smi lists; empty when it cannot be read.
 
-    Args:
-        pid: Process ID to query
-        timeout: Maximum seconds to wait for nvidia-smi
-
-    Returns:
-        VRAM used by the process in MB, or 0 if not found/error
-
+    Inside a container older drivers list no processes, so a missing PID does not prove an unused GPU.
     """
     try:
-        result = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-compute-apps=pid,used_memory",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=True,
-        )
-
-        # Parse output: "1234, 8192" per line (pid, used_memory in MiB)
-        for line in result.stdout.strip().split("\n"):
-            if "," in line:
-                parts = line.split(",")
-                try:
-                    proc_pid = int(parts[0].strip())
-                    used_mb = int(parts[1].strip())
-                    if proc_pid == pid:
-                        return used_mb
-                except (ValueError, IndexError):
-                    continue
-
-        return 0  # Process not found in GPU compute apps
-
-    except subprocess.SubprocessError:
-        return 0
+        output = _nvidia_smi("--query-compute-apps=pid,used_memory", timeout)
+    except subprocess.SubprocessError, OSError:
+        return {}
+    usage: dict[int, int] = {}
+    for line in output.strip().split("\n"):
+        pid, _, used = line.partition(",")
+        if pid.strip().isdigit() and used.strip().isdigit():
+            usage[int(pid)] = usage.get(int(pid), 0) + int(used)
+    return usage
 
 
-def get_ram_usage_mb(detection_mode: str = "auto") -> RamTelemetry:
-    """Query RAM usage (process RSS) via psutil with TTL caching.
+def _nvidia_smi(query: str, timeout: float) -> str:
+    command = ["nvidia-smi", query, "--format=csv,noheader,nounits"]
+    # nvidia-smi lists every GPU whatever CUDA_VISIBLE_DEVICES says; models load on the first one named there.
+    if chosen := os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",")[0].strip():
+        command.append(f"--id={chosen}")
+    return subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=True,
+    ).stdout
 
-    detection_mode: "auto" (cgroup then host), "cgroup", or "host".
+
+def get_available_ram_mb() -> int | None:
+    """RAM in MB that can still be used: the host's or the container's, whichever is less; None if unreadable.
+
+    The container's file cache counts as available, because the kernel gives it back when memory runs short.
     """
-    global _ram_cache, _ram_cache_ts
-
-    now = internal_ms().value
-
-    # Return cached result if within TTL
-    if _ram_cache is not None and (now - _ram_cache_ts) < TELEMETRY_CACHE_TTL_MS:
-        return _ram_cache
-
     try:
-        # Get current process RSS
-        process = psutil.Process(os.getpid())
-        rss_bytes = process.memory_info().rss
-        rss_mb = rss_bytes // (1024 * 1024)
-
-        # Get available system memory based on detection mode
-        if detection_mode == "cgroup":
-            available_mb = _get_cgroup_available_mb()
-        elif detection_mode == "host":
-            mem = psutil.virtual_memory()
-            available_mb = mem.available // (1024 * 1024)
-        else:  # auto
-            # Try cgroup first (Docker), fall back to host
-            cgroup_mb = _get_cgroup_available_mb()
-            if cgroup_mb > 0:
-                available_mb = cgroup_mb
-            else:
-                mem = psutil.virtual_memory()
-                available_mb = mem.available // (1024 * 1024)
-
-        _ram_cache = {
-            "used_mb": rss_mb,
-            "available_mb": available_mb,
-            "error": None,
-        }
-        _ram_cache_ts = now
-        return _ram_cache
-
-    except ImportError:
-        logger.exception("[resource_monitor] psutil not available - cannot query RAM")
-        _ram_cache = {"used_mb": 0, "available_mb": 0, "error": "psutil not available"}
-        _ram_cache_ts = now
-        return _ram_cache
-
-    except OSError as e:
+        available = psutil.virtual_memory().available
+        in_container = _get_cgroup_available_bytes()
+    except (OSError, ValueError) as e:
         logger.warning("[resource_monitor] RAM query failed: %s", e)
-        _ram_cache = {"used_mb": 0, "available_mb": 0, "error": str(e)}
-        _ram_cache_ts = now
-        return _ram_cache
+        return None
+    return (available if in_container is None else min(available, in_container)) // _MB
 
 
-def _get_cgroup_available_mb() -> int:
-    """Read available memory from cgroup (Docker containers).
+def _get_cgroup_available_bytes() -> int | None:
+    """What the container's memory limit still leaves, or None without a limit.
 
-    Returns:
-        Available memory in MB, or 0 if not in a cgroup
+    Raises:
+        OSError: If a limit exists and the usage cannot be read.
+        ValueError: If a value is not a number.
 
     """
-    # Try cgroup v2 first
-    cgroup_v2_path = "/sys/fs/cgroup/memory.max"
-    cgroup_v2_current = "/sys/fs/cgroup/memory.current"
-
-    with contextlib.suppress(Exception):
-        if os.path.exists(cgroup_v2_path) and os.path.exists(cgroup_v2_current):
-            with open(cgroup_v2_path) as f:
-                max_bytes_str = f.read().strip()
-            with open(cgroup_v2_current) as f:
-                current_bytes = int(f.read().strip())
-
-            if max_bytes_str == "max":
-                return 0  # No limit set, fall back to host
-            max_bytes = int(max_bytes_str)
-            available_bytes = max_bytes - current_bytes
-            return max(0, available_bytes // (1024 * 1024))
-
-    # Try cgroup v1
-    cgroup_v1_limit = "/sys/fs/cgroup/memory/memory.limit_in_bytes"
-    cgroup_v1_usage = "/sys/fs/cgroup/memory/memory.usage_in_bytes"
-
-    with contextlib.suppress(Exception):
-        if os.path.exists(cgroup_v1_limit) and os.path.exists(cgroup_v1_usage):
-            with open(cgroup_v1_limit) as f:
-                limit_bytes = int(f.read().strip())
-            with open(cgroup_v1_usage) as f:
-                usage_bytes = int(f.read().strip())
-
-            # Limit of 9223372036854771712 means no limit
-            if limit_bytes > 9000000000000000000:
-                return 0  # No limit set, fall back to host
-
-            available_bytes = limit_bytes - usage_bytes
-            return max(0, available_bytes // (1024 * 1024))
-
-    return 0  # Not in a cgroup or error reading
+    v2 = Path("/sys/fs/cgroup")
+    v1 = Path("/sys/fs/cgroup/memory")
+    if (v2 / "memory.max").exists():
+        limit_text = (v2 / "memory.max").read_text().strip()
+        if limit_text == "max":
+            return None
+        limit, used, stat, cache_key = int(limit_text), v2 / "memory.current", v2 / "memory.stat", "inactive_file"
+    elif (v1 / "memory.limit_in_bytes").exists():
+        limit = int((v1 / "memory.limit_in_bytes").read_text())
+        if limit > _CGROUP_V1_NO_LIMIT:
+            return None
+        used, stat, cache_key = v1 / "memory.usage_in_bytes", v1 / "memory.stat", "total_inactive_file"
+    else:
+        return None
+    fields = dict(line.split(maxsplit=1) for line in stat.read_text().splitlines())
+    return max(0, limit - (int(used.read_text()) - int(fields.get(cache_key, 0))))
 
 
-def check_resource_headroom(
-    vram_budget_mb: int,
-    ram_budget_mb: int,
-    vram_estimate_mb: int,
-    ram_estimate_mb: int,
-    ram_detection_mode: str = "auto",
-) -> ResourceStatus:
-    """Check if there's headroom for ML work within configured budgets.
+def get_process_ram_mb(pid: int) -> int:
+    """RAM in MB only this process holds (resident memory without shared pages), or 0 if it is gone."""
+    try:
+        memory = psutil.Process(pid).memory_info()
+    except psutil.Error:
+        return 0
+    return max(0, memory.rss - getattr(memory, "shared", 0)) // _MB
 
-    Budget semantics: ``used_mb + estimated_mb <= budget_mb``.
-    Budgets are absolute caps expressed in MB.
+
+def get_cpu_cores() -> int:
+    """CPU cores this process may use: those it may run on, or the container's CPU limit if that is less."""
+    cores = os.process_cpu_count() or 1
+    with contextlib.suppress(OSError, ValueError):
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        if quota != "max":
+            cores = min(cores, max(1, int(quota) // int(period)))
+    return cores
+
+
+def is_cpu_busy() -> bool:
+    """Whether the machine's CPUs have been saturated since the last call (the first call answers no).
+
+    Low-priority work and waiting for disks do not count: they give way to an analysis worker. The load
+    average counts both, and reached seven times the number of cores on a machine with CPU time to spare.
     """
-    gpu_capable = check_nvidia_gpu_capability()
-
-    # Get current VRAM usage (only if GPU capable and budget > 0)
-    vram_used_mb = 0
-    vram_ok = False
-
-    if gpu_capable and vram_budget_mb > 0:
-        vram_info = get_vram_usage_mb()
-        vram_used_mb = vram_info["used_mb"]
-        # Check if we have headroom: used + estimate <= budget
-        vram_ok = (vram_used_mb + vram_estimate_mb) <= vram_budget_mb
-    elif vram_budget_mb == 0:
-        # No VRAM budget = CPU-only mode, VRAM check passes trivially
-        vram_ok = True
-
-    # Get current RAM usage
-    ram_info = get_ram_usage_mb(ram_detection_mode)
-    ram_used_mb = ram_info["used_mb"]
-    # Check if we have headroom: used + estimate <= budget
-    ram_ok = (ram_used_mb + ram_estimate_mb) <= ram_budget_mb
-
-    return ResourceStatus(
-        vram_ok=vram_ok,
-        ram_ok=ram_ok,
-        vram_used_mb=vram_used_mb,
-        ram_used_mb=ram_used_mb,
-        gpu_capable=gpu_capable,
-    )
+    use = psutil.cpu_times_percent()
+    gives_way = use.idle + getattr(use, "nice", 0.0) + getattr(use, "iowait", 0.0)
+    return sum(use) > 0 and gives_way < 100 - CPU_BUSY_PERCENT
 
 
 def reset_capability_cache() -> None:
@@ -409,9 +265,7 @@ def reset_capability_cache() -> None:
 
 
 def reset_telemetry_cache() -> None:
-    """Reset telemetry caches (for testing only)."""
-    global _vram_cache, _vram_cache_ts, _ram_cache, _ram_cache_ts
+    """Forget the last GPU reading, so the next one is fresh."""
+    global _vram_cache, _vram_cache_ts
     _vram_cache = None
     _vram_cache_ts = 0
-    _ram_cache = None
-    _ram_cache_ts = 0

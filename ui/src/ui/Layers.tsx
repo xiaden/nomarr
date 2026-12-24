@@ -22,7 +22,7 @@ export function Explain({
   const open = prefs.isLayerOpen(`explain:${id}`);
   return (
     <Collapsible.Root open={open} onOpenChange={(next) => prefs.setLayerOpen(`explain:${id}`, next)}>
-      <Collapsible.Trigger className="group mt-3 inline-flex min-h-8 items-center gap-1.5 rounded-lg text-sm text-muted transition-colors duration-fast ease-enter hover:text-text">
+      <Collapsible.Trigger className="group mt-3 inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-lg text-sm text-muted transition-colors duration-fast ease-enter hover:text-text">
         <Sparkles className="size-4 text-accent" />
         {title}
         <ChevronDown className="size-4 transition-transform duration-base ease-enter group-data-[state=open]:rotate-180" />
@@ -57,7 +57,7 @@ export function Advanced({ id, title = "Advanced", children }: { id: string; tit
           <button
             type="button"
             aria-pressed={remembered}
-            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 hover:bg-raised hover:text-text"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 pointer-coarse:min-h-11 hover:bg-raised hover:text-text"
             onClick={() => prefs.setLayerOpen(layer, !remembered)}
             title={remembered ? "This section is open in Simple mode too" : "Keep this section open in Simple mode"}
           >
@@ -71,7 +71,7 @@ export function Advanced({ id, title = "Advanced", children }: { id: string; tit
   }
   return (
     <Collapsible.Root open={remembered} onOpenChange={(next) => prefs.setLayerOpen(layer, next)} className={frame}>
-      <Collapsible.Trigger className="group flex min-h-10 w-full items-center gap-2 px-4 text-left text-sm text-muted hover:text-text">
+      <Collapsible.Trigger className="group flex min-h-10 w-full pointer-coarse:min-h-11 items-center gap-2 px-4 text-left text-sm text-muted hover:text-text">
         <Wrench className="size-4" />
         {label}
         <ChevronDown className="ml-auto size-4 transition-transform duration-base ease-enter group-data-[state=open]:rotate-180" />
@@ -100,7 +100,7 @@ export function Intro({
       <button
         type="button"
         aria-label="Dismiss"
-        className="absolute right-2 top-2 grid size-8 place-items-center rounded-lg text-muted hover:text-text"
+        className="absolute right-2 top-2 grid size-8 place-items-center pointer-coarse:size-11 rounded-lg text-muted hover:text-text"
         onClick={() => prefs.markSeen(id)}
       >
         <X className="size-4" />

@@ -1,4 +1,4 @@
-"""Vibe vectors in PostgreSQL: counting which of a list of songs still lack a current vector."""
+"""Vibe vectors in PostgreSQL: counting the songs that lack a current vector, per library."""
 
 from __future__ import annotations
 
@@ -14,20 +14,27 @@ TAG = "vibe:testtag00001"
 
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
-def test_only_listed_songs_that_still_lack_a_vector_are_counted(db, seed_data, pg_engine) -> None:
-    """A song given its vector, an unknown path and an empty list are not counted."""
+def test_songs_without_a_vector_are_counted_per_library_with_unreadable_ones_apart(db, seed_data, pg_engine) -> None:
+    """Unreadable paths are counted apart, an unknown path not at all, and a song given its vector no more."""
     songs = list(seed_data["song_identities"])
     with pg_engine.begin() as connection:
         connection.execute(text("UPDATE songs SET is_valid = 1"))
     db.app.set_song_state(songs, STATE_PROCESSED)
     listed = {item.song: item.path for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)}
     paths = [listed[s] for s in songs]
-    assert db.ml.count_songs_missing_vector_among("vibe", TAG, [*paths, "/nowhere.flac"]) == len(songs)
-    assert db.ml.count_songs_missing_vector_among("vibe", TAG, []) == 0
+    libraries = {str(song.library.library_uuid) for song in songs}
+
+    def counts(unreadable: list[str]) -> tuple[int, int]:
+        found = db.ml.count_songs_missing_vector("vibe", TAG, unreadable)
+        assert {library.library_uuid for library in found} == libraries
+        return sum(library.missing for library in found), sum(library.unreadable for library in found)
+
+    assert counts([]) == (len(songs), 0)
+    assert counts([paths[0], "/nowhere.flac"]) == (len(songs) - 1, 1)
     db.ml.replace_song_backbone_vector(
         songs[0], "vibe", BackboneVectorWrite(vector=(1.0,) + (0.0,) * 511, model_suite_hash=TAG, num_segments=1)
     )
-    assert db.ml.count_songs_missing_vector_among("vibe", TAG, paths) == len(songs) - 1
+    assert counts(paths) == (0, len(songs) - 1)
 
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")

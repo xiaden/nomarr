@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
 
-from nomarr.components.ml.vectors.ml_library_map_comp import fit_layout, place_vectors
+from nomarr.components.ml.vectors.ml_library_map_comp import FittedLayout, fit_layout, place_vectors
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.constants.library_map import LIBRARY_MAP_REBUILD_FRACTION, MIN_SONGS_FOR_MAP
 from nomarr.helpers.constants.retry_policy import (
@@ -39,13 +40,16 @@ class _Clock:
         return self.now
 
 
+def _fitted() -> FittedLayout:
+    return fit_layout("umap", _vectors(30))[0]
+
+
 def _record(built: int = 100, placed: int = 0) -> LayoutRecord:
-    fitted, _ = fit_layout("pca", _vectors(30))
+    fitted = _fitted()
     return LayoutRecord(
         backbone="effnet",
-        algorithm="pca",
+        algorithm="umap",
         params={},
-        basis=fitted.basis,
         origin_x=fitted.origin[0],
         origin_y=fitted.origin[1],
         scale=fitted.scale,
@@ -136,6 +140,31 @@ def test_enough_added_songs_make_a_full_rebuild_not_a_placement() -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+def test_a_layout_of_an_algorithm_nomarr_no_longer_has_is_rebuilt_by_itself() -> None:
+    drawn_by_another = replace(_record(), algorithm="drawn-by-hand")
+    service, _, bts, _ = _service(layout=drawn_by_another, points=100, waiting=0)
+
+    assert service.plan("effnet") == "build"
+    service.ensure_fresh()
+
+    assert bts.start_task.call_count == 1
+    assert service.status()["build"]["kind"] == "build"
+    assert service.status()["ready"] is True  # the old map keeps answering meanwhile
+
+
+@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.unit
+def test_asking_how_current_the_map_is_does_not_read_the_megabytes_that_place_songs() -> None:
+    service, db, _, _ = _service(layout=_record(), points=100, waiting=0)
+
+    service.status()
+    service.ensure_fresh()
+
+    assert db.ml.library_map.get_basis.call_count == 0
+
+
+@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.unit
 def test_songs_placed_earlier_and_songs_removed_count_towards_the_rebuild() -> None:
     placed_earlier = _service(layout=_record(built=100, placed=6), points=106, waiting=4)[0]
     removed = _service(layout=_record(built=100, placed=0), points=90, waiting=0)[0]
@@ -158,21 +187,24 @@ def test_a_build_stores_the_vector_signature_read_before_it_started_and_places_e
     service.start_build()
     bts.start_task.call_args.args[0].fn()
 
-    record, stored_songs, coordinates = db.ml.library_map.replace_layout.call_args.args
+    record, basis, stored_songs, coordinates = db.ml.library_map.replace_layout.call_args.args
     assert (record.built_count, record.vector_count, record.vector_updated_ms) == (30, 30, 77)
     assert stored_songs == songs
+    assert basis  # what placing later songs needs
     assert coordinates.shape == (30, 2)
     assert service.status()["build"]["running"] is False
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
-def test_placement_adds_only_the_new_songs_by_projection_and_never_rebuilds() -> None:
+def test_placement_adds_only_the_new_songs_and_never_rebuilds() -> None:
     layout = _record()
     service, db, bts, _ = _service(layout=layout, points=100, waiting=3)
     new = PendingVectors(songs=_songs(3, start=500), vectors=_vectors(3, seed=9))
     db.ml.library_map.pending_vectors.side_effect = [new, PendingVectors(songs=(), vectors=np.zeros((0, 0)))]
     db.ml.library_map.add_points.return_value = 3
+    fitted = _fitted()
+    db.ml.library_map.get_basis.return_value = fitted.basis
 
     service.start_placement()
     bts.start_task.call_args.args[0].fn()
@@ -180,7 +212,6 @@ def test_placement_adds_only_the_new_songs_by_projection_and_never_rebuilds() ->
     assert db.ml.library_map.replace_layout.call_count == 0
     backbone, songs, coordinates = db.ml.library_map.add_points.call_args.args
     assert (backbone, songs) == ("effnet", new.songs)
-    fitted = fit_layout("pca", _vectors(30))[0]
     np.testing.assert_allclose(coordinates, place_vectors(fitted, new.vectors), atol=1e-6)
 
 
@@ -237,8 +268,6 @@ def test_a_build_asked_to_stop_stores_nothing() -> None:
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
 def test_a_settled_map_rebuilds_at_most_once_an_interval_and_places_songs_meanwhile() -> None:
-    from dataclasses import replace
-
     from nomarr.helpers.constants.library_map import LIBRARY_MAP_REBUILD_MIN_INTERVAL_S, LIBRARY_MAP_SETTLED_SONGS
     from nomarr.helpers.time_helper import now_ms
 

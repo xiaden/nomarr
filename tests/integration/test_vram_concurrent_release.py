@@ -1,4 +1,4 @@
-"""Concurrent VRAM promise release integration test.
+"""Concurrent VRAM promise and release integration tests.
 
 Verifies the atomic no-stale-promise semantics of ``AppDb.release_vram``
 when multiple release attempts target the same (worker_id, model_path)
@@ -43,6 +43,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from sqlalchemy.engine import Engine
+
+    from nomarr.helpers.dataclasses.app_dataclasses import VramPromise
 
 WORKER_ID = "worker:concurrent"
 MODEL_PATH = "/models/concurrent.onnx"
@@ -98,7 +100,8 @@ def committed_promises(pg_engine: Engine) -> Iterator[Callable[[], AppDb]]:
 
 
 def _promise(db: AppDb, *, worker_id: str, pid: int, model_path: str, promised_mb: float) -> None:
-    db.promise_vram(
+    db.promise_vram_if(
+        lambda _promises: True,
         worker_id=worker_id,
         pid=pid,
         model_path=model_path,
@@ -186,6 +189,24 @@ def test_concurrent_release_all_for_worker_leaves_no_stale_promises(committed_pr
 
     survivors = [p for p in remaining if p.worker_id == OTHER_WORKER]
     assert len(survivors) == 1, f"non-matching worker promise was wrongly released: {survivors}"
+
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.integration
+@pytest.mark.requires_database
+def test_only_one_of_several_concurrent_promises_gets_the_last_room(committed_promises) -> None:
+    """Check and insert are one step across connections: room for one model is given away once."""
+
+    def fits(promises: list[VramPromise]) -> bool:
+        time.sleep(0.05)  # long enough for the other callers to look in between, if they could
+        return not any(p.model_path == MODEL_PATH for p in promises)
+
+    def promise(db: AppDb) -> int:
+        return db.promise_vram_if(
+            fits, worker_id=WORKER_ID, pid=1, model_path=MODEL_PATH, promised_mb=512.0, total_mb=8000.0, used_mb=0.0
+        )
+
+    assert sum(_run_concurrently(_N_THREADS, committed_promises, promise)) == 1
 
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")

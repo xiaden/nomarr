@@ -35,7 +35,7 @@ def set_os_thread_name(name: str) -> None:
     try:
         libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
         libc.prctl(_PR_SET_NAME, name.encode()[:_OS_NAME_BYTES], 0, 0, 0)
-    except (OSError, AttributeError):
+    except OSError, AttributeError:
         return
 
 

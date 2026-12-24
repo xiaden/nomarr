@@ -995,3 +995,27 @@ class TestCurationQueuesBeforeItChanges:
 
         mock_set.assert_not_called()
         transition.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+@pytest.mark.parametrize("name", ["album_artist", "composer", "label", "year"])
+def test_an_edit_to_a_tag_no_write_puts_into_the_file_is_refused(name: str) -> None:
+    """It would count as written and never reach the file."""
+    db = MagicMock()
+    tag = TagRef(name=name, value="old", namespace="default")
+    db.library.get_tag.return_value = tag
+    service = _make_service(db=db)
+    song = encode_song_locator(SongIdentity(library=_LIBRARY, normalized_path="music/1.flac"))
+    edits = [
+        lambda: service.rename_tag(tag, "new"),
+        lambda: service.merge_tags([tag], TagRef(name=name, value="new", namespace="default")),
+        lambda: service.split_tag(tag, [song], "new"),
+        lambda: service.remove_tag(tag),
+        lambda: service.add_tag(tag, [song]),
+        lambda: service.update_song_tags(song, name, ["new"]),
+    ]
+    for edit in edits:
+        with pytest.raises(ValueError, match="not written into files"):
+            edit()
+    db.library.ensure_tag.assert_not_called()

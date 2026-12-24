@@ -62,7 +62,7 @@ def audio_codec(path: Path) -> str:
             timeout=30,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):  # no ffprobe, or it hung: serve the file as it is
+    except OSError, subprocess.TimeoutExpired:  # no ffprobe, or it hung: serve the file as it is
         return ""
     codec = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
     with _codec_lock:

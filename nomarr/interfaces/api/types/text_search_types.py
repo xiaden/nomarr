@@ -49,19 +49,27 @@ class TextSearchBackfill(BaseModel):
     skipped: int = Field(..., description="Songs this run could not read")
     error: str | None = Field(..., description="Why the last run failed, if it did")
     gave_up: bool = Field(
-        ..., description="Only in mode on: automatic runs stopped after repeated failures; Build starts them again"
+        ...,
+        description="Only in mode on: automatic runs ended after repeated failures; POST backfill starts them again",
     )
     waiting_retry: bool = Field(
         ..., description="Only in mode on: a run failed and an automatic retry is waiting for its time"
     )
-    mode: Literal["not_started", "on", "stopped"] = Field(
+    mode: Literal["on", "stopped"] = Field(
         ...,
         description=(
-            "not_started: nobody has pressed Build, so nothing starts by itself. "
-            "on: Build was pressed; Nomarr makes missing vectors by itself, also after a restart. "
-            "stopped: Stop was pressed; nothing starts by itself until the next Build, also after a restart"
+            "on (the default): Nomarr makes missing vectors by itself. "
+            "stopped: a person stopped it; nothing starts by itself until they continue it, also after a restart"
         ),
     )
+
+
+class TextSearchLibrary(BaseModel):
+    """What one library still lacks before all of its analysed songs can be found."""
+
+    library_uuid: str
+    missing: int = Field(..., description="Songs without a current vector that an automatic run will still try")
+    unreadable: int = Field(..., description="Songs whose file could not be read (not counted in missing)")
 
 
 class TextSearchStatus(BaseModel):
@@ -74,6 +82,7 @@ class TextSearchStatus(BaseModel):
         ..., description="Songs without a vector whose file could not be read (not counted in missing)"
     )
     with_vector: int
+    libraries: list[TextSearchLibrary] = Field(..., description="Per library that lacks any; the others are complete")
     build: TextSearchBackfill
 
 

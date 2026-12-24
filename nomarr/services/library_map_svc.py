@@ -1,12 +1,13 @@
 """The library map's layout: built in the background, stored in the database, kept current by Nomarr itself.
 
 The layout is a cache of the cold vectors of one backbone laid out on a plane (see
-``components/ml/vectors/ml_library_map_comp``). Three things keep it in step with the library, none of
+``components/ml/vectors/ml_library_map_comp``). Four things keep it in step with the library, none of
 which needs anyone to press a button (a button exists too, in the power tools):
 
 * no layout and vectors to build one from: one background build starts;
-* songs that gained a vector since: they are placed by projecting their vector through the stored layout,
-  in the background, and no point that is already on the map moves;
+* a layout drawn by an algorithm this version does not have: nothing can be placed on it, so it is rebuilt;
+* songs that gained a vector since: the layout's algorithm places them (UMAP: beside the song they sound most
+  like), in the background, and no point that is already on the map moves;
 * enough of the library has changed (songs placed plus songs removed since the build reach
   ``LIBRARY_MAP_REBUILD_FRACTION`` of the songs it was fitted on): one background rebuild starts.
 
@@ -21,7 +22,12 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.ml.vectors.ml_library_map_comp import FittedLayout, fit_layout, place_vectors
+from nomarr.components.ml.vectors.ml_library_map_comp import (
+    LAYOUT_ALGORITHMS,
+    FittedLayout,
+    fit_layout,
+    place_vectors,
+)
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.constants.library_map import (
     DEFAULT_LAYOUT_ALGORITHM,
@@ -110,7 +116,7 @@ class LibraryMapService:
         if signature.count < MIN_SONGS_FOR_MAP:
             return None
         layout = self._db.ml.library_map.get_layout(backbone)
-        if layout is None:
+        if layout is None or layout.algorithm not in LAYOUT_ALGORITHMS:
             return "build"
         counts = self._db.ml.library_map.counts(backbone)
         if counts.without_point == 0 and counts.points == 0:
@@ -315,7 +321,6 @@ class LibraryMapService:
                 backbone=backbone,
                 algorithm=fitted.algorithm,
                 params=fitted.params,
-                basis=fitted.basis,
                 origin_x=fitted.origin[0],
                 origin_y=fitted.origin[1],
                 scale=fitted.scale,
@@ -326,10 +331,10 @@ class LibraryMapService:
                 built_at_ms=started,
                 revision=0,
             )
-            self._db.ml.library_map.replace_layout(record, cold.songs, coordinates)
+            self._db.ml.library_map.replace_layout(record, fitted.basis, cold.songs, coordinates)
             self._retry.reset()
             logger.info("[map] Built the %s library map: %d songs (%s)", backbone, len(cold.songs), algorithm)
-            del cold, coordinates
+            del cold, fitted, coordinates
             return_freed_memory()
         except InterruptedError:
             logger.info("[map] Library map build stopped")
@@ -347,10 +352,11 @@ class LibraryMapService:
         error: str | None = None
         try:
             layout = self._db.ml.library_map.get_layout(backbone)
-            if layout is None:
+            basis = self._db.ml.library_map.get_basis(backbone)
+            if layout is None or basis is None:
                 return
             fitted = FittedLayout(
-                layout.algorithm, layout.params, layout.basis, (layout.origin_x, layout.origin_y), layout.scale
+                layout.algorithm, layout.params, basis, (layout.origin_x, layout.origin_y), layout.scale
             )
             counts = self._db.ml.library_map.counts(backbone)
             total = counts.without_point

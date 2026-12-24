@@ -3782,7 +3782,7 @@
     "description": "Build the map now.",
     "properties": {
      "algorithm": {
-      "default": "pca",
+      "default": "umap",
       "title": "Algorithm",
       "type": "string"
      },
@@ -4195,7 +4195,7 @@
       "title": "Changed"
      },
      "default_algorithm": {
-      "default": "pca",
+      "default": "umap",
       "title": "Default Algorithm",
       "type": "string"
      },
@@ -5595,9 +5595,16 @@
       "title": "File Id"
      },
      "score": {
-      "description": "Cosine similarity of the song's kind of the mood to the seed's",
-      "title": "Score",
-      "type": "number"
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Cosine similarity of the song's kind of the mood to the seed's; none without a seed",
+      "title": "Score"
      },
      "title": {
       "title": "Title",
@@ -5607,8 +5614,7 @@
     "required": [
      "title",
      "artist",
-     "album",
-     "score"
+     "album"
     ],
     "title": "MoodMixSong",
     "type": "object"
@@ -9128,14 +9134,13 @@
       "title": "Error"
      },
      "gave_up": {
-      "description": "Only in mode on: automatic runs stopped after repeated failures; Build starts them again",
+      "description": "Only in mode on: automatic runs ended after repeated failures; POST backfill starts them again",
       "title": "Gave Up",
       "type": "boolean"
      },
      "mode": {
-      "description": "not_started: nobody has pressed Build, so nothing starts by itself. on: Build was pressed; Nomarr makes missing vectors by itself, also after a restart. stopped: Stop was pressed; nothing starts by itself until the next Build, also after a restart",
+      "description": "on (the default): Nomarr makes missing vectors by itself. stopped: a person stopped it; nothing starts by itself until they continue it, also after a restart",
       "enum": [
-       "not_started",
        "on",
        "stopped"
       ],
@@ -9192,6 +9197,32 @@
      "started"
     ],
     "title": "TextSearchBackfillStarted",
+    "type": "object"
+   },
+   "TextSearchLibrary": {
+    "description": "What one library still lacks before all of its analysed songs can be found.",
+    "properties": {
+     "library_uuid": {
+      "title": "Library Uuid",
+      "type": "string"
+     },
+     "missing": {
+      "description": "Songs without a current vector that an automatic run will still try",
+      "title": "Missing",
+      "type": "integer"
+     },
+     "unreadable": {
+      "description": "Songs whose file could not be read (not counted in missing)",
+      "title": "Unreadable",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "library_uuid",
+     "missing",
+     "unreadable"
+    ],
+    "title": "TextSearchLibrary",
     "type": "object"
    },
    "TextSearchRequest": {
@@ -9301,6 +9332,14 @@
       "title": "Installed",
       "type": "boolean"
      },
+     "libraries": {
+      "description": "Per library that lacks any; the others are complete",
+      "items": {
+       "$ref": "#/components/schemas/TextSearchLibrary"
+      },
+      "title": "Libraries",
+      "type": "array"
+     },
      "missing": {
       "description": "Songs without a current vector that an automatic run will still try",
       "title": "Missing",
@@ -9327,6 +9366,7 @@
      "missing",
      "unreadable",
      "with_vector",
+     "libraries",
      "build"
     ],
     "title": "TextSearchStatus",
@@ -10083,7 +10123,7 @@
     "type": "object"
    },
    "VramProbeResponse": {
-    "description": "Response for scheduling a VRAM probe.",
+    "description": "Response for forgetting the models' GPU memory limits.",
     "properties": {
      "status": {
       "title": "Status",
@@ -10361,7 +10401,7 @@
     "type": "object"
    },
    "nomarr__interfaces__api__types__mood_mix_types__MoodMixRequest": {
-    "description": "A seed song, a mood, and how many songs to return.",
+    "description": "A mood, a seed song or none, and how many songs to return.",
     "properties": {
      "count": {
       "default": 50,
@@ -10371,9 +10411,16 @@
       "type": "integer"
      },
      "file_id": {
-      "description": "Opaque SongLocator token for the seed song",
-      "title": "File Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Opaque SongLocator token of the seed song; without one, songs with the most of the mood",
+      "title": "File Id"
      },
      "mood": {
       "enum": [
@@ -10386,17 +10433,26 @@
       ],
       "title": "Mood",
       "type": "string"
+     },
+     "seasonal_songs": {
+      "default": "exclude",
+      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "enum": [
+       "exclude",
+       "include"
+      ],
+      "title": "Seasonal Songs",
+      "type": "string"
      }
     },
     "required": [
-     "file_id",
      "mood"
     ],
     "title": "MoodMixRequest",
     "type": "object"
    },
    "nomarr__interfaces__api__types__mood_mix_types__MoodMixResponse": {
-    "description": "The ranked mix, best first.",
+    "description": "The mix: best first with a seed, the strongest tier first without one.",
     "properties": {
      "songs": {
       "items": {
@@ -15570,7 +15626,7 @@
   },
   "/api/web/machine-learning/vram-probe": {
    "post": {
-    "description": "Clear per-model VRAM measurements so the next worker startup re-probes.\n\nThe probe runs automatically on the next discovery worker GPU warmup cycle.\nThis endpoint only schedules the re-probe by clearing the existing measurements.",
+    "description": "Forget how much GPU memory each model needs.\n\nThe limits are learned again, from small ones that grow, the next time the\nanalysis workers load their models.",
     "operationId": "ml_trigger_vram_probe_api_web_machine_learning_vram_probe_post",
     "responses": {
      "200": {
@@ -16026,7 +16082,7 @@
   },
   "/api/web/mood-mix": {
    "post": {
-    "description": "Songs carrying the mood whose kind of it is closest to the seed's, best first.",
+    "description": "Songs carrying the mood: closest to the seed's kind of it first, or without a seed the ones with most of it.",
     "operationId": "mood_mix_api_web_mood_mix_post",
     "requestBody": {
      "content": {
@@ -18358,7 +18414,7 @@
   },
   "/api/web/text-search/backfill": {
    "post": {
-    "description": "Build: make the missing song vectors now, and from then on keep them up to date by itself (mode on).",
+    "description": "Continue: make the missing song vectors now, and keep them up to date by itself again (mode on).",
     "operationId": "text_search_backfill_api_web_text_search_backfill_post",
     "responses": {
      "200": {
@@ -18385,7 +18441,7 @@
   },
   "/api/web/text-search/backfill/stop": {
    "post": {
-    "description": "Stop: end the running backfill after the song it is on; nothing starts by itself until the next Build.",
+    "description": "Stop: end the running backfill after the song it is on; nothing starts by itself until it is continued.",
     "operationId": "text_search_backfill_stop_api_web_text_search_backfill_stop_post",
     "responses": {
      "200": {

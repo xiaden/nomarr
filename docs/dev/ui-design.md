@@ -15,13 +15,26 @@ do the thing" happy path.
 
 | Area      | Holds                                                                                                                                              |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Home      | First-run setup; then plain-language pipeline progress and next steps                                                                              |
-| Pipeline  | Libraries, scans, progress, tag writing, file watchers                                                                                             |
-| Explore   | Browse and search, similar tracks, collection insights                                                                                             |
-| Playlists | Navidrome smart and personal playlists, playlist import                                                                                            |
-| Curate    | Genre checks by sound, tag curation (rename, merge, split, edit), song edits, Seasonal (mark and review Christmas/Halloween songs), and Formats (convert a library's audio format, clean container tags) |
-| Research  | Calibration (histograms, thresholds), compare, duels, moods, tag relations, embeddings and vector store, models and heads, inspect tags            |
-| Settings  | Config, API key, restart, clean `nom:` tags, VRAM probe, licences                                                                                  |
+| Home      | First-run setup; then the pipeline: a status line, what needs you, and five steps (Read files, Analyse, Calibrate, Write tags, Prepare search) that open to their explanation, live progress and controls |
+| Explore   | Browse and search, similar tracks, text search, collection insights                                                                                |
+| Playlists | Smart and personal playlists, mood mixes, playlist import                                                                                          |
+| Curate    | Genre checks by sound, tag curation (rename, merge, split, edit), song edits, Seasonal, and Formats                                                |
+| Research  | A landing of links: Experiments (Compare, Duels, Moods) and Under the hood (Score charts, Cut-offs in Expert, Models, Inspect a song)             |
+| Settings  | The gear in the top bar. Sections in the URL (`?section=`): Libraries, Analysis, Playlists and Navidrome, Connections, Indexes, App, Maintenance; a search over every control |
+
+There is no Pipeline area: Home is the pipeline, and `/pipeline` is gone.
+
+Every control exists once as a component and is imported wherever it shows.
+Home's step panels and Settings use the same write mode, auto-write, watch,
+scan, workers, GPU memory, calibrate, apply and prepare-search controls;
+`ui/src/copy/pipeline.tsx` (`CONTROLS`) holds their wording for both, and
+Settings search reads the same copy. A control carries `data-control="<id>"`,
+so search and links (`?section=indexes`, `?focus=<id>`) can scroll to it.
+Settings has one list of search indexes (library map, sound neighbours, mood
+mix, section index, mood subspaces, the similar-song vectors per model and
+the text search vectors), each with its state and a Rebuild. Text search
+status and its Build/Stop live in one hook (`ui/src/lib/textSearch.ts`) used
+by Home, Settings and Explore.
 
 ## Disclosure
 
@@ -70,24 +83,26 @@ Decided by the maintainer after the UI review (`ui-review/REPORT.md`):
 - Destructive actions can be undone (one rule for all, not a mix of
   confirms and undo). Write-mode changes ask to confirm; watch mode
   changes at once.
-- Home shows one state-driven next step instead of door cards.
+- Home shows the pipeline: a status line, what needs you, and the steps. There is no separate next-step line.
 - On a phone, more than four tabs become a select. The current tab is in
   the URL (`?tab=`). Tap targets are at least 24 px (44 px for primary
   actions on touch).
-- Content is 1,024 px wide, except data views (Curate lists, Relations,
+- Content is 1,024 px wide, except data views (Curate lists, Library charts,
   Calibration), which go to about 1,280 px.
 - "Pin" is named "Show in Simple".
 - Waiting and failure are always visible: one shared status component
   (loading, empty, error, done), an activity dot in the top bar when live status is
   reconnecting, indeterminate bars when a total is unknown.
-- App shell: one top bar. The areas are text tabs on the left (current one in
-  bold with an underline, `aria-current="page"`); Settings is a gear at the
-  right, after the activity line, the Simple/Expert segmented control and
-  the theme button. No sidebar. Below `md` the bar shows the logo, a menu
-  button (a left sheet with all seven areas and the mode control), the
-  activity dot and the theme button. Chosen by over a
-  narrow rail or a sidebar-only layout: the sidebar spent about 15% of the
-  width on seven links and the header held only two controls.
+- App shell: one top bar. The five areas are text tabs on the left (current
+  one in bold with an underline, `aria-current="page"`); Settings is a gear
+  at the right, after the activity line, the Simple/Expert segmented control
+  and the theme button. No sidebar. Below `md` the five areas move to a
+  bottom bar (44 px targets); the top bar keeps the logo, the mode control,
+  the activity dot, the theme button and the gear, so Settings and
+  Simple/Expert stay reachable. The player bar rides above the bottom bar and
+  page content gets bottom padding so nothing is hidden. The activity line
+  links to Home. Chosen by over a narrow rail or a
+  sidebar-only layout; the bottom bar came with the 2026-12-24 layout.
 
 ## Visual direction: Warm Room (chosen 2026-12-22)
 

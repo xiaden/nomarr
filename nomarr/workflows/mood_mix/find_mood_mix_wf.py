@@ -5,11 +5,15 @@ Candidates are songs that carry the mood in their Nomarr mood tags (``nom:mood-r
 ranked by the cosine between the seed's and their medoid contribution vector for that mood
 (see ``ml_mood_subspace_comp``). The seed itself and copies of it are left out and library copies of
 one song (same normalized title + artist) appear once. The seed need not carry the mood.
+
+Without a seed there is no kind of the mood to rank by: the songs whose mood is strongest (``nom:mood-strict``)
+come first and are drawn at random, so making the mix again gives other songs.
 """
 
 from __future__ import annotations
 
 import logging
+import random
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 import numpy as np
@@ -25,7 +29,7 @@ from nomarr.components.navidrome.mood_seed_comp import DEFAULT_SEED_HALF_LIFE_DA
 from nomarr.components.tagging.mood_gate_comp import songs_with_mood
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from nomarr.components.ml.segmentation.ml_mood_subspace_comp import MoodSubspaceIndex
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
@@ -68,6 +72,59 @@ def find_mood_mix(
         msg = "The seed has no mood subspace entry yet (analysed after the last index build)."
         raise MoodMixSeedError(msg)
     return _rank_mix(seed, mood, count, index, db, _carriers(db, mood, seasonal_songs), artist_repeat_share)
+
+
+def find_strongest_mood_songs(
+    mood: str,
+    count: int,
+    db: Database,
+    artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
+    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    rng: random.Random | None = None,
+) -> list[TrackDescriptor]:
+    """Up to *count* songs that have the most of *mood*: a random draw from its strict tier, then from the regular one.
+
+    The tiers are all that is stored about how much of a mood a song has, so songs of one tier are equals here.
+    ``seasonal_songs`` as in :func:`find_mood_mix`. *rng* is for tests.
+
+    Raises:
+        ValueError: *mood* is not one of the six moods.
+        MoodMixUnavailableError: the mood's tag label is unknown, so candidates cannot be gated.
+
+    """
+    _check_mood(mood)
+    carriers = _carriers(db, mood, seasonal_songs)
+    strongest = carriers & (songs_with_mood(db, mood, strongest=True) or set())
+    rng = rng or random.Random()  # a shuffle of songs, nothing secret
+    ordered: list[SongIdentity] = []
+    for tier in (strongest, carriers - strongest):
+        songs = sorted(tier, key=lambda song: (song.library.library_uuid, song.normalized_path))
+        rng.shuffle(songs)
+        ordered += songs
+    step = artist_repeat_step(count, artist_repeat_share)
+    distinct = (descriptor for _, descriptor in _distinct_songs(db, ordered, set()))
+    output = rerank_by_artist(distinct, lambda d: artist_key(d["artist"]), count, step)
+    logger.info("find_strongest_mood_songs: mood=%s requested=%d returned=%d", mood, count, len(output))
+    return output
+
+
+def _distinct_songs(
+    db: Database, songs: Iterable[SongIdentity], seen: set[tuple[str, str]]
+) -> Iterator[tuple[int, TrackDescriptor]]:
+    """``(place in songs, descriptor)`` of each song that still exists, library copies of one song only once.
+
+    *seen* holds the same-song keys to leave out from the start.
+    """
+    for place, song in enumerate(songs):
+        descriptor = descriptor_for_locator(db, song)
+        if descriptor is None:
+            continue
+        key = same_song_key(descriptor["title"], descriptor["artist"])
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        yield place, descriptor
 
 
 def _check_mood(mood: str) -> None:
@@ -120,27 +177,10 @@ def _rank_mix(
             seen.add(seed_key)
 
     def distinct_results() -> Iterator[SimilarTrackResult]:
-        for rank in order:
-            descriptor = descriptor_for_locator(db, index.keys[int(positions[rank])])
-            if descriptor is None:
-                continue
-            key = same_song_key(descriptor["title"], descriptor["artist"])
-            if key is not None:
-                if key in seen:
-                    continue
-                seen.add(key)
-            yield {
-                "title": descriptor["title"],
-                "artist": descriptor["artist"],
-                "album": descriptor["album"],
-                "album_artist": descriptor["album_artist"],
-                "duration_ms": descriptor["duration_ms"],
-                "track_number": descriptor["track_number"],
-                "disc_number": descriptor["disc_number"],
-                "year": descriptor["year"],
-                "nomarr_file_key": descriptor["nomarr_file_key"],
-                "score": min(1.0, max(-1.0, float(scores[rank]))),  # float16 medoids can round past 1
-            }
+        ranked = (index.keys[int(position)] for position in positions[order])
+        for place, descriptor in _distinct_songs(db, ranked, seen):
+            score = float(scores[order[place]])
+            yield {**descriptor, "score": min(1.0, max(-1.0, score))}  # float16 medoids can round past 1
 
     # The universal artist rule (artist_rerank_comp): each artist's next song moves back per song taken.
     step = artist_repeat_step(count, artist_repeat_share)

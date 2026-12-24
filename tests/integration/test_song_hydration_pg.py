@@ -27,7 +27,7 @@ from itertools import count
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 
 from nomarr.helpers.constants.file_states import (
     STATE_HYDRATED,
@@ -274,6 +274,20 @@ class TestHydrateSongPgAtomicity:
         )
 
         assert _song_tag_rows(pg_session, song_id) == {("default", "genre", "Rock")}
+
+    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    def test_reading_a_changed_file_again_replaces_an_edit_that_was_not_written(self, pg_session) -> None:
+        """After a scan the file decides, also for a tag the other app did not touch."""
+        song_id = _pending_song(pg_session)
+        repo, song = _build_repo(pg_session), _locator(pg_session, song_id)
+        repo.hydrate_song(song, _make_input(entity_tags={"genre": ["Rock"], "album": ["Old"]}))
+        rock = pg_session.execute(select(Tag.__table__.c.id).where(Tag.__table__.c.value == "Rock")).scalar_one()
+        pg_session.execute(update(Tag.__table__).where(Tag.__table__.c.id == rock).values(value="Metal"))
+        assert ("genre", "Metal") in _song_tags(pg_session, song_id)  # the edit, not written yet
+
+        repo.hydrate_song(song, _make_input(entity_tags={"genre": ["Rock"], "album": ["New"]}))
+
+        assert _song_tags(pg_session, song_id) == {("genre", "Rock"), ("album", "New")}
 
 
 @pytest.mark.integration

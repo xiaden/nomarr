@@ -12,7 +12,7 @@ import dataclasses
 import logging
 import os
 import threading
-from typing import TYPE_CHECKING, Any, Literal, get_args, get_type_hints
+from typing import TYPE_CHECKING, Any, get_args, get_type_hints
 
 import yaml
 
@@ -316,31 +316,17 @@ class ConfigService:
 
         return WebConfigResult(config=filtered_config, internal_info=internal_info, worker_enabled=worker_enabled)
 
-    def get_worker_count(self, kind: Literal["tagger"] = "tagger") -> int:
-        """Get worker count for the tagger worker pool.
-
-        Args:
-            kind: Worker pool type (only "tagger" is supported)
+    def get_worker_limit(self) -> int | None:
+        """The most analysis workers that may run (``tagger_worker_count``, clamped to its range).
 
         Returns:
-            Worker count (constrained to 1-8, defaults to 1)
-
-        Example:
-            >>> config_service.get_worker_count("tagger")
-            2  # from tagger_worker_count
+            The limit, or None when the setting is empty: Nomarr then chooses the number itself.
 
         """
-        cfg = self.get_config().config
-
-        pool_key = f"{kind}_worker_count"
-        if pool_key in cfg and cfg[pool_key] not in (None, ""):
-            count = int(cfg[pool_key])
-            self._logger.debug(f"[ConfigService] Using {pool_key}={count}")
-            return max(TAGGER_WORKER_COUNT_MIN, min(TAGGER_WORKER_COUNT_MAX, count))
-
-        # Default to 1
-        self._logger.debug(f"[ConfigService] No {pool_key} configured, defaulting to 1 for {kind} pool")
-        return 1
+        value = self.get_config().config.get("tagger_worker_count")
+        if value in (None, ""):
+            return None
+        return max(TAGGER_WORKER_COUNT_MIN, min(TAGGER_WORKER_COUNT_MAX, int(value)))
 
     # ----------------------------------------------------------------------
     # Private composition logic

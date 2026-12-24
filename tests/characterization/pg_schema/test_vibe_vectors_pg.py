@@ -34,12 +34,16 @@ def test_songs_without_a_current_vector_are_listed_until_it_is_written_and_again
     listed = {item.song: item.path for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)}
     assert set(songs) <= set(listed)
     assert all(path for path in listed.values())
-    before = db.ml.count_songs_missing_vector("vibe", TAG)
+
+    def missing() -> int:
+        return sum(library.missing for library in db.ml.count_songs_missing_vector("vibe", TAG))
+
+    before = missing()
 
     db.ml.replace_song_backbone_vector(
         songs[0], "vibe", BackboneVectorWrite(vector=_unit(1), model_suite_hash=TAG, num_segments=3)
     )
-    assert db.ml.count_songs_missing_vector("vibe", TAG) == before - 1
+    assert missing() == before - 1
     assert songs[0] not in {item.song for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)}
     assert songs[0] in {item.song for item in db.ml.list_songs_missing_vector("vibe", "vibe:newer", 100)}
 

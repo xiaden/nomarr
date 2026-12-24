@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { BACKBONES, MOOD_TIERS, MOOD_WHY, MUSICBRAINZ_IDS, SIMILAR_WHY } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
@@ -16,6 +17,7 @@ import {
   valuesOf,
 } from "@/lib/songs";
 import { Button } from "@/ui/Button";
+import { DownloadPlaylist } from "@/ui/DownloadPlaylist";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 import { Status } from "@/ui/Status";
@@ -118,11 +120,20 @@ function Similar({ song }: { song: Song }) {
     <section className="mt-6">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-medium">Sounds like this</h3>
-        {!asked && (
-          <Button size="sm" tone="primary" onClick={() => setAsked(true)}>
-            Find similar
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {/* A link, so it navigates like one; the classes match the shared small Button. */}
+          <Link
+            to={`/playlists?start=song&song=${encodeURIComponent(song.file_id)}&auto=1`}
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-raised px-3 text-sm font-medium text-text transition-colors hover:bg-hover pointer-coarse:h-11"
+          >
+            Make a mix
+          </Link>
+          {!asked && (
+            <Button size="sm" tone="primary" onClick={() => setAsked(true)}>
+              Find similar
+            </Button>
+          )}
+        </div>
       </div>
       <Advanced id="explore.backbone" title="Which model listens">
         {backbones.data && backbone && (
@@ -171,6 +182,12 @@ function Similar({ song }: { song: Song }) {
           );
         })}
       </ul>
+      {similar.data && similar.data.length > 0 && (
+        <DownloadPlaylist
+          fileIds={similar.data.map(({ song: other }) => other.file_id)}
+          defaultName={`Like ${songLabel(song)}`}
+        />
+      )}
       {asked && (
         <Explain id="explore.similar-why" title="What makes songs similar?">
           {SIMILAR_WHY}

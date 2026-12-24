@@ -180,7 +180,7 @@ Interface code can combine BTS status with database state for richer polling res
 
 When `WorkerSystemService.start_all_workers()` is called:
 
-1. **Admission control** runs: GPU capability check → capacity probe → tier selection → worker count
+1. Promises left by an earlier run are released and the [pool size](#pool-size) is chosen from the memory and CPU cores that are free
 2. Service creates one OS pipe per worker (read-end for parent, write-end for worker)
 3. Service spawns `DiscoveryWorker` as `multiprocessing.Process` with stagger delay (2s between workers, `WORKER_STAGGER_DELAY_S`)
 4. Service registers each worker with `HealthMonitorService` (pipe + `DEFAULT_WORKER_POLICY` + callback handler)
@@ -230,7 +230,7 @@ For each claimed file:
 5. Trim glibc heap to release freed numpy arrays back to OS
 6. Release claim (via deferred write chain, or immediately on skip/error)
 
-**Resource management:** If resource management is enabled and both VRAM and RAM are exhausted, the worker releases the claim, enters `recovering` status (reported via health frame), and waits 30 seconds before retrying. Audio for upcoming songs is decoded ahead on prefetch threads (`PREFETCH_DECODE_SLOTS`).
+**Memory:** Before it loads its models, a worker checks that enough RAM is free (`MIN_RAM_TO_LOAD_MODELS_MB`). If not, it releases the claim, enters `recovering` status (reported via health frame) and waits `RESOURCE_EXHAUSTED_BACKOFF_S` before it claims again. GPU memory that is short does not stop it: models without room there run on the CPU, and every `GPU_RETURN_CHECK_S` the worker checks whether they fit on the GPU again. Audio for upcoming songs is decoded ahead on prefetch threads (`PREFETCH_DECODE_SLOTS`).
 
 ### 4. Idle Behavior
 
@@ -293,7 +293,7 @@ See [Health System](health.md) for the full status state machine.
 When `HealthMonitorService` transitions a worker to `dead`, it calls `WorkerSystemService.on_status_change()`:
 
 1. **Release file claims:** `release_claims_for_worker(worker_id)` frees all claimed songs for rediscovery
-2. **Release VRAM promises:** Reclaims fleet headroom from the dead worker
+2. **Release VRAM promises:** Gives the dead worker's GPU memory to the others
 3. **Consult restart policy:** `worker_restart_policies` table tracks per-worker restart count and history
 4. **Decision:**
    - **Restart:** Increment restart count, schedule replacement worker with backoff delay
@@ -323,7 +323,7 @@ Additionally, `WorkerSystemService.cleanup_stale_claims()` can be called periodi
 
 ## WorkerSystemService
 
-**Location:** `nomarr/services/worker_system_svc/` (`main.py`, with `gpu_admission_ops.py` and `worker_death_ops.py` mixins)
+**Location:** `nomarr/services/worker_system_svc/` (`main.py`, with `pool_size_ops.py` and `worker_death_ops.py` mixins)
 
 Manages the worker pool lifecycle and implements `ComponentLifecycleHandler` for health callbacks.
 
@@ -331,56 +331,54 @@ Manages the worker pool lifecycle and implements `ComponentLifecycleHandler` for
 
  | Method | Purpose |
  | -------- | -------- |
- | `start_all_workers()` | Admission control → tier selection → spawn workers |
+ | `start_all_workers()` | Start as many workers as there is room for, then keep checking the pool size |
+ | `set_worker_limit(limit)` | Use a changed `tagger_worker_count` at once (`None`: automatic) |
  | `stop_all_workers(timeout)` | Graceful shutdown with force-kill fallback |
- | `add_workers(n)` | Dynamically add n workers to the pool (no admission control re-run) |
- | `remove_workers(n)` | Dynamically drain and remove n workers from end of pool |
- | `is_running()` | Check if any workers are running |
- | `get_workers_status()` | Worker pool status dict |
+ | `add_workers(n)` | Start n more workers, whatever room there is |
+ | `remove_workers(n)` | Stop n workers: those that do not run first, then the newest |
+ | `is_running()` | Whether the pool is started, also while no worker lives (one waits for its restart or for RAM) |
+ | `get_workers_status()` | Worker pool status dict; `size_reason` says what sets the pool size |
  | `cleanup_stale_claims()` | Remove stale/ineligible claims (cleanup intent) |
  | `on_status_change(...)` | Health callback → restart/fail decisions |
 
-### Admission Control
+### Pool Size
 
-Before spawning workers, `WorkerSystemService` runs admission control:
+`tagger_worker_count` empty means automatic: Nomarr runs as many workers as the machine has room for, up to `TAGGER_WORKER_COUNT_MAX`. A number is the most that may run, not a promise that so many will.
 
-1. **GPU capability check:** `nvidia-smi` succeeds? (cached at startup)
-2. **Capacity probe:** Measure available GPU/CPU resources
-3. **Tier selection:** Choose execution tier 0–4 (Fast Path, Reduced Cache, Sequential GPU, Sequential CPU, Refuse; `ExecutionTier` in `ml_tier_selection_comp.py`)
-   - Tier 0–3: Workers started with varying resource allocation
-   - Tier 4: Refusal — no workers started (insufficient resources)
-4. **Worker count:** Calculated based on tier and available resources
+`choose_pool_size()` (`nomarr/components/ml/resources/ml_worker_pool_size_comp.py`) is the one rule. It gets the memory every running worker holds, the memory one worker needs, and what the machine has left:
 
-If resource management is disabled in config, admission control is skipped and the configured worker count runs at tier 0.
+- **RAM a worker needs:** `WORKER_RAM_MB`, or more once a worker was measured to hold more.
+- **GPU memory a worker needs:** `WORKER_VRAM_MB` until a worker has settled, which means that its promises stayed the same for `POOL_STEADY_CHECKS` checks. From then on it is the highest settled total plus `CUDA_CONTEXT_MB`, and never less than the largest stored model limit or what a worker was measured to hold.
+- A running worker that holds less than the need will still take the rest, so that is not free.
+- **Room:** RAM (the smaller of what the host and the container have left; the container's reclaimable file cache is free), GPU memory up to `GPU_MEMORY_SHARE` of the first GPU, and CPU cores (`CORES_PER_GPU_WORKER`, `CORES_PER_CPU_WORKER`). RAM keeps `RAM_RESERVE_MB` in reserve. The vibe backfill's memory counts as free, because it leaves when songs are waiting.
+- **At least one worker** runs, because models without room on the GPU run on the CPU. None starts while less than `MIN_RAM_TO_LOAD_MODELS_MB` is free; the pool then starts as soon as there is more.
+
+While songs are analysed, `check_pool_size()` compares the pool with the room every `POOL_CHECK_INTERVAL_S` and changes it by one worker after `POOL_STEADY_CHECKS` equal answers. It adds one only when all workers are running and busy and neither the GPU nor the CPU is saturated (low-priority processes and disk waits do not count as CPU use), and removes one only when memory is really short. A worker that failed for good keeps its place under the limit but no memory, so it does not hold the others back. When all have failed, no new one starts.
+
+All numbers are in `nomarr/helpers/constants/resource_limits.py` and `worker_limits.py`.
 
 ---
 
-## VRAM Probe & OOM Self-Healing
+## GPU Memory
 
-On first startup (and after model files change), Nomarr measures how much VRAM each ONNX model actually consumes before allowing GPU placement. Results are persisted as per-model VRAM limits (via `db.app.set_model_vram_limit`) and reused across restarts.
+Nomarr uses one GPU: the first one `nvidia-smi` lists, or the first one named in `CUDA_VISIBLE_DEVICES`.
 
-### Initial Probe
+### Promises
 
-`_warm_onnx_cache()` in the discovery worker calls `has_model_vram_measurements()` before the cache is warmed. If no measurements exist, it runs `probe_all_models()`, which:
+Before a model loads on the GPU, its process asks the coordinator (`ml_vram_coordinator_comp.py`) for a promise of the memory the model may take. It is granted while it fits under `GPU_MEMORY_SHARE` of the GPU, after what is used now by any program and what granted promises have not used yet. The check and the insert into `vram_promises` are one step (`db.app.promise_vram_if`), so two workers that load at once cannot both take the last room. A model that gets no promise runs on the CPU.
 
-1. Warms the CUDA context with a minimal identity model (~400–600 MB overhead, not attributed to any backbone)
-2. Loads each backbone and head model on GPU sequentially (only one live at a time)
-3. Records peak VRAM delta with 10% headroom (`measured_bytes * 1.1`)
-4. Persists the result as the model's VRAM limit (via `db.app.set_model_vram_limit`, bytes as string)
+### Limits that grow
 
-If a model fails to load or falls back to CPU (silent CUDA EP rejection), it is recorded as `sys.maxsize` — the coordinator will then immediately reject GPU placement for that model without wasting a real attempt.
+Each GPU session has a memory limit. A model without a stored limit starts at `MIN_GPU_RESERVATION_BYTES`. When it needs more, ONNX Runtime fails with an out-of-memory error for this session only, and `BaseONNXModel` then:
 
-### OOM Self-Healing During Inference
+1. Reads the requested size from the error
+2. Raises the limit (`update_model_vram_from_oom()`) to the larger of 125% of the session's limit or the limit plus the requested bytes, and stores it. If another worker has stored a larger limit in the meantime, that one is used
+3. Loads the model again with the new limit, on the CPU if it no longer fits
+4. Repeats until the song is done
 
-ONNX Runtime's BFC arena grows dynamically and can OOM mid-inference even if the initial load succeeded (e.g. model needs more memory for a longer input sequence than the probe used). When this happens inside `BaseONNXModel.run()`:
+So the first songs after a fresh install log a few `[vram] ... needs more GPU memory` warnings. **This is expected.** The limits are stored per model and used again after a restart. **Settings → Analysis → Re-measure GPU memory** forgets them.
 
-1. The BFC error message is parsed to extract the **requested byte count**
-2. The stored probe value is raised via `update_model_vram_from_oom()` to the larger of 125% of the old value or the old value plus the requested bytes
-3. The model is unloaded and reloaded on GPU with the updated VRAM cap
-4. If the coordinator rejects the new (larger) promise — not enough free headroom — the model falls back to **CPU** automatically
-5. The loop repeats until inference succeeds or the model is running on CPU
-
-This means the first few processing runs after a fresh install (or after models change) may trigger OOM → reprobe cycles. **This is expected behavior.** Each cycle produces a `[vram_probe] OOM self-heal` warning log and progressively converges the stored limit toward the model's true peak requirement. Once stabilized, the measurements are reused and no further OOM cycles occur under normal conditions.
+A GPU that is full (`is_gpu_resource_error`) does not raise the limit: the promise is given back and the model runs on the CPU until there is room.
 
 ---
 
@@ -414,16 +412,19 @@ docker logs nomarr 2>&1 | grep "worker:tag:0"
 **Worker keeps crashing:**
 
 - Check logs for specific file paths causing crashes
-- Verify VRAM availability (effnet backbone requires significant GPU memory)
+- Check the free GPU memory and RAM
 - Check restart count via the `worker_restart_policies` table
 - Inspect problematic files with `ffprobe`
 
-**`[vram_probe] OOM self-heal` warnings on startup:**
+**`[vram] ... needs more GPU memory` warnings:**
 
-- Expected on first run or after model files change — see [VRAM Probe & OOM Self-Healing](#vram-probe--oom-self-healing)
-- Each warning raises the stored VRAM cap (by at least 25%) and reloads
-- Cycles converge within a few files; logs should stop once limits stabilize
-- If a model consistently ends up on CPU after several cycles, the GPU simply does not have enough free headroom for it at that time
+- Expected on the first songs after an install or after model files change; see [Limits that grow](#limits-that-grow)
+- They stop within a few files, once the limits are large enough
+- A model that stays on the CPU has no room on the GPU: look for other programs in `nvidia-smi`
+
+**Fewer workers than expected:**
+
+- The log line `Room for N analysis worker(s): <reason>` at the start says what sets the number; `[WorkerSystemService] Removing an analysis worker: <reason>` says why one left
 
 **Workers not processing files:**
 

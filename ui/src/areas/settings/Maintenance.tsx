@@ -6,10 +6,13 @@ import {
   API_KEY_HOW,
   CLEAN_NOM_HOW,
   CLEAR_LIBRARY_HOW,
+  CONNECTIONS_COPY,
+  DANGER_FOLD,
   DANGER_ZONE_INTRO,
+  MAINTENANCE_COPY,
   RESTART_HOW,
-  VRAM_HOW,
 } from "@/copy/settings";
+import { CLEAR_RESEARCH_BODY } from "@/copy/research";
 import { api, unwrap } from "@/lib/api";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -46,8 +49,8 @@ export function ApiKey() {
     </>
   );
   return (
-    <Card>
-      <CardTitle>API key</CardTitle>
+    <Card data-control="apiKey">
+      <CardTitle>{CONNECTIONS_COPY.apiKey.title}</CardTitle>
       <div className="flex flex-wrap items-center gap-2">
         {made ? (
           <>
@@ -103,6 +106,39 @@ export function ApiKey() {
   );
 }
 
+/** Deletes every experiment's votes and history (Compare, Duels, Moods); library data is untouched. */
+function ClearResearch() {
+  const queryClient = useQueryClient();
+  const clear = useMutation({
+    mutationFn: async () => {
+      // 204 has no body, so check the status rather than unwrap the data.
+      const result = await api.POST("/api/web/research/clear");
+      if (!result.response.ok) throw new Error(`Clearing research failed (${result.response.status})`);
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["research"] }),
+  });
+  return (
+    <section className="py-3" data-control="research">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-medium">{MAINTENANCE_COPY.research.title}</h3>
+          <p className="text-sm text-muted">{clear.isSuccess ? "Research cleared." : MAINTENANCE_COPY.research.help}</p>
+        </div>
+        <ConfirmButton
+          title="Clear all research?"
+          body={CLEAR_RESEARCH_BODY}
+          confirmLabel="Clear research"
+          disabled={clear.isPending}
+          onConfirm={() => clear.mutate()}
+        >
+          Clear research data
+        </ConfirmButton>
+      </div>
+      {clear.error && <Status kind="error">{clear.error.message}</Status>}
+    </section>
+  );
+}
+
 export function Maintenance() {
   const queryClient = useQueryClient();
   const preview = useQuery({
@@ -113,7 +149,6 @@ export function Maintenance() {
     mutationFn: async () => unwrap(await api.POST("/api/web/admin/clean-nom-tags")),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["clean-nom"] }),
   });
-  const probe = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/machine-learning/vram-probe")) });
   const restart = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/admin/restart")) });
   const clearLibrary = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/library/clear-data")),
@@ -126,10 +161,10 @@ export function Maintenance() {
       <Card>
         <CardTitle>Maintenance</CardTitle>
         <div className="divide-y divide-line">
-          <section className="py-3">
+          <section className="py-3" data-control="clean">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-medium">Clean up old nom: tags</h3>
+                <h3 className="font-medium">{MAINTENANCE_COPY.clean.title}</h3>
                 {preview.isPending ? (
                   <Status kind="loading">Checking for leftover tags…</Status>
                 ) : (
@@ -138,7 +173,7 @@ export function Maintenance() {
                       ? `Removed ${formatCount(clean.data.removed_song_tags)} tags from ${formatCount(clean.data.changed_songs)} songs; their files will be rewritten.`
                       : leftovers
                         ? `${formatCount(leftovers)} leftover tags on ${formatCount(preview.data?.songs)} songs.`
-                        : "Nothing to clean."}
+                        : MAINTENANCE_COPY.clean.help}
                   </p>
                 )}
               </div>
@@ -160,35 +195,17 @@ export function Maintenance() {
         </div>
       </Card>
       {/* Clearing, restarting and re-measuring are never in Simple's way: they sit behind Advanced. */}
-      <Advanced id="settings.danger" title="Danger zone">
+      <Advanced id={DANGER_FOLD} title="Danger zone">
         <p className="mb-2 text-sm text-muted">{DANGER_ZONE_INTRO}</p>
         <div className="divide-y divide-line rounded-lg border border-alert/40 px-4">
-          <section className="py-3">
+          <section className="py-3" data-control="clear">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-medium">Re-measure GPU memory</h3>
-                <p className="text-sm text-muted">
-                  {probe.data
-                    ? "Scheduled — it runs when analysis next starts."
-                    : "Measured automatically on first run."}
-                </p>
-              </div>
-              <Button size="sm" tone="quiet" disabled={probe.isPending || !!probe.data} onClick={() => probe.mutate()}>
-                Re-measure
-              </Button>
-            </div>
-            <Explain id="settings.vram" title="Why measure?">
-              {VRAM_HOW}
-            </Explain>
-          </section>
-          <section className="py-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="font-medium">Clear library data</h3>
+                <h3 className="font-medium">{MAINTENANCE_COPY.clear.title}</h3>
                 {clearLibrary.isSuccess ? (
                   <Status kind="done">Cleared. Scan your libraries to import them again.</Status>
                 ) : (
-                  <p className="text-sm text-muted">For a full re-import.</p>
+                  <p className="text-sm text-muted">{MAINTENANCE_COPY.clear.help}</p>
                 )}
               </div>
               <ConfirmButton
@@ -203,11 +220,14 @@ export function Maintenance() {
             </div>
             {clearLibrary.isError && <Status kind="error">{clearLibrary.error.message}</Status>}
           </section>
-          <section className="py-3">
+          <ClearResearch />
+          <section className="py-3" data-control="restart">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-medium">Restart Nomarr</h3>
-                <p className="text-sm text-muted">{restart.data ? restart.data.message : "Rarely needed."}</p>
+                <h3 className="font-medium">{MAINTENANCE_COPY.restart.title}</h3>
+                <p className="text-sm text-muted">
+                  {restart.data ? restart.data.message : MAINTENANCE_COPY.restart.help}
+                </p>
               </div>
               <ConfirmButton
                 title="Restart Nomarr?"

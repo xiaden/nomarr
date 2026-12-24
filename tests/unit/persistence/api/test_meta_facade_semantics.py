@@ -5,7 +5,7 @@
 Scope: pin the contracted semantic
 surface of ``AppDb`` for the meta-backed domains — user config, schema version,
 credentials (API key / admin password hash), calibration bookkeeping, model VRAM
-limits, capacity estimates, GPU resource snapshots, and worker-control state.
+limits, GPU resource snapshots, and worker-control state.
 
 These are spec-first semantic-contract tests: they pin the public ``AppDb``
 surface (existence + signature + semantic output) for every meta-backed domain.

@@ -30,8 +30,8 @@ export const PENDING: ReactNode = (
 
 export const EDIT_SONG: ReactNode = (
   <>
-    Change any of a song's own tags. Separate several values with a semicolon (<code>Rock; Pop</code>); clear a box to
-    remove that tag. Like every edit here, the file itself is updated on the next tag write.
+    Change a song's title, artist, album or genre. Separate several values with a semicolon (<code>Rock; Pop</code>);
+    clear a box to remove that tag. Like every edit here, the file itself is updated on the next tag write.
   </>
 );
 

@@ -27,6 +27,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
+from nomarr.helpers.constants.resource_limits import MIN_RAM_TO_LOAD_MODELS_MB
 from nomarr.helpers.constants.text_search import (
     VIBE_BACKFILL_WORKER_ID,
     VIBE_BACKFILL_YIELD_WAIT_SECONDS,
@@ -34,12 +35,11 @@ from nomarr.helpers.constants.text_search import (
 )
 from nomarr.helpers.constants.worker_limits import (
     CACHE_IDLE_TIMEOUT_S,
+    GPU_RETURN_CHECK_S,
     INTERNAL_CALIBRATION_MIN_FILES,
     MAX_CONSECUTIVE_ERRORS,
     RESOURCE_EXHAUSTED_BACKOFF_S,
     WORKER_PENDING_WRITE_TIMEOUT_S,
-    WORKER_RAM_ESTIMATE_MB,
-    WORKER_VRAM_ESTIMATE_MB,
 )
 from nomarr.helpers.thread_name_helper import thread_initializer
 from nomarr.helpers.time_helper import internal_ms, internal_s, now_ms
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
-    from nomarr.helpers.dto.processing_dto import DeferredFileWrites, ProcessorConfig, ResourceManagementConfig
+    from nomarr.helpers.dto.processing_dto import DeferredFileWrites, ProcessorConfig
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -75,7 +75,9 @@ PREFETCH_DEPTH = PREFETCH_DECODE_SLOTS * 4
 # kernel after every call. A worker's BLAS work (the mel filterbank, ~100 MFLOP
 # per block) is far too small to share, and the spinning starved the worker's own
 # decode and inference threads, so worker processes get one BLAS thread.
-WORKER_THREAD_ENV = {"OPENBLAS_NUM_THREADS": "1"}
+# CUDA numbers GPUs by speed unless told otherwise; the GPU memory readings are of the first GPU
+# nvidia-smi lists, so workers use the same numbering.
+WORKER_THREAD_ENV = {"OPENBLAS_NUM_THREADS": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
 
 
 @contextlib.contextmanager
@@ -309,7 +311,6 @@ def io_thread_nice() -> int | None:
 PROGRESS_LOG_INTERVAL_S = 60.0
 # Per-song stages reported in the progress line, in pipeline order.
 _PROGRESS_STAGES = (
-    ("headroom", "resource check"),
     ("claim_ahead", "claiming ahead"),
     ("decode_wait", "waiting for decode"),
     ("workflow", "analysis"),
@@ -391,7 +392,6 @@ class DiscoveryWorker(multiprocessing.Process):
         processor_config_dict: dict[str, Any],
         stop_event: EventType | None = None,
         health_pipe: multiprocessing.connection.Connection | None = None,
-        execution_tier: int = 0,
         prefer_gpu: bool = True,
     ) -> None:
         """Initialize the discovery worker process."""
@@ -403,7 +403,6 @@ class DiscoveryWorker(multiprocessing.Process):
         self._stop_event = stop_event or Event()
         self._health_pipe = health_pipe
         self._current_status: str = "pending"
-        self.execution_tier = execution_tier
         self.prefer_gpu = prefer_gpu
 
     def start(self) -> None:
@@ -428,7 +427,7 @@ class DiscoveryWorker(multiprocessing.Process):
                     break
                 time.sleep(0.1)
 
-    def _preflight_and_connect(self) -> tuple[Database, ProcessorConfig, ResourceManagementConfig | None] | None:
+    def _preflight_and_connect(self) -> tuple[Database, ProcessorConfig] | None:
         """Run worker startup, connect to the database, and return initialized runtime state."""
         import faulthandler
 
@@ -475,13 +474,12 @@ class DiscoveryWorker(multiprocessing.Process):
         db.app.update_health(self.worker_id, status="starting", last_seen=now_ms().value)
         db.app.update_health(self.worker_id, status="healthy", last_seen=now_ms().value)
         logger.info(
-            "[%s] Discovery worker started (pid=%s, tier=%d, prefer_gpu=%s)",
+            "[%s] Discovery worker started (pid=%s, prefer_gpu=%s)",
             self.worker_id,
             os.getpid(),
-            self.execution_tier,
             self.prefer_gpu,
         )
-        return db, config, config.resource_management
+        return db, config
 
     def _evict_idle_cache(
         self, onnx_cache: ONNXModelCache | None, last_work_time: float | None, cache_warmed: bool
@@ -523,17 +521,12 @@ class DiscoveryWorker(multiprocessing.Process):
             time.sleep(BACKFILL_YIELD_POLL_S)
 
     def _warm_onnx_cache(self, db: Database, config: ProcessorConfig) -> ONNXModelCache | None:
-        """Warm the ONNX cache and probe GPU VRAM measurements when needed."""
+        """Load the models, on the GPU as far as it has room for them."""
         from nomarr.components.ml.onnx.ml_cache import ONNXModelCache as _ONNXModelCache
-        from nomarr.components.ml.resources.ml_vram_probe_comp import has_model_vram_measurements, probe_all_models
-        from nomarr.components.platform.resource_monitor_comp import check_nvidia_gpu_capability
 
         try:
             if self.prefer_gpu:
                 self._wait_for_backfill_to_leave_gpu(db)
-            if self.prefer_gpu and check_nvidia_gpu_capability() and not has_model_vram_measurements(db):
-                logger.info("[%s] Running per-model VRAM probe...", self.worker_id)
-                probe_all_models(db, config.models_dir)
             cache_device: _DevicePlacement = "gpu" if self.prefer_gpu else "cpu"
             onnx_cache = _ONNXModelCache.create(config.models_dir, cache_device, db=db)
             from nomarr.components.ml.resources import ml_vram_coordinator_comp as _coordinator
@@ -562,36 +555,26 @@ class DiscoveryWorker(multiprocessing.Process):
             logger.exception("[%s] Failed to warm ONNX model cache: %s", self.worker_id, exc)
             return None
 
-    def _check_resource_headroom(
-        self, db: Database, song: SongIdentity, rm_config: ResourceManagementConfig | None
-    ) -> float | None:
-        if rm_config is None or not rm_config.enabled:
-            return None
-        from nomarr.components.platform.resource_monitor_comp import check_resource_headroom
-        from nomarr.components.workers.worker_discovery_comp import release_claim
+    def _too_little_ram_to_load_models(self) -> bool:
+        """Whether loading the models now could get the container killed. An unreadable value is not a reason to stop."""
+        from nomarr.components.platform.resource_monitor_comp import get_available_ram_mb
 
-        resource_status = check_resource_headroom(
-            vram_budget_mb=rm_config.vram_budget_mb,
-            ram_budget_mb=rm_config.ram_budget_mb,
-            vram_estimate_mb=WORKER_VRAM_ESTIMATE_MB,
-            ram_estimate_mb=WORKER_RAM_ESTIMATE_MB,
-            ram_detection_mode=rm_config.ram_detection_mode,
-        )
-        if not resource_status.vram_ok and not resource_status.ram_ok:
-            logger.warning(
-                "[%s] Resources exhausted (VRAM=%dMB, RAM=%dMB) - entering recovery",
-                self.worker_id,
-                resource_status.vram_used_mb,
-                resource_status.ram_used_mb,
-            )
-            release_claim(db, song, self.worker_id)
-            self._current_status = "recovering"
-            return internal_s().value + RESOURCE_EXHAUSTED_BACKOFF_S
-        if not resource_status.vram_ok and resource_status.ram_ok:
-            logger.info(
-                "[%s] VRAM pressure, spilling to CPU (RAM=%dMB available)", self.worker_id, resource_status.ram_used_mb
-            )
-        return None
+        available_mb = get_available_ram_mb()
+        if available_mb is None or available_mb >= MIN_RAM_TO_LOAD_MODELS_MB:
+            return False
+        logger.warning("[%s] Only %d MB of RAM is free; the models are not loaded yet", self.worker_id, available_mb)
+        return True
+
+    def _can_return_to_gpu(self, db: Database, onnx_cache: ONNXModelCache) -> bool:
+        """Whether models that had to go to the CPU for lack of GPU memory would fit on the GPU now."""
+        from nomarr.components.ml.resources.ml_vram_coordinator_comp import gpu_has_room
+
+        try:
+            needed_mb = onnx_cache.gpu_return_need_mb(db)
+            return needed_mb is not None and gpu_has_room(db, needed_mb)
+        except Exception:
+            logger.warning("[%s] Could not check for room on the GPU", self.worker_id, exc_info=True)
+            return False
 
     def _process_claimed_file(
         self,
@@ -777,7 +760,8 @@ class DiscoveryWorker(multiprocessing.Process):
         from nomarr.components.ml.audio.ml_audio_comp import AudioLoadShutdownError
         from nomarr.components.workers.worker_discovery_comp import discover_and_claim_file, release_claim
 
-        db, config, rm_config = setup
+        db, config = setup
+        next_gpu_return_check = 0.0
         consecutive_errors, files_processed = 0, 0
         cache_warmed = False
         last_work_time: float | None = None
@@ -841,13 +825,21 @@ class DiscoveryWorker(multiprocessing.Process):
                 idle_check_limiter.reset()  # first idle poll after work checks immediately
                 last_work_time = internal_s().value
                 loop_started = internal_ms().value
-                recovering_until = self._check_resource_headroom(db, song, rm_config)
-                self._record_time("headroom", internal_ms().value - loop_started)
-                if recovering_until is not None:
-                    continue
+                if onnx_cache is not None and last_work_time >= next_gpu_return_check:
+                    next_gpu_return_check = last_work_time + GPU_RETURN_CHECK_S
+                    if self._can_return_to_gpu(db, onnx_cache):
+                        logger.info("[%s] The GPU has room again; loading the models anew", self.worker_id)
+                        onnx_cache.warm = False
+                        onnx_cache, cache_warmed = None, False
                 # The not-idle frame above (or, for a worker that never reported idle, the supervisor's
                 # default) already tells the backfill to leave the GPU; the warm-up waits for that.
                 if not cache_warmed:
+                    if self._too_little_ram_to_load_models():
+                        release_claim(db, song, self.worker_id)
+                        self._current_status = "recovering"
+                        recovering_until = internal_s().value + RESOURCE_EXHAUSTED_BACKOFF_S
+                        continue
+                    next_gpu_return_check = internal_s().value + GPU_RETURN_CHECK_S
                     logger.debug("[%s] Warming ONNX model cache...", self.worker_id)
                     onnx_cache = self._warm_onnx_cache(db, config)
                     if onnx_cache is None:
@@ -937,7 +929,6 @@ def create_discovery_worker(
     processor_config: ProcessorConfig | dict[str, Any],
     stop_event: EventType | None = None,
     health_pipe: multiprocessing.connection.Connection | None = None,
-    execution_tier: int = 0,
     prefer_gpu: bool = True,
 ) -> DiscoveryWorker:
     """Create a discovery worker for the given index.
@@ -965,6 +956,5 @@ def create_discovery_worker(
         processor_config_dict=processor_config_dict,
         stop_event=stop_event,
         health_pipe=health_pipe,
-        execution_tier=execution_tier,
         prefer_gpu=prefer_gpu,
     )

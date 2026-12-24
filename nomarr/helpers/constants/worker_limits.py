@@ -18,12 +18,22 @@ TAG_EXTRACTION_BACKOFF_MAX_S = 120.0
 #: programs after ten quiet minutes.
 CACHE_IDLE_TIMEOUT_S = 600
 
-#: Seconds a worker backs off after both its VRAM and RAM headroom checks fail.
+#: Seconds a worker backs off when there is too little RAM to load its models, or its library is unavailable.
 RESOURCE_EXHAUSTED_BACKOFF_S = 30.0
 
-#: Memory one file is estimated to need when checking headroom (MB): VRAM and RAM.
-WORKER_VRAM_ESTIMATE_MB = 8192
-WORKER_RAM_ESTIMATE_MB = 2048
+#: The worker pool is compared with what the machine has room for this often, and changed by one
+#: worker after this many checks in a row that ask for the same change, so a short spike moves nothing.
+POOL_CHECK_INTERVAL_S = 30.0
+POOL_STEADY_CHECKS = 3
+
+#: A worker's memory need is the highest of its last readings, one per pool check (10 minutes).
+WORKER_USE_READINGS = 20
+
+#: Seconds a worker taken out of the pool has to finish its song before it is terminated.
+WORKER_STOP_TIMEOUT_S = 10.0
+
+#: Seconds between a worker's looks whether models that had to go to the CPU fit on the GPU again.
+GPU_RETURN_CHECK_S = 300.0
 
 #: Seconds a worker shutting down waits for its pending write.
 WORKER_PENDING_WRITE_TIMEOUT_S = 30
@@ -31,7 +41,8 @@ WORKER_PENDING_WRITE_TIMEOUT_S = 30
 #: Files a library needs tagged before it is calibrated automatically.
 INTERNAL_CALIBRATION_MIN_FILES = 100
 
-#: The configured tagger worker count is clamped to this range.
+#: The most tagger workers that may run: a configured number is clamped to this range, and the
+#: automatic choice stays inside it.
 TAGGER_WORKER_COUNT_MIN = 1
 TAGGER_WORKER_COUNT_MAX = 8
 

@@ -8,13 +8,13 @@ from multiprocessing import Event, Pipe
 from typing import TYPE_CHECKING, cast
 
 from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_worker_promises
+from nomarr.components.platform.resource_monitor_comp import check_nvidia_gpu_capability
 from nomarr.components.workers import should_restart_worker
 from nomarr.components.workers.worker_discovery_comp import release_claims_for_worker
 
 from ._helpers import DEFAULT_WORKER_POLICY
 
 if TYPE_CHECKING:
-    from nomarr.components.ml.resources.ml_tier_selection_comp import TierSelection
     from nomarr.helpers.dto.health_dto import ComponentLifecycleHandler
     from nomarr.helpers.dto.processing_dto import ProcessorConfig
     from nomarr.persistence.db import Database
@@ -40,7 +40,8 @@ class WorkerDeathOpsMixin:
     - ``self._pending_restart_timers`` (dict[str, threading.Timer])
     - ``self._db_hosts`` (str)
     - ``self._db_password`` (str)
-    - ``self._tier_selection`` (TierSelection | None)
+    - ``self._pool_lock`` (threading.RLock)
+    - ``self._failed`` (set[str])
     - ``self.is_worker_system_enabled()`` (bool)
     """
 
@@ -54,7 +55,8 @@ class WorkerDeathOpsMixin:
     _healthy_reset_timers: dict[str, threading.Timer]
     _db_hosts: str
     _db_password: str
-    _tier_selection: TierSelection | None
+    _pool_lock: threading.RLock
+    _failed: set[str]
 
     def is_worker_system_enabled(self) -> bool:
         """Stub — implemented by the main class."""
@@ -145,6 +147,7 @@ class WorkerDeathOpsMixin:
             self._pending_restart_timers[component_id] = timer
             timer.start()
             return
+        self._failed.add(component_id)
         if self.health_monitor:
             self.health_monitor.set_failed(component_id)
         failure_reason = decision.failure_reason or "Restart limit exceeded"
@@ -176,13 +179,18 @@ class WorkerDeathOpsMixin:
                 worker.join(timeout=0.5)
 
     def _restart_worker(self, component_id: str) -> None:
+        with self._pool_lock:
+            self._restart_worker_locked(component_id)
+
+    def _restart_worker_locked(self, component_id: str) -> None:
         from nomarr.services.workers.discovery_worker import create_discovery_worker
 
         self._pending_restart_timers.pop(component_id, None)
         if self._shutting_down:
             logger.info("[WorkerSystemService] Skipping restart for %s (shutdown in progress)", component_id)
             return
-        if component_id in self._removing:
+        position = next((i for i, w in enumerate(self._workers) if w.worker_id == component_id), None)
+        if position is None or component_id in self._removing:
             logger.info("[WorkerSystemService] Skipping restart for %s (scaled down)", component_id)
             return
         if not self.is_worker_system_enabled():
@@ -196,11 +204,8 @@ class WorkerDeathOpsMixin:
 
         logger.info("[WorkerSystemService] Restarting worker %d", worker_index)
         try:
-            old_worker: DiscoveryWorker | None = (
-                self._workers[worker_index] if worker_index < len(self._workers) else None
-            )
-            if old_worker is not None:
-                self._drain_old_worker(old_worker, timeout=2.0)
+            old_worker = self._workers[position]
+            self._drain_old_worker(old_worker, timeout=2.0)
             parent_conn, child_conn = Pipe(duplex=False)
             new_worker = create_discovery_worker(
                 worker_index=worker_index,
@@ -209,8 +214,7 @@ class WorkerDeathOpsMixin:
                 processor_config=self.processor_config,
                 stop_event=Event(),
                 health_pipe=child_conn,
-                execution_tier=self._tier_selection.tier if self._tier_selection else 0,
-                prefer_gpu=self._tier_selection.config.prefer_gpu if self._tier_selection else True,
+                prefer_gpu=check_nvidia_gpu_capability(),
             )
             new_worker.start()
             child_conn.close()
@@ -221,15 +225,12 @@ class WorkerDeathOpsMixin:
                     parent_conn,
                     policy=DEFAULT_WORKER_POLICY,
                 )
-            if worker_index < len(self._workers):
-                self._workers[worker_index] = new_worker
-            else:
-                self._workers.append(new_worker)
+            self._workers[position] = new_worker
             logger.info(
                 "[WorkerSystemService] Worker %d restarted successfully (new_pid=%s, old_pid=%s)",
                 worker_index,
                 new_worker.pid,
-                old_worker.pid if old_worker else None,
+                old_worker.pid,
             )
         except Exception as exc:
             logger.error("[WorkerSystemService] Failed to restart worker %d: %s", worker_index, exc, exc_info=True)

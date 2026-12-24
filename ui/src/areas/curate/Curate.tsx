@@ -3,6 +3,7 @@ import { GitMerge, PenLine, Scissors, Trash2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { AreaPage } from "@/areas/AreaPage";
+import { NO_MUSIC_YET } from "@/copy/areas";
 import { CURATE_HOW, CURATE_INTRO, GENRES_INTRO, PENDING } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
@@ -11,6 +12,7 @@ import { Card } from "@/ui/Card";
 import { Input, Select } from "@/ui/Field";
 import { ConfirmButton } from "@/ui/Confirm";
 import { Explain } from "@/ui/Layers";
+import { NoMusicYet, useNoMusicYet } from "@/ui/NoMusicYet";
 import { PlayButton } from "@/ui/PlayButton";
 
 import { EditSong } from "./EditSong";
@@ -27,7 +29,8 @@ import { SearchField } from "@/ui/SearchField";
 import { Checkbox } from "@/ui/Checkbox";
 
 type TagValue = components["schemas"]["TagValueItemResponse"];
-const NAMES = ["artist", "album_artist", "album", "genre", "composer", "label", "year"];
+/** The tags a tag write puts into the files; an edit to any other would never get there. */
+const NAMES = ["artist", "album", "genre"];
 
 function useInvalidate() {
   const queryClient = useQueryClient();
@@ -334,6 +337,12 @@ export function Curate() {
   });
   const count = pending.data?.count ?? 0;
   const changed = pending.data?.changed_on_disk ?? 0;
+  if (useNoMusicYet())
+    return (
+      <AreaPage area="curate" wide>
+        <NoMusicYet>{NO_MUSIC_YET.curate}</NoMusicYet>
+      </AreaPage>
+    );
 
   return (
     <AreaPage area="curate" wide>

@@ -29,7 +29,7 @@ export function Segmented<T extends string>({
           disabled={disabled.includes(option)}
           onClick={() => onChange(option)}
           className={cn(
-            "min-h-7 rounded-md px-3 text-sm transition-colors duration-fast ease-enter motion-safe:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40",
+            "min-h-7 pointer-coarse:min-h-9 rounded-md px-3 text-sm transition-colors duration-fast ease-enter motion-safe:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40",
             value === option ? "bg-surface text-text shadow-[0_1px_2px_rgb(0_0_0/0.25)]" : "text-muted hover:text-text",
           )}
         >

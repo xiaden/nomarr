@@ -1,10 +1,8 @@
 {
   "enabled": true,
-  "gpu_capable": null,
   "running": 0,
+  "size_reason": null,
   "started": false,
-  "tier": null,
-  "tier_reason": null,
-  "worker_count": 1,
+  "worker_count": 0,
   "workers": []
 }

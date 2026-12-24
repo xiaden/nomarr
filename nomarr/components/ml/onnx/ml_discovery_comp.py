@@ -234,7 +234,7 @@ def _discover_heads_from_db(models_dir: str, db: Database) -> list[HeadInfo]:
 def discover_heads_no_db(models_dir: str) -> list[HeadInfo]:
     """Discover heads WITHOUT a database by walking ``*.onnx`` files.
 
-    **For capacity probing and model-suite hashing only.**  Returns
+    **For model-suite hashing only.**  Returns
     :class:`HeadInfo` objects with empty labels — label data requires a
     live database.  Inference-path code must use :func:`discover_heads`
     with a real :class:`Database` handle.
@@ -294,7 +294,7 @@ def discover_heads(
     ``ml_model_outputs`` for labels and release dates, producing a list of
     :class:`HeadInfo` objects ready for inference.
 
-    Use :func:`discover_heads_no_db` for capacity-probe / hashing paths
+    Use :func:`discover_heads_no_db` for hashing paths
     that do not have access to a database handle.
 
     Args:
@@ -393,7 +393,7 @@ def discover_head_models_no_db(models_dir: str) -> list[ONNXHeadModel]:
     :class:`ONNXHeadModel` per ``.onnx`` file found, with no labels or
     release dates populated.
 
-    **For VRAM probing and capacity checks only.**  Inference-path code
+    **For tests only.**  Inference-path code
     must use :func:`discover_head_models` with a real database handle.
 
     Args:

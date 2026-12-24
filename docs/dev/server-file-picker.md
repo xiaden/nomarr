@@ -2,7 +2,7 @@
 
 `ui/src/ui/FolderPicker.tsx` lets the user browse folders under the music
 library root on the Nomarr server and pick one. It is used by the library setup
-form (`ui/src/areas/pipeline/Setup.tsx`).
+form (`ui/src/areas/home/Setup.tsx`).
 
 ## Usage
 

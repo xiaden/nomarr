@@ -39,9 +39,6 @@ LIBRARY_CLEAR_LOCK_TIMEOUT_MS = 1000
 #: candidates are then compared in full).
 FINGERPRINT_PREFIX_CHARS = 120
 
-#: Song paths per query when counting which of a list of songs still lack a vector.
-MISSING_VECTOR_PATH_CHUNK = 1000
-
 #: Songs per ``IN`` list when reading their tag assignments; stays under the 4,000-key list limit.
 #: Not timed on the production-size copy.
 TAG_READ_SONG_BATCH = 1000

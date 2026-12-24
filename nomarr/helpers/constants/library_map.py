@@ -4,16 +4,18 @@
 
 from __future__ import annotations
 
-#: The layout algorithm used unless the power tools name another (a key of ``LAYOUT_ALGORITHMS``).
-#: PCA is the first pass: it needs only numpy. UMAP or t-SNE would replace it behind the same interface.
-DEFAULT_LAYOUT_ALGORITHM = "pca"
+#: The layout algorithm used unless the power tools name another (a key of ``LAYOUT_ALGORITHMS``). UMAP with
+#: 50 neighbours, started from the PCA plane, sound only (no moods), drew the clearest picture of a whole
+#: library among the methods compared.
+DEFAULT_LAYOUT_ALGORITHM = "umap"
 
 #: Songs needed before a layout is worth drawing (below this the map would be a handful of dots).
 MIN_SONGS_FOR_MAP = 3
 
-#: Share of the songs, at each end of each axis, whose coordinates are clipped to the edge of the
-#: map so that a few outliers do not squash everyone else into the middle (0.5% per tail).
-EDGE_CLIP_SHARE = 0.005
+#: Share of the songs, at each end of each axis, whose coordinates are clipped to the edge of the map so that a
+#: few outliers do not squash everyone else into the middle. Measured on 46,500 songs: 0.05% per tail pulls 87
+#: songs to the edge, and the rest spreads over 17.6 units instead of being drawn on a map 23 units wide.
+EDGE_CLIP_SHARE = 0.0005
 
 #: Largest share of the layout's songs that may be placed by projection, plus removed, since the
 #: build before a full rebuild starts (10%): placement keeps new songs near their sound-alikes but
@@ -58,9 +60,41 @@ COLOUR_CHECK_SECONDS = 60.0
 #: Colour codes one byte holds: the genre families shown, plus one for "other".
 MAP_MAX_FAMILY_CODES = 256
 
-#: Components kept by the PCA layout beyond the two shown; the stored basis is [components, dims].
-#: Only two are used for the map, so the basis stays small (2 x dims float32).
-PCA_COMPONENTS = 2
-
 #: Rows of the vectors multiplied at once while fitting or projecting (bounds float32 working memory).
 PROJECTION_BLOCK = 4096
+
+#: Closest songs each song is joined to, itself not counted ("50 neighbours" in UMAP's terms counts it).
+UMAP_NEIGHBOURS = 49
+
+#: Rounds of pulling and pushing, and how many moves each round is cut into. More moves per round follow the
+#: published one-pair-at-a-time method more closely and take longer; 4 matched umap-learn's result.
+UMAP_EPOCHS = 200
+UMAP_STEPS_PER_EPOCH = 4
+
+#: Random songs each song is pushed away from every time it is pulled to a neighbour (umap-learn's default).
+UMAP_PUSHES_PER_PULL = 5
+
+#: UMAP's distance curve 1 / (1 + a * d^(2b)) for min_dist 0.1 and spread 1 (umap-learn's defaults).
+UMAP_CURVE_A = 1.5769434602
+UMAP_CURVE_B = 0.8950608779
+
+#: Largest move of one pair along one axis before the step size is applied (umap-learn's value).
+UMAP_GRADIENT_CLIP = 4.0
+
+#: The start: the PCA plane stretched to this many units, plus noise (umap-learn's values).
+UMAP_START_SPAN = 10.0
+UMAP_START_NOISE = 1e-4
+
+#: Fixed, so rebuilding an unchanged library draws the same map.
+UMAP_SEED = 0
+
+#: Principal axes kept to find a new song's closest fitted song. Measured: 64 axes keep 23.5% of a placed song's
+#: ten closest songs next to it, all axes 23.6%, a full redraw 24.0%. At 16-bit floats that is 128 bytes a song.
+UMAP_PLACEMENT_AXES = 64
+
+#: New songs compared with every fitted song at once (512 x 46,500 float32 is 95 MB).
+UMAP_PLACEMENT_BLOCK = 512
+
+#: How far a placed song leans from its closest match, in map units per unit of difference between the two. A map
+#: is about 17 units wide, so a lean is around a thousandth of it.
+UMAP_PLACEMENT_LEAN = 0.1

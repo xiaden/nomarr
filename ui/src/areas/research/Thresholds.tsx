@@ -151,8 +151,8 @@ export function HeadThresholds() {
             >
               <span className="font-medium">{head.head}</span>
               <span className="text-xs tabular-nums text-muted">
-                {head.is_default ? "defaults" : <span className="text-accent">custom</span>} · {head.thresholds.loose} /{" "}
-                {head.thresholds.regular} / {head.thresholds.strict}
+                {head.is_default ? "defaults" : <span className="text-accent">custom</span>} · loose{" "}
+                {head.thresholds.loose} · regular {head.thresholds.regular} · strict {head.thresholds.strict}
               </span>
             </button>
             {open === head.head && (

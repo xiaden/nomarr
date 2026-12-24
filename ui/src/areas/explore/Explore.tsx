@@ -4,7 +4,8 @@ import { useDeferredValue, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { AreaPage } from "@/areas/AreaPage";
-import { INSIGHTS, SEARCH_HELP } from "@/copy/explore";
+import { NO_MUSIC_YET } from "@/copy/areas";
+import { INSIGHTS, SEARCH_HELP, TIER_COUNTS } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
 import { token } from "@/lib/cn";
 import { PAGE_SIZE, type Song, songLabel, toPlayable, useSongSearch } from "@/lib/songs";
@@ -12,12 +13,14 @@ import { BarList } from "@/ui/BarList";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Explain } from "@/ui/Layers";
+import { NoMusicYet, useNoMusicYet } from "@/ui/NoMusicYet";
 import { Segmented } from "@/ui/Segmented";
 import { Tabs } from "@/ui/Tabs";
 import { PlayButton } from "@/ui/PlayButton";
 
 import { rowMoods } from "./moods";
 import { LibraryMap } from "./LibraryMap";
+import { Relations } from "./Relations";
 import { SongPanel } from "./SongPanel";
 import { TextSearch } from "./TextSearch";
 import { formatCount } from "@/lib/format";
@@ -38,7 +41,8 @@ function moodChips(song: Song) {
   ));
 }
 
-function YourMusic() {
+/** Search the library by title, artist or album. */
+function ByName() {
   const [text, setText] = useState("");
   const [page, setPage] = useState(0);
   const deferred = useDeferredValue(text);
@@ -47,7 +51,8 @@ function YourMusic() {
   const total = search.data?.total ?? 0;
 
   return (
-    <>
+    <Card>
+      <CardTitle>By name</CardTitle>
       <div>
         <SearchField
           label="Search songs, artists, albums"
@@ -64,7 +69,7 @@ function YourMusic() {
       </div>
       {search.isError && <Status kind="error">{search.error.message}</Status>}
       {search.isLoading && <Status kind="loading">Searching your music…</Status>}
-      <ul className="divide-y divide-line rounded-card bg-surface">
+      <ul className="mt-3 divide-y divide-line">
         {search.data?.files.map((song) => (
           <li key={song.file_id} className="flex items-center pl-2">
             <PlayButton song={toPlayable(song)} />
@@ -87,7 +92,7 @@ function YourMusic() {
         {search.isSuccess && total === 0 && <li className="px-4 py-6 text-center text-muted">Nothing matches that.</li>}
       </ul>
       {total > PAGE_SIZE && (
-        <div className="flex items-center justify-center gap-3 text-sm text-muted">
+        <div className="mt-3 flex items-center justify-center gap-3 text-sm text-muted">
           <Button
             size="sm"
             tone="ghost"
@@ -110,11 +115,26 @@ function YourMusic() {
         </div>
       )}
       <SongPanel song={open} onClose={() => setOpen(null)} />
-    </>
+    </Card>
   );
 }
 
-function Collection() {
+/**
+ * Name search and search by sound side by side; they end in the same kind of list. On a phone search by sound comes
+ * first, because the list of names under the other one is long.
+ */
+function FindSongs() {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2 lg:items-start">
+      <div className="flex min-w-0 flex-col gap-5 lg:order-2">
+        <TextSearch />
+      </div>
+      <ByName />
+    </div>
+  );
+}
+
+function Charts() {
   useThemeVersion(); // re-render on theme change so token() colours follow
   const overview = useQuery({
     queryKey: ["insights", "overview"],
@@ -159,8 +179,8 @@ function Collection() {
           value={tier}
           options={["strict", "regular", "loose"] as const}
           onChange={setTier}
-          className="mb-3"
         />
+        <p className="mb-3 mt-2 text-sm text-muted">{TIER_COUNTS[tier]}</p>
         {moods.isLoading && <Status kind="loading">Counting moods…</Status>}
         {moods.isError && <Status kind="error">{moods.error.message}</Status>}
         <BarList items={moodItems} />
@@ -192,19 +212,25 @@ function Collection() {
           </div>
         </Card>
       )}
+      <Relations />
     </>
   );
 }
 
 export function Explore() {
+  if (useNoMusicYet())
+    return (
+      <AreaPage area="explore" wide>
+        <NoMusicYet>{NO_MUSIC_YET.explore}</NoMusicYet>
+      </AreaPage>
+    );
   return (
-    <AreaPage area="explore">
+    <AreaPage area="explore" wide>
       <Tabs
         tabs={[
-          { value: "music", label: "Your music", content: <YourMusic /> },
-          { value: "sound", label: "By sound", content: <TextSearch /> },
-          { value: "collection", label: "Collection", content: <Collection /> },
-          { value: "map", label: "Library map", content: <LibraryMap /> },
+          { value: "map", label: "Map", content: <LibraryMap /> },
+          { value: "songs", label: "Find songs", content: <FindSongs /> },
+          { value: "charts", label: "Charts", content: <Charts /> },
         ]}
       />
     </AreaPage>

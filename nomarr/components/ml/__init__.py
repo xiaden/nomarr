@@ -1,8 +1,7 @@
 """ML components — audio loading, ONNX inference, calibration, and vectors.
 
 Top-level ML package re-exports the most commonly-used symbols from sub-packages:
-audio loading, minmax calibration, capacity probing, tier selection, and
-VRAM coordination.
+audio loading, minmax calibration and VRAM coordination.
 """
 
 from .audio.ml_audio_comp import (
@@ -13,18 +12,6 @@ from .audio.ml_audio_comp import (
 )
 from .calibration.ml_calibration_comp import apply_minmax_calibration
 from .onnx.ml_discovery_comp import compute_model_suite_hash
-from .resources.ml_capacity_probe_comp import (
-    CapacityEstimate,
-    compute_model_set_hash,
-    get_or_run_capacity_probe,
-    invalidate_capacity_estimate,
-)
-from .resources.ml_tier_selection_comp import (
-    ExecutionTier,
-    TierConfig,
-    TierSelection,
-    select_execution_tier,
-)
 from .resources.ml_vram_oom_helper_comp import (
     parse_oom_requested_bytes,
     update_model_vram_from_oom,
@@ -33,18 +20,10 @@ from .resources.ml_vram_oom_helper_comp import (
 __all__ = [
     "AudioLoadCrashError",
     "AudioLoadShutdownError",
-    "CapacityEstimate",
-    "ExecutionTier",
-    "TierConfig",
-    "TierSelection",
     "apply_minmax_calibration",
-    "compute_model_set_hash",
     "compute_model_suite_hash",
-    "get_or_run_capacity_probe",
-    "invalidate_capacity_estimate",
     "load_audio_mono",
     "parse_oom_requested_bytes",
-    "select_execution_tier",
     "set_stop_event",
     "update_model_vram_from_oom",
 ]

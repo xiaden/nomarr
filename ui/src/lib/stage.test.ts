@@ -27,6 +27,7 @@ function scanning(files_found: number, files_processed: number): LibraryStatus {
 }
 
 describe("scan stage line", () => {
+  // Spec: 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
   it("counts files found while the walk runs, then files checked", () => {
     expect(describeLibrary(library, scanning(0, 0))).toMatchObject({
       detail: "Finding your files…",

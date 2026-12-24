@@ -61,15 +61,17 @@ VIBE_UNREADABLE_RETRY_SECONDS = 86400
 
 
 class BackfillMode(StrEnum):
-    """Whether the application itself may make the song vectors (one value, stored once)."""
+    """Whether the application itself may make the song vectors (one value, stored once a person changes it)."""
 
-    NOT_STARTED = "not_started"  # nothing stored: nobody pressed Build, so nothing starts by itself
-    ON = "on"  # a person pressed Build: the application maintains the vectors by itself from then on
-    STOPPED = "stopped"  # a person pressed Stop: nothing starts by itself until the next Build
+    ON = "on"  # the default: a step of the pipeline, which runs by itself like the others
+    STOPPED = "stopped"  # a person pressed Stop: nothing starts by itself until they press Continue
 
 
-#: The modes that are stored. ``NOT_STARTED`` is the absence of a stored value, never a stored one.
-STORED_BACKFILL_MODES = (BackfillMode.ON, BackfillMode.STOPPED)
+STORED_BACKFILL_MODES = tuple(BackfillMode)
+
+#: How often the application looks for songs without a vector while none are being made or analysed. The count took
+#: 0.24 s on a library of 46,500 songs.
+VIBE_MAINTENANCE_SECONDS = 300.0
 
 #: Storage key of the backfill mode. Not a ``config_`` key: it is not a setting.
 TEXT_SEARCH_MODE_KEY = "text_search_backfill_mode"

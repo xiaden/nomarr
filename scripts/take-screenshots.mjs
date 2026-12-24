@@ -4,6 +4,9 @@
  * Read-only: it logs in, opens each area, types one search and switches one
  * tab. It clicks nothing that starts a job or changes a setting.
  *
+ * The pictures show the titles of the library Nomarr serves. The ones in the
+ * repository show an invented library: look before you commit new ones.
+ *
  * The admin password is read from stdin so it never lands in shell history,
  * process listings or logs:
  *
@@ -55,17 +58,16 @@ async function main() {
   await settle();
   await shot("home");
 
-  // Library cards render once the library list arrives, which can be slow under load.
-  await page.goto(`${BASE}/pipeline`);
-  await page.getByRole("button", { name: "Rename" }).first().waitFor({ state: "attached", timeout: 90000 }).catch(() => {});
-  await settle();
-  await shot("pipeline");
-
-  // A search keeps the list to titles the headless browser's fonts can draw.
   await page.goto(`${BASE}/explore`);
-  await page.getByPlaceholder(/Search songs/).fill(process.env.SCREENSHOT_SEARCH ?? "final fantasy");
+  await page.locator("canvas").first().waitFor({ timeout: 90000 }).catch(() => {});
   await settle();
   await shot("explore");
+
+  // A search keeps the list to titles the headless browser's fonts can draw.
+  await page.goto(`${BASE}/explore?tab=songs`);
+  await page.getByPlaceholder(/Search songs/).fill(process.env.SCREENSHOT_SEARCH ?? "final fantasy");
+  await settle();
+  await shot("song");
 
   await page.goto(`${BASE}/playlists`);
   await settle();
@@ -77,7 +79,7 @@ async function main() {
   await settle();
   await shot("curate");
 
-  await page.goto(`${BASE}/research`);
+  await page.goto(`${BASE}/research?tab=calibration`);
   await settle();
   await shot("research");
 

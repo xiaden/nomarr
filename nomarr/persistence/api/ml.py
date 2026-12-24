@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         ColdVectors,
         ColdVectorSignature,
         EmbeddingCounts,
+        MissingVectors,
         NeighbourBatch,
         SongToEmbed,
         SongVector,
@@ -546,15 +547,15 @@ class MlDb:
         assert self._vector_repo is not None, "VectorRepo not wired"
         return self._vector_repo.list_songs_missing_vector(backbone, model_tag, limit)
 
-    def count_songs_missing_vector(self, backbone: str, model_tag: str) -> int:
-        """How many valid, analysed songs have no *backbone* vector made by model version *model_tag*."""
-        assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.count_songs_missing_vector(backbone, model_tag)
+    def count_songs_missing_vector(
+        self, backbone: str, model_tag: str, unreadable_paths: Sequence[str] = ()
+    ) -> tuple[MissingVectors, ...]:
+        """Valid, analysed songs with no *backbone* vector made by *model_tag*, per library that has any.
 
-    def count_songs_missing_vector_among(self, backbone: str, model_tag: str, paths: Sequence[str]) -> int:
-        """How many of the songs stored at *paths* still have no *backbone* vector made by *model_tag*."""
+        Songs stored at *unreadable_paths* are counted apart from the missing ones.
+        """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.count_songs_missing_vector_among(backbone, model_tag, paths)
+        return self._vector_repo.count_songs_missing_vector(backbone, model_tag, unreadable_paths)
 
     def remove_vectors_of_other_models(self, backbone: str, model_tag: str) -> int:
         """Delete *backbone* vectors not made by model version *model_tag* (NULL counts as another); returns the count."""

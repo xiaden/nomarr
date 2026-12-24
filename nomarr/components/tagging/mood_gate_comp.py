@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 MOOD_GATE_TAG = "nom:mood-regular"  # inclusive of nom:mood-strict
+STRONGEST_MOOD_TAG = "nom:mood-strict"
 
 
 def mood_label(db: Database, mood: str) -> str | None:
@@ -34,9 +35,12 @@ def mood_label(db: Database, mood: str) -> str | None:
     return None
 
 
-def songs_with_mood(db: Database, mood: str) -> set[SongIdentity] | None:
-    """Every song whose ``nom:mood-regular`` (or stronger) tags carry *mood*; ``None`` if its label is unknown."""
+def songs_with_mood(db: Database, mood: str, *, strongest: bool = False) -> set[SongIdentity] | None:
+    """Every song that has *mood*; ``None`` if its label is unknown.
+
+    That is ``nom:mood-regular`` or stronger, or only ``nom:mood-strict`` with *strongest*.
+    """
     label = mood_label(db, mood)
     if label is None:
         return None
-    return get_file_ids_with_exact_tag(db, MOOD_GATE_TAG, label)
+    return get_file_ids_with_exact_tag(db, STRONGEST_MOOD_TAG if strongest else MOOD_GATE_TAG, label)

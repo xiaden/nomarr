@@ -13,7 +13,7 @@ from nomarr.components.navidrome.mood_seed_comp import DEFAULT_SEED_HALF_LIFE_DA
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 from nomarr.workflows.mood_mix import MoodMixUnavailableError as _NoTagLabelError
-from nomarr.workflows.mood_mix import find_mood_mix, find_mood_mix_from_history
+from nomarr.workflows.mood_mix import find_mood_mix, find_mood_mix_from_history, find_strongest_mood_songs
 
 if TYPE_CHECKING:
     from nomarr.components.ml.segmentation.ml_mood_subspace_comp import MoodSubspaceIndex
@@ -93,9 +93,7 @@ class MoodMixFacade:
             if status["building"]:
                 msg = "The mood mix index is being built. Try again in a few minutes."
             elif status["gave_up"]:
-                msg = (
-                    f"The mood mix index could not be built ({status['error']}). Rebuild it from Playlists -> Mood mix."
-                )
+                msg = f"The mood mix index could not be built ({status['error']}). Rebuild it from Settings -> Search indexes."
             else:
                 msg = "The mood mix index is not built yet; it starts building when songs have been analysed."
             raise MoodMixUnavailableError(msg)
@@ -128,6 +126,21 @@ class MoodMixFacade:
             return find_mood_mix(
                 seed, mood, count, index, self._db, self._artist_repeat_share(), seasonal_songs=seasonal_songs
             )
+        except _NoTagLabelError as error:
+            raise MoodMixUnavailableError(str(error)) from error
+
+    def strongest_songs(
+        self, mood: str, count: int, seasonal_songs: Literal["exclude", "include"] = "exclude"
+    ) -> list[TrackDescriptor]:
+        """Songs that have the most of *mood*, drawn at random (web UI). Needs no index.
+
+        Raises:
+            MoodMixUnavailableError: the mood has no registered tag label.
+            ValueError: unknown mood.
+
+        """
+        try:
+            return find_strongest_mood_songs(mood, count, self._db, self._artist_repeat_share(), seasonal_songs)
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
 

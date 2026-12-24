@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from nomarr.components.library.library_song_query_comp import locators_for_carriers
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.song_query_types import TrackSong
+from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES
 from nomarr.components.tagging.tag_query_comp import assignments_to_tags
 from nomarr.components.tagging.tag_write_comp import relink_tag_edges, set_song_tags, set_song_tags_batch
 from nomarr.helpers.constants.file_states import (
@@ -40,6 +41,7 @@ def _carrying(assignments: Iterable[SongTagAssignment], tag: TagRef) -> bool:
 
 
 _NOM_READ_ONLY = "Tags with 'nom:' prefix are read-only and cannot be edited"
+_NOT_WRITTEN_TO_FILES = f"Only {', '.join(STANDARD_TAG_NAMES)} can be edited: other tags are not written into files"
 
 
 class TaggingCurationMixin:
@@ -100,14 +102,12 @@ class TaggingCurationMixin:
         )
 
     @staticmethod
-    def _reject_nom_prefix(name: str | None = None, *, identity: TagRef | None = None) -> None:
-        """Raise ValueError if the tag or name has the read-only nom: prefix (ADR-009)."""
-        if name is not None and name.startswith("nom:"):
-            msg = _NOM_READ_ONLY
-            raise ValueError(msg)
-        if identity is not None and identity.name.startswith("nom:"):
-            msg = _NOM_READ_ONLY
-            raise ValueError(msg)
+    def _reject_unwritable(name: str) -> None:
+        """Raise ValueError for a tag no edit may change: Nomarr's own (ADR-009), or one a tag write leaves out."""
+        if name.startswith("nom:"):
+            raise ValueError(_NOM_READ_ONLY)
+        if name not in STANDARD_TAG_NAMES:
+            raise ValueError(_NOT_WRITTEN_TO_FILES)
 
     def _get_tag_or_error(self, identity: TagRef) -> TagRef:
         """Resolve a complete natural tag identity via the facade, or raise ValueError.
@@ -165,11 +165,11 @@ class TaggingCurationMixin:
             ``removed_tags`` (1 when the old value stopped existing).
 
         Raises:
-            ValueError: If tag not found or has nom: prefix
+            ValueError: If the tag is not found or cannot be edited
 
         """
         source_tag = self._get_tag_or_error(source_tag)
-        self._reject_nom_prefix(identity=source_tag)
+        self._reject_unwritable(source_tag.name)
 
         target_ref = TagRef(name=source_tag.name, value=new_value, namespace="default")
         creates_target = target_ref != source_tag and self.db.library.get_tag(target_ref) is None
@@ -209,7 +209,7 @@ class TaggingCurationMixin:
 
         """
         canonical_tag = self._get_tag_or_error(canonical_tag)
-        self._reject_nom_prefix(identity=canonical_tag)
+        self._reject_unwritable(canonical_tag.name)
 
         changed_song_tags = 0
         removed_song_tags = 0
@@ -218,7 +218,7 @@ class TaggingCurationMixin:
         # Check every source before moving any: a refused merge changes nothing.
         sources = [self._get_tag_or_error(tag) for tag in source_tags if tag != canonical_tag]
         for source_tag in sources:
-            self._reject_nom_prefix(identity=source_tag)
+            self._reject_unwritable(source_tag.name)
 
         for source_tag in sources:
             self._mark_matched_songs_write_pending(source_tag)
@@ -261,7 +261,7 @@ class TaggingCurationMixin:
 
         """
         source_tag = self._get_tag_or_error(source_tag)
-        self._reject_nom_prefix(identity=source_tag)
+        self._reject_unwritable(source_tag.name)
 
         # Resolve every song before creating anything: a refused split changes nothing.
         song_identities = list(dict.fromkeys(self._song_identity_from_token(token) for token in song_ids))
@@ -302,7 +302,7 @@ class TaggingCurationMixin:
         for writing, like any curation edit. Rejects nom: tags (ADR-009).
         """
         tag = self._get_tag_or_error(tag)
-        self._reject_nom_prefix(identity=tag)
+        self._reject_unwritable(tag.name)
         if song_ids is None:
             carriers = [
                 TrackSong(song=s, metadata={}, isrc=None) for s in self.db.library.find_songs_with_tag(tag, limit=None)
@@ -360,7 +360,7 @@ class TaggingCurationMixin:
         library are counted as missing. Changed songs are marked for writing,
         like any curation edit. Rejects nom: tags (ADR-009).
         """
-        self._reject_nom_prefix(identity=tag)
+        self._reject_unwritable(tag.name)
         songs = list(dict.fromkeys(self._song_identity_from_token(token) for token in song_ids))
         current = self.db.library.list_song_tags_for_songs(songs, name_starts_with=tag.name)
         creates_tag = self.db.library.get_tag(tag) is None
@@ -405,7 +405,7 @@ class TaggingCurationMixin:
             The ``file_id`` value is the same opaque ``nom1`` token supplied in
             ``song_id``; it is a wire field name, not an integer identity.
         """
-        self._reject_nom_prefix(name=name)
+        self._reject_unwritable(name)
         song = self._song_identity_from_token(song_id)
         known = self.db.library.list_song_tags_for_songs([song], name_starts_with=name)
         if song not in known:

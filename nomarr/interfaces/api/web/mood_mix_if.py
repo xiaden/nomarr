@@ -1,4 +1,4 @@
-"""Mood mixes: songs with the same kind of a mood as a seed song (web UI).
+"""Mood mixes: songs with the same kind of a mood as a seed song, or with the most of a mood (web UI).
 
 Auth: session token (verify_session).
 """
@@ -46,19 +46,23 @@ async def mood_mix_rebuild(service: Service) -> MoodMixRebuildStarted:
 
 @router.post("", dependencies=[Depends(verify_session)])
 async def mood_mix(body: MoodMixRequest, service: Service, library: Library) -> MoodMixResponse:
-    """Songs carrying the mood whose kind of it is closest to the seed's, best first."""
-    seed = await resolve_song_locator(library, body.file_id)
+    """Songs carrying the mood: closest to the seed's kind of it first, or without a seed the ones with most of it."""
     try:
-        results = await asyncio.to_thread(service.mix_for_locator, seed, body.mood, body.count)
+        if body.file_id is None:
+            strongest = await asyncio.to_thread(service.strongest_songs, body.mood, body.count, body.seasonal_songs)
+            return MoodMixResponse(
+                songs=[_song(d["nomarr_file_key"], d["title"], d["artist"], d["album"]) for d in strongest]
+            )
+        seed = await resolve_song_locator(library, body.file_id)
+        results = await asyncio.to_thread(service.mix_for_locator, seed, body.mood, body.count, body.seasonal_songs)
     except MoodMixUnavailableError as e:
         raise HTTPException(status_code=503, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None
     return MoodMixResponse(
-        songs=[
-            MoodMixSong(
-                file_id=r["nomarr_file_key"], title=r["title"], artist=r["artist"], album=r["album"], score=r["score"]
-            )
-            for r in results
-        ]
+        songs=[_song(r["nomarr_file_key"], r["title"], r["artist"], r["album"], r["score"]) for r in results]
     )
+
+
+def _song(file_id: str | None, title: str, artist: str, album: str, score: float | None = None) -> MoodMixSong:
+    return MoodMixSong(file_id=file_id, title=title, artist=artist, album=album, score=score)

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +11,22 @@ import { describeActivity } from "./activity";
 import { Shell } from "./Shell";
 
 vi.mock("@/lib/api", () => ({
-  api: { GET: async () => ({ data: { mode: "simple", seen_intros: [], open_layers: [], libraries: [] } }) },
+  api: {
+    GET: async (path: string) => ({
+      data:
+        path === "/api/web/text-search/status"
+          ? {
+              installed: false,
+              ready: false,
+              missing: 0,
+              unreadable: 0,
+              with_vector: 0,
+              libraries: [],
+              build: { running: false, mode: "on" },
+            }
+          : { mode: "simple", seen_intros: [], open_layers: [], libraries: [] },
+    }),
+  },
   unwrap: (result: { data: unknown }) => result.data,
 }));
 vi.mock("@/lib/status", async (original) => ({
@@ -46,9 +61,40 @@ describe("app shell", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
+    // The top bar and the phone's bottom bar each mark it; the one that is hidden by the screen width is not shown.
     const current = screen.getAllByRole("link", { current: "page" });
-    expect(current.map((a) => a.textContent)).toEqual(["Curate"]);
+    expect(new Set(current.map((a) => a.textContent))).toEqual(new Set(["Curate"]));
     expect(screen.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  it("has five areas, a Settings gear, the mode switch, and an activity line that links to Home", () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/"]}>
+          <PreferencesProvider>
+            <Shell />
+          </PreferencesProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const names = screen.getAllByRole("navigation", { name: "Areas" }).map((nav) =>
+      within(nav)
+        .getAllByRole("link")
+        .map((a) => a.textContent),
+    );
+    for (const list of names) expect(list).toEqual(["Home", "Explore", "Playlists", "Curate", "Research"]);
+    expect(names).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "Pipeline" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+    expect(screen.getByRole("group", { name: "Mode" })).toBeTruthy();
+    expect(
+      screen
+        .getByTitle(/Connecting|Up to date|Live/)
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/");
   });
 
   // The activity line says what Nomarr is doing now, with progress, from existing status data.
