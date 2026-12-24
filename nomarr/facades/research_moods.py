@@ -5,12 +5,11 @@ scores tell songs apart; and playlists for the Navidrome plugin are made by mood
 
 - ``unseeded``: "Which fits a {mood} playlist better?" Whole-song ranks songs by their
   whole-song score for the mood; sections rank them by their share of the song in the mood
-  (the ``nom:share-*`` reading; ties broken by the whole-song score).
+  (ties broken by the whole-song score).
 - ``seeded``: "Which fits a {mood} playlist built from this seed?" The seed is in the mood by
   both readings; candidates are songs in the mood by either reading. Whole-song ranks them
   by how closely their whole-song mood profile leans like the seed's; sections by two-way
-  best match of their sections' mood profiles with the seed's ("has a most similar
-  representation of happy between two songs ... done for the mood scores instead").
+  best match of their sections' mood profiles with the seed's.
 
 Each duel draws its kind, mood and kind of pick (``top``/``outlier``, as in Duels) at random
 and stores them; A and B are the two methods' picks in random order, never shown. One

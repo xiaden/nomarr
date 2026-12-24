@@ -88,11 +88,11 @@ class TestGetSparseHistogram:
         streams = {
             "out-1": [[0.12, 0.13, 0.11], [0.95, 0.94, 0.96], [0.9, 0.0, 1.0, 0.95, 0.92], [1.4, 1.5, 1.6]],
         }
-        mock_db.ml.list_output_stream_values = MagicMock(side_effect=lambda output_id: streams[output_id])
+        mock_db.ml.iter_output_stream_values = MagicMock(side_effect=lambda output_id: streams[output_id])
 
         result = get_sparse_histogram(mock_db, model_id="model-1", label="Relaxed", bins=10, output_index=1)
 
-        mock_db.ml.list_output_stream_values.assert_called_once_with("out-1")
+        mock_db.ml.iter_output_stream_values.assert_called_once_with("out-1")
         pooled = [pool_output_stream(values) for values in streams["out-1"]]
         expected: dict[float, list[int]] = {}
         for value in pooled:
@@ -123,7 +123,7 @@ class TestGetSparseHistogram:
         mock_db.ml.list_model_outputs = MagicMock(
             return_value=[ModelOutput(output_id="o", output_index=0, label="Happy")]
         )
-        mock_db.ml.list_output_stream_values = MagicMock(return_value=streams)
+        mock_db.ml.iter_output_stream_values = MagicMock(return_value=streams)
 
         bins = get_sparse_histogram(mock_db, model_id="model-1", label="Happy", output_index=0)
         result = derive_percentiles_from_sparse_histogram(bins)

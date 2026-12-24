@@ -30,7 +30,7 @@ from nomarr.persistence.mappers.model_mapper import (
 from nomarr.persistence.mappers.output_mapper import model_output_from_record
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     import numpy as np
     from sqlalchemy.orm import Session, scoped_session
@@ -158,10 +158,10 @@ class MlDb:
             for record in self._output_repo.list_output_streams_for_song(song)
         )
 
-    def list_output_stream_values(self, output_id: str) -> list[list[float]]:
-        """Return every song's raw stream for one model output (calibration input)."""
+    def iter_output_stream_values(self, output_id: str) -> Iterator[list[float]]:
+        """Yield every song's raw stream for one model output (calibration input)."""
         assert self._output_repo is not None, "OutputRepo not wired"
-        return self._output_repo.list_stream_values_for_output(output_id)
+        return self._output_repo.iter_stream_values_for_output(output_id)
 
     # Legacy dependency gate (RETAINED — NOT the corrected read surface):
     # ``list_song_vectors`` is kept only as a dependency gate for the

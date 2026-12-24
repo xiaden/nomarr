@@ -267,6 +267,7 @@ def test_a_generation_that_did_not_produce_calibration_releases_its_libraries_an
 
     bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
     start.assert_not_called()
+    assert pipeline._generation.error is not None  # what Home shows as the reason
 
 
 @pytest.mark.spec("20261224-111040-an-unfinished-calibration-carries-on-after-a-restart")

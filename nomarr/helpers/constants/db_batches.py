@@ -33,6 +33,10 @@ VECTOR_DRAIN_BATCH = 200
 #: itself takes about 20 ms; waiting longer would queue every other query behind it.
 LIBRARY_CLEAR_LOCK_TIMEOUT_MS = 1000
 
+#: Songs whose raw streams calibration holds at once while it reads one model output. On the
+#: production database (46,668 songs) 1,000 took 4.2 s and 6 MB; reading them all took 4.4 s and 302 MB.
+STREAM_READ_BATCH = 1000
+
 #: Characters of a song's audio fingerprint grouped on to find identical fingerprints. Grouping on
 #: the whole 1.8 KB value took 3.0 s (it unpacks every stored fingerprint); the first 120 characters
 #: took 0.7 s on the production-size library and found 915 groups where whole values give 911 (the
