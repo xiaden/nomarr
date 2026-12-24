@@ -79,7 +79,7 @@ class CalibrationFacade:
     #  Histogram-Based Calibration (Primary System)
     # -------------------------------------------------------------------------
 
-    # -- Threading infrastructure (NOT domain logic; see .opencode/skills/nomarr-layers/references/services.md) --
+    # -- Threading infrastructure (NOT domain logic) --
 
     def get_all_calibration_states(self) -> list[CalibrationState]:
         """Get all calibration states with histogram bins.
