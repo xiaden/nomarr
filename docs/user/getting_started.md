@@ -38,7 +38,7 @@ Nomarr uses ONNX Runtime for audio analysis. CPU-only inference works but is muc
 - Older NVIDIA cards (Pascal, such as the GTX 10xx, and earlier): Nomarr runs on the CPU there
 - AMD GPUs (no ONNX Runtime ROCm support in Nomarr currently)
 
-> **Performance example:** one 30,000-song library took about 8 hours on an RTX 2080 Ti with 2 workers. See the [readme](../../readme.md) for how that compares.
+> **Performance example:** one 40,000-song library took about 4.5 hours on an RTX 2080 Ti. See the [readme](../../readme.md#how-fast) for the CPU figure.
 
 ---
 
