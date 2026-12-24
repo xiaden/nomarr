@@ -15,6 +15,9 @@ Rules (agreed in the format-normalization design):
   carry: a lossy bitrate under the per-codec bar, a sample rate too low for the
   cutoff bar, or a brick-wall lowpass under it (an upconverted or "fake
   lossless" file). Flagged files are still converted.
+- A file already in the target codec is as good as the target when its average
+  bitrate is what an encode at the target bitrate gives. With a variable bitrate
+  (Opus) that is often below the number asked for, so its bar is lowered to match.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from pathlib import PurePosixPath
 from typing import Literal
 
 from nomarr.helpers.config_schema import DEFAULT_REACQUIRE_KBPS
+from nomarr.helpers.constants.format_conversion import VBR_LOWEST_SHARE
 
 # ffprobe codec names. PCM variants (pcm_s16le, pcm_f32be, ...) are matched by prefix.
 _LOSSLESS_CODECS = frozenset({"flac", "alac", "wavpack", "ape", "tak", "tta", "mlp", "truehd"})
@@ -39,6 +43,7 @@ class TargetFormat:
     muxer: str
     lossless: bool
     max_sample_rate: int | None  # resample down to this when the source is higher
+    variable_bitrate: bool = False  # the average may end up well below the bitrate asked for
 
     def encoder_args(self, kbps: int) -> list[str]:
         """FFmpeg arguments selecting this format's encoder at *kbps* (ignored for lossless)."""
@@ -52,7 +57,7 @@ class TargetFormat:
 
 
 TARGET_FORMATS: dict[str, TargetFormat] = {
-    "opus": TargetFormat("opus", "Opus", ".opus", "opus", lossless=False, max_sample_rate=48000),
+    "opus": TargetFormat("opus", "Opus", ".opus", "opus", lossless=False, max_sample_rate=48000, variable_bitrate=True),
     "aac": TargetFormat("aac", "AAC", ".m4a", "ipod", lossless=False, max_sample_rate=48000),
     "mp3": TargetFormat("mp3", "MP3", ".mp3", "mp3", lossless=False, max_sample_rate=48000),
     "flac": TargetFormat("flac", "FLAC", ".flac", "flac", lossless=True, max_sample_rate=None),
@@ -170,6 +175,9 @@ def reacquire_reason(source: SourceAudio, cutoff_hz: int | None, policy: FormatP
     """
     if not source.lossless and source.bitrate_kbps is not None:
         bar = policy.reacquire_kbps.get(source.family, policy.reacquire_kbps.get("other"))
+        target = policy.target_format
+        if bar is not None and target.variable_bitrate and source.family == target.codec:
+            bar = min(bar, round(policy.target_kbps * VBR_LOWEST_SHARE))
         if bar is not None and source.bitrate_kbps < bar:
             return f"{source.family} under {bar}k"
     floor = policy.reacquire_cutoff_hz

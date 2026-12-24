@@ -82,6 +82,26 @@ def test_lossy_sources_under_their_codecs_bar_are_flagged_and_still_converted() 
     assert reacquire_reason(_audio("wmav2", 192), None, policy) == "wmav2 under 256k"  # the "other" bar
 
 
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.unit
+@pytest.mark.proves("is flagged for its bitrate only when its average is under 0.7 of the target bitrate")
+def test_a_file_in_the_target_codec_is_not_flagged_for_the_low_average_of_variable_bitrate() -> None:
+    """Spec: an Opus 160k encode of simple music averages well under 160k and is as good as the target.
+
+    Measured on a 46,000-song library: 5,487 of 45,802 files encoded at 160k average under it.
+    """
+    policy = FormatPolicy()  # Opus 160k, opus bar 160
+    assert reacquire_reason(_audio("opus", 135, rate=48000), None, policy) is None
+    # Spec: an Opus file no 160k encode would give is still flagged, and the reason names the bar used.
+    assert reacquire_reason(_audio("opus", 96, rate=48000), None, policy) == "opus under 112k"
+    # Spec: only the target's own codec gets the lower bar, and only when it varies its bitrate.
+    mp3_target = FormatPolicy(target="mp3")
+    assert reacquire_reason(_audio("mp3", 128), None, mp3_target) == "mp3 under 224k"
+    assert reacquire_reason(_audio("opus", 135, rate=48000), None, mp3_target) == "opus under 160k"
+    # Spec: a bar the user set lower still counts.
+    assert reacquire_reason(_audio("opus", 96, rate=48000), None, FormatPolicy(reacquire_kbps={"opus": 64})) is None
+
+
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.unit
 def test_a_lossy_source_above_its_bar_is_not_flagged() -> None:

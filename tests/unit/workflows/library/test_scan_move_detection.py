@@ -203,6 +203,7 @@ def _patched_scan(
     db = MagicMock()
     db.library = MagicMock()
     db.library.count_songs_for_library.return_value = 0
+    db.library.get_conversion.return_value = None  # no song is flagged for re-acquiring
 
     candidates = db_candidates or []
 
