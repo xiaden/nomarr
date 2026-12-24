@@ -1,6 +1,5 @@
 """Extract the six musicnn mood heads' weights from their ONNX files into one small ``.npz``, with its licence.
 
-
 The runtime has onnxruntime but not the ``onnx`` package, so a head's dense layers cannot be read from its
 graph there. This script reads the initializers with a minimal protobuf reader (standard library and numpy
 only) and writes ``mood_head_weights.npz`` next to the heads. Each mood head is

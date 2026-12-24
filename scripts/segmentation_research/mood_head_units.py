@@ -1,7 +1,8 @@
 """How many independent "reasons" does each musicnn mood head have? (descriptive measurement)
 
-Finds which directions of the embedding activate a mood score, and with what magnitudes; the classifier has
-only a single hidden layer, so this can be solved. It comes before any subspace similarity.
+Finds which directions of the embedding activate a mood score, and with what magnitudes; the
+classifier has only a single hidden layer, so this can be solved. It comes before any subspace
+similarity.
 
 Each musicnn mood head is 200 -> dense 100 + ReLU -> dense 2 -> softmax (weights read from the
 bundled ONNX files into mood_head_weights.npz). So a patch's mood logit (mood minus not-mood) is

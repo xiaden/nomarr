@@ -57,8 +57,9 @@ def _ok(_file: str) -> Any:
     return SimpleNamespace(success=True, terminal_outcome="written", outcome=None, fs_fact=None)
 
 
-# Spec: tag writes on a NAS-backed library are network round trips, so a batch writes WRITE_CONCURRENCY files
-# at once. Every write waits at a barrier that only opens when that many run at once.
+# Spec: tag writes on a NAS-backed library are network round trips, so a batch writes
+# WRITE_CONCURRENCY files at once. Every write waits at a barrier that only opens when that many run
+# at once.
 @pytest.mark.spec("20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once")
 @pytest.mark.unit
 def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -6,7 +6,6 @@ counted; the rewrite goes through the tag writer's safe write; M4A files are not
 file is neither claimed nor touched; a file changed on disk since the last scan is skipped; a song
 another worker holds is left alone; a stop request ends the job early; and every claim taken is
 released.
-
 """
 
 from __future__ import annotations

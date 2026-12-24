@@ -110,7 +110,7 @@ UI tests are separate: `npm run test --prefix ui` (Vitest). End-to-end browser c
 
 ## Guidelines
 
-1. **Prove a requested condition.** Name it in the `` line; if you cannot, the test probably should not exist.
+1. **Prove a recorded rule.** Name its record and quote its sentence (see Policy). Who asked for it, and when, belongs in the record, not in a docstring or comment.
 2. **Prefer unit tests** with external dependencies (database, filesystem, ML models) mocked; use `requires_database` tests when the behavior lives in SQL or transactions.
 3. **Keep tests deterministic.** No reliance on wall-clock time or the network; use fixtures and temp directories, and clean up.
 4. **Never use a real music library.** Tag writes modify files; use `tests/fixtures/library/good` or a temp copy.

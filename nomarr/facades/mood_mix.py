@@ -1,6 +1,4 @@
-"""Mood mixes: songs with the same kind of a mood as a seed, for the Navidrome plugin and the web UI.
-
-"""
+"""Mood mixes: songs with the same kind of a mood as a seed, for the Navidrome plugin and the web UI."""
 
 from __future__ import annotations
 

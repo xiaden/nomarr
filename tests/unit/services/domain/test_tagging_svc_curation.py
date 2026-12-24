@@ -92,7 +92,8 @@ class TestRenameTag:
     def test_rename_tag_success(self) -> None:
         """Renaming to a value nobody uses moves the songs and does not report a merge.
 
-        The UI tells the user whether a rename folded two values together, so the flag must be true only then.
+        The UI tells the user whether a rename folded two values together, so the flag must be true
+        only then.
         """
         service = _make_service()
         source = TagRef(name="genre", value="genre", namespace="default")

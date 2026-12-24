@@ -650,7 +650,6 @@ class TestNavidromeEnrolmentStorage:
 @pytest.mark.requires_database
 @pytest.mark.proves("Library data, indexes, settings and Curate's kept results are untouched.")
 def test_clearing_research_removes_each_experiment_and_keeps_curate_and_calibration(pg_session) -> None:
-    """See the record this names."""
     repo = AppRepository(pg_session)
     experiment = {"experiment": {"id": "e1"}, "history": [{"id": "e0"}]}
     repo.set_compare_state(experiment)

@@ -1,6 +1,7 @@
 """A song's tags read back in the order they were written.
 
-Without ORDER BY on the read, the search results' tag lists come back in a different order run to run.
+Without ORDER BY on the read, the search results' tag lists come back in a different order run to
+run.
 """
 
 from __future__ import annotations

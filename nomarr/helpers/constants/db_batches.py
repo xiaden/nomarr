@@ -1,7 +1,7 @@
 """Batch sizes that keep database work inside the load limits.
 
-No statement runs longer than 1 s, no row lock is held longer than 1 s (target 0.5 s), and no query matches
-more than 4,000 composite keys in one list.
+No statement runs longer than 1 s, no row lock is held longer than 1 s (target 0.5 s), and no query
+matches more than 4,000 composite keys in one list.
 
 Every size below was timed on the production-size copy (nomarr-perf-pg, 46,464 songs,
 2026-12-22). Change a size only with a new measurement, and update its note.

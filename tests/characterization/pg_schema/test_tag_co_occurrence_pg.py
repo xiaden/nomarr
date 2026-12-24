@@ -1,7 +1,7 @@
 """Tag co-occurrence is counted in one SQL statement.
 
-One query replaces a query per tag value with sets intersected in Python, which took up to 34 s on a large
-library.
+One query replaces a query per tag value with sets intersected in Python, which took up to 34 s on a
+large library.
 """
 
 from __future__ import annotations

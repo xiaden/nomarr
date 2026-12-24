@@ -1,7 +1,7 @@
 """The library root gets no folder-cache record; every other folder does.
 
-The root's relative path is "", which a folder record cannot hold, so the root is never marked reconciled. Its
-files are scanned either way; only the quick-scan cache record is skipped.
+The root's relative path is "", which a folder record cannot hold, so the root is never marked
+reconciled. Its files are scanned either way; only the quick-scan cache record is skipped.
 """
 
 from __future__ import annotations

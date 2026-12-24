@@ -2,7 +2,6 @@
 
 Proves that the /api/web/mood-mix routes need a session, take a song locator (``file_id``) and one of the six
 moods, answer 503 while the index is unbuilt, 404 for a seed missing from it, and return ranked songs.
-
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Default genre family list for genre mixes (``components/navidrome/genre_family_comp``).
 
-Order matters: a tag joins the first family with a keyword starting one of its words, so specific families
-come before broad ones.
+Order matters: a tag joins the first family with a keyword starting one of its words, so specific
+families come before broad ones.
 """
 
 DEFAULT_GENRE_FAMILIES = (

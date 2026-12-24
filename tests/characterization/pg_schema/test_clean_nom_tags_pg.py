@@ -23,7 +23,6 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
     "the mood tiers and head scores are kept; anything else, such as keys left by older versions, is dropped"
 )
 def test_clean_keeps_mood_tiers_and_head_scores_drops_imported_nom_tags_and_queues_rewrite(db, seed_data) -> None:
-    """See the record this names."""
     song = seed_data["song_identities"][0]
     db.library.replace_song_tags(
         song,

@@ -1,8 +1,8 @@
 """Mood weight against sound, judged by human playlists made for a mood (Art of the Mix 2011).
 
-ListenBrainz co-listening showed no peak for any mood weight (mood_weight_sweep.py), as co-listening isn't
-mood-driven, so this uses playlists made for a mood. AotM-2011 playlists carry a category; the mood ones map
-to the mood heads:
+ListenBrainz co-listening showed no peak for any mood weight (mood_weight_sweep.py), as co-listening
+isn't mood-driven, so this uses playlists made for a mood. AotM-2011 playlists carry a category; the
+mood ones map to the mood heads:
 
     sad       <- Depression, Break Up
     relaxed   <- Sleep, Ambient

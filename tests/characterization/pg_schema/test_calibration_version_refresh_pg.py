@@ -1,9 +1,8 @@
 """The calibration version covers the head shares' inputs, and a change re-queues songs.
 
-Calibration apply writes tags cut at thresholds that are constants, so a song's tags are stale when
-calibration or the computation changes. ``refresh_calibration_version`` stores the new version and moves
-calibrated songs back to not_calibrated, which is what makes the next apply rebuild them: apply only reads
-not_calibrated songs.
+Calibration apply writes tags cut at thresholds that are constants, so a song's tags are stale when calibration or the
+computation changes. ``refresh_calibration_version`` stores the new version and moves calibrated songs back to
+not_calibrated, which is what makes the next apply rebuild them: apply only reads not_calibrated songs.
 """
 
 from __future__ import annotations

@@ -4,7 +4,6 @@ Real filesystem plus real PostgreSQL: a flagged song's file is rewritten in plac
 or with the same audio and other tags, and both kinds of scan must tell the two apart. Only the
 fingerprint is stubbed (the files are not decodable audio): the first letter of a file stands for
 its audio, the rest for its tags.
-
 """
 
 from __future__ import annotations

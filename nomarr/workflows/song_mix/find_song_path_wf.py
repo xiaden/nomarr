@@ -1,6 +1,5 @@
 """Song path: a playlist that walks from a start song to an end song through the sound space.
 
-
 The walk itself is ``ml_song_path_comp``; this workflow supplies it with the vector index (one nearest-songs
 query per step, the artist and same-song keys of what comes back read in one batch per round) and turns the
 chosen songs into portable descriptors.

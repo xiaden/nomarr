@@ -1,8 +1,8 @@
 """How much of a song a label covers ("this song is 40% happy").
 
 Segment head scores give "this song is x% happy" or another scalar; heads are cut by the mode their
-measurement supports (embedding sections, their own score stream, or sung patches only for gender). Silence
-never counts.
+measurement supports (embedding sections, their own score stream, or sung patches only for gender).
+Silence never counts.
 """
 
 from __future__ import annotations

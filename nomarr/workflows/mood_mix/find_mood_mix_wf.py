@@ -1,6 +1,5 @@
 """Find songs with the same KIND of a mood as a seed song ("happy, but the same happy").
 
-
 Candidates are songs that carry the mood in their Nomarr mood tags (``nom:mood-regular`` or stronger),
 ranked by the cosine between the seed's and their medoid contribution vector for that mood
 (see ``ml_mood_subspace_comp``). The seed itself and copies of it are left out and library copies of

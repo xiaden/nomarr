@@ -30,7 +30,6 @@ def _known_backbones(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
 @pytest.mark.unit
 def test_unknown_backbone_is_invalid_input_not_unavailable() -> None:
-    """See the record this names."""
     db = MagicMock()
     facade = VectorSearchFacade(db=db, config_svc=MagicMock())
     song = SongIdentity(

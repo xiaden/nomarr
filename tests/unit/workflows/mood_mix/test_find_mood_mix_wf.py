@@ -6,7 +6,6 @@ Proves the requirements of a mood mix:
 - the seed and copies of it (same normalized title + artist) never appear, and library copies of one
   song appear once (as similar-track does);
 - an unknown mood and a seed missing from the index are refused.
-
 """
 
 from __future__ import annotations
@@ -139,9 +138,7 @@ def test_a_mood_without_a_tag_label_cannot_be_gated(
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
 @pytest.mark.unit
 def test_mood_mix_follows_the_artist_reranking(library: dict[str, object]) -> None:
-    """Requirement: mood mixes follow the artist re-ranking (artist_rerank_comp).
-
-    """
+    """Requirement: mood mixes follow the artist re-ranking (artist_rerank_comp)."""
     angles = {"seed": 0.0, **{f"big{i}": 0.01 * (i + 1) for i in range(7)}, "other": 0.5}
     index = _index(angles)
     library["titles"] = {f"big{i}": (f"Big song {i}", "Big") for i in range(7)}
@@ -186,9 +183,7 @@ def _played(name: str, *days_ago: float, playcount: int = 0) -> dict[str, object
 def test_history_seeds_the_mix_with_the_weighted_medoid_of_plays_carrying_the_mood(
     library: dict[str, object],
 ) -> None:
-    """Requirement: the seed is the weighted medoid of recent plays of songs carrying the mood (mood_seed_comp).
-
-    """
+    """Requirement: the seed is the weighted medoid of recent plays of songs carrying the mood (mood_seed_comp)."""
     index = _index({"a": 0.0, "b": 0.1, "c": 1.0, "d": 0.05, "x": 0.1})
     library["carriers"] = {_song(n) for n in "abcd"}  # x does not carry the mood
     history = [_played("b", 0, 1), _played("c", 2), _played("x", 0, 0, 0, 0)]

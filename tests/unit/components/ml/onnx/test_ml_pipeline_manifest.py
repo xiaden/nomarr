@@ -1,7 +1,7 @@
 """A fused graph is used only while every model it was built from is installed unchanged.
 
-A fused graph bakes in the backbone and every head. Removing a head or changing any model file must make the
-app run the separate models instead of a stale graph.
+A fused graph bakes in the backbone and every head. Removing a head or changing any model file must
+make the app run the separate models instead of a stale graph.
 """
 
 from __future__ import annotations

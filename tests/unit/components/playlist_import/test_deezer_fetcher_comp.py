@@ -26,9 +26,7 @@ def _page(next_url: str | None) -> MagicMock:
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
 @pytest.mark.proves("Nomarr only contacts fixed known hosts or the hosts the admin configured")
 def test_off_host_next_link_raises_instead_of_truncating() -> None:
-    """A next-page link outside the Deezer API raises instead of returning a partial playlist (#200).
-
-    """
+    """A next-page link outside the Deezer API raises instead of returning a partial playlist (#200)."""
     with (
         patch(
             "nomarr.components.playlist_import.deezer_fetcher_comp.requests.get",

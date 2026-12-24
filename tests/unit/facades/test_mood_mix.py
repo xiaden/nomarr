@@ -2,7 +2,6 @@
 
 Proves that a mix refuses (rather than guessing) when the mood mix index is unbuilt, that an unknown mood is
 a ValueError, and that a seed descriptor is resolved to the locator the index is keyed by.
-
 """
 
 from __future__ import annotations

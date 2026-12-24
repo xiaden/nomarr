@@ -1,7 +1,7 @@
 """Nomarr keeps its temp files in one spot, <root>/.ignore/nomarr, and empties it at startup.
 
-Nomarr writes its work files to one place, .ignore/nomarr/, and cleans its old waste at startup. Other
-programs also use .ignore, and not all of them as a temp folder.
+Nomarr writes its work files to one place, .ignore/nomarr/, and cleans its old waste at startup.
+Other programs also use .ignore, and not all of them as a temp folder.
 """
 
 from __future__ import annotations

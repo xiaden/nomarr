@@ -1,7 +1,7 @@
 """Head-to-head duels: whole-song vs section similarity, one disagreement at a time.
 
-Two whole playlists are too hard to call by ear, so the listener judges single songs taken from the places
-where the two embeddings drift apart the most.
+Two whole playlists are too hard to call by ear, so the listener judges single songs taken from the
+places where the two embeddings drift apart the most.
 
 Each duel picks a random seed and backbone, ranks the library both ways and takes one pick
 per method where they disagree. The kind of pick is chosen at random per duel and stored

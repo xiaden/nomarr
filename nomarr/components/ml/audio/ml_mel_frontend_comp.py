@@ -1,9 +1,9 @@
 """The log-mel spectrogram on the GPU, from a graph built by scripts/tools/build_mel_frontend.py.
 
-On the CPU the log-mel took 93 ms of a song's 296 ms of analysis. The graph computes the same chain as
-:func:`~nomarr.components.ml.audio.ml_preprocess_comp.compute_log_mel` with the same Essentia window and
-filterbank; this runs it on the GPU in blocks of frames (so a long track cannot exhaust GPU memory) and
-returns the same ``[frames, n_mels]`` float32 array.
+On the CPU the log-mel took 93 ms of a song's 296 ms of analysis. The graph computes the same chain
+as :func:`~nomarr.components.ml.audio.ml_preprocess_comp.compute_log_mel` with the same Essentia
+window and filterbank; this runs it on the GPU in blocks of frames (so a long track cannot exhaust
+GPU memory) and returns the same ``[frames, n_mels]`` float32 array.
 
 TF32 is turned off for this session: its 10-bit mantissa would move the spectrogram by
 about 1e-3 relative, and the stored embeddings and calibration were computed from the

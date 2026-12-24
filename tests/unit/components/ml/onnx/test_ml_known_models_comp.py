@@ -5,11 +5,12 @@ MTG Essentia model metadata.  These tests guard against accidental re-reversal
 of the class orderings.
 
 The output order is each model's own metadata file
-(https://essentia.upf.edu/models/classification-heads/<name>/<stem>.json, "classes"), not the prose class
-lists in ``docs/upstream/modelsinfo.md``: that page writes "party, non_party", "relaxed, non_relaxed" and
-"sad, non_sad", while the metadata lists the negative class first for those three and for approachability.
-Checked on the shipped ONNX files over 600 songs: mood_relaxed's index 0 rises with "aggressive" (r = +0.74)
-and mood_party's index 0 falls with "danceable" (r = -0.59).
+(https://essentia.upf.edu/models/classification-heads/<name>/<stem>.json, "classes"),
+not the prose class lists in ``docs/upstream/modelsinfo.md``: that page writes
+"party, non_party", "relaxed, non_relaxed" and "sad, non_sad", while the metadata
+lists the negative class first for those three and for approachability. Checked on the
+shipped ONNX files over 600 songs: mood_relaxed's index 0 rises with "aggressive"
+(r = +0.74) and mood_party's index 0 falls with "danceable" (r = -0.59).
 """
 
 from __future__ import annotations
@@ -143,7 +144,6 @@ class TestBuildOpponentMap:
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
     def test_tonal_atonal_is_no_longer_shipped(self) -> None:
-        """See the record this names."""
         assert "tonal_atonal-msd-musicnn-1" not in KNOWN_MODELS
         assert "Tonal" not in OPPONENT_MAP and "Atonal" not in OPPONENT_MAP
 

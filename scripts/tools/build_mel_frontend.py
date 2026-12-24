@@ -1,7 +1,8 @@
 """Build the GPU log-mel frontend: one ONNX graph that computes compute_log_mel's output.
 
-On the CPU the log-mel took 93 ms of a song's 296 ms of analysis (scripts/diagnostics/analysis_profile.py), 67
-ms of it numpy's single-threaded FFT. This graph does the same chain on the GPU:
+On the CPU the log-mel took 93 ms of a song's 296 ms of analysis
+(scripts/diagnostics/analysis_profile.py), 67 ms of it numpy's single-threaded FFT. This graph does
+the same chain on the GPU:
 
     waveform [N] -> frames [T, fft_size] (gathered by the window's source index)
     -> x window -> DFT as two matrix products (cos, sin) -> power (|X|^2) or magnitude

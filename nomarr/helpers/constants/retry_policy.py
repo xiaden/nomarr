@@ -1,7 +1,7 @@
 """How many times Nomarr retries an idempotent write before it reports a failure.
 
-Writes are idempotent, so a failed or unknown-outcome write is repeated, a bounded number of times. Retry
-counts are named here, not inside the module that uses them.
+Writes are idempotent, so a failed or unknown-outcome write is repeated, a bounded number of times.
+Retry counts are named here, not inside the module that uses them.
 """
 
 from __future__ import annotations

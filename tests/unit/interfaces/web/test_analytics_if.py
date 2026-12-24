@@ -153,7 +153,6 @@ class TestAnalyticsLibraryScoping:
         mock_library_service: MagicMock,
         mock_analytics_service: MagicMock,
     ) -> None:
-        """See the record this names."""
         mock_library_service.get_library_by_name.return_value = None
         mock_analytics_service.get_mood_distribution_with_result.return_value = SimpleNamespace(mood_distribution=[])
 

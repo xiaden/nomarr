@@ -312,8 +312,8 @@ def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curatio
 def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> None:
     """After a full-move rename the source tag is gone straight away.
 
-    Tags without a song assignment are deleted (LibraryTags.remove_song_tags); otherwise a renamed-away value
-    lingers in Curate's list with 0 songs.
+    Tags without a song assignment are deleted (LibraryTags.remove_song_tags); otherwise a
+    renamed-away value lingers in Curate's list with 0 songs.
     """
     _lib, identities, _song_paths = _seed(curation_db)
     _tag(curation_db, identities[0], [("genre", "rock")])
@@ -409,8 +409,8 @@ def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
     """A failure while queueing the rewrite happens before any edge moves, so a
     retry finds the source intact and completes both the move and the marking.
 
-    Curated songs are always rewritten into their files, although a fully moved source tag is deleted
-    immediately.
+    Curated songs are always rewritten into their files, although a fully moved source tag is
+    deleted immediately.
     """
     _lib, identities, song_paths = _seed(curation_db)
     _tag(curation_db, identities[0], [("genre", "rock")])

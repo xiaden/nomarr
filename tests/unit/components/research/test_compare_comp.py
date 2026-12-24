@@ -1,7 +1,7 @@
 """Rules both playlists follow, and how votes are counted.
 
-Only the similarity may differ between the two playlists, so the playlist rules are shared, and the verdict is
-an exact sign test over decided votes (ties left out).
+Only the similarity may differ between the two playlists, so the playlist rules are shared, and the
+verdict is an exact sign test over decided votes (ties left out).
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from nomarr.components.research.compare_comp import ranked_playlist, sign_test_p
 @pytest.mark.spec("20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without")
 @pytest.mark.unit
 def test_a_playlist_is_the_best_ranked_songs_with_no_cap_per_artist() -> None:
-    """An artist's songs are kept as ranked, however many there are; only the seed and repeated files are
-    skipped.
+    """An artist's songs are kept as ranked, however many there are; only the seed and repeated
+    files are skipped.
     """
     ranked = [
         ("seed", "X", "s"), ("a1", "A", "1"), ("a2", "a ", "2"), ("a3", "A", "3"),

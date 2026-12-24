@@ -1,8 +1,8 @@
 """Pool threads get an OS name and, when asked, their own nice value.
 
-The decode and database-write threads may run at a better nice value than the rest of a worker. Linux keeps a
-nice value per thread, so each thread sets its own as it starts; the OS name lets the host see which threads
-those are.
+The decode and database-write threads may run at a better nice value than the rest of a worker.
+Linux keeps a nice value per thread, so each thread sets its own as it starts; the OS name lets the
+host see which threads those are.
 """
 
 from __future__ import annotations

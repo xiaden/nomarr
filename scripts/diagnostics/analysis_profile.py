@@ -1,7 +1,8 @@
 """Where a song's analysis time goes: the workflow's own stage timings plus cProfile.
 
-The backbones take ~73 ms of a song's 220-350 ms "analysis" (scripts/diagnostics/backbone_batch_bench.py);
-this splits the rest. Audio is decoded first and handed in, as the workers' decode slots do.
+The backbones take ~73 ms of a song's 220-350 ms "analysis"
+(scripts/diagnostics/backbone_batch_bench.py); this splits the rest. Audio is decoded first and
+handed in, as the workers' decode slots do.
 
 Writes nothing: the workflow returns its database writes to the caller, which drops them.
 Run in the app image with the GPU, on the research stack's network:

@@ -1,8 +1,8 @@
 """Real-database tests for the aggregate reads behind the analytics pages.
 
-Analytics pages load in under a second. Each read below replaces a loop that fetched every tag, song or row
-into Python; the specs are the answers those loops gave, now computed by one query. Runs against the migrated
-pgvector container.
+Analytics pages load in under a second. Each read below replaces a loop that fetched every tag, song
+or row into Python; the specs are the answers those loops gave, now computed by one query. Runs
+against the migrated pgvector container.
 """
 
 from __future__ import annotations

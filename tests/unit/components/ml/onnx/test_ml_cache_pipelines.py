@@ -1,8 +1,8 @@
 """The model cache loads a backbone's fused graph instead of the backbone and its heads.
 
 One session per backbone instead of 1 + heads. The heads' metadata stays (decisions need labels and
-thresholds) but their sessions are not loaded. On the CPU the separate models run (the graphs are built for
-the GPU). A graph that fails is dropped and the separate models are loaded.
+thresholds) but their sessions are not loaded. On the CPU the separate models run (the graphs are
+built for the GPU). A graph that fails is dropped and the separate models are loaded.
 """
 
 from __future__ import annotations

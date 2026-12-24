@@ -47,8 +47,8 @@ class TestGetSparseHistogram:
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_bins_come_from_pooled_head_streams_of_the_indexed_output(self) -> None:
-        """Calibration values come from the stored classifier head streams, so a calibration change needs no
-        rescan.
+        """Calibration values come from the stored classifier head streams, so a calibration change
+        needs no rescan.
 
         Each song's stream for the output at ``output_index`` is pooled into one raw score (the value
         tag reconstruction rescales); the other output's streams are never read, even though both
@@ -85,8 +85,9 @@ class TestGetSparseHistogram:
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_percentiles_of_pooled_scores_match_numpy(self) -> None:
-        """The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. p5/p95 from the sparse histogram
-        land within one bin of the true percentiles of the pooled scores (and p5 < p95 for spread-out scores).
+        """The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. p5/p95 from the sparse
+        histogram land within one bin of the true percentiles of the pooled scores (and p5 < p95 for
+        spread-out scores).
         """
         import numpy as np
 
@@ -114,8 +115,8 @@ class TestGetSparseHistogram:
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     def test_reconstruction_rescales_the_same_pooled_value(self) -> None:
-        """Calibration measures exactly the score that tag reconstruction later rescales, so both share one
-        pooling definition.
+        """Calibration measures exactly the score that tag reconstruction later rescales, so both
+        share one pooling definition.
         """
         from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
         from nomarr.components.tagging.tagging_reconstruction_comp import _recompute_stream_stats

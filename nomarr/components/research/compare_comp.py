@@ -1,10 +1,11 @@
 """Blind playlist comparison: the rules both playlists follow, and how votes are counted.
 
-A playlist with segmentation and the same playlist without it are compared by ear. Both come from the same
-seed and obey the same rules (seed left out, each recording once, ``length`` songs); only the similarity
-differs. There is no cap on songs per artist: it pushed both lists deep into their rankings and so hurt them.
-Votes are counted per experiment, and the result stays hidden until the number of votes fixed before the first
-vote is reached (or the experiment is revealed early, which ends it).
+A playlist with segmentation and the same playlist without it are compared by ear. Both come from
+the same seed and obey the same rules (seed left out, each recording once, ``length`` songs); only
+the similarity differs. There is no cap on songs per artist: it pushed both lists deep into their
+rankings and so hurt them. Votes are counted per experiment, and the result stays hidden until the
+number of votes fixed before the first vote is reached (or the experiment is revealed early, which
+ends it).
 """
 
 from __future__ import annotations

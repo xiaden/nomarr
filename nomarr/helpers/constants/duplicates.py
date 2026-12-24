@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-#: Cosine similarity of two songs' stored vectors at or above which they sound the same. Same-recording pairs
-#: of a 46,000-song library have a median of 0.9997 (600 pairs sampled, effnet), so the bar sits just under
-#: that: a different master or an edit is below it. A guess for non-duplicates, not measured against them.
+#: Cosine similarity of two songs' stored vectors at or above which they sound the same. Same-recording
+#: pairs of a 46,000-song library have a median of 0.9997 (600 pairs sampled, effnet), so the bar sits
+#: just under that: a different master or an edit is below it. A guess for non-duplicates, not measured
+#: against them.
 SOUND_DUPLICATE_MIN_SIMILARITY = 0.995
 
 #: Most seconds two songs' lengths may differ for a fingerprint or sound match to count (an encoder's

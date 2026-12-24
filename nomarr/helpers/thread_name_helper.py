@@ -4,10 +4,11 @@ Python 3.12 does not pass a thread's name to the OS: ``top -H``, ``ps -L`` and
 ``renice`` see every thread of a worker as ``python3``. The decode and database-write
 threads are named so they can be picked out.
 
-A process at nice 19 beside other work leaves the threads that write results waiting for CPU: a song's write
-takes 38 ms alone but 350-870 ms there. Those threads may get their own nice value (NOMARR_IO_THREAD_NICE).
-Linux keeps a nice value per thread and a new thread inherits its creator's, so each pool thread sets its own
-as it starts; going below the process's value needs RLIMIT_NICE.
+A process at nice 19 beside other work leaves the threads that write results waiting for CPU: a
+song's write takes 38 ms alone but 350-870 ms there. Those threads may get their own nice value
+(NOMARR_IO_THREAD_NICE). Linux keeps a nice value per thread and a new thread inherits its
+creator's, so each pool thread sets its own as it starts; going below the process's value needs
+RLIMIT_NICE.
 """
 
 from __future__ import annotations

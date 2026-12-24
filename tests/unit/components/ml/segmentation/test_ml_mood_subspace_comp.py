@@ -6,7 +6,6 @@ Proves the requirements that a mood mix rests on:
   weights are extracted here the way the image build does it; in the image's test stage the shipped file is checked);
 - a song's medoid is the patch with the largest summed cosine similarity to all its patches, never an average;
 - the index round-trips uncompressed and loads memory-mapped, and ranks by cosine of the seed's medoid.
-
 """
 
 from __future__ import annotations

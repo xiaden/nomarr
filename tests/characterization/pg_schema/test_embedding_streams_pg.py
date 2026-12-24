@@ -1,7 +1,7 @@
 """Per-patch embedding streams are stored with each analysis and read back intact.
 
-ADR-038: the per-patch stream is the source of truth, stored in FP16. Per-patch loudness is kept so silence
-can be decided at segmentation time.
+ADR-038: the per-patch stream is the source of truth, stored in FP16. Per-patch loudness is kept so
+silence can be decided at segmentation time.
 """
 
 from __future__ import annotations

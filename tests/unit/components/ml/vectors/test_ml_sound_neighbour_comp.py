@@ -94,8 +94,8 @@ def test_build_stops_when_asked() -> None:
         nearest_songs(np.ones((4, 2), dtype=np.float32), k=2, should_stop=lambda: True)
 
 
-# Spec: an index of another format (60 neighbours) is refused, so the service rebuilds it instead of serving
-# too few neighbours.
+# Spec: an index of another format (60 neighbours) is refused, so the service rebuilds it instead of
+# serving too few neighbours.
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
 def test_an_older_format_file_is_refused(tmp_path: Path) -> None:

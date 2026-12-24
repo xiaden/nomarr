@@ -1,10 +1,12 @@
 """Blind mood duels: mood read by section vs over the whole song.
 
-Requirements proven here: - unseeded: one ranking by whole-song score, one by share; seeded: the seed is in
-the mood by   both readings, candidates by either, ranked by how alike their whole or section profiles are; -
-a duel shows its kind and mood (and the seed when seeded), never which pick is which method; - one answer per
-duel (A, B, both fit, neither fits) or a skip; tallied overall and per kind,   mood and kind of pick, hidden
-until the target or an early reveal; - without a mood index there is nothing to duel.
+Requirements proven here:
+- unseeded: one ranking by whole-song score, one by share; seeded: the seed is in the mood by
+  both readings, candidates by either, ranked by how alike their whole or section profiles are;
+- a duel shows its kind and mood (and the seed when seeded), never which pick is which method;
+- one answer per duel (A, B, both fit, neither fits) or a skip; tallied overall and per kind,
+  mood and kind of pick, hidden until the target or an early reveal;
+- without a mood index there is nothing to duel.
 """
 
 from __future__ import annotations
@@ -140,8 +142,8 @@ def test_without_a_mood_index_there_is_nothing_to_duel() -> None:
 @pytest.mark.spec("20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl")
 @pytest.mark.unit
 def test_while_paused_no_duel_is_offered() -> None:
-    """The duels read mood through the share's unvalidated cut-off, which is itself under decision, so they
-    are paused rather than collecting votes.
+    """The duels read mood through the share's unvalidated cut-off, which is itself under decision,
+    so they are paused rather than collecting votes.
     """
     facade, store, _ = _facade()
     with patch.object(research_moods, "PAUSED", "paused for redesign"), pytest.raises(ResearchUnavailableError):

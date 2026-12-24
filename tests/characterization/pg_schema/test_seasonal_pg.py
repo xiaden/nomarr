@@ -1,7 +1,7 @@
 """Season marks live on the song row; confirmed ones narrow every vector search.
 
-Seasonal songs stay out of every other playlist all year and appear only in the seasonal mix; inferred marks
-wait for the user's review.
+Seasonal songs stay out of every other playlist all year and appear only in the seasonal mix;
+inferred marks wait for the user's review.
 """
 
 from __future__ import annotations

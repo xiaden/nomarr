@@ -1,14 +1,15 @@
 """Spec: genre tags group into broad families, one genre mix per family.
 
-The families are a fixed list in Settings; a tag joins the family named in it, otherwise the family its songs
-are most often also tagged with.
+The families are a fixed list in Settings; a tag joins the family named in it, otherwise the family its
+songs are most often also tagged with.
 
-| Requirement | Test | |---|---| | A tag joins the family whose keyword starts one of its words |
-test_a_tag_joins_the_family_named_in_it | | The first family in list order wins |
-test_the_first_family_in_the_list_wins | | A tag with no keyword follows its songs' other tags, weighted by
-plays | test_a_tag_without_a_keyword_follows_its_songs | | A tag with neither stays its own family; an empty
-list keeps one mix per tag | test_unplaceable_tags_and_an_empty_list_keep_their_own_mix | | The default list
-keeps six metal genres as one mix | test_the_default_list_makes_the_metal_mixes_one |
+| Requirement | Test |
+|---|---|
+| A tag joins the family whose keyword starts one of its words | test_a_tag_joins_the_family_named_in_it |
+| The first family in list order wins | test_the_first_family_in_the_list_wins |
+| A tag with no keyword follows its songs' other tags, weighted by plays | test_a_tag_without_a_keyword_follows_its_songs |
+| A tag with neither stays its own family; an empty list keeps one mix per tag | test_unplaceable_tags_and_an_empty_list_keep_their_own_mix |
+| The default list keeps six metal genres as one mix | test_the_default_list_makes_the_metal_mixes_one |
 """
 
 import pytest

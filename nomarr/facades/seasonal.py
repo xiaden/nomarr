@@ -1,10 +1,9 @@
 """Seasonal songs: which songs belong to Christmas, Halloween and so on, the seasons' dates, and which stay apart.
 
-Seasonal songs are kept out of the everyday mixes; a toggle per holiday says whether its songs stay in the
-everyday pool. A song counts as seasonal only when it is confirmed; evidence (a genre tag, a list of
-well-known songs, a word in the title or album) produces suggestions the user reviews first (Curate >
-Seasonal). Generators read the confirmed set through ``db.seasonal`` and the vector search's
-``SeasonalFilter``; they never read suggestions.
+Seasonal songs are kept out of the everyday mixes; a toggle per holiday says whether its songs stay in the everyday
+pool. A song counts as seasonal only when it is confirmed; evidence (a genre tag, a list of well-known songs, a word in
+the title or album) produces suggestions the user reviews first (Curate > Seasonal). Generators read the confirmed set
+through ``db.seasonal`` and the vector search's ``SeasonalFilter``; they never read suggestions.
 """
 
 from __future__ import annotations

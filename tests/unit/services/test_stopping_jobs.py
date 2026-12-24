@@ -35,7 +35,6 @@ def _pipeline(bts: object) -> LibraryPipelineService:
 @pytest.mark.unit
 @pytest.mark.proves("Every background job stops when asked; a job that cannot be stopped is a bug.")
 def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
-    """See the record this names."""
     bts = MagicMock()
     bts.cancel_and_join.side_effect = lambda task_id, _timeout: task_id != CALIBRATION_APPLY_TASK_ID
     pipeline = _pipeline(bts)
@@ -50,7 +49,6 @@ def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
 @pytest.mark.unit
 @pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
 def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not_calibrated() -> None:
-    """See the record this names."""
     pipeline = _pipeline(MagicMock())
     stopped = ApplyCalibrationResult(processed=1, failed=0, total=3, message="", cancelled=True)
     with (
@@ -71,7 +69,6 @@ def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not
 @pytest.mark.unit
 @pytest.mark.proves("the job's completion hook does not run")
 def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -> None:
-    """See the record this names."""
     pipeline = _pipeline(MagicMock())
     with (
         patch(f"{_MODULE}.generate_histogram_calibration_wf", return_value={"cancelled": True, "heads_failed": 0}),
@@ -92,7 +89,6 @@ def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -
     "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
 )
 def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Path) -> None:
-    """See the record this names."""
     from nomarr.services.section_index_svc import SectionIndexService
     from nomarr.services.sound_neighbour_svc import SoundNeighbourService
 
@@ -120,7 +116,6 @@ def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Pat
 )
 @pytest.mark.unit
 def test_the_tag_reader_pauses_after_the_song_in_hand_and_resumes() -> None:
-    """See the record this names."""
     from nomarr.services.workers import tag_extraction_worker as module
 
     in_hand = threading.Event()

@@ -5,7 +5,6 @@ it; a lossy source is never turned into a lossless file; lossless and lossy sour
 lossy sources under a bitrate kept; a source is flagged when it is worse than the target carries (a lossy
 bitrate under its codec's bar, a sample rate or a brick-wall lowpass under the cutoff bar) and still
 converted; a lossy source above its bar is not flagged.
-
 """
 
 from __future__ import annotations

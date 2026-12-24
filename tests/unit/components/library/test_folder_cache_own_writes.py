@@ -1,7 +1,7 @@
 """A folder only our own tag writes changed keeps its quick-scan cache.
 
-The writer's rename-replace moves a folder's mtime, so without this a quick scan right after a large tag write
-checks every file again.
+The writer's rename-replace moves a folder's mtime, so without this a quick scan right after a large
+tag write checks every file again.
 """
 
 from __future__ import annotations

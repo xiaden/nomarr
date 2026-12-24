@@ -1,8 +1,8 @@
 """Fused pipeline graph vs the current analysis path: same outputs? faster? Writes nothing.
 
-The current path is what the app runs: GPU log-mel, extract_patches, the backbone session, each head session,
-patch_loudness_db. The pipeline must give the same embeddings, loudness and head scores (to float32 rounding),
-including for a song long enough to run in several blocks.
+The current path is what the app runs: GPU log-mel, extract_patches, the backbone session, each head
+session, patch_loudness_db. The pipeline must give the same embeddings, loudness and head scores (to
+float32 rounding), including for a song long enough to run in several blocks.
 
 Run in the app image with the GPU and the built graphs:
     docker run --rm --device nvidia.com/gpu=all --entrypoint python3 -w /tmp \

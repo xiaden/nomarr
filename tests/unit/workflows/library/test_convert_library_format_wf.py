@@ -8,7 +8,6 @@ changed on disk since the last scan is skipped; a song another worker holds is l
 and every claim taken is released. The converter writes the song's ``nom:`` tags into the new file
 itself and marks it written, so a converted song needs no second tag write; the source and
 re-acquire reason go on the song row, never into the file.
-
 """
 
 from __future__ import annotations
@@ -170,9 +169,7 @@ def test_only_a_file_put_in_place_queues_its_folder_for_lidarr(library_root: Pat
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 def test_when_the_database_move_fails_the_original_stays(library_root: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """A failure is logged with its path and reason, not only kept for the end-of-run result.
-
-    """
+    """A failure is logged with its path and reason, not only kept for the end-of-run result."""
     db = _db([_song(library_root, "Band/a.flac")], move_ok=False)
 
     with caplog.at_level(logging.WARNING, logger="nomarr.workflows.library.convert_library_format_wf"):
@@ -192,8 +189,8 @@ def test_when_the_database_move_fails_the_original_stays(library_root: Path, cap
 def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library_root: Path) -> None:
     """a.flac and a.mp3 both map to a.opus: the first is converted, the second is left as it is.
 
-    The workers check the target in parallel, so both can pass; the second must not replace the first one's
-    file, nor delete it in its cleanup when its move hits the unique path.
+    The workers check the target in parallel, so both can pass; the second must not replace the first
+    one's file, nor delete it in its cleanup when its move hits the unique path.
     """
     _ffmpeg(
         "-i", str(library_root / "Band/a.flac"), "-c:a", "libmp3lame", "-b:a", "128k", str(library_root / "Band/a.mp3")
@@ -231,8 +228,8 @@ def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library
 def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
     """A claim or read error in one song's preparation fails that song; the others still convert.
 
-    An exception in preparation must not escape the job loop and leave the in-flight songs' claims and temp
-    files behind.
+    An exception in preparation must not escape the job loop and leave the in-flight songs' claims
+    and temp files behind.
     """
     db = _db([_song(library_root, "Band/a.flac"), _song(library_root, "Band/b.mp3")])
     real = db.app.add_claim.side_effect
@@ -334,9 +331,9 @@ def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeyp
 def test_a_restart_leaves_out_songs_an_earlier_run_converted(
     library_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: a restarted run starts where the last one stopped. A song already in the target format with a
-    # conversion record is counted as "already Opus" without being claimed or opened, and the progress total
-    # counts only the songs still to look at.
+    # Spec: a restarted run starts where the last one stopped. A song already in the target format with
+    # a conversion record is counted as "already Opus" without being claimed or opened, and the progress
+    # total counts only the songs still to look at.
     songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/c.opus")]
     db = _db(songs)
     db.library.list_assessed_paths.return_value = {"Band/c.opus"}

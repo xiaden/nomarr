@@ -290,8 +290,8 @@ class TestApplyCalibrationWorkflow:
     ) -> None:
         """Moods that reached the database leave their files stale, so those files are queued at once.
 
-        If the hash flush fails and the queueing is skipped, a retry sees the moods as unchanged and the files
-        keep their old moods for good.
+        If the hash flush fails and the queueing is skipped, a retry sees the moods as unchanged and
+        the files keep their old moods for good.
         """
         changed = _song_identity(1)
         db = MagicMock()
@@ -388,7 +388,6 @@ class TestApplyCalibrationWorkflow:
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     @pytest.mark.proves("No further item is started")
     def test_a_stopped_apply_saves_the_files_finished_and_skips_the_rest(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """See the record this names."""
         import threading
 
         db = MagicMock()

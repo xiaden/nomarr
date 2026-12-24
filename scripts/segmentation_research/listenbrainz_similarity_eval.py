@@ -1,7 +1,7 @@
 """Do whole-song or section rankings agree more with what ListenBrainz listeners play together?
 
-The seeds' artist and title are sent to ListenBrainz with the user's API token. Never print or store the
-token.
+The seeds' artist and title are sent to ListenBrainz with the user's API token. Never print or store
+the token.
 
 Ground truth: ListenBrainz's similar recordings, computed from real listening sessions
 (labs.api.listenbrainz.org, algorithm ``ALGORITHM``, up to 100 per recording). For random

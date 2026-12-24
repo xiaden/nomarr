@@ -422,7 +422,8 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
 def test_hidden_gems_leaves_out_discovery_songs() -> None:
     """Requirement: Hidden Gems never repeats a song Discovery picked.
 
-    Spec: the two playlists do not open with the same tracks; copies of a Discovery song are left out too.
+    Spec: the two playlists do not open with the same tracks; copies of a Discovery song are left
+    out too.
     """
     ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
     gems_search = [[_make_result(10), _make_result(11), _make_result(12)], [_make_result(13)]]
@@ -476,7 +477,8 @@ def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
 def test_discovery_keeps_one_copy_of_each_song() -> None:
     """Requirement: a playlist holds one copy of a song, the best-ranked one.
 
-    Spec: same title + artist repeats are removed, so duplicate library files do not land back to back.
+    Spec: same title + artist repeats are removed, so duplicate library files do not land back to
+    back.
     """
     ctx = _make_ctx(max_songs=10)
     db = _make_db(
@@ -659,9 +661,7 @@ def _genre_case(artist_of: dict[int, str], max_songs: int) -> list[str]:
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mix_spreads_out_an_artists_songs() -> None:
-    """Requirement: a genre mix re-ranks by artist (artist_rerank_comp), default step 0.18 of the length.
-
-    """
+    """Requirement: a genre mix re-ranks by artist (artist_rerank_comp), default step 0.18 of the length."""
     # Ranked: 10 songs by Big first, then 110 songs by 110 different artists.
     artist_of = {1000 + i: "Big" for i in range(10)}
     artist_of.update({1010 + i: f"Artist {i}" for i in range(GENRE_MIN_SONGS + 10)})
@@ -678,9 +678,7 @@ def test_genre_mix_spreads_out_an_artists_songs() -> None:
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_genre_mix_of_one_artist_still_fills() -> None:
-    """Requirement: re-ranking drops nothing: a genre held by one artist still fills, in rank order.
-
-    """
+    """Requirement: re-ranking drops nothing: a genre held by one artist still fills, in rank order."""
     artist_of = {1000 + i: "Solo" for i in range(GENRE_MIN_SONGS + 10)}
 
     file_ids = _genre_case(artist_of, max_songs=20)
@@ -717,8 +715,8 @@ def test_genre_below_min_songs_is_skipped() -> None:
 def test_genre_mixes_are_one_per_family() -> None:
     """Requirement: genre tags of one family make one mix, named after the family (genre_family_comp).
 
-    Without families, death metal, heavy metal, melodic death metal, metal, power metal and symphonic metal
-    each get a mix.
+    Without families, death metal, heavy metal, melodic death metal, metal, power metal and symphonic
+    metal each get a mix.
     """
     played = [1, 2, 3, 4]
     played_tokens = [_token_for(fid) for fid in played]

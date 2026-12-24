@@ -131,9 +131,7 @@ def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, se
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
 @pytest.mark.proves("the rebuild drops such copies before it starts and again if it fails")
 def test_a_rebuild_drops_the_invalid_copy_an_interrupted_rebuild_left(db, seed_data) -> None:
-    """A failed rebuild leaves an invalid ``ix_embeddings_cold_hnsw_effnet_ccnew`` behind (164 MB on a large
-    library).
-    """
+    """A failed rebuild leaves an invalid ``ix_embeddings_cold_hnsw_effnet_ccnew`` behind (164 MB on a large library)."""
     repo = db._vector_repo
     song_ids = [repo._resolve_song_storage_id(song) for song in seed_data["song_identities"]][:2]
     leftover = "ix_embeddings_cold_hnsw_bb_leftover_ccnew"

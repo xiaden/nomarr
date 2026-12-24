@@ -1,6 +1,4 @@
-"""Song path and alchemy edge cases: storage-precision cancellation, opposite ends, smoothing that gets worse, ef_search.
-
-"""
+"""Song path and alchemy edge cases: storage-precision cancellation, opposite ends, smoothing that gets worse, ef_search."""
 
 from __future__ import annotations
 

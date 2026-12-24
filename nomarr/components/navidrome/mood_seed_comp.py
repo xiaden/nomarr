@@ -1,8 +1,8 @@
 """Pick a mood mix's seed from a user's recent listening, per mood.
 
-Each mood is seeded from recent listening instead of one rotating track. About 3 plays decide when a window
-holds enough, 4 weeks cap how far it widens, plays carry a fading weight, and songs from last night's mix stay
-eligible as seeds so a liked mix reinforces itself. The 1-week half-life is a setting
+Each mood is seeded from recent listening instead of one rotating track. About 3 plays decide when a
+window holds enough, 4 weeks cap how far it widens, plays carry a fading weight, and songs from last
+night's mix stay eligible as seeds so a liked mix reinforces itself. The 1-week half-life is a setting
 (``mood_mix_half_life_days``).
 
 Rule, for one mood, over the songs that carry it (the mood mix candidate gate):

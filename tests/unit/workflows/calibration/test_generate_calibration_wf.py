@@ -95,8 +95,8 @@ class TestGenerateHistogramCalibration:
 @pytest.mark.mocked
 @pytest.mark.parametrize(("previous", "requeued"), [("gv-old", True), ("gv-1", False)])
 def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: bool) -> None:
-    """A new global version sends calibrated songs back to not_calibrated so apply re-decides them; an
-    unchanged version leaves them.
+    """A new global version sends calibrated songs back to not_calibrated so apply re-decides them;
+    an unchanged version leaves them.
     """
     db = MagicMock()
     db.ml.get_model_by_path.return_value = MagicMock(id="model-1")
@@ -123,7 +123,6 @@ def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: b
 @pytest.mark.mocked
 @pytest.mark.proves("No further item is started")
 def test_a_stopped_generation_starts_no_further_head_and_keeps_the_ones_done() -> None:
-    """See the record this names."""
     import threading
 
     db = MagicMock()

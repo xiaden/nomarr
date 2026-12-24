@@ -1,8 +1,8 @@
 """Which class each head's "x% <class>" share reads.
 
-The two classes of a head are not independent: not_happy is happy inverted. So each two-class head gets one
-share, for one class: "this song is 38% happy". The other class is that share's complement in meaning, never a
-second independent number.
+The two classes of a head are not independent: not_happy is happy inverted. So each two-class head
+gets one share, for one class: "this song is 38% happy". The other class is that share's complement
+in meaning, never a second independent number.
 
 Keyed by model stem; the class is an output index (a label renamed by hand still points
 at the same output). The mood index and the research scripts read the classes.

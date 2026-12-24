@@ -1,10 +1,10 @@
 """Per-patch deltas between FP16 and float32 backbones: bounded, or growing somewhere? Writes nothing.
 
-For every patch of a sample of songs, compares the FP16 (+ channels-last) backbone with the float32 one (TF32
-off) on the same patches: embedding relative L2 and cosine distance, and the largest head-score change.
-TF32-vs-float32 is reported the same way as the yardstick (the stored library was computed with TF32). Deltas
-are broken down by patch loudness, position in the song and song length, and the worst patches are listed, to
-see whether FP16's error stays bounded or grows somewhere.
+For every patch of a sample of songs, compares the FP16 (+ channels-last) backbone with the float32
+one (TF32 off) on the same patches: embedding relative L2 and cosine distance, and the largest
+head-score change. TF32-vs-float32 is reported the same way as the yardstick (the stored library was
+computed with TF32). Deltas are broken down by patch loudness, position in the song and song length,
+and the worst patches are listed, to see whether FP16's error stays bounded or grows somewhere.
 
 Run in the app image with the GPU (needs `onnx` on PYTHONPATH for the musicnn rewrite):
     docker run --rm --device nvidia.com/gpu=all --entrypoint python3 -w /tmp \

@@ -141,9 +141,7 @@ class TestFileSystemList:
         config: dict[str, object],
         tmp_path_factory: TempPathFactory,
     ) -> None:
-        """A folder that no longer exists is 404, not the traversal 400 (#198).
-
-        """
+        """A folder that no longer exists is 404, not the traversal 400 (#198)."""
         config["library_root"] = str(tmp_path_factory.mktemp("fs-root-vanished"))
 
         response = client.get("/api/web/file-system/list", params={"path": "gone-album"})

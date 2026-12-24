@@ -1,10 +1,10 @@
 """Shipped (Conv -> MatMul patched) musicnn vs Essentia's original ONNX, on this GPU.
 
-scripts/tools/patch_musicnn_conv.py replaced conv2d_3 with a Gather + MatMul decomposition because cuDNN had
-no engine for that Conv on Turing (SM 7.5). The batch benchmark found musicnn flat at ~17 songs/s at every
-batch size and out of memory at 256 (a 2.3 GB buffer), the decomposition's window copy. This times both models
-on the same real patches and compares the embedding Nomarr stores, so the original can only replace the
-patched one if the stored embeddings stay valid.
+scripts/tools/patch_musicnn_conv.py replaced conv2d_3 with a Gather + MatMul decomposition because
+cuDNN had no engine for that Conv on Turing (SM 7.5). The batch benchmark found musicnn flat at ~17
+songs/s at every batch size and out of memory at 256 (a 2.3 GB buffer), the decomposition's window
+copy. This times both models on the same real patches and compares the embedding Nomarr stores, so
+the original can only replace the patched one if the stored embeddings stay valid.
 
 Writes nothing. Run in the app image with the GPU:
     docker run --rm --device nvidia.com/gpu=all --entrypoint python3 -w /app \

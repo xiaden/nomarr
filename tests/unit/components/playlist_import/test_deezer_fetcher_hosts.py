@@ -38,9 +38,7 @@ def _redirects(monkeypatch: pytest.MonkeyPatch, chain: dict[str, str]) -> list[s
 @pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
 @pytest.mark.proves("every hop must be deezer.com or a subdomain of it")
 def test_short_link_follows_deezer_hops_to_a_numeric_playlist(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Spec: each hop is HTTPS on deezer.com or a subdomain, and the end URL yields its numeric playlist id.
-
-    """
+    """Spec: each hop is HTTPS on deezer.com or a subdomain, and the end URL yields its numeric playlist id."""
     fetched = _redirects(
         monkeypatch,
         {
@@ -65,9 +63,7 @@ def test_short_link_follows_deezer_hops_to_a_numeric_playlist(monkeypatch: pytes
 )
 @pytest.mark.proves("every hop must be deezer.com or a subdomain of it, with no credentials or port")
 def test_short_link_redirect_outside_deezer_is_refused_unfetched(monkeypatch: pytest.MonkeyPatch, target: str) -> None:
-    """Spec: a hop outside Deezer (other host, plain HTTP, credentials or port) is refused before it is fetched.
-
-    """
+    """Spec: a hop outside Deezer (other host, plain HTTP, credentials or port) is refused before it is fetched."""
     fetched = _redirects(monkeypatch, {"https://link.deezer.com/s/abc": target})
     with pytest.raises(deezer.DeezerFetchError):
         deezer.resolve_short_link("https://link.deezer.com/s/abc")
@@ -77,9 +73,7 @@ def test_short_link_redirect_outside_deezer_is_refused_unfetched(monkeypatch: py
 @pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
 @pytest.mark.proves("more redirects than DEEZER_MAX_REDIRECTS")
 def test_short_link_redirect_loop_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Spec: more than the allowed number of redirects is refused.
-
-    """
+    """Spec: more than the allowed number of redirects is refused."""
     fetched = _redirects(
         monkeypatch,
         {
@@ -103,9 +97,7 @@ def test_short_link_redirect_loop_is_refused(monkeypatch: pytest.MonkeyPatch) ->
 )
 @pytest.mark.proves("an end URL without a numeric playlist id is refused")
 def test_short_link_without_numeric_playlist_id_is_refused(monkeypatch: pytest.MonkeyPatch, end: str) -> None:
-    """Spec: an end URL without a numeric playlist id is refused.
-
-    """
+    """Spec: an end URL without a numeric playlist id is refused."""
     _redirects(monkeypatch, {"https://link.deezer.com/s/abc": end})
     with pytest.raises(deezer.DeezerFetchError):
         deezer.resolve_short_link("https://link.deezer.com/s/abc")
@@ -119,9 +111,7 @@ def test_short_link_without_numeric_playlist_id_is_refused(monkeypatch: pytest.M
 def test_non_numeric_playlist_id_is_refused_before_any_request(
     monkeypatch: pytest.MonkeyPatch, playlist_id: str
 ) -> None:
-    """Spec: the playlist id in https://api.deezer.com/playlist/{id} must be all digits.
-
-    """
+    """Spec: the playlist id in https://api.deezer.com/playlist/{id} must be all digits."""
 
     def get(*_args: Any, **_kwargs: Any) -> requests.Response:
         raise AssertionError("no request may be made")
@@ -134,9 +124,7 @@ def test_non_numeric_playlist_id_is_refused_before_any_request(
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
 @pytest.mark.proves("a redirect is followed only to a host the source allows.")
 def test_api_redirect_is_not_followed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Spec: a redirect from the Deezer API is not followed.
-
-    """
+    """Spec: a redirect from the Deezer API is not followed."""
     calls: list[str] = []
 
     def get(url: str, **kwargs: Any) -> requests.Response:

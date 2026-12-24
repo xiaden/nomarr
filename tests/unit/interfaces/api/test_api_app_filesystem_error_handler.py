@@ -92,9 +92,7 @@ def test_filesystem_error_handler_message_is_generic_and_omits_fact_details() ->
 
 @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
 def test_unhandled_exception_body_hides_the_message() -> None:
-    """Spec: SECURITY (release review): a 500 never echoes the exception text (paths, SQL, internals).
-
-    """
+    """Spec: SECURITY (release review): a 500 never echoes the exception text (paths, SQL, internals)."""
     handler = api_app.exception_handlers[Exception]
     response = asyncio.run(handler(MagicMock(), RuntimeError("secret /data/path SELECT * FROM t")))
     assert response.status_code == 500

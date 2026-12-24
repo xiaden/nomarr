@@ -1,8 +1,8 @@
 """A rescan of a modified file keeps the song's fingerprint and first-seen time.
 
 A rescan that writes every payload column on conflict, including ``chromaprint=None`` and a new
-``created_at``, erases the fingerprint that move detection and external-change checks compare against at every
-tag edit made outside Nomarr.
+``created_at``, erases the fingerprint that move detection and external-change checks compare
+against at every tag edit made outside Nomarr.
 """
 
 from __future__ import annotations

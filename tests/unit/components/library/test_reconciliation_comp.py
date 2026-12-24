@@ -125,8 +125,8 @@ class TestSetFileWritten:
     def test_an_edit_during_the_write_keeps_the_song_queued(self) -> None:
         """The file holds the tags it was written from; a newer edit is still owed a write.
 
-        A Curate edit landing during a slow NAS write must not be marked written, or it never reaches the
-        file.
+        A Curate edit landing during a slow NAS write must not be marked written, or it never
+        reaches the file.
         """
         mock_db = _make_mock_db()
         identity = _identity("song-123.mp3")

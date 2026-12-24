@@ -1,6 +1,4 @@
-"""Seasonal songs in personal playlists: left out of everyday mixes, and the only songs of a season's mix.
-
-"""
+"""Seasonal songs in personal playlists: left out of everyday mixes, and the only songs of a season's mix."""
 
 from __future__ import annotations
 

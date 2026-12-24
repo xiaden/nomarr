@@ -1,10 +1,10 @@
 """Mood weight against sound, judged by Deezer playlists made for a mood (continuous values only).
 
-Tests the other use of section moods, matching a seed's mood shape (deezer_mood_sections.py tests raw section
-moods). Same method as mood_weight_sweep_aotm.py, with Deezer mood playlists (deezer_mood_counts.py: kept only
-as which library recordings shared a playlist, and the playlist's mood terms) as ground truth. Only raw
-continuous scores are used: section sound transport and the 1-D transport of section mood scores. No shares,
-tiers or cut-offs.
+Tests the other use of section moods, matching a seed's mood shape (deezer_mood_sections.py tests
+raw section moods). Same method as mood_weight_sweep_aotm.py, with Deezer mood playlists
+(deezer_mood_counts.py: kept only as which library recordings shared a playlist, and the playlist's
+mood terms) as ground truth. Only raw continuous scores are used: section sound transport and the
+1-D transport of section mood scores. No shares, tiers or cut-offs.
 
 For each mood, seeds are library recordings that share at least one of that mood's playlists with
 at least ``MIN_TRUTH`` library recordings by other artists (a random ``MAX_SEEDS`` when there are

@@ -1,6 +1,4 @@
-"""Removing duplicate copies never takes the kept file with it, on real files.
-
-"""
+"""Removing duplicate copies never takes the kept file with it, on real files."""
 
 from __future__ import annotations
 

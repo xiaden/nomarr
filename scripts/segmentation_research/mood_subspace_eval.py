@@ -1,9 +1,9 @@
 """Mood-head subspace similarity: "happy, but a different happy" against "the same happy" (pre-registered).
 
-Compares the mood subspaces of two songs with each other instead of averaging them, which tells "happy, but
-differently" from "happy in the same way". Follows mood_head_units.py, which found the 100 per-unit
-contributions of each musicnn mood head are rich (12-14 principal components for 90% of variance, no dead
-units).
+Compares the mood subspaces of two songs with each other instead of averaging them, which tells
+"happy, but differently" from "happy in the same way". Follows mood_head_units.py, which found the
+100 per-unit contributions of each musicnn mood head are rich (12-14 principal components for 90% of
+variance, no dead units).
 
 Each musicnn mood head is 200 -> dense 100 + ReLU -> dense 2 -> softmax. For a patch embedding ``e``:
 ``h = relu(e W1 + b1)``, ``v = W2[:, mood] - W2[:, not_mood]``, and the 100 contributions

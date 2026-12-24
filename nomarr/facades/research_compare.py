@@ -1,7 +1,7 @@
 """Blind comparison: the same playlist with section similarity and without.
 
-No human playlists or useful scrobbles exist to judge by, so the listener is the judge: a playlist made with
-section embeddings against the same playlist without them.
+No human playlists or useful scrobbles exist to judge by, so the listener is the judge: a playlist
+made with section embeddings against the same playlist without them.
 
 Each trial picks a random seed song and backbone. One playlist ranks songs by today's
 whole-song vector search (the cold-tier index Nomarr uses for similar tracks); the other

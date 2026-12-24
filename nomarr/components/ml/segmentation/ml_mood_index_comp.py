@@ -1,8 +1,8 @@
 """Each song's mood, as a whole and section by section, for the mood experiments.
 
-Whole-song and section embeddings perform about the same, so segments are only better if the segmented head
-scores tell songs apart. The blind test asks which song fits a mood playlist better, unseeded, and seeded with
-a song whose mood the candidates should share.
+Whole-song and section embeddings perform about the same, so segments are only better if the
+segmented head scores tell songs apart. The blind test asks which song fits a mood playlist better,
+unseeded, and seeded with a song whose mood the candidates should share.
 
 For every processed song, from its stored musicnn head streams (calibrated exactly as the mood
 tags are) and its musicnn sections (``load_patch_sections``):

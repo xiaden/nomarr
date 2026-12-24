@@ -1,9 +1,10 @@
 """Decoding a song must not leave memory behind.
 
-AudioLoader reads packets until one belongs to the audio stream; it overwrote every other stream's packet
-without freeing it, so an m4a's embedded cover art (often 50-500 KB) leaked on every decode (measured with
-valgrind, build_resources/essentia). The scan decodes each new file to fingerprint it, so the leak grew with
-the library. The fixed AudioLoader frees a skipped packet before reading the next.
+AudioLoader reads packets until one belongs to the audio stream; it overwrote every other stream's
+packet without freeing it, so an m4a's embedded cover art (often 50-500 KB) leaked on every decode
+(measured with valgrind, build_resources/essentia). The scan decodes each new file to fingerprint
+it, so the leak grew with the library. The fixed AudioLoader frees a skipped packet before reading
+the next.
 
 Runs only where Essentia and ffmpeg are installed (the container images).
 """

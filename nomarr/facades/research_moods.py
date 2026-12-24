@@ -1,7 +1,7 @@
 """Mood duels: does mood read section by section beat mood read over the whole song?
 
-Whole-song and section embeddings are near equal, so segments are only better if the segmented head scores
-tell songs apart; and playlists for the Navidrome plugin are made by mood. Two kinds of duel:
+Whole-song and section embeddings are near equal, so segments are only better if the segmented head
+scores tell songs apart; and playlists for the Navidrome plugin are made by mood. Two kinds of duel:
 
 - ``unseeded``: "Which fits a {mood} playlist better?" Whole-song ranks songs by their
   whole-song score for the mood; sections rank them by their share of the song in the mood
@@ -43,9 +43,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Paused: both kinds rest on the share's unvalidated 0.75 cut-off (the unseeded pick is the share's; seeded
-# seeds and candidates are filtered by it), so votes would test the share tag, not segmentation. To be
-# redesigned on raw section scores.
+# Paused: both kinds rest on the share's unvalidated 0.75 cut-off (the unseeded pick is the share's;
+# seeded seeds and candidates are filtered by it), so votes would test the share tag, not
+# segmentation. To be redesigned on raw section scores.
 PAUSED = (
     "Mood duels are paused: they read mood through the share's cut-off, which is itself being decided. "
     "They will return rebuilt on raw section scores."

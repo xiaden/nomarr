@@ -1,7 +1,7 @@
 """Two workers claiming the same song at once: one wins, the other is told no.
 
-With two workers, both can discover the same song; the loser's claim must not raise a unique-key error that
-kills the worker. ``add_claim`` promises ``False`` on contention.
+With two workers, both can discover the same song; the loser's claim must not raise a unique-key
+error that kills the worker. ``add_claim`` promises ``False`` on contention.
 """
 
 from __future__ import annotations

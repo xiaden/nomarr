@@ -1,8 +1,8 @@
 """Can transport similarity rerank the cheap matcher's candidates, or must it score everything?
 
-Optimal-transport song similarity, stored per backbone once the parameters are right. Scoring every song by
-transport is costly, so the plan is to rerank the cheap two-way best match's top candidates. This measures, on
-random seeds from the cached section index:
+Optimal-transport song similarity, stored per backbone once the parameters are right. Scoring every
+song by transport is costly, so the plan is to rerank the cheap two-way best match's top candidates.
+This measures, on random seeds from the cached section index:
 
 - recall: share of full transport's top 100 that the cheap top N contains (N = 1000/2000/4000)
 - difference: overlap of transport's top 100 with the cheap matcher's top 100

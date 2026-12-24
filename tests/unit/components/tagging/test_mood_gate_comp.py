@@ -3,7 +3,6 @@
 Proves that the gate reads the label the tagger registered for the mood head's mood class (not a guessed
 word), from the inclusive ``nom:mood-regular`` tier (regular or stronger), by exact value ("Happy" never
 matches "Not happy"), and reports an unknown label instead of guessing.
-
 """
 
 from __future__ import annotations

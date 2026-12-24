@@ -1,8 +1,8 @@
 """The mood index: each song's mood as a whole and section by section, as the mood tags read it.
 
-Blind mood duels compare mood read over the whole song with mood read by section, unseeded and seeded. The
-index must give the whole-song score, the share exactly as the share computation gives it, and section
-profiles that match songs whose moods lean the same way.
+Blind mood duels compare mood read over the whole song with mood read by section, unseeded and
+seeded. The index must give the whole-song score, the share exactly as the share computation gives
+it, and section profiles that match songs whose moods lean the same way.
 """
 
 from __future__ import annotations

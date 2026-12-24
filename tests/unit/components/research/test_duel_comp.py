@@ -1,8 +1,8 @@
 """Duel picks: the songs where the two methods disagree most, near the top of each ranking.
 
-Each method's pick is, among its own best ``top`` songs, the one the other method ranks lowest (absent from
-its ranking counts as lowest). The seed, the seed's recording and repeated recordings never appear, and the
-picks differ.
+Each method's pick is, among its own best ``top`` songs, the one the other method ranks lowest
+(absent from its ranking counts as lowest). The seed, the seed's recording and repeated recordings
+never appear, and the picks differ.
 """
 
 from __future__ import annotations
@@ -55,7 +55,6 @@ def test_rankings_with_a_single_shared_song_cannot_make_a_duel() -> None:
 @pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
 def test_a_top_pick_is_each_methods_best_song_outside_the_others_top_depth() -> None:
-    """See the record this names."""
     sections = ["seed", "both", "s1", "s2", "w1"]
     whole = ["both", "w1", "s2", "w2", "s1"]
     by_sections, by_whole = pick_top_duel(sections, whole, exclude="seed", recording=_rec, depth=3)  # type: ignore[misc]

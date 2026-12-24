@@ -1,7 +1,7 @@
 """Spec: one artist rule for every playlist and mix, rank-based re-ranking.
 
-Re-ranking moves an artist's further songs down the list instead of capping them, in every playlist type, with
-the step adjustable in Settings.
+Re-ranking moves an artist's further songs down the list instead of capping them, in every playlist
+type, with the step adjustable in Settings.
 
 | Requirement | Test |
 |---|---|

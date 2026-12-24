@@ -1,6 +1,4 @@
-"""The file names of Nomarr's tags are decided from the registered heads.
-
-"""
+"""The file names of Nomarr's tags are decided from the registered heads."""
 
 from __future__ import annotations
 

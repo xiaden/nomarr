@@ -1,7 +1,7 @@
 """Saving a head's thresholds re-decides every song's tiers from stored head streams.
 
-Thresholds belong to a classifier and are tunable in Research; calibration changes need no rescan (head
-streams are written on ML analysis only).
+Thresholds belong to a classifier and are tunable in Research; calibration changes need no rescan
+(head streams are written on ML analysis only).
 """
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
 """Does mood read by section (share) or over the whole song better match how people file songs by mood?
 
-INVALID as a test of segmentation: the segmented reading here is the share, which cuts section scores at the
-unvalidated 0.75 "regular" cut-off (57% of songs tie at share 0 on aggressive), so the result (whole beat
-share on all six moods) tests the share tag, not segmenting. Kept only as a record; the segmentation question
-is deezer_mood_sections.py (raw section scores).
+INVALID as a test of segmentation: the segmented reading here is the share, which cuts section
+scores at the unvalidated 0.75 "regular" cut-off (57% of songs tie at share 0 on aggressive), so the
+result (whole beat share on all six moods) tests the share tag, not segmenting. Kept only as a
+record; the segmentation question is deezer_mood_sections.py (raw section scores).
 
 Mood ground truth from Deezer playlists made for a mood, kept only as counts about the library
 (deezer_mood_counts.py: 18,948 playlists, plain and genre-paired terms).

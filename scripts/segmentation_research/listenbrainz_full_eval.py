@@ -1,8 +1,8 @@
 """Whole-song vs section rankings against ListenBrainz co-listening, for every usable library seed.
 
-Follows the 1,000-seed run (listenbrainz_similarity_eval.py): lists of 100 are compared with lists of 100,
-over every song ListenBrainz knows. ListenBrainz's similar lists hold the seed's artist in 1% of lists, 0.5%
-of entries, so the seed's artist is left out of both methods' rankings as well.
+Follows the 1,000-seed run (listenbrainz_similarity_eval.py): lists of 100 are compared with lists
+of 100, over every song ListenBrainz knows. ListenBrainz's similar lists hold the seed's artist in
+1% of lists, 0.5% of entries, so the seed's artist is left out of both methods' rankings as well.
 
 Ground truth: the harvested store (listenbrainz_harvest.py): for each library recording, the
 recordings ListenBrainz listeners play with it (session-based, up to 100), matched back to the
