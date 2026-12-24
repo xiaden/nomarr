@@ -7,7 +7,7 @@ the background scan workflow runs. Both scan workflows historically resolved the
 library and validated its filesystem root *before* entering their failure-handling
 ``try/except``. A preflight failure (unmounted/inaccessible root, or a library
 deleted between admission and worker execution) therefore bypassed the cleanup
-that resets ``scan_state`` to ``not_scanned``, violating ASR-0004.
+that resets ``scan_state`` to ``not_scanned``.
 
 These tests assert that a preflight failure still reaches the cleanup boundary
 and resets the scan axis to ``not_scanned``.

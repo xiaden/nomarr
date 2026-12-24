@@ -89,7 +89,7 @@ def compute_work_status(
 
     # Active (in-progress) pole per axis. Any library in one of these poles
     # means user-visible work is underway (scan, ML inference, calibration, or
-    # tag writing), so the frontend must keep fast-polling (ASR-0006).
+    # tag writing), so the frontend must keep fast-polling.
     _active_axis_poles = {
         SCAN_STATE_FIELD: SCAN_IN_PROGRESS,
         ML_STATE_FIELD: ML_IN_PROGRESS,

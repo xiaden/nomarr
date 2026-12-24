@@ -1,8 +1,14 @@
-"""Snapshot the Large Luigi records the tests name into tests/specs.json.
+"""Copy Nomarr's records out of Large Luigi into the repository.
 
-The spec check (tests/spec_check.py) runs offline, in a checkout and in the image's
-test stage, so it reads this snapshot instead of asking Large Luigi. Run this after
-tagging a test with a new record, or when a record changes:
+Two copies are written:
+
+- ``tests/specs.json``: the records the tests name. The spec check (tests/spec_check.py)
+  runs offline, in a checkout and in the image's test stage, so it reads this snapshot.
+- ``docs/specifications/``: every record of Nomarr as Markdown, for people without
+  Large Luigi: the requirements in one file, and the intents and specifications by area,
+  each with the requirements it serves and the test files that prove it.
+
+Run this after tagging a test with a new record, or when a record changes:
 
     LUIGI_SERVICE_URL=http://luigi:3000 LUIGI_AGENT_ACCESS_TOKEN_FILE=/path/to/key \\
         python3 scripts/tools/export_specs.py
@@ -10,21 +16,17 @@ tagging a test with a new record, or when a record changes:
 The variables are the ones the Large Luigi agent plugins use; LUIGI_AGENT_ACCESS_TOKEN
 works too. A named record that Large Luigi does not have, or that is no longer
 active, fails the export and is listed.
-
-``--markdown PATH`` also writes the records in full, for people: each record's
-title, kind, id, text, and the test files that evidence it. A release attaches it
-so anyone can read what the release is tested against without Large Luigi.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
 import subprocess
 import sys
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +34,28 @@ SNAPSHOT = ROOT / "tests" / "specs.json"
 # Any quoted record id, so an id kept in a constant and passed to mark.spec is found too.
 PY_TAG = re.compile(r"""["'](\d{8}-\d{6}-[a-z0-9-]+)["']""")
 TS_TAG = re.compile(r"//\s*Spec:\s*(\S+)")
+SPECIFICATIONS = ROOT / "docs" / "specifications"
+# Area file, its title, and the words of a path that put a record there. A record's paths are its scopes,
+# or else the tests that prove it; the area most of them match gets the record, the earlier one on a tie.
+# A record whose paths match none goes by its own name, then by the records it is linked to.
+AREAS = (
+    ("playlists", "Playlists and Navidrome", r"navidrome|playlist|mood_mix|song_mix|season"),
+    ("research", "Research", r"research|segmentation|section_|head_share"),
+    ("curate", "Curate: tags, formats, duplicates, Lidarr", r"tagging|curat|genre|duplicate|conver|lidarr|tag_"),
+    ("explore", "Search, similarity and the library map", r"vector|vibe|text_search|library_map|neighbour|analytics"),
+    ("analysis", "Analysis and calibration", r"/ml/|ml_|calibration|processing|vram|gpu"),
+    ("library", "Library, scans and files", r"library|scan|metadata|watcher|files_helper|fs_"),
+    ("workers", "Workers and background jobs", r"worker|health|background|pipeline|restart|memory"),
+    ("interface", "The web pages", r"^ui/"),
+    (
+        "api",
+        "API, sign-in and settings",
+        r"interfaces|auth|config|secret|throttle|preferences|password|sign-in|openapi",
+    ),
+    ("storage", "Storage", r"persistence|alembic|database|pg_"),
+    ("build", "Build, release and tests", r"^docker|^tests|^scripts|^ui-code|^the-test-run|^every-nomarr-test"),
+)
+KINDS = {"ASR": "Requirement", "CSR": "Intent", "SPEC": "Specification"}
 
 
 def named_ids() -> dict[str, list[str]]:
@@ -45,29 +69,73 @@ def named_ids() -> dict[str, list[str]]:
     return {stable_id: sorted(files) for stable_id, files in found.items()}
 
 
-def write_markdown(path: Path, records: dict[str, dict], evidence: dict[str, list[str]]) -> None:
-    head = subprocess.run(
-        ["git", "-C", str(ROOT), "rev-parse", "--short=8", "HEAD"], check=True, capture_output=True, text=True
-    ).stdout.strip()
-    lines = [
-        "# Nomarr specifications",
+def _area(paths: list[str]) -> str | None:
+    """The area most of the *paths* belong to, or None when none of them says."""
+    votes = Counter(key for path in paths for key in [_first_area(path)] if key)
+    order = [key for key, _, _ in AREAS]
+    return min(votes, key=lambda key: (-votes[key], order.index(key))) if votes else None
+
+
+def _first_area(path: str) -> str | None:
+    return next((key for key, _, words in AREAS if re.search(words, path)), None)
+
+
+def write_markdown(folder: Path, records: dict[str, dict], serves: dict[str, list[str]]) -> None:
+    """Write the requirements, one file per area, and an index into *folder*."""
+    evidence = named_ids()
+    home: dict[str, str | None] = {}
+    for key, record in records.items():
+        paths = [str(scope["target"]) for scope in record.get("scopes") or []] or evidence.get(key, [])
+        name = key.split("-", 2)[2]
+        home[key] = "requirements" if record["kind"] == "ASR" else _area(paths) or _area([name])
+    for key in records:
+        near = [home[other] for other in records if other in serves[key] or key in serves[other]]
+        home[key] = home[key] or next((area for area in near if area and area != "requirements"), "build")
+
+    def link(key: str) -> str:
+        return f"[{records[key]['title']}]({home[key]}.md#{key})"
+
+    def entry(key: str) -> list[str]:
+        record = records[key]
+        lines = [f'<a id="{key}"></a>', "", f"## {record['title']}", ""]
+        lines += [f"{KINDS[record['kind']]} `{key}`, version {record['version']}", "", record["content"].strip(), ""]
+        served = [other for other in records if key in serves[other]]
+        if serves[key]:
+            lines += ["Serves:", "", *(f"- {link(other)}" for other in sorted(serves[key])), ""]
+        if served:
+            lines += ["Served by:", "", *(f"- {link(other)}" for other in served), ""]
+        if key in evidence:
+            lines += ["Proven by:", "", *(f"- `{file}`" for file in evidence[key]), ""]
+        return lines
+
+    files = [("requirements", "Requirements", ""), *AREAS]
+    index = [
+        "# Specifications",
         "",
-        f"The {len(records)} recorded specifications and requirements Nomarr's tests evidence, "
-        f"as of commit {head}. Every test names one of these; a test that names none fails the run.",
+        "What Nomarr promises and the choices behind it. A requirement is a condition that holds across the",
+        "application. An intent says what must hold on certain paths and why. A specification is a choice of",
+        "approach that could have been different. Every automated test names one of these and quotes the sentence",
+        "it proves; a test that does not fails the run (see `tests/TEST_STRUCTURE.md`).",
         "",
+        "These files are written by `scripts/tools/export_specs.py` from Large Luigi, where the records are kept.",
+        "Change a record there, not here. Older design decisions are in `artifacts/decisions/`; the ASR numbers",
+        "they mention belong to requirements that these replaced.",
+        "",
+        "| File | Records |",
+        "|---|---|",
     ]
-    for stable_id, record in sorted(records.items(), key=lambda item: (str(item[1].get("kind")), item[0])):
-        lines += [
-            f"## {record.get('title')}",
-            "",
-            f"{record.get('kind')} `{stable_id}`, version {record.get('version')}",
-            "",
-            str(record.get("content") or "").strip(),
-            "",
-            "Evidenced by: " + ", ".join(f"`{file}`" for file in evidence.get(stable_id, [])),
-            "",
-        ]
-    path.write_text("\n".join(lines), encoding="utf-8")
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*.md"):
+        old.unlink()
+    for name, title, _ in files:
+        keys = sorted((key for key in records if home[key] == name), key=lambda key: str(records[key]["title"]).lower())
+        if not keys:
+            continue
+        index.append(f"| [{title}]({name}.md) | {len(keys)} |")
+        lines = [f"# {title}", "", "[All specifications](README.md)", ""]
+        lines += [line for key in keys for line in entry(key)]
+        (folder / f"{name}.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    (folder / "README.md").write_text("\n".join(index) + "\n", encoding="utf-8")
 
 
 def _token() -> str:
@@ -84,13 +152,9 @@ def _remote() -> str:
     ).stdout.strip()
 
 
-def get_record(service: str, token: str, stable_id: str) -> dict | None:
-    body = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {"name": "get_governance_record", "arguments": {"stableId": stable_id}},
-    }
+def ask(service: str, token: str, tool: str, arguments: dict[str, str]) -> object:
+    """The answer of one Large Luigi tool, or None when it refuses or knows no such record."""
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
     request = urllib.request.Request(
         f"{service.rstrip('/')}/mcp",
         data=json.dumps(body).encode(),
@@ -109,41 +173,58 @@ def get_record(service: str, token: str, stable_id: str) -> dict | None:
     result = message.get("result") or {}
     if message.get("error") or result.get("isError"):
         return None
-    text = "".join(part.get("text", "") for part in result.get("content", []))
     try:
-        record = json.loads(text)
+        return json.loads("".join(part.get("text", "") for part in result.get("content", [])))
     except json.JSONDecodeError:
         return None
-    return record if isinstance(record, dict) else None
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--markdown", type=Path, help="also write the records in full to this Markdown file")
-    args = parser.parse_args()
     service = os.environ.get("LUIGI_SERVICE_URL") or sys.exit("set LUIGI_SERVICE_URL")
     token = _token()
-    snapshot: dict[str, dict[str, object]] = {}
-    records: dict[str, dict] = {}
-    missing: list[str] = []
+
+    def active(stable_id: str) -> dict | None:
+        record = ask(service, token, "get_governance_record", {"stableId": stable_id})
+        return record if isinstance(record, dict) and record.get("lifecycle") == "ACTIVE" else None
+
     evidence = named_ids()
-    for stable_id in sorted(evidence):
-        record = get_record(service, token, stable_id)
-        if not record or record.get("lifecycle") != "ACTIVE":
-            missing.append(stable_id)
-            continue
-        records[stable_id] = record
-        snapshot[stable_id] = {
-            "kind": record.get("kind"),
-            "title": record.get("title"),
-            "content": record.get("content"),
-            "version": record.get("version"),
-        }
+    records = {stable_id: record for stable_id in sorted(evidence) if (record := active(stable_id))}
+    missing = sorted(set(evidence) - set(records))
+    snapshot = {
+        stable_id: {field: record.get(field) for field in ("kind", "title", "content", "version")}
+        for stable_id, record in records.items()
+    }
     SNAPSHOT.write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"{len(snapshot)} records -> {SNAPSHOT.relative_to(ROOT)}")
-    if args.markdown:
-        write_markdown(args.markdown, records, evidence)
-        print(f"{len(records)} records in full -> {args.markdown}")
+
+    # The records no test names: those scoped to this repository, and those linked to a record already found.
+    here = Counter(scope["repository_id"] for record in records.values() for scope in record["scopes"])
+    ours = here.most_common(1)[0][0] if here else None
+
+    def add(stable_id: str) -> None:
+        record = None if stable_id in records else active(stable_id)
+        if record and all(scope["repository_id"] == ours for scope in record["scopes"]):
+            records[stable_id] = record
+
+    found = ask(service, token, "search_governance", {"query": ""})
+    for hit in found if isinstance(found, list) else []:
+        if hit["lifecycle"] == "ACTIVE" and hit["stable_id"] not in records:
+            record = active(hit["stable_id"])
+            if record and any(scope["repository_id"] == ours for scope in record["scopes"]):
+                records[hit["stable_id"]] = record
+    serves: dict[str, list[str]] = {}
+    while todo := [stable_id for stable_id in records if stable_id not in serves]:
+        for stable_id in todo:
+            answer = ask(service, token, "list_related_governance", {"stableId": stable_id})
+            related = answer.get("related", []) if isinstance(answer, dict) else []
+            links = [other for other in related if other["relation"] == "SATISFIES" and other["lifecycle"] == "ACTIVE"]
+            for other in links:
+                add(other["stableId"])
+            serves[stable_id] = [
+                o["stableId"] for o in links if o["direction"] == "OUTGOING" and o["stableId"] in records
+            ]
+    write_markdown(SPECIFICATIONS, records, serves)
+    print(f"{len(records)} records -> {SPECIFICATIONS.relative_to(ROOT)}/")
     if missing:
         print("not found or not active:\n  " + "\n  ".join(missing), file=sys.stderr)
         return 1
