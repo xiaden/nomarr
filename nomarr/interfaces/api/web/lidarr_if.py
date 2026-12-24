@@ -32,7 +32,11 @@ class LidarrTestResponse(BaseModel):
 
 class LidarrReacquireRequest(BaseModel):
     song_ids: list[str] = Field(max_length=LIDARR_REACQUIRE_MAX_SONGS)  # nom1 SongLocator tokens
-    force: bool = False  # send again even when the album was already grabbed
+
+
+class LidarrReacquireAllRequest(BaseModel):
+    reason: str = Field(max_length=255)  # the re-acquire group
+    search: str = Field(default="", max_length=200)  # only the group's songs matching this, as in the list
 
 
 class LidarrReacquireResponse(BaseModel):
@@ -41,13 +45,22 @@ class LidarrReacquireResponse(BaseModel):
 
 class LidarrRequestResponse(BaseModel):
     song_id: str
-    outcome: str  # searching, grabbed, queued, no_lossless, not_in_lidarr, failed
+    outcome: str  # searching, grabbed, queued, dropped, no_lossless, other_edition, not_in_lidarr, artist_added, changed, failed
     detail: str | None
     requested_at: int
 
 
-class LidarrRequestsResponse(BaseModel):
-    requests: list[LidarrRequestResponse]
+class LidarrLineResponse(BaseModel):
+    waiting_songs: int
+    waiting_albums: int
+    current: str | None  # the album folder being worked on
+    held: str | None  # why the line is standing still
+    counts: dict[str, int]  # outcome -> songs
+    recent: list[LidarrRequestResponse]  # the latest outcomes, newest first
+
+
+class LidarrLineStopResponse(BaseModel):
+    removed: int
 
 
 class LidarrFlushResponse(BaseModel):
@@ -81,24 +94,49 @@ async def test_connection(service: Annotated[LidarrFacade, Depends(get_lidarr_se
 async def reacquire(
     body: LidarrReacquireRequest, service: Annotated[LidarrFacade, Depends(get_lidarr_service)]
 ) -> LidarrReacquireResponse:
-    """Send songs from the re-acquire list to Lidarr; each song's album is searched and a lossless release grabbed."""
+    """Send songs from the re-acquire list to Lidarr, before the rest of the line; each one's album is searched there."""
     try:
-        accepted = await asyncio.to_thread(service.reacquire, body.song_ids, force=body.force)
+        accepted = await asyncio.to_thread(service.reacquire, body.song_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     return LidarrReacquireResponse(accepted=accepted)
 
 
-@router.get("/requests", dependencies=[Depends(verify_session)], response_model=LidarrRequestsResponse)
-async def list_requests(service: Annotated[LidarrFacade, Depends(get_lidarr_service)]) -> LidarrRequestsResponse:
-    """What became of each song sent to Lidarr and still on the re-acquire list."""
-    rows = await asyncio.to_thread(service.requests)
-    return LidarrRequestsResponse(
-        requests=[
+@router.post(
+    "/reacquire/all", dependencies=[Depends(verify_session)], response_model=LidarrReacquireResponse, status_code=202
+)
+async def reacquire_all(
+    body: LidarrReacquireAllRequest, service: Annotated[LidarrFacade, Depends(get_lidarr_service)]
+) -> LidarrReacquireResponse:
+    """Put a whole re-acquire group (or its songs matching a search) in line; it is worked off album by album."""
+    try:
+        accepted = await asyncio.to_thread(service.reacquire_all, body.reason, body.search)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return LidarrReacquireResponse(accepted=accepted)
+
+
+@router.get("/line", dependencies=[Depends(verify_session)], response_model=LidarrLineResponse)
+async def get_line(service: Annotated[LidarrFacade, Depends(get_lidarr_service)]) -> LidarrLineResponse:
+    """How many songs wait to be sent to Lidarr, what is being worked on, and what became of the latest ones."""
+    line = await asyncio.to_thread(service.line)
+    return LidarrLineResponse(
+        waiting_songs=line.waiting_songs,
+        waiting_albums=line.waiting_albums,
+        current=line.current,
+        held=line.held,
+        counts=line.counts,
+        recent=[
             LidarrRequestResponse(song_id=token, outcome=r.outcome, detail=r.detail, requested_at=r.requested_at)
-            for token, r in rows
-        ]
+            for token, r in line.recent
+        ],
     )
+
+
+@router.post("/line/stop", dependencies=[Depends(verify_session)], response_model=LidarrLineStopResponse)
+async def stop_line(service: Annotated[LidarrFacade, Depends(get_lidarr_service)]) -> LidarrLineStopResponse:
+    """Take every waiting song out of line; downloads Lidarr already started go on."""
+    return LidarrLineStopResponse(removed=await asyncio.to_thread(service.stop_line))
 
 
 @router.post("/flush", dependencies=[Depends(verify_session)], response_model=LidarrFlushResponse)

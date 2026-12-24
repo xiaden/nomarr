@@ -141,12 +141,15 @@ class ReacquireSongResponse(BaseModel):
     album: str
     path: str
     source: str | None
+    outcome: str | None  # what became of sending it to Lidarr; null when never sent
+    detail: str | None
 
 
 class ReacquireGroupResponse(BaseModel):
     reason: str
     songs: list[ReacquireSongResponse]
     total: int
+    sendable: int  # songs of this group that can be sent to Lidarr
 
 
 class ReacquireResponse(BaseModel):
@@ -284,9 +287,12 @@ async def list_reacquire(
     limit: Annotated[int, Query(ge=1, le=2000, description="Songs listed per reason (one page)")] = 500,
     offset: Annotated[int, Query(ge=0, description="Songs skipped per reason, by path")] = 0,
     reason: Annotated[str | None, Query(description="Only this reason's group")] = None,
+    search: Annotated[
+        str, Query(max_length=200, description="Only songs with every word in their path, title, artist or album")
+    ] = "",
 ) -> ReacquireResponse:
     """Songs flagged for re-acquiring, grouped by reason; page with offset to reach every song."""
-    groups = await asyncio.to_thread(service.reacquire, limit, offset=offset, reason=reason)
+    groups = await asyncio.to_thread(service.reacquire, limit, offset=offset, reason=reason, search=search)
     return ReacquireResponse.model_validate({"groups": [asdict(g) for g in groups]})
 
 

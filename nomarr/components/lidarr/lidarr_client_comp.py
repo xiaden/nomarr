@@ -102,6 +102,18 @@ class LidarrClient:
     def artists(self) -> list[dict[str, Any]]:
         return list(self._call("GET", "/artist", timeout=LIDARR_SEARCH_TIMEOUT_S))
 
+    def find_artists(self, name: str) -> list[dict[str, Any]]:
+        """Artists Lidarr's metadata server knows by *name*, whether or not Lidarr has them."""
+        return list(self._call("GET", "/artist/lookup", params={"term": name}, timeout=LIDARR_SEARCH_TIMEOUT_S))
+
+    def add_artist(self, artist: dict[str, Any]) -> None:
+        """Add an artist; Lidarr then loads its albums and scans its folder in its own time."""
+        self._call("POST", "/artist", body=artist, timeout=LIDARR_SEARCH_TIMEOUT_S)
+
+    def commands(self) -> list[dict[str, Any]]:
+        """What Lidarr is doing and has queued to do."""
+        return list(self._call("GET", "/command"))
+
     def track_files(self, artist_id: int) -> list[dict[str, Any]]:
         return list(self._call("GET", "/trackfile", params={"artistId": artist_id}))
 
@@ -121,6 +133,12 @@ class LidarrClient:
     def releases(self, album_id: int) -> list[dict[str, Any]]:
         """The album's interactive search: every release the indexers offer (slow)."""
         return list(self._call("GET", "/release", params={"albumId": album_id}, timeout=LIDARR_SEARCH_TIMEOUT_S))
+
+    def indexers_paused(self) -> bool:
+        """Whether Lidarr has paused every indexer after errors, so that its searches find nothing."""
+        return any(
+            h.get("source") == "IndexerStatusCheck" and h.get("type") == "error" for h in self._call("GET", "/health")
+        )
 
     def grab(self, guid: str, indexer_id: int) -> None:
         """Download one release from an interactive search, as the web UI's "download anyway" does."""

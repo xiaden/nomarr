@@ -98,7 +98,7 @@ The web UI has five areas, plus Settings behind the gear at the right end of the
 
 For the technically curious:
 
-- **Dual embedding models** — out of the box, every song gets processed by TWO different embedding models. BYO models supported with proper folder structure.
+- **Three models per song** — two sound models (`effnet` and `musicnn`) listen to every song; moods, similar songs and the map come from them. A third, the text search model, makes the vector that lets you find a song by describing it, and does nothing else. You can add your own ONNX heads for the two sound models under `models/<sound model>/heads/<type>/`, then name their outputs in Research, Models (expert view); a sound model Nomarr doesn't know won't load, because each one needs its own audio settings in the code.
 - **Custom Essentia build** — audio loading and preprocessing via a hardened Essentia fork. Corrupt files won't crash the application. This is why Docker-only is the supported path.
 - **PostgreSQL + pgvector** — a separate database container (included in the compose file) stores all library, file, tag, scan, and ML metadata and the embedding vectors.
 

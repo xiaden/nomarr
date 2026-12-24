@@ -25,7 +25,7 @@ For each library: whether Nomarr may write tags into its files, when it writes, 
 
 Under **More controls**:
 
-- **Re-measure GPU memory**: Nomarr learns how much GPU memory each model needs while it analyses songs. **Re-measure** forgets the amounts, and Nomarr learns them again the next time the models load. Do this after changing GPU or drivers.
+- **Re-measure GPU memory**: Nomarr learns how much GPU memory each model needs while it analyses songs. The amounts only go up, so they can end up higher than needed. **Re-measure** forgets them, and Nomarr learns them again the next time the models load. Do this when Nomarr takes more GPU memory than you expect, or after changing GPU or drivers.
 - **Cut-offs and score charts** opens [Research](research.md).
 
 **Calibration development** (Advanced) has **Use development calibration bundles**, for calibration research. It imports versioned `*-calibration-v*.json` bundles instead of the reference ones. Leave it off unless you are doing that research.

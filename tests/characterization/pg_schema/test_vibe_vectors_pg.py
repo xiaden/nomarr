@@ -21,15 +21,13 @@ def _unit(seed: int) -> tuple[float, ...]:
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
 def test_songs_without_a_current_vector_are_listed_until_it_is_written_and_again_when_the_model_changes(
-    db, seed_data, pg_engine
+    db, seed_data
 ) -> None:
     """Only analysed songs are listed (by their state: a rescan clears the time they were tagged); a vector of the installed model removes a song; another model's does not."""
     songs = list(seed_data["song_identities"])
     assert db.ml.list_songs_missing_vector("vibe", TAG, 100) == [] or all(
         item.song not in songs for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)
     ), "a song that was never analysed must not be listed"
-    with pg_engine.begin() as connection:
-        connection.execute(text("UPDATE songs SET is_valid = 1"))
     db.app.set_song_state(songs, STATE_PROCESSED)
     listed = {item.song: item.path for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)}
     assert set(songs) <= set(listed)

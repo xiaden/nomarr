@@ -83,8 +83,14 @@ export const SETTING_GROUPS: SettingGroup[] = [
       {
         key: "lidarr_path_map",
         label: "Lidarr path mapping",
-        help: "Only needed when Lidarr sees your music at a different path than Nomarr does. Pairs of lidarr:nomarr prefixes, e.g. /data/media/music:/music",
+        help: 'Leave this empty at first: Nomarr looks under Lidarr\'s own root folders. Fill it in only if songs Lidarr does have come back as "Not in your Lidarr library". Comma-separated lidarr:nomarr prefix pairs, e.g. /data/media/music:/music',
         kind: "text",
+      },
+      {
+        key: "lidarr_add_artists",
+        label: "Add missing artists to Lidarr",
+        help: "Lidarr only searches for artists it has. With this on, sending a song whose artist it lacks adds that artist, unmonitored, if exactly one artist has the folder's name. The search starts once Lidarr has scanned the folder.",
+        kind: "boolean",
       },
     ],
   },

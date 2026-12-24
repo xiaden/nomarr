@@ -5,6 +5,7 @@ The connection is optional, and Nomarr never changes Lidarr's profiles.
 
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -12,18 +13,36 @@ import pytest
 from fake_lidarr import API_KEY, FakeLidarr, fake_lidarr, release  # noqa: F401  (fixture)
 
 from nomarr.helpers.constants.lidarr_limits import (
+    LIDARR_HOLD_S,
+    LIDARR_LOOKUP_RETRY_S,
+    LIDARR_MAX_DOWNLOADS,
+    LIDARR_WAITING_POLL_S,
+    REQUEST_ARTIST_ADDED,
+    REQUEST_CHANGED,
+    REQUEST_DROPPED,
     REQUEST_FAILED,
     REQUEST_GRABBED,
+    REQUEST_IN_LINE,
+    REQUEST_NEXT,
     REQUEST_NO_LOSSLESS,
     REQUEST_NOT_IN_LIDARR,
+    REQUEST_OTHER_EDITION,
     REQUEST_QUEUED,
+    REQUEST_SCANNED,
     REQUEST_SEARCHING,
+    REQUESTS_SENDABLE,
+    REQUESTS_WAITING,
 )
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrSong
+from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrSong, LidarrTurn
 from nomarr.services.lidarr_svc import LidarrService
 
 LIB = "11111111-1111-4111-8111-111111111111"
 UPGRADES = "Existing files and the Quality profile does not allow upgrades"
+
+
+@pytest.fixture(autouse=True)
+def _files_are_as_scanned(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("nomarr.services.lidarr_svc.changed_on_disk", lambda _path, _song: False)
 
 
 class _Store:
@@ -42,24 +61,55 @@ class _Store:
         hits = [r for r in self.rows.values() if r.album_id == album_id and r.outcome in outcomes]
         return hits[-1] if hits else None
 
-    def fail_interrupted_requests(self, detail: str) -> int:
-        stuck = [k for k, r in self.rows.items() if r.outcome == REQUEST_SEARCHING]
-        for k in stuck:
-            old = self.rows[k]
-            self.rows[k] = LidarrRequestRecord(
-                old.library_uuid, old.normalized_path, old.album_id, REQUEST_FAILED, detail
-            )
+    def list_requests(self, outcomes: tuple[str, ...]) -> list[LidarrRequestRecord]:
+        return [r for r in self.rows.values() if r.outcome in outcomes]
+
+    def next_in_line(self) -> LidarrTurn | None:
+        for outcome in REQUESTS_WAITING:
+            for r in self.list_requests((outcome,)):
+                return LidarrTurn(r.library_uuid, r.normalized_path.rpartition("/")[0], outcome)
+        return None
+
+    def take_folder(self, turn: LidarrTurn) -> list[str]:
+        paths = [
+            r.normalized_path
+            for r in self.list_requests(REQUESTS_WAITING)
+            if r.normalized_path.rpartition("/")[0] == turn.folder
+        ]
+        self.save_requests([LidarrRequestRecord(turn.library_uuid, p, None, REQUEST_SEARCHING, None) for p in paths])
+        return paths
+
+    def resume_interrupted_requests(self) -> int:
+        stuck = [
+            LidarrRequestRecord(r.library_uuid, r.normalized_path, None, REQUEST_NEXT, None)
+            for r in self.list_requests((REQUEST_SEARCHING,))
+        ]
+        self.save_requests(stuck)
         return len(stuck)
+
+    def line_up(self, *paths: str) -> None:
+        """What a sent list leaves behind."""
+        self.save_requests([LidarrRequestRecord(LIB, p, None, REQUEST_IN_LINE, None) for p in paths])
+
+    def outcomes(self) -> dict[str, str]:
+        return {path: r.outcome for (_, path), r in self.rows.items()}
+
+    def prune_requests(self) -> int:
+        return 0
 
 
 def _service(
-    url: str, *, enabled: bool = True, key: str = API_KEY, path_map: str = ""
+    url: str, *, enabled: bool = True, key: str = API_KEY, path_map: str = "", add_artists: bool = False
 ) -> tuple[LidarrService, _Store, list[float]]:
     settings = {"lidarr_enabled": enabled, "lidarr_url": url, "lidarr_api_key": key, "lidarr_path_map": path_map}
+    settings["lidarr_add_artists"] = add_artists
     store = _Store()
     db: Any = SimpleNamespace(
         lidarr=store,
-        library=SimpleNamespace(get_library_by_uuid=lambda _uuid: SimpleNamespace(root_path="/music")),
+        library=SimpleNamespace(
+            get_library_by_uuid=lambda _uuid: SimpleNamespace(root_path="/music"),
+            get_song=lambda _identity: SimpleNamespace(),
+        ),
     )
     pauses: list[float] = []
     config: Any = SimpleNamespace(get=lambda k, default=None: settings.get(k, default))
@@ -109,6 +159,30 @@ def test_songs_of_one_album_make_one_grab_and_albums_are_searched_apart(fake_lid
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+def test_an_album_offered_only_as_a_shorter_edition_is_reported_and_not_grabbed(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    fake_lidarr.albums[12]["releases"] = [
+        {"title": "Voulez-Vous", "disambiguation": "deluxe", "trackCount": 13, "duration": 3000000, "monitored": True}
+    ]
+    page = {"infoUrl": "https://indexer.invalid/1", "albumTitle": "Voulez-Vous"}
+    fake_lidarr.releases[12] = [
+        release("Abba - Voulez-Vous [FLAC]", "FLAC", **page),
+        release("Abba - Voulez-Vous [MP3]", "MP3-320", size=2400 * 40_000, **page),
+    ]
+    service, store, _ = _service(fake_lidarr.url)
+
+    service.process([_song("Abba/Voulez-Vous/01.opus")])
+
+    assert fake_lidarr.grabs() == []
+    row = store.rows[(LIB, "Abba/Voulez-Vous/01.opus")]
+    assert row.outcome == REQUEST_OTHER_EDITION
+    assert row.detail == "1 lossless release found, but not of Voulez-Vous deluxe"
+
+
+@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.unit
 def test_a_song_lidarr_has_no_file_for_and_an_album_with_no_lossless_release_are_reported_not_grabbed(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -119,16 +193,19 @@ def test_a_song_lidarr_has_no_file_for_and_an_album_with_no_lossless_release_are
     ]
     service, store, _ = _service(fake_lidarr.url)
 
-    service.process([_song("Abba/Voulez-Vous/01.opus"), _song("Abba/Unknown/01.opus")])
+    service.process([_song("Abba/Voulez-Vous/01.opus"), _song("Abba/Unknown/01.opus"), _song("Nobody/One/01.opus")])
 
     assert fake_lidarr.grabs() == []
     assert store.rows[(LIB, "Abba/Voulez-Vous/01.opus")].outcome == REQUEST_NO_LOSSLESS
     assert store.rows[(LIB, "Abba/Unknown/01.opus")].outcome == REQUEST_NOT_IN_LIDARR
+    assert store.rows[(LIB, "Abba/Unknown/01.opus")].detail == "it has the artist, but not this file"
+    assert store.rows[(LIB, "Nobody/One/01.opus")].outcome == REQUEST_NOT_IN_LIDARR
+    assert store.rows[(LIB, "Nobody/One/01.opus")].detail == "add the artist there, then try again"
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
-def test_an_album_lidarr_is_already_downloading_or_an_earlier_request_grabbed_is_not_grabbed_again_unless_forced(
+def test_an_album_lidarr_is_already_downloading_or_an_earlier_request_grabbed_is_not_grabbed_again(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
     _lidarr_with_two_albums(fake_lidarr)
@@ -141,57 +218,222 @@ def test_an_album_lidarr_is_already_downloading_or_an_earlier_request_grabbed_is
     assert store.rows[(LIB, "Abba/Voulez-Vous/01.opus")].outcome == REQUEST_QUEUED
     assert store.rows[(LIB, "Abba/Arrival/02.opus")].outcome == REQUEST_GRABBED
 
-    service.process([_song("Abba/Arrival/02.opus")], force=True)
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("settings", "reason"),
+    [
+        ({"url": "http://127.0.0.1:9"}, "could not be reached"),
+        ({"key": "not-the-key-xyz"}, "refused the API key"),
+        ({"enabled": False}, "off"),
+        ({"key": ""}, "No Lidarr API key"),
+        ({"url": "not a url"}, "must start with http"),
+    ],
+)
+def test_the_line_waits_while_lidarr_cannot_be_asked_and_says_why_without_the_key(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+    settings: dict[str, Any],
+    reason: str,
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    service, store, _ = _service(**{"url": fake_lidarr.url, **settings})
+    store.line_up("Abba/Arrival/01.opus")
+    service.submit([_song("Abba/Voulez-Vous/01.opus")])
+
+    assert service.run_next() == LIDARR_HOLD_S
+
+    assert reason in str(service.held)
+    assert "not-the-key-xyz" not in str(service.held)
+    assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_IN_LINE, "Abba/Voulez-Vous/01.opus": REQUEST_NEXT}
+    assert fake_lidarr.grabs() == []
+
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+def test_the_line_is_worked_off_one_album_folder_at_a_time_and_a_song_sent_by_hand_goes_first(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    service, store, _ = _service(fake_lidarr.url)
+    store.line_up("Abba/Arrival/01.opus", "Abba/Arrival/02.opus")
+    assert service.submit([_song("Abba/Voulez-Vous/01.opus")]) == 1
+    assert service.submit([]) == 0
+
+    assert service.run_next() == 0
+    assert store.outcomes() == {
+        "Abba/Arrival/01.opus": REQUEST_IN_LINE,
+        "Abba/Arrival/02.opus": REQUEST_IN_LINE,
+        "Abba/Voulez-Vous/01.opus": REQUEST_GRABBED,
+    }
+    assert service.run_next() == 0
+    assert set(store.outcomes().values()) == {REQUEST_GRABBED}
+    assert service.run_next() == LIDARR_WAITING_POLL_S  # nothing left
     assert len(fake_lidarr.grabs()) == 2
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
-def test_a_lidarr_that_is_down_or_refuses_the_key_fails_every_song_with_a_reason_that_hides_the_key(
+def test_a_full_lidarr_holds_the_line_but_not_a_song_sent_by_hand_and_the_line_goes_on_by_itself(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
-    down, store_down, _ = _service("http://127.0.0.1:9")
-    refused, store_refused, _ = _service(fake_lidarr.url, key="not-the-key-xyz")
-    songs = [_song("Abba/Arrival/01.opus")]
-
-    down.process(songs)
-    refused.process(songs)
-
-    assert "could not be reached" in (store_down.rows[(LIB, songs[0].normalized_path)].detail or "")
-    refused_row = store_refused.rows[(LIB, songs[0].normalized_path)]
-    assert refused_row.outcome == REQUEST_FAILED
-    assert "refused the API key" in (refused_row.detail or "")
-    assert "not-the-key-xyz" not in (refused_row.detail or "")
-
-
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
-@pytest.mark.unit
-@pytest.mark.parametrize("settings", [{"enabled": False}, {"key": ""}, {"url": "not a url"}])
-def test_an_off_or_incomplete_connection_sends_nothing(fake_lidarr: FakeLidarr, settings: dict) -> None:  # noqa: F811
     _lidarr_with_two_albums(fake_lidarr)
-    service, store, _ = _service(
-        settings.get("url", fake_lidarr.url), enabled=settings.get("enabled", True), key=settings.get("key", API_KEY)
+    fake_lidarr.queue = [{"albumId": 1000 + n} for n in range(LIDARR_MAX_DOWNLOADS)]
+    service, store, _ = _service(fake_lidarr.url)
+    store.line_up("Abba/Arrival/01.opus")
+
+    assert service.run_next() == LIDARR_HOLD_S
+    assert f"already has {LIDARR_MAX_DOWNLOADS} albums" in str(service.held)
+    assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_IN_LINE}
+
+    service.submit([_song("Abba/Voulez-Vous/01.opus")])
+    assert service.run_next() == 0
+    assert store.rows[(LIB, "Abba/Voulez-Vous/01.opus")].outcome == REQUEST_GRABBED
+
+    fake_lidarr.queue.pop()
+    assert service.run_next() == 0
+    assert service.held is None
+    assert store.rows[(LIB, "Abba/Arrival/01.opus")].outcome == REQUEST_GRABBED
+
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+def test_paused_indexers_hold_the_line_instead_of_reporting_that_nothing_was_found(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    fake_lidarr.releases = {}
+    fake_lidarr.health = [{"source": "IndexerStatusCheck", "type": "error", "message": "All indexers are unavailable"}]
+    service, store, _ = _service(fake_lidarr.url)
+    store.line_up("Abba/Arrival/01.opus")
+
+    assert service.run_next() == LIDARR_HOLD_S
+    assert "paused all its indexers" in str(service.held)
+    assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_IN_LINE}
+
+    fake_lidarr.health = [{"source": "IndexerStatusCheck", "type": "warning", "message": "One is unavailable"}]
+    assert service.run_next() == 0
+    assert store.rows[(LIB, "Abba/Arrival/01.opus")].detail == "Lidarr's search found nothing"
+
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+def test_lidarrs_artists_are_read_once_for_many_albums_and_again_after_something_was_sent(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    service, store, _ = _service(fake_lidarr.url)
+
+    def reads() -> int:
+        return sum(1 for c in fake_lidarr.calls if c[:2] == ("GET", "/api/v1/artist"))
+
+    store.line_up("Abba/Arrival/01.opus", "Abba/Voulez-Vous/01.opus")
+    service.run_next()
+    service.run_next()
+    assert reads() == 1
+
+    service.submit([_song("Blur/Parklife/01.opus")])  # its artist may have been added in Lidarr a moment ago
+    service.run_next()
+    assert reads() == 2
+
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_counts_as_dropped(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A Lidarr restart can lose downloads without an import or a failure.
+    _lidarr_with_two_albums(fake_lidarr)
+    monkeypatch.setattr(
+        "nomarr.services.lidarr_svc.changed_on_disk", lambda path, _song: path.parent.name == "Voulez-Vous"
+    )
+    service, store, _ = _service(fake_lidarr.url)
+    now = [0.0]
+    service._clock = lambda: now[0]
+    lost, imported = "Abba/Arrival/01.opus", "Abba/Voulez-Vous/01.opus"
+    store.save_requests(
+        [
+            LidarrRequestRecord(LIB, lost, 11, REQUEST_GRABBED, "Abba - Arrival [FLAC]"),
+            LidarrRequestRecord(LIB, imported, 12, REQUEST_GRABBED, "Abba - Voulez-Vous [FLAC]"),
+        ]
     )
 
-    service.process([_song("Abba/Arrival/01.opus")])
+    def look(at: float) -> str:
+        now[0] = at
+        service.recheck_downloads()
+        return store.outcomes()[lost]
 
-    assert fake_lidarr.calls == []
-    assert store.rows[(LIB, "Abba/Arrival/01.opus")].outcome == REQUEST_FAILED
+    assert look(0) == REQUEST_GRABBED
+    fake_lidarr.queue = [{"albumId": 11}]  # it is there after all: the hour starts again
+    assert look(3600) == REQUEST_GRABBED
+    fake_lidarr.queue = []
+    assert look(3700) == REQUEST_GRABBED
+    fake_lidarr.status_override = 503  # Lidarr is away, so nothing is known: again from the start
+    assert look(7200) == REQUEST_GRABBED
+    fake_lidarr.status_override = None
+    assert look(7300) == REQUEST_GRABBED
+    assert look(10899) == REQUEST_GRABBED
+    assert look(10900) == REQUEST_DROPPED
+    assert store.outcomes()[imported] == REQUEST_GRABBED  # its file is a new one: the next scan settles it
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
-def test_submitting_shows_songs_as_searching_and_a_restart_fails_them() -> None:
-    service, store, _ = _service("http://127.0.0.1:9")
-    store_rows = store.rows
-    service._db.lidarr = store
+def test_a_dropped_album_can_be_sent_and_grabbed_again(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
+    _lidarr_with_two_albums(fake_lidarr)
+    service, store, _ = _service(fake_lidarr.url)
+    store.save_requests([LidarrRequestRecord(LIB, "Abba/Arrival/01.opus", 11, REQUEST_DROPPED, None)])
 
-    assert service.submit([_song("Abba/Arrival/01.opus")]) == 1
-    assert store_rows[(LIB, "Abba/Arrival/01.opus")].outcome == REQUEST_SEARCHING
-    assert service.submit([]) == 0
+    service.submit([_song("Abba/Arrival/01.opus")])
+    service.run_next()
 
-    assert store.fail_interrupted_requests("Nomarr restarted") == 1
-    assert store_rows[(LIB, "Abba/Arrival/01.opus")].outcome == REQUEST_FAILED
+    assert REQUEST_DROPPED in REQUESTS_SENDABLE
+    assert [g["guid"] for g in fake_lidarr.grabs()] == ["guid-Abba - Arrival [FLAC]"]
+    assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_GRABBED}
+
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+def test_a_song_whose_file_changed_since_the_scan_is_not_sent(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    monkeypatch.setattr("nomarr.services.lidarr_svc.changed_on_disk", lambda path, _song: path.parent.name == "Arrival")
+    service, store, _ = _service(fake_lidarr.url)
+    store.line_up("Abba/Arrival/01.opus", "Abba/Voulez-Vous/01.opus")
+
+    service.run_next()
+    service.run_next()
+
+    assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_CHANGED, "Abba/Voulez-Vous/01.opus": REQUEST_GRABBED}
+    assert len(fake_lidarr.grabs()) == 1
+
+
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.unit
+def test_the_background_thread_finishes_what_a_restart_interrupted_and_wakes_for_a_song_sent_later(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    _lidarr_with_two_albums(fake_lidarr)
+    service, store, _ = _service(fake_lidarr.url)
+    store.save_requests([LidarrRequestRecord(LIB, "Abba/Arrival/01.opus", None, REQUEST_SEARCHING, None)])
+
+    def grabbed(path: str) -> bool:
+        for _ in range(1000):  # 10 s
+            if store.rows[(LIB, path)].outcome == REQUEST_GRABBED:
+                return True
+            time.sleep(0.01)
+        return False
+
+    service.start()
+    try:
+        assert grabbed("Abba/Arrival/01.opus")
+        service.submit([_song("Abba/Voulez-Vous/01.opus")])  # the thread has gone to sleep for minutes
+        assert grabbed("Abba/Voulez-Vous/01.opus")
+    finally:
+        service.stop()
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
@@ -215,7 +457,7 @@ def test_sending_a_grabbed_song_again_does_not_grab_its_album_again(fake_lidarr:
     songs = [_song("Abba/Arrival/01.opus"), _song("Abba/Arrival/02.opus")]
     service.process(songs)
 
-    service.submit(songs)  # both songs again, without force
+    service.submit(songs)  # both songs again
     assert {r.outcome for r in store.rows.values()} == {REQUEST_GRABBED}
     service.process(songs)
 
@@ -235,3 +477,119 @@ def test_an_unreadable_release_fails_its_album_and_leaves_the_others_grabbed(fak
         "Abba/Arrival/01.opus": REQUEST_GRABBED,
         "Abba/Voulez-Vous/01.opus": REQUEST_FAILED,
     }
+
+
+SHAKE = "Shake/Arms (2025)/01.opus"
+SHAKE_FOLDER = "/data/media/music/Music/Shake"
+
+
+def _known(name: str, foreign_id: str) -> dict[str, Any]:
+    return {"artistName": name, "foreignArtistId": foreign_id, "disambiguation": ""}
+
+
+@pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
+@pytest.mark.unit
+def test_a_missing_artist_is_added_unmonitored_and_its_song_is_searched_once_lidarr_has_scanned_the_folder(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    fake_lidarr.known_artists = [_known("Shake", "id-shake"), _known("Shaker", "id-other")]
+    service, store, _ = _service(fake_lidarr.url, add_artists=True)
+
+    service.process([_song(SHAKE), _song("Shake/Arms (2025)/02.opus")])
+
+    assert fake_lidarr.artists_added() == [
+        {
+            "foreignArtistId": "id-shake",
+            "artistName": "Shake",
+            "path": SHAKE_FOLDER,
+            "qualityProfileId": 3,  # the root folder's own defaults
+            "metadataProfileId": 1,
+            "tags": [],
+            "monitored": False,
+            "monitorNewItems": "none",
+            "addOptions": {"monitor": "none", "searchForMissingAlbums": False},
+        }
+    ]
+    assert {r.outcome for r in store.rows.values()} == {REQUEST_ARTIST_ADDED}
+
+    for status in ("queued", "started"):  # Lidarr has not finished with the folder: nothing is searched yet
+        fake_lidarr.queue_scan(SHAKE_FOLDER, status)
+        service.recheck_waiting()
+        assert store.rows[(LIB, SHAKE)].outcome == REQUEST_ARTIST_ADDED
+
+    fake_lidarr.queue_scan(SHAKE_FOLDER, "completed")
+    fake_lidarr.add_album(21, "Arms")
+    fake_lidarr.add_track_file(100, 21, f"{SHAKE_FOLDER}/Arms (2025)/01.opus")
+    fake_lidarr.releases[21] = [release("Shake - Arms [FLAC]", "FLAC", rejections=[UPGRADES])]
+    service.recheck_waiting()
+    assert set(store.outcomes().values()) == {REQUEST_SCANNED}  # back in line, not to be added again
+    service.run_next()
+
+    assert [g["guid"] for g in fake_lidarr.grabs()] == ["guid-Shake - Arms [FLAC]"]
+    assert store.rows[(LIB, SHAKE)].outcome == REQUEST_GRABBED
+    assert store.rows[(LIB, "Shake/Arms (2025)/02.opus")].outcome == REQUEST_NOT_IN_LIDARR  # scanned, not matched
+    assert len(fake_lidarr.artists_added()) == 1
+
+
+@pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("add_artists", "known", "song", "reason"),
+    [
+        (False, [_known("Shake", "a")], SHAKE, "add the artist there"),
+        (True, [], SHAKE, "no artist is called exactly Shake"),
+        (True, [_known("Shaker", "a")], SHAKE, "no artist is called exactly Shake"),
+        (True, [_known("Shake", "a"), _known("SHAKE", "b")], SHAKE, "several artists are called Shake"),
+        (True, [_known("Shake", "id-abba")], SHAKE, "in another folder"),
+        (True, [_known("Compilations", "a")], "Compilations/Hits/01.opus", "not named after one artist"),
+        (True, [_known("Pop", "a")], "Pop/Shake/01.opus", "not named after one artist"),
+        (True, [_known("Abba", "a")], "Abba/Unknown/01.opus", "it has the artist, but not this file"),
+    ],
+    ids=["setting-off", "unknown", "near-miss", "ambiguous", "elsewhere", "shared-folder", "genre-folder", "present"],
+)
+def test_no_artist_is_added_without_the_setting_and_one_exact_match(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+    add_artists: bool,
+    known: list[dict[str, Any]],
+    song: str,
+    reason: str,
+) -> None:
+    fake_lidarr.add_artist(1, "Abba", "Abba")
+    fake_lidarr.artists[0]["foreignArtistId"] = "id-abba"
+    fake_lidarr.add_artist(2, "Blur", "Pop/Blur")
+    fake_lidarr.known_artists = known
+    service, store, _ = _service(fake_lidarr.url, add_artists=add_artists)
+
+    service.process([_song(song)])
+
+    assert fake_lidarr.artists_added() == []
+    assert store.rows[(LIB, song)].outcome == REQUEST_NOT_IN_LIDARR
+    assert reason in str(store.rows[(LIB, song)].detail)
+
+
+@pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
+@pytest.mark.unit
+def test_a_song_of_an_artist_added_by_hand_waits_for_the_same_scan(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
+    fake_lidarr.add_artist(1, "Shake", "Shake")
+    fake_lidarr.queue_scan(SHAKE_FOLDER)
+    service, store, _ = _service(fake_lidarr.url)
+
+    service.process([_song(SHAKE)])
+
+    assert store.rows[(LIB, SHAKE)].outcome == REQUEST_ARTIST_ADDED
+
+
+@pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
+@pytest.mark.unit
+def test_a_busy_artist_lookup_is_tried_again_and_one_that_stays_busy_fails_only_its_own_songs(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+) -> None:
+    fake_lidarr.known_artists = [_known("Shake", "id-shake"), _known("Muse", "id-muse")]
+    fake_lidarr.lookup_failures = 4  # Shake's three tries, then Muse's first
+    service, store, pauses = _service(fake_lidarr.url, add_artists=True)
+
+    service.process([_song(SHAKE), _song("Muse/One/01.opus")])
+
+    assert store.rows[(LIB, SHAKE)].outcome == REQUEST_FAILED
+    assert store.rows[(LIB, "Muse/One/01.opus")].outcome == REQUEST_ARTIST_ADDED
+    assert pauses.count(LIDARR_LOOKUP_RETRY_S) == 3

@@ -4,7 +4,7 @@ An optional connection to [Lidarr](https://lidarr.audio). It is off until you tu
 
 ## Turning it on
 
-Settings, Lidarr (optional): tick **Connect to Lidarr**, enter Lidarr's address (for example `http://lidarr:8686`) and its API key (Lidarr, Settings, General), save, then press **Test connection**. The key is stored encrypted and never shown again.
+Settings, Connections, Lidarr (optional): tick **Connect to Lidarr**, enter Lidarr's address (for example `http://lidarr:8686`) and its API key (Lidarr, Settings, General), save, then press **Test connection**. The key is stored encrypted and never shown again.
 
 Nomarr finds each song in Lidarr by file path. When Lidarr and Nomarr mount the music at different paths, Lidarr's root folders are tried first (the library-relative path is placed under each one); if that does not match, set **Lidarr path mapping** to pairs of `lidarr-prefix:nomarr-prefix`, for example `/data/media/music/Music:/music`.
 
@@ -14,6 +14,22 @@ Nomarr finds each song in Lidarr by file path. When Lidarr and Nomarr mount the 
 
 **Removing duplicates tells Lidarr too.** The folders of files deleted with **Remove the others** (Curate, Duplicates) go through the same queue, so Lidarr notices the files are gone. If Lidarr still monitors that track, it may download it again.
 
-**Send to Lidarr.** With the connection on, each row of Curate, Formats, Re-acquire has a **Send to Lidarr** button, and each reason has one for every song shown. Lidarr searches albums, so a song stands for its album: Nomarr runs Lidarr's interactive search, picks the lossless release closest to "artist - album", and tells Lidarr to download it. Searches are 15 seconds apart. Each row then shows what happened: downloading, already in Lidarr's queue, no lossless release found, not found in Lidarr, or the reason it failed (with a **Try again**). The song leaves the list when its replaced file is scanned, or when you dismiss it.
+**Send to Lidarr.** With the connection on, each row of Curate, Re-acquire has a **Send to Lidarr** button, and each reason has one for all its songs (or all that match your search). Lidarr searches albums, so a song stands for its album: Nomarr runs Lidarr's interactive search, picks the lossless release that is the edition you have, and tells Lidarr to download it.
+
+The edition matters because Lidarr refuses a download with fewer tracks than the files it would replace, for example the standard album where you have the deluxe one. Nomarr compares playing times: the edition selected in Lidarr against each release, whose length follows from the size of its MP3 version. A release more than 20 seconds off is not downloaded, and when only other editions are on offer the row says so. If the length of a release or of your edition is not known, the title decides.
+
+Songs you send wait in line, and Nomarr works through it one album at a time, 15 seconds between searches. A song sent by its own button goes first. The line is stored, so it goes on after a restart. The **Sent to Lidarr** card shows how many songs and albums wait, the album being worked on, and how many were sent to download, had no lossless release or only another edition, and so on. A long list can take days.
+
+The line goes on hold, and says why, when:
+
+- Lidarr already has 40 albums to download (songs sent by their own button are still sent)
+- Lidarr is down, or the connection is switched off
+- Lidarr has paused all its indexers after errors, so its searches would find nothing
+
+Nomarr tries again every minute and goes on by itself. **Stop** takes every waiting song out of line; downloads Lidarr has already started go on.
+
+Each row shows what happened to its song: downloading, already in Lidarr's queue, no lossless release found, only other editions found, not in your Lidarr library (Lidarr only searches for artists it already has, so add the artist there and try again), or the reason it failed (with a **Try again**). If the file has changed since the last scan, for example because Lidarr has already replaced it, nothing is sent and the row asks you to scan the library first. Lidarr can lose a download, for example when it restarts. If an album has been gone from its queue for an hour and your files are still the old ones, the row says so and you can send it again. The song leaves the list when its replaced file is scanned, or when you dismiss it.
+
+**Add missing artists to Lidarr** (Settings, Connections, off by default). Lidarr only searches for artists it already has. With this on, sending a song whose artist Lidarr lacks adds that artist first, using the default profiles of Lidarr's root folder and with nothing monitored, so nothing else is downloaded. The artist is the one the song's top folder is named after, and it is added only when exactly one artist has that name; otherwise the row says why not, and you can add the right one in Lidarr yourself. Lidarr then has to scan the folder before Nomarr can search, which takes from a minute to several hours depending on what else Lidarr is doing. The row shows **Artist added to Lidarr** until then. After the scan the song goes back in line by itself, also after a restart.
 
 Nomarr never edits Lidarr's quality profiles, cutoffs or indexers.

@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from nomarr.components.lidarr.lidarr_artist_comp import ArtistFolder, artist_folder
 from nomarr.components.lidarr.lidarr_paths_comp import lidarr_paths_for
 
 if TYPE_CHECKING:
@@ -27,27 +28,25 @@ class FoundTrack:
 
 
 class LidarrCatalog:
-    """Lidarr's artists, and per artist its track files, read once and kept for one batch of lookups."""
+    """Lidarr's artists, and per artist its track files, read once and kept for as long as the catalog is."""
 
     def __init__(self, client: LidarrClient, path_map: tuple[tuple[str, str], ...]) -> None:
         self._client = client
         self._path_map = path_map
-        self._root_folders = [str(r["path"]) for r in client.root_folders()]
-        self._artists: list[tuple[str, int, str]] | None = None  # (NFC path, id, name), longest path first
+        self.root_folders = client.root_folders()
+        self._root_folders = [str(r["path"]) for r in self.root_folders]
+        artists = client.artists()
+        self._artist_ids = {str(a["foreignArtistId"]) for a in artists if a.get("foreignArtistId")}
+        found = [
+            (unicodedata.normalize("NFC", str(a["path"]).rstrip("/")), int(a["id"]), str(a.get("artistName", "")))
+            for a in artists
+            if a.get("path")
+        ]
+        self._artists = sorted(found, key=lambda a: -len(a[0]))  # (NFC path, id, name), longest path first
         self._files: dict[int, dict[str, int]] = {}  # artist id -> {NFC track file path: album id}
 
-    def _artist_list(self) -> list[tuple[str, int, str]]:
-        if self._artists is None:
-            found = [
-                (unicodedata.normalize("NFC", str(a["path"]).rstrip("/")), int(a["id"]), str(a.get("artistName", "")))
-                for a in self._client.artists()
-                if a.get("path")
-            ]
-            self._artists = sorted(found, key=lambda a: -len(a[0]))
-        return self._artists
-
     def _artist_for(self, lidarr_path: str) -> tuple[int, str] | None:
-        for path, artist_id, name in self._artist_list():
+        for path, artist_id, name in self._artists:
             if lidarr_path == path or lidarr_path.startswith(path + "/"):
                 return artist_id, name
         return None
@@ -73,6 +72,28 @@ class LidarrCatalog:
             if album_id is not None:
                 return FoundTrack(artist_id=artist_id, artist_name=name, album_id=album_id)
         return None
+
+    def artist_path(self, nomarr_path: str, library_root: str) -> str | None:
+        """The folder of the Lidarr artist *nomarr_path* lies in, ``None`` when Lidarr has no such artist."""
+        for candidate in self.lidarr_paths(nomarr_path, library_root):
+            for path, _, _ in self._artists:
+                if candidate.startswith(path + "/"):
+                    return path
+        return None
+
+    def holds_artists(self, lidarr_folder: str) -> bool:
+        """Whether Lidarr keeps artists inside *lidarr_folder*, so the folder is a shelf and no artist itself."""
+        prefix = unicodedata.normalize("NFC", lidarr_folder).rstrip("/") + "/"
+        return any(path.startswith(prefix) for path, _, _ in self._artists)
+
+    def has_artist_id(self, foreign_id: str) -> bool:
+        """Whether Lidarr has the artist with this MusicBrainz id, in any folder."""
+        return foreign_id in self._artist_ids
+
+    def artist_folder(self, nomarr_path: str, library_root: str) -> ArtistFolder | None:
+        """The artist folder of *nomarr_path* on Lidarr's side, in the folder's own spelling."""
+        raw = lidarr_paths_for(nomarr_path, library_root, self._path_map, self._root_folders, nfc=False)
+        return next((f for f in (artist_folder(p, self.root_folders) for p in raw) if f is not None), None)
 
     def managed_folders(self, nomarr_folder: str, library_root: str) -> list[str]:
         """Lidarr-side paths of a Nomarr folder that lie inside an artist Lidarr manages (what is worth a rescan).

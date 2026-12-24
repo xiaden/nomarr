@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,23 @@ class TagCleanResult:
 
 
 @dataclass(frozen=True)
+class FlaggedSong:
+    """A song flagged for re-acquiring, with what the re-acquire list shows of it."""
+
+    song: SongIdentity
+    path: str
+    reason: str
+    source: str | None
+    title: str
+    artist: str
+    album: str
+    total: int  # songs flagged for the same reason (and matching the same search)
+    sendable: int  # those of them that can be sent to Lidarr
+    outcome: str | None  # what became of sending it to Lidarr; None when never sent
+    detail: str | None
+
+
+@dataclass(frozen=True)
 class ReacquireSong:
     file_id: str  # nom1 SongLocator token
     title: str
@@ -93,6 +114,8 @@ class ReacquireSong:
     album: str
     path: str
     source: str | None
+    outcome: str | None  # what became of sending it to Lidarr; None when never sent
+    detail: str | None
 
 
 @dataclass(frozen=True)
@@ -100,3 +123,4 @@ class ReacquireGroup:
     reason: str
     songs: list[ReacquireSong]
     total: int
+    sendable: int  # songs of this group that can be sent to Lidarr

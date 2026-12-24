@@ -4580,13 +4580,99 @@
     "title": "LidarrFlushResponse",
     "type": "object"
    },
+   "LidarrLineResponse": {
+    "properties": {
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+     },
+     "current": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current"
+     },
+     "held": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Held"
+     },
+     "recent": {
+      "items": {
+       "$ref": "#/components/schemas/LidarrRequestResponse"
+      },
+      "title": "Recent",
+      "type": "array"
+     },
+     "waiting_albums": {
+      "title": "Waiting Albums",
+      "type": "integer"
+     },
+     "waiting_songs": {
+      "title": "Waiting Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "waiting_songs",
+     "waiting_albums",
+     "current",
+     "held",
+     "counts",
+     "recent"
+    ],
+    "title": "LidarrLineResponse",
+    "type": "object"
+   },
+   "LidarrLineStopResponse": {
+    "properties": {
+     "removed": {
+      "title": "Removed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "removed"
+    ],
+    "title": "LidarrLineStopResponse",
+    "type": "object"
+   },
+   "LidarrReacquireAllRequest": {
+    "properties": {
+     "reason": {
+      "maxLength": 255,
+      "title": "Reason",
+      "type": "string"
+     },
+     "search": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Search",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "LidarrReacquireAllRequest",
+    "type": "object"
+   },
    "LidarrReacquireRequest": {
     "properties": {
-     "force": {
-      "default": false,
-      "title": "Force",
-      "type": "boolean"
-     },
      "song_ids": {
       "items": {
        "type": "string"
@@ -4648,22 +4734,6 @@
      "requested_at"
     ],
     "title": "LidarrRequestResponse",
-    "type": "object"
-   },
-   "LidarrRequestsResponse": {
-    "properties": {
-     "requests": {
-      "items": {
-       "$ref": "#/components/schemas/LidarrRequestResponse"
-      },
-      "title": "Requests",
-      "type": "array"
-     }
-    },
-    "required": [
-     "requests"
-    ],
-    "title": "LidarrRequestsResponse",
     "type": "object"
    },
    "LidarrStatusResponse": {
@@ -6719,6 +6789,10 @@
       "title": "Reason",
       "type": "string"
      },
+     "sendable": {
+      "title": "Sendable",
+      "type": "integer"
+     },
      "songs": {
       "items": {
        "$ref": "#/components/schemas/ReacquireSongResponse"
@@ -6734,7 +6808,8 @@
     "required": [
      "reason",
      "songs",
-     "total"
+     "total",
+     "sendable"
     ],
     "title": "ReacquireGroupResponse",
     "type": "object"
@@ -6765,9 +6840,31 @@
       "title": "Artist",
       "type": "string"
      },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
      "file_id": {
       "title": "File Id",
       "type": "string"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
      },
      "path": {
       "title": "Path",
@@ -6795,7 +6892,9 @@
      "artist",
      "album",
      "path",
-     "source"
+     "source",
+     "outcome",
+     "detail"
     ],
     "title": "ReacquireSongResponse",
     "type": "object"
@@ -12532,6 +12631,19 @@
        "description": "Only this reason's group",
        "title": "Reason"
       }
+     },
+     {
+      "description": "Only songs with every word in their path, title, artist or album",
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "Only songs with every word in their path, title, artist or album",
+       "maxLength": 200,
+       "title": "Search",
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -15217,9 +15329,63 @@
     ]
    }
   },
+  "/api/web/lidarr/line": {
+   "get": {
+    "description": "How many songs wait to be sent to Lidarr, what is being worked on, and what became of the latest ones.",
+    "operationId": "get_line_api_web_lidarr_line_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrLineResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Line",
+    "tags": [
+     "Lidarr"
+    ]
+   }
+  },
+  "/api/web/lidarr/line/stop": {
+   "post": {
+    "description": "Take every waiting song out of line; downloads Lidarr already started go on.",
+    "operationId": "stop_line_api_web_lidarr_line_stop_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LidarrLineStopResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Stop Line",
+    "tags": [
+     "Lidarr"
+    ]
+   }
+  },
   "/api/web/lidarr/reacquire": {
    "post": {
-    "description": "Send songs from the re-acquire list to Lidarr; each song's album is searched and a lossless release grabbed.",
+    "description": "Send songs from the re-acquire list to Lidarr, before the rest of the line; each one's album is searched there.",
     "operationId": "reacquire_api_web_lidarr_reacquire_post",
     "requestBody": {
      "content": {
@@ -15264,20 +15430,40 @@
     ]
    }
   },
-  "/api/web/lidarr/requests": {
-   "get": {
-    "description": "What became of each song sent to Lidarr and still on the re-acquire list.",
-    "operationId": "list_requests_api_web_lidarr_requests_get",
+  "/api/web/lidarr/reacquire/all": {
+   "post": {
+    "description": "Put a whole re-acquire group (or its songs matching a search) in line; it is worked off album by album.",
+    "operationId": "reacquire_all_api_web_lidarr_reacquire_all_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LidarrReacquireAllRequest"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
-     "200": {
+     "202": {
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/LidarrRequestsResponse"
+         "$ref": "#/components/schemas/LidarrReacquireResponse"
         }
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "security": [
@@ -15285,7 +15471,7 @@
       "HTTPBearer": []
      }
     ],
-    "summary": "List Requests",
+    "summary": "Reacquire All",
     "tags": [
      "Lidarr"
     ]

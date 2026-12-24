@@ -12,12 +12,16 @@ from sqlalchemy import Table, and_, case, delete, func, null, or_, select, updat
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
+from nomarr.helpers.constants.lidarr_limits import REQUESTS_SENDABLE
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
+from nomarr.persistence.models.library import Library
+from nomarr.persistence.models.lidarr_request import LidarrRequest
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
+from nomarr.persistence.sql.flagged_songs import flagged_songs
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
     insert_one,
@@ -32,6 +36,8 @@ if TYPE_CHECKING:
 _T = cast("Table", Song.__table__)
 _TAGS = cast("Table", Tag.__table__)
 _SONG_TAGS = cast("Table", SongTag.__table__)
+_LIBRARIES = cast("Table", Library.__table__)
+_REQUESTS = cast("Table", LidarrRequest.__table__)
 # Columns an upsert of an existing song never overwrites: its key, when Nomarr first saw
 # it, its audio fingerprint and the time it was last tagged. A rescan of a modified file
 # re-reads only its tags, so the stored fingerprint still describes its audio;
@@ -162,66 +168,62 @@ class SongRepository:
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
     def list_reacquire(
-        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None
-    ) -> list[tuple[int, str, str, str | None, int, str, dict[str, str]]]:
+        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None, search: str = ""
+    ) -> list[dict[str, Any]]:
         """Flagged songs with what the re-acquire list shows, in one statement.
 
-        Rows are ``(library_id, normalized_path, reason, source, songs with that
-        reason, path, {"title"|"artist"|"album": value})``: per reason, the
-        *limit_per_reason* songs after the first *offset*, by path; only *reason*
-        when given. A song with several values for one of those tags gets the
-        smallest.
+        Per reason, the *limit_per_reason* songs after the first *offset*, by path; only
+        *reason* and *search* when given (see ``flagged_songs``). Each row holds
+        ``library_id``, ``normalized_path``, ``path``, ``reason``, ``source``, ``title``,
+        ``artist``, ``album`` (the smallest value when a song has several), ``total`` (songs
+        with that reason), ``sendable`` (those of them that can be sent to Lidarr), and
+        ``outcome`` and ``detail`` of the song's own request (``None`` when never sent).
         """
-        flagged = _T.c.reacquire_reason.is_not(None) if reason is None else _T.c.reacquire_reason == reason
+        can_send = or_(_REQUESTS.c.outcome.is_(None), _REQUESTS.c.outcome.in_(REQUESTS_SENDABLE))
         ranked = (
             select(
                 _T.c.id,
                 _T.c.library_id,
                 _T.c.normalized_path,
                 _T.c.path,
-                _T.c.reacquire_reason,
-                _T.c.conversion_source,
+                _T.c.reacquire_reason.label("reason"),
+                _T.c.conversion_source.label("source"),
+                _REQUESTS.c.outcome,
+                _REQUESTS.c.detail,
                 func.count().over(partition_by=_T.c.reacquire_reason).label("total"),
+                func.count().filter(can_send).over(partition_by=_T.c.reacquire_reason).label("sendable"),
                 func.row_number()
                 .over(partition_by=_T.c.reacquire_reason, order_by=(_T.c.normalized_path, _T.c.library_id, _T.c.id))
                 .label("rank"),
             )
-            .where(flagged)
+            .select_from(
+                _T.join(_LIBRARIES, _LIBRARIES.c.id == _T.c.library_id).outerjoin(
+                    _REQUESTS,
+                    and_(
+                        _REQUESTS.c.library_uuid == _LIBRARIES.c.library_uuid,
+                        _REQUESTS.c.normalized_path == _T.c.normalized_path,
+                    ),
+                )
+            )
+            .where(*flagged_songs(reason, search))
             .subquery()
         )
 
         def first_value(name: str) -> Any:
-            return (
+            smallest = (
                 select(func.min(_TAGS.c.value))
                 .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
                 .where(_SONG_TAGS.c.song_id == ranked.c.id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
                 .scalar_subquery()
             )
+            return func.coalesce(smallest, "").label(name)
 
-        stmt = select(
-            ranked.c.library_id,
-            ranked.c.normalized_path,
-            ranked.c.reacquire_reason,
-            ranked.c.conversion_source,
-            ranked.c.total,
-            ranked.c.path,
-            first_value("title"),
-            first_value("artist"),
-            first_value("album"),
-        ).where(ranked.c.rank > offset, ranked.c.rank <= offset + limit_per_reason)
+        shown = [c for c in ranked.c if c.name not in ("id", "rank")]
+        stmt = select(*shown, first_value("title"), first_value("artist"), first_value("album")).where(
+            ranked.c.rank > offset, ranked.c.rank <= offset + limit_per_reason
+        )
         with map_persistence_exceptions(self._session):
-            return [
-                (
-                    int(r[0]),
-                    str(r[1]),
-                    str(r[2]),
-                    r[3],
-                    int(r[4]),
-                    str(r[5]),
-                    {"title": r[6] or "", "artist": r[7] or "", "album": r[8] or ""},
-                )
-                for r in self._session.execute(stmt)
-            ]
+            return [dict(r._mapping) for r in self._session.execute(stmt)]
 
     def upsert_songs_for_library(
         self,

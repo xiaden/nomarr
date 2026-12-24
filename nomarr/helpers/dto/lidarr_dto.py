@@ -12,7 +12,7 @@ class LidarrRequestRecord:
     library_uuid: str
     normalized_path: str
     album_id: int | None
-    outcome: str  # searching, grabbed, queued, no_lossless, not_in_lidarr, failed
+    outcome: str  # one of the REQUEST_ constants in lidarr_limits
     detail: str | None  # the release grabbed, or why it did not work
     requested_at: int = 0
 
@@ -25,6 +25,7 @@ class LidarrSettings:
     url: str
     api_key: str
     path_map: tuple[tuple[str, str], ...]  # (Lidarr prefix, Nomarr prefix)
+    add_artists: bool = False  # add an artist Lidarr lacks when a song is sent
 
     @property
     def usable(self) -> bool:
@@ -39,6 +40,27 @@ class LidarrStatus:
     configured: bool
     queued_folders: int
     last_error: str | None
+
+
+@dataclass(frozen=True)
+class LidarrTurn:
+    """The album folder next in line, and how its first song got there (one of ``REQUESTS_WAITING``)."""
+
+    library_uuid: str
+    folder: str
+    outcome: str
+
+
+@dataclass(frozen=True)
+class LidarrLine:
+    """The songs sent to Lidarr: how many wait, what is being worked on, and what became of the rest."""
+
+    waiting_songs: int
+    waiting_albums: int
+    current: str | None  # the album folder being worked on, library-relative
+    held: str | None  # why the line is not moving
+    counts: dict[str, int]  # outcome -> songs
+    recent: list[tuple[str, LidarrRequestRecord]]  # (song token, record), latest first, without songs in line
 
 
 @dataclass(frozen=True)

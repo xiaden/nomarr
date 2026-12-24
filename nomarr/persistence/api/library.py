@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         TagUsage,
     )
     from nomarr.helpers.dataclasses.tag_incidence_dataclass import TagIncidence
+    from nomarr.helpers.dto.format_conversion_dto import FlaggedSong
     from nomarr.helpers.dto.hydration_dto import HydrateSongInput
     from nomarr.persistence.api.library_duplicates import LibraryDuplicatesDb
     from nomarr.persistence.api.library_regions import LibraryRegionsDb
@@ -242,9 +243,9 @@ class LibraryDb:
         return self._songs.clear_reacquire(identity)
 
     def list_reacquire(
-        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None
-    ) -> list[tuple[SongIdentity, str, str | None, int, str, dict[str, str]]]:
-        return self._songs.list_reacquire(limit_per_reason, offset=offset, reason=reason)
+        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None, search: str = ""
+    ) -> list[FlaggedSong]:
+        return self._songs.list_reacquire(limit_per_reason, offset=offset, reason=reason, search=search)
 
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
         return self._songs.get_song_by_path(path, library)

@@ -10,9 +10,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nomarr.components.lidarr.lidarr_client_comp import LidarrError
-from nomarr.helpers.constants.lidarr_limits import LIDARR_REACQUIRE_MAX_SONGS
+from nomarr.helpers.constants.lidarr_limits import (
+    LIDARR_REACQUIRE_MAX_SONGS,
+    LIDARR_RECENT_REQUESTS,
+    REQUEST_SEARCHING,
+    REQUESTS_WAITING,
+)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrSong, LidarrStatus, LidarrTestResult
+from nomarr.helpers.dto.lidarr_dto import LidarrLine, LidarrRequestRecord, LidarrSong, LidarrStatus, LidarrTestResult
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
 if TYPE_CHECKING:
@@ -56,8 +61,13 @@ class LidarrFacade:
         note = "Connected" if not settings.path_map else "Connected; path mapping is set"
         return LidarrTestResult(ok=True, message=f"{note} to Lidarr {version}", version=version, root_folders=roots)
 
-    def reacquire(self, song_ids: list[str], *, force: bool = False) -> int:
-        """Send songs to Lidarr to be fetched again; returns how many were accepted.
+    def _require_connection(self) -> None:
+        if not self._service.settings().usable:
+            msg = "The Lidarr connection is off or incomplete"
+            raise ValueError(msg)
+
+    def reacquire(self, song_ids: list[str]) -> int:
+        """Send songs to Lidarr to be fetched again, before anything else in line; returns how many were accepted.
 
         Songs that are not on the re-acquire list (unknown, or already dismissed) are left out.
 
@@ -65,9 +75,7 @@ class LidarrFacade:
             ValueError: The connection is off or incomplete, a token is malformed, or too many songs were named.
 
         """
-        if not self._service.settings().usable:
-            msg = "The Lidarr connection is off or incomplete"
-            raise ValueError(msg)
+        self._require_connection()
         if len(song_ids) > LIDARR_REACQUIRE_MAX_SONGS:
             msg = f"At most {LIDARR_REACQUIRE_MAX_SONGS} songs can be sent at once"
             raise ValueError(msg)
@@ -89,15 +97,39 @@ class LidarrFacade:
             if song is None or record is None or record[1] is None:
                 continue
             songs.append(LidarrSong(payload.library_uuid, song.normalized_path, song.path))
-        return self._service.submit(songs, force=force)
+        return self._service.submit(songs)
 
-    def requests(self) -> list[tuple[str, LidarrRequestRecord]]:
-        """What became of each song sent to Lidarr, as ``(song token, record)``; forgets songs no longer flagged."""
-        self._db.lidarr.prune_requests()
-        return [
-            (encode_song_locator(SongIdentity(LibraryIdentity(r.library_uuid), r.normalized_path)), r)
-            for r in self._db.lidarr.list_requests()
-        ]
+    def reacquire_all(self, reason: str, search: str = "") -> int:
+        """Put every song flagged for *reason* and matching *search* in line; returns how many were added.
+
+        Songs already in line or sent with success are left out.
+
+        Raises:
+            ValueError: The connection is off or incomplete.
+
+        """
+        self._require_connection()
+        return self._service.submit_flagged(reason, search)
+
+    def stop_line(self) -> int:
+        """Take every waiting song out of line; the album being worked on is finished. Returns how many."""
+        return self._db.lidarr.clear_line()
+
+    def line(self) -> LidarrLine:
+        """How the songs sent to Lidarr are getting on; forgets songs no longer flagged."""
+        lidarr = self._db.lidarr
+        lidarr.prune_requests()
+        counts = lidarr.count_requests()
+        waiting = [counts.get(outcome, (0, 0)) for outcome in REQUESTS_WAITING]
+        working_on = lidarr.list_requests((REQUEST_SEARCHING,))
+        return LidarrLine(
+            waiting_songs=sum(songs for songs, _ in waiting),
+            waiting_albums=sum(albums for _, albums in waiting),
+            current=working_on[0].normalized_path.rpartition("/")[0] if working_on else None,
+            held=self._service.held,
+            counts={outcome: songs for outcome, (songs, _) in counts.items()},
+            recent=[(_token(r), r) for r in lidarr.recent_requests(LIDARR_RECENT_REQUESTS)],
+        )
 
     def flush(self) -> int:
         """Report queued folders to Lidarr now; returns how many it took.
@@ -110,3 +142,7 @@ class LidarrFacade:
             return self._service.flush_now().reported
         except LidarrError as exc:
             raise ValueError(str(exc)) from None
+
+
+def _token(record: LidarrRequestRecord) -> str:
+    return encode_song_locator(SongIdentity(LibraryIdentity(record.library_uuid), record.normalized_path))

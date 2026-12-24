@@ -376,7 +376,7 @@ Each GPU session has a memory limit. A model without a stored limit starts at `M
 3. Loads the model again with the new limit, on the CPU if it no longer fits
 4. Repeats until the song is done
 
-So the first songs after a fresh install log a few `[vram] ... needs more GPU memory` warnings. **This is expected.** The limits are stored per model and used again after a restart. **Settings → Analysis → Re-measure GPU memory** forgets them.
+So the first songs after a fresh install log a few `[vram] ... needs more GPU memory` warnings. **This is expected.** The limits are stored per model and used again after a restart. They never shrink by themselves, and a session with a higher limit also holds more. Measured 2026-12-24 with the musicnn pipeline: 870 MB held at the stored limit of 1,643 MB, 490 MB at a limit learned from scratch (467 MB), at the same speed. **Settings → Analysis → Re-measure GPU memory** forgets them. Song length hardly matters: songs run in blocks of 32 patches, so an hour-long song holds no more than a four-minute one.
 
 A GPU that is full (`is_gpu_resource_error`) does not raise the limit: the promise is given back and the model runs on the CPU until there is room.
 
