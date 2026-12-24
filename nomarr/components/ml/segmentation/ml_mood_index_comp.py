@@ -10,7 +10,7 @@ tags are) and its musicnn sections (``load_patch_sections``):
 - ``whole[i, d]``: the trimmed mean of the song's audible patches for mood dimension ``d``,
   the whole-song score;
 - ``share[i, d]``: the part of the song whose section score reaches the head's "regular"
-  cut-off, exactly as the ``nom:share-*`` tags (``label_share``);
+  cut-off (``label_share``);
 - section profiles: each section's trimmed-mean score on every dimension, and its weight.
 
 Dimensions are the musicnn heads' share classes except the sung-only gender head. Profiles

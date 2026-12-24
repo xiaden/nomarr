@@ -845,11 +845,17 @@ class LibraryPipelineService:
     def _on_calibration_generated(self) -> None:
         """Apply the new calibration; the libraries are marked calibrated when apply finishes.
 
-        A run that produced nothing, or lost heads, leaves the libraries not calibrated.
+        A run that produced nothing, or lost heads, leaves the libraries not calibrated and is shown as failed.
         """
         result = self._generation.result
         if result is None or result.get("heads_failed") != 0 or not result.get("heads_success"):
-            logger.info("Calibration generation had failed or no heads; not applying automatically")
+            failed = result.get("heads_failed") if result else 0
+            self._generation.error = RuntimeError(
+                f"{failed} of the models' scores could not be measured; the log says why"
+                if failed
+                else "no model scores were found to measure"
+            )
+            logger.warning("Calibration not applied: %s", self._generation.error)
             self._release_calibrating_libraries()
             return
         if not self._start_calibration_apply():

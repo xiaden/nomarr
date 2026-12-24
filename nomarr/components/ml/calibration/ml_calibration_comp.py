@@ -159,7 +159,7 @@ def get_sparse_histogram(
     max_bin = bins - 1
     _raw_bins: dict[int, list[int]] = {}
     for output in matching:
-        for values in db.ml.list_output_stream_values(output.output_id):
+        for values in db.ml.iter_output_stream_values(output.output_id):
             value = pool_output_stream(values)
             bin_idx = min(max(int((value - lo) // bin_width), 0), max_bin)
             counts = _raw_bins.setdefault(bin_idx, [0, 0, 0])
