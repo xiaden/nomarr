@@ -152,7 +152,8 @@ describe("TextSearch", () => {
     expect(calls[1].body).toMatchObject({ playlist_name: "rainy late-night jazz" });
   });
 
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Spec: 20261224-111054-a-result-list-says-what-it-was-made-from
+  // Proves: A list stays labelled with the search or form that made it, and says so when that has changed since.
   it("keeps old results, says which search they belong to, and says Search updates them", async () => {
     prefs.mode = "expert";
     mount();
@@ -195,7 +196,8 @@ describe("TextSearch", () => {
     expect((screen.getByRole("button", { name: "Search" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
+  // Spec: 20261224-111054-explore-says-when-a-search-covers-only-part-of-the-library
+  // Proves: While songs are missing from text search, or could not be read, the page says how many of all songs can be found.
   it("counts unreadable songs in the total of the partial-coverage sentence, with the link to Home", async () => {
     status = { ...ready, with_vector: 3, missing: 900, unreadable: 7 };
     mount();

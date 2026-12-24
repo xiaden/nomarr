@@ -82,7 +82,8 @@ def test_song_vector_is_the_normalised_mean_of_normalised_window_vectors_in_fixe
     assert session.shapes == [(VIBE_AUDIO_BATCH, VIBE_WINDOW_SAMPLES), (1, 5 * SECOND)]
 
 
-@pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
+@pytest.mark.spec("20261224-111040-any-change-to-the-vibe-model-gives-it-a-new-version")
+@pytest.mark.proves("The version of the vibe model changes whenever any of its files or its configuration changes.")
 @pytest.mark.unit
 def test_model_tag_changes_with_the_model_config(tmp_path: Path) -> None:
     """The tag that marks a stored vector's model version follows config.json, not the file's path or order."""

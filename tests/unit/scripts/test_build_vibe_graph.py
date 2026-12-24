@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = "20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu"
 
 
 def _load(name: str) -> ModuleType:
@@ -94,7 +93,8 @@ def _signals(monkeypatch: pytest.MonkeyPatch, script: ModuleType) -> None:
     monkeypatch.setattr(script, "_test_signals", lambda: [rng.normal(0, 0.1, (3, 2000)).astype(np.float32)])
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and")
+@pytest.mark.proves("The image build rewrites the STFT step of the audio graph as a convolution")
 @pytest.mark.unit
 def test_the_stft_block_becomes_a_conv_that_gives_the_same_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
     """No STFT is left, the unused constant is dropped, and the check against the original passes."""
@@ -113,7 +113,8 @@ def test_the_stft_block_becomes_a_conv_that_gives_the_same_numbers(monkeypatch: 
     assert script.verify(original, model.SerializeToString()).startswith("lowest cosine 1.0")
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and")
+@pytest.mark.proves("A rewritten graph whose vectors differ from the original's fails the build.")
 @pytest.mark.unit
 def test_a_rewrite_that_differs_from_the_original_fails_the_build(monkeypatch: pytest.MonkeyPatch) -> None:
     """The mutation gate: a kernel that is wrong makes the cosine check exit instead of writing the graph."""

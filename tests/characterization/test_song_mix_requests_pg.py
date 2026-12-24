@@ -187,7 +187,10 @@ def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(lib
     assert f"ix_embeddings_cold_hnsw_{_BACKBONE}" in plan, plan
 
 
-@pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
+@pytest.mark.spec("20261224-111040-a-song-path-is-refused-rather-than-returned-shorter")
+@pytest.mark.proves(
+    "A song path that has lost one of its songs is refused as an error and never returned as a shorter path."
+)
 def test_a_path_that_lost_a_song_is_an_error_not_a_shorter_path(library, db, monkeypatch) -> None:
     start, end = _far_pair(library)
     whole = find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))

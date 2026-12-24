@@ -24,8 +24,6 @@ from nomarr.services.workers import vibe_backfill_worker as module
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone, VibeBackfillWorker
 from nomarr.workflows.processing.backfill_vibe_vectors_wf import VibeOutcome
 
-SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
-
 
 def _worker(stop: Any = None) -> tuple[VibeBackfillWorker, Any]:
     receive, send = multiprocessing.Pipe(duplex=False)
@@ -79,7 +77,7 @@ def _patched(model: _Model, *, gpu: bool, workflow: Any) -> Any:
     return stack
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("The work runs in one process of its own at the lowest priority")
 def test_the_nice_value_asked_for_is_the_lowest_priority() -> None:
@@ -104,7 +102,7 @@ def test_the_nice_value_asked_for_is_the_lowest_priority() -> None:
     assert calls == [0, VIBE_BACKFILL_NICE - 5]
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("otherwise on the CPU")
 def test_without_a_gpu_the_model_runs_on_the_cpu_with_one_decode_thread_and_is_not_unloaded() -> None:
@@ -128,7 +126,7 @@ def test_without_a_gpu_the_model_runs_on_the_cpu_with_one_decode_thread_and_is_n
     assert _messages(receive) == [SongDone(VibeOutcome.MADE, "/m/a.flac")]
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("on the GPU when the shared GPU memory accounting has room for it")
 def test_with_room_on_the_gpu_it_works_there_with_four_decode_threads_and_no_time_limit() -> None:
@@ -144,7 +142,7 @@ def test_with_room_on_the_gpu_it_works_there_with_four_decode_threads_and_no_tim
     assert (model.loads, seen["threads"]) == (["gpu"], VIBE_BACKFILL_DECODE_THREADS_GPU)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_no_room_on_the_gpu_means_cpu_for_the_retry_time_and_then_a_request_to_try_the_gpu_again() -> None:
@@ -167,7 +165,7 @@ def test_no_room_on_the_gpu_means_cpu_for_the_retry_time_and_then_a_request_to_t
     assert final == Final(FinalKind.GPU_RETRY)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_a_model_that_moves_itself_to_the_cpu_in_the_middle_of_a_run_starts_the_time_limit_too() -> None:
@@ -186,7 +184,7 @@ def test_a_model_that_moves_itself_to_the_cpu_in_the_middle_of_a_run_starts_the_
         assert worker._work() == Final(FinalKind.GPU_RETRY)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_a_machine_without_a_gpu_has_no_cpu_time_limit() -> None:
@@ -203,7 +201,7 @@ def test_a_machine_without_a_gpu_has_no_cpu_time_limit() -> None:
         assert worker._work() == Final(FinalKind.FINISHED)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds")
 @pytest.mark.unit
 @pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_request_ends_the_work_with_the_stop_message() -> None:
@@ -220,7 +218,8 @@ def test_a_stop_request_ends_the_work_with_the_stop_message() -> None:
         assert worker._work() == Final(FinalKind.STOPPED)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111040-a-vibe-backfill-process-whose-application-has-died-ends-by-itself")
+@pytest.mark.proves("The process ends its work when the application that started it has gone.")
 @pytest.mark.unit
 def test_the_process_ends_its_work_when_the_application_that_started_it_has_died() -> None:
     """A daemon child is not killed when its parent is killed outright: it must notice itself."""
@@ -238,7 +237,7 @@ def test_the_process_ends_its_work_when_the_application_that_started_it_has_died
         worker._work()
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried")
 @pytest.mark.unit
 @pytest.mark.skipif(not hasattr(os, "nice"), reason="needs a Unix process")
 @pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")

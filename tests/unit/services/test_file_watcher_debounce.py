@@ -104,7 +104,8 @@ def test_no_scan_starts_for_a_library_stopped_during_the_quiet_period() -> None:
     assert [c.args[0] for c in pipeline.start_scan.call_args_list] == ["library:B"]
 
 
-@pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
+@pytest.mark.spec("20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again")
+@pytest.mark.proves("A scan the file watcher asks for is tried again when it is refused because the library is busy.")
 @pytest.mark.unit
 def test_a_scan_refused_because_the_library_is_busy_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
     """The changed files may lie behind the running scan; no later event is guaranteed."""

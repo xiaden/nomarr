@@ -46,9 +46,8 @@ describe("scan stage line", () => {
 });
 
 describe("failed calibration", () => {
-  // a failed step is never shown as "waiting". Spec:
-  // 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
-  // Spec: 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
+  // Spec: 20261224-111054-a-failed-calibration-is-shown-as-failed-with-its-reason
+  // Proves: Home shows a failed calibration as failed, with the reason, and not as waiting.
   it("says calibration failed and why instead of waiting for the next step", () => {
     const status = scanning(0, 0);
     status.pipeline = { ...status.pipeline!, scan_state: "scanned", calibration_state: "none" };

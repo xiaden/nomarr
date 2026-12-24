@@ -28,7 +28,6 @@ from nomarr.workflows.processing.backfill_vibe_vectors_wf import VibeOutcome
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
 LIB = LibraryIdentity(library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c")
 FILES = VibeModelFiles(audio="a", text="t", tokenizer="k", config="c", tag="vibe:t")  # type: ignore[arg-type]
 
@@ -89,7 +88,7 @@ def _wait(condition: Callable[[], bool], seconds: float = 10.0) -> bool:
     return False
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("the run says that it is waiting and continues, with its progress kept, when the workers are idle")
 def test_analysis_ends_the_process_the_run_waits_and_then_goes_on_with_its_progress_kept() -> None:
@@ -125,7 +124,7 @@ def test_analysis_ends_the_process_the_run_waits_and_then_goes_on_with_its_progr
     assert service._backfill.running is False
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("the run says that it is waiting and continues, with its progress kept, when the workers are idle")
 def test_a_run_that_starts_while_analysis_has_work_waits_before_starting_any_process() -> None:
@@ -144,7 +143,7 @@ def test_a_run_that_starts_while_analysis_has_work_waits_before_starting_any_pro
     assert service._backfill.done == 1
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_what_was_found_unreadable_by_an_earlier_process_is_skipped_by_the_next_one() -> None:
@@ -169,7 +168,7 @@ def test_what_was_found_unreadable_by_an_earlier_process_is_skipped_by_the_next_
     assert set(service._unreadable) == {"/m/0.flac"}  # remembered for a day; the song that was gone is not
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried")
 @pytest.mark.unit
 @pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
 def test_a_process_that_crashes_after_making_songs_fails_the_run_and_keeps_the_progress() -> None:
@@ -192,7 +191,7 @@ def test_a_process_that_crashes_after_making_songs_fails_the_run_and_keeps_the_p
     assert len(children.started) == 1  # a failed run is not restarted by the supervisor; the retry policy decides
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
 @pytest.mark.unit
 @pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_after_the_cpu_time_the_process_asks_for_another_and_the_run_goes_on_to_its_end() -> None:
@@ -215,7 +214,7 @@ def test_after_the_cpu_time_the_process_asks_for_another_and_the_run_goes_on_to_
     assert db.ml.count_songs_missing_vector.call_count == 1  # counted once, at the start
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-gives-up-its-gpu-memory-promise-only-after-its-process")
 @pytest.mark.unit
 @pytest.mark.proves("released only after the process has ended")
 def test_a_process_that_does_not_stop_in_time_is_killed_and_only_then_is_its_promise_released() -> None:
@@ -235,7 +234,7 @@ def test_a_process_that_does_not_stop_in_time_is_killed_and_only_then_is_its_pro
     assert children.events == ["child started", "child ended", "released"]
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds")
 @pytest.mark.unit
 @pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_ends_the_process_inside_its_grace_time_and_the_run_says_it_was_stopped(
@@ -257,7 +256,7 @@ def test_a_stop_ends_the_process_inside_its_grace_time_and_the_run_says_it_was_s
     db.ml.index_backbone_embeddings.assert_called_with("vibe")
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_slow_promotion_does_not_stop_the_supervisor_from_giving_way_to_analysis() -> None:
@@ -300,7 +299,8 @@ def test_a_slow_promotion_does_not_stop_the_supervisor_from_giving_way_to_analys
     assert service._backfill.done == 6
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111040-startup-releases-the-gpu-memory-promise-of-a-crashed-vibe-backfill")
+@pytest.mark.proves("At startup the GPU memory promise that a crashed run left behind is released.")
 @pytest.mark.unit
 def test_startup_clears_the_promise_a_crashed_process_left_behind() -> None:
     """A previous crash may have left the backfill's GPU memory promised: the startup check releases it first."""
@@ -310,7 +310,7 @@ def test_startup_clears_the_promise_a_crashed_process_left_behind() -> None:
     db.app.release_all_for_worker.assert_called_with(worker_id=VIBE_BACKFILL_WORKER_ID)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("the run says that it is waiting and continues, with its progress kept, when the workers are idle")
 def test_waiting_for_analysis_drops_as_soon_as_the_wait_ends_not_only_when_the_run_does() -> None:
@@ -328,7 +328,7 @@ def test_waiting_for_analysis_drops_as_soon_as_the_wait_ends_not_only_when_the_r
         assert service._backfill.running is True
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-gives-up-its-gpu-memory-promise-only-after-its-process")
 @pytest.mark.unit
 @pytest.mark.proves("released only after the process has ended")
 def test_the_gpu_promise_is_not_released_while_the_process_cannot_be_ended() -> None:

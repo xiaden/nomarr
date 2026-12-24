@@ -19,9 +19,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
-_VECTOR_SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
-_SEED_SPEC = "20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-"
-
 
 def _unit(seed: int) -> tuple[float, ...]:
     vector = np.random.default_rng(seed).normal(size=512)
@@ -32,7 +29,10 @@ def _command(seed: int, tag: str) -> BackboneVectorWrite:
     return BackboneVectorWrite(vector=_unit(seed), model_suite_hash=tag, num_segments=2, genres=("a",))
 
 
-@pytest.mark.spec(_VECTOR_SPEC)
+@pytest.mark.spec("20261224-111040-the-vibe-run-and-an-analysis-worker-can-store-the-same-song-s-vector-at-")
+@pytest.mark.proves(
+    "When both store the vibe vector of one song at the same time, both succeed and the later one stands."
+)
 def test_two_writers_of_the_same_songs_vibe_vector_both_succeed_and_the_later_one_stands(
     db, seed_data, pg_engine: Engine
 ) -> None:
@@ -83,7 +83,10 @@ def _inference(backbone: str, command: BackboneVectorWrite) -> BackboneInference
     return BackboneInferenceWrite(backbone=backbone, vectors=(command,), embedding_stream=None)
 
 
-@pytest.mark.spec(_SEED_SPEC)
+@pytest.mark.spec("20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix")
+@pytest.mark.proves(
+    "A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy."
+)
 def test_a_song_with_only_a_hot_vector_is_found_as_a_seed_but_not_by_the_cold_only_read(
     db, seed_data, pg_engine
 ) -> None:
@@ -104,7 +107,8 @@ def test_a_song_with_only_a_hot_vector_is_found_as_a_seed_but_not_by_the_cold_on
             connection.execute(text("DELETE FROM embeddings WHERE backbone_id = 'vibe'"))
 
 
-@pytest.mark.spec("20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-")
+@pytest.mark.spec("20261224-111040-a-vibe-vector-counts-only-if-the-installed-model-made-it")
+@pytest.mark.proves("A song's vibe vector is current only if the installed vibe model made it;")
 def test_a_current_vibe_vector_is_one_of_the_installed_model_in_either_tier(db, seed_data, pg_engine) -> None:
     """The re-analysis check: the installed model's tag, hot or cold; another model's vector or none is not current."""
     song, other = seed_data["song_identities"][0], seed_data["song_identities"][1]

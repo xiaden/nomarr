@@ -273,7 +273,10 @@ class TestResolveTagKey:
 class TestNegatedConditions:
     """notcontains and != exclude a song when any one of its values matches."""
 
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.spec("20261224-111040-is-not-leaves-out-every-song-that-carries-the-value")
+    @pytest.mark.proves(
+        "A negated condition in a smart playlist leaves out every song that carries a matching value, even when it carries other values too."
+    )
     @pytest.mark.unit
     @pytest.mark.parametrize(("operator", "positive"), [("notcontains", "CONTAINS"), ("!=", "=")])
     def test_song_with_a_matching_value_is_excluded(self, operator: str, positive: str) -> None:

@@ -53,7 +53,8 @@ def test_rehydration_reset_reads_and_writes_states_in_bounded_batches() -> None:
     assert [len(c.args[0]) for c in db.app.transition_song_states.call_args_list] == [SONG_INSERT_BATCH, 3]
 
 
-@pytest.mark.spec("20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest")
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves("A dead, stalled or interrupted scan releases its library for the next scan")
 @pytest.mark.unit
 def test_a_scan_error_closes_the_scan_record() -> None:
     """A crashed scan that only reports its error would stay in_progress and block the next scan."""

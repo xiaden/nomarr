@@ -18,7 +18,6 @@ from nomarr.helpers.dataclasses.vector_dataclass import SongToEmbed
 from nomarr.services.text_search_svc import BACKFILL_TASK_ID, TextSearchService
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind
 
-SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
 LIB = LibraryIdentity(library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c")
 FILES = VibeModelFiles(audio="a", text="t", tokenizer="k", config="c", tag="vibe:t")  # type: ignore[arg-type]
 
@@ -58,7 +57,8 @@ def _run(service: TextSearchService, *, unreadable_paths: set[str] = frozenset()
         service._run_backfill()
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111040-a-finished-vibe-run-moves-what-it-made-into-search")
+@pytest.mark.proves("When a run ends, the vectors it made are moved to the searchable tier.")
 @pytest.mark.unit
 def test_every_missing_vector_is_made_and_the_new_ones_are_moved_to_the_searchable_tier() -> None:
     """All songs get a vector, progress counts them, and the run ends with a promotion."""
@@ -70,7 +70,7 @@ def test_every_missing_vector_is_made_and_the_new_ones_are_moved_to_the_searchab
     db.ml.index_backbone_embeddings.assert_called_with("vibe")
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_an_unreadable_song_is_skipped_once_and_does_not_restart_the_run() -> None:
@@ -84,7 +84,7 @@ def test_an_unreadable_song_is_skipped_once_and_does_not_restart_the_run() -> No
     bts.start_task.assert_not_called()
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
 @pytest.mark.unit
 @pytest.mark.proves("it starts at startup and whenever the regular check finds songs missing")
 def test_missing_songs_start_one_automatic_run_and_a_second_trigger_starts_none() -> None:
@@ -96,7 +96,8 @@ def test_missing_songs_start_one_automatic_run_and_a_second_trigger_starts_none(
     assert bts.start_task.call_count == 1
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111040-the-vibe-backfill-ends-with-nomarr")
+@pytest.mark.proves("Shutting down tells the run to stop and waits for it only a bounded time.")
 @pytest.mark.unit
 def test_signal_stop_stops_the_run_without_waiting_and_stop_waits_a_bounded_time() -> None:
     """The shutdown tells the run first (no wait) and awaits it later, never for longer than the grace time plus 5 s."""
@@ -108,7 +109,7 @@ def test_signal_stop_stops_the_run_without_waiting_and_stop_waits_a_bounded_time
     bts.cancel_and_join.assert_called_once_with(BACKFILL_TASK_ID, VIBE_BACKFILL_STOP_GRACE_SECONDS + 5.0)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried")
 @pytest.mark.unit
 @pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
 def test_a_failing_process_is_retried_by_the_policy_not_at_once() -> None:
@@ -124,7 +125,7 @@ def test_a_failing_process_is_retried_by_the_policy_not_at_once() -> None:
     assert service._retry.allowed() is False
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried")
 @pytest.mark.unit
 @pytest.mark.parametrize(("exit_code", "words"), [(-9, "signal 9"), (3, "exit code 3")])
 @pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
@@ -142,7 +143,7 @@ def test_a_process_that_ends_without_its_last_message_fails_the_run_in_words_a_p
     assert service._retry.failures == 1
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
 @pytest.mark.unit
 @pytest.mark.proves("retries by the shared build-retry policy")
 def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None:
@@ -154,7 +155,7 @@ def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None
     assert (service._retry.failures, service._backfill.running) == (1, False)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
 @pytest.mark.unit
 @pytest.mark.proves("or a person pressed Continue")
 def test_a_build_pressed_while_the_stopped_run_is_still_ending_turns_the_mode_on_and_renews_the_retries() -> None:

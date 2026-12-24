@@ -73,7 +73,8 @@ def test_a_repeated_query_runs_no_model_and_the_cache_is_bounded(tmp_path: Path)
     assert session.runs == 1 + TEXT_SEARCH_QUERY_CACHE + 5
 
 
-@pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
+@pytest.mark.spec("20261224-111040-text-search-is-on-only-when-every-file-of-its-model-is-installed")
+@pytest.mark.proves("Text search is available only when every file of the vibe model is installed.")
 @pytest.mark.unit
 def test_the_model_is_found_only_when_every_file_is_there(tmp_path: Path) -> None:
     """Text search is off (``None``) until the audio and text graphs, tokenizer, config and text weights exist."""
@@ -131,7 +132,8 @@ def _install(root: Path, manifest: str = '{"files": {"audio_encoder.onnx": "aa"}
     return root.parent
 
 
-@pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
+@pytest.mark.spec("20261224-111040-any-change-to-the-vibe-model-gives-it-a-new-version")
+@pytest.mark.proves("The version of the vibe model changes whenever any of its files or its configuration changes.")
 @pytest.mark.unit
 def test_the_model_tag_changes_when_any_file_of_the_manifest_changes(tmp_path: Path) -> None:
     """A replaced audio or text graph (a new hash in the manifest) is a new model version, config unchanged."""

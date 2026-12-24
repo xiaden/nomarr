@@ -69,7 +69,8 @@ def test_two_trusted_proxy_hops_resolve_to_the_real_client() -> None:
 _THROTTLE_SPEC = "20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa"
 
 
-@pytest.mark.spec(_THROTTLE_SPEC)
+@pytest.mark.spec("20261224-111124-one-ipv6-64-network-counts-as-one-client-for-sign-in-throttling")
+@pytest.mark.proves("All addresses of one IPv6 /64 network count as one client.")
 def test_addresses_of_one_ipv6_network_count_as_one_client() -> None:
     """A client holding a whole /64 must not get a fresh allowance for every address."""
     first = client_key("2001:db8:1:2::1", None, [])

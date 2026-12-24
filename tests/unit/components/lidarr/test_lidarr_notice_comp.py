@@ -172,7 +172,8 @@ def test_many_folders_go_in_batches_and_a_batch_that_fails_does_not_lose_the_oth
     assert [len(c["folders"]) for c in fake_lidarr.commands()] == [LIDARR_NOTICE_BATCH, 5]
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-111124-lidarr-is-told-folders-by-the-path-it-sees-them-under")
+@pytest.mark.proves("A folder is sent to Lidarr under Lidarr's own path for it, translated by the configured path map.")
 @pytest.mark.unit
 def test_a_path_map_decides_where_lidarr_sees_the_folder(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)

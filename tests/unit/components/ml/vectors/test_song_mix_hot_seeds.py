@@ -33,7 +33,10 @@ def _db(*, hot_only: bool) -> MagicMock:
     return db
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix")
+@pytest.mark.proves(
+    "A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy."
+)
 @pytest.mark.unit
 def test_a_path_seed_with_only_a_hot_vector_is_accepted() -> None:
     with (
@@ -43,7 +46,10 @@ def test_a_path_seed_with_only_a_hot_vector_is_accepted() -> None:
         find_song_path(_song("a.flac"), _song("b.flac"), 10, "vibe", _db(hot_only=True))
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix")
+@pytest.mark.proves(
+    "A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy."
+)
 @pytest.mark.unit
 def test_an_alchemy_seed_with_only_a_hot_vector_is_accepted() -> None:
     db = _db(hot_only=True)

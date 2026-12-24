@@ -10,7 +10,8 @@ function Broken(): never {
 afterEach(cleanup);
 
 describe("ErrorBoundary", () => {
-  // docs/dev/ui-design.md review #10 - a render error shows a reload message, not a blank app.
+  // Spec: 20261224-111054-a-page-part-that-fails-shows-a-reload-button
+  // Proves: When part of the page cannot be drawn, it shows a message with a Reload button instead of a blank page.
   it("shows a reload message instead of a blank page when a child fails to render", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(

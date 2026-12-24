@@ -9,6 +9,8 @@ from __future__ import annotations
 import pytest
 
 from nomarr.helpers.constants.file_states import STATE_NOT_HYDRATED, STATE_NOT_SCANNED, STATE_SCANNED
+from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, MARK_SUGGESTED
+from nomarr.helpers.dataclasses.season_dataclass import SeasonSuggestion
 from nomarr.helpers.dataclasses.song_command_dataclass import SongReplacementInput, SongScanUpdate
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
@@ -36,3 +38,42 @@ def test_replacement_row_is_scanned_and_still_owes_hydration(db, seed_data) -> N
     assert new.normalized_path not in _with(db, STATE_NOT_SCANNED)
     # Spec: it owes hydration like any new song.
     assert new.normalized_path in _with(db, STATE_NOT_HYDRATED)
+
+
+def _reimport(db, old):
+    return db.library.replace_song_for_reimport(
+        old,
+        SongReplacementInput(
+            path=f"{old.library.root_path}/{old.normalized_path}",
+            scan=SongScanUpdate(
+                normalized_path=old.normalized_path, file_size=2048, modified_time=1797935212155, duration_seconds=181.0
+            ),
+        ),
+    )
+
+
+@pytest.mark.spec("20261224-111039-a-season-mark-a-person-decided-or-made-stays-when-the-file-is-replaced-b")
+@pytest.mark.proves("a confirmed or rejected season mark, and one a person made, moves to the new record")
+def test_a_season_mark_the_user_decided_or_made_moves_to_the_replacement(db, seed_data) -> None:
+    confirmed, rejected, own = seed_data["song_identities"]
+    db.seasonal.set_marks([confirmed], season="christmas", status=MARK_CONFIRMED, source="tag", reason="genre")
+    db.seasonal.set_marks([rejected], season="halloween", status=MARK_REJECTED, source="text")
+    db.seasonal.set_marks([own], season="christmas", status=MARK_SUGGESTED, source="user")
+
+    for song in (confirmed, rejected, own):
+        _reimport(db, song)
+
+    marks = [
+        m for s in (MARK_CONFIRMED, MARK_REJECTED, MARK_SUGGESTED) for m in db.seasonal.list_marks(status=s, limit=9)[1]
+    ]
+    assert [(m.song, m.season, m.status, m.source, m.reason or None) for m in marks] == [
+        (confirmed, "christmas", MARK_CONFIRMED, "tag", "genre"),
+        (rejected, "halloween", MARK_REJECTED, "text", None),
+        (own, "christmas", MARK_SUGGESTED, "user", None),
+    ]
+
+    # Spec: evidence read from the old file goes with it; the next seasonal scan looks at the new one.
+    db.seasonal.set_marks([confirmed], season=None, status=None, source=None)
+    db.seasonal.replace_suggestions([SeasonSuggestion(confirmed, "christmas", "tag", "genre", 1.0)])
+    _reimport(db, confirmed)
+    assert [m.song for m in db.seasonal.list_marks(status=MARK_SUGGESTED, limit=9)[1]] == [own]

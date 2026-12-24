@@ -74,7 +74,8 @@ def test_a_point_goes_with_its_song(db, embedded) -> None:
     assert len(points.songs) == 2
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.spec("20261224-111040-a-new-map-layout-replaces-the-old-one-in-one-step")
+@pytest.mark.proves("A rebuild replaces the stored layout and all its points in one step.")
 def test_a_rebuild_replaces_the_whole_layout_in_one_step(db, embedded) -> None:
     service = _build(db)
     first = db.ml.library_map.get_layout(BACKBONE)

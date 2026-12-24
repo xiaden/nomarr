@@ -29,7 +29,8 @@ def test_rule_field_is_the_file_name_as_a_navidrome_field(tag_key: str, field: s
     assert nsp["all"] == [{"gt": {field: 0.7}}]
 
 
-@pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+@pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+@pytest.mark.proves("Navidrome's custom-tag configuration and smart-playlist fields use the same names")
 @pytest.mark.unit
 def test_rule_field_carries_the_backbone_for_a_shared_label() -> None:
     nsp = generate_smart_playlist_workflow(f"tag:{_HAPPY_EFFNET} > 0.5", file_names=FileTagNames(["happy"]))

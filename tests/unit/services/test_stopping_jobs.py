@@ -114,7 +114,10 @@ def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Pat
     assert (tmp_path / "playback" / "song.opus").exists()
 
 
-@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.spec("20261224-111040-a-paused-background-worker-claims-nothing-until-it-is-resumed")
+@pytest.mark.proves(
+    "A background worker that is paused finishes the song in hand, claims nothing more while it is paused, and goes on when it is resumed."
+)
 @pytest.mark.unit
 def test_the_tag_reader_pauses_after_the_song_in_hand_and_resumes() -> None:
     """See the record this names."""

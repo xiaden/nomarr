@@ -236,6 +236,10 @@ def test_claims_are_released_only_after_the_batch_is_written(monkeypatch: pytest
     assert names == ["batch", "release"]
 
 
+@pytest.mark.spec("20261223-194624-tag-extraction-waits-out-database-and-library-outages-and-marks-a-song-e")
+@pytest.mark.proves(
+    "After a database fault, an unavailable library folder or a run of failed songs it backs off and retries."
+)
 def test_a_database_error_while_claiming_does_not_end_the_thread(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
     worker = h.build(monkeypatch, [_song(0)])

@@ -50,7 +50,8 @@ def test_similar_but_different_songs_do_not_cancel() -> None:
     alchemy_target([(v, 0.1)], [(other, 0.1)])
 
 
-@pytest.mark.spec(_REFUSED)
+@pytest.mark.spec("20261224-111040-a-song-path-between-exact-opposites-is-refused")
+@pytest.mark.proves("A song path between two songs whose vectors point in exactly opposite directions is refused.")
 def test_slerp_refuses_opposite_ends_and_a_path_between_them_is_a_song_path_error() -> None:
     a = _vector(3, 16)
     with pytest.raises(OppositeVectorsError):

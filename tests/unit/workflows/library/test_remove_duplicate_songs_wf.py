@@ -113,7 +113,8 @@ def test_a_copy_outside_the_library_is_not_deleted(library: Path, tmp_path: Path
     assert outside.exists()
 
 
-@pytest.mark.spec(REMOVAL)
+@pytest.mark.spec("20261224-111039-a-duplicate-is-not-deleted-when-its-season-decision-cannot-be-passed-on")
+@pytest.mark.proves("When passing on a season decision fails, that is reported and no file is deleted.")
 @pytest.mark.unit
 def test_a_mark_that_cannot_be_carried_is_reported_and_no_file_is_deleted(library: Path) -> None:
     (library / "copy2.mp3").write_bytes(b"copy2")
@@ -131,7 +132,8 @@ def test_a_mark_that_cannot_be_carried_is_reported_and_no_file_is_deleted(librar
     assert lib.removed == []
 
 
-@pytest.mark.spec(REMOVAL)
+@pytest.mark.spec("20261224-111040-lidarr-is-told-about-each-file-that-removing-duplicates-deletes")
+@pytest.mark.proves("Lidarr is told about each file that removing duplicates really deleted, and about no other.")
 @pytest.mark.unit
 def test_lidarr_is_told_about_each_file_that_is_really_gone(library: Path, lidarr_told: list[str]) -> None:
     (library / "gone.mp3").write_bytes(b"x")
@@ -150,7 +152,8 @@ def test_lidarr_is_told_about_each_file_that_is_really_gone(library: Path, lidar
     assert lidarr_told == [str(library / "copy.mp3")]
 
 
-@pytest.mark.spec(REMOVAL)
+@pytest.mark.spec("20261224-111039-removing-duplicates-never-deletes-the-last-copy")
+@pytest.mark.proves("A duplicate is deleted only while the kept file still exists;")
 @pytest.mark.unit
 def test_the_kept_file_going_away_midway_stops_further_deletes(
     library: Path, lidarr_told: list[str], monkeypatch: pytest.MonkeyPatch

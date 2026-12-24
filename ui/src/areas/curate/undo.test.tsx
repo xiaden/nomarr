@@ -34,6 +34,8 @@ afterEach(() => {
 
 // The row hides at once; the request waits out the undo window.
 describe("Curate undo window", () => {
+  // Spec: 20261224-111040-a-destructive-curate-change-is-sent-only-when-its-undo-window-closes
+  // Proves: Undo means it is never sent.
   it("Undo brings the row back and never sends the request", () => {
     mount();
     fireEvent.click(screen.getByText("Remove"));
@@ -43,6 +45,8 @@ describe("Curate undo window", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Spec: 20261224-111040-a-destructive-curate-change-is-sent-only-when-its-undo-window-closes
+  // Proves: The row leaves the list at once, but the change is sent only when the undo window closes.
   it("sends the request when the window closes, and the row stays hidden", () => {
     mount();
     fireEvent.click(screen.getByText("Remove"));
@@ -52,6 +56,8 @@ describe("Curate undo window", () => {
     expect(screen.queryByText("Undo")).toBeNull();
   });
 
+  // Spec: 20261224-111040-leaving-curate-sends-a-change-that-waits-in-its-undo-window
+  // Proves: Leaving Curate while a change waits in its undo window sends it.
   it("sends a waiting request when you leave Curate instead of dropping it", () => {
     const view = mount();
     fireEvent.click(screen.getByText("Remove"));

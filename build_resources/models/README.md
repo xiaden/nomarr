@@ -116,7 +116,7 @@ CPU) that put songs and descriptions in one 512-number space.
 | --- | --- |
 | Licence | Apache-2.0 for the model files; EfficientAT code MIT; Qwen3-Embedding-0.6B Apache-2.0. Not the Essentia licence above: no non-commercial term applies to these files |
 | Training music | CC0, CC BY and public-domain songs (Jamendo, Free Music Archive); the credit list is `vibe/CREDITS.csv` |
-| Changes by Nomarr | none: the files are used as published |
+| Changes by Nomarr | `audio_encoder.onnx`: the STFT step is rewritten as an equivalent convolution, so that it runs on the GPU (`scripts/tools/build_vibe_graph.py`); the weights and all other files are as published |
 | Size | about 0.9 GB (text encoder 815 MB, audio encoder 72 MB) |
 | Fetched by | `scripts/tools/fetch_vibe_model.py <models-dir>`, from one pinned revision with a SHA-256 for every file; the dockerfile's `vibe-model` stage runs it. It ends by writing `vibe/manifest.json` (revision and each file's hash); the model's version tag is a hash of that manifest and `config.json`, and a folder without the manifest counts as not installed |
 
