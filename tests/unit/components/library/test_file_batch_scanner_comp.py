@@ -75,7 +75,6 @@ def _state_tagged(
                 duration_seconds=None,
                 chromaprint=None,
                 needs_tagging=False,
-                is_valid=True,
                 tagged=tagged,
                 calibration_hash=None,
                 write_claimed_by=None,

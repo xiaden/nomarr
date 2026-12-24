@@ -79,7 +79,7 @@ export function Tabs({
           <RadixTabs.Trigger
             key={tab.value}
             value={tab.value}
-            className="min-h-10 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium text-muted transition-colors duration-fast ease-enter hover:text-text focus-visible:-outline-offset-2 data-[state=active]:text-text"
+            className="min-h-10 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium text-muted transition-colors duration-fast ease-enter hover:text-text focus-visible:-outline-offset-2! data-[state=active]:text-text"
           >
             {tab.label}
           </RadixTabs.Trigger>

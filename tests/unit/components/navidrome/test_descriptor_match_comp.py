@@ -47,7 +47,6 @@ def _song(normalized_path: str, *, duration_seconds: float | None = 201.0) -> So
         duration_seconds=duration_seconds,
         chromaprint=None,
         needs_tagging=False,
-        is_valid=True,
         tagged=True,
         calibration_hash=None,
         write_claimed_by=None,

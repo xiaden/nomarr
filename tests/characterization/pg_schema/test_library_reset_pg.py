@@ -117,7 +117,6 @@ def _seed_song(session: Session, library_id: int, folder_id: int | None, path: s
             duration_seconds=180,
             chromaprint=None,
             needs_tagging=1,
-            is_valid=1,
             tagged=0,
             calibration_hash=None,
             write_claimed_by=None,

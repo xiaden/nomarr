@@ -154,9 +154,6 @@ class SongScanUpdate:
     relative to its library root (a defensive move-detection case); the NOT NULL
     ``songs.normalized_path`` column means persistence owns rejecting an
     unrepresentable destination atomically rather than storing ``None``.
-    ``is_valid`` reflects that the scanned file was valid (the move intent always
-    records a valid destination; the upsert path maps only its explicit scan
-    fields and does not persist this flag, so the column default applies there).
     ``scanned_at`` defaults to ``None`` and is owned by persistence (filled with
     the current time when absent) so components never generate storage
     timestamps as payload.
@@ -166,7 +163,6 @@ class SongScanUpdate:
     file_size: int
     modified_time: int
     duration_seconds: float | None = None
-    is_valid: bool = True
     scanned_at: int | None = None
 
 

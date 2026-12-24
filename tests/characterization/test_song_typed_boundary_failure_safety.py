@@ -136,7 +136,6 @@ class TestAddSongToLibraryAtomicRollbackBoundary:
                         file_size=1024,
                         modified_time=5000,
                         duration_seconds=180.0,
-                        is_valid=True,
                         scanned_at=9000,
                     ),
                 )
@@ -204,7 +203,6 @@ class TestRetryIdempotentAndNoResurrection:
                         file_size=1024,
                         modified_time=5000,
                         duration_seconds=180.0,
-                        is_valid=True,
                         scanned_at=9000,
                     ),
                 )
@@ -247,7 +245,6 @@ class TestRetryIdempotentAndNoResurrection:
                         file_size=1024,
                         modified_time=5000,
                         duration_seconds=180.0,
-                        is_valid=True,
                         scanned_at=9000,
                     ),
                 )

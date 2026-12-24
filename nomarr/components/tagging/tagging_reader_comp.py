@@ -36,7 +36,7 @@ def read_tags_from_file(path: LibraryPath, namespace: str) -> Tags | None:
                 raise ValueError(msg)
             tag_dict = _extract_id3_tags(audio, namespace)
 
-        elif ext in (".m4a", ".mp4", ".m4b", ".m4p"):
+        elif ext in (".m4a", ".mp4"):
             audio = mutagen.File(path_str)
             if audio is None:
                 msg = f"Failed to load MP4 file: {path_str}"

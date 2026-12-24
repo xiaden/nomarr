@@ -89,7 +89,6 @@ def _upsert_command(normalized_path: str = "a.mp3") -> SongUpsertInput:
             file_size=1024,
             modified_time=5000,
             duration_seconds=200.0,
-            is_valid=True,
             scanned_at=None,
         ),
     )
@@ -104,7 +103,6 @@ def _move_command(source_normalized_path: str = "a.mp3", dest_normalized_path: s
             file_size=2048,
             modified_time=6000,
             duration_seconds=210.0,
-            is_valid=True,
             scanned_at=7000,
         ),
     )

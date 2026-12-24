@@ -65,7 +65,6 @@ def _song(**overrides: object) -> Song:
         "duration_seconds": None,
         "chromaprint": None,
         "needs_tagging": False,
-        "is_valid": True,
         "tagged": False,
         "calibration_hash": None,
         "write_claimed_by": None,
@@ -268,7 +267,6 @@ class TestUpsertBatch:
             "file_size": 123,
             "modified_time": 456,
             "duration_seconds": 12.5,
-            "is_valid": True,
         }
         base.update(overrides)
         return base

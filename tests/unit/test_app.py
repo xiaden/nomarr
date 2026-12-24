@@ -182,6 +182,31 @@ class TestApplicationStopAfterFailedStart:
         app.worker_system.stop_all_workers.assert_called_once()
         assert app._starting is False
 
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.unit
+    @pytest.mark.parametrize("broken", ["file_watcher.stop_all", "tag_worker.stop", "text_search.signal_stop"])
+    def test_a_part_that_fails_to_stop_does_not_keep_the_others_running(self, broken: str) -> None:
+        app = _make_bare_application()
+        app._running = True
+        app.db = MagicMock()
+        calls = MagicMock()
+        part, method = broken.split(".")
+        getattr(getattr(calls, part), method).side_effect = RuntimeError("will not stop")
+        app.worker_system = calls.worker_system
+        app.services.update(
+            file_watcher=calls.file_watcher,
+            tag_worker=calls.tag_worker,
+            text_search_service=calls.text_search,
+            info=calls.info,
+        )
+
+        app.stop()
+
+        calls.worker_system.stop_all_workers.assert_called_once()
+        calls.info.stop.assert_called_once()
+        app.db.app.truncate_health.assert_called_once()
+        assert app.is_running() is False
+
 
 class TestApplicationStopsJobs:
     @pytest.mark.spec("20261223-194624-stopping-the-application-cancels-running-pipeline-jobs-before-it-stops-t")

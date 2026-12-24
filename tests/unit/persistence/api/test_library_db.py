@@ -63,7 +63,6 @@ _SONG_ROW: dict = {
     "duration_seconds": 120.5,
     "chromaprint": None,
     "needs_tagging": 1,
-    "is_valid": 1,
     "tagged": 1,
     "calibration_hash": None,
     "write_claimed_by": None,
@@ -1382,7 +1381,6 @@ class TestMoveLibrarySong:
             "file_size": 4321,
             "modified_time": 8765,
             "duration_seconds": 223.5,
-            "is_valid": True,
             "scanned_at": 5555,
         }
         scan_defaults.update(scan_overrides)
@@ -1412,7 +1410,6 @@ class TestMoveLibrarySong:
                 "file_size": 4321,
                 "modified_time": 8765,
                 "duration_seconds": 223.5,
-                "is_valid": 1,
                 "scanned_at": 5555,
             },
         )
@@ -1634,7 +1631,6 @@ def _domain_song(normalized_path: str) -> Song:
         duration_seconds=None,
         chromaprint=None,
         needs_tagging=False,
-        is_valid=True,
         tagged=True,
         calibration_hash=None,
         write_claimed_by=None,

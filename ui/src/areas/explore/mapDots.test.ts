@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { LOOK_WIDTH, dotLooks, drawOrder } from "./mapDots";
+import { LOOK_WIDTH, dotLooks, dotRoom, drawOrder } from "./mapDots";
 
 const style = { codes: Uint8Array.from([0, 1, 255]), palette: ["#ff0000", "#0000ff"], other: "#808080", light: false };
-const look = (looks: Float32Array, i: number) => {
+type Look = { colour: number[]; alpha: number; size: number };
+const look = (looks: Float32Array, i: number): Look => {
   const [red, green, blue, alpha, size] = looks.subarray(i * LOOK_WIDTH, (i + 1) * LOOK_WIDTH);
   return { colour: [red, green, blue].map((v) => Math.round(v! * 255)), alpha: alpha!, size: size! };
 };
@@ -31,6 +32,17 @@ describe("how a dot of the map looks", () => {
     // Even the faintest song of the chosen mood stands well clear of the strongest of another.
     expect(look(looks, 0).alpha).toBeGreaterThan(5 * look(looks, 1).alpha);
     expect(look(looks, 1).colour).toEqual([0, 0, 255]);
+  });
+
+  it("is bigger and more solid in a small library, and at its base size in a large one", () => {
+    const library = (songs: number) =>
+      look(dotLooks({ ...style, codes: new Uint8Array(songs), strength: new Uint8Array(songs).fill(100) }), 0);
+    const [small, medium, large, huge] = [130, 5_000, 20_000, 46_000].map(library) as [Look, Look, Look, Look];
+    expect(small.size).toBeGreaterThan(medium.size);
+    expect(medium.size).toBeGreaterThan(large.size);
+    expect(small.alpha).toBeGreaterThan(large.alpha);
+    expect(huge).toEqual(large);
+    expect(dotRoom(20_000)).toBe(1);
   });
 });
 

@@ -51,7 +51,6 @@ def _create_library_and_song(session) -> tuple[int, int]:
             modified_time=1000,
             duration_seconds=180,
             needs_tagging=0,
-            is_valid=1,
             tagged=0,
             created_at=1000,
         )
@@ -103,7 +102,6 @@ def _create_extra_songs(session, library_id: int, count_: int) -> list[int]:
                 modified_time=2000 + i,
                 duration_seconds=180,
                 needs_tagging=0,
-                is_valid=1,
                 tagged=0,
                 created_at=2000 + i,
             )
@@ -166,7 +164,6 @@ class TestVectorRepo:
                     modified_time=1000 + i,
                     duration_seconds=180,
                     needs_tagging=0,
-                    is_valid=1,
                     tagged=0,
                     created_at=1000 + i,
                 )
@@ -320,7 +317,6 @@ class TestVectorRepo:
                 modified_time=2000,
                 duration_seconds=200,
                 needs_tagging=0,
-                is_valid=1,
                 tagged=0,
                 created_at=2000,
             )
@@ -618,7 +614,6 @@ class TestVectorRepoTypedReads:
                 modified_time=1000,
                 duration_seconds=180,
                 needs_tagging=0,
-                is_valid=1,
                 tagged=0,
                 created_at=1000,
             )
@@ -646,7 +641,6 @@ class TestVectorRepoTypedReads:
                 modified_time=1000 + index,
                 duration_seconds=180,
                 needs_tagging=0,
-                is_valid=1,
                 tagged=0,
                 created_at=1000 + index,
             )

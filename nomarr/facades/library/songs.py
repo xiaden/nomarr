@@ -43,11 +43,7 @@ _AUDIO_TYPES = {
     ".mp4": "audio/mp4",
     ".mp3": "audio/mpeg",
     ".ogg": "audio/ogg",
-    ".oga": "audio/ogg",
     ".opus": "audio/ogg",
-    ".wav": "audio/wav",
-    ".aac": "audio/aac",
-    ".wma": "audio/x-ms-wma",
 }
 
 

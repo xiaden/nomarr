@@ -86,7 +86,7 @@ export const FORMATS_HOW: ReactNode = (
     approximate; the conversion itself reads each file properly before deciding.
     <br />
     <br />
-    <b>Lossless files</b> (FLAC, ALAC, WAV) are converted when &ldquo;Convert lossless files&rdquo; is on.{" "}
+    <b>Lossless files</b> (FLAC, ALAC) are converted when &ldquo;Convert lossless files&rdquo; is on.{" "}
     <b>Lossy files</b> (MP3, AAC, Vorbis…) are converted only into a lossy format, since a lossy file turned into FLAC
     just gets bigger. Files already in the target format are left alone, as are lossy files under the &ldquo;keep
     under&rdquo; bitrate if you set one.

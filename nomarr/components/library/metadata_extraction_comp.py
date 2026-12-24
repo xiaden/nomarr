@@ -244,13 +244,13 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
             return metadata
         if hasattr(audio.info, "length"):
             metadata["duration"] = audio.info.length
-        if file_ext in (".m4a", ".mp4", ".m4p", ".m4b"):
+        if file_ext in (".m4a", ".mp4"):
             _extract_mp4_metadata(audio, metadata)
         elif file_ext == ".flac":
             _extract_flac_metadata(audio, metadata)
         elif file_ext in (".ogg", ".opus"):
             _extract_ogg_metadata(audio, metadata)
-        elif file_ext in (".mp3", ".mp2", ".aac"):
+        elif file_ext == ".mp3":
             _extract_mp3_metadata(file_path, metadata)
     except ID3NoHeaderError:
         pass  # A file with no ID3 header carries no tags; that is an empty read, not an error.

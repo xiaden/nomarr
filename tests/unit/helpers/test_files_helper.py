@@ -42,6 +42,12 @@ class TestIsAudioFile:
         assert is_audio_file("song") is False
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.parametrize("name", ["a.wav", "a.aac", "a.aiff", "a.aif", "a.wv", "a.ape", "a.wma"])
+    def test_ignores_formats_it_cannot_write_tags_into(self, name: str) -> None:
+        """An analysed file whose tags can never be written would stay pending for good."""
+        assert is_audio_file(name) is False
+
+    @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
     def test_is_case_insensitive(self):
         """Extension check is case-insensitive."""
         assert is_audio_file("song.MP3") is True

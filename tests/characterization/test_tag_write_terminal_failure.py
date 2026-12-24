@@ -115,7 +115,6 @@ def _seed_library(db: Database, tmp_path: Path, *, library_name: str) -> tuple[L
                         file_size=stat.st_size,
                         modified_time=int(stat.st_mtime * 1000),
                         duration_seconds=180.0,
-                        is_valid=True,
                         scanned_at=1,
                     ),
                 )

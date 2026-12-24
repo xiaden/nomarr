@@ -72,12 +72,8 @@ def test_an_over_long_text_is_cut_before_the_end_token_so_the_end_token_stays(tm
     assert len(tokenizer.encode("a" * 1000, 256)) == 256
 
 
-_REAL_TOKENIZER = Path(
-    os.environ.get(
-        "NOMARR_TEST_VIBE_TOKENIZER",
-        "research/vibe-embed/text/tokenizer/tokenizer.json",
-    )
-)
+# The model's own tokenizer.json is not in the repository; the image has it under /app/models/vibe.
+_REAL_TOKENIZER = Path(os.environ.get("NOMARR_TEST_VIBE_TOKENIZER", "/app/models/vibe/tokenizer.json"))
 
 
 @pytest.mark.spec("20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc")

@@ -85,6 +85,8 @@ describe("pipeline steps", () => {
     expect(all[1]).toMatchObject({ state: "active", text: "1,240 of 4,000 songs listened to." });
     expect(all[1].progress).toEqual({ done: 1240, total: 4000 });
     expect(all[2].state).toBe("waiting");
+    // Nothing is queued for writing yet, which is not the same as everything being written.
+    expect(all[3]).toMatchObject({ state: "waiting", text: "Waits for Calibrate." });
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls

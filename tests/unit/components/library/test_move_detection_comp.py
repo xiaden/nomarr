@@ -71,7 +71,6 @@ def _song(
         duration_seconds=duration_seconds,
         chromaprint="cp-candidate",
         needs_tagging=False,
-        is_valid=True,
         tagged=False,
         calibration_hash=None,
         write_claimed_by=None,

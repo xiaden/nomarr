@@ -67,7 +67,6 @@ def _create_library_and_song(session, path: str = "/hydrate/lib/test.mp3") -> tu
             modified_time=1000,
             duration_seconds=None,
             needs_tagging=0,
-            is_valid=1,
             tagged=0,
             created_at=1000,
         )

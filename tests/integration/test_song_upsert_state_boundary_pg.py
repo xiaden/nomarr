@@ -123,7 +123,6 @@ def _command(
             file_size=file_size,
             modified_time=modified_time,
             duration_seconds=12.5,
-            is_valid=True,
         ),
     )
 

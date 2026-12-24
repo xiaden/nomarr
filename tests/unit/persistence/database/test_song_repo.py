@@ -45,7 +45,6 @@ def _create_song(session, library_id: int, path: str = "/music/test.mp3", normal
             duration_seconds=180,
             chromaprint=None,
             needs_tagging=1,
-            is_valid=1,
             tagged=0,
             calibration_hash=None,
             write_claimed_by=None,
@@ -334,7 +333,6 @@ def _move_payload(
     file_size: int = 4321,
     modified_time: int = 8765,
     duration_seconds: float | None = 223.5,
-    is_valid: int = 1,
     scanned_at: int = 5555,
 ) -> dict:
     """A canonical move payload mirroring the atomic-fields shape."""
@@ -344,7 +342,6 @@ def _move_payload(
         "file_size": file_size,
         "modified_time": modified_time,
         "duration_seconds": duration_seconds,
-        "is_valid": is_valid,
         "scanned_at": scanned_at,
     }
 
@@ -383,7 +380,6 @@ class TestMoveSongAtomic:
         assert row["file_size"] == 4321
         assert row["modified_time"] == 8765
         assert row["duration_seconds"] == 223.5
-        assert row["is_valid"] == 1
         assert row["scanned_at"] == 5555
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
@@ -450,7 +446,6 @@ class TestMoveSongAtomic:
             "file_size",
             "modified_time",
             "duration_seconds",
-            "is_valid",
             "scanned_at",
         ):
             assert after[col] == before[col], f"'{col}' must roll back on uniqueness conflict"

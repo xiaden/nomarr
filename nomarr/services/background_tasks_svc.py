@@ -20,9 +20,6 @@ class BackgroundTaskService:
 
     This service is designed for fast, reliable operations (like library scanning)
     that don't need the isolation of separate worker processes.
-
-    Note: DB is WAL mode, thread uses same connection/writer. This is acceptable
-    for alpha. Future refactor will address proper connection pooling.
     """
 
     def __init__(self) -> None:
@@ -92,7 +89,7 @@ class BackgroundTaskService:
                         "error": str(e),
                         "requested_mode": task.requested_mode,
                     }
-                # Re-raise to crash container (loud failure for alpha)
+                # Re-raise to crash container (a loud failure)
                 raise
 
             # A task is only "complete" once its required completion callback

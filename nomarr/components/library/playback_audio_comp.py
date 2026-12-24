@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 PLAYBACK_CACHE_BYTES = 2 * 1024**3
 TRANSCODE_CODECS = frozenset({"alac"})  # codecs common browsers cannot play
 TRANSCODED_MEDIA_TYPE = "audio/mp4"
-_CONTAINERS = frozenset({".m4a", ".mp4", ".m4b"})  # where ALAC is found
+_CONTAINERS = frozenset({".m4a", ".mp4"})  # where ALAC is found
 _TIMEOUT_S = 300
 
 _codec_cache: dict[tuple[str, int, int], str] = {}

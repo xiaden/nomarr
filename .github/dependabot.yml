@@ -41,7 +41,7 @@ updates:
           - "coverage*"
         exclude-patterns:
           - "onnxruntime*"
-    # Allow pre-release versions for these packages (alpha project)
+    # Allow pre-release versions for these packages (beta project)
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]

@@ -11,9 +11,9 @@ If your environment provides a `nomarr_dev` code-navigation MCP toolset, load it
 
 ---
 
-## Alpha Development Policy
+## Development policy
 
-Nomarr is **alpha software**. Breaking changes are allowed before 1.0. Before 1.0 there is one flat Alembic baseline and no installed-database upgrade path: a database built from an older baseline is recreated. When you change contracts and something breaks, fix the breakage by updating callers and tests. Priority is always clean architecture over preserving old code.
+Nomarr is **beta software**. Until 1.0.0 is tagged, breaking changes are allowed and there is one flat Alembic baseline and no installed-database upgrade path: a database built from an older baseline is recreated. When you change contracts and something breaks, fix the breakage by updating callers and tests. Priority is always clean architecture over preserving old code.
 
 **Do break:**
 

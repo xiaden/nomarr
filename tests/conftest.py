@@ -215,7 +215,6 @@ def _make_song(
         "duration_seconds": None,
         "chromaprint": None,
         "needs_tagging": False,
-        "is_valid": True,
         "tagged": True,
         "calibration_hash": None,
         "write_claimed_by": None,

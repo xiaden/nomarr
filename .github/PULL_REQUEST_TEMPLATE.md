@@ -92,7 +92,7 @@ Which layers are affected? (Check all that apply)
 
 - [ ] This PR introduces breaking changes (explain below)
 - [ ] Migration guide provided (if breaking changes)
-- [ ] Alpha policy acknowledged (breaking changes are acceptable before 1.0)
+- [ ] The next major version is the target (breaking changes wait for one)
 
 ## ML Model Changes
 

@@ -41,7 +41,7 @@ def song_row_to_domain(row: SongRow | Mapping[str, Any]) -> Song:
     Preserves nullable values (``duration_seconds``, ``chromaprint``,
     ``calibration_hash``, ``write_claimed_by``, ``last_tagged_at``,
     ``scanned_at``), integer booleans coerced to ``bool`` (``needs_tagging``,
-    ``is_valid``, ``tagged``), and integer-millisecond timestamps verbatim.
+    ``tagged``), and integer-millisecond timestamps verbatim.
     Both the absolute physical ``path`` and the library-relative
     ``normalized_path`` are kept: ``normalized_path`` is the locator path
     component (the physical ``path`` is a maintained detail, not global
@@ -56,7 +56,6 @@ def song_row_to_domain(row: SongRow | Mapping[str, Any]) -> Song:
         duration_seconds=row["duration_seconds"],
         chromaprint=row["chromaprint"],
         needs_tagging=bool(row["needs_tagging"]),
-        is_valid=bool(row["is_valid"]),
         tagged=bool(row["tagged"]),
         calibration_hash=row["calibration_hash"],
         write_claimed_by=row["write_claimed_by"],

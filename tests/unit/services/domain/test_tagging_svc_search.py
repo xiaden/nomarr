@@ -42,7 +42,6 @@ def _song(normalized_path: str) -> Song:
         duration_seconds=None,
         chromaprint=None,
         needs_tagging=False,
-        is_valid=True,
         tagged=True,
         calibration_hash=None,
         write_claimed_by=None,

@@ -2,16 +2,15 @@
 
 **Intelligent audio auto-tagging for your music library using state-of-the-art machine learning.**
 
-!!! warning "Alpha Software"
-    Nomarr is under active development. Breaking changes can occur in any release before 1.0.
-    Database schema changes include forward-only migrations that auto-apply on startup.
-    APIs and workflows may change. Back up before updating.
+!!! warning "Beta software"
+    Nomarr is in daily use but new to the public, so expect rough edges.
+    Database migrations run on startup and only go forward. Back up before updating.
 
 ---
 
 ## What Is Nomarr?
 
-Nomarr analyzes your music files with machine learning and writes rich metadata tags directly into your audio files — MP3, M4A, FLAC, OGG, Opus, WAV, AAC, AIFF, WavPack, APE (not WMA).
+Nomarr analyzes your music files with machine learning and writes mood tags directly into your MP3, M4A, FLAC, Ogg Vorbis and Opus files. It ignores every other file, including WAV, raw AAC, AIFF, WavPack, APE and WMA.
 
 **Technology stack:**
 

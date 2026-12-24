@@ -34,7 +34,6 @@ class Song(Base):
     # Fingerprints run to several KB: TEXT, with a hash index (equality lookups only).
     chromaprint: Mapped[str | None] = mapped_column(Text, nullable=True)
     needs_tagging: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
-    is_valid: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     tagged: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     calibration_hash: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     write_claimed_by: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
@@ -57,7 +56,7 @@ class Song(Base):
     __table_args__ = (
         UniqueConstraint("library_id", "path", name="uq_songs_library_path"),
         UniqueConstraint("library_id", "normalized_path", name="uq_songs_library_norm_path"),
-        Index("ix_songs_needs_tagging_valid", "needs_tagging", "is_valid"),
+        Index("ix_songs_needs_tagging", "needs_tagging"),
         Index("ix_songs_chromaprint", "chromaprint", postgresql_using="hash"),
         Index("ix_songs_library_tagged", "library_id", "tagged"),
         Index("ix_songs_reacquire_reason", "reacquire_reason"),

@@ -107,7 +107,6 @@ def _move_command(
             file_size=1024000,
             modified_time=now_ms().value,
             duration_seconds=180.5,
-            is_valid=True,
             scanned_at=scanned_at,
         ),
     )
@@ -199,7 +198,6 @@ class TestSongMoveAtomicIntent:
             "file_size",
             "modified_time",
             "duration_seconds",
-            "is_valid",
             "scanned_at",
         ):
             assert after[col] == before[col], f"'{col}' must roll back on uniqueness conflict"
