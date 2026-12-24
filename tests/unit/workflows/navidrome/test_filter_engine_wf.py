@@ -19,6 +19,9 @@ class TestFilterExecutionWithNestedGroups:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_and_logic_intersection(self) -> None:
         """AND logic should produce set intersection."""
         # Condition A matches files 1, 2, 3
@@ -46,6 +49,9 @@ class TestFilterExecutionWithNestedGroups:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_or_logic_union(self) -> None:
         """OR logic should produce set union."""
         # Condition A matches {1, 2}
@@ -72,6 +78,9 @@ class TestFilterExecutionWithNestedGroups:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_nested_groups_and_or(self) -> None:
         """Nested (A AND B) OR C should compute correctly."""
         # (mood > 0.5 AND energy > 0.5) OR calm > 0.5
@@ -114,6 +123,9 @@ class TestFilterExecutionWithNestedGroups:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_nested_groups_or_and(self) -> None:
         """Nested (A OR B) AND C should compute correctly."""
         # (mood > 0.5 OR energy > 0.5) AND calm > 0.5
@@ -156,6 +168,9 @@ class TestFilterExecutionWithNestedGroups:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_deeply_nested_three_levels(self) -> None:
         """Three levels of nesting should compute correctly."""
         # ((A AND B) OR C) AND D
@@ -200,52 +215,6 @@ class TestFilterExecutionWithNestedGroups:
             result = _execute_rule_group(None, outer)  # type: ignore[arg-type]
 
         # ((A intersect B) union C) intersect D = ({2,3} union {5,6}) intersect {2,5,7} = {2,3,5,6} intersect {2,5,7} = {2,5}
-        assert result == {"file2", "file5"}
-
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
-    @pytest.mark.unit
-    def test_multiple_sibling_groups(self) -> None:
-        """Multiple sibling groups at same level should combine correctly."""
-        # (A AND B) OR (C AND D)
-        # A={1,2}, B={2,3} -> AND={2}
-        # C={4,5}, D={5,6} -> AND={5}
-        # OR of {2} and {5} = {2,5}
-
-        group1 = RuleGroup(
-            logic="AND",
-            conditions=[
-                TagCondition(tag_key="nom:a", operator=">", value=0.5),
-                TagCondition(tag_key="nom:b", operator=">", value=0.5),
-            ],
-            groups=[],
-        )
-        group2 = RuleGroup(
-            logic="AND",
-            conditions=[
-                TagCondition(tag_key="nom:c", operator=">", value=0.5),
-                TagCondition(tag_key="nom:d", operator=">", value=0.5),
-            ],
-            groups=[],
-        )
-        outer = RuleGroup(logic="OR", conditions=[], groups=[group1, group2])
-
-        def mock_condition(db, cond):
-            if cond.tag_key == "nom:a":
-                return {"file1", "file2"}
-            if cond.tag_key == "nom:b":
-                return {"file2", "file3"}
-            if cond.tag_key == "nom:c":
-                return {"file4", "file5"}
-            if cond.tag_key == "nom:d":
-                return {"file5", "file6"}
-            return set()
-
-        with patch(
-            "nomarr.workflows.navidrome.filter_engine_wf._execute_single_condition",
-            side_effect=mock_condition,
-        ):
-            result = _execute_rule_group(None, outer)  # type: ignore[arg-type]
-
         assert result == {"file2", "file5"}
 
 

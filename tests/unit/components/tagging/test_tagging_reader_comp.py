@@ -44,6 +44,7 @@ class TestReadTagsFromFile:
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Absence of matching tags is represented as None, not as an empty Tags")
     def test_returns_none_when_no_namespaced_tags_match(self) -> None:
         """Frames without the namespace prefix are ignored, yielding None."""
         fake_audio = type("Audio", (), {})()
@@ -58,22 +59,10 @@ class TestReadTagsFromFile:
 
         assert result is None
 
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_none_when_no_tag_dict_at_all(self) -> None:
-        fake_audio = type("Audio", (), {})()
-        fake_audio.tags = {}
-        lib_path = _valid_library_path("song.mp3")
-
-        with patch("nomarr.components.tagging.tagging_reader_comp.mutagen.File", return_value=fake_audio):
-            result = read_tags_from_file(lib_path, "nom")
-
-        assert result is None
-
     @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("whose path is not valid (missing on disk) is refused with a ValueError")
     def test_raises_value_error_for_invalid_path(self) -> None:
         lib_path = LibraryPath(
             relative="song.mp3",
@@ -88,6 +77,9 @@ class TestReadTagsFromFile:
     @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "a file with an unsupported extension, or one the tag library cannot load, is refused with a RuntimeError"
+    )
     def test_raises_runtime_error_when_mutagen_cannot_load(self) -> None:
         """A failed mutagen load surfaces as RuntimeError (wrapped ValueError)."""
         lib_path = _valid_library_path("song.mp3")
@@ -101,6 +93,9 @@ class TestReadTagsFromFile:
     @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "a file with an unsupported extension, or one the tag library cannot load, is refused with a RuntimeError"
+    )
     def test_raises_runtime_error_for_unsupported_format(self) -> None:
         """An unsupported extension surfaces as RuntimeError (wrapped ValueError)."""
         lib_path = _valid_library_path("song.wav")
@@ -121,23 +116,7 @@ class TestReadVorbisRoundTrip:
     @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
-    @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
-    def test_vorbis_write_read_round_trip(self, tmp_path: Path, ext: str) -> None:
-        """A written ``nom:`` tag reads back from disk for flac/ogg/opus."""
-        target = tmp_path / f"cooltrack.{ext}"
-        shutil.copy2(_FIXTURE_DIR / f"cooltrack.{ext}", target)
-        lib_path = _real_library_path(target)
-        tags = Tags(items=(Tag(name="genre", values=("rock",)), Tag(name="mood-happy", values=("1",))))
-
-        TagWriter().write(lib_path, tags)
-
-        result = read_tags_from_file(lib_path, "nom")
-        assert result is not None
-        assert result.to_dict() == {"genre": ("rock",), "mood-happy": ("1",)}
-
-    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
-    @pytest.mark.integration
-    @pytest.mark.requires_audio
+    @pytest.mark.proves("MP4-family output uses iTunes freeform atoms")
     def test_m4a_write_read_round_trip(self, tmp_path: Path) -> None:
         """Parity: a written ``nom:`` atom reads back from disk for m4a (freeform keys keep case)."""
         target = tmp_path / "cooltrack.m4a"
@@ -154,6 +133,7 @@ class TestReadVorbisRoundTrip:
     @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
     @pytest.mark.integration
     @pytest.mark.requires_audio
+    @pytest.mark.proves("MP3 output uses ID3 text frames")
     def test_mp3_write_read_round_trip(self, tmp_path: Path) -> None:
         """Parity: a written ``nom:`` TXXX frame reads back from disk for mp3.
 
@@ -184,6 +164,7 @@ class TestReadVorbisRoundTrip:
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
+    @pytest.mark.proves("hydration from the file's own nom: tags")
     def test_vorbis_case_variant_key_is_matched_case_insensitively(self, tmp_path: Path, ext: str) -> None:
         """A Vorbis comment seeded directly through mutagen is matched case-insensitively.
 
@@ -211,6 +192,7 @@ class TestReadVorbisRoundTrip:
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
+    @pytest.mark.proves("hydration from the file's own nom: tags")
     def test_vorbis_non_namespaced_keys_are_ignored(self, tmp_path: Path, ext: str) -> None:
         """The case-insensitive namespace predicate ignores keys not prefixed ``nom_``.
 

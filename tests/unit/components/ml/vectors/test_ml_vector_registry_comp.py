@@ -28,6 +28,7 @@ class TestDeleteVectorsBySongId:
 
     @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
     @pytest.mark.mocked
+    @pytest.mark.proves("must enumerate every registered vector namespace and remove all matching vector documents")
     def test_iterates_all_registered_vector_collections_and_executes_edge_cleanup(self) -> None:
         db = _make_db()
 
@@ -59,6 +60,7 @@ class TestDeleteVectorsBySongIds:
 
     @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
     @pytest.mark.mocked
+    @pytest.mark.proves("The batch form is a no-op for an empty input")
     def test_returns_zero_for_empty_input(self) -> None:
         db = _make_db()
 
@@ -70,6 +72,7 @@ class TestDeleteVectorsBySongIds:
 
     @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
     @pytest.mark.mocked
+    @pytest.mark.proves("reports the total number of removed vector documents")
     def test_iterates_every_namespace_for_each_song_id_and_executes_batch_cleanup(self) -> None:
         db = _make_db()
 

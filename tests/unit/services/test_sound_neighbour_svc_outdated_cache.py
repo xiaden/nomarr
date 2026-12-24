@@ -48,6 +48,7 @@ def _service(cache_dir: Path) -> SoundNeighbourService:
 # service answers "no index" so it gets rebuilt.
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
+@pytest.mark.proves("the rebuild is logged as one INFO line with no traceback")
 def test_old_format_file_logs_one_line_without_traceback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     _write_index(tmp_path, format_version=1)
 
@@ -63,6 +64,7 @@ def test_old_format_file_logs_one_line_without_traceback(tmp_path: Path, caplog:
 # Spec: a damaged file is still a real problem: WARNING with the traceback.
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
+@pytest.mark.proves("logged as a warning with its traceback")
 def test_damaged_file_still_warns_with_traceback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     sound_neighbour_file(tmp_path, "effnet").write_bytes(b"not an npz")
 

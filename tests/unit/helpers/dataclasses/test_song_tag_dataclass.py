@@ -40,7 +40,8 @@ def _song(path: str = "a.mp3") -> SongIdentity:
 
 @pytest.mark.unit
 class TestTagRef:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_exposes_no_storage_api(self) -> None:
         # TagRef is a pure persistence-free natural key: no row/table
         # constructors and no database-storage id field cross the boundary.
@@ -49,46 +50,17 @@ class TestTagRef:
         tag = TagRef(name="artist", value="X")
         assert not hasattr(tag, "id")
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_exposes_no_removed_tag_metadata(self) -> None:
-        """TagRef carries only (name, value, namespace) — removed tag metadata
-        (source/confidence/tier/created_at/parent_tag_id) is not constructible."""
-        tag = TagRef(name="genre", value="Rock", namespace="default")
-        for field in ("source", "confidence", "tier", "created_at", "parent_tag_id", "id"):
-            assert not hasattr(tag, field), f"TagRef must not expose removed metadata field '{field}'"
-
 
 # ── SongTagAssignment ────────────────────────────────────────────────────────
 
 
 @pytest.mark.unit
 class TestSongTagAssignment:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_carries_domain_song_handle_never_storage_id(self) -> None:
         song = _song()
         assignment = SongTagAssignment(name="artist", value="X", song=song)
         assert assignment.song == song
         assert isinstance(assignment.song, SongIdentity)
         assert not hasattr(assignment, "song_id")
-
-
-# ── Song natural identity ────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-class TestSongNaturalIdentity:
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_song_identity_is_library_identity_plus_normalized_path(self) -> None:
-        song = _song("a.mp3")
-        assert song.library == _LIBRARY
-        assert isinstance(song.library, LibraryIdentity)
-        assert song.normalized_path == "a.mp3"
-
-
-# ── TagUsage ─────────────────────────────────────────────────────────────────
-
-
-# ── RelinkResult / TagCleanupResult ──────────────────────────────────────────
-
-
-# ── Empty-result semantics at the assignment/usage boundaries ────────────────

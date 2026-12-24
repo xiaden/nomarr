@@ -130,6 +130,7 @@ class TestSongMoveAtomicIntent:
         return target_id, _source_identity(lib1, row["normalized_path"])
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("keeping the song's tags and states")
     def test_move_updates_in_place_and_keeps_associations(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:
@@ -165,6 +166,8 @@ class TestSongMoveAtomicIntent:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+    @pytest.mark.proves("A path collision or a file changed during conversion leaves the original in place")
     def test_path_uniqueness_conflict_raises_and_leaves_no_partial_state(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:
@@ -205,6 +208,8 @@ class TestSongMoveAtomicIntent:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+    @pytest.mark.proves("A path collision or a file changed during conversion leaves the original in place")
     def test_normalized_path_uniqueness_conflict_rolls_back(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:
@@ -229,6 +234,7 @@ class TestSongMoveAtomicIntent:
         assert after["path"] == before["path"]
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_stale_source_returns_none_without_replacement(
         self, db: Database, inference_session: Session, seed_data: dict
     ) -> None:

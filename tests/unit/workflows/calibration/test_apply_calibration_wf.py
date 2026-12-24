@@ -34,6 +34,7 @@ class TestApplyCalibrationWorkflow:
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_flushes_deferred_writes_per_chunk_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Chunk size should bound each deferred batch flush even without read prefetching."""
         db = MagicMock()
@@ -103,6 +104,7 @@ class TestApplyCalibrationWorkflow:
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_mood_flush_failure_reports_files_and_skips_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
@@ -146,6 +148,7 @@ class TestApplyCalibrationWorkflow:
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_invalid_value_batch_reports_files_without_hashes_or_transition(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -193,6 +196,7 @@ class TestApplyCalibrationWorkflow:
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_missing_locator_batch_reports_files_without_retry_or_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A typed MISSING_LOCATOR batch is a failure for the whole chunk and is not retried."""
         db = MagicMock()
@@ -435,7 +439,8 @@ class TestApplyCalibrationWorkflow:
         assert written == ["/music/a.flac"]
         assert hashed_songs == [_song_identity(1)]
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
+    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
+    @pytest.mark.proves("processed, failed and total counts")
     def test_hash_flush_failure_reports_files_after_mood_flush(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}

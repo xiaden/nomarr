@@ -127,6 +127,9 @@ class TestFindSimilarTracksHappyPath:
 
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "the descriptive fields a plugin can match on, such as title, artist, album, duration and track position"
+    )
     def test_returns_portable_descriptors_excluding_seed(self) -> None:
         db = _make_db(
             seed_song_vector=_seed_vector(),
@@ -167,6 +170,7 @@ class TestFindSimilarTracksHappyPath:
 
     @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
     @pytest.mark.unit
+    @pytest.mark.proves("The seed and its copies are left out of the result")
     def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
         """Requirement: similar tracks list each song once and never the seed song.
 
@@ -193,6 +197,7 @@ class TestFindSimilarTracksHappyPath:
 
     @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
     @pytest.mark.unit
+    @pytest.mark.proves("An artist's later songs move down the list")
     def test_spreads_out_an_artists_songs(self) -> None:
         """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp)."""
         paths = [f"songs/big{i}.mp3" for i in range(7)] + ["songs/other.mp3"]
@@ -210,6 +215,7 @@ class TestFindSimilarTracksHappyPath:
 
     @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
     @pytest.mark.unit
+    @pytest.mark.proves("must not recreate local Navidrome tables, repositories, or synchronization state")
     def test_does_not_use_navidrome_song_map_table(self) -> None:
         db = _make_db(
             seed_song_vector=_seed_vector(),
@@ -227,6 +233,7 @@ class TestFindSimilarTracksErrors:
 
     @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     @pytest.mark.unit
+    @pytest.mark.proves("the seed descriptor does not resolve to a library song")
     def test_raises_when_seed_descriptor_not_resolved(self) -> None:
         db = _make_db(seed_token=None, seed_resolution_status="descriptor_unresolved", seed_song_vector=None)
 
@@ -235,6 +242,7 @@ class TestFindSimilarTracksErrors:
 
     @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
     @pytest.mark.unit
+    @pytest.mark.proves("or the seed has no stored vector")
     def test_raises_when_no_vector_exists(self) -> None:
         db = _make_db(seed_song_vector=None)
 

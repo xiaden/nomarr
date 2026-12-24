@@ -26,6 +26,7 @@ def _facade(*, running: bool = False) -> tuple[CalibrationFacade, MagicMock]:
 
 
 @pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
+@pytest.mark.proves("sends every song back to not-calibrated and starts a calibration apply")
 def test_saving_requeues_songs_and_starts_apply() -> None:
     facade, pipeline = _facade()
     with (
@@ -41,6 +42,7 @@ def test_saving_requeues_songs_and_starts_apply() -> None:
 
 
 @pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
+@pytest.mark.proves("None resets to defaults")
 def test_reset_stores_none() -> None:
     facade, _ = _facade()
     with (
@@ -61,6 +63,7 @@ def test_reset_stores_none() -> None:
         ("mood_happy", {}, True, RuntimeError),
     ],
 )
+@pytest.mark.proves("refused with nothing stored and no apply started for an unknown head")
 def test_rejected_changes_store_nothing(
     head: str, values: dict[str, float], running: bool, error: type[Exception]
 ) -> None:

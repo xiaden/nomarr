@@ -95,6 +95,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_raises_when_folder_cannot_be_read(self, tmp_path: Path) -> None:
         library = Library(name="lib", root_path="/music")
         folder_path = tmp_path / "missing"
@@ -114,6 +115,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261221-061018-keep-library-scans-fast-and-decouple-metadata-extraction-from-ml-work")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("an unchanged file is not reprocessed")
     def test_skips_unchanged_existing_file_without_extracting_metadata(self, tmp_path: Path) -> None:
         library = Library(name="lib", root_path="/music")
         library_root = tmp_path / "music"
@@ -145,6 +147,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261221-073410-a-folder-scan-refreshes-an-existing-song-when-its-modification-time-or-f")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a size change with an unchanged modification time counts")
     def test_size_only_change_with_same_mtime_is_updated(self, tmp_path: Path) -> None:
         """A file whose content changed but whose mtime is unchanged must not be
         skipped: a differing on-disk size is a content change that follows
@@ -186,6 +189,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
     def test_marks_invalid_path_as_failed(self, tmp_path: Path) -> None:
         library = Library(name="lib", root_path="/music")
         library_root = tmp_path / "music"
@@ -212,6 +216,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
     def test_marks_file_outside_library_root_as_failed(self, tmp_path: Path) -> None:
         library = Library(name="lib", root_path="/music")
         library_root = tmp_path / "music"
@@ -239,6 +244,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("reading audio tags and ML inference are separate background work")
     def test_adds_new_file_entry_with_file_stats(self, tmp_path: Path) -> None:
         library = Library(name="lib", root_path="/music")
         library_root = tmp_path / "music"
@@ -275,6 +281,7 @@ class TestScanFolderFiles:
     @pytest.mark.spec("20261221-073410-a-folder-scan-refreshes-an-existing-song-when-its-modification-time-or-f")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("its modification time or its file size differs from the stored values")
     def test_marks_changed_tagged_carrier_as_updated_without_bootstrap_edges(self, tmp_path: Path) -> None:
         """A changed, already-tagged typed carrier is updated; the retired version
         bootstrap emits no edge.
@@ -309,6 +316,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
     """Scanner corroboration inputs and the DD §15 Q5 escalation split (RED)."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_enumerated_entries_are_raw_listing_names(self, tmp_path: Path) -> None:
         """``enumerated_entries`` carries every raw ``os.listdir`` name — audio,
         non-audio and failed names alike — because corroboration is set membership.
@@ -344,6 +352,9 @@ class TestEnumeratedEntriesAndPerFileClassification:
 
     @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
     @pytest.mark.parametrize("error_number", [errno.EACCES, errno.ENOTDIR, errno.ELOOP])
+    @pytest.mark.proves(
+        "counts one failed file, adds a warning, keeps the folder reconciled and its other files discovered"
+    )
     def test_isolated_per_file_stat_failure_is_counted_warned_and_witnessed(
         self, tmp_path: Path, error_number: int
     ) -> None:
@@ -377,6 +388,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
             pytest.param(OSError(), id="unknown"),
         ],
     )
+    @pytest.mark.proves("permission denied, not-a-directory, symlink loop, disk full, read-only, unknown")
     def test_non_escalating_kinds_are_isolated_per_file_failures(self, tmp_path: Path, error: OSError) -> None:
         """The non-mount-level kinds stay isolated per-file failures.
 
@@ -408,6 +420,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_mount_level_stat_failure_propagates_as_oserror(self, tmp_path: Path, error_number: int) -> None:
         """Every mount/storage-level kind (transient_io, storage_unavailable,
         unconfirmed_missing) re-raises so the caller treats the folder as
@@ -429,6 +442,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
             )
 
     @pytest.mark.spec("20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul")
+    @pytest.mark.proves("is skipped quietly and left to the folder walk")
     def test_a_folder_named_like_audio_is_skipped_quietly_and_witnessed(self, tmp_path: Path) -> None:
         """A directory whose name looks like audio is a folder, not a failed file.
 
@@ -466,6 +480,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert {Path(entry["path"]).name for entry in result.file_entries} == {"song.mp3"}
 
     @pytest.mark.spec("20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul")
+    @pytest.mark.proves("is a failed file with a warning")
     def test_other_non_regular_audio_entries_are_isolated_failures(self, tmp_path: Path) -> None:
         """Anything else that is not a regular file (a named pipe here) is still a per-file
         failure, warned about and witnessed, never discovered."""

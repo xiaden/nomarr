@@ -41,6 +41,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 @pytest.mark.mocked
 class TestWebAdminRestartEndpoint:
     @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
+    @pytest.mark.proves("POST /api/web/admin/restart answers success immediately")
     def test_returns_success_response(self, client: TestClient) -> None:
         class FakeTask:
             def __init__(self) -> None:
@@ -101,6 +102,9 @@ class TestWebAdminRestartEndpoint:
 
     @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
     @pytest.mark.slow
+    @pytest.mark.proves(
+        "after a short delay calls application.stop() (workers and background tasks shut down) and only then replaces the process image"
+    )
     def test_do_restart_calls_stop_before_execv(self, client: TestClient) -> None:
         class FakeTask:
             def __init__(self) -> None:

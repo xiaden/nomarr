@@ -32,6 +32,7 @@ def _song() -> SongIdentity:
 @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("represents output streams and embedding streams as canonical domain values and write commands")
 def test_process_file_workflow_packages_resolved_output_streams_and_skips_missing_indexes(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -165,6 +166,9 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
 @pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves(
+    "When a file cannot be decoded, processing writes no tags and keeps the song row and its stored data"
+)
 def test_audio_load_crash_returns_without_song_deletion() -> None:
     """Decoder crashes return a retryable result without deleting song data."""
     config = ProcessorConfig(
@@ -210,6 +214,7 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
 @pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("all heads are reported skipped with the reason and no tags are produced")
 def test_all_heads_skipped_returns_tags_none() -> None:
     """When every head is skipped (e.g. short audio) the result carries ``tags=None``."""
     config = ProcessorConfig(
@@ -259,6 +264,8 @@ def test_all_heads_skipped_returns_tags_none() -> None:
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("status", ["invalid_config", "unknown"])
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+@pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
 def test_invalid_resolution_status_raises_without_song_deletion(status: str) -> None:
     """An invalid resolution raises ``ValueError`` and deletes nothing."""
     config = ProcessorConfig(
@@ -367,6 +374,9 @@ def _future(
 @pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves(
+    "When a file cannot be decoded, processing writes no tags and keeps the song row and its stored data"
+)
 def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
     config, cache, db, library_path, _embed = _skipping_setup()
     prefetched = _future(error=AudioLoadCrashError("decoder unavailable"))
@@ -386,6 +396,7 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize(("stored", "computed"), [("stored-fp", False), (None, True)])
+@pytest.mark.proves("The ML worker computes a chromaprint only for a song with no stored one")
 def test_the_worker_fingerprints_only_songs_without_a_stored_fingerprint(stored: str | None, computed: bool) -> None:
     """The scan stores each new file's fingerprint; the worker computes one only when none is stored
     (a changed file whose fingerprint the rescan cleared).
@@ -469,6 +480,7 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
 @pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("that same song is processed through the separate backbone and head models")
 def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_song() -> None:
     import numpy as np
 

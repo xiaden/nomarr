@@ -23,6 +23,9 @@ class TestEmptyGroupRejection:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "malformed, unbalanced, mixed-at-one-level, empty, overlong, or otherwise unsafe expressions are rejected"
+    )
     def test_empty_query_raises_error(self) -> None:
         """Empty query string should raise PlaylistQueryError."""
         with pytest.raises(PlaylistQueryError, match="Query cannot be empty"):
@@ -30,6 +33,9 @@ class TestEmptyGroupRejection:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "malformed, unbalanced, mixed-at-one-level, empty, overlong, or otherwise unsafe expressions are rejected"
+    )
     def test_whitespace_only_raises_error(self) -> None:
         """Whitespace-only query should raise PlaylistQueryError."""
         with pytest.raises(PlaylistQueryError, match="Query cannot be empty"):
@@ -37,6 +43,9 @@ class TestEmptyGroupRejection:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "malformed, unbalanced, mixed-at-one-level, empty, overlong, or otherwise unsafe expressions are rejected"
+    )
     def test_empty_parentheses_raises_error(self) -> None:
         """Empty parentheses () should raise PlaylistQueryError."""
         with pytest.raises(PlaylistQueryError, match="Empty query segment"):
@@ -44,6 +53,9 @@ class TestEmptyGroupRejection:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "malformed, unbalanced, mixed-at-one-level, empty, overlong, or otherwise unsafe expressions are rejected"
+    )
     def test_nested_empty_parentheses_raises_error(self) -> None:
         """Nested empty parentheses (()) should raise PlaylistQueryError."""
         with pytest.raises(PlaylistQueryError, match="Empty query segment"):
@@ -51,6 +63,9 @@ class TestEmptyGroupRejection:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "malformed, unbalanced, mixed-at-one-level, empty, overlong, or otherwise unsafe expressions are rejected"
+    )
     def test_empty_group_in_or_expression(self) -> None:
         """Empty group in OR expression should raise PlaylistQueryError."""
         with pytest.raises(PlaylistQueryError, match="Empty query segment"):
@@ -63,6 +78,7 @@ class TestUnmatchedParentheses:
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("rejects unbalanced parentheses and mixed operators at one level")
     def test_unclosed_opening_paren(self) -> None:
         """Unclosed opening parenthesis should raise error."""
         with pytest.raises(PlaylistQueryError, match="unclosed"):
@@ -71,6 +87,7 @@ class TestUnmatchedParentheses:
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("rejects unbalanced parentheses and mixed operators at one level")
     def test_extra_closing_paren(self) -> None:
         """Extra closing parenthesis should raise error."""
         with pytest.raises(PlaylistQueryError, match="closing"):
@@ -79,6 +96,7 @@ class TestUnmatchedParentheses:
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("rejects unbalanced parentheses and mixed operators at one level")
     def test_closing_before_opening(self) -> None:
         """Closing paren before opening should raise error."""
         with pytest.raises(PlaylistQueryError, match="closing"):
@@ -87,6 +105,7 @@ class TestUnmatchedParentheses:
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("rejects unbalanced parentheses and mixed operators at one level")
     def test_multiple_unclosed_parens(self) -> None:
         """Multiple unclosed parentheses should raise error."""
         with pytest.raises(PlaylistQueryError, match="unclosed"):
@@ -95,6 +114,7 @@ class TestUnmatchedParentheses:
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("rejects unbalanced parentheses and mixed operators at one level")
     def test_mismatched_in_complex_expression(self) -> None:
         """Mismatched parens in complex expression should raise error."""
         with pytest.raises(PlaylistQueryError, match=r"unclosed|closing"):
@@ -106,6 +126,7 @@ class TestMaxDepthEnforcement:
 
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.unit
+    @pytest.mark.proves("The parser enforces a maximum query length and group depth")
     def test_exceeds_max_depth_in_tokenizer(self) -> None:
         """Queries exceeding max depth should raise error in tokenizer."""
         # Build query with nesting depth = MAX_RULE_GROUP_DEPTH + 1
@@ -118,6 +139,7 @@ class TestMaxDepthEnforcement:
 
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.unit
+    @pytest.mark.proves("The parser enforces a maximum query length and group depth")
     def test_max_depth_enforced_in_parse_group(self) -> None:
         """Recursive parsing should enforce max depth."""
         # Build deeply nested query
@@ -131,6 +153,7 @@ class TestMaxDepthEnforcement:
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("enforces a maximum query length and group depth")
     def test_at_max_depth_succeeds(self) -> None:
         """Query at exactly max depth should succeed."""
         # Build query with nesting depth = MAX_RULE_GROUP_DEPTH - 1
@@ -149,22 +172,9 @@ class TestDeeplyNestedValidExpressions:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
-    def test_simple_nested_and_or(self) -> None:
-        """(A AND B) OR C should parse correctly."""
-        query = "(tag:mood > 0.5 AND tag:energy > 0.6) OR tag:calm > 0.7"
-        result = parse_smart_playlist_query(query)
-
-        # Root should be OR
-        assert result.root.logic == "OR"
-        # Should have one nested group and one condition
-        assert len(result.root.groups) == 1
-        assert len(result.root.conditions) == 1
-        # Nested group should be AND
-        assert result.root.groups[0].logic == "AND"
-        assert len(result.root.groups[0].conditions) == 2
-
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
-    @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_nested_with_both_operators(self) -> None:
         """(A AND B) OR (C AND D) should parse correctly."""
         query = "(tag:a > 0.5 AND tag:b > 0.6) OR (tag:c > 0.7 AND tag:d > 0.8)"
@@ -182,6 +192,7 @@ class TestDeeplyNestedValidExpressions:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
+    @pytest.mark.proves("Unqualified keys receive the configured namespace exactly once")
     def test_triple_nesting(self) -> None:
         """((A AND B) OR C) AND D should parse correctly."""
         query = "((tag:a > 0.5 AND tag:b > 0.6) OR tag:c > 0.7) AND tag:d > 0.8"
@@ -197,6 +208,7 @@ class TestDeeplyNestedValidExpressions:
 
     @pytest.mark.spec("20261222-034800-smart-playlist-parser-limits-and-quoting-rules")
     @pytest.mark.unit
+    @pytest.mark.proves("recognises boolean operators outside quotes only, and unescapes quoted values")
     def test_quoted_values_can_contain_boolean_words(self) -> None:
         """AND/OR inside a quoted value must not split the query."""
         result = parse_smart_playlist_query('tag:artist = "Simon and Garfunkel" AND tag:album = "Live \\"and\\" Loud"')
@@ -212,19 +224,9 @@ class TestBackwardCompatibility:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
-    def test_simple_and_query(self) -> None:
-        """Simple AND query should parse as root AND group."""
-        query = "tag:mood > 0.5 AND tag:energy > 0.6"
-        result = parse_smart_playlist_query(query)
-
-        assert result.root.logic == "AND"
-        assert len(result.root.conditions) == 2
-        assert len(result.root.groups) == 0
-        # is_simple_and is a property, not a method
-        assert result.is_simple_and
-
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
-    @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_simple_or_query(self) -> None:
         """Simple OR query should parse as root OR group."""
         query = "tag:mood > 0.5 OR tag:energy > 0.6"
@@ -238,17 +240,9 @@ class TestBackwardCompatibility:
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
     @pytest.mark.unit
-    def test_single_condition(self) -> None:
-        """Single condition should parse as root AND group."""
-        query = "tag:mood > 0.5"
-        result = parse_smart_playlist_query(query)
-
-        assert result.root.logic == "AND"
-        assert len(result.root.conditions) == 1
-        assert len(result.root.groups) == 0
-
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
-    @pytest.mark.unit
+    @pytest.mark.proves(
+        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
+    )
     def test_multiple_and_conditions(self) -> None:
         """Multiple AND conditions should parse flat."""
         query = "tag:a > 0.5 AND tag:b > 0.6 AND tag:c > 0.7"

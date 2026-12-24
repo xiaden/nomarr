@@ -85,6 +85,9 @@ class TestAnalyticsLibraryScoping:
     """Tests for natural-name library scoping of analytics endpoints."""
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.proves(
+        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
+    )
     def test_mood_distribution_scopes_to_library_by_name(
         self,
         client: TestClient,
@@ -131,6 +134,7 @@ class TestAnalyticsLibraryScoping:
         mock_analytics_service.get_mood_tier_counts_with_result.assert_called_once_with(library=library)
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.proves("only an omitted library means the whole collection")
     def test_mood_distribution_global_when_no_library_param(
         self,
         client: TestClient,
@@ -147,6 +151,7 @@ class TestAnalyticsLibraryScoping:
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=None)
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.proves("answered 404 and the service is not run")
     def test_mood_distribution_rejects_unknown_library(
         self,
         client: TestClient,
@@ -166,6 +171,9 @@ class TestAnalyticsLibraryScoping:
         mock_analytics_service.get_mood_distribution_with_result.assert_not_called()
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.proves(
+        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
+    )
     def test_tag_co_occurrences_scopes_to_library(
         self,
         client: TestClient,
@@ -196,6 +204,9 @@ class TestAnalyticsLibraryScoping:
         )
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.proves(
+        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
+    )
     def test_collection_overview_scopes_to_library(
         self,
         client: TestClient,

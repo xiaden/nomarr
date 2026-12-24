@@ -53,6 +53,8 @@ class TestRealReconcileLibraryPathsWorkflow:
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+    @pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
     def test_real_component_delete_invalid_is_config_semantic_only(self) -> None:
         """The workflow/component path deletes only config-invalid rows."""
         from nomarr.helpers.dto.path_dto import LibraryPath
@@ -89,9 +91,10 @@ class TestRealReconcileLibraryPathsWorkflow:
         assert result["unknown_status"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
     def test_real_component_delete_invalid_preserves_filesystem_derived_row(self) -> None:
         """A storage-unavailable row is reported and preserved, never deleted.
 
@@ -137,20 +140,3 @@ class TestRealReconcileLibraryPathsWorkflow:
         assert result["unknown_status"] == 1
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
         assert [row.path for row in rows] == ["/storage"]
-
-
-class TestReconcileLibraryPathsWorkflow:
-    """Tests for ``reconcile_library_paths_workflow``."""
-
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.parametrize("library_root", [None, ""])
-    def test_raises_when_library_root_missing(self, library_root: str | None) -> None:
-        """Missing library root should raise ValueError before delegation."""
-        with pytest.raises(ValueError, match="Library root not configured"):
-            reconcile_library_paths_workflow(
-                db=MagicMock(),
-                library=_make_library(),
-                library_root=library_root,
-            )

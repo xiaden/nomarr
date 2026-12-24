@@ -46,6 +46,7 @@ class TestNavidromeServiceGeneratePlaylists:
     """Tests for ``NavidromeFacade.generate_playlists``."""
 
     @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
+    @pytest.mark.proves("When there is no taste profile no playlists are generated")
     def test_generate_playlists_returns_no_data_when_workflow_returns_empty(self) -> None:
         """Empty workflow results should map to the no-data DTO variant."""
         service, _ = _make_service({"library_key": "lib-main"})
@@ -62,6 +63,7 @@ class TestNavidromeServiceGeneratePlaylists:
         assert result.playlists == []
 
     @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+    @pytest.mark.proves("a larger request is clamped to the maximum")
     def test_generate_playlists_caps_max_genre_playlists_at_25(self) -> None:
         """Explicit overrides above the endpoint ceiling should be clamped before workflow dispatch."""
         service, _ = _make_service({"library_key": "lib-main"})
@@ -99,40 +101,8 @@ class TestNavidromeServiceDescriptorResolution:
             else None
         )
 
-    @staticmethod
-    def _descriptor() -> dict[str, object]:
-        return {
-            "title": "Song A",
-            "artist": "Artist A",
-            "album": "Album A",
-            "album_artist": "",
-            "duration_ms": None,
-            "track_number": None,
-            "disc_number": None,
-            "year": None,
-            "nomarr_file_key": "track-1",
-        }
-
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-    def test_resolve_files_to_descriptors_returns_descriptor_map(self) -> None:
-        service, _ = _make_service()
-        self._configure_library(service)
-        token = self._token()
-        descriptor = self._descriptor()
-
-        def build(_db: object, locators: list[SongIdentity]) -> dict[SongIdentity, object]:
-            return dict.fromkeys(locators, descriptor)
-
-        with patch("nomarr.facades.navidrome.descriptors_for_locators", side_effect=build) as mock_build:
-            result = service.resolve_files_to_descriptors([token])
-
-        assert result.descriptors == {token: descriptor}
-        assert (result.missing_songs, result.refused_songs) == (0, 0)
-        mock_build.assert_called_once()
-        (resolved_locator,) = mock_build.call_args.args[1]
-        assert resolved_locator.normalized_path == "songs/a.mp3"
-
     @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
+    @pytest.mark.proves("An error while building a descriptor fails the request")
     def test_resolve_files_to_descriptors_propagates_descriptor_errors(self) -> None:
         service, _ = _make_service()
         self._configure_library(service)

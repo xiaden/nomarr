@@ -22,6 +22,7 @@ class TestCreateLibrary:
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Each library shall persist and expose explicit watch_mode and file_write_mode settings")
     def test_passes_file_write_mode_to_db(self) -> None:
         """Explicit file_write_mode should be forwarded to persistence."""
         mock_db = MagicMock()
@@ -68,6 +69,7 @@ class TestCreateLibrary:
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("file_write_mode is one of none, minimal, or full and defaults to full")
     def test_default_file_write_mode_is_full(self) -> None:
         """Default file_write_mode should remain ``full`` when omitted."""
         mock_db = MagicMock()
@@ -113,6 +115,7 @@ class TestCreateLibrary:
     @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("including when two creates race")
     def test_concurrent_duplicate_name_raises_value_error(self) -> None:
         """A DB-enforced duplicate-name race surfaces as ValueError, not a leak."""
         mock_db = MagicMock()
@@ -165,6 +168,7 @@ class TestCreateLibraryStructuredRootFailure:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_create_library_real_root_failure_preserves_the_structured_fact(self, tmp_path) -> None:
         """Real ``get_base_library_root`` -> ``normalize_library_root`` -> ``resolve_library_path``.
 

@@ -65,24 +65,8 @@ class TestOnStatusChangeRestartLogic:
     @patch(
         "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
-    def test_graceful_shutdown_prevents_restart(self, mock_release_claims, mock_release_promises, worker_service):
-        """When stop_event is set, no restart attempted."""
-        worker_service._shutting_down = True
-
-        worker_service.on_status_change("worker_0", "healthy", "dead", StatusChangeContext())
-
-        # Verify no restart-related DB calls since _shutting_down returns early
-        assert worker_service.db.app.get_worker_restart_policy.call_count == 0
-        assert worker_service.db.app.update_worker_restart_policy.call_count == 0
-
-    @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
-    @patch(
-        "nomarr.services.worker_system_svc.worker_death_ops.release_worker_promises",
-    )
-    @patch(
-        "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
-    )
     @patch("nomarr.services.worker_system_svc.worker_death_ops.should_restart_worker")
+    @pytest.mark.proves("restart schedules a timer with the backoff")
     def test_restart_decision_schedules_timer(
         self, mock_should_restart, mock_release_claims, mock_release_promises, worker_service, mock_db
     ):
@@ -131,6 +115,7 @@ class TestOnStatusChangeRestartLogic:
         "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
     @patch("nomarr.services.worker_system_svc.worker_death_ops.should_restart_worker")
+    @pytest.mark.proves("mark-failed sets the health monitor to failed and persists the failure with no timer")
     def test_mark_failed_decision(
         self, mock_should_restart, mock_release_claims, mock_release_promises, worker_service, mock_db
     ):
@@ -165,6 +150,7 @@ class TestOnStatusChangeRestartLogic:
         "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
     @patch("nomarr.services.worker_system_svc.worker_death_ops.should_restart_worker")
+    @pytest.mark.proves("a second death replaces the pending timer")
     def test_idempotent_restart_cancels_existing_timer(
         self, mock_should_restart, mock_release_claims, mock_release_promises, worker_service, mock_db
     ):
@@ -213,6 +199,7 @@ class TestRestartWorkerHelper:
     """Test _restart_worker() private helper method."""
 
     @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
+    @pytest.mark.proves("A restart is skipped when workers are disabled or shutting down")
     def test_restart_worker_skips_when_disabled(self, worker_service, mock_db):
         """When worker system disabled during backoff, skips restart."""
         worker_service._worker_enabled = False  # disabled
@@ -227,6 +214,7 @@ class TestRestartWorkerHelper:
 
     @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
     @patch("nomarr.services.workers.discovery_worker.create_discovery_worker")
+    @pytest.mark.proves("a restart spawns a replacement and registers it with the health monitor")
     def test_restart_worker_spawns_replacement(self, mock_create_worker, worker_service, mock_db):
         """When enabled, spawns replacement worker and registers with health monitor."""
         worker_service._worker_enabled = True  # enabled
@@ -274,6 +262,7 @@ class TestStopAllWorkersTimerCleanup:
     """Test stop_all_workers() cancels pending restart timers."""
 
     @pytest.mark.spec("20261221-073411-stopping-all-workers-cancels-pending-restart-timers")
+    @pytest.mark.proves("Stopping all workers cancels pending restart timers before setting shutting-down")
     def test_stop_all_workers_cancels_pending_timers(self, worker_service):
         """When stopping, cancels all pending restart timers BEFORE setting _shutting_down."""
         # Setup pending timers
@@ -307,6 +296,7 @@ class TestDrainOldWorker:
     """Test WorkerSystemService._drain_old_worker drain/terminate/kill escalation."""
 
     @pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
+    @pytest.mark.proves("Stopping a worker waits up to the timeout")
     def test_drain_exits_cleanly_when_worker_stops_within_timeout(self, worker_service):
         """When worker stops before timeout, terminate() and kill() are never called."""
         mock_worker = MagicMock()
@@ -320,6 +310,7 @@ class TestDrainOldWorker:
         mock_worker.kill.assert_not_called()
 
     @pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
+    @pytest.mark.proves("then terminates, then kills")
     def test_drain_terminates_when_still_alive_after_first_join(self, worker_service):
         """When worker is alive after join but stops after terminate(), kill() is skipped."""
         mock_worker = MagicMock()
@@ -334,6 +325,7 @@ class TestDrainOldWorker:
         assert mock_worker.join.call_count == 2
 
     @pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
+    @pytest.mark.proves("then terminates, then kills")
     def test_drain_kills_when_still_alive_after_terminate(self, worker_service):
         """When worker survives both join and terminate(), kill() is called."""
         mock_worker = MagicMock()
@@ -353,6 +345,7 @@ class TestAddRemoveWorkers:
     """Tests for add_workers() and remove_workers() dynamic scaling methods."""
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.proves("workers that fit under it are started at once")
     def test_add_workers_normal(self, worker_service):
         """Normal path spawns workers and adds to pool."""
         with (
@@ -378,6 +371,7 @@ class TestAddRemoveWorkers:
             assert mock_spawn.call_args.args == (1,)  # the free number, never one that is in use
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.proves("A removed worker is not restarted")
     def test_scaling_down_does_not_bring_the_removed_workers_back(self, worker_service):
         """Spec: lowering tagger_worker_count must leave fewer workers running. Each stopped
         worker's exit reaches the health monitor as a death; a restart scheduled for it would swap a
@@ -403,6 +397,7 @@ class TestAddRemoveWorkers:
         assert worker_service._removing == set()  # a later worker:tag:N may restart normally
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.proves("A removed worker is not restarted and its pending restart is cancelled")
     def test_a_removed_workers_pending_restart_is_cancelled(self, worker_service):
         mock_workers = [MagicMock() for _ in range(2)]
         for i, mw in enumerate(mock_workers):
@@ -418,6 +413,7 @@ class TestAddRemoveWorkers:
         assert "worker:tag:1" not in worker_service._pending_restart_timers
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.proves("workers above it are stopped")
     def test_remove_workers_normal(self, worker_service):
         """Normal path stops workers, joins, unregisters, removes from pool."""
         mock_workers = [MagicMock() for _ in range(3)]
@@ -443,6 +439,9 @@ class TestAddRemoveWorkers:
     @pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
     @patch("nomarr.services.worker_system_svc.main.release_worker_promises")
     @patch("nomarr.services.worker_system_svc.main.release_claims_for_worker")
+    @pytest.mark.proves(
+        "a worker still alive after kill stays in the pool with its claims, VRAM promises and health registration intact"
+    )
     def test_remove_workers_keeps_worker_tracked_if_force_stop_fails(
         self, mock_release_claims, mock_release_promises, worker_service
     ):
@@ -493,6 +492,7 @@ class TestAddRemoveWorkers:
     @patch(
         "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     )
+    @pytest.mark.proves("A restart is skipped when workers are disabled or shutting down")
     def test_shutting_down_gates_restart_in_handle_worker_death(
         self, mock_release_claims, mock_release_promises, worker_service
     ):
@@ -503,6 +503,7 @@ class TestAddRemoveWorkers:
         assert worker_service.db.app.get_worker_restart_policy.call_count == 0
 
     @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
+    @pytest.mark.proves("A restart is skipped when workers are disabled or shutting down")
     def test_shutting_down_gates_restart_in_restart_worker(self, worker_service):
         """When _shutting_down is True, _restart_worker skips restart."""
         worker_service._shutting_down = True

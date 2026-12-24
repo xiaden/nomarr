@@ -76,6 +76,9 @@ class TestSearchFilesByTag:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "Outside persistence a song is addressed only by an opaque token encoding its library's UUID and its normalized library-relative path"
+    )
     def test_projects_typed_carriers_to_opaque_locator_dtos(self) -> None:
         """Typed ``TagMatchedSong`` carriers project to ``nom1`` locator DTOs.
 
@@ -139,6 +142,7 @@ class TestTaggedSongDtosBatch:
     @pytest.mark.spec("20261221-102010-a-result-page-resolves-its-songs-locators-with-one-call-one-batch-per-li")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("A result page resolves the locators of all its songs with one call")
     def test_page_resolves_every_locator_in_one_call(self) -> None:
         """Spec: a result page resolves its songs' locators in one batch, not one lookup per song."""
         service = _make_service(db=MagicMock())

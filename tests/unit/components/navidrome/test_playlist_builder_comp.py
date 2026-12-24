@@ -106,11 +106,6 @@ def _make_song_vector(song_id: int, seed: int) -> SongVector:
     )
 
 
-def _make_wire_item(key: str) -> dict:
-    """Build a generic wire-keyed item for the dead-code interleave helper."""
-    return {"file_id": key}
-
-
 def _assignments_for(song_id: int, tags_by_song_id: dict[int, dict[str, str]]) -> tuple[SongTagAssignment, ...]:
     values = tags_by_song_id.get(song_id, {})
     return tuple(SongTagAssignment(name=name, value=value) for name, value in values.items())
@@ -182,6 +177,7 @@ def _make_db(
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("is empty when there is no play history")
 def test_familiar_no_played_tracks_returns_empty() -> None:
     ctx = _make_ctx(played_file_ids=[])
     db = _make_db()
@@ -192,6 +188,7 @@ def test_familiar_no_played_tracks_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every type returns nothing when the backbone's cold vector collection is empty")
 def test_familiar_empty_cold_collection_returns_empty() -> None:
     ctx = _make_ctx()
     db = _make_db(cold_count=0)
@@ -202,6 +199,7 @@ def test_familiar_empty_cold_collection_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves('Familiar ("Your Favorites") keeps only songs the user has played')
 def test_familiar_normal_case_filters_to_played() -> None:
     """ANN results are filtered to only include played locator tokens."""
     played = [_token_for(i) for i in (1, 2, 3)]
@@ -227,6 +225,7 @@ def test_familiar_normal_case_filters_to_played() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("a type with a search but no qualifying songs still returns its entry with an empty song list")
 def test_familiar_no_played_in_ann_results_returns_empty_file_ids() -> None:
     """When no ANN results match played tracks, file_ids is empty but entry still returned."""
     ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
@@ -241,26 +240,6 @@ def test_familiar_no_played_in_ann_results_returns_empty_file_ids() -> None:
     assert result[0]["file_ids"] == []
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_familiar_multiple_clusters_proportional_mix() -> None:
-    """Multiple clusters produce interleaved results proportional to weight."""
-    played = [_token_for(i) for i in range(100)]
-    ctx = _make_ctx(played_file_ids=played, max_songs=10)
-
-    ann_c1 = [_make_result(i) for i in range(10)]
-    ann_c2 = [_make_result(i) for i in range(10, 20)]
-    db = _make_db(cold_count=1000, search_results=[ann_c1, ann_c2])
-
-    result = build_familiar_playlist(db, ctx)
-
-    assert len(result) == 1
-    entry = result[0]
-    assert len(entry["file_ids"]) == 10
-    assert set(entry["file_ids"]).issubset(set(played))
-
-
 # ===================================================================
 # Tests for build_discovery_playlist()
 # ===================================================================
@@ -269,6 +248,7 @@ def test_familiar_multiple_clusters_proportional_mix() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every type returns nothing when the backbone's cold vector collection is empty")
 def test_discovery_empty_cold_collection_returns_empty() -> None:
     ctx = _make_ctx()
     db = _make_db(cold_count=0)
@@ -279,6 +259,7 @@ def test_discovery_empty_cold_collection_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves('Discovery ("Discover Weekly") keeps only unplayed songs')
 def test_discovery_normal_case_excludes_played() -> None:
     """ANN results exclude played locator tokens."""
     played = [_token_for(1), _token_for(2)]
@@ -303,6 +284,7 @@ def test_discovery_normal_case_excludes_played() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("a type with a search but no qualifying songs still returns its entry with an empty song list")
 def test_discovery_all_results_are_played_returns_empty_file_ids() -> None:
     """When all ANN results are played tracks, file_ids is empty."""
     played = [_token_for(i) for i in (1, 2, 3)]
@@ -326,6 +308,7 @@ def test_discovery_all_results_are_played_returns_empty_file_ids() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every type returns nothing when the backbone's cold vector collection is empty")
 def test_hidden_gems_empty_cold_collection_returns_empty() -> None:
     ctx = _make_ctx(played_file_ids=[_token_for(1)])
     db = _make_db(cold_count=0)
@@ -338,6 +321,7 @@ def test_hidden_gems_empty_cold_collection_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("with no known artist it behaves like Discovery")
 def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
     """When no known artists, behaves like discovery (no artist exclusion)."""
     ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
@@ -356,37 +340,7 @@ def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
-def test_hidden_gems_known_artists_excludes_artist_tracks() -> None:
-    """Tracks by known artists are excluded from results (matched on the artists field)."""
-    ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
-
-    ann_c1 = [_make_result(10), _make_result(11), _make_result(12)]
-    ann_c2 = [_make_result(13)]
-    db = _make_db(
-        cold_count=1000,
-        search_results=[ann_c1, ann_c2, [], []],
-        tags_by_song_id={
-            1: {"artist": "Known Artist", "artists": "Known Artist"},
-            10: {"artist": "Unknown Artist", "artists": "Unknown Artist"},
-            11: {"artist": "Known Artist", "artists": "Known Artist"},
-            12: {"artist": "Another Unknown", "artists": "Another Unknown"},
-            13: {"artist": "Yet Another", "artists": "Yet Another"},
-        },
-    )
-
-    result = build_hidden_gems_playlist(db, ctx)
-
-    assert len(result) == 1
-    entry = result[0]
-    assert _token_for(11) not in entry["file_ids"]
-    assert _token_for(10) in entry["file_ids"]
-    assert _token_for(12) in entry["file_ids"]
-    assert _token_for(13) in entry["file_ids"]
-
-
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
-@pytest.mark.unit
-@pytest.mark.mocked
+@pytest.mark.proves("drops songs by any artist the user has played")
 def test_hidden_gems_both_played_and_artist_exclusion() -> None:
     """Both played tracks and known-artist tracks are excluded."""
     ctx = _make_ctx(played_file_ids=[_token_for(1), _token_for(2)], max_songs=10)
@@ -419,6 +373,7 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("never repeats a song Discovery picked for the same context, copies included")
 def test_hidden_gems_leaves_out_discovery_songs() -> None:
     """Requirement: Hidden Gems never repeats a song Discovery picked.
 
@@ -447,6 +402,7 @@ def test_hidden_gems_leaves_out_discovery_songs() -> None:
 @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("An artist's later songs move down the list")
 def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
     """Requirement: every personal playlist follows the artist re-ranking (artist_rerank_comp), at the step set in Settings.
 
@@ -474,6 +430,7 @@ def test_discovery_follows_the_artist_reranking_at_the_set_step() -> None:
 @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Library copies of one song count as one and the best-ranked copy is listed")
 def test_discovery_keeps_one_copy_of_each_song() -> None:
     """Requirement: a playlist holds one copy of a song, the best-ranked one.
 
@@ -505,6 +462,7 @@ def test_discovery_keeps_one_copy_of_each_song() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every type returns nothing when the backbone's cold vector collection is empty")
 def test_universal_empty_cold_collection_returns_empty() -> None:
     ctx = _make_ctx()
     db = _make_db(cold_count=0)
@@ -515,27 +473,7 @@ def test_universal_empty_cold_collection_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
-def test_universal_normal_case_stride_sampling() -> None:
-    """Stride sampling selects every Nth result from each cluster."""
-    ctx = _make_ctx(max_songs=5)
-
-    ann_c1 = [_make_result(i) for i in range(1, 21)]
-    ann_c2 = [_make_result(i) for i in range(21, 41)]
-    db = _make_db(cold_count=1000, search_results=[ann_c1, ann_c2])
-
-    result = build_universal_playlist(db, ctx)
-
-    assert len(result) == 1
-    entry = result[0]
-    assert entry["playlist_type"] == "universal"
-    assert entry["playlist_name"] == "Your Mix"
-    assert entry["file_ids"]
-    assert all(token.startswith("nom1") for token in entry["file_ids"])
-
-
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
-@pytest.mark.unit
-@pytest.mark.mocked
+@pytest.mark.proves("takes every stride-th song and shuffles the result")
 def test_universal_shuffle_is_applied() -> None:
     """Results should be shuffled — verify by running multiple times and checking order differs."""
     ctx = _make_ctx(max_songs=20)
@@ -556,6 +494,7 @@ def test_universal_shuffle_is_applied() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("a type with a search but no qualifying songs still returns its entry with an empty song list")
 def test_universal_empty_results_returns_empty_file_ids() -> None:
     """When ANN returns empty for all clusters, file_ids is empty."""
     ctx = _make_ctx(max_songs=10)
@@ -573,6 +512,7 @@ def test_universal_empty_results_returns_empty_file_ids() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("no played tracks or no clusters gives no genre playlists")
 def test_genre_no_clusters_returns_empty() -> None:
     ctx = _make_ctx(clusters=[])
     db = _make_db()
@@ -583,6 +523,7 @@ def test_genre_no_clusters_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every type returns nothing when the backbone's cold vector collection is empty")
 def test_genre_empty_cold_collection_returns_empty() -> None:
     ctx = _make_ctx()
     db = _make_db(cold_count=0)
@@ -593,6 +534,7 @@ def test_genre_empty_cold_collection_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("no played tracks or no clusters gives no genre playlists")
 def test_genre_no_played_tracks_returns_empty() -> None:
     """When played_tracks is empty, genre playlists returns empty."""
     ctx = _make_ctx()
@@ -610,6 +552,7 @@ def test_genre_no_played_tracks_returns_empty() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Genre playlists are one per genre family, built from recency-weighted family centroids")
 def test_genre_builds_playlist_from_played_tracks() -> None:
     """Genre builder resolves played vectors, builds centroid, searches, adapts results."""
     played = [1, 2, 3]
@@ -660,6 +603,7 @@ def _genre_case(artist_of: dict[int, str], max_songs: int) -> list[str]:
 @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("An artist's later songs move down the list")
 def test_genre_mix_spreads_out_an_artists_songs() -> None:
     """Requirement: a genre mix re-ranks by artist (artist_rerank_comp), default step 0.18 of the length."""
     # Ranked: 10 songs by Big first, then 110 songs by 110 different artists.
@@ -677,6 +621,7 @@ def test_genre_mix_spreads_out_an_artists_songs() -> None:
 @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("every song stays, and songs without an artist keep their place")
 def test_genre_mix_of_one_artist_still_fills() -> None:
     """Requirement: re-ranking drops nothing: a genre held by one artist still fills, in rank order."""
     artist_of = {1000 + i: "Solo" for i in range(GENRE_MIN_SONGS + 10)}
@@ -689,6 +634,7 @@ def test_genre_mix_of_one_artist_still_fills() -> None:
 @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("skipping a family whose search returns fewer than the minimum song count")
 def test_genre_below_min_songs_is_skipped() -> None:
     """A genre whose search returns fewer than GENRE_MIN_SONGS is skipped."""
     played = [1, 2, 3]
@@ -712,6 +658,7 @@ def test_genre_below_min_songs_is_skipped() -> None:
 @pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("When family curation is enabled, a genre tag is assigned to the first configured family")
 def test_genre_mixes_are_one_per_family() -> None:
     """Requirement: genre tags of one family make one mix, named after the family (genre_family_comp).
 

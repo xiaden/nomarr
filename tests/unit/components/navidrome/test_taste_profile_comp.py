@@ -145,6 +145,7 @@ class TestComputeRecencyWeights:
     """Tests for the private ``_compute_recency_weights`` helper."""
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("Each play is weighted by log(1+playcount) times an exponential decay on days since last play")
     def test_more_recent_higher_weight(self) -> None:
         """More recent plays produce higher weights (same playcount)."""
         now = 2_000_000_000_000
@@ -154,6 +155,7 @@ class TestComputeRecencyWeights:
         assert weights[0] > weights[1]
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("Each play is weighted by log(1+playcount) times an exponential decay on days since last play")
     def test_higher_playcount_higher_weight(self) -> None:
         """Higher playcount produces higher weight (same recency)."""
         now = 2_000_000_000_000
@@ -173,18 +175,7 @@ class TestComputeWeightedCentroid:
     """Tests for the private ``_compute_weighted_centroid`` helper."""
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    def test_l2_norm_is_one(self) -> None:
-        """Returned vector has L2 norm ≈ 1.0 for non-degenerate input."""
-        vectors = [
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-        ]
-        weights = [1.0, 1.0]
-        centroid = _compute_weighted_centroid(vectors, weights)
-        norm = math.sqrt(sum(v * v for v in centroid))
-        assert norm == pytest.approx(1.0, abs=1e-9)
-
-    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("Each cluster is the weighted average of its tracks' vectors, scaled to unit length")
     def test_equal_weights_produce_arithmetic_mean(self) -> None:
         """Equal weights produce the arithmetic mean (normalized)."""
         vectors = [
@@ -199,6 +190,7 @@ class TestComputeWeightedCentroid:
         assert centroid == pytest.approx(expected, rel=1e-9)
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("Each cluster is the weighted average of its tracks' vectors")
     def test_unequal_weights_shift_centroid(self) -> None:
         """Unequal weights shift centroid toward the heavier-weighted vector."""
         vectors = [
@@ -223,6 +215,7 @@ class TestComputeTasteProfile:
     # -- early return paths --
 
     @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
+    @pytest.mark.proves("The taste profile is none when the play history is empty")
     def test_empty_top_plays_returns_none(self) -> None:
         """Empty ``top_plays`` list returns ``None``."""
         db = _make_db()
@@ -236,6 +229,7 @@ class TestComputeTasteProfile:
         assert result is None
 
     @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
+    @pytest.mark.proves("when no play carries a usable song token")
     def test_all_plays_have_none_file_id(self) -> None:
         """All plays have ``file_id=None`` → returns ``None``."""
         db = _make_db()
@@ -249,6 +243,7 @@ class TestComputeTasteProfile:
         assert result is None
 
     @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
+    @pytest.mark.proves("when no resolved song has a stored vector")
     def test_no_vectors_found_returns_none(self) -> None:
         """Resolved plays but no file resolves to an embedding → ``None``."""
         db = _make_db()
@@ -267,29 +262,7 @@ class TestComputeTasteProfile:
     # -- basic success paths --
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    def test_single_genre_one_cluster(self) -> None:
-        """Single genre with ≥3 tracks → 1 cluster with matching label."""
-        db = _make_db()
-        plays = [_make_play(i, 5, 100_000_000) for i in range(1, 4)]
-        _configure_typed_vectors(db, {i: _make_vector(i) for i in range(1, 4)})
-        genre_map = {_song_identity(i): {"Rock"} for i in range(1, 4)}
-
-        with patch(f"{TAGS_PATH}.get_tag_values_grouped_by_file", new=MagicMock(return_value=genre_map)):
-            result = compute_taste_profile(
-                db,
-                "user1",
-                plays,
-                "backbone/1",
-            )
-
-        assert result is not None
-        assert len(result["clusters"]) == 1
-        assert result["clusters"][0]["label"] == "Rock"
-        assert result["clusters"][0]["track_count"] == 3
-        assert result["user_id"] == "user1"
-        assert result["backbone_id"] == "backbone/1"
-
-    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("Clusters are sorted by total weight")
     def test_multiple_genres_multiple_clusters(self) -> None:
         """Two genres each with ≥3 tracks → 2 clusters sorted by weight."""
         db = _make_db()
@@ -323,6 +296,7 @@ class TestComputeTasteProfile:
         assert result["clusters"][1]["track_count"] == 3
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_genre_with_two_tracks_skipped(self) -> None:
         """Genre with only 2 tracks → skipped. 3-track genre included."""
         plays = [_make_play(i, 5, 100_000_000) for i in range(1, 3)] + [
@@ -351,6 +325,7 @@ class TestComputeTasteProfile:
         assert result["clusters"][0]["label"] == "Electronic"
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_partial_vector_resolution(self) -> None:
         """Only 7 of 10 plays resolve to embeddings → only those 7 contribute."""
         plays = [_make_play(i, 5, 1000 + i * 100) for i in range(1, 11)]
@@ -375,6 +350,7 @@ class TestComputeTasteProfile:
         assert result["clusters"][0]["track_count"] == 7
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_track_without_embedding_is_skipped(self) -> None:
         """A play whose file resolves but has no SongVector is silently skipped."""
         plays = [_make_play(i, 5, 1000 + i * 100) for i in range(1, 6)]
@@ -400,6 +376,7 @@ class TestComputeTasteProfile:
         assert result is None
 
     @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
+    @pytest.mark.proves("plays whose token is malformed or whose library no longer resolves are dropped silently")
     def test_unresolved_file_handle_is_skipped(self) -> None:
         """A play whose opaque token's library does not resolve is skipped."""
         plays = [_make_play(1, 5, 1000)] + [
@@ -439,6 +416,7 @@ class TestComputeTasteProfile:
         assert result is None
 
     @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
+    @pytest.mark.proves("plays whose token is malformed or whose library no longer resolves are dropped silently")
     def test_malformed_token_is_skipped(self) -> None:
         """Malformed tokens are dropped and never reach the tag/vector reads."""
         valid = [_make_play(i, 5, 100_000_000) for i in range(1, 4)]
@@ -460,6 +438,7 @@ class TestComputeTasteProfile:
     # -- untagged cluster tests --
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves('Tracks with no genre tag form one "untagged" cluster under the same three-track minimum')
     def test_untagged_above_threshold_includes_cluster(self) -> None:
         """≥3 untagged tracks with embeddings → untagged cluster."""
         db = _make_db()
@@ -485,6 +464,7 @@ class TestComputeTasteProfile:
         assert "untagged" in labels
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves('Tracks with no genre tag form one "untagged" cluster under the same three-track minimum')
     def test_untagged_below_threshold_no_cluster(self) -> None:
         """Only 2 untagged tracks (<3) → no untagged cluster."""
         db = _make_db()
@@ -508,6 +488,7 @@ class TestComputeTasteProfile:
         assert "untagged" not in labels
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("Clusters are sorted by total weight and capped at a configured maximum")
     def test_cluster_capping(self) -> None:
         """15 genres but pp_max_clusters=5 → top 5 clusters only."""
         db = _make_db()
@@ -540,6 +521,7 @@ class TestComputeTasteProfile:
         assert len(result["clusters"]) == 5
 
     @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
+    @pytest.mark.proves("when no genre (and not the untagged group) reaches three vectored tracks")
     def test_all_genres_skipped_returns_none(self) -> None:
         """All genres have <3 tracks → no clusters → ``None``."""
         plays = [

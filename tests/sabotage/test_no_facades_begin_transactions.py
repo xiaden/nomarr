@@ -19,36 +19,6 @@ import pytest
 from nomarr.helpers.dataclasses.library_dataclass import Library
 
 # ---------------------------------------------------------------------------
-# Test 1: FacadeMisuseError is no longer importable
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Test 2: Write methods succeed without transaction context
-# ---------------------------------------------------------------------------
-
-
-class TestWriteMethodsWorkWithoutTransaction:
-    """Shipped state: WRITE methods succeed without transaction().
-
-    Per AR-2 / AR-SDR-4, write facade methods no longer require a
-    ``transaction()`` context. Calling them directly must succeed.
-    """
-
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.requires_database
-    def test_write_method_succeeds_without_transaction(self, db, seed_data):
-        """Calling a WRITE facade method without transaction() succeeds."""
-        library = Library(name="SabotageTestLib", root_path="/tmp/sabotage_test")
-        result = db.library.create_library(library)
-        assert isinstance(result, Library)
-        assert result.name == library.name
-        assert result.root_path == library.root_path
-        assert db.library.get_library(result) is not None
-        db.library.remove_library(result)
-
-
-# ---------------------------------------------------------------------------
 # Test 3: Facades expose no transaction() or _require_transaction
 # ---------------------------------------------------------------------------
 
@@ -62,6 +32,7 @@ class TestNoTransactionContract:
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_facades_do_not_expose_transaction(self, db):
         """LibraryDb, AppDb, and MlDb must not expose a transaction() method."""
         for facade in (db.library, db.app, db.ml):
@@ -72,6 +43,7 @@ class TestNoTransactionContract:
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_sub_facades_do_not_expose_transaction(self, db):
         """Sub-facades (songs, tags, scans, regions) must not expose transaction()."""
         for sub in (db.library.songs, db.library.tags, db.library.scans, db.library.regions):
@@ -92,6 +64,7 @@ class TestReadMethodsWorkWithoutTransaction:
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
+    @pytest.mark.proves("Components, services and workflows talk to persistence only in shared domain entities")
     def test_read_method_works_without_explicit_transaction(self, db, seed_data):
         """Calling a READ facade method without transaction() succeeds."""
         # list_libraries is a READ method — should work without transaction
@@ -104,60 +77,6 @@ class TestReadMethodsWorkWithoutTransaction:
         lib = db.library.get_library(library)
         assert lib is not None, "get_library should return a result for a valid library ID"
         assert lib.library_uuid == library.library_uuid
-
-
-# ---------------------------------------------------------------------------
-# Test 5: Facade methods return domain objects, not raw dicts
-# ---------------------------------------------------------------------------
-
-
-class TestFacadeMethodsReturnDomainObjects:
-    """Check that facade methods return objects with expected domain fields.
-
-    Facade methods return TypedDict-like objects with typed fields
-    (e.g., LibraryRow with 'id', 'name', 'path' keys). The key assertion
-    is that returned objects have the expected domain fields, not arbitrary
-    dict keys.
-    """
-
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.requires_database
-    def test_facade_methods_return_domain_objects_not_raw_dicts(self, db, seed_data):
-        """Facade methods return objects with expected domain field keys.
-
-        Checks that get_library returns an object with 'id', 'name', 'path' keys.
-        This verifies the API contract — callers depend on these field names.
-        """
-        lib_id = seed_data["libraries"][0]
-        result = db.library.get_library(lib_id)
-
-        assert result is not None, "get_library should return a result for seed data"
-
-        # Check that the result has expected domain fields
-        # (TypedDict or dataclass with these keys/attributes)
-        expected_fields = {"name", "root_path"}
-        if isinstance(result, dict):
-            actual_keys = set(result.keys())
-        else:
-            # Domain object — check attributes
-            actual_keys = {k for k in dir(result) if not k.startswith("_")}
-
-        missing_fields = expected_fields - actual_keys
-        assert not missing_fields, (
-            f"Facade method return value missing expected domain fields: {missing_fields}. "
-            f"Actual keys/attrs: {actual_keys}"
-        )
-
-
-# ---------------------------------------------------------------------------
-# Test 7: AppDb exposes no legacy claim method / transaction surface
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Test 8: db.library.maintenance is a legitimate maintenance facade, not a
-# transaction owner
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +96,7 @@ class TestFacadeMethodsAcceptDomainIdentifiers:
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.requires_database
+    @pytest.mark.proves("Components, services and workflows talk to persistence only in shared domain entities")
     def test_facade_methods_accept_domain_identifiers(self, db, seed_data):
         """Facade methods accept domain-shaped payloads.
 

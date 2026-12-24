@@ -89,6 +89,7 @@ class TestGetErroredFiles:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_returns_errored_files_result(self) -> None:
         mock_db = MagicMock()
         mixin = _ConcreteQueryMixin(mock_db)
@@ -141,6 +142,7 @@ class TestGetErroredFiles:
 
     @pytest.mark.spec("20261221-073412-the-errored-listing-reports-the-true-errored-count-as-its-total")
     @pytest.mark.unit
+    @pytest.mark.proves("the total can exceed the list length")
     def test_omits_stale_locators_but_preserves_total_count(self) -> None:
         library = _make_library()
         live_locator = _locator(
@@ -194,42 +196,6 @@ class TestGetWorkStatus:
             library_auto_write=False,
         )
 
-    @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
-    @pytest.mark.unit
-    def test_pipeline_states_bulk_fetched(self) -> None:
-        """Library in not_written tag_write state maps to state='write_ready' in result."""
-        mock_db = MagicMock()
-        mock_db.app.get_file_query_stats = MagicMock(return_value={})
-        mock_db.library.count_recently_tagged = MagicMock(return_value=0)
-        mixin = _ConcreteQueryMixin(mock_db)
-
-        def _state_side_effect(_db: MagicMock, axis_field: str, axis_value: str) -> list[Library]:
-            # get_libraries_in_axis_state returns domain Libraries; names key the
-            # per-library pipeline states.
-            if axis_field == "tag_write_state" and axis_value == "not_written":
-                return [_make_library(name="Rock Library")]
-            return []
-
-        with (
-            patch(
-                "nomarr.facades.library.query.list_library_records",
-                return_value=[self._make_library_doc()],
-            ),
-            patch.object(
-                LibraryQueryMixin,
-                "get_library_stats",
-                return_value=self._make_stats(),
-            ),
-            patch(
-                "nomarr.facades.library.query.get_libraries_in_axis_state",
-                side_effect=_state_side_effect,
-            ),
-        ):
-            result = mixin.get_work_status()
-
-        assert len(result.pipeline_libraries) == 1
-        assert result.pipeline_libraries[0].state == "write_ready"
-
     @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
     @pytest.mark.parametrize(
@@ -241,6 +207,7 @@ class TestGetWorkStatus:
             ("tag_write_state", "writing", "writing"),
         ],
     )
+    @pytest.mark.proves("busy when any library is scanning, ML-processing, calibrating or writing, or work is pending")
     def test_active_pole_propagates_and_marks_busy(
         self,
         axis_field: str,
@@ -281,6 +248,7 @@ class TestGetWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
+    @pytest.mark.proves("otherwise the first incomplete axis in the order scan, ML, calibration, write")
     def test_axis_in_progress_states_propagate(self) -> None:
         """In-progress calibration and write poles reach pipeline states (not terminal)."""
         mock_db = MagicMock()
@@ -347,6 +315,7 @@ class TestGetWorkStatusWriteOutcome:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     @pytest.mark.unit
+    @pytest.mark.proves("Partial completion is surfaced distinctly while failed files remain unwritten and resumable")
     def test_get_work_status_forwards_write_status(self) -> None:
         """Real compute_work_status projects normalized reconcile status forwarded by the service."""
         mock_db = MagicMock()

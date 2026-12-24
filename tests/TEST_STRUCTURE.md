@@ -43,10 +43,10 @@ tests/
 │   ├── components/ facades/ helpers/ interfaces/ persistence/ services/ workflows/
 │   ├── scripts/             # tests of scripts/ helpers
 │   └── test_app.py, test_transaction_guard.py
-├── characterization/        # Facade/service behavior snapshots and PostgreSQL contract tests
+├── characterization/        # PostgreSQL contract tests
 ├── integration/             # Multi-component tests against a real PostgreSQL (including the concurrent VRAM release test)
 ├── sabotage/                # Tests that fail if a forbidden pattern appears (for example facades opening transactions)
-├── fixtures/                # library/good (sample library), probe audio, a tiny ONNX warm-up model
+├── fixtures/                # library/good (one short track in each audio format), probe audio
 ├── test_architecture_qc.py  # ADR-042 gates: import-linter contracts + Essentia isolation (code_smell)
 └── conftest.py              # Repo-wide fixtures
 ```
@@ -74,7 +74,7 @@ The default selection (`addopts`) is `-m "not container_only and not requires_da
 | `container_only` | Needs the Docker image (GPU, packaged models) | **no** |
 | `checkout_only` | Reads files only the source checkout has (`scripts/`, `build_resources/`, `ui/`) | yes; the image test stage deselects it |
 | `code_smell` | Architecture/style gates in `tests/test_architecture_qc.py` | **no**; own CI job |
-| `characterization` | Facade and service behavior snapshots | yes unless also `requires_database` |
+| `characterization` | Behaviour against a real PostgreSQL | yes unless also `requires_database` |
 | `mocked` | Informational: uses mocked dependencies | yes |
 | `hnsw_build` | Heavy HNSW index build; skip locally with `-m 'not hnsw_build'` | yes |
 

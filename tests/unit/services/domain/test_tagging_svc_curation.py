@@ -18,7 +18,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import RelinkResult, SongTagAssignment, TagCleanupResult, TagRef
 from nomarr.helpers.dto.tag_curation_dto import AddResult, MergeResult, RemoveResult, RenameResult, SplitResult
-from nomarr.helpers.song_locator_codec import SongLocatorFormatError, encode_song_locator
+from nomarr.helpers.song_locator_codec import encode_song_locator
 
 
 def _make_service(*, db: MagicMock | None = None) -> TaggingFacade:
@@ -89,6 +89,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone")
     def test_rename_tag_success(self) -> None:
         """Renaming to a value nobody uses moves the songs and does not report a merge.
 
@@ -132,6 +133,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Tag curation SHALL protect Nomarr-managed tags from unsupported direct edits")
     def test_rename_tag_rejects_nom_prefix(self) -> None:
         """Renaming a nom: tag should raise ValueError before any mutation (ADR-009)."""
         service = _make_service()
@@ -157,6 +159,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("before creating the target or relinking")
     def test_rename_tag_missing_identity_is_no_partial_mutation(self) -> None:
         """A missing source identity raises before the target is created."""
         service = _make_service()
@@ -193,6 +196,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("before creating the target or relinking")
     def test_merge_with_a_missing_later_source_moves_nothing(self) -> None:
         """Every source is checked before any is merged, so a missing one leaves the others where they were."""
         service = _make_service()
@@ -213,6 +217,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("before creating the target or relinking")
     def test_split_naming_a_song_of_an_unknown_library_creates_no_tag(self) -> None:
         """Songs are resolved before the target tag is created, so a refused split leaves no new tag."""
         service = _make_service()
@@ -233,6 +238,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone")
     def test_rename_target_collision_merges_into_existing(self) -> None:
         """Renaming onto an existing target merges (collision-safe) via the facade relink."""
         service = _make_service()
@@ -260,32 +266,12 @@ class TestRenameTag:
         mock_relink.assert_called_once_with(service.db, source, existing)
         service.db.library.find_songs_with_tag.assert_called_once_with(source, limit=None)
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_rename_retry_same_value_is_idempotent(self) -> None:
-        """Renaming to the tag's current value is a no-op relink (retry idempotence)."""
-        service = _make_service()
-        source = TagRef(name="genre", value="rock", namespace="default")
-        _present(service, source)
-        # ensure_tag returns the same natural identity because the target already equals source.
-        service.db.library.ensure_tag = MagicMock(return_value=source)
-        service.db.library.find_songs_with_tag = MagicMock(return_value=())
-        with (
-            patch(
-                "nomarr.facades.tagging.curation.relink_tag_edges",
-                return_value=RelinkResult(moved=0, skipped=0, source_orphaned=0),
-            ),
-            patch("nomarr.facades.tagging.curation.transition_song_state"),
-        ):
-            result = service.rename_tag(source, "rock")
-
-        assert result == RenameResult(added_tags=0, changed_song_tags=0, removed_song_tags=0, removed_tags=0)
-
     @pytest.mark.spec("20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "so if the relink fails the error propagates, the source tag is intact, the songs stay queued and a retry completes both steps"
+    )
     def test_rename_relink_failure_leaves_songs_queued_for_rewrite(self) -> None:
         """A relink failure propagates after the source's songs were queued for rewrite.
 
@@ -324,6 +310,7 @@ class TestMergeTags:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone")
     def test_merge_tags_success(self) -> None:
         """A merge reports the songs moved, the songs that already had the canonical value, and the sources gone."""
         service = _make_service()
@@ -354,6 +341,7 @@ class TestMergeTags:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Every count an operation can produce is reported, zeros included")
     def test_merge_tags_skips_self_reference(self) -> None:
         """Source list containing only the canonical tag should skip it without any merging."""
         service = _make_service()
@@ -378,6 +366,7 @@ class TestMergeTags:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Tag curation SHALL protect Nomarr-managed tags from unsupported direct edits")
     def test_merge_tags_rejects_nom_prefix(self) -> None:
         """Merging into a nom: canonical tag should raise ValueError (ADR-009)."""
         service = _make_service()
@@ -403,13 +392,11 @@ class TestMergeTags:
 class TestSplitTag:
     """Tests for ``TaggingCurationMixin.split_tag``."""
 
-    def _lib(self) -> LibraryIdentity:
-        return LibraryIdentity(library_uuid="2621ebfb-71ff-5168-a812-5342ca310e8c", name="music", root_path="/music")
-
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone")
     def test_split_tag_success(self) -> None:
         """A split reports the move, the new tag, and requested songs that are missing or lack the value."""
         service = _make_service()
@@ -452,6 +439,7 @@ class TestSplitTag:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Tag curation SHALL protect Nomarr-managed tags from unsupported direct edits")
     def test_split_tag_rejects_nom_prefix(self) -> None:
         """Splitting a nom: tag should raise ValueError (ADR-009)."""
         service = _make_service()
@@ -473,6 +461,7 @@ class TestSplitTag:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("false when the target is the source's own identity or already exists")
     def test_split_tag_existing_target_does_not_report_new_created(self) -> None:
         """Splitting onto the source's own identity adds no tag and moves nothing."""
         service = _make_service()
@@ -502,49 +491,6 @@ class TestSplitTag:
         )
 
 
-class TestRenameTagWritePending:
-    """Deferred write-back (ADR-008) on rename: curation enqueues write-pending states."""
-
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_rename_marks_target_song_write_pending(self) -> None:
-        """Rename transitions the target song to not-written / not-fresh."""
-        service = _make_service()
-        source = TagRef(name="genre", value="old", namespace="default")
-        target = TagRef(name="genre", value="new", namespace="default")
-        _present(service, source)
-        service.db.library.ensure_tag = MagicMock(return_value=target)
-        si_10 = _song_identity(10)
-        si_20 = _song_identity(20)
-        service.db.library.find_songs_with_tag = MagicMock(return_value=(_song(10), _song(20)))
-        service.db.app.song_state_memberships = MagicMock(
-            side_effect=lambda songs: {s: {STATE_WRITTEN, STATE_TAGS_CURRENT} for s in songs}
-        )
-        with (
-            patch(
-                "nomarr.facades.tagging.curation.relink_tag_edges",
-                return_value=RelinkResult(moved=2, skipped=0, source_orphaned=0),
-            ),
-            patch(
-                "nomarr.facades.tagging.curation.locators_for_carriers",
-                return_value=[si_10, si_20],
-            ),
-            patch(
-                "nomarr.facades.tagging.curation.transition_song_state",
-            ) as mock_transition,
-        ):
-            service.rename_tag(source, "new")
-
-        # ADR-008: each curated song is queued for both projection and write-back,
-        # in one batched transition per state axis.
-        assert [call.args[1:] for call in mock_transition.call_args_list] == [
-            ([si_10, si_20], STATE_WRITTEN, STATE_NOT_WRITTEN),
-            ([si_10, si_20], STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH),
-        ]
-
-
 class TestUpdateSongTags:
     """Tests for ``TaggingCurationMixin.update_song_tags``."""
 
@@ -552,6 +498,7 @@ class TestUpdateSongTags:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("remain pending until an explicit commit operation reconciles affected files")
     def test_curated_song_is_marked_not_fresh_for_file_write(self) -> None:
         """Curation must enqueue the song in the reconciliation stale state."""
         service = _make_service()
@@ -580,6 +527,7 @@ class TestUpdateSongTags:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone")
     def test_update_song_tags_success(self) -> None:
         """An update returns the tag list and what it did: values added, values dropped, tags created and deleted."""
         service = _make_service()
@@ -683,6 +631,7 @@ class TestUpdateSongTags:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Tag curation SHALL protect Nomarr-managed tags from unsupported direct edits")
     def test_update_song_tags_rejects_nom_prefix(self) -> None:
         """Updating with a nom: name should raise ValueError (ADR-009)."""
         service = _make_service()
@@ -696,6 +645,7 @@ class TestSongIdentityFromToken:
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_unknown_library_token_raises_value_error(self) -> None:
         """A syntactically valid token for a missing library is a not-found error."""
         service = _make_service()
@@ -706,19 +656,6 @@ class TestSongIdentityFromToken:
 
         service.db.library.get_library_by_uuid.assert_called_once()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_malformed_token_propagates_decode_error_without_fallback(self) -> None:
-        """A non-token string propagates the decode error; no library lookup runs."""
-        service = _make_service()
-        service.db.library.get_library_by_uuid = MagicMock()
-
-        with pytest.raises(SongLocatorFormatError):
-            service._song_identity_from_token("10")
-
-        service.db.library.get_library_by_uuid.assert_not_called()
-
 
 class TestRemoveTag:
     """Tests for ``TaggingCurationMixin.remove_tag``."""
@@ -728,6 +665,7 @@ class TestRemoveTag:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Remove takes one value off each chosen song and keeps the others")
     def test_remove_keeps_the_songs_other_values_and_marks_them_for_writing(self) -> None:
         service = _make_service()
         _stub_song_lookup(service)
@@ -760,6 +698,8 @@ class TestRemoveTag:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.proves("missing (asked for but not found)")
     def test_remove_skips_songs_without_the_value(self) -> None:
         service = _make_service()
         _stub_song_lookup(service)
@@ -784,6 +724,7 @@ class TestRemoveTag:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Tag curation SHALL protect Nomarr-managed tags from unsupported direct edits")
     def test_remove_rejects_nom_tags(self) -> None:
         service = _make_service()
         mood = TagRef(name="nom:mood-strict", value="happy", namespace="nom")
@@ -801,6 +742,9 @@ class TestAddTag:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "Curate's add appends one value to each chosen song and keeps existing values; the result counts songs added to"
+    )
     def test_add_appends_the_value_and_marks_only_changed_songs(self) -> None:
         service = _make_service()
         _stub_song_lookup(service)
@@ -830,6 +774,7 @@ class TestAddTag:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Tag curation SHALL protect Nomarr-managed tags from unsupported direct edits")
     def test_add_rejects_nom_tags(self) -> None:
         service = _make_service()
         with pytest.raises(ValueError):

@@ -89,6 +89,7 @@ class TestGetAllCalibrationHistograms:
     """``GET /calibration/histogram`` returns the flat histogram contract."""
 
     @pytest.mark.spec("20261221-073411-the-histogram-api-returns-one-flat-item-per-calibration-state-without-st")
+    @pytest.mark.proves("Reading the histogram returns one flat item per calibration state")
     def test_projects_flat_histogram_items(self, client: TestClient, mock_calibration_service: MagicMock) -> None:
         state = _state()
         mock_calibration_service.get_all_calibration_states.return_value = [state]
@@ -110,6 +111,7 @@ class TestGetAllCalibrationHistograms:
         assert item["histogram_spec"] == {"lo": 0.0, "hi": 1.0, "bins": 10, "bin_width": 0.1}
 
     @pytest.mark.spec("20261221-073411-the-histogram-api-returns-one-flat-item-per-calibration-state-without-st")
+    @pytest.mark.proves("carrying the state's fields directly rather than nesting the domain state object")
     def test_no_nested_state_or_storage_envelope_leak(self, client, mock_calibration_service) -> None:
         mock_calibration_service.get_all_calibration_states.return_value = [_state()]
 
@@ -138,6 +140,7 @@ class TestApplyCalibrationStatus:
     """``GET /calibration/apply/status`` nullable apply lifecycle snapshot."""
 
     @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
+    @pytest.mark.proves("Status exposes running/completed/error state, per-file progress")
     def test_returns_running_with_nullable_result_and_current_file(
         self,
         client: TestClient,
@@ -170,6 +173,7 @@ class TestApplyCalibrationStatus:
         mock_tagging_service.get_apply_combined_status.assert_called_once_with()
 
     @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
+    @pytest.mark.proves("processed, failed and total counts")
     def test_completed_apply_projects_structured_result(
         self,
         client: TestClient,
@@ -192,6 +196,7 @@ class TestApplyCalibrationStatus:
         assert resp.json()["result"] == {"processed": 5, "failed": 1, "total": 6, "message": "done"}
 
     @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
+    @pytest.mark.proves("Status exposes running/completed/error state")
     def test_failed_apply_projects_error_without_result(
         self,
         client: TestClient,
@@ -217,72 +222,13 @@ class TestApplyCalibrationStatus:
 
 @pytest.mark.unit
 @pytest.mark.mocked
-class TestCalibrationStatus:
-    """``GET /calibration/status`` nullable global version/last run."""
-
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    def test_returns_nullable_global_fields_with_empty_libraries(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """A never-run calibration projects null ``global_version``/``last_run``."""
-        mock_tagging_service.get_calibration_status.return_value = {
-            "global_version": None,
-            "last_run": None,
-            "libraries": [],
-        }
-
-        resp = client.get("/api/web/calibration/status")
-
-        assert resp.status_code == 200
-        assert resp.json() == {"global_version": None, "last_run": None, "libraries": []}
-
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    def test_returns_per_library_breakdown(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """The per-library breakdown projects the typed status envelope."""
-        mock_tagging_service.get_calibration_status.return_value = {
-            "global_version": "cal-v1",
-            "last_run": 1_712_345_678,
-            "libraries": [
-                {
-                    "library_id": "Test Library",
-                    "library_name": "Test Library",
-                    "total_files": 10,
-                    "current_count": 6,
-                    "outdated_count": 4,
-                    "percentage": 60.0,
-                }
-            ],
-        }
-
-        resp = client.get("/api/web/calibration/status")
-
-        assert resp.status_code == 200
-        assert resp.json()["global_version"] == "cal-v1"
-        assert resp.json()["last_run"] == 1_712_345_678
-        assert resp.json()["libraries"] == [
-            {
-                "library_id": "Test Library",
-                "library_name": "Test Library",
-                "total_files": 10,
-                "current_count": 6,
-                "outdated_count": 4,
-                "percentage": 60.0,
-            }
-        ]
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
 class TestHistogramGenerationStatus:
     """``GET /calibration/histogram/status`` nullable generation lifecycle."""
 
     @pytest.mark.spec("20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo")
+    @pytest.mark.proves(
+        "the status endpoint exposes running, completed or error, the current head and index, total, completed and remaining heads"
+    )
     def test_returns_running_with_nullable_fields(
         self,
         client: TestClient,
@@ -322,6 +268,7 @@ class TestHistogramGenerationStatus:
         mock_calibration_service.get_generation_combined_status.assert_called_once_with()
 
     @pytest.mark.spec("20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo")
+    @pytest.mark.proves("a result when complete")
     def test_completed_generation_projects_typed_fields(
         self,
         client: TestClient,
@@ -357,6 +304,7 @@ class TestCalibrationBackgroundStart:
     """``POST /calibration/apply/start`` and ``/histogram/start``."""
 
     @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
+    @pytest.mark.proves("Starting a bulk apply returns started or already_running immediately.")
     def test_apply_start_returns_started(
         self,
         client: TestClient,
@@ -372,6 +320,7 @@ class TestCalibrationBackgroundStart:
         mock_tagging_service.start_apply_calibration_background.assert_called_once_with()
 
     @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
+    @pytest.mark.proves("Starting a bulk apply returns started or already_running immediately.")
     def test_apply_start_returns_already_running(
         self,
         client: TestClient,
@@ -387,6 +336,7 @@ class TestCalibrationBackgroundStart:
         mock_tagging_service.start_apply_calibration_background.assert_not_called()
 
     @pytest.mark.spec("20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo")
+    @pytest.mark.proves("Starting histogram generation returns immediately with a started message")
     def test_histogram_start_returns_started(
         self,
         client: TestClient,

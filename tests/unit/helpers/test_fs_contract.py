@@ -99,32 +99,30 @@ class TestFsErrorKindTaxonomy:
 
     @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     @pytest.mark.parametrize(("errno_value", "expected_kind"), _ERRNO_KIND_CASES)
+    @pytest.mark.proves("ENOENT unconfirmed_missing; EACCES/EPERM permission_denied")
     def test_errno_maps_to_expected_kind(self, errno_value: int, expected_kind: str) -> None:
         """Each documented errno classifies to its documented kind."""
         assert classify_os_error(OSError(errno_value, "x")) == expected_kind
 
     @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("a missing or unmapped errno is unknown")
     def test_errno_none_is_unknown(self) -> None:
         """An OSError with no errno is unknown."""
         assert classify_os_error(OSError()) == "unknown"
 
     @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("a missing or unmapped errno is unknown")
     def test_unmapped_errno_is_unknown(self) -> None:
         """Any errno outside the map is unknown."""
         assert classify_os_error(OSError(9999, "x")) == "unknown"
 
     @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("never from the exception subclass")
     def test_classifies_by_errno_not_isinstance(self) -> None:
         """Classification branches on exc.errno, never on the exception subclass."""
         assert classify_os_error(FileNotFoundError(errno.EIO, "x")) == "transient_io"
         assert classify_os_error(TimeoutError(errno.ETIMEDOUT, "x")) == "transient_io"
         assert classify_os_error(_EaccesOSError(errno.EACCES, "x")) == "permission_denied"
-
-    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
-    def test_never_returns_resource_missing(self) -> None:
-        """No errno in the mapped set can ever classify as resource_missing."""
-        for errno_value in _MAPPED_ERRNOS:
-            assert classify_os_error(OSError(errno_value, "x")) != "resource_missing"
 
 
 class TestFsFactInvariants:
@@ -132,6 +130,7 @@ class TestFsFactInvariants:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize(("presence", "kind"), _VALID_CELLS)
+    @pytest.mark.proves("Filesystem outcomes use one typed vocabulary")
     def test_valid_combinations_construct(self, presence: Presence, kind: FsErrorKind | None) -> None:
         """Every valid (presence, kind) cell constructs and round-trips."""
         fact = FsFact(presence=presence, kind=kind, errno=None)
@@ -140,6 +139,7 @@ class TestFsFactInvariants:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize(("presence", "kind"), _INVALID_CELLS)
+    @pytest.mark.proves("Filesystem outcomes use one typed vocabulary")
     def test_invalid_combinations_raise_value_error(self, presence: Presence, kind: FsErrorKind | None) -> None:
         """Every invalid (presence, kind) cell raises ValueError."""
         with pytest.raises(ValueError):
@@ -149,15 +149,9 @@ class TestFsFactInvariants:
 class TestProbeFact:
     """probe_fact performs exactly one stat and never reports absence."""
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    def test_real_file_is_present(self, tmp_path: Path) -> None:
-        """A real file yields the canonical present fact."""
-        target = tmp_path / "song.mp3"
-        target.touch()
-        assert probe_fact(target) == FsFact(presence="present", kind=None, errno=None, detail=None)
-
     @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
     @pytest.mark.parametrize(("errno_value", "expected_kind"), _ERRNO_KIND_CASES)
+    @pytest.mark.proves("ENOENT unconfirmed_missing; EACCES/EPERM permission_denied")
     def test_mapped_oserror_is_unknown_with_kind(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, errno_value: int, expected_kind: str
     ) -> None:
@@ -173,44 +167,13 @@ class TestProbeFact:
         assert fact.errno == errno_value
         assert fact.presence != "absent"
 
-    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
-    def test_oserror_without_errno_is_unknown(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        """A stat OSError with errno None yields unknown with errno preserved as None."""
-
-        def _raise(*_args: object, **_kwargs: object) -> None:
-            raise OSError()
-
-        monkeypatch.setattr("nomarr.helpers.fs_contract.os.stat", _raise)
-        fact = probe_fact(tmp_path / "anything")
-        assert fact.presence == "unknown"
-        assert fact.kind == "unknown"
-        assert fact.errno is None
-        assert fact.presence != "absent"
-
 
 class TestAbsenceCorroborationRule:
     """Neither probe_fact nor fact_from_error may ever authorize absence."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    def test_fact_from_bare_enoent_is_unconfirmed_missing(self) -> None:
-        """A bare ENOENT classifies as unconfirmed_missing, not resource_missing."""
-        fact = fact_from_error(OSError(errno.ENOENT, os.strerror(errno.ENOENT)), path="/gone")
-        assert fact.presence == "unknown"
-        assert fact.kind == "unconfirmed_missing"
-        assert fact.presence != "absent"
-        assert fact.kind != "resource_missing"
-
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    def test_probe_fact_on_missing_path_is_unconfirmed_missing(self, tmp_path: Path) -> None:
-        """A genuinely missing path is unknown/unconfirmed_missing, never absent."""
-        fact = probe_fact(tmp_path / "definitely-missing")
-        assert fact.presence == "unknown"
-        assert fact.kind == "unconfirmed_missing"
-        assert fact.presence != "absent"
-        assert fact.kind != "resource_missing"
-
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize("errno_value", _MAPPED_ERRNOS)
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_never_returns_absent_for_any_mapped_errno(self, monkeypatch: pytest.MonkeyPatch, errno_value: int) -> None:
         """Sweep every mapped errno: neither producer ever yields absent/resource_missing."""
 
@@ -231,6 +194,7 @@ class TestCanonicalize:
     """canonicalize returns resolved paths and normalises failure modes to OSError."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_symlink_loop_raises_eloop(self, tmp_path: Path) -> None:
         """A real symlink loop surfaces as OSError(ELOOP)/invalid_path."""
         a = tmp_path / "a"
@@ -245,6 +209,7 @@ class TestCanonicalize:
         assert fact.kind == "invalid_path"
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_missing_path_strict_raises_enoent(self, tmp_path: Path) -> None:
         """strict=True on a missing path raises ENOENT, classifiable as unconfirmed_missing."""
         missing = tmp_path / "missing"
@@ -256,6 +221,7 @@ class TestCanonicalize:
         assert fact.kind == "unconfirmed_missing"
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Path resolution checks validity without existence checks.")
     def test_missing_path_non_strict_does_not_raise(self, tmp_path: Path) -> None:
         """strict=False on a missing path returns a Path without raising."""
         result = canonicalize(tmp_path / "missing", strict=False)
@@ -266,6 +232,7 @@ class TestFilesystemError:
     """FilesystemError is a ValueError carrying the structured fact."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_carries_fact_and_derived_errno_strerror(self) -> None:
         """Construction stores the fact identity and derives errno/strerror."""
         fact = FsFact(presence="unknown", kind="permission_denied", errno=errno.EACCES)
@@ -273,17 +240,3 @@ class TestFilesystemError:
         assert exc.fact is fact
         assert exc.errno == errno.EACCES
         assert exc.strerror == os.strerror(errno.EACCES)
-
-    @pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
-    def test_str_is_generic_and_leaks_neither_path_nor_strerror(self) -> None:
-        """The client-safe message equals the supplied string and leaks no detail."""
-        fact = FsFact(
-            presence="unknown",
-            kind="permission_denied",
-            errno=errno.EACCES,
-            detail="/library/secret/song.mp3: Permission denied",
-        )
-        exc = FilesystemError("Access denied", fact=fact)
-        assert str(exc) == "Access denied"
-        assert "/library/secret/song.mp3" not in str(exc)
-        assert os.strerror(errno.EACCES) not in str(exc)

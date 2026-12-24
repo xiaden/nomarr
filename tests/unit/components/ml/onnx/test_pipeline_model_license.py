@@ -68,6 +68,9 @@ def _manifest(models_dir: Path, backbone: str) -> dict:
 @pytest.mark.spec("20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", BACKBONES)
+@pytest.mark.proves(
+    "credit to the Music Technology Group with the non-commercial notice, modified true, and the exact changes made"
+)
 def test_the_manifest_states_the_licence_and_exactly_the_changes_made(backbone: str, models_dir: Path) -> None:
     manifest = _manifest(models_dir, backbone)
     licence = manifest["license"]
@@ -80,6 +83,7 @@ def test_the_manifest_states_the_licence_and_exactly_the_changes_made(backbone: 
 @pytest.mark.spec("20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", BACKBONES)
+@pytest.mark.proves("Manifest and ONNX metadata both state CC BY-NC-SA 4.0")
 def test_the_graph_file_carries_the_same_licence_in_its_metadata(backbone: str, models_dir: Path) -> None:
     manifest = _manifest(models_dir, backbone)
     graph = models_dir / backbone / PIPELINE_DIR / manifest["file"]

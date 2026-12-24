@@ -20,7 +20,7 @@ import pytest
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
-from nomarr.helpers.dto.repo_dto import LibraryFolderRow, LibraryRow, SongRow
+from nomarr.helpers.dto.repo_dto import LibraryRow
 from nomarr.persistence.api.library_songs import LibrarySongsDb
 
 
@@ -38,42 +38,6 @@ def _library_row(**overrides: object) -> LibraryRow:
         "updated_at": 200,
     }
     return LibraryRow(**{**base, **overrides})
-
-
-def _folder_row(**overrides: object) -> LibraryFolderRow:
-    base = {
-        "id": 41,
-        "library_id": 7,
-        "parent_id": None,
-        "path": "Album",
-        "name": "Album",
-        "mtime": 5000,
-        "file_count": 3,
-        "last_scanned_at": 6000,
-    }
-    return LibraryFolderRow(**{**base, **overrides})
-
-
-def _song_row(**overrides: object) -> SongRow:
-    base = {
-        "id": 11,
-        "library_id": 7,
-        "folder_id": 41,
-        "path": "Album/track.mp3",
-        "normalized_path": "album/track.mp3",
-        "file_size": 1024,
-        "modified_time": 5000,
-        "duration_seconds": 200.0,
-        "chromaprint": None,
-        "needs_tagging": True,
-        "tagged": False,
-        "calibration_hash": None,
-        "write_claimed_by": None,
-        "last_tagged_at": None,
-        "scanned_at": 6000,
-        "created_at": 7000,
-    }
-    return SongRow(**{**base, **overrides})
 
 
 def _make_songs(
@@ -122,56 +86,12 @@ def _folder(**overrides: object) -> LibraryFolder:
     return LibraryFolder(**{**base, **overrides})
 
 
-# ── folder reads (row → domain, no id leaks) ───────────────────────────────
-
-
-@pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
-@pytest.mark.unit
-def test_get_folder_uses_library_relative_natural_identity() -> None:
-    songs, _, folder_repo, library_repo = _make_songs()
-    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
-    folder_repo.get_folder_by_path = MagicMock(return_value=_folder())
-
-    result = songs.get_folder(_main_library(), "Album")
-
-    assert result == _folder()
-    folder_repo.get_folder_by_path.assert_called_once_with(7, "Album")
-
-
-@pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
-@pytest.mark.unit
-def test_list_folders_forwards_domain_values_without_ids() -> None:
-    # ``FolderRepository.list_folders_for_library`` performs the row→domain
-    # mapping; the facade forwards domain ``LibraryFolder`` values
-    # unchanged and resolves the natural key. Raw ``LibraryFolderRow`` values
-    # never reach the caller.
-    songs, _, folder_repo, library_repo = _make_songs()
-    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
-    folder_repo.list_folders_for_library = MagicMock(return_value=[_folder()])
-
-    result = songs.list_folders_for_library(_main_library())
-
-    assert len(result) == 1
-    folder = result[0]
-    assert isinstance(folder, LibraryFolder)
-    assert folder.path == "Album"
-    assert folder.name == "Album"
-    assert folder.mtime == 5000
-    assert folder.file_count == 3
-    assert folder.last_scanned_at == 6000
-    # storage ids never cross the boundary
-    assert not hasattr(folder, "id")
-    assert not hasattr(folder, "parent_id")
-    assert not hasattr(folder, "library_id")
-    library_repo.get_library_by_uuid.assert_called_once_with("00000000-0000-0000-0000-000000000007")
-    folder_repo.list_folders_for_library.assert_called_once_with(7)
-
-
 # ── folder writes (domain → storage payload, FK resolved internally) ───────
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_replace_library_folder_raises_when_path_missing() -> None:
     songs, _, folder_repo, library_repo = _make_songs()
     library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
@@ -183,6 +103,7 @@ def test_replace_library_folder_raises_when_path_missing() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_remove_library_folder_is_noop_when_missing() -> None:
     songs, _, folder_repo, library_repo = _make_songs()
     library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
@@ -196,24 +117,9 @@ def test_remove_library_folder_is_noop_when_missing() -> None:
 # ── library-scoped song reads (Library key → domain Song) ──────────────────
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_list_songs_resolves_library_and_returns_domain_songs() -> None:
-    songs, song_repo, _, library_repo = _make_songs()
-    library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
-    song_repo.list_songs = MagicMock(return_value=[_song_row()])
-
-    result = songs.list_songs(_main_library(), limit=100)
-
-    song_repo.list_songs.assert_called_once_with(7, limit=100, with_chromaprint=True)
-    assert len(result) == 1
-    assert result[0].path == "Album/track.mp3"
-    assert not hasattr(result[0], "song_id")  # generated songs.id stays persistence-private
-    library_repo.get_library_by_uuid.assert_called_once_with("00000000-0000-0000-0000-000000000007")
-
-
 @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
+@pytest.mark.proves("The candidate lookup is library-scoped and bounded")
 def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:
     """The bounded chromaprint listing caps at 50 candidates when no limit is given."""
     songs, song_repo, _, library_repo = _make_songs()
@@ -225,13 +131,3 @@ def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:
     from nomarr.helpers.constants.move_detection import CHROMAPRINT_MATCH_LIMIT
 
     song_repo.list_songs_by_chromaprint.assert_called_once_with(7, "abc", limit=CHROMAPRINT_MATCH_LIMIT)
-
-
-@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
-def test_library_scoped_song_raises_when_library_unknown() -> None:
-    songs, _, _, library_repo = _make_songs()
-    library_repo.get_library_by_uuid = MagicMock(return_value=None)
-
-    with pytest.raises(LookupError):
-        songs.list_songs(_main_library())

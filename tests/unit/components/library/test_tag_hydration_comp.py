@@ -46,6 +46,7 @@ def _identity(song_state_contract, normalized_path: str) -> SongIdentity:
 class TestExtractCanonicalMetadata:
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("Its display artist is the ARTIST string as the file has it")
     def test_scalar_fields_take_first_value(self) -> None:
         tags = [
             _assignment("artist", "Artist A"),
@@ -66,6 +67,7 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
+    @pytest.mark.proves("malformed or absent derived values never create fabricated metadata")
     def test_artist_is_none_when_no_artist_or_artists(self) -> None:
         out = extract_canonical_metadata([_assignment("album", "A")])
         assert out["artist"] is None
@@ -108,6 +110,7 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("Non-text values read as text and year as a whole number")
     def test_non_string_values_stringified(self) -> None:
         out = extract_canonical_metadata([_assignment("artist", 123), _assignment("year", 1999)])
         assert out["artist"] == "123"
@@ -116,6 +119,7 @@ class TestExtractCanonicalMetadata:
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
+    @pytest.mark.proves("malformed or absent derived values never create fabricated metadata")
     def test_empty_input_yields_all_none_keys(self) -> None:
         out = extract_canonical_metadata([])
         assert set(out) == CANONICAL_KEYS
@@ -130,6 +134,9 @@ class TestExtractCanonicalMetadata:
 class TestHydrateSongsWithMetadata:
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "a song with no tags, or one that no longer resolves, hydrates to empty metadata rather than an error"
+    )
     def test_no_tags_yields_empty_metadata_mapping(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
         identity = _identity(song_state_contract, "a.flac")
@@ -145,6 +152,7 @@ class TestHydrateSongsWithMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("one that no longer resolves, hydrates to empty metadata rather than an error")
     def test_unresolvable_locator_yields_empty_metadata(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
         identity = _identity(song_state_contract, "a.flac")
@@ -157,6 +165,7 @@ class TestHydrateSongsWithMetadata:
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
+    @pytest.mark.proves("Its album artist is ALBUMARTIST when present, otherwise its first artist.")
     def test_metadata_is_derived_and_strips_none_values(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
         identity = _identity(song_state_contract, "a.flac")
@@ -182,6 +191,7 @@ class TestHydrateSongsWithMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("Hydrating many songs returns them in the order asked")
     def test_batch_preserves_order_and_parallel_identity_mapping(self, song_state_contract) -> None:
         s1 = song_state_contract.make_song("a.flac")
         s2 = song_state_contract.make_song("b.flac")

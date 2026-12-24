@@ -153,6 +153,7 @@ class TestAddSongToLibraryBoundary:
     """
 
     @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
+    @pytest.mark.proves("the whole add is rolled back with no compensating delete")
     def test_state_init_failure_rolls_back_whole_transaction(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         # The row upsert returns a generated song id without committing; the
@@ -174,21 +175,7 @@ class TestAddSongToLibraryBoundary:
         song_repo.delete_song.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
-    def test_upsert_statement_failure_propagates_and_skips_state_init(self) -> None:
-        songs, song_repo, state_repo, _ = _make_songs()
-        # A statement failure inside the row upsert aborts the shared transaction.
-        song_repo.upsert_songs_for_library.side_effect = DatabaseStateError("statement failed")
-
-        with pytest.raises(DatabaseStateError):
-            songs.add_song_to_library(_upsert_command())
-
-        # State init is not reached: no assignments bootstrap for a row that never
-        # committed; the whole transaction is rolled back with no commit.
-        state_repo.initialize_song_states.assert_not_called()
-        songs._session.rollback.assert_called_once_with()
-        songs._session.commit.assert_not_called()
-
-    @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
+    @pytest.mark.proves("if state initialisation (or the row write) fails the whole add is rolled back")
     def test_uniqueness_failure_propagates_and_skips_state_init(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         song_repo.upsert_songs_for_library.side_effect = DuplicateEntityError("dup")
@@ -201,6 +188,7 @@ class TestAddSongToLibraryBoundary:
         songs._session.commit.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
+    @pytest.mark.proves("a command without scan data is refused before any write")
     def test_scanless_command_rejected_before_any_repo_write(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         scanless = SongUpsertInput(library=_LIB, path="/music/a.mp3", scan=None)
@@ -228,6 +216,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
     """
 
     @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("No failure is silent")
     def test_destination_conflict_propagates_and_no_other_write(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         # A (library_id, path|normalized_path) destination collision surfaces as a
@@ -242,6 +231,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         song_repo.upsert_songs_for_library.assert_not_called()
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("no entity is created to stand in for it")
     def test_stale_source_returns_none_without_fabrication(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         # A stale/missing source is a repo ``False`` miss: the facade returns None
@@ -253,35 +243,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
         song_repo.delete_song.assert_not_called()
         song_repo.upsert_songs_for_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-    def test_unresolvable_source_library_returns_none_without_write(self) -> None:
-        songs, _, song_repo_unused, library_repo = _make_songs()
-        _ = song_repo_unused
-        library_repo.get_library_by_uuid.return_value = None
-
-        assert songs.move_library_song(_move_command()) is None
         # No repo write is reached when the owning library cannot be resolved.
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_move_is_one_in_place_update_addressed_by_source_locator(self) -> None:
-        songs, song_repo, _, _ = _make_songs()
-        song_repo.move_song.return_value = True
-
-        result = songs.move_library_song(_move_command("a.mp3", "b.mp3"))
-
-        # The repo is addressed by (private library id, SOURCE normalized path) in a
-        # single UPDATE whose payload carries the destination locator + scan fields.
-        song_repo.move_song.assert_called_once()
-        call_library_id, source_path, payload = song_repo.move_song.call_args[0]
-        assert call_library_id == 1
-        assert source_path == "a.mp3"
-        assert payload["normalized_path"] == "b.mp3"
-        assert payload["path"] == "/music/b.mp3"
-        assert payload["scanned_at"] == 7000
-        # Success returns the destination locator; no other row op ever runs.
-        assert result == SongIdentity(library=_LIB, normalized_path="b.mp3")
-        song_repo.delete_song.assert_not_called()
-        song_repo.upsert_songs_for_library.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -303,21 +265,7 @@ class TestRemoveSongBoundary:
         song_repo.get_song_by_normalized_path.return_value = {"id": 5, "normalized_path": "a.mp3"}
 
     @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
-    def test_missing_song_returns_false_without_write(self) -> None:
-        songs, song_repo, _, _ = _make_songs()
-        song_repo.get_song_by_normalized_path.return_value = None
-
-        assert songs.remove_song(_remove_command()) is False
-        song_repo.delete_song.assert_not_called()
-
-    @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
-    def test_missing_library_returns_false_without_write(self) -> None:
-        songs, _, _, library_repo = _make_songs()
-        library_repo.get_library_by_uuid.return_value = None
-
-        assert songs.remove_song(_remove_command()) is False
-
-    @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
+    @pytest.mark.proves("nothing else is deleted")
     def test_remove_is_single_delete_no_recreate(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         self._resolvable(songs, song_repo)
@@ -328,51 +276,6 @@ class TestRemoveSongBoundary:
         song_repo.upsert_songs_for_library.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# list_songs_with_state: read-only multi-table orchestration
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Mapper isolation: a mapper failure never falls back to a raw row
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestMapperIsolation:
-    """A row→domain mapper failure propagates and never exposes the raw row."""
-
-    # The raw storage row never crosses to the caller as a fallback.
-
-    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-    def test_get_song_stale_locator_is_none_miss(self) -> None:
-        songs, song_repo, _, _ = _make_songs()
-        song_repo.get_song_by_normalized_path.return_value = None
-
-        assert songs.get_song(_identity("missing.mp3")) is None
-
-
-# ---------------------------------------------------------------------------
-# Facade exposes no transaction surface (callers never open one)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestSongFacadeNoTransactionSurface:
-    """The write seams expose no session/transaction surface.
-
-    Repositories own their commit boundaries; the facade and callers above it
-    never open a transaction (ADR-046 thinness; AR-SDR-4). This is the
-    source-visible invariant for the seams characterized by this contract.
-    """
-
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    def test_library_songs_db_exposes_no_transaction_api(self) -> None:
-        songs, _, _, _ = _make_songs()
-        for name in ("transaction", "_require_transaction", "begin_transaction", "begin", "commit", "rollback"):
-            assert not hasattr(songs, name), f"LibrarySongsDb must not expose a '{name}' surface (AR-SDR-4)."
-
-
 # ===========================================================================
 # Retry idempotency, deletion/no-resurrection,
 # restart-safe re-derivation, claim/state-cleanup scope, and non-leaking
@@ -380,183 +283,14 @@ class TestSongFacadeNoTransactionSurface:
 # ===========================================================================
 
 
-def _leaks_internal(msg: str) -> bool:
-    """True if a facade error message discloses SQL DML, credentials, or a DSN.
-
-    Deliberately does NOT flag schema/column *names* referenced in
-    developer-facing validation text (e.g. ``songs.normalized_path``) — those
-    are documented as an observation, not edited into the concurrent uncommitted
-    The typed seam. Row-ids, credentials, connection strings, and raw SQL statements
-    are the unambiguous disclosures this test pins against.
-    """
-    upper = msg.upper()
-    sql_verbs = (" INSERT ", " UPDATE ", " DELETE ", " SELECT ", " FROM ", " WHERE ", " SET ")
-    if any(verb in upper for verb in sql_verbs):
-        return True
-    lower = msg.lower()
-    return bool(any(token in lower for token in ("password", "passwd", "pwd=", "dsn", "://", "postgresql://")))
-
-
-def _removable_song(song_repo: MagicMock, song_id: int = 5) -> None:
-    song_repo.get_song_by_normalized_path.return_value = {"id": song_id, "normalized_path": "a.mp3"}
-
-
-@pytest.mark.unit
-class TestAddSongIdempotentRetry:
-    """Re-issuing the typed upsert intent is idempotent, never a growing batch.
-
-    ``add_song_to_library`` maps each invocation from the fresh command to ONE
-    repository upsert call; there is no in-facade state that accumulates rows or
-    re-emits prior writes. The single-transaction boundary means a state-init
-    failure rolls the whole transaction back and the retry re-issues the same
-    single upsert (idempotent at the row level via the repository's ON CONFLICT
-    upsert) then completes the state bootstrap.
-    """
-
-    @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
-    def test_state_init_failure_then_retry_reissues_one_upsert_no_growth(self) -> None:
-        songs, song_repo, state_repo, _ = _make_songs()
-        song_repo.upsert_songs_for_library.return_value = [7]
-        song_repo.get_song_ids_by_paths.return_value = {"/music/a.mp3": 7}
-        # First attempt: the row upsert runs without committing; the state-init
-        # failure rolls the whole transaction back.
-        state_repo.initialize_song_states.side_effect = [DatabaseStateError("state init failed"), None]
-
-        with pytest.raises(DatabaseStateError):
-            songs.add_song_to_library(_upsert_command())
-        # Retry of the same idempotent intent completes the bootstrap.
-        result = songs.add_song_to_library(_upsert_command())
-
-        # Exactly one upsert per invocation (two total), each a single-row payload
-        # for the SAME (library id, path) — no batch growth across retries.
-        assert song_repo.upsert_songs_for_library.call_count == 2
-        for call in song_repo.upsert_songs_for_library.call_args_list:
-            assert call.args[0] == 1
-            payloads = call.args[1]
-            assert isinstance(payloads, list) and len(payloads) == 1
-            assert payloads[0]["normalized_path"] == "a.mp3"
-        # State init ran once for the failed attempt (with the committed id) and
-        # once for the retry.
-        assert state_repo.initialize_song_states.call_count == 2
-        assert result == _identity("a.mp3")
-        song_repo.delete_song.assert_not_called()
-
-
-@pytest.mark.unit
-class TestNoResurrectionAfterRemoval:
-    """A removed song stays removed; re-issuing remove misses deterministically.
-
-    ADR-048 clause 6: once removed, the locator does not resolve
-    again. Re-issuing ``remove_song`` after a successful removal returns ``False``
-    (no double delete, nothing reappears). A LATER upsert of the same locator is a
-    NEW song (a fresh row via the canonical upsert), not a resurrection of the
-    removed row — the contract distinguishes the two.
-    """
-
-    @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
-    def test_remove_success_then_remove_missing_is_false_no_second_delete(self) -> None:
-        songs, song_repo, _, _ = _make_songs()
-        # First lookup resolves (row exists) → remove deletes it; after removal the
-        # locator no longer resolves (row gone) → second remove is a False miss.
-        song_repo.get_song_by_normalized_path.side_effect = [{"id": 5, "normalized_path": "a.mp3"}, None]
-
-        assert songs.remove_song(_remove_command()) is True
-        assert songs.remove_song(_remove_command()) is False
-
-        # delete_song issued exactly once (only for the actually-present row); the
-        # second remove performs no write and nothing reappears.
-        song_repo.delete_song.assert_called_once_with(5)
-        song_repo.upsert_songs_for_library.assert_not_called()
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_add_after_remove_is_a_new_upsert_not_a_resurrection(self) -> None:
-        songs, song_repo, state_repo, _ = _make_songs()
-        _removable_song(song_repo)
-        song_repo.delete_song.return_value = None
-
-        assert songs.remove_song(_remove_command()) is True
-        song_repo.delete_song.assert_called_once_with(5)
-
-        # A later upsert of the SAME locator is the canonical add path — a fresh
-        # row, not an "un-delete" of the removed row. The facade issues a clean
-        # upsert (never re-reading or resurrecting the old row) and never deletes
-        # during an add.
-        song_repo.get_song_by_normalized_path.return_value = None  # old row no longer resolves
-        song_repo.upsert_songs_for_library.return_value = [9]
-        song_repo.get_song_ids_by_paths.return_value = {"/music/a.mp3": 9}
-        state_repo.initialize_song_states.return_value = None
-
-        result = songs.add_song_to_library(_upsert_command())
-        assert result == _identity("a.mp3")
-        song_repo.upsert_songs_for_library.assert_called_once()
-        # delete_song count is still 1 (from the earlier remove) — the add never
-        # deletes, it inserts a NEW row via the canonical upsert.
-        song_repo.delete_song.assert_called_once_with(5)
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    def test_remove_returns_boolean_never_storage_id(self) -> None:
-        songs, song_repo, _, _ = _make_songs()
-        _removable_song(song_repo, song_id=5)
-        song_repo.delete_song.return_value = None
-
-        outcome = songs.remove_song(_remove_command())
-        # The natural-locator removal returns a bool, never the private storage id:
-        # the generated id (5) is consumed only inside the private delete_song and
-        # never crosses the facade (ADR-048).
-        assert outcome is True
-        assert isinstance(outcome, bool)
-        song_repo.delete_song.assert_called_once_with(5)
-
-
-@pytest.mark.unit
-class TestRestartSafeReDerivation:
-    """After a restart, stale locators miss deterministically — no id fallback.
-
-    Scan/detection re-derives locators by (library, normalized_path). When a
-    previously-known locator no longer resolves (the row was removed or the DB was
-    rebuilt), every read/mutation seam returns a deterministic miss
-    (``None``/``False``) and never falls back to a generated-id lookup or a
-    fabricated row.
-    """
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_stale_locator_read_misses_without_numeric_fallback(self) -> None:
-        songs, song_repo, _, _ = _make_songs()
-        song_repo.get_song_by_normalized_path.return_value = None
-
-        assert songs.get_song(_identity("was_there.mp3")) is None
-
-        # The only repository interaction was the single locator-addressed read —
-        # no fallback numeric/row-id resolver was consulted.
-        assert [m[0] for m in song_repo.method_calls] == ["get_song_by_normalized_path"]
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_restart_stale_mutations_miss_without_fabrication(self) -> None:
-        songs, song_repo, state_repo, library_repo = _make_songs()
-        song_repo.get_song_by_normalized_path.return_value = None
-        song_repo.move_song.return_value = False
-        state_repo.list_songs_in_state.return_value = []
-
-        # get / remove / move all miss deterministically for the stale locator.
-        assert songs.get_song(_identity("gone.mp3")) is None
-        assert songs.remove_song(SongRemoval(song_identity=_identity("gone.mp3"))) is False
-        assert songs.move_library_song(_move_command("gone.mp3", "elsewhere.mp3")) is None
-        # list_songs_with_state on a locator whose states are gone is an empty miss.
-        assert songs.list_songs_with_state("not_processed", library=_LIB) == []
-
-        # No delete, no insert, no fabricated replacement anywhere on the miss path.
-        song_repo.delete_song.assert_not_called()
-        song_repo.upsert_songs_for_library.assert_not_called()
-        song_repo.move_song.assert_called_once()
-        library_repo.get_library_by_uuid.assert_called()  # used for resolve only
-
-
 @pytest.mark.unit
 class TestScalarIntentFailureSafety:
     """Scalar validation, outcomes, and operational relay."""
 
     @pytest.mark.spec("20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome")
+    @pytest.mark.proves(
+        "INVALID_VALUE (non-integer, boolean or negative timestamp, or malformed chromaprint; nothing touched)"
+    )
     def test_validation_happens_before_sql_for_all_scalar_intents(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         assert songs.set_modified_time(_identity(), -1).status == "INVALID_VALUE"

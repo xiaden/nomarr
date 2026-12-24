@@ -38,6 +38,7 @@ def _manifest(heads: tuple[str, ...]) -> tuple[PipelineManifest, str]:
 
 @pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
 @pytest.mark.unit
+@pytest.mark.proves("the cache then loads one session per backbone and keeps head metadata only")
 def test_on_the_gpu_the_graph_replaces_the_backbone_and_heads_it_covers() -> None:
     cache = _cache("gpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
@@ -59,6 +60,7 @@ def test_a_graph_missing_a_head_this_cache_runs_is_not_used() -> None:
 
 @pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
 @pytest.mark.unit
+@pytest.mark.proves("The CPU never uses fused graphs")
 def test_the_cpu_keeps_the_separate_models() -> None:
     cache = _cache("cpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))) as load:
@@ -69,6 +71,7 @@ def test_the_cpu_keeps_the_separate_models() -> None:
 
 @pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
 @pytest.mark.unit
+@pytest.mark.proves("A backbone whose fused graph raises on a song is dropped from the pipeline cache")
 def test_dropping_a_failed_graph_loads_the_separate_models() -> None:
     cache = _cache("gpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):

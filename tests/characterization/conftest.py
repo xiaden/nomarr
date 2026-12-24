@@ -4,19 +4,12 @@ Provides:
 - Session-scoped PostgreSQL container via testcontainers
 - Alembic migration runner against the test database
 - Database instance with seed data factory
-- Result normalizer and serializer for snapshot comparisons
 """
 
 from __future__ import annotations
 
-import base64
-import dataclasses
-import json
-import re
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-import orjson
 import pytest
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -36,13 +29,6 @@ from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
     from nomarr.persistence.db import Database
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
-SNAPSHOT_DIR = Path(__file__).parent / "snapshots"
-
 
 # ---------------------------------------------------------------------------
 # Session-scoped fixtures: container, migrations, ``db``, ``pg_engine`` and
@@ -163,7 +149,7 @@ def seed_data(db):
     created["tags"] = [tag1, tag2, tag3, tag4, tag5]
 
     # Rebuild the same semantic locators with complete library metadata for
-    # tag-return snapshots; raw storage IDs never cross this fixture boundary.
+    # tag reads; raw storage IDs never cross this fixture boundary.
     assert lib1.library_uuid is not None
     assert lib2.library_uuid is not None
     song1 = SongIdentity(
@@ -213,241 +199,3 @@ def _cleanup_seed_data(db: Database) -> None:
     except Exception:
         # If cleanup fails, continue (test database will be recreated)
         pass
-
-
-# ---------------------------------------------------------------------------
-# Result normalization
-# ---------------------------------------------------------------------------
-
-# ``libraries.library_uuid`` is minted randomly per library row, so bare canonical
-# version-4 UUID strings are masked to keep locator/UUID-bearing snapshots
-# deterministic across runs.
-_CANONICAL_UUID4_RE = re.compile("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
-
-# Opaque SongLocator wire token prefix (``nomarr.helpers.song_locator_codec``).
-_SONG_LOCATOR_PREFIX = "nom1"
-
-# pytest's ``tmp_path`` embeds a per-invocation run counter inside an otherwise
-# identical absolute path; mask the counter so path-bearing snapshots are
-# deterministic.
-_PYTEST_TMP_RE = re.compile(r"pytest-\d+")
-_PYTEST_USER_RE = re.compile(r"pytest-of-[^/]+")
-
-
-def _mask_song_locator(token: str) -> str:
-    """Mask the random ``library_uuid`` embedded in an opaque ``nom1`` token.
-
-    Decodes the canonical payload, replaces ``library_uuid`` with the stable
-    ``"<UUID>"`` placeholder, and re-encodes deterministically. The relative
-    ``path`` is preserved, so locators remain distinguishable **only when**
-    their relative path differs; two locators that share a path but differ only
-    by ``library_uuid`` collapse to the same masked token. Malformed payloads
-    fail to decode; payloads that decode but are not exactly
-    ``{library_uuid, path}`` are rejected — both fall back to a single stable
-    ``"<SONG_LOCATOR>"`` placeholder, which also drops the ``nom1`` prefix.
-    """
-    body = token[len(_SONG_LOCATOR_PREFIX) :]
-    try:
-        raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
-        payload = json.loads(raw.decode("utf-8"))
-    except ValueError, UnicodeDecodeError, json.JSONDecodeError:
-        return "<SONG_LOCATOR>"
-    if not isinstance(payload, dict) or set(payload) != {"library_uuid", "path"}:
-        return "<SONG_LOCATOR>"
-    payload["library_uuid"] = "<UUID>"
-    masked = json.dumps(payload, ensure_ascii=True, separators=(",", ":"), sort_keys=True).encode("utf-8")
-    return _SONG_LOCATOR_PREFIX + base64.urlsafe_b64encode(masked).decode("ascii").rstrip("=")
-
-
-def _normalize(value: Any) -> Any:
-    """Normalize a value for snapshot comparison.
-
-    Applies the following transformations recursively:
-    - DB IDs (integers > 1000) → "<DB_ID>"
-    - Canonical version-4 UUID strings → "<UUID>"
-    - ``nom1`` SongLocator tokens → deterministic token with masked UUID
-    - pytest ``tmp_path`` run counters (``pytest-<n>``) → ``pytest-<N>``
-    - Floats → rounded to 6 decimal places
-    - numpy ndarray → .tolist()
-    - dataclasses → dict (so their field values are normalized too)
-    - dict, list, tuple → recursively normalized
-    - Other types → passed through (orjson handles datetime, UUID, Enum)
-
-    Args:
-        value: The value to normalize.
-
-    Returns:
-        The normalized value.
-    """
-    # Handle numpy arrays first
-    try:
-        import numpy as np
-
-        if isinstance(value, np.ndarray):
-            value = value.tolist()
-    except ImportError:
-        pass
-
-    # Mask strings carrying per-run identity before generic pass-through.
-    if isinstance(value, str):
-        if _CANONICAL_UUID4_RE.fullmatch(value):
-            return "<UUID>"
-        if value.startswith(_SONG_LOCATOR_PREFIX) and len(value) > len(_SONG_LOCATOR_PREFIX):
-            return _mask_song_locator(value)
-        if "pytest-of-" in value:
-            value = _PYTEST_USER_RE.sub("pytest-of-<USER>", value)
-        if "pytest-" in value:
-            return _PYTEST_TMP_RE.sub("pytest-<N>", value)
-        return value
-
-    # DB ID masking: integers > 1000 are likely database IDs
-    if isinstance(value, int) and not isinstance(value, bool) and value > 1000:
-        return "<DB_ID>"
-
-    # Float rounding: 6 decimal places
-    if isinstance(value, float):
-        return round(value, 6)
-
-    # Dataclasses bypass container recursion above, so expose their fields to
-    # normalization (asdict yields plain dicts/lists recursively).
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return _normalize(dataclasses.asdict(value))
-
-    # Recursive normalization for containers
-    if isinstance(value, dict):
-        return {k: _normalize(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_normalize(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_normalize(item) for item in value)
-
-    # Pass through other types (datetime, UUID, Enum, bool, None, etc.)
-    return value
-
-
-# ---------------------------------------------------------------------------
-# Result serialization
-# ---------------------------------------------------------------------------
-
-
-def _orjson_fallback(obj: Any) -> Any:
-    """Fallback serializer for types orjson doesn't handle natively.
-
-    Handles:
-    - SQLAlchemy Row → dict(row._mapping)
-    - Other objects → str(obj)
-
-    Args:
-        obj: The object to serialize.
-
-    Returns:
-        A JSON-serializable representation.
-    """
-    # SQLAlchemy Row
-    if hasattr(obj, "_mapping"):
-        return dict(obj._mapping)
-
-    # Fallback to string representation
-    return str(obj)
-
-
-def serialize_facade_result(result: Any) -> bytes:
-    """Serialize a facade method result to JSON bytes.
-
-    Pre-processes the result through _normalize() to mask DB IDs,
-    round floats, and convert numpy arrays. Then serializes using
-    orjson.dumps() with a fallback for unsupported types.
-
-    Args:
-        result: The result from a facade method call.
-
-    Returns:
-        JSON bytes (not string). Callers decode as needed.
-    """
-    normalized = _normalize(result)
-    return orjson.dumps(
-        normalized,
-        default=_orjson_fallback,
-        option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Snapshot comparison helpers
-# ---------------------------------------------------------------------------
-
-
-def _canonical_payload_json(payload: Any) -> str:
-    """Render a parsed JSON payload canonically (sorted keys, 2-space indent).
-
-    Used for semantic comparison and readable mismatch output. It deliberately
-    does NOT re-apply ``_normalize``: the current result is normalized once via
-    ``serialize_facade_result`` before being parsed, and the committed snapshot
-    is already normalized. Sorting keys and fixing indentation makes two
-    equivalent JSON documents render identically regardless of their on-disk
-    whitespace (trailing newline, CRLF vs LF, indentation).
-    """
-    return orjson.dumps(
-        payload,
-        default=_orjson_fallback,
-        option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2,
-    ).decode("utf-8")
-
-
-def _parse_committed_snapshot(snapshot_path: Path) -> Any:
-    """Parse a committed snapshot file into its JSON payload.
-
-    Raises:
-        AssertionError: If the committed file is not valid JSON, reported as a
-            characterization mismatch rather than an opaque decode error.
-    """
-    try:
-        return json.loads(snapshot_path.read_bytes())
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise AssertionError(
-            f"Snapshot {snapshot_path.name} is not valid JSON ({exc}). "
-            "The committed snapshot must be a valid JSON document."
-        ) from exc
-
-
-def assert_snapshot_matches(snapshot_name: str, result: Any) -> None:
-    """Compare a result against a stored snapshot file by semantic JSON payload.
-
-    If the snapshot doesn't exist, it is created from the serialized result as
-    the baseline. If it exists, the current result is normalized and serialized
-    through the existing authoritative pipeline (``serialize_facade_result``),
-    then the committed snapshot and the current serialization are both parsed
-    and compared as JSON values.
-
-    The contract is semantic: ``committed JSON payload == current normalized
-    facade result``. On-disk formatting (trailing newline, CRLF vs LF,
-    indentation, insignificant whitespace, key order) is not part of it.
-    Added/removed fields, changed values, changed array contents/order, changed
-    return shape, changed normalized identities, and null/value changes still
-    fail.
-
-    Args:
-        snapshot_name: Name of the snapshot file (without .json extension).
-        result: The result to compare.
-    """
-    SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
-    snapshot_path = SNAPSHOT_DIR / f"{snapshot_name}.json"
-
-    serialized = serialize_facade_result(result)
-
-    if not snapshot_path.exists():
-        # First run: create baseline snapshot
-        snapshot_path.write_bytes(serialized)
-        return
-
-    expected_payload = _parse_committed_snapshot(snapshot_path)
-    actual_payload = json.loads(serialized)
-
-    expected_text = _canonical_payload_json(expected_payload)
-    actual_text = _canonical_payload_json(actual_payload)
-    if actual_text != expected_text:
-        raise AssertionError(
-            f"Snapshot mismatch for {snapshot_name} (JSON payload differs).\n"
-            f"Expected (committed):\n{expected_text}\n"
-            f"Got (current normalized result):\n{actual_text}"
-        )

@@ -79,6 +79,7 @@ class TestGeneratePlaylistsWorkflow:
     """Tests for the personal-playlist generation workflow."""
 
     @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
+    @pytest.mark.proves("if all are dropped the result is empty and a warning is logged")
     def test_warning_logged_when_all_playlists_filtered_by_min_songs(
         self,
         caplog: pytest.LogCaptureFixture,
@@ -132,6 +133,7 @@ class TestGeneratePlaylistsWorkflow:
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+    @pytest.mark.proves("Every descriptor Nomarr returns also carries an opaque song locator token")
     def test_generates_playlist_from_typed_cold_vectors(self) -> None:
         """The workflow consumes typed vectors and opaque locator tokens, not rows."""
         db = _make_db()
@@ -184,6 +186,7 @@ class TestGeneratePlaylistsWorkflow:
         db.ml.get_song_vector.assert_called()
 
     @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
+    @pytest.mark.proves("When there is no taste profile no playlists are generated")
     def test_returns_empty_when_no_taste_profile(self) -> None:
         """Behavior should remain an empty list when no taste profile exists."""
         db = _make_db()

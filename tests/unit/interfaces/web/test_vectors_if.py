@@ -95,6 +95,7 @@ class TestVectorSearchContract:
     """Tests for the vector search error-to-HTTP mapping and opaque wire echo."""
 
     @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
+    @pytest.mark.proves('No vector embedding found", 404 with guidance')
     def test_missing_seed_vector_maps_to_404_with_guidance(
         self,
         client: TestClient,
@@ -112,6 +113,7 @@ class TestVectorSearchContract:
         assert "not have been processed yet" in response.json()["detail"]
 
     @pytest.mark.spec("20261221-073412-a-vector-search-for-a-backbone-with-no-vector-index-answers-503")
+    @pytest.mark.proves("A vector search for a backbone with no vector index is answered 503 with a reason")
     def test_index_unavailable_maps_to_503(
         self,
         client: TestClient,
@@ -128,6 +130,7 @@ class TestVectorSearchContract:
         assert "No vector index available" in response.json()["detail"]
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_success_maps_results_to_opaque_locators(
         self,
         client: TestClient,

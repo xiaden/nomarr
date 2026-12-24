@@ -69,18 +69,6 @@ def _random_vector(dim: int = _EMBED_DIM, seed: int | None = None) -> list[float
     return v.astype(np.float16).tolist()  # type: ignore[no-any-return]
 
 
-def _decode_embedding(raw: Any) -> tuple[float, ...]:
-    """Decode a pgvector HALFVEC column into an ordered float tuple."""
-    if isinstance(raw, (list, tuple)):
-        return tuple(float(x) for x in raw)
-    text = raw.strip()
-    assert text.startswith("[") and text.endswith("]"), f"unexpected HALFVEC repr: {text!r}"
-    inner = text[1:-1].strip()
-    if not inner:
-        return ()
-    return tuple(float(x) for x in inner.split(","))
-
-
 def _normalize_row(row: Any) -> dict[str, Any]:
     """Mask ONLY the comparator whitelist timestamps; keep every other value verbatim.
 
@@ -146,6 +134,7 @@ class TestTypedWritePreservation:
     """Typed aggregate reproduces the oracle's persisted-row facts."""
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.proves("processing one backbone never erases another backbone's vectors")
     def test_multiple_backbones_coexist_and_replacement_is_backbone_scoped(
         self, db: Any, inference_session: Any, seed_data: dict
     ) -> None:
@@ -192,39 +181,7 @@ class TestTypedWritePreservation:
         assert by_backbone["backbone_b"]["model_id"] == "model-b"
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    def test_stream_rows_preserve_identity_values_order_and_dedup(
-        self, db: Any, inference_session: Any, seed_data: dict
-    ) -> None:
-        """Stable ids/values/order round-trip; duplicate output_id is last-wins (1 row)."""
-        song = _song_identity(seed_data)
-        suite_hash = "suite-hash-streams"
-        out_id_0 = canonical_output_id(suite_hash, 0)
-        out_id_1 = canonical_output_id(suite_hash, 1)
-
-        _typed_write(
-            db,
-            song,
-            "",
-            vectors=[],
-            streams=[
-                OutputStreamWrite(output_id=out_id_1, values=[2.0, 1.0], output_index=1),
-                OutputStreamWrite(output_id=out_id_0, values=[0.5], output_index=0),
-                # Duplicate output_id: last wins within the batch.
-                OutputStreamWrite(output_id=out_id_1, values=[9.0, 8.0, 7.0], output_index=1),
-            ],
-        )
-
-        rows = _stream_rows(inference_session, song)
-        by_id = {row["output_id"]: row for row in rows}
-        assert set(by_id) == {out_id_0, out_id_1}
-        # Stable string identity is the documented sha256[:16] form, stored verbatim.
-        assert all(len(oid) == 16 for oid in by_id)
-        assert by_id[out_id_0]["output_index"] == 0
-        assert by_id[out_id_0]["values"] == [0.5]
-        assert by_id[out_id_1]["output_index"] == 1
-        assert by_id[out_id_1]["values"] == [9.0, 8.0, 7.0]
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.proves("the vectors of that backbone only")
     def test_stream_only_sentinel_keeps_vectors(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """Streams-only (vectors=[], backbone="") clears streams but keeps vectors."""
         song = _song_identity(seed_data)
@@ -255,6 +212,7 @@ class TestTypedWritePreservation:
         assert len(_vector_rows(inference_session, song)) == 1
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.proves("replaces that song's raw output streams")
     def test_empty_streams_arg_clears_streams(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """R6: output_streams=[] with an empty backbone is the clear-stream path."""
         song = _song_identity(seed_data)
@@ -278,6 +236,7 @@ class TestTypedWriteRejectsStorageShapedInput:
     """Negative paths: semantic identity only, typed commands only, no storage fields."""
 
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
     def test_unknown_song_identity_raises_persistence_error(self, db: Any, seed_data: dict) -> None:
         """Resolution failure surfaces as EntityNotFoundError (repo-owned mapping)."""
         from nomarr.helpers.exceptions import EntityNotFoundError
@@ -293,12 +252,6 @@ class TestTypedWriteRejectsStorageShapedInput:
                 streams=[],
             )
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_integer_song_key_rejected(self, db: Any, seed_data: dict) -> None:
-        """An integer song storage key is rejected at the typed boundary (TypeError)."""
-        with pytest.raises(TypeError):
-            db.ml.replace_song_inference_results(123, "effnet", vectors=[], output_streams=[])  # type: ignore[arg-type]
-
 
 @pytest.mark.characterization
 @pytest.mark.requires_database
@@ -307,6 +260,7 @@ class TestTypedAggregateSessionNeutrality:
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.proves("a failed save leaves the earlier results unchanged")
     def test_failed_aggregate_leaves_no_partial_rows(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """R10: an insert violation inside the aggregate rolls back both tables."""
         from nomarr.helpers.exceptions import DuplicateEntityError

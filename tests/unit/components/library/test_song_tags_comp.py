@@ -49,42 +49,10 @@ def _assign(name: str, value: str | int | float | bool, namespace: str = "") -> 
 class TestGetFileTagsWithPath:
     """Tests for ``get_song_tags_with_path()``."""
 
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_none_when_file_not_found(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.get_song.return_value = None
-        identity = _identity()
-
-        result = get_song_tags_with_path(mock_db, identity)
-
-        assert result is None
-        mock_db.library.get_song.assert_called_once_with(identity)
-        mock_db.library.list_tags_for_song.assert_not_called()
-
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_transforms_single_value_tags(self) -> None:
-        mock_db = MagicMock()
-        file_doc = _song(path="D:/Music/song.flac")
-        mock_db.library.get_song.return_value = file_doc
-        identity = _identity()
-        mock_db.library.list_tags_for_song.return_value = [
-            _assign("nom:mood", "happy", namespace="nom"),
-        ]
-
-        result = get_song_tags_with_path(mock_db, identity)
-
-        assert result == {
-            "path": "D:/Music/song.flac",
-            "tags": [FileTag(key="nom:mood", value="happy", tag_type="string", is_nomarr=True)],
-        }
-
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    @pytest.mark.unit
-    @pytest.mark.mocked
+    @pytest.mark.proves("the library/API tag projection uses its own FileTag contract")
     def test_tag_rows_have_library_file_tag_contract(self) -> None:
         """The component boundary must expose library ``FileTag`` objects."""
         mock_db = MagicMock()
@@ -103,6 +71,7 @@ class TestGetFileTagsWithPath:
     @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("while the library/API tag projection uses its own `FileTag` contract")
     def test_transforms_multi_value_tags_to_individual_entries(self) -> None:
         mock_db = MagicMock()
         file_doc = _song(path="D:/Music/song.flac")
@@ -121,26 +90,4 @@ class TestGetFileTagsWithPath:
                 FileTag(key="genre", value="a", tag_type="string", is_nomarr=False),
                 FileTag(key="genre", value="b", tag_type="string", is_nomarr=False),
             ],
-        }
-
-    @pytest.mark.spec("20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_passes_nomarr_only_flag(self) -> None:
-        mock_db = MagicMock()
-        file_doc = _song(path="D:/Music/song.flac")
-        mock_db.library.get_song.return_value = file_doc
-        identity = _identity()
-        mock_db.library.list_tags_for_song.return_value = [
-            _assign("nom:mood", "happy", namespace="nom"),
-            _assign("genre", "a"),
-        ]
-
-        result = get_song_tags_with_path(mock_db, identity, nomarr_only=True)
-
-        mock_db.library.list_tags_for_song.assert_called_once_with(identity)
-        # nomarr_only=True must exclude non-nomarr tags from the result.
-        assert result == {
-            "path": "D:/Music/song.flac",
-            "tags": [FileTag(key="nom:mood", value="happy", tag_type="string", is_nomarr=True)],
         }

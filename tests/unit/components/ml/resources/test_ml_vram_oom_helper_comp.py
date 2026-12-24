@@ -17,6 +17,7 @@ CUDA_FULL = RuntimeError("CUDA failure 2: out of memory ; GPU=0")
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves("When it runs out of its limit during a song, it is loaded again with the same limit")
 def test_cuda_running_out_of_room_is_told_apart_from_the_arena_cap() -> None:
     assert is_gpu_resource_error(CUDNN_FULL)
     assert is_gpu_resource_error(CUDA_FULL)

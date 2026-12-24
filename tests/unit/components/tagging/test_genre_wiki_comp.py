@@ -64,6 +64,7 @@ class _Session:
 # result Wikidata describes as music.
 @pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
 @pytest.mark.unit
+@pytest.mark.proves("The genre popover's article is the first Wikidata search result described as music")
 def test_picks_the_first_result_described_as_music() -> None:
     session = _Session(
         {
@@ -89,6 +90,9 @@ def test_picks_the_first_result_described_as_music() -> None:
 # again for "<name> music"; with no musical result at all the answer is "no article".
 @pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
 @pytest.mark.unit
+@pytest.mark.proves(
+    'If the bare name finds nothing musical the lookup asks again for "<name> music"; with still nothing the answer is no article'
+)
 def test_falls_back_to_name_music_then_to_no_article() -> None:
     session = _Session(
         {
@@ -108,6 +112,7 @@ def test_falls_back_to_name_music_then_to_no_article() -> None:
 # Spec: a rate limit or outage is not "no article": it raises so the caller can ask again later.
 @pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
 @pytest.mark.unit
+@pytest.mark.proves("a rate limit or outage raises GenreWikiUnavailableError")
 def test_rate_limit_raises_unavailable() -> None:
     with pytest.raises(GenreWikiUnavailableError):
         fetch_genre_wiki("House", _Session({}, {}, status=429))  # type: ignore[arg-type]

@@ -46,6 +46,9 @@ class TestScanPreflightFailureRecovery:
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
+    @pytest.mark.proves(
+        "Scan state exposes started, progress, completion, and error outcomes, and a failed scan does not report successful completion"
+    )
     def test_root_validation_failure_resets_scan_axis(self, module_path: str, workflow) -> None:
         """An unmounted/inaccessible root must reset scan_state to not_scanned."""
         mock_db = MagicMock()
@@ -68,6 +71,9 @@ class TestScanPreflightFailureRecovery:
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
+    @pytest.mark.proves(
+        "Scan state exposes started, progress, completion, and error outcomes, and a failed scan does not report successful completion"
+    )
     def test_library_resolution_failure_resets_scan_axis(self, module_path: str, workflow) -> None:
         """A library deleted between admission and execution must record failure and reset scan_state.
 
@@ -99,6 +105,7 @@ class TestScanPreflightFailureRecovery:
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_errno_preflight_failure_names_kind_and_resets_scan_axis(self, module_path: str, workflow) -> None:
         """A classified preflight failure (EACCES -> permission_denied) must carry a
         kind-named message — never a claim that the root does not exist — preserve the
@@ -126,6 +133,7 @@ class TestScanPreflightFailureRecovery:
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_errno_less_preflight_failure_classifies_unknown_and_resets_scan_axis(
         self, module_path: str, workflow
     ) -> None:

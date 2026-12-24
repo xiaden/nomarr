@@ -26,6 +26,7 @@ ESSENTIA_MODULES = {
 
 @pytest.mark.spec("20261221-061056-nomarr-preserves-enforced-dependency-layer-boundaries")
 @pytest.mark.code_smell
+@pytest.mark.proves("Violations remain detectable by the repository's import-linter contracts.")
 def test_import_linter_contracts() -> None:
     """The layer direction is described in docs/dev/architecture.md."""
     venv_lint = PROJECT_ROOT / ".venv" / "bin" / "lint-imports"
@@ -38,6 +39,7 @@ def test_import_linter_contracts() -> None:
 
 @pytest.mark.spec("20261222-034755-essentia-stays-behind-the-two-audio-modules")
 @pytest.mark.code_smell
+@pytest.mark.proves("Only ml_audio_comp.py and ml_preprocess_comp.py import Essentia")
 def test_essentia_is_only_imported_where_audio_is_decoded() -> None:
     """ADR-035: Essentia is the audio DSP backend only; the dev venv has no Essentia."""
     pattern = re.compile(r"^\s*(import\s+essentia|from\s+essentia)", re.MULTILINE)

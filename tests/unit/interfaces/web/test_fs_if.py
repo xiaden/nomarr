@@ -63,6 +63,7 @@ class TestFileSystemList:
     """Tests for ``GET /file-system/list``."""
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("The web filesystem browser only lists, beneath the root, returns names relative to it")
     def test_lists_root_directory_entries(
         self,
         client: TestClient,
@@ -89,6 +90,7 @@ class TestFileSystemList:
         ]
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("The web filesystem browser only lists, beneath the root, returns names relative to it")
     def test_lists_subdirectory_entries_with_relative_path(
         self,
         client: TestClient,
@@ -111,6 +113,7 @@ class TestFileSystemList:
         assert {entry["name"] for entry in payload["entries"]} == {"track.flac", "artwork.jpg"}
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("with no library configured it is an error")
     def test_returns_503_when_library_root_not_configured(self, client: TestClient) -> None:
         """A missing ``library_root`` should surface as HTTP 503."""
         response = client.get("/api/web/file-system/list")
@@ -119,6 +122,7 @@ class TestFileSystemList:
         assert "not configured" in response.json()["detail"]
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("refuses traversal and symlinks that escape")
     def test_rejects_path_traversal(
         self,
         client: TestClient,
@@ -149,7 +153,8 @@ class TestFileSystemList:
         assert response.status_code == 404
         assert "traversal" not in response.json()["detail"]
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+    @pytest.mark.proves("depend on a valid session and answer 401 when no valid session credential is sent")
     def test_requires_session_auth_without_override(self, tmp_path_factory: TempPathFactory) -> None:
         """The endpoint must reject an unauthenticated request with 401."""
         library_root = tmp_path_factory.mktemp("fs-root-auth")

@@ -43,6 +43,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("A component's status changes only on a well-formed heartbeat frame")
     def test_accepts_valid_healthy_frame(self, monitor_with_component: tuple) -> None:
         """Valid HEALTH| JSON frame with status=healthy should transition to healthy."""
         monitor, mock_handler = monitor_with_component
@@ -66,6 +67,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("recovering with optional recover_for_s")
     def test_accepts_valid_recovering_frame(self, monitor_with_component: tuple) -> None:
         """Valid HEALTH| JSON frame with status=recovering should set recovery deadline."""
         monitor, _mock_handler = monitor_with_component
@@ -84,6 +86,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("Frames without the prefix")
     def test_rejects_frame_without_health_prefix(self, monitor_with_component: tuple) -> None:
         """Frame without HEALTH| prefix should be silently ignored."""
         monitor, mock_handler = monitor_with_component
@@ -105,6 +108,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("Frames without the prefix, non-string data, malformed JSON")
     def test_rejects_non_string_data(self, monitor_with_component: tuple) -> None:
         """Non-string data should be silently ignored."""
         monitor, mock_handler = monitor_with_component
@@ -120,6 +124,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("malformed JSON, JSON with no status and unknown status values are ignored")
     def test_does_not_crash_on_malformed_json(self, monitor_with_component: tuple) -> None:
         """Malformed JSON after HEALTH| prefix should not crash, just ignore."""
         monitor, mock_handler = monitor_with_component
@@ -136,6 +141,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("JSON with no status")
     def test_does_not_crash_on_empty_json(self, monitor_with_component: tuple) -> None:
         """Empty JSON object after HEALTH| should not crash."""
         monitor, _mock_handler = monitor_with_component
@@ -150,6 +156,7 @@ class TestHandleFrameParsing:
 
     @pytest.mark.spec("20261222-023511-only-a-well-formed-health-frame-with-a-known-status-changes-a-component")
     @pytest.mark.unit
+    @pytest.mark.proves("unknown status values are ignored")
     def test_ignores_unknown_status_values(self, monitor_with_component: tuple) -> None:
         """Unknown status values should be silently ignored."""
         monitor, _mock_handler = monitor_with_component

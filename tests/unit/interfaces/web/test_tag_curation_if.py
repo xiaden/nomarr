@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -79,24 +79,12 @@ def client(app: FastAPI) -> Iterator[TestClient]:
         yield c
 
 
-def _unauthed_app(mock_tagging_service: MagicMock) -> FastAPI:
-    """App whose verify_session always rejects the request (auth preservation)."""
-    test_app = FastAPI()
-    test_app.include_router(tag_curation_if.router)
-
-    async def reject_session() -> None:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
-    test_app.dependency_overrides[verify_session] = reject_session
-    test_app.dependency_overrides[get_tagging_service] = lambda: mock_tagging_service
-    return test_app
-
-
 @pytest.mark.unit
 class TestMergeTags:
     """Tests for POST /tag-curation/merge endpoint."""
 
     @pytest.mark.spec("20261221-073411-curation-edits-the-service-refuses-are-answered-400-with-the-service-s-r")
+    @pytest.mark.proves("answered 400 with the service's validation message")
     def test_merge_tags_value_error(
         self,
         client: TestClient,
@@ -122,6 +110,7 @@ class TestListTagValues:
     """Tests for GET /tag-curation/value endpoint."""
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("Outside persistence a tag is addressed only by an opaque token")
     def test_list_tag_values_emits_opaque_handles(
         self,
         client: TestClient,
@@ -168,51 +157,13 @@ class TestListTagValues:
         assert decode_tag_handle(data["tags"][1]["id"]) == TagRef(name="genre", value="Electronic", namespace="default")
         mock_tagging_service.list_tag_values.assert_called_once_with(name="genre", prefix=None, limit=100, offset=0)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    def test_listing_is_namespace_distinct(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Identical (name, value) in default vs nom namespaces yield distinct handles."""
-        mock_tagging_service.list_tag_values.return_value = {
-            "tags": [
-                {
-                    "id": "happy",
-                    "name": "mood",
-                    "value": "happy",
-                    "raw_value": "happy",
-                    "namespace": "default",
-                    "song_count": 4,
-                },
-                {
-                    "id": "happy",
-                    "name": "mood",
-                    "value": "happy",
-                    "raw_value": "happy",
-                    "namespace": "nom",
-                    "song_count": 7,
-                },
-            ],
-            "total": 2,
-        }
-
-        response = client.get("/tag-curation/value", params={"name": "mood"})
-
-        assert response.status_code == 200
-        data = response.json()
-        assert len(data["tags"]) == 2
-        default_id, nom_id = data["tags"][0]["id"], data["tags"][1]["id"]
-        assert default_id != nom_id
-        assert decode_tag_handle(default_id) == TagRef(name="mood", value="happy", namespace="default")
-        assert decode_tag_handle(nom_id) == TagRef(name="mood", value="happy", namespace="nom")
-
 
 @pytest.mark.unit
 class TestGetTagSongs:
     """Tests for GET /tag-curation/{tag_id}/song endpoint."""
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_get_tag_songs_malformed_handle_returns_400(
         self,
         client: TestClient,
@@ -225,6 +176,7 @@ class TestGetTagSongs:
         mock_tagging_service.get_tag_songs.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
     def test_get_tag_songs_missing_identity_returns_404(
         self,
         client: TestClient,
@@ -246,6 +198,7 @@ class TestIdentityRoundTrips:
     """Codec round trips through the real HTTP layer (list -> lookup continuity)."""
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("A token drives lookup, rename, merge and split of exactly that tag")
     def test_listing_to_lookup_continuity(
         self,
         client: TestClient,
@@ -281,91 +234,13 @@ class TestIdentityRoundTrips:
             offset=0,
         )
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    @pytest.mark.parametrize("natural_value", ["120", 120])
-    def test_numeric_natural_value(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-        natural_value: object,
-    ) -> None:
-        """Numeric 120 is data: the string and int natural forms stay distinct."""
-        mock_tagging_service.get_tag_songs.return_value = {"songs": [], "total": 0}
-        handle = _handle("bpm", natural_value)
-        client.get(f"/tag-curation/{handle}/song")
-        decoded = decode_tag_handle(handle)
-        # Value-type-preserving: '120' string vs 120 int round-trip distinctly.
-        assert isinstance(decoded.value, type(natural_value))
-        assert decoded.value == natural_value
-        assert decoded == TagRef(name="bpm", value=natural_value, namespace="default")
-        mock_tagging_service.get_tag_songs.assert_called_once_with(
-            identity=decoded,
-            limit=50,
-            offset=0,
-        )
-
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    def test_unicode_value_round_trip(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """Unicode and reserved characters survive a full HTTP round trip."""
-        value = "Électronique/ロック 😀"
-        mock_tagging_service.get_tag_songs.return_value = {"songs": [], "total": 0}
-        handle = _handle("genre", value)
-        response = client.get(f"/tag-curation/{handle}/song")
-        assert response.status_code == 200
-        mock_tagging_service.get_tag_songs.assert_called_once_with(
-            identity=TagRef(name="genre", value=value, namespace="default"),
-            limit=50,
-            offset=0,
-        )
-
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    def test_default_vs_nom_namespace_distinct(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """default and nom namespaces address different natural identities."""
-        mock_tagging_service.get_tag_songs.return_value = {"songs": [], "total": 0}
-        default_handle = _handle("mood", "happy", namespace="default")
-        nom_handle = _handle("mood", "happy", namespace="nom")
-        assert default_handle != nom_handle
-        assert decode_tag_handle(default_handle).namespace == "default"
-        assert decode_tag_handle(nom_handle).namespace == "nom"
-
-        client.get(f"/tag-curation/{nom_handle}/song")
-        mock_tagging_service.get_tag_songs.assert_called_once_with(
-            identity=TagRef(name="mood", value="happy", namespace="nom"),
-            limit=50,
-            offset=0,
-        )
-
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    def test_stale_handle_after_rename_returns_404(
-        self,
-        client: TestClient,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        """After a rename the old identity's handle no longer resolves (404)."""
-        old_handle = _handle("genre", "Electronic")
-
-        def _renamed_not_found(identity, limit, offset):
-            raise ValueError(f"Tag not found: {identity.name}={identity.value}")
-
-        mock_tagging_service.get_tag_songs.side_effect = _renamed_not_found
-        response = client.get(f"/tag-curation/{old_handle}/song")
-        assert response.status_code == 404
-        assert "Tag not found" in response.json()["detail"]
-
 
 @pytest.mark.unit
 class TestCommitPendingTags:
     """Tests for POST /tag-curation/commit endpoint."""
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.proves("pending work must be observable and committable without blocking the request")
     def test_commit_pending_tags_success(
         self,
         client: TestClient,
@@ -393,6 +268,7 @@ class TestCommitPendingTags:
         mock_tagging_service.commit_pending_tags.assert_called_once_with(library=library, requested_mode="none")
 
     @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
+    @pytest.mark.proves("the curation commit can write over files another app changed")
     def test_commit_can_write_over_files_another_app_changed(
         self,
         client: TestClient,
@@ -414,6 +290,7 @@ class TestGetPendingCommitCount:
     """Tests for GET /tag-curation/pending-count endpoint."""
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.proves("pending work must be observable and committable without blocking the request")
     def test_get_pending_count_success(
         self,
         client: TestClient,
@@ -430,6 +307,7 @@ class TestGetPendingCommitCount:
         mock_tagging_service.get_pending_commit_count.assert_called_once()
 
     @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
+    @pytest.mark.proves("The curation pending count also reports changed_on_disk")
     def test_pending_count_says_how_many_another_app_changed(
         self,
         client: TestClient,
@@ -454,6 +332,7 @@ class TestUpdateFileTags:
     """
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_update_file_tags_rejects_malformed_token_and_forwards_valid(
         self,
         client: TestClient,

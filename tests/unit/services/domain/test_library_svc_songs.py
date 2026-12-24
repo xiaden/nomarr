@@ -50,6 +50,7 @@ class TestRetryErroredSongs:
         "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A, _STATE_B],
     )
+    @pytest.mark.proves("with none it retries every errored song in the library")
     def test_retries_all_errored_when_no_song_ids(
         self,
         mock_get_errored_song_ids: MagicMock,
@@ -88,6 +89,7 @@ class TestRetryErroredSongs:
         "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A, _STATE_B, _STATE_C],
     )
+    @pytest.mark.proves("with explicit songs it retries only those that are errored")
     def test_filters_to_specified_song_ids(
         self,
         mock_get_errored_song_ids: MagicMock,
@@ -134,6 +136,7 @@ class TestGetSongTags:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_returns_opaque_locator_for_semantic_identity(self) -> None:
         """A found song returns ``FileTagsResult`` whose file_id is the opaque locator token."""
         mock_db = MagicMock()

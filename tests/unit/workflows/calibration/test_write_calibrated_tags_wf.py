@@ -20,7 +20,6 @@ from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
 from nomarr.helpers.dto.calibration_dto import WriteCalibratedTagsParams
 from nomarr.helpers.dto.ml_dto import HeadOutput, LoadedOutputStream
 
-stream_store_module = importlib.import_module("nomarr.components.ml.inference.ml_output_stream_store_comp")
 wf_module = importlib.import_module("nomarr.workflows.calibration.write_calibrated_tags_wf")
 
 
@@ -102,6 +101,9 @@ class TestWriteCalibratedTagsWorkflow:
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves(
+        "Recalibration changes derived mood tags and the calibration marker in the database in one transaction"
+    )
     def test_uses_canonical_streams_and_never_touches_legacy_segment_stats(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -188,6 +190,7 @@ class TestWriteCalibratedTagsWorkflow:
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_none_aggregation_still_writes_none_tiers_and_marks_hash(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -255,6 +258,7 @@ class TestWriteCalibratedTagsWorkflow:
         transition_song_state.assert_called_once_with(db, [_song_identity()], "tags_current", "tags_not_fresh")
 
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
+    @pytest.mark.proves("a song in the not-calibrated state is outdated")
     def test_uncalibrated_version_publishes_uncalibrated_marker_without_hash(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -316,6 +320,7 @@ class TestWriteCalibratedTagsWorkflow:
         transition_song_state.assert_not_called()
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
+    @pytest.mark.proves("derived from the raw per-patch output scores stored in the database")
     def test_returns_early_when_streams_are_missing_and_leaves_db_untouched(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -351,6 +356,7 @@ class TestWriteCalibratedTagsWorkflow:
         assert db.segment_scores_stats.mock_calls == []
 
     @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
+    @pytest.mark.proves("derived from the raw per-patch output scores stored in the database")
     def test_returns_false_when_calibrated_outputs_are_missing(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -384,6 +390,7 @@ class TestWriteCalibratedTagsWorkflow:
         "status",
         ["MISSING_LOCATOR", "INVALID_VALUE", "INFRA_FAILURE"],
     )
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_single_file_non_success_mood_status_skips_hash_and_returns_false(
         self,
         monkeypatch: pytest.MonkeyPatch,

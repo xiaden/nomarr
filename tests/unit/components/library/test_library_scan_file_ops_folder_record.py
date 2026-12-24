@@ -15,6 +15,7 @@ from nomarr.components.library.library_scan_file_ops_comp import save_folder_rec
 
 @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
 @pytest.mark.unit
+@pytest.mark.proves("The library root has no record")
 def test_the_library_root_has_no_folder_record() -> None:
     db = MagicMock()
     save_folder_record(db, MagicMock(), "", mtime=1, file_count=1)
@@ -23,6 +24,7 @@ def test_the_library_root_has_no_folder_record() -> None:
 
 @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
 @pytest.mark.unit
+@pytest.mark.proves("holding modification time and file count")
 def test_other_folders_get_their_record() -> None:
     db = MagicMock()
     library = MagicMock()

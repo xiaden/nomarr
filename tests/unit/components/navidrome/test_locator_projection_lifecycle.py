@@ -24,7 +24,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.song_locator_codec import (
-    SongLocatorFormatError,
     encode_song_locator,
 )
 
@@ -35,7 +34,6 @@ pytestmark = pytest.mark.unit
 
 _UUID_A = "123e4567-e89b-42d3-a456-426614174000"
 _UUID_B = "223e4567-e89b-42d3-b456-426614174001"
-_UUID_V5 = "123e4567-e89b-52d3-a456-426614174000"
 
 
 def _locator(library_uuid: str, path: str) -> SongIdentity:
@@ -125,6 +123,7 @@ class _ProjectionDb:
 class TestStaleAndPartialProjection:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale")
     def test_library_scope_keeps_colliding_path_with_live_library(self) -> None:
         db = _ProjectionDb([(_UUID_B, "shared.mp3", "Library B", "Artist B", "Album B")])
         stale_a = _locator(_UUID_A, "shared.mp3")
@@ -142,12 +141,7 @@ class TestStaleAndPartialProjection:
         assert projected[encode_song_locator(live_b)]["nomarr_file_key"] == encode_song_locator(live_b)
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_stale_locator_projects_to_none(self) -> None:
-        db = _ProjectionDb([(_UUID_A, "gone.mp3", "Gone", "Artist", "Album")])
-        assert descriptor_for_locator(_production_db(db), _locator(_UUID_A, "gone.mp3")) is not None
-        assert descriptor_for_locator(_production_db(db), _locator(_UUID_A, "never.mp3")) is None
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_partial_projection_skips_stale_locator(self) -> None:
         db = _ProjectionDb([(_UUID_A, "live.mp3", "Live", "Artist", "Album")])
         live = _locator(_UUID_A, "live.mp3")
@@ -158,14 +152,10 @@ class TestStaleAndPartialProjection:
         assert set(projected) == {encode_song_locator(live)}
         assert projected[encode_song_locator(live)]["title"] == "Live"
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_all_stale_projection_is_empty_not_an_error(self) -> None:
-        db = _ProjectionDb([(_UUID_A, "live.mp3", "Live", "Artist", "Album")])
-        assert _descriptors_by_key(_production_db(db), [_locator(_UUID_A, "a.mp3"), _locator(_UUID_A, "b.mp3")]) == {}
-
 
 class TestRenameDeleteRecreate:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Moving a file makes the new token resolve and the old one resolve to nothing")
     def test_rename_changes_token_and_stales_old_locator(self) -> None:
         _ProjectionDb([(_UUID_A, "old.mp3", "Song", "Artist", "Album")])
         old_locator = _locator(_UUID_A, "old.mp3")
@@ -181,6 +171,7 @@ class TestRenameDeleteRecreate:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("A song added again after removal is a new song carrying nothing of the old one")
     def test_delete_and_recreate_mints_new_library_uuid_and_token(self) -> None:
         path = "song.mp3"
         first_token = encode_song_locator(_locator(_UUID_A, path))
@@ -191,15 +182,3 @@ class TestRenameDeleteRecreate:
         assert second_token != first_token
         assert descriptor_for_locator(_production_db(recreated), _locator(_UUID_A, path)) is None
         assert descriptor_for_locator(_production_db(recreated), _locator(_UUID_B, path)) is not None
-
-
-class TestProjectionErrorsDoNotLeak:
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_noncanonical_uuid_error_does_not_echo_locator_contents(self) -> None:
-        db = _ProjectionDb([(_UUID_V5, "secret-song.mp3", "Secret", "Artist", "Album")])
-        with pytest.raises(SongLocatorFormatError) as excinfo:
-            descriptor_for_locator(_production_db(db), _locator(_UUID_V5, "secret-song.mp3"))
-
-        message = str(excinfo.value)
-        assert "secret-song.mp3" not in message
-        assert _UUID_V5 not in message

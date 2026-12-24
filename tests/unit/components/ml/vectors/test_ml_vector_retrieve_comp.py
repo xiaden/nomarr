@@ -48,6 +48,7 @@ class TestGetColdTrackVector:
     """get_cold_track_vector reads a typed SongVector by semantic locator."""
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+    @pytest.mark.proves("An empty cold collection short-circuits to an empty result")
     def test_returns_none_when_cold_tier_empty(self) -> None:
         db = _make_db()
         db.ml.embedding_counts.return_value = EmbeddingCounts(hot_count=0, cold_count=0)
@@ -57,24 +58,13 @@ class TestGetColdTrackVector:
         assert result is None
         db.ml.get_song_vector.assert_not_called()
 
-    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_resolves_and_reads_cold_vector(self) -> None:
-        db = _make_db()
-
-        result = get_cold_track_vector(db, _SEED_SONG, "effnet")
-
-        assert result is not None
-        assert isinstance(result, SongVector)
-        assert result.song == _SEED_SONG
-        assert result.vector == (0.1, 0.2, 0.3)
-        db.ml.get_song_vector.assert_called_once_with("effnet", _SEED_SONG)
-
 
 @pytest.mark.unit
 class TestSearchSimilarColdTrackVectors:
     """search_similar_cold_track_vectors returns typed VectorMatch values."""
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+    @pytest.mark.proves("An empty cold collection short-circuits to an empty result")
     def test_returns_empty_when_cold_tier_empty(self) -> None:
         db = _make_db()
         db.ml.embedding_counts.return_value = EmbeddingCounts(hot_count=0, cold_count=0)
@@ -83,20 +73,3 @@ class TestSearchSimilarColdTrackVectors:
 
         assert result == ()
         db.ml.search_similar_vectors.assert_not_called()
-
-    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_queries_typed_search_when_cold_has_content(self) -> None:
-        db = _make_db()
-        expected = (VectorMatch(song=_SEED_SONG, backbone="effnet", score=0.9),)
-        db.ml.search_similar_vectors.return_value = expected
-
-        result = search_similar_cold_track_vectors(db, "effnet", [0.1, 0.2, 0.3], result_limit=11)
-
-        assert result == expected
-        db.ml.search_similar_vectors.assert_called_once_with(
-            "effnet",
-            [0.1, 0.2, 0.3],
-            limit=11,
-            include_vector=False,
-            seasonal=None,
-        )

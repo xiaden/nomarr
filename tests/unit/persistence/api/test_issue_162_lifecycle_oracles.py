@@ -22,7 +22,6 @@ pytestmark = pytest.mark.unit
 
 
 _LIB_A = Library(name="library-a", root_path="/music/a", library_uuid="11111111-1111-1111-1111-111111111111")
-_LIB_B = Library(name="library-b", root_path="/music/b", library_uuid="22222222-2222-2222-2222-222222222222")
 
 
 class _Rows:
@@ -79,6 +78,7 @@ def _real_regions(*, rows: list[dict[str, object]] | None = None, hydrated: int 
 
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+@pytest.mark.proves("while preserving unrelated state assignments")
 def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     regions, session = _real_regions(
         rows=[{"state_key": "tag_write_state", "state_data": {"state": WRITE_NOT_WRITTEN}}]
@@ -104,6 +104,9 @@ def test_pipeline_repository_scan_admission_rejects_a_scan_already_running() -> 
 
 
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.proves(
+    "Scan, hydration, tag-write and destructive maintenance operations are admitted through one shared boundary"
+)
 def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     regions, _ = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
 
@@ -116,6 +119,7 @@ def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
 
 
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.proves("Tag writes wait for hydration")
 def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     regions, _ = _real_regions(hydrated=2)
 
@@ -126,6 +130,9 @@ def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
 
 
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.proves(
+    "Scan, hydration, tag-write and destructive maintenance operations are admitted through one shared boundary"
+)
 def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
     """Worker lifecycle conflicts defer hydration instead of publishing errored."""
     from unittest.mock import MagicMock

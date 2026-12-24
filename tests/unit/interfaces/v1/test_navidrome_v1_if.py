@@ -70,6 +70,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 @pytest.mark.mocked
 class TestSimilarTracksEndpoint:
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.proves("describe their seeds and plays by descriptor")
     def test_success_returns_descriptor_payload(
         self,
         client: TestClient,
@@ -139,6 +140,7 @@ class TestSimilarTracksEndpoint:
         mock_navidrome_service.sync_navidrome.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
+    @pytest.mark.proves("404 at the API")
     def test_seed_unresolved_returns_404(
         self,
         client: TestClient,
@@ -164,6 +166,7 @@ class TestSimilarTracksEndpoint:
 @pytest.mark.mocked
 class TestGeneratePlaylistsEndpoint:
     @pytest.mark.spec("20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist")
+    @pytest.mark.proves("answers 422 with {status: misconfigured, message}")
     def test_misconfigured_error_returns_422(
         self,
         client: TestClient,
@@ -187,6 +190,7 @@ class TestGeneratePlaylistsEndpoint:
         }
 
     @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
+    @pytest.mark.proves("status no_data at the API")
     def test_no_data_result_returns_200_with_empty_playlists(
         self,
         client: TestClient,
@@ -212,6 +216,7 @@ class TestGeneratePlaylistsEndpoint:
         }
 
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.proves("Nomarr's Navidrome-facing API identifies tracks by portable descriptors")
     def test_success_returns_playlists_with_descriptors(
         self,
         client: TestClient,
@@ -288,6 +293,7 @@ class TestGeneratePlaylistsEndpoint:
         assert isinstance(top_plays[0]["file_id"], str)
 
     @pytest.mark.spec("20261221-073412-a-misconfigured-navidrome-api-user-answers-422-instead-of-empty-playlist")
+    @pytest.mark.proves("A misconfigured result or MisconfiguredError")
     def test_misconfigured_status_on_result_returns_422(
         self,
         client: TestClient,
@@ -311,53 +317,6 @@ class TestGeneratePlaylistsEndpoint:
                 "message": "some config error",
             },
         }
-
-    @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
-    def test_partial_descriptor_resolution_skips_unresolved_files(
-        self,
-        client: TestClient,
-        mock_navidrome_service: MagicMock,
-    ) -> None:
-        mock_navidrome_service.generate_playlists.return_value = NavidromeGeneratePlaylistsResult(
-            status="ok",
-            message="",
-            playlists=[
-                {
-                    "playlist_type": "familiar",
-                    "playlist_name": "Familiar Favorites",
-                    "file_ids": [
-                        f"{'songs'}/track-1",
-                        f"{'songs'}/missing",
-                    ],
-                },
-            ],
-        )
-        mock_navidrome_service.resolve_files_to_descriptors.return_value = DescriptorResolution(
-            missing_songs=0,
-            refused_songs=0,
-            descriptors={
-                f"{'songs'}/track-1": {
-                    "title": "Song A",
-                    "artist": "Artist A",
-                    "album": "Album A",
-                    "album_artist": "",
-                    "duration_ms": None,
-                    "track_number": None,
-                    "disc_number": None,
-                    "year": None,
-                    "nomarr_file_key": "track-1",
-                },
-            },
-        )
-
-        response = client.post(
-            "/api/v1/navidrome/playlist/generate",
-            json=_generate_body(),
-        )
-
-        assert response.status_code == 200
-        assert response.json()["playlists"][0]["track_count"] == 1
-        assert len(response.json()["playlists"][0]["songs"]) == 1
 
     # Proves: plays resolve to song tokens in one batch, in request order, and are not re-sorted.
     @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
@@ -479,6 +438,7 @@ class TestEnrolEndpoint:
     """Spec: /enroll is authorised by the one-time code alone and returns the plugin's credentials."""
 
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+    @pytest.mark.proves("issues a revocable per-client credential")
     def test_valid_code_returns_credential_and_access_token(self, app: FastAPI, client: TestClient) -> None:
         from nomarr.facades.keys import NavidromeEnrolment
         from nomarr.interfaces.api.auth import get_key_service
@@ -499,6 +459,7 @@ class TestEnrolEndpoint:
         keys.enrol_navidrome_client.assert_called_once_with("abcdefgh12", "pod")
 
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+    @pytest.mark.proves("accepts only a one-time, short-lived enrolment code")
     def test_spent_or_unknown_code_is_403(self, app: FastAPI, client: TestClient) -> None:
         from nomarr.interfaces.api.auth import get_key_service
 

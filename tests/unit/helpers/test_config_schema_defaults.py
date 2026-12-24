@@ -16,5 +16,6 @@ from nomarr.helpers.constants.file_tags import KNOWN_BACKBONES
 
 @pytest.mark.spec("20261221-073412-the-default-personal-playlist-backbone-names-a-backbone-nomarr-stores")
 @pytest.mark.unit
+@pytest.mark.proves("names an embedding backbone Nomarr stores")
 def test_pp_backbone_default_is_known_backbone() -> None:
     assert DynamicConfig().pp_backbone_id in KNOWN_BACKBONES

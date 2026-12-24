@@ -105,6 +105,7 @@ def _patches(
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("may be emitted as extended M3U entries with source metadata and library paths")
 def test_convert_builds_library_tracks_from_resolved_locators_only() -> None:
     db = MagicMock()
     input_tracks = [_input_track("One"), _input_track("Two")]
@@ -129,6 +130,7 @@ def test_convert_builds_library_tracks_from_resolved_locators_only() -> None:
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("an empty or unavailable library, invalid URL, failed fetch, or conversion error must be reported")
 def test_convert_raises_when_no_locator_resolves() -> None:
     db = MagicMock()
     input_tracks = [_input_track("One")]
@@ -152,6 +154,7 @@ def test_convert_raises_when_no_locator_resolves() -> None:
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("with counts for exact, fuzzy, ambiguous, and missing tracks")
 def test_convert_classifies_match_statuses() -> None:
     db = MagicMock()
     input_tracks = [_input_track("One"), _input_track("Two"), _input_track("Three"), _input_track("Four")]
@@ -180,6 +183,9 @@ def test_convert_classifies_match_statuses() -> None:
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves(
+    "match those tracks against the selected library (or the whole imported library when no scope is supplied)"
+)
 def test_convert_matches_entry_beyond_first_page() -> None:
     """Real-caller journey: an entry past the first page still matches and reaches the M3U.
 

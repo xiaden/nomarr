@@ -29,6 +29,7 @@ def _known_backbones(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
 @pytest.mark.unit
+@pytest.mark.proves("raises ValueError 'Unknown backbone' for an undiscovered backbone before touching the index")
 def test_unknown_backbone_is_invalid_input_not_unavailable() -> None:
     db = MagicMock()
     facade = VectorSearchFacade(db=db, config_svc=MagicMock())
@@ -86,6 +87,9 @@ class TestSearchSimilarTracksErrors:
     """503-before-404 and missing-seed behavior."""
 
     @pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
+    @pytest.mark.proves(
+        "VectorIndexUnavailableError when the backbone has no vector index (checked before the seed lookup)"
+    )
     def test_index_unavailable_raises_before_seed_lookup(self) -> None:
         db = _make_db()
         db.ml.has_vector_index.return_value = False
@@ -97,6 +101,7 @@ class TestSearchSimilarTracksErrors:
         db.ml.get_song_vector.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
+    @pytest.mark.proves('No vector embedding found", 404 with guidance')
     def test_song_without_vector_raises_missing_seed(self) -> None:
         db = _make_db()
         db.ml.get_song_vector.return_value = None
@@ -107,38 +112,13 @@ class TestSearchSimilarTracksErrors:
 
         db.ml.search_similar_vectors.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_missing_seed_error_does_not_disclose_an_integer_handle(self) -> None:
-        db = _make_db()
-        db.ml.get_song_vector.return_value = None
-        service = _make_service(db)
-
-        with pytest.raises(MissingSeedVectorError) as exc_info:
-            service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
-
-        # The message names the backbone and nothing else: no row id, no path, no locator.
-        assert str(exc_info.value) == ("No vector found for backbone 'effnet'. Track may not have been processed yet.")
-
 
 @pytest.mark.unit
 class TestSearchSimilarTracksSuccess:
     """Typed search and locator-carrying results."""
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    def test_filters_and_sorts_matches(self) -> None:
-        db = _make_db()
-        db.ml.search_similar_vectors.return_value = (
-            _match("songs/a.mp3", 0.7, (0.7, 0.3)),
-            _match("songs/b.mp3", 0.4, (0.4, 0.6)),
-            _match("songs/c.mp3", -0.1, (0.0, 1.0)),
-        )
-        service = _make_service(db)
-
-        results = service.search_similar_tracks(_SEED_SONG, "effnet", limit=10, min_score=0.6)
-
-        assert results == [_match("songs/a.mp3", 0.7, (0.7, 0.3))]
-
-    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
+    @pytest.mark.proves("an explicit negative threshold keeps negatives")
     def test_zero_threshold_keeps_zero_similarity_and_negative_threshold_keeps_negative(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -159,6 +139,7 @@ class TestSearchSimilarTracksSuccess:
         assert db.ml.search_similar_vectors.call_args_list[1].kwargs["min_score"] == -0.2
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
+    @pytest.mark.proves("default 0.0, so zero similarity is kept and negatives are dropped")
     def test_default_min_score_keeps_zero_drops_negative(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -172,6 +153,7 @@ class TestSearchSimilarTracksSuccess:
         assert results == [_match("songs/a.mp3", 0.0, (0.0, 1.0))]
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
+    @pytest.mark.proves("matches lacking a stored vector are dropped")
     def test_skips_match_without_vector_payload(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (

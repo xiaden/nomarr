@@ -34,6 +34,7 @@ def _make_library(tmp_path: Path) -> Path:
 class TestDiscoverLibraryFoldersUninspected:
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_walk_error_is_recorded_as_uninspected_while_folders_returned(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -60,6 +61,7 @@ class TestDiscoverLibraryFoldersUninspected:
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_measurement_oserror_is_recorded_and_folder_excluded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -87,6 +89,7 @@ class TestDiscoverLibraryFoldersUninspected:
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_enumeration_oserror_is_recorded_when_mtime_succeeds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -132,6 +135,7 @@ class TestEnumeratedEntriesAndMeasurement:
     """Discovery records raw listings and surfaces per-file measurement failures (RED)."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_enumerated_entries_records_raw_names_for_every_walked_directory(self, tmp_path: Path) -> None:
         root = _make_library(tmp_path)
         (root / "a.mp3").write_bytes(b"x")
@@ -152,6 +156,7 @@ class TestEnumeratedEntriesAndMeasurement:
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_folder_whose_audio_entries_all_fail_is_still_emitted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -183,6 +188,9 @@ class TestEnumeratedEntriesAndMeasurement:
             pytest.param(OSError(), id="unknown"),
         ],
     )
+    @pytest.mark.proves(
+        "a folder whose only audio entries failed is still reported (zero files, nonzero failed) so it can never be classed as vanished"
+    )
     def test_non_escalating_per_entry_kinds_emit_folder_rather_than_uninspected(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError
     ) -> None:
@@ -213,6 +221,7 @@ class TestEnumeratedEntriesAndMeasurement:
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_mount_level_per_file_failure_marks_folder_uninspected(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error_number: int
     ) -> None:
@@ -233,6 +242,7 @@ class TestEnumeratedEntriesAndMeasurement:
         assert "storage" in result.uninspected_rel_paths
 
     @pytest.mark.spec("20261221-073410-a-scan-skips-a-directory-named-like-audio-and-counts-any-other-non-regul")
+    @pytest.mark.proves("its folder is still reported rather than dropped")
     def test_non_regular_audio_entry_emits_folder_rather_than_dropping(self, tmp_path: Path) -> None:
         """A folder whose only audio-named entry is a non-regular file must be
         emitted (``file_count == 0``, ``failed_count > 0``) rather than dropped, so
@@ -258,6 +268,7 @@ class TestDiscoverLibraryFoldersParallel:
     # Spec: folder measurement (one stat per audio file) runs DISCOVERY_CONCURRENCY
     # folders at once, so a network mount is not walked one round trip at a time.
     @pytest.mark.spec("20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa")
+    @pytest.mark.proves("measures folders on a fixed number of worker threads at once")
     def test_folders_are_measured_concurrently(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         root = _make_library(tmp_path)
         names = ["a", "b", "c"]
@@ -283,6 +294,7 @@ class TestDiscoverLibraryFoldersParallel:
 
     # Spec: parallel measurement returns folders in walk order, whichever finishes first.
     @pytest.mark.spec("20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa")
+    @pytest.mark.proves("returns them in walk order whichever measurement finishes first")
     def test_result_keeps_walk_order_when_later_folder_finishes_first(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

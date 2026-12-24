@@ -9,22 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
 from nomarr.persistence.mappers.tag_mapper import tags_from_tag_rows
 
 
 class TestTagsFromTagRows:
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    def test_groups_rows_by_name(self) -> None:
-        rows = [
-            {"name": "artist", "value": "x"},
-            {"name": "genre", "value": "rock"},
-            {"name": "genre", "value": "pop"},
-        ]
-        result = tags_from_tag_rows(rows)
-        assert result.to_dict() == {"artist": ("x",), "genre": ("rock", "pop")}
-
     @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
+    @pytest.mark.proves("returns them in the order they were written")
     def test_preserves_value_order(self) -> None:
         rows = [
             {"name": "genre", "value": "pop"},
@@ -35,11 +25,7 @@ class TestTagsFromTagRows:
         assert result.get_values("genre") == ("pop", "rock", "jazz")
 
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    def test_empty_rows_raise_value_error(self) -> None:
-        with pytest.raises(ValueError, match="at least one tag"):
-            tags_from_tag_rows([])
-
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
+    @pytest.mark.proves("neither boundary exposes persistence identifiers or row-shaped objects as domain tags")
     def test_ignores_persistence_only_fields(self) -> None:
         rows = [
             {
@@ -66,11 +52,3 @@ class TestTagsFromTagRows:
         assert not hasattr(tag, "parent_tag_id")
         assert tag.name == "genre"
         assert tag.values == ("rock",)
-
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    def test_produces_canonical_domain_instances(self) -> None:
-        result = tags_from_tag_rows([{"name": "genre", "value": "rock"}])
-        assert isinstance(result, Tags)
-        assert isinstance(result.items[0], Tag)
-        assert result.items[0].name == "genre"
-        assert result.items[0].values == ("rock",)

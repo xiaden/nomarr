@@ -18,6 +18,7 @@ from nomarr.helpers.dataclasses.app_dataclasses import LockEntry
 @pytest.mark.unit
 class TestAcquireDistributedLock:
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.proves("A distributed lock is exclusive")
     def test_returns_false_when_active_lock_is_held_by_other_owner(self) -> None:
         db = MagicMock()
         db.app.get_lock.return_value = LockEntry("vector_promotion", "file-1", "worker-2", 10_000.0, 1_000.0, "active")
@@ -33,6 +34,7 @@ class TestAcquireDistributedLock:
         db.app.acquire_lock.assert_not_called()
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.proves("an expired lock is replaced")
     def test_releases_expired_lock_before_reacquiring(self) -> None:
         db = MagicMock()
         db.app.get_lock.return_value = LockEntry("vector_promotion", "file-1", "worker-2", 5_000.0, 1_000.0, "active")
@@ -51,6 +53,7 @@ class TestAcquireDistributedLock:
 @pytest.mark.unit
 class TestReleaseDistributedLock:
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.proves("Takeover and release act on the lock that was read")
     def test_releases_lock_for_matching_owner(self) -> None:
         db = MagicMock()
         held = LockEntry("vector_promotion", "file-1", "worker-1", 10_000.0, 1_000.0, "active")
@@ -63,6 +66,7 @@ class TestReleaseDistributedLock:
         db.app.remove_lock_if_held.assert_called_once_with(held)
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.proves("release by a non-owner or of a missing lock is refused")
     def test_returns_false_for_missing_or_foreign_lock(self) -> None:
         db = MagicMock()
         db.app.get_lock.return_value = LockEntry("vector_promotion", "file-1", "worker-2", 10_000.0, 1_000.0, "active")

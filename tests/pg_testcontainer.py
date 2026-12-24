@@ -41,9 +41,3 @@ def loopback_postgres(*, username: str, password: str, dbname: str) -> PostgresC
     # Docker SDK port map: (host interface, None) = that interface, any free port.
     pg.ports = {str(pg.port): (TEST_PG_BIND_HOST, None)}  # type: ignore[dict-item]
     return pg
-
-
-def loopback_postgres_url(pg: PostgresContainer) -> str:
-    """SQLAlchemy psycopg2 URL of a started container from ``loopback_postgres``."""
-    port = pg.get_exposed_port(pg.port)
-    return f"postgresql+psycopg2://{pg.username}:{pg.password}@{TEST_PG_BIND_HOST}:{port}/{pg.dbname}"

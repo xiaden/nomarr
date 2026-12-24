@@ -51,6 +51,7 @@ def _identity(normalized_path: str) -> SongIdentity:
 @pytest.mark.spec("20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("a missing title, artist or album shows as empty, never null")
 def test_preview_returns_typed_sample_fields_for_resolved_locators() -> None:
     db = MagicMock()
     locators = [_identity("a.mp3"), _identity("b.mp3")]
@@ -96,6 +97,7 @@ def test_preview_returns_typed_sample_fields_for_resolved_locators() -> None:
 @pytest.mark.spec("20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("A matching song that no longer resolves still counts but is not shown")
 def test_preview_skips_unresolved_locators_but_keeps_count() -> None:
     db = MagicMock()
     locator = _identity("a.mp3")
@@ -122,6 +124,7 @@ def test_preview_skips_unresolved_locators_but_keeps_count() -> None:
 
 @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
 @pytest.mark.unit
+@pytest.mark.proves("Preview and generation must use the same parsed filter semantics")
 def test_preview_empty_query_raises() -> None:
     with pytest.raises(PlaylistQueryError, match="Query cannot be empty"):
         preview_smart_playlist_wf.preview_smart_playlist_workflow(MagicMock(), "   ")

@@ -29,6 +29,7 @@ class TestBackgroundTaskService:
     """Tests for BackgroundTaskService behavior."""
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.proves("Manual/background write operations SHALL return a task identifier or completion result")
     def test_start_task_reports_running_before_thread_finishes(
         self,
         background_task_service: BackgroundTaskService,
@@ -60,6 +61,9 @@ class TestBackgroundTaskService:
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.proves(
+        "Manual/background write operations SHALL return a task identifier or completion result, expose progress"
+    )
     def test_requested_mode_is_exposed_for_running_and_completed_task(
         self,
         background_task_service: BackgroundTaskService,
@@ -98,6 +102,7 @@ class TestBackgroundTaskService:
         }
 
     @pytest.mark.spec("20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t")
+    @pytest.mark.proves("Starting a task id that is already running is refused")
     def test_start_task_raises_for_duplicate_running_task_id(
         self,
         background_task_service: BackgroundTaskService,
@@ -127,6 +132,7 @@ class TestBackgroundTaskService:
             _join_thread(thread)
 
     @pytest.mark.spec("20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t")
+    @pytest.mark.proves("cancel signals the task's stop event")
     def test_cancel_task_sets_stop_event_for_running_task(
         self,
         background_task_service: BackgroundTaskService,
@@ -155,6 +161,7 @@ class TestBackgroundTaskService:
             _join_thread(thread)
 
     @pytest.mark.spec("20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t")
+    @pytest.mark.proves("cancel signals the task's stop event (false when not running)")
     def test_cancel_task_returns_false_for_non_running_task(
         self,
         background_task_service: BackgroundTaskService,
@@ -169,6 +176,7 @@ class TestBackgroundTaskService:
         assert background_task_service.cancel_task(task_id) is False
 
     @pytest.mark.spec("20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t")
+    @pytest.mark.proves("cancel-and-join signals then waits")
     def test_cancel_and_join_waits_for_task_to_finish(
         self,
         background_task_service: BackgroundTaskService,
@@ -196,6 +204,7 @@ class TestBackgroundTaskService:
         assert status == {"status": "complete", "result": "stopped", "error": None, "requested_mode": None}
 
     @pytest.mark.spec("20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t")
+    @pytest.mark.proves("true when the task finished or is unknown")
     def test_cancel_and_join_returns_true_for_unknown_task(
         self,
         background_task_service: BackgroundTaskService,
@@ -204,6 +213,7 @@ class TestBackgroundTaskService:
         assert background_task_service.cancel_and_join("never-started") is True
 
     @pytest.mark.spec("20261221-073410-background-tasks-allow-one-running-task-per-id-and-are-stopped-through-t")
+    @pytest.mark.proves("false when it is still running after the timeout")
     def test_cancel_and_join_returns_false_when_task_still_running(
         self,
         background_task_service: BackgroundTaskService,
@@ -231,6 +241,7 @@ class TestBackgroundTaskService:
             _join_thread(thread)
 
     @pytest.mark.spec("20261221-073410-a-task-s-completion-hook-runs-before-complete-is-published-and-a-failing")
+    @pytest.mark.proves('The completion hook runs before "complete" is published')
     def test_on_complete_fires_before_complete_status_is_published(
         self,
         background_task_service: BackgroundTaskService,
@@ -264,6 +275,7 @@ class TestBackgroundTaskService:
         assert status == {"status": "complete", "result": "done", "error": None, "requested_mode": None}
 
     @pytest.mark.spec("20261221-073410-a-task-s-completion-hook-runs-before-complete-is-published-and-a-failing")
+    @pytest.mark.proves('if it raises the task ends in error ("on_complete failed: ...") with its result kept')
     def test_on_complete_callback_errors_mark_task_error(
         self,
         background_task_service: BackgroundTaskService,
@@ -293,6 +305,7 @@ class TestBackgroundTaskService:
 
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     @pytest.mark.spec("20261221-073410-a-task-s-completion-hook-runs-before-complete-is-published-and-a-failing")
+    @pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
     def test_task_cancelled_records_cancelled_status_and_skips_on_complete(
         self,
         background_task_service: BackgroundTaskService,
@@ -318,6 +331,7 @@ class TestBackgroundTaskService:
         assert status == {"status": "cancelled", "result": {"partial": 1}, "error": None, "requested_mode": None}
 
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete")
     def test_cancel_task_produces_cancelled_terminal_status(
         self,
         background_task_service: BackgroundTaskService,
@@ -348,6 +362,7 @@ class TestBackgroundTaskService:
 
     @pytest.mark.spec("20261221-073410-a-task-s-completion-hook-runs-before-complete-is-published-and-a-failing")
     @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+    @pytest.mark.proves("the hook is skipped when the task errors or is cancelled")
     def test_on_complete_does_not_fire_when_task_errors(
         self,
         background_task_service: BackgroundTaskService,
@@ -378,6 +393,7 @@ class TestCleanupCompletedTasks:
     """Tests for BackgroundTaskService.cleanup_completed_tasks."""
 
     @pytest.mark.spec("20261221-073410-background-task-cleanup-removes-only-finished-tasks")
+    @pytest.mark.proves("Cleanup of background tasks removes only finished tasks")
     def test_skips_running_tasks_and_cleans_completed_ones(
         self,
         background_task_service: BackgroundTaskService,

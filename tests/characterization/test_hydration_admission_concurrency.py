@@ -12,27 +12,15 @@ from sqlalchemy import text
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryPipelineState
-from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.hydration_dto import HydrateSongInput
 from nomarr.helpers.time_helper import internal_ms, now_ms
 from nomarr.persistence.db import Database
-
-
-def _identity(library: Library, library_uuid: str) -> SongIdentity:
-    return SongIdentity(
-        library=LibraryIdentity(library_uuid=library_uuid, name=library.name, root_path=library.root_path),
-        normalized_path=f"{library.root_path}/song.flac",
-    )
-
-
-def _input() -> HydrateSongInput:
-    return HydrateSongInput(entity_tags={"genre": ["test"]}, metadata_cache={}, duration_seconds=None)
 
 
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestHydrationAdmissionConcurrency:
     @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.proves("Tag writes wait for hydration")
     def test_tag_write_admission_blocks_while_hydration_holds_parent_lock(
         self, db: Database, pg_engine, test_db_url: str
     ) -> None:

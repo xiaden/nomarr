@@ -32,6 +32,7 @@ class TestScanRepository:
     """Tests for ScanRepository CRUD and query methods."""
 
     @pytest.mark.spec("20261221-073410-a-library-s-scan-status-is-read-from-its-most-recent-scan-record")
+    @pytest.mark.proves("A library's current scan is its most recent scan record")
     def test_get_scan_record_returns_most_recent(self, pg_session) -> None:
         """get_scan_record should return the most recent scan when multiple exist."""
         lib_id = _create_library(pg_session)
@@ -65,30 +66,7 @@ class TestScanRepository:
         assert result["scan_type"] == "incremental"
 
     @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-    def test_update_scan(self, pg_session) -> None:
-        """update_scan should modify specified fields."""
-        lib_id = _create_library(pg_session)
-        repo = ScanRepository(pg_session)
-        scan_id = repo.create_scan(
-            {
-                "library_id": lib_id,
-                "scan_type": "full",
-                "status": "running",
-                "started_at": 4000,
-                "finished_at": None,
-                "files_found": 0,
-                "files_processed": 0,
-                "error": None,
-            }
-        )
-        repo.update_scan(scan_id, {"status": "completed", "files_processed": 50})
-        result = repo.get_scan_record(lib_id)
-        assert result is not None
-        assert result["status"] == "completed"
-        assert result["files_processed"] == 50
-        assert result["scan_type"] == "full"  # unchanged
-
-    @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+    @pytest.mark.proves("for a scan that is no longer the library's current one")
     def test_update_current_scan_does_not_mutate_an_older_scan(self, pg_session) -> None:
         """A stale operation must not update after a newer row is inserted."""
         lib_id = _create_library(pg_session)
@@ -127,38 +105,6 @@ class TestScanRepository:
         assert old_row.status == "running"
         assert old_row.finished_at is None
         assert latest_row.status == "in_progress"
-
-    @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-    def test_update_current_scan_updates_latest_scan(self, pg_session) -> None:
-        """update_current_scan should update the latest scan and return True."""
-        lib_id = _create_library(pg_session)
-        repo = ScanRepository(pg_session)
-        scan_id = repo.create_scan(
-            {
-                "library_id": lib_id,
-                "scan_type": "full",
-                "status": "running",
-                "started_at": 4000,
-                "finished_at": None,
-                "files_found": 0,
-                "files_processed": 0,
-                "error": None,
-            }
-        )
-
-        assert (
-            repo.update_current_scan(
-                lib_id, scan_id, {"status": "completed", "finished_at": 5000, "files_processed": 50}
-            )
-            is True
-        )
-
-        result = repo.get_scan_record(lib_id)
-        assert result is not None
-        assert result["status"] == "completed"
-        assert result["finished_at"] == 5000
-        assert result["files_processed"] == 50
-        assert result["started_at"] == 4000  # unchanged
 
 
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")

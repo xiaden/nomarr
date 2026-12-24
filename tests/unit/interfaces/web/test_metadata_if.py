@@ -50,6 +50,7 @@ def client(metadata_service: MagicMock) -> Iterator[TestClient]:
 @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Traversals must exist from album to artists and from artist to albums")
 def test_artist_to_albums_to_tracks_round_trips_natural_ids(
     client: TestClient,
     metadata_service: MagicMock,

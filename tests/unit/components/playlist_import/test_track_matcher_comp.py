@@ -61,6 +61,7 @@ def _library_track(
 
 
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.proves("Matching must prefer an exact ISRC match")
 def test_isrc_match_precedes_metadata_match() -> None:
     playlist_track = PlaylistTrackInput(title="Wrong title", artist="Wrong artist", isrc="usrc17607839")
     library_track = _library_track(
@@ -81,6 +82,7 @@ def test_isrc_match_precedes_metadata_match() -> None:
 
 
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.proves("then normalized exact title-and-artist metadata")
 def test_exact_metadata_match_projects_opaque_token() -> None:
     playlist_track = PlaylistTrackInput(title="Song Title", artist="Some Artist")
     library_track = _library_track(
@@ -101,6 +103,7 @@ def test_exact_metadata_match_projects_opaque_token() -> None:
 
 
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.proves("then a scored fuzzy title/artist match")
 def test_fuzzy_match_without_integer_identity() -> None:
     playlist_track = PlaylistTrackInput(title="Song Titl", artist="Some Artst")
     library_track = _library_track(normalized_path="song.flac", title="Song Title", artist="Some Artist")
@@ -113,6 +116,7 @@ def test_fuzzy_match_without_integer_identity() -> None:
 
 
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.proves("expose per-track status, confidence, matched file, and alternatives")
 def test_no_match_has_no_file_info() -> None:
     playlist_track = PlaylistTrackInput(title="Unrelated", artist="Nobody")
     library_track = _library_track(normalized_path="song.flac", title="Song Title", artist="Some Artist")

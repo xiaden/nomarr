@@ -27,6 +27,7 @@ def clear_session_cache() -> Iterator[None]:
 @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("so logout, expiry, a password reset, and a restart cannot revive an old session")
 def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

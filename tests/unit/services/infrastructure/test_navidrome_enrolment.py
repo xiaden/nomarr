@@ -58,6 +58,7 @@ def _facade(cf_file: Path | None = None) -> tuple[KeyFacade, _FakeApp]:
 @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("short-lived enrolment code (stored hashed")
 def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
     keys, app = _facade()
     code, expires_at = keys.create_navidrome_enrolment_code()
@@ -76,6 +77,7 @@ def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
 @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("accepts only a one-time, short-lived enrolment code")
 def test_expired_code_is_refused() -> None:
     keys, _ = _facade()
     code, expires_at = keys.create_navidrome_enrolment_code()
@@ -87,6 +89,7 @@ def test_expired_code_is_refused() -> None:
 @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("revocable per-client credential")
 def test_wrong_and_revoked_credentials_are_refused() -> None:
     keys, _ = _facade()
     code, _ = keys.create_navidrome_enrolment_code()

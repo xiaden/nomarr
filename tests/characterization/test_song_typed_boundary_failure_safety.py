@@ -115,6 +115,7 @@ class TestAddSongToLibraryAtomicRollbackBoundary:
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_state_init_failure_rolls_back_row_and_retry_recovers(
         self,
         db: Database,
@@ -183,6 +184,9 @@ class TestRetryIdempotentAndNoResurrection:
 
     @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves(
+        "Only new songs get their initial processing state; existing songs keep their ML and calibration state"
+    )
     def test_reissuing_upsert_is_idempotent_no_duplicate_row_or_state(
         self,
         db: Database,
@@ -223,6 +227,7 @@ class TestRetryIdempotentAndNoResurrection:
             db.library.remove_library(lib)
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("A song added again after removal is a new song carrying nothing of the old one")
     def test_removed_song_stays_removed_and_readd_is_new_row(
         self,
         db: Database,

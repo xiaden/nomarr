@@ -109,6 +109,7 @@ class TestPlaylistConvertLibraryScoping:
     """Tests for natural-name library scoping of playlist conversion."""
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.proves("match those tracks against the selected library")
     def test_convert_scopes_to_library_by_name(
         self,
         client: TestClient,
@@ -135,6 +136,7 @@ class TestPlaylistConvertLibraryScoping:
         )
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.proves("or the whole imported library when no scope is supplied")
     def test_convert_global_when_no_library_id(
         self,
         client: TestClient,
@@ -157,6 +159,9 @@ class TestPlaylistConvertLibraryScoping:
         )
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.proves(
+        "an empty or unavailable library, invalid URL, failed fetch, or conversion error must be reported"
+    )
     def test_convert_returns_422_when_library_missing(
         self,
         client: TestClient,
@@ -177,6 +182,7 @@ class TestPlaylistConvertLibraryScoping:
         mock_playlist_service.convert_playlist.assert_not_called()
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.proves("conversion error must be reported rather than yielding a misleading playlist")
     def test_convert_returns_400_on_conversion_error(
         self,
         client: TestClient,
@@ -195,6 +201,7 @@ class TestPlaylistConvertLibraryScoping:
         assert response.json() == {"detail": "bad url"}
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.proves("Credentials and source-fetch failures are represented by status/error messages")
     def test_spotify_status_when_configured(self, client: TestClient, mock_playlist_service: MagicMock) -> None:
         """GET spotify-status should report configured credentials."""
         mock_playlist_service.has_spotify_credentials.return_value = True
@@ -205,6 +212,7 @@ class TestPlaylistConvertLibraryScoping:
         assert response.json()["configured"] is True
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.proves("Credentials and source-fetch failures are represented by status/error messages")
     def test_spotify_status_when_not_configured(self, client: TestClient, mock_playlist_service: MagicMock) -> None:
         """GET spotify-status should report missing credentials."""
         mock_playlist_service.has_spotify_credentials.return_value = False

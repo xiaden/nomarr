@@ -128,6 +128,7 @@ def _run_concurrently(n_threads: int, make_db: Callable[[], AppDb], release: Cal
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.integration
 @pytest.mark.requires_database
+@pytest.mark.proves("its promise is released, as it is on unload")
 def test_concurrent_release_leaves_no_stale_promises(committed_promises) -> None:
     """Concurrent release_vram attempts leave zero rows for the pair."""
     db = committed_promises()
@@ -162,6 +163,7 @@ def test_concurrent_release_leaves_no_stale_promises(committed_promises) -> None
 @pytest.mark.integration
 @pytest.mark.requires_database
 @pytest.mark.parametrize("n_threads", [1, 4])
+@pytest.mark.proves("its promise is released, as it is on unload")
 def test_concurrent_release_all_for_worker_leaves_no_stale_promises(committed_promises, n_threads: int) -> None:
     """Concurrent release_all_for_worker attempts leave zero rows for the worker.
 

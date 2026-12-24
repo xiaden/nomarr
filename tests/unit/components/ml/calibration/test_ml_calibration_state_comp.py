@@ -28,6 +28,7 @@ class TestUpdateFileCalibrationHash:
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.unit
+    @pytest.mark.proves("scans and downstream workers transition the axis of the step they finish")
     def test_updates_hash_then_transitions_located_song(self) -> None:
         mock_db = MagicMock()
         mock_db.library.update_song_calibration_hash.return_value = True
@@ -53,6 +54,7 @@ class TestUpdateFileCalibrationHashesBatch:
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.unit
+    @pytest.mark.proves("scans and downstream workers transition the axis of the step they finish")
     def test_batch_updates_and_transitions_located_songs_once(self) -> None:
         mock_db = MagicMock()
         mock_db.library.update_song_calibration_hashes.return_value = 3
@@ -73,6 +75,7 @@ class TestComputeReconciliationInfo:
 
     @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
     @pytest.mark.unit
+    @pytest.mark.proves("with no stored calibration version nothing needs reconciliation")
     def test_none_global_version_returns_no_reconciliation(self) -> None:
         mock_db = MagicMock()
         result = compute_reconciliation_info(mock_db, None)
@@ -81,6 +84,7 @@ class TestComputeReconciliationInfo:
 
     @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
     @pytest.mark.unit
+    @pytest.mark.proves("libraries with write mode none or no outdated files are not listed")
     def test_no_writable_libraries_returns_no_reconciliation(self) -> None:
         mock_db = MagicMock()
         libraries = [
@@ -111,6 +115,7 @@ class TestComputeReconciliationInfo:
 
     @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
     @pytest.mark.unit
+    @pytest.mark.proves("with name, outdated-file count and write mode")
     def test_writable_library_with_outdated_files_returns_affected(self) -> None:
         mock_db = MagicMock()
         libraries = [
@@ -147,6 +152,7 @@ class TestComputeReconciliationInfo:
 
     @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
     @pytest.mark.unit
+    @pytest.mark.proves("libraries with write mode none or no outdated files are not listed")
     def test_mix_of_writable_and_nonwritable_filters_correctly(self) -> None:
         mock_db = MagicMock()
         libraries = [
@@ -202,6 +208,7 @@ class TestClearAllCalibrationData:
     @pytest.mark.spec("20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated")
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
+    @pytest.mark.proves("removes every calibration state and history snapshot")
     def test_truncates_collections_and_clears_states(self) -> None:
         mock_db = MagicMock()
         mock_db.app.clear_calibration_metadata.return_value = 2
@@ -222,6 +229,7 @@ class TestClearAllCalibrationData:
     @pytest.mark.spec("20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated")
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
+    @pytest.mark.proves("reports how many songs and bookkeeping values changed")
     def test_clears_bookkeeping_values_atomically(self) -> None:
         """The calibration bookkeeping clear is delegated to one atomic clear and its count is returned."""
         mock_db = MagicMock()
@@ -244,6 +252,9 @@ class TestLoadCalibrationLookup:
     @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "Only calibration states carrying both p5 and p95 are used; the lookup is keyed by head and label"
+    )
     def test_filters_invalid_states_and_returns_valid_lookup_entries(self) -> None:
         mock_db = MagicMock()
         states = [

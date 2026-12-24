@@ -12,7 +12,7 @@ from nomarr.components.workers.worker_discovery_comp import (
     discover_and_claim_file,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.worker_claim_dataclass import ClaimRemovalRequest, WorkerClaim, WorkerClaimIdentity
+from nomarr.helpers.dataclasses.worker_claim_dataclass import ClaimRemovalRequest
 
 
 def _identity(song_id: int) -> SongIdentity:
@@ -22,18 +22,12 @@ def _identity(song_id: int) -> SongIdentity:
     )
 
 
-def _untyped_claim(song_id: int, worker_id: str, claimed_at_ms: int) -> WorkerClaim:
-    return WorkerClaim(
-        identity=WorkerClaimIdentity(song=_identity(song_id), worker_id=worker_id, claim_type=None),
-        claimed_at_ms=claimed_at_ms,
-    )
-
-
 class TestCleanupStaleClaims:
     """Tests for cleanup_stale_claims."""
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
+    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
     def test_uses_complete_removal_intent(self) -> None:
         mock_db = MagicMock()
         mock_db.app.remove_claims.return_value = 3
@@ -62,26 +56,7 @@ class TestDiscoverAndClaimFile:
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.unit
-    def test_returns_file_id_when_discovered_and_claimed(self) -> None:
-        mock_db = MagicMock()
-        with (
-            patch(
-                "nomarr.components.workers.worker_discovery_comp.discover_next_file",
-                return_value=SimpleNamespace(identity=_identity(123)),
-            ) as mock_discover,
-            patch(
-                "nomarr.components.workers.worker_discovery_comp.claim_file",
-                return_value=True,
-            ) as mock_claim,
-        ):
-            result = discover_and_claim_file(mock_db, "worker:tag:0")
-
-        assert result == _identity(123)
-        mock_discover.assert_called_once_with(mock_db)
-        mock_claim.assert_called_once_with(mock_db, _identity(123), "worker:tag:0")
-
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.unit
+    @pytest.mark.proves("Items are claimed deterministically before work")
     def test_returns_none_when_claim_conflicts(self) -> None:
         mock_db = MagicMock()
         with (

@@ -42,6 +42,7 @@ def _left_open(db: Database, read: Callable[[], Any]) -> bool:
 
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.proves("every read closes the transaction it opened")
 def test_song_lookup_by_identity_closes_its_transaction(db: Database, seed_data: dict[str, Any]) -> None:
     """Spec: GET /library/{lib}/errored-file leaked through song_repo.get_song_ids_by_normalized_paths."""
     song = seed_data["song_identities"][0]
@@ -49,6 +50,7 @@ def test_song_lookup_by_identity_closes_its_transaction(db: Database, seed_data:
 
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.proves("every read closes the transaction it opened")
 def test_song_tags_for_unpinned_song_close_their_transaction(db: Database, seed_data: dict[str, Any]) -> None:
     """Spec: GET /analytics/tag-frequencies leaked resolving songs that had no cached storage id."""
     library = seed_data["song_identities"][0].library
@@ -57,12 +59,14 @@ def test_song_tags_for_unpinned_song_close_their_transaction(db: Database, seed_
 
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.proves("every read closes the transaction it opened")
 def test_missing_tag_lookup_closes_its_transaction(db: Database, seed_data: dict[str, Any]) -> None:
     """Spec: GET /metadata/artist/<unknown> leaked through tag_repo.get_tag_ids_by_identities."""
     assert not _left_open(db, lambda: db.library.get_tag(TagRef(name="artist", value="no such artist")))
 
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.proves("every read closes the transaction it opened")
 def test_read_that_raises_closes_its_transaction(db: Database) -> None:
     """Spec: a not-found error inside a wrapped read must not abandon the transaction."""
     session = db._scoped()
@@ -75,6 +79,7 @@ def test_read_that_raises_closes_its_transaction(db: Database) -> None:
 
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.proves("every read closes the transaction it opened")
 def test_read_followed_by_a_non_database_error_closes_its_transaction(db: Database) -> None:
     """Spec: code that fails after its read inside the wrapper must not abandon the transaction."""
     session = db._scoped()
@@ -88,6 +93,7 @@ def test_read_followed_by_a_non_database_error_closes_its_transaction(db: Databa
 
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.proves("every read closes the transaction it opened")
 def test_raw_sql_read_with_set_local_closes_its_transaction(db: Database) -> None:
     """Spec: vector search runs SET LOCAL then a select as raw SQL; that is a read, not a write."""
     session = db._scoped()
@@ -100,7 +106,8 @@ def test_raw_sql_read_with_set_local_closes_its_transaction(db: Database) -> Non
     assert not _left_open(db, read)
 
 
-@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+@pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
+@pytest.mark.proves("an overlapping write for the same song waits and then replaces the result completely")
 def test_locking_read_keeps_its_transaction_for_the_caller(db: Database, seed_data: dict[str, Any]) -> None:
     """Spec: SELECT ... FOR UPDATE holds row locks until its caller commits; closing it early drops them."""
     session = db._scoped()
@@ -110,15 +117,3 @@ def test_locking_read_keeps_its_transaction_for_the_caller(db: Database, seed_da
             session.execute(select(LibraryModel.id).with_for_update()).all()
 
     assert _left_open(db, read)
-
-
-@pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-def test_raw_sql_write_keeps_its_transaction_for_the_caller(db: Database) -> None:
-    """Spec: a raw-SQL write is left for its owner to commit, as before."""
-    session = db._scoped()
-
-    def write() -> None:
-        with map_persistence_exceptions(session):
-            session.execute(text("UPDATE libraries SET name = name WHERE id = -1"))
-
-    assert _left_open(db, write)

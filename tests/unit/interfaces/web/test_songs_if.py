@@ -7,7 +7,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.library_dto import (
     FileTag,
@@ -60,11 +59,6 @@ def make_library_file(file_id: str = _REPLY_TOKEN) -> LibrarySongWithTags:
             )
         ],
     )
-
-
-def make_library() -> Library:
-    """Build a domain ``Library`` fixture for interface tests (natural identity)."""
-    return Library(name="Test Library", root_path="D:/Music/Test")
 
 
 def make_search_result() -> SearchFilesResult:
@@ -128,6 +122,7 @@ class TestLibraryFilesEndpoints:
     """Tests for library file and tag routes."""
 
     @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.proves("optional artist, album, tag-key, tag-value and tagged-status filters")
     def test_search_songs_returns_response_and_builds_query(
         self,
         client: TestClient,
@@ -199,6 +194,7 @@ class TestLibraryFilesEndpoints:
         )
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_get_files_by_ids_decodes_tokens_to_semantic_locators(
         self,
         client: TestClient,
@@ -224,6 +220,7 @@ class TestLibraryFilesEndpoints:
         mock_library_service.get_files_by_ids.assert_called_once_with([first, second])
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_get_files_by_ids_rejects_malformed_token(
         self,
         client: TestClient,
@@ -239,6 +236,7 @@ class TestLibraryFilesEndpoints:
         mock_library_service.get_files_by_ids.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_get_files_by_ids_propagates_404_when_locator_unknown(
         self,
         client: TestClient,
@@ -256,7 +254,8 @@ class TestLibraryFilesEndpoints:
         assert response.json() == {"detail": "Song not found"}
         mock_library_service.get_files_by_ids.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_get_file_tags_returns_404_when_missing(
         self,
         client: TestClient,

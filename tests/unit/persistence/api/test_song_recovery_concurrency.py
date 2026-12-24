@@ -74,6 +74,7 @@ def _repo_with_scalar_session(
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 @pytest.mark.unit
 @pytest.mark.parametrize("pgcode", ["40001", "40P01", "55P03"])
+@pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
 def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
     """Retryable failures never reuse a failed session or silently complete."""
     repo, session = _repo_with_session()
@@ -89,6 +90,7 @@ def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
 
 @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
 @pytest.mark.unit
+@pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
 def test_unknown_commit_is_ambiguous_after_rollback_and_disposal() -> None:
     """A lost commit acknowledgement requires authorized readback/re-addressing."""
     repo, session = _repo_with_session()
@@ -108,6 +110,9 @@ def test_unknown_commit_is_ambiguous_after_rollback_and_disposal() -> None:
 
 @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+)
 def test_redaction_hides_locator_storage_and_connection_details(caplog: pytest.LogCaptureFixture) -> None:
     """Presentation errors stay coarse while diagnostics remain available to logs."""
     unsafe = ValueError("/music/album/a.mp3 library_uuid=secret songs.id=42 postgresql://user:pw@db/app")
@@ -135,6 +140,7 @@ def test_redaction_hides_locator_storage_and_connection_details(caplog: pytest.L
         (1000, 2000, 0, "STALE_VALUE"),  # raced UPDATE rowcount zero
     ],
 )
+@pytest.mark.proves("A higher timestamp than the stored one updates the song and a lower one is STALE_VALUE")
 def test_monotonic_scalar_repository_comparison(
     selected: object | None, value: int, rowcount: int, expected: str
 ) -> None:
@@ -174,6 +180,7 @@ def test_monotonic_scalar_repository_comparison(
         ("OLD", "NEW", "OLD", False, 0, "STALE_VALUE"),  # raced UPDATE rowcount zero
     ],
 )
+@pytest.mark.proves("a mismatch, or a concurrent change that makes the conditional update touch no row, is STALE_VALUE")
 def test_guarded_chromaprint_repository_preconditions(
     selected: object | None,
     value: str,
@@ -209,6 +216,7 @@ def test_guarded_chromaprint_repository_preconditions(
 
 @pytest.mark.spec("20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome")
 @pytest.mark.unit
+@pytest.mark.proves("MISSING_LOCATOR (library or song no longer resolves; nothing written)")
 def test_monotonic_scalar_missing_row_is_not_written() -> None:
     """A locator with no row writes nothing and still commits its empty txn."""
     repo, session = _repo_with_scalar_session(selected=None)

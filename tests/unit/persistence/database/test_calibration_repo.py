@@ -34,6 +34,7 @@ class TestCalibrationRepo:
     """Tests for CalibrationRepo CRUD and query methods."""
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
+    @pytest.mark.proves("keyed stably by model, head and label")
     def test_delete_state_3part_identity_removes_only_matching_row(self, pg_session) -> None:
         """delete_state should delete only the row matching the full (model, head, label) identity."""
         _insert_model(pg_session, "ds_multi")
@@ -48,6 +49,7 @@ class TestCalibrationRepo:
         assert remaining[0]["state_data"]["label"] == "rock"
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
+    @pytest.mark.proves("keyed stably by model, head and label")
     def test_set_state_update_3part_identity_only_updates_matching_row(self, pg_session) -> None:
         """set_state should update only the row matching the full (model, head, label) identity."""
         _insert_model(pg_session, "us_multi")
@@ -64,6 +66,7 @@ class TestCalibrationRepo:
         assert other["state_data"]["v"] == 2  # untouched
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
+    @pytest.mark.proves("keyed stably by model, head and label")
     def test_list_states_for_model_scoping(self, pg_session) -> None:
         """list_states_for_model should scope by model, and optionally by head/label."""
         _insert_model(pg_session, "lsfm_model")
@@ -87,6 +90,7 @@ class TestCalibrationRepo:
         assert repo.list_states_for_model("lsfm_model", head_name="head", label="jazz") == []
 
     @pytest.mark.spec("20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr")
+    @pytest.mark.proves("counting is per identity, not model-wide")
     def test_count_calibration_history_database_side(self, pg_session) -> None:
         """count_calibration_history should return the database-side COUNT for one identity."""
         _insert_model(pg_session, "count_model")
@@ -100,6 +104,7 @@ class TestCalibrationRepo:
         assert repo.count_calibration_history("count_model", "head", "rock") == 1
 
     @pytest.mark.spec("20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr")
+    @pytest.mark.proves("trimming keeps the newest N snapshots of one identity and returns how many were removed")
     def test_remove_calibration_history_retention(self, pg_session) -> None:
         """remove_calibration_history should retain the NEWEST keep_count and return #removed."""
         _insert_model(pg_session, "ret_model")
@@ -115,6 +120,7 @@ class TestCalibrationRepo:
         assert [r["created_at"] for r in remaining] == [1004, 1003]
 
     @pytest.mark.spec("20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr")
+    @pytest.mark.proves("N=0 removes all of them")
     def test_remove_calibration_history_zero_deletes_all(self, pg_session) -> None:
         """remove_calibration_history with keep_count=0 should delete all rows for the identity."""
         _insert_model(pg_session, "ret0_model")
@@ -126,6 +132,7 @@ class TestCalibrationRepo:
         assert repo.count_calibration_history("ret0_model", "head", "pop") == 0
 
     @pytest.mark.spec("20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr")
+    @pytest.mark.proves("a negative N is refused")
     def test_remove_calibration_history_negative_raises(self, pg_session) -> None:
         """remove_calibration_history with a negative keep_count should raise ValueError."""
         _insert_model(pg_session, "retneg_model")
@@ -134,6 +141,7 @@ class TestCalibrationRepo:
             repo.remove_calibration_history("retneg_model", "head", "pop", keep_count=-1)
 
     @pytest.mark.spec("20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr")
+    @pytest.mark.proves("listing and latest are scoped to that identity")
     def test_history_snapshot_round_trip_with_output_id(self, pg_session) -> None:
         """add/list/latest should round-trip envelope-carried output_id under head/label scoping."""
         _insert_model(pg_session, "hist_rt")

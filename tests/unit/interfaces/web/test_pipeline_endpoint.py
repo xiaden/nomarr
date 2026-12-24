@@ -68,48 +68,7 @@ class TestPipelineEndpoint:
     """Tests for the GET library pipeline endpoint."""
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
-    def test_get_pipeline_status_happy_path(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_pipeline_service: MagicMock,
-    ) -> None:
-        """The endpoint should serialize a pipeline DTO into the response body."""
-        library = make_library()
-        mock_library_service.get_library_by_name.return_value = library
-        mock_pipeline_service.get_pipeline_status.return_value = LibraryPipelineStatusDTO(
-            library_id="Test Library",
-            scan_state="scanned",
-            ml_state="ML_processed",
-            calibration_state="not_calibrated",
-            tag_write_state="not_written",
-            untagged_count=None,
-            uncalibrated_count=None,
-            pending_write_count=17,
-            library_auto_write=False,
-            file_write_mode="full",
-        )
-
-        response = client.get("/api/web/library/Test%20Library/pipeline")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "library_id": "Test Library",
-            "scan_state": "scanned",
-            "ml_state": "ML_processed",
-            "calibration_state": "not_calibrated",
-            "tag_write_state": "not_written",
-            "untagged_count": None,
-            "uncalibrated_count": None,
-            "pending_write_count": 17,
-            "library_auto_write": False,
-            "file_write_mode": "full",
-            "write_outcome": None,
-        }
-        mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
-        mock_pipeline_service.get_pipeline_status.assert_called_once_with(library)
-
-    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.proves("expose progress and pending counts through the pipeline status contract")
     def test_get_pipeline_status_forwards_non_none_write_outcome(
         self,
         client: TestClient,

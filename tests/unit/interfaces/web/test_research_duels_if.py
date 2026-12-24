@@ -57,15 +57,19 @@ def client(service: MagicMock) -> Iterator[TestClient]:
     yield TestClient(app)
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Neither the method behind a choice nor any tally is shown before the target number of counted votes"
+)
 def test_state_hides_the_result_until_finished(client: TestClient) -> None:
     body = client.get("/api/web/research/duels").json()
     assert body["experiment"]["votes"] == 3 and body["result"] is None and body["open_duel_id"] == "d1"
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
+@pytest.mark.proves("A duel shows a seed and two different songs")
 def test_a_duel_carries_three_playable_songs(client: TestClient, service: MagicMock) -> None:
     card = {"song": SONG, "title": "T", "artist": "A", "album": "L"}
     service.next_duel.return_value = {"id": "d1", "seed": card, "a": card, "b": card}
@@ -74,8 +78,9 @@ def test_a_duel_carries_three_playable_songs(client: TestClient, service: MagicM
     assert body["a"]["file_id"] == encode_song_locator(SONG)
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
+@pytest.mark.proves("both must be answered unless skipped")
 def test_a_vote_passes_both_answers_or_the_skip(client: TestClient, service: MagicMock) -> None:
     assert (
         client.post("/api/web/research/duels/duel/d1/vote", json={"closer": "a", "next": "neither"}).status_code == 200
@@ -85,11 +90,12 @@ def test_a_vote_passes_both_answers_or_the_skip(client: TestClient, service: Mag
     service.vote.assert_called_with("d1", None, None, skip=True)
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("error", "status"), [(ResearchUnavailableError("no index"), 409), (RuntimeError("finished"), 409)]
 )
+@pytest.mark.proves("once the experiment is revealed it has ended and later votes and trials are refused")
 def test_nothing_to_compare_or_a_finished_experiment_is_a_conflict(
     client: TestClient, service: MagicMock, error: Exception, status: int
 ) -> None:
@@ -97,8 +103,9 @@ def test_nothing_to_compare_or_a_finished_experiment_is_a_conflict(
     assert client.get("/api/web/research/duels/duel").status_code == status
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
+@pytest.mark.proves("each answered a, b, both fit or neither fits, or the duel is skipped")
 def test_bad_answers_and_unknown_duels_are_refused(client: TestClient, service: MagicMock) -> None:
     assert client.post("/api/web/research/duels/duel/d1/vote", json={"closer": "same", "next": "a"}).status_code == 422
     service.vote.side_effect = LookupError("No open duel x")

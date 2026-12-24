@@ -54,12 +54,14 @@ def client(service: MagicMock) -> Iterator[TestClient]:
 
 @pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
 @pytest.mark.unit
+@pytest.mark.proves("A mood mix for an unknown mood is refused")
 def test_an_unknown_mood_is_rejected(client: TestClient) -> None:
     assert client.post("/api/web/mood-mix", json={"file_id": TOKEN, "mood": "gloomy"}).status_code == 422
 
 
 @pytest.mark.spec("20261221-073412-a-mood-mix-requested-before-the-mood-index-is-built-answers-503")
 @pytest.mark.unit
+@pytest.mark.proves("is answered 503 with a reason")
 def test_an_unbuilt_index_is_503(client: TestClient, service: MagicMock) -> None:
     service.mix_for_locator.side_effect = MoodMixUnavailableError("The mood mix index is not built yet.")
 
@@ -71,6 +73,7 @@ def test_an_unbuilt_index_is_503(client: TestClient, service: MagicMock) -> None
 
 @pytest.mark.spec("20261221-073412-a-mood-mix-whose-seed-song-is-absent-from-the-mood-index-is-refused")
 @pytest.mark.unit
+@pytest.mark.proves("A seed song absent from the mood index is refused (MoodMixSeedError; 404 at the API).")
 def test_a_seed_missing_from_the_index_is_404(client: TestClient, service: MagicMock) -> None:
     service.mix_for_locator.side_effect = ValueError("The seed has no mood subspace entry yet.")
 

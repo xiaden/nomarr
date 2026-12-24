@@ -37,6 +37,7 @@ class TestSetSongTags:
     @pytest.mark.spec("20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("writes exactly the requested values under that name")
     def test_replaces_requested_tag_name_and_keeps_other_tags(self) -> None:
         mock_db = MagicMock()
         song_identity = _song_identity(1)
@@ -59,6 +60,7 @@ class TestSetSongTags:
     @pytest.mark.spec("20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("an empty value list removes only that name")
     def test_empty_values_remove_only_requested_name(self) -> None:
         mock_db = MagicMock()
         song_identity = _song_identity(1)
@@ -96,6 +98,7 @@ class TestSetSongTagsBatch:
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("avoid duplicate target edges, preserve unaffected relations")
     def test_processes_multiple_entries_per_song_with_single_replace(self) -> None:
         mock_db = MagicMock()
         entries = [
@@ -142,6 +145,7 @@ class TestRelinkTagEdges:
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("curation must relink existing song edges idempotently")
     def test_returns_zero_result_when_source_equals_target(self) -> None:
         mock_db = MagicMock()
         tag = TagRef(name="genre", value="rock", namespace="default")

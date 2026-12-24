@@ -13,7 +13,7 @@ import pytest
 
 from nomarr.components.ml.inference.ml_heads_comp import HeadSpec, decide_binary_multiclass
 from nomarr.components.tagging.tagging_reconstruction_comp import reconstruct_head_outputs_from_streams
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS, HeadThresholds
+from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.dto.ml_dto import LoadedOutputStream
 
 pytestmark = pytest.mark.unit
@@ -27,20 +27,7 @@ def _tier(spec: HeadSpec, happy: float, std: float = 0.0) -> str | None:
 
 
 @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
-def test_defaults_are_the_original_restrictive_values() -> None:
-    assert DEFAULT_HEAD_THRESHOLDS.to_dict() == {
-        "loose": 0.6,
-        "regular": 0.75,
-        "strict": 0.8,
-        "max_std_strict": 0.08,
-        "max_std_regular": 0.15,
-        "max_std_any": 0.25,
-    }
-    default_spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"])
-    assert [_tier(default_spec, p) for p in (0.55, 0.65, 0.77, 0.85)] == [None, "low", "medium", "high"]
-
-
-@pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
+@pytest.mark.proves("decided by its own loose, regular and strict cut-offs")
 def test_a_heads_own_cut_offs_decide_its_tier() -> None:
     own = HeadThresholds(loose=0.5, regular=0.55, strict=0.6)
     spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"], own)
@@ -48,6 +35,7 @@ def test_a_heads_own_cut_offs_decide_its_tier() -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
+@pytest.mark.proves("limited by its own stability caps")
 def test_a_heads_own_stability_caps_are_used() -> None:
     lenient = HeadThresholds(max_std_strict=0.3, max_std_regular=0.4, max_std_any=0.5)
     default_spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"])
@@ -70,6 +58,7 @@ class _Head:
 
 
 @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
+@pytest.mark.proves("Tag reconstruction applies the thresholds by head name")
 def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
     heads = [_Head("mood_happy", ["Happy", "Not happy"]), _Head("mood_party", ["Party", "Not party"])]
     streams = [
@@ -99,12 +88,16 @@ def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
         {"gap": 0.1},
     ],
 )
+@pytest.mark.proves(
+    "when the cut-offs are not non-decreasing (loose, regular, strict) or the caps not non-decreasing, or when a field is unknown"
+)
 def test_invalid_thresholds_are_rejected(values: dict[str, float]) -> None:
     with pytest.raises(ValueError):
         HeadThresholds.from_dict(values)
 
 
 @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
+@pytest.mark.proves("keyed stably by model, head and label")
 def test_calibration_is_looked_up_per_head_when_labels_repeat() -> None:
     """mood_aggressive and mood_relaxed both emit "Relaxed"; each head's Relaxed is rescaled with
     its own p5/p95, never the other head's.

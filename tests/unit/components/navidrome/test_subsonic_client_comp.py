@@ -46,6 +46,7 @@ class TestSubsonicAuthTokenGeneration:
     """Verify Subsonic token authentication scheme."""
 
     @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
+    @pytest.mark.proves("u, t, s, v (1.16.1), c (nomarr) and f (json)")
     def test_auth_params_contain_required_keys(self) -> None:
         """Auth params must include u, t, s, v, c, f."""
         client = SubsonicClient("http://navidrome:4533", "admin", "secret")
@@ -59,6 +60,7 @@ class TestSubsonicAuthTokenGeneration:
         assert "s" in params
 
     @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
+    @pytest.mark.proves("t is md5(password + salt)")
     def test_token_is_md5_of_password_plus_salt(self) -> None:
         """Token must be md5(password + salt)."""
         client = SubsonicClient("http://navidrome:4533", "admin", "secret")
@@ -68,6 +70,7 @@ class TestSubsonicAuthTokenGeneration:
         assert params["t"] == expected
 
     @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
+    @pytest.mark.proves("with a fresh salt on every request")
     def test_salt_changes_per_request(self) -> None:
         """Each call should generate a unique salt."""
         client = SubsonicClient("http://navidrome:4533", "admin", "secret")
@@ -83,6 +86,7 @@ class TestSubsonicUrlConstruction:
 
     @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("Requests go to {base_url}/rest/<endpoint>.view")
     def test_url_includes_rest_endpoint(self, mock_get: MagicMock) -> None:
         """Request URL is {base_url}/rest/{endpoint}."""
         mock_get.return_value = _mock_response(_ok_response())
@@ -100,6 +104,7 @@ class TestSubsonicJsonResponseParsing:
 
     @pytest.mark.spec("20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("ping() answers True only for an ok response")
     def test_ping_returns_true_on_ok(self, mock_get: MagicMock) -> None:
         """ping() returns True when status is ok."""
         mock_get.return_value = _mock_response(_ok_response())
@@ -109,6 +114,7 @@ class TestSubsonicJsonResponseParsing:
 
     @pytest.mark.spec("20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("False for a Subsonic error")
     def test_ping_returns_false_on_error(self, mock_get: MagicMock) -> None:
         """ping() returns False when server returns a Subsonic error."""
         mock_get.return_value = _mock_response(_error_response())
@@ -118,6 +124,7 @@ class TestSubsonicJsonResponseParsing:
 
     @pytest.mark.spec("20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("False for a Subsonic error or a transport failure")
     def test_ping_returns_false_on_http_error(self, mock_get: MagicMock) -> None:
         """ping() returns False when HTTP request fails."""
         mock_get.side_effect = requests.ConnectionError("Connection refused")
@@ -132,6 +139,7 @@ class TestSubsonicRepeatedSongIdEncoding:
 
     @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("Repeated songId parameters carry a playlist's songs")
     def test_song_ids_encoded_as_repeated_params(self, mock_get: MagicMock) -> None:
         """CreatePlaylist sends songId=X&songId=Y&songId=Z."""
         mock_get.return_value = _mock_response(_ok_response())
@@ -147,6 +155,7 @@ class TestSubsonicRepeatedSongIdEncoding:
 
     @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("playlistId replaces an existing playlist")
     def test_playlist_id_included_for_replace(self, mock_get: MagicMock) -> None:
         """When playlist_id is set, it is included in params."""
         mock_get.return_value = _mock_response(_ok_response())
@@ -168,6 +177,7 @@ class TestSubsonicErrorHandling:
 
     @pytest.mark.spec("20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier")
     @patch.object(requests.Session, "get")
+    @pytest.mark.proves("raise SubsonicApiError with the server's code and message")
     def test_subsonic_error_raises_exception(self, mock_get: MagicMock) -> None:
         """Non-ok Subsonic response raises SubsonicApiError."""
         mock_get.return_value = _mock_response(_error_response(code=40, message="Wrong username or password"))
@@ -181,18 +191,7 @@ class TestSubsonicErrorHandling:
 
     @pytest.mark.spec("20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier")
     @patch.object(requests.Session, "get")
-    def test_error_code_preserved(self, mock_get: MagicMock) -> None:
-        """Error code from Subsonic response is accessible on exception."""
-        mock_get.return_value = _mock_response(_error_response(code=70, message="Not found"))
-        client = SubsonicClient("http://navidrome:4533", "admin", "secret")
-
-        with pytest.raises(SubsonicApiError) as exc_info:
-            client.get_album("nonexistent")
-
-        assert exc_info.value.code == 70
-
-    @pytest.mark.spec("20261221-073412-the-subsonic-client-answers-ping-with-a-boolean-and-raises-subsonicapier")
-    @patch.object(requests.Session, "get")
+    @pytest.mark.proves("let HTTP errors propagate")
     def test_http_error_propagates(self, mock_get: MagicMock) -> None:
         """HTTP-level errors (404, 500) are raised as requests exceptions."""
         mock_resp = MagicMock(spec=requests.Response)

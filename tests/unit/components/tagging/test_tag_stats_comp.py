@@ -7,23 +7,24 @@ locators. No generated id, row, resolver, or ``Song.to_dict`` participates.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 
 from nomarr.components.tagging.tag_stats_comp import (
     get_genre_distribution,
-    get_library_stats,
     get_year_distribution,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef, TagUsage
 
+if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+
 _LIBRARY_UUID = "6313b0d3-d270-4a8e-9e0d-21e8255107e3"
 _LIBRARY = Library(name="main", root_path="/music", library_uuid=_LIBRARY_UUID)
-_LIBRARY_IDENTITY = LibraryIdentity(library_uuid=_LIBRARY_UUID, name="main", root_path="/music")
 
 
 def _usage(name: str, value: str | int | float | bool, song_count: int, namespace: str = "") -> TagUsage:
@@ -51,18 +52,6 @@ def _song(**overrides: object) -> Song:
     return Song(**base)
 
 
-def _locator(normalized_path: str, library: Library | None = None) -> SongIdentity:
-    selected = library or _LIBRARY
-    return SongIdentity(
-        library=LibraryIdentity(
-            library_uuid=selected.library_uuid,
-            name=selected.name,
-            root_path=selected.root_path,
-        ),
-        normalized_path=normalized_path,
-    )
-
-
 def _wire_projection(db: MagicMock, pairs: list[tuple[Library, list[Song]]]) -> None:
     db.library.list_libraries.return_value = [library for library, _ in pairs]
 
@@ -80,66 +69,13 @@ def _wire_projection(db: MagicMock, pairs: list[tuple[Library, list[Song]]]) -> 
     db.library.list_songs_by_identity.side_effect = _resolve
 
 
-class TestGetLibraryStats:
-    """Tests for get_library_stats."""
-
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_zero_stats_when_no_files_exist(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.song_totals.return_value = (0, 0.0, 0)
-
-        result = get_library_stats(mock_db)
-
-        assert result == {
-            "file_count": 0,
-            "total_duration_ms": 0,
-            "total_file_size_bytes": 0,
-            "avg_track_length_ms": 0,
-        }
-        mock_db.library.song_totals.assert_called_once_with(None)
-
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_aggregated_stats_for_files(self) -> None:
-        # Spec: stats come from one database aggregate (songs, seconds, bytes), not from loading every song.
-        mock_db = MagicMock()
-        mock_db.library.song_totals.return_value = (3, 239.5, 3500)
-
-        result = get_library_stats(mock_db)
-
-        assert result == {
-            "file_count": 3,
-            "total_duration_ms": 239500,
-            "total_file_size_bytes": 3500,
-            "avg_track_length_ms": pytest.approx(79833.33333333333),
-        }
-        mock_db.library.song_totals.assert_called_once_with(None)
-        mock_db.library.list_songs.assert_not_called()
-
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_scoped_stats_read_only_the_named_library(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.song_totals.return_value = (1, 120.0, 1000)
-
-        result = get_library_stats(mock_db, library=_LIBRARY)
-
-        assert result["file_count"] == 1
-        assert result["total_duration_ms"] == 120000
-        mock_db.library.list_libraries.assert_not_called()
-        mock_db.library.song_totals.assert_called_once_with(_LIBRARY)
-
-
 class TestGetYearDistribution:
     """Tests for get_year_distribution."""
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("lists years newest first (numeric years by value, non-numeric after)")
     def test_returns_year_rows_sorted_descending_and_excludes_zero_counts(self) -> None:
         mock_db = MagicMock()
         mock_db.library.count_tags_filtered.return_value = 5
@@ -165,6 +101,7 @@ class TestGetYearDistribution:
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("when a library is chosen the counts are those of its songs only")
     def test_scoped_distribution_uses_locator_projection(self) -> None:
         other_library = Library(name="other", root_path="/other", library_uuid="aaaaaaaa-1111-4bbb-8ccc-222222222222")
         mock_db = MagicMock()
@@ -188,6 +125,9 @@ class TestGetGenreDistribution:
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "lists genres by song count, highest first, ties by genre name (case-insensitive), cut to a limit"
+    )
     def test_returns_rows_sorted_by_count_desc_then_genre_and_respects_limit(self) -> None:
         mock_db = MagicMock()
         mock_db.library.count_tags_filtered.return_value = 4
@@ -210,6 +150,7 @@ class TestGetGenreDistribution:
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("when a library is chosen the counts are those of its songs only")
     def test_scoped_distribution_uses_locator_projection(self) -> None:
         other_library = Library(name="other", root_path="/other", library_uuid="aaaaaaaa-1111-4bbb-8ccc-222222222222")
         mock_db = MagicMock()

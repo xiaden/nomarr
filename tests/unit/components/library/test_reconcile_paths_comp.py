@@ -48,6 +48,9 @@ def _serve_pages(db: MagicMock, rows: list[Song], cursors: list[str | None] | No
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "paths read back from the database, which are checked again against the current root because a root can change after a row was stored"
+)
 def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     """Rows shifted into a page by deletion must still be reconciled."""
     db = MagicMock()
@@ -82,7 +85,7 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
     assert [row.path for row in rows] == ["/valid"]
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize(
@@ -131,6 +134,7 @@ def test_delete_policy_deletes_only_config_semantic_invalid_rows() -> None:
         ),
     ],
 )
+@pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
 def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(library_path: SimpleNamespace) -> None:
     """Filesystem facts and legacy not-found statuses never authorize deletion.
 

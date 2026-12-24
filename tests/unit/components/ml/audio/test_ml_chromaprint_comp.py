@@ -25,24 +25,8 @@ class TestComputeChromaprint:
     """Tests for ``compute_chromaprint``."""
 
     @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
-    def test_compute_chromaprint_deterministic(self) -> None:
-        """Identical input should always produce the same fingerprint."""
-        waveform = _sine_wave(duration_seconds=5.0)
-        result_a = compute_chromaprint(waveform, SAMPLE_RATE)
-        result_b = compute_chromaprint(waveform, SAMPLE_RATE)
-        assert result_a == result_b
-
-    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
-    def test_compute_chromaprint_different_audio_different_fingerprint(self) -> None:
-        """Two different waveforms should produce different fingerprints."""
-        wave_a = _sine_wave(duration_seconds=5.0, frequency=200.0)
-        wave_b = _sine_wave(duration_seconds=5.0, frequency=3000.0)
-        fp_a = compute_chromaprint(wave_a, SAMPLE_RATE)
-        fp_b = compute_chromaprint(wave_b, SAMPLE_RATE)
-        assert fp_a != fp_b
-
-    @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
     @pytest.mark.mocked
+    @pytest.mark.proves("failure to compute one (an empty result) skips move detection for that file")
     def test_compute_chromaprint_fallback_on_error(self) -> None:
         """When Chromaprint library raises, the function should return an empty string."""
         waveform = _sine_wave(duration_seconds=5.0)

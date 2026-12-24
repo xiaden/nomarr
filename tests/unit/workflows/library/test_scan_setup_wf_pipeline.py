@@ -19,6 +19,7 @@ def _make_library() -> Library:
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("scans wait for admitted tag writes")
 def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> None:
     mock_db = MagicMock()
     library = _make_library()

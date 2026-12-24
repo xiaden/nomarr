@@ -34,6 +34,7 @@ class TestCheckNvidiaGpuCapability:
     """Tests for check_nvidia_gpu_capability()."""
 
     @pytest.mark.spec("20261221-073411-a-process-is-gpu-capable-only-if-nvidia-smi-answers-within-5-seconds")
+    @pytest.mark.proves("A process is GPU-capable only if nvidia-smi runs and answers")
     def test_returns_true_when_nvidia_smi_succeeds(self):
         """GPU is capable when nvidia-smi returns GPU name."""
         mock_result = MagicMock()
@@ -46,6 +47,7 @@ class TestCheckNvidiaGpuCapability:
         assert result is True
 
     @pytest.mark.spec("20261221-073411-a-process-is-gpu-capable-only-if-nvidia-smi-answers-within-5-seconds")
+    @pytest.mark.proves("a missing binary, timeout or failed call means not capable")
     def test_returns_false_when_nvidia_smi_not_found(self):
         """GPU not capable when nvidia-smi binary is missing."""
         with patch("subprocess.run", side_effect=FileNotFoundError):
@@ -54,6 +56,7 @@ class TestCheckNvidiaGpuCapability:
         assert result is False
 
     @pytest.mark.spec("20261221-073411-a-process-is-gpu-capable-only-if-nvidia-smi-answers-within-5-seconds")
+    @pytest.mark.proves("a missing binary, timeout or failed call means not capable")
     def test_returns_false_when_nvidia_smi_times_out(self):
         """GPU not capable when nvidia-smi times out (driver wedged)."""
         with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("nvidia-smi", 5)):
@@ -62,6 +65,7 @@ class TestCheckNvidiaGpuCapability:
         assert result is False
 
     @pytest.mark.spec("20261221-073411-a-process-is-gpu-capable-only-if-nvidia-smi-answers-within-5-seconds")
+    @pytest.mark.proves("a missing binary, timeout or failed call means not capable")
     def test_returns_false_when_nvidia_smi_fails(self):
         """GPU not capable when nvidia-smi returns error."""
         with patch(
@@ -73,6 +77,7 @@ class TestCheckNvidiaGpuCapability:
         assert result is False
 
     @pytest.mark.spec("20261221-073411-a-process-is-gpu-capable-only-if-nvidia-smi-answers-within-5-seconds")
+    @pytest.mark.proves("checked once and cached")
     def test_caches_result(self):
         """Result is cached after first call."""
         mock_result = MagicMock()

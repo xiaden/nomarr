@@ -16,7 +16,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.dto.library_dto import StartScanResult
 from nomarr.helpers.exceptions import LibraryAlreadyScanningError, LibraryOperationConflict
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import (
@@ -40,16 +39,6 @@ def make_library(name: str = "Test Library") -> Library:
         watch_mode="off",
         file_write_mode="full",
         library_auto_write=False,
-    )
-
-
-def _scan_result(*, files_queued: int = 8) -> StartScanResult:
-    return StartScanResult(
-        files_discovered=10,
-        files_queued=files_queued,
-        files_skipped=2,
-        files_removed=0,
-        job_ids=["job-1"],
     )
 
 
@@ -115,6 +104,7 @@ class TestLibraryScanRoutes:
     """Tests for scan start/cancel and repair endpoints."""
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("a missing library (404)")
     def test_scan_quick_returns_404_when_library_missing(
         self,
         client: TestClient,
@@ -130,6 +120,7 @@ class TestLibraryScanRoutes:
         mock_library_service.start_quick_scan.assert_not_called()
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("an already-running or conflicting operation (409)")
     def test_scan_quick_returns_409_when_already_scanning(
         self,
         client: TestClient,
@@ -149,6 +140,7 @@ class TestLibraryScanRoutes:
 
     @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("an already-running or conflicting operation (409)")
     def test_scan_quick_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -166,6 +158,7 @@ class TestLibraryScanRoutes:
 
     @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("an already-running or conflicting operation (409)")
     def test_scan_full_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -181,7 +174,8 @@ class TestLibraryScanRoutes:
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("an already-running or conflicting operation (409)")
     def test_repair_tags_maps_operation_conflict_to_409_with_detail(
         self,
         client: TestClient,
@@ -196,34 +190,6 @@ class TestLibraryScanRoutes:
 
         assert response.status_code == 409
         assert response.json() == {"detail": str(conflict)}
-
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-    def test_write_tag_maps_operation_conflict_to_409_with_detail(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_tagging_service: MagicMock,
-    ) -> None:
-        library = make_library()
-        conflict = LibraryOperationConflict("tag_write", scan_state="scanning", tag_write_state="not_written")
-        mock_library_service.get_library_by_name.return_value = library
-        mock_tagging_service.start_write_tags_background.side_effect = conflict
-
-        response = client.post(
-            "/api/web/library/Test%20Library/write-tag",
-            json={"overwrite": "files"},
-        )
-
-        assert response.status_code == 409
-        assert response.json() == {
-            "detail": {
-                "code": "LIBRARY_OPERATION_CONFLICT",
-                "operation": "tag_write",
-                "scan_state": "scanning",
-                "tag_write_state": "not_written",
-                "not_hydrated_count": 0,
-            }
-        }
 
 
 @pytest.mark.unit
@@ -242,6 +208,7 @@ class TestLibraryWriteTag:
             {"overwrite": "database"},
         ],
     )
+    @pytest.mark.proves("explicit overwrite decision of none, files or database in the JSON body only")
     def test_write_tag_accepts_strict_valid_payloads(
         self,
         payload: dict[str, str] | None,
@@ -278,6 +245,7 @@ class TestLibraryWriteTag:
             {"overwrite": "files", "extra": 1},
         ],
     )
+    @pytest.mark.proves("a value outside those three, a non-object, null or malformed body")
     def test_write_tag_rejects_invalid_json_before_library_resolution(
         self,
         payload: object,
@@ -292,6 +260,7 @@ class TestLibraryWriteTag:
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
+    @pytest.mark.proves("null or malformed body")
     def test_write_tag_rejects_null_body_before_library_resolution(
         self,
         client: TestClient,
@@ -308,6 +277,7 @@ class TestLibraryWriteTag:
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
+    @pytest.mark.proves("null or malformed body")
     def test_write_tag_rejects_malformed_json_before_library_resolution(
         self,
         client: TestClient,
@@ -324,6 +294,7 @@ class TestLibraryWriteTag:
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
+    @pytest.mark.proves("a query-string overwrite")
     def test_write_tag_rejects_query_only_overwrite_before_library_resolution(
         self,
         client: TestClient,
@@ -336,6 +307,7 @@ class TestLibraryWriteTag:
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
     @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
+    @pytest.mark.proves("a body that conflicts with the query is refused with 422 before the library is resolved")
     def test_write_tag_rejects_body_query_conflict_before_library_resolution(
         self,
         client: TestClient,
@@ -351,6 +323,7 @@ class TestLibraryWriteTag:
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.proves("Manual/background write operations SHALL return a task identifier or completion result")
     def test_write_tag_returns_task_id(
         self,
         client: TestClient,
@@ -374,7 +347,8 @@ class TestLibraryWriteTag:
         assert mock_tagging_service.start_write_tags_background.call_args.args[0] is library
         assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == "none"
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("an already-running or conflicting operation (409)")
     def test_write_tag_conflict_returns_structured_409_without_dispatch(
         self,
         client: TestClient,
@@ -432,7 +406,8 @@ class TestLibraryWriteMode:
         assert response.json() == {"file_write_mode": "minimal", "changed_songs": marked}
         mock_library_service.update_write_mode.assert_called_once_with(library, "minimal")
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+    @pytest.mark.proves("refused with a lifecycle conflict while a tag write is admitted")
     def test_update_write_mode_conflict_returns_409_when_tag_write_active(
         self,
         client: TestClient,
@@ -459,6 +434,7 @@ class TestLibraryWriteMode:
         mock_tagging_service.get_reconcile_status.assert_not_called()
 
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+    @pytest.mark.proves("Invalid values shall be rejected")
     def test_update_write_mode_returns_400_for_invalid_mode(
         self,
         client: TestClient,

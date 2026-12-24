@@ -57,6 +57,7 @@ class TestConfigEndpoints:
     """Test config interface endpoints."""
 
     @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("a web change to any other key is refused with 400 and writes nothing")
     def test_update_config_returns_400_for_non_editable_key(
         self,
         client: TestClient,

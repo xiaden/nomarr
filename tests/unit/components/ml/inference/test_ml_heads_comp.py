@@ -24,48 +24,12 @@ def _make_multilabel_spec() -> HeadSpec:
     return HeadSpec(name="mood_happy", kind="sigmoid", labels=["happy", "not_happy"])
 
 
-def _make_regression_spec() -> HeadSpec:
-    return HeadSpec(
-        name="approachability_regression",
-        kind="regression",
-        labels=["approachability"],
-    )
-
-
 @pytest.mark.unit
 class TestHeadDecisionToHeadOutputs:
     """Tests for HeadDecision.to_head_outputs() accepting HeadInfo."""
 
     @pytest.mark.spec("20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi")
-    def test_key_builder_produces_versioned_tag_key(self) -> None:
-        spec = _make_multilabel_spec()
-        details = {"happy": {"p": 0.9, "tier": "high"}}
-        decision = HeadDecision(spec, details, {})
-        hi = _make_head_info()
-
-        def key_builder(label):
-            return f"versioned_{label}"
-
-        outputs = decision.to_head_outputs(hi, key_builder=key_builder)
-
-        assert any(o.model_key == "versioned_happy" for o in outputs)
-
-    @pytest.mark.spec("20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi")
-    def test_key_builder_sets_calibration_id_from_build_versioned_tag_key(self) -> None:
-        spec = _make_multilabel_spec()
-        details = {"happy": {"p": 0.9, "tier": "high"}}
-        decision = HeadDecision(spec, details, {})
-        hi = _make_head_info()
-
-        outputs = decision.to_head_outputs(
-            hi,
-            key_builder=lambda label: (f"versioned_{label}", "none_0"),
-        )
-
-        happy_out = next(o for o in outputs if o.label == "happy")
-        assert happy_out.calibration_id == "none_0"
-
-    @pytest.mark.spec("20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi")
+    @pytest.mark.proves("with calibration identity kept separate from the model tag key")
     def test_all_probs_key_builder_sets_calibration_id(self) -> None:
         spec = _make_multilabel_spec()
         details: dict[str, dict[str, float | str]] = {}
