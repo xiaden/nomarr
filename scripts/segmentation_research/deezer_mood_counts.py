@@ -1,9 +1,10 @@
 """Count, per mood search term, how many Deezer playlists each library recording appears in.
 
-Mood ground truth from playlists people made for a mood: playlists matching a search term are matched to the
-library by artist and title, and the matches are counted per term. Deezer's developer terms (27 Oct 2026,
-III.4) forbid a local copy of its Content, which includes metadata, so nothing of Deezer's is stored: each
-playlist's tracks are matched to the library in memory and dropped. What is kept is about the library only:
+Mood ground truth from playlists people made for a mood: playlists matching a search term are
+matched to the library by artist and title, and the matches are counted per term. Deezer's developer
+terms (27 Oct 2026, III.4) forbid a local copy of its Content, which includes metadata, so nothing
+of Deezer's is stored: each playlist's tracks are matched to the library in memory and dropped. What
+is kept is about the library only:
 
 - ``song_counts``: per term, per library recording, the number of that term's playlists it is in;
 - ``playlists``: per term, a one-way hash of each playlist read (to skip it on a rerun), its
@@ -51,8 +52,8 @@ TERMS: dict[str, str] = {
     "angry": "aggressive", "rage": "aggressive", "aggressive": "aggressive", "workout": "aggressive",
     "dance": "danceable", "dance hits": "danceable",
 }  # fmt: skip
-# Genre-paired terms reach the library's other genres: the library's largest genres, each with one word per
-# mood, phrased as playlists are named ("sad country").
+# Genre-paired terms reach the library's other genres: the library's largest genres, each with one
+# word per mood, phrased as playlists are named ("sad country").
 GENRES = (
     "rock", "metal", "country", "folk", "indie", "punk", "hip hop",
     "electronic", "blues", "jazz", "r&b", "classic rock",

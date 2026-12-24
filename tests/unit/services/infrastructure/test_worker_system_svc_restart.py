@@ -379,9 +379,10 @@ class TestAddRemoveWorkers:
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_scaling_down_does_not_bring_the_removed_workers_back(self, worker_service):
-        """Spec: lowering tagger_worker_count must leave fewer workers running. Each stopped worker's exit
-        reaches the health monitor as a death; a restart scheduled for it would swap a new worker into the
-        pool, and remove_workers would fail with "list.remove(x): x not in list".
+        """Spec: lowering tagger_worker_count must leave fewer workers running. Each stopped
+        worker's exit reaches the health monitor as a death; a restart scheduled for it would swap a
+        new worker into the pool, and remove_workers would fail with "list.remove(x): x not in
+        list".
         """
         mock_workers = [MagicMock() for _ in range(4)]
         for i, mw in enumerate(mock_workers):

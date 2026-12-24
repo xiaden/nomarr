@@ -1,10 +1,12 @@
 """Blind playlist comparison: what a trial contains and when the result may be seen.
 
-Requirements proven here: - both playlists come from one seed and follow the same rules (seed left out, each
-recording   once, equal length, no cap per artist); only the similarity differs; - the listener never sees
-which side is which; the mapping is stored with the trial; - the result stays hidden until the number of votes
-fixed at the start is reached, or the   experiment is revealed early, which ends it; - a new experiment keeps
-the previous result in history.
+Requirements proven here:
+- both playlists come from one seed and follow the same rules (seed left out, each recording
+  once, equal length, no cap per artist); only the similarity differs;
+- the listener never sees which side is which; the mapping is stored with the trial;
+- the result stays hidden until the number of votes fixed at the start is reached, or the
+  experiment is revealed early, which ends it;
+- a new experiment keeps the previous result in history.
 """
 
 from __future__ import annotations
@@ -175,8 +177,8 @@ def test_an_experiment_with_only_skips_leaves_no_history() -> None:
 @pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
 def test_an_open_trial_whose_songs_are_gone_is_replaced_and_votes_are_kept() -> None:
-    """An open trial from before a library was created anew points at songs that no longer exist, so none of
-    them can be played.
+    """An open trial from before a library was created anew points at songs that no longer exist, so
+    none of them can be played.
 
     An open trial has no vote, so it is replaced by a playable one. Voted trials stay as they
     are: they are the experiment's result.

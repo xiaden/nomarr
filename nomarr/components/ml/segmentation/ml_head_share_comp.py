@@ -1,8 +1,8 @@
 """How much of a song a head's label covers: "this song is 40% happy".
 
-The aim is a scalar per head, such as "this song is 38% happy", that is more accurate than one score for the
-whole song. Heads segment differently from the embedding, and some (the male/female singer head) need no
-segmentation, so each head is measured on its own.
+The aim is a scalar per head, such as "this song is 38% happy", that is more accurate than one score
+for the whole song. Heads segment differently from the embedding, and some (the male/female singer
+head) need no segmentation, so each head is measured on its own.
 
 Measured on 4,000 songs (scripts/segmentation_research/measure_heads.py, 2026-11-16):
 - most heads follow the embedding's sections, so they are cut with them ("embedding");
@@ -16,8 +16,9 @@ A section's score is the trimmed mean of its audible patches' calibrated scores.
 is the part of the song's audible duration (or, for gender, of its sung duration) whose
 score reaches the head's "regular" cut-off. Silent patches never count.
 
-Research only: the shares are not written as tags. They repeat the mood tiers wherever a tier speaks, and the
-cut-off they read against is unvalidated. The mood index and the research scripts still read them.
+Research only: the shares are not written as tags. They repeat the mood tiers wherever a tier
+speaks, and the cut-off they read against is unvalidated. The mood index and the research scripts
+still read them.
 """
 
 from __future__ import annotations

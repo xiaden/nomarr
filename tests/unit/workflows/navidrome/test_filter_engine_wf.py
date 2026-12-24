@@ -252,9 +252,7 @@ class TestFilterExecutionWithNestedGroups:
 @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
 @pytest.mark.unit
 class TestResolveTagKey:
-    """Playlist rules name a tag by its file name or Navidrome field; the engine queries the stored keys.
-
-    """
+    """Playlist rules name a tag by its file name or Navidrome field; the engine queries the stored keys."""
 
     _HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
 

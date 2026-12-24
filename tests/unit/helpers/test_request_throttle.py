@@ -56,8 +56,9 @@ def test_trusted_proxies_parsing() -> None:
     assert trusted_proxies("") == []
 
 
-# Spec: with two chained proxies (a tunnel in front of a reverse proxy) and both networks trusted, the client
-# is the address the outer one put in X-Forwarded-For, and a spoofed leftmost entry does not change it.
+# Spec: with two chained proxies (a tunnel in front of a reverse proxy) and both networks trusted,
+# the client is the address the outer one put in X-Forwarded-For, and a spoofed leftmost entry does
+# not change it.
 @pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
 def test_two_trusted_proxy_hops_resolve_to_the_real_client() -> None:
     proxies = trusted_proxies("172.18.0.0/16,172.19.0.0/16")

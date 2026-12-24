@@ -41,7 +41,6 @@ def _pipeline(bts: object | None = None, on_tags_written: MagicMock | None = Non
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
 def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
-    """See the record this names."""
     bts = MagicMock()
     bts.start_task.side_effect = RuntimeError("runner unavailable")
     pipeline = _pipeline(bts)
@@ -62,7 +61,6 @@ def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
 @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
 @pytest.mark.unit
 def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> None:
-    """See the record this names."""
     tags_written = MagicMock()
     pipeline = _pipeline(on_tags_written=tags_written)
     drained = WriteTagsResult(processed=3, remaining=0, failed=0, outcome="complete")
@@ -102,7 +100,6 @@ def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.unit
 def test_clearing_calibration_is_refused_while_apply_runs() -> None:
-    """See the record this names."""
     pipeline = MagicMock()
     pipeline.is_calibration_generation_running.return_value = False
     pipeline.is_calibration_apply_running.return_value = True
@@ -120,7 +117,6 @@ def test_clearing_calibration_is_refused_while_apply_runs() -> None:
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
 def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
-    """See the record this names."""
     from nomarr.services.file_watcher_svc import FileWatcherService
 
     watcher = FileWatcherService(db=MagicMock(), pipeline=MagicMock())
@@ -199,7 +195,6 @@ def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.unit
 def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
-    """See the record this names."""
     from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
     from nomarr.helpers.exceptions import LibraryOperationConflict
 

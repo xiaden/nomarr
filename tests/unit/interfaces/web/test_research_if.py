@@ -40,7 +40,6 @@ def client(services: dict[str, MagicMock]) -> Iterator[TestClient]:
     "deletes the Compare, Duels and Moods experiments with their votes, results and history, and answers 204."
 )
 def test_clearing_research_clears_compare_duels_and_moods(client: TestClient, services: dict[str, MagicMock]) -> None:
-    """See the record this names."""
     response = client.post("/api/web/research/clear")
 
     assert response.status_code == 204

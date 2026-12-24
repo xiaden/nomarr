@@ -82,8 +82,8 @@ class TestComputeBackboneEmbeddings:
 @pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
 @pytest.mark.unit
 def test_backbones_with_the_same_mel_settings_share_one_spectrogram(_stub_spectrogram) -> None:
-    """effnet and musicnn use identical mel settings (only patch size differs), so each song's spectrogram is
-    computed once, not twice.
+    """effnet and musicnn use identical mel settings (only patch size differs), so each song's
+    spectrogram is computed once, not twice.
     """
     effnet = _make_model_mock(np.ones((2, 3), dtype=np.float32), "effnet")
     musicnn = _make_model_mock(np.ones((2, 3), dtype=np.float32), "musicnn")

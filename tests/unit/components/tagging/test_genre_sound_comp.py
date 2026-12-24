@@ -100,8 +100,8 @@ def test_small_values_fewest_songs_first_with_voter_suggestions() -> None:
     assert artcore.families == (("Electronic", 3),)
 
 
-# Spec: a small genre lists its songs, each with what its own sound-alikes tell, so songs can be played and
-# fixed one by one; a song not in the index is listed with no voters.
+# Spec: a small genre lists its songs, each with what its own sound-alikes tell, so songs can be
+# played and fixed one by one; a song not in the index is listed with no voters.
 @pytest.mark.spec("20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen")
 @pytest.mark.unit
 def test_small_values_list_each_song_with_its_own_voters() -> None:
@@ -130,7 +130,8 @@ def test_small_values_list_each_song_with_its_own_voters() -> None:
     assert artcore.members[1].telling == ()
 
 
-# Spec: a kept small genre stops being listed and the kept view lists only it, so it can be listed again.
+# Spec: a kept small genre stops being listed and the kept view lists only it, so it can be listed
+# again.
 @pytest.mark.spec("20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen")
 @pytest.mark.unit
 def test_small_values_include_filters_before_paging() -> None:
@@ -286,8 +287,8 @@ def test_albums_rank_by_mean_surprise_not_album_size() -> None:
     assert (albums[1].shared[0].votes, albums[1].shared[0].voters) == (320, 400)  # support stays summed
 
 
-# Spec: the genre popover shows the songs most typical of a genre: those carrying it whose sound-alikes carry
-# it most, one per artist.
+# Spec: the genre popover shows the songs most typical of a genre: those carrying it whose
+# sound-alikes carry it most, one per artist.
 @pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
 @pytest.mark.unit
 def test_examples_are_the_songs_whose_voters_carry_the_genre_most() -> None:
@@ -310,9 +311,10 @@ def test_telling_values_stay_finite_when_the_chance_underflows() -> None:
     assert told[0].surprise == 300.0
 
 
-# Spec: unanimous fixes list before stronger non-unanimous ones, whatever the number of songs: a remove fix
-# with 0 of N voters or an add fix with N of N sorts ahead of every other fix, for albums, shared fixes, songs
-# and the fixes inside a song; a shared fix is unanimous only when every song in it is.
+# Spec: unanimous fixes list before stronger non-unanimous ones, whatever the number of songs: a
+# remove fix with 0 of N voters or an add fix with N of N sorts ahead of every other fix, for
+# albums, shared fixes, songs and the fixes inside a song; a shared fix is unanimous only when every
+# song in it is.
 @pytest.mark.spec("20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides")
 @pytest.mark.unit
 def test_unanimous_fixes_list_before_stronger_non_unanimous_ones() -> None:
@@ -344,8 +346,8 @@ def test_unanimous_fixes_list_before_stronger_non_unanimous_ones() -> None:
     assert [(f.genre, f.votes) for f in mixed.shared] == [("Folk", 3)]  # 0 + 3 votes: not every song unanimous
 
 
-# Spec: unanimous needs the full voter count: 0 of 3 is too few voters to be sure, so it does not jump ahead
-# of 1 of 60; a shared fix is unanimous only when each of its songs had the full count.
+# Spec: unanimous needs the full voter count: 0 of 3 is too few voters to be sure, so it does not
+# jump ahead of 1 of 60; a shared fix is unanimous only when each of its songs had the full count.
 @pytest.mark.spec("20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides")
 @pytest.mark.unit
 def test_unanimous_needs_the_full_voter_count() -> None:

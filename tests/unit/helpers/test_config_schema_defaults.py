@@ -1,7 +1,7 @@
 """Spec: the default personal-playlist backbone names a backbone Nomarr stores.
 
-A default ``pp_backbone_id`` that matches no stored embedding backbone ("effnet-discogs"; they are keyed
-"effnet" / "musicnn") makes personal playlists return no_data.
+A default ``pp_backbone_id`` that matches no stored embedding backbone ("effnet-discogs"; they are
+keyed "effnet" / "musicnn") makes personal playlists return no_data.
 
 | Requirement | Test |
 |---|---|

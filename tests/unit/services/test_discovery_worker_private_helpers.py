@@ -344,7 +344,8 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    # Releasing a crashed file without a mark re-claims it at once, ~750 retries an hour per undecodable file.
+    # Releasing a crashed file without a mark re-claims it at once, ~750 retries an hour per
+    # undecodable file.
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
     @pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
     @pytest.mark.unit
@@ -520,8 +521,8 @@ class TestExecuteDeferredWrites:
     @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
     @pytest.mark.parametrize("with_outputs", [True, False])
     def test_new_outputs_send_the_song_back_to_calibration(self, with_outputs: bool) -> None:
-        """A re-analysed song that stays calibrated is skipped by apply, and keeps tags decided from its
-        replaced outputs.
+        """A re-analysed song that stays calibrated is skipped by apply, and keeps tags decided from
+        its replaced outputs.
 
         Saving a song's model outputs moves it calibrated -> not_calibrated so apply decides
         its moods and shares again; a write that saves no outputs leaves calibration alone.
@@ -1038,8 +1039,8 @@ class TestWorkerThreadEnv:
 # ---------------------------------------------------------------------------
 # Where a worker's time goes, in the progress line
 #
-# Spec: each minute line reports the per-song average of waiting for the decode, the analysis, waiting for the
-# previous write, and the write itself.
+# Spec: each minute line reports the per-song average of waiting for the
+# decode, the analysis, waiting for the previous write, and the write itself.
 # ---------------------------------------------------------------------------
 
 
@@ -1049,8 +1050,8 @@ class TestWorkerThreadEnv:
     ("raw", "expected"), [(None, None), ("", None), ("0", 0), ("-30", -20), ("25", 19), ("x", None)]
 )
 def test_io_thread_nice_comes_from_the_environment(monkeypatch, raw, expected) -> None:
-    """The decode and write threads take NOMARR_IO_THREAD_NICE when set (clamped to Linux's range), else
-    inherit.
+    """The decode and write threads take NOMARR_IO_THREAD_NICE when set (clamped to Linux's range),
+    else inherit.
     """
     from nomarr.services.workers.discovery_worker import io_thread_nice
 

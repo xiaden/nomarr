@@ -1,7 +1,7 @@
 """Research -> Duels API: shapes the UI relies on, and clear refusals.
 
-Songs arrive as playable file ids; a vote carries both answers or a skip; nothing to compare, a finished
-experiment, an unknown duel and a bad answer each get their own status.
+Songs arrive as playable file ids; a vote carries both answers or a skip; nothing to compare, a
+finished experiment, an unknown duel and a bad answer each get their own status.
 """
 
 from __future__ import annotations

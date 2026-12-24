@@ -1,6 +1,4 @@
-"""Unit tests for tag_key_mapping.py: the one mapping from a database tag name to its file name.
-
-"""
+"""Unit tests for tag_key_mapping.py: the one mapping from a database tag name to its file name."""
 
 from __future__ import annotations
 

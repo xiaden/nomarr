@@ -1,9 +1,9 @@
 """A backbone's whole analysis chain as one ONNX graph (scripts/tools/build_pipeline_models.py).
 
-One call takes a decoded waveform and returns, per patch, the embeddings (stored as the embedding stream), the
-loudness, and every head's scores, instead of ~16 model calls with the data crossing between GPU and CPU.
-Loading, GPU memory placement and out-of-memory recovery are the same as for every other model
-(:class:`BaseONNXModel`).
+One call takes a decoded waveform and returns, per patch, the embeddings (stored as the embedding
+stream), the loudness, and every head's scores, instead of ~16 model calls with the data crossing
+between GPU and CPU. Loading, GPU memory placement and out-of-memory recovery are the same as for
+every other model (:class:`BaseONNXModel`).
 
 Songs run in blocks of ``_BACKBONE_BATCH_SIZE`` patches, the batch size Nomarr already uses
 for every backbone call (tuned across its platform targets), so GPU memory stays bounded: each

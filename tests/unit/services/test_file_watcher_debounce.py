@@ -1,7 +1,7 @@
 """The watcher's debounce uses one thread and constant memory however many events arrive.
 
-A Timer thread per filesystem event, with every path kept until a quiet period, does not hold up under a large
-copy.
+A Timer thread per filesystem event, with every path kept until a quiet period, does not hold up under
+a large copy.
 """
 
 from __future__ import annotations

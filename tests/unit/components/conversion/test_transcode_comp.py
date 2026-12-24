@@ -7,7 +7,6 @@ result decodes at the source's length; standard tags, MusicBrainz ids and cover 
 file's own ``nom:`` tags are dropped (the database writes them), as are an M4A's container fields
 (brand, iTunes gapless data) that ffmpeg copies as tags; ReplayGain becomes Opus R128 gain; and
 Nomarr's tag reader reads the converted Opus file.
-
 """
 
 from __future__ import annotations

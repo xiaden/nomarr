@@ -83,7 +83,8 @@ class TestSongRepository:
     def test_list_songs_can_leave_out_chromaprints(self, pg_session) -> None:
         """with_chromaprint=False reads no fingerprint; every other field is still there.
 
-        A format job must not hold every song's ~1.7 KB fingerprint for its whole run without using it.
+        A format job must not hold every song's ~1.7 KB fingerprint for its whole run without using
+        it.
         """
         lib_id = _create_library(pg_session)
         song_id = _create_song(pg_session, lib_id, "/music/printed.flac")

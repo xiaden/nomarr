@@ -1,6 +1,4 @@
-"""What a tag write puts into a file: the song's nom tags under their file names.
-
-"""
+"""What a tag write puts into a file: the song's nom tags under their file names."""
 
 from __future__ import annotations
 

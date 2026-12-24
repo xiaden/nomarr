@@ -1,8 +1,9 @@
 """Does reading mood section by section change song similarity enough to justify storing it?
 
-Asks whether mood changes the section transport score enough to justify precomputing a joint sound-and-mood
-transport per song pair. The design: section transport (earth mover's) over a combined cost, sound distance
-plus mood difference, each scaled by its spread over the library and weighted equally.
+Asks whether mood changes the section transport score enough to justify precomputing a joint
+sound-and-mood transport per song pair. The design: section transport (earth mover's) over a
+combined cost, sound distance plus mood difference, each scaled by its spread over the library and
+weighted equally.
 
 For random seeds on musicnn (whose sections carry the mood heads' scores), each seed's 1,000
 nearest songs by section sound (two-way best match) are ranked four ways per mood:

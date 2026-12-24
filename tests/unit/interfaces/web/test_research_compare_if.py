@@ -1,7 +1,7 @@
 """Research -> Compare API: shapes the UI relies on, and clear refusals.
 
-Songs arrive as playable file ids; a finished experiment, an unknown trial and a bad vote each get their own
-status.
+Songs arrive as playable file ids; a finished experiment, an unknown trial and a bad vote each get
+their own status.
 """
 
 from __future__ import annotations

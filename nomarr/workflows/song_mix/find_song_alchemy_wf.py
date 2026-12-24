@@ -1,6 +1,5 @@
 """Song alchemy: a mix steered toward songs to add and away from songs to subtract.
 
-
 The target is the weighted sum of the added songs' unit vectors minus the subtracted ones' (see
 ``ml_song_alchemy_comp``); the mix is the nearest songs to it, with the input songs and their library copies left
 out, each recording once and the shared artist rule applied.

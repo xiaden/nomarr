@@ -1,6 +1,4 @@
-"""Navidrome custom-tag configuration lists each file name once, with its aliases and a numeric type.
-
-"""
+"""Navidrome custom-tag configuration lists each file name once, with its aliases and a numeric type."""
 
 from __future__ import annotations
 

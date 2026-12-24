@@ -1,7 +1,7 @@
 """Mood mixes: songs with the same KIND of a mood, from the musicnn mood heads' internal reasons.
 
-Reference: ``scripts/segmentation_research/mood_subspace_eval.py`` (beat ranking by the mood score alone 4x on
-Deezer mood playlists).
+Reference: ``scripts/segmentation_research/mood_subspace_eval.py`` (beat ranking by the mood score alone
+4x on Deezer mood playlists).
 
 Each musicnn mood head is ``200 -> dense 100 + ReLU -> dense 2 -> softmax``. For a patch embedding ``e``:
 ``h = relu(e W1 + b1)``, ``v = W2[:, mood] - W2[:, not_mood]`` and the contribution vector ``c = h * v``

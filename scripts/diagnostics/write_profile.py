@@ -1,7 +1,7 @@
 """Where a song's database write goes: per step, per SQL statement kind, and cProfile.
 
-Times ``_execute_deferred_writes``, the worker's write for one analysed song, against the research database,
-where the write thread was measured at 350-870 ms per song.
+Times ``_execute_deferred_writes``, the worker's write for one analysed song, against the research
+database, where the write thread was measured at 350-870 ms per song.
 
 It WRITES: each picked song is re-analysed and its results replaced (the same models give
 the same results) and sent back to calibration. Run calibration apply afterwards.

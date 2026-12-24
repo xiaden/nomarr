@@ -90,7 +90,6 @@ def _shell_uses(tree: ast.AST) -> list[int]:
 @pytest.mark.code_smell
 @pytest.mark.proves("never through a shell")
 def test_external_programs_never_run_through_a_shell() -> None:
-    """See the record this names."""
     offenders = [
         f"{path.relative_to(PROJECT_ROOT)}:{line}"
         for path in NOMARR_DIR.rglob("*.py")

@@ -1,8 +1,8 @@
 """Where does each mood's weight against sound peak, judged by what ListenBrainz listeners play together?
 
-The combined sound-and-mood section scores need a weighting, and the right ratio is unknown. Matching against
-ListenBrainz should peak at a certain weight; this looks for the peak per seed song, or shows that there is
-none.
+The combined sound-and-mood section scores need a weighting, and the right ratio is unknown.
+Matching against ListenBrainz should peak at a certain weight; this looks for the peak per seed
+song, or shows that there is none.
 
 For every seed with ListenBrainz ground truth (listenbrainz_full_eval: at least 3 co-listened
 library recordings by other artists) on musicnn, whose sections carry the mood heads' scores:

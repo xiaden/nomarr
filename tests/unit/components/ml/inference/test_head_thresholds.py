@@ -1,7 +1,7 @@
 """Per-classifier tier thresholds.
 
-Each classifier has its own thresholds instead of one global number, tunable in Research; the defaults are the
-original restrictive values.
+Each classifier has its own thresholds instead of one global number, tunable in Research; the
+defaults are the original restrictive values.
 """
 
 from __future__ import annotations
@@ -106,8 +106,8 @@ def test_invalid_thresholds_are_rejected(values: dict[str, float]) -> None:
 
 @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
 def test_calibration_is_looked_up_per_head_when_labels_repeat() -> None:
-    """mood_aggressive and mood_relaxed both emit "Relaxed"; each head's Relaxed is rescaled with its own
-    p5/p95, never the other head's.
+    """mood_aggressive and mood_relaxed both emit "Relaxed"; each head's Relaxed is rescaled with
+    its own p5/p95, never the other head's.
     """
     heads = [_Head("mood_aggressive", ["Aggressive", "Relaxed"]), _Head("mood_relaxed", ["Relaxed", "Not relaxed"])]
     raw = {"mood_aggressive": (0.4, 0.6), "mood_relaxed": (0.6, 0.4)}

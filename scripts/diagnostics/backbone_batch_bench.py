@@ -1,8 +1,9 @@
 """Backbone throughput by batch size: would one worker with a bigger pipe match several?
 
-Workers run each backbone 32 patches per call (ml_session_comp._BACKBONE_BATCH_SIZE). This times the same real
-patches through the same ONNX sessions at several batch sizes, to see whether one worker with larger batches
-matches several workers. Batching across songs is the same as a larger batch here: patches are independent.
+Workers run each backbone 32 patches per call (ml_session_comp._BACKBONE_BATCH_SIZE). This times the
+same real patches through the same ONNX sessions at several batch sizes, to see whether one worker
+with larger batches matches several workers. Batching across songs is the same as a larger batch
+here: patches are independent.
 
 Writes nothing. Run in the app image with the GPU and a music folder at /music:
     docker run --rm --device nvidia.com/gpu=all --entrypoint python3 -w /app \

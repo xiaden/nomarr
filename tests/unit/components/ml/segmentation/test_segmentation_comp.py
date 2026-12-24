@@ -1,8 +1,8 @@
 """Song segmentation ported from the embedding research.
 
-Songs are cut into sections (silence dropped; short stray runs counted but not used) as the basis for
-section-level similarity and head analysis. The rule is the research's ``temporal_global`` segmentation; these
-tests hold the port to the research code.
+Songs are cut into sections (silence dropped; short stray runs counted but not used) as the basis
+for section-level similarity and head analysis. The rule is the research's ``temporal_global``
+segmentation; these tests hold the port to the research code.
 """
 
 from __future__ import annotations
@@ -86,8 +86,8 @@ def test_head_scores_are_cut_with_the_same_rule() -> None:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 def test_section_similarity_rewards_shared_sections_without_favouring_long_songs() -> None:
-    """The cheap two-way version of section similarity: a large part of one song matching a small part of
-    another gets no unfair advantage.
+    """The cheap two-way version of section similarity: a large part of one song matching a small
+    part of another gets no unfair advantage.
     """
     from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections
 

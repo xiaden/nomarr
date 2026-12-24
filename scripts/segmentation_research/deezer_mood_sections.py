@@ -1,7 +1,7 @@
 """Do a song's raw section mood scores add anything to its whole-song mood, for how people file songs by mood?
 
-deezer_mood_fit.py is invalid for this question: its segmented reading was the share, cut at the unvalidated
-0.75 cut-off. Only continuous values are used here: no shares, tiers or cut-offs.
+deezer_mood_fit.py is invalid for this question: its segmented reading was the share, cut at the
+unvalidated 0.75 cut-off. Only continuous values are used here: no shares, tiers or cut-offs.
 
 Labels (Deezer mood playlists, kept only as counts about the library): per mood, positives are
 library recordings in at least ``MIN_PLAYLISTS`` of that mood's playlists; negatives are recordings

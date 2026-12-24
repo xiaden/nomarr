@@ -1,9 +1,9 @@
 """Per-tier mood counts count songs, not tag rows summed across tiers.
 
-Spec: 20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n. Tiers are
-inclusive, so a strict song is in all three, and adding the strict, regular and loose counts together gives
-more songs than the library has. ``get_mood_tier_counts_with_result`` returns each tier's own song count,
-which can never exceed the number of songs.
+Spec: 20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n.
+Tiers are inclusive, so a strict song is in all three, and adding the strict, regular and loose
+counts together gives more songs than the library has. ``get_mood_tier_counts_with_result`` returns
+each tier's own song count, which can never exceed the number of songs.
 """
 
 from __future__ import annotations

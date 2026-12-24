@@ -63,7 +63,6 @@ class TestComputeMoodDistribution:
 
     @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     def test_counts_one_scalar_value_per_stored_row(self) -> None:
-        """See the record this names."""
         counts = {("nom:mood-strict", "Happy"): 2, ("nom:mood-loose", "Dark"): 1}
         result = compute_mood_distribution(counts)
         assert result.mood_strict == {"Happy": 2}

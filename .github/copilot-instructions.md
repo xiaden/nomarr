@@ -27,7 +27,7 @@ Nomarr is **beta software**. Until 1.0.0 is tagged, breaking changes are allowed
 
 - Updating all callers (find every reference to the symbol)
 - Running `.venv/bin/ruff check .`, `.venv/bin/mypy nomarr/ --config-file pyproject.toml` and `.venv/bin/lint-imports`
-- Updating tests to match new contracts (new or changed tests carry an `` line, see `AGENTS.md`)
+- Updating tests to match new contracts (each test names its specification and quotes the sentence it proves, see `AGENTS.md`)
 - Updating the baseline and ORM model together if the schema changes (see `docs/dev/migrations.md`)
 
 **Priority order:**

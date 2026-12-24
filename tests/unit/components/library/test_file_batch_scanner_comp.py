@@ -432,9 +432,9 @@ class TestEnumeratedEntriesAndPerFileClassification:
     def test_a_folder_named_like_audio_is_skipped_quietly_and_witnessed(self, tmp_path: Path) -> None:
         """A directory whose name looks like audio is a folder, not a failed file.
 
-        A folder whose name ends like audio (an artist called "something.mp3") is not a failed file. The
-        folder walk scans it on its own. It stays in ``enumerated_entries`` as raw listing material and out of
-        the discovered/upserted set, so classification cannot silently change.
+        A folder whose name ends like audio (an artist called "something.mp3") is not a failed file.
+        The folder walk scans it on its own. It stays in ``enumerated_entries`` as raw listing
+        material and out of the discovered/upserted set, so classification cannot silently change.
         """
         library = Library(name="lib", root_path="/music")
         library_root = tmp_path / "music"

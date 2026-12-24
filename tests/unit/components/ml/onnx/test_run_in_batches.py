@@ -1,7 +1,7 @@
 """Fixed-shape batching for ONNX inference.
 
-ONNX Runtime's CUDA provider caches workspace per input shape, so GPU memory grows per song until analysis
-fails unless every call uses the full batch shape.
+ONNX Runtime's CUDA provider caches workspace per input shape, so GPU memory grows per song until
+analysis fails unless every call uses the full batch shape.
 """
 
 from __future__ import annotations

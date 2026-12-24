@@ -38,7 +38,6 @@ def _dependency_names(dependant: object) -> set[str]:
 @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
 @pytest.mark.unit
 def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatch) -> None:
-    """See the record this names."""
     monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
     from nomarr.interfaces.api.api_app import api_app
 
@@ -56,7 +55,6 @@ def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["max_songs", "min_songs"])
 def test_playlist_sizes_must_be_positive(field: str) -> None:
-    """See the record this names."""
     from pydantic import ValidationError
 
     from nomarr.interfaces.api.v1.navidrome_v1_if import GeneratePlaylistsRequest
@@ -80,8 +78,8 @@ def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.unit
 @pytest.mark.checkout_only
 def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The types in ui/ describe the real API. Regenerate with scripts/dump_openapi.py and `npm run api:types
-    --prefix ui`.
+    """The types in ui/ describe the real API. Regenerate with scripts/dump_openapi.py and `npm run
+    api:types --prefix ui`.
     """
     import json
     from pathlib import Path
@@ -107,8 +105,7 @@ def test_v1_info_requires_the_api_key() -> None:
     assert TestClient(api_app).get("/api/v1/info").status_code == 401
 
 
-# Spec: the sixth failed login within a minute gets 429 with Retry-After; a correct password still works
-# before that.
+# Spec: the sixth failed login within a minute gets 429 with Retry-After; a correct password still works before that.
 @pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
 @pytest.mark.unit
 def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch) -> None:

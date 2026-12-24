@@ -1,7 +1,7 @@
 """Song similarity as optimal transport between weighted sections.
 
-The two songs' sections are weighted against each other so that a large portion of song A matching a small
-portion of song B gets no unfair advantage.
+The two songs' sections are weighted against each other so that a large portion of song A matching a
+small portion of song B gets no unfair advantage.
 
 Each song is its sections' medoids (unit vectors) with weights = share of the song's
 audible duration (``SongSections``). The similarity of A and B is the mean cosine along the

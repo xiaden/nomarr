@@ -1,7 +1,8 @@
 """Build one ONNX graph per backbone: waveform -> embeddings, loudness and every head's scores.
 
-Without them, analysis makes ~16 model calls per song with the data crossing between GPU and CPU in between;
-on a busy host the GPU sat idle while the workers waited for CPU. Each graph here does, on the GPU:
+Without them, analysis makes ~16 model calls per song with the data crossing between GPU and CPU in
+between; on a busy host the GPU sat idle while the workers waited for CPU. Each graph here does, on
+the GPU:
 
     waveform [samples]
       -> log-mel [frames, n_mels]                 (scripts/tools/build_mel_frontend.py)
@@ -55,13 +56,16 @@ from nomarr.components.ml.onnx.ml_pipeline_manifest import (
 OPSET = 13
 BUILD_VERSION = 2  # part of the file name: bump when the build changes what a graph computes
 
-# Per backbone, measured on a 46,000-song library (scripts/diagnostics/): - fp16: musicnn's backbone in FP16
-# changes per-patch embeddings by ~3x TF32's rounding   (p99 5.4e-3), flat across loudness, position and
-# length, and runs ~40% faster   (fp16_patch_deltas.py). effnet's FP16 error is 11x TF32 at the median and
-# grows on quiet patches, so it stays float32 (it is cheap anyway). - cuda_options: TF32 off, so the in-graph
-# DFT stays float32 exact; channels-last for the   FP16 musicnn (tensor cores). - pad_last_block: effnet pays
-# ~16 ms the first time each block size runs (cuDNN algorithm   search for 81 convolutions); padding a song's
-# last block to full size keeps one shape.   musicnn pays almost nothing, so it is not padded.
+# Per backbone, measured on a 46,000-song library (scripts/diagnostics/):
+# - fp16: musicnn's backbone in FP16 changes per-patch embeddings by ~3x TF32's rounding
+#   (p99 5.4e-3), flat across loudness, position and length, and runs ~40% faster
+#   (fp16_patch_deltas.py). effnet's FP16 error is 11x TF32 at the median and
+#   grows on quiet patches, so it stays float32 (it is cheap anyway).
+# - cuda_options: TF32 off, so the in-graph DFT stays float32 exact; channels-last for the
+#   FP16 musicnn (tensor cores).
+# - pad_last_block: effnet pays ~16 ms the first time each block size runs (cuDNN algorithm
+#   search for 81 convolutions); padding a song's last block to full size keeps one shape.
+#   musicnn pays almost nothing, so it is not padded.
 SETTINGS: dict[str, dict[str, object]] = {
     "effnet": {"fp16": False, "cuda_options": {"use_tf32": 0}, "pad_last_block": True},
     "musicnn": {"fp16": True, "cuda_options": {"use_tf32": 0, "prefer_nhwc": 1}, "pad_last_block": False},

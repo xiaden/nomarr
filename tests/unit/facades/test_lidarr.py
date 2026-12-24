@@ -1,6 +1,4 @@
-"""The Lidarr facade: off by default, its status and test never expose the key, and sends only flagged songs.
-
-"""
+"""The Lidarr facade: off by default, its status and test never expose the key, and sends only flagged songs."""
 
 from __future__ import annotations
 

@@ -398,8 +398,8 @@ class TestCommitPendingTags:
         client: TestClient,
         mock_tagging_service: MagicMock,
     ) -> None:
-        # Spec: files another app changed (Lidarr retagging) are written only on a decision; "files" writes
-        # Nomarr's tags over them.
+        # Spec: files another app changed (Lidarr retagging) are written only on a decision; "files"
+        # writes Nomarr's tags over them.
         mock_tagging_service.commit_pending_tags.return_value = {"started": True, "pending_files": 3}
 
         response = client.post("/tag-curation/commit", json={"overwrite": "files"})

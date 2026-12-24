@@ -1,8 +1,8 @@
 """Fetch ListenBrainz's similar recordings for every recording in the library, once, resumably.
 
 Every library recording is looked up once, so later evaluations need no further requests. The token
-(``--token-file``, sent only as a header, never stored) lets every library recording's artist and title be
-sent to ListenBrainz's lookup.
+(``--token-file``, sent only as a header, never stored) lets every library recording's artist and
+title be sent to ListenBrainz's lookup.
 
 For each distinct recording (normalised artist and title, as the evaluations match songs):
 1. ``/1/metadata/lookup`` (needs the token) gives its MusicBrainz recording id;

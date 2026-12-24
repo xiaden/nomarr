@@ -411,9 +411,9 @@ def test_detection_of_a_file_that_could_not_be_fingerprinted_looks_nothing_up() 
 @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
 def test_the_scan_keeps_each_new_songs_own_fingerprint() -> None:
-    """The scan fingerprints new files for move detection. The fingerprints are stored on the songs just
-    added, paired by position, so that the ML worker does not decode and fingerprint every song again; a file
-    that could not be fingerprinted gets none (the worker computes it).
+    """The scan fingerprints new files for move detection. The fingerprints are stored on the songs
+    just added, paired by position, so that the ML worker does not decode and fingerprint every song
+    again; a file that could not be fingerprinted gets none (the worker computes it).
     """
     from unittest.mock import MagicMock, call, patch
 

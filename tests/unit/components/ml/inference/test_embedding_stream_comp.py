@@ -1,6 +1,7 @@
 """Building per-patch embedding streams for storage.
 
-The stream holds per-patch embeddings (ADR-038, FP16) plus per-patch loudness so silence can be dropped later.
+The stream holds per-patch embeddings (ADR-038, FP16) plus per-patch loudness so silence can be
+dropped later.
 """
 
 from __future__ import annotations

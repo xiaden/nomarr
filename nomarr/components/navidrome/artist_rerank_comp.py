@@ -1,8 +1,8 @@
 """One artist rule for every playlist and mix: re-rank so one artist's songs spread out.
 
-Rank-based re-ranking replaces a cap on songs per artist in every playlist type: an artist's further songs
-move down the list instead of being dropped, so they still come in once the other artists are used up. The
-step is adjustable in Settings.
+Rank-based re-ranking replaces a cap on songs per artist in every playlist type: an artist's further
+songs move down the list instead of being dropped, so they still come in once the other artists are
+used up. The step is adjustable in Settings.
 
 Items arrive best first; an item's rank is its position in that order. Each song already taken
 from an artist pushes that artist's next song back by ``step`` places: its effective position is

@@ -1,7 +1,7 @@
 """A song whose hydration errored neither holds back tag writing nor gets written.
 
-One song whose hydration had errored kept ``not_hydrated``, so tag writing for a whole 46,000-song library was
-refused (not_hydrated_count=1) until it was retried by hand.
+One song whose hydration had errored kept ``not_hydrated``, so tag writing for a whole 46,000-song
+library was refused (not_hydrated_count=1) until it was retried by hand.
 """
 
 from __future__ import annotations

@@ -1,6 +1,4 @@
-"""Smart-playlist rules and the tag preview use the file names, as the Navidrome configuration does.
-
-"""
+"""Smart-playlist rules and the tag preview use the file names, as the Navidrome configuration does."""
 
 from __future__ import annotations
 

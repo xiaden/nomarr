@@ -5,7 +5,6 @@ genre check) start one background build when they are missing, from another form
 built from inputs that have since changed; a request that arrives meanwhile is told the
 index is not ready; a second trigger starts nothing; a failing build is retried a bounded
 number of times, never in a loop.
-
 """
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
 """Real PostgreSQL evidence that the per-file tag-write guard holds no lock.
 
-A guard that takes ``SELECT ... FOR UPDATE`` on the library row and keeps it until the write's commit makes
-every other writer wait behind one that sits idle in a transaction while it writes a file, so a job's
-concurrent writers run one at a time. These run in the ``database-tests`` CI tier; locally they require
-``NOMARR_TEST_DATABASE_URL`` (or the testcontainer fallback).
+A guard that takes ``SELECT ... FOR UPDATE`` on the library row and keeps it until the write's
+commit makes every other writer wait behind one that sits idle in a transaction while it writes a
+file, so a job's concurrent writers run one at a time. These run in the ``database-tests`` CI tier;
+locally they require ``NOMARR_TEST_DATABASE_URL`` (or the testcontainer fallback).
 """
 
 from __future__ import annotations

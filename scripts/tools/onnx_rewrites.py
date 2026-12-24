@@ -1,10 +1,10 @@
 """Graph rewrites that make the shipped backbones run faster on the GPU, with the same results.
 
-Measured on the RTX 5080 with outputs kept on the GPU (32-patch calls): musicnn takes 21.4 ms, and its two
-remaining time convolutions alone take 9.1 ms (conv2d_2: 51 filters of 128x1, 6.8 ms; conv2d_4: 51 of 32x1,
-2.3 ms) for ~10 GFLOP of work. They convolve one input channel with a kernel that spans only time, a shape
-cuDNN handles badly. scripts/tools/patch_musicnn_conv.py already rewrote the third (conv2d_3, 64x1) for
-Turing; this is that rewrite for any such Conv:
+Measured on the RTX 5080 with outputs kept on the GPU (32-patch calls): musicnn takes 21.4 ms, and
+its two remaining time convolutions alone take 9.1 ms (conv2d_2: 51 filters of 128x1, 6.8 ms;
+conv2d_4: 51 of 32x1, 2.3 ms) for ~10 GFLOP of work. They convolve one input channel with a kernel
+that spans only time, a shape cuDNN handles badly. scripts/tools/patch_musicnn_conv.py already
+rewrote the third (conv2d_3, 64x1) for Turing; this is that rewrite for any such Conv:
 
     Conv(x [N,1,T,F], W [O,1,K,1], pads time (a, b))
     = Pad time -> gather the K-frame window of every output step -> MatMul [K, O] -> + bias

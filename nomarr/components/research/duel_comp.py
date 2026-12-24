@@ -1,14 +1,15 @@
 """Head-to-head duels: the songs where whole-song and section similarity disagree most.
 
-Two whole playlists are too hard to call by ear: both are good, and most of each is songs both methods would
-pick anyway, which carry no signal. A duel asks about one disagreement at a time: among the top ``top`` songs
-of one method's ranking, the one the other method ranks lowest is that method's pick; the listener hears the
-seed and the two picks, blind.
+Two whole playlists are too hard to call by ear: both are good, and most of each is songs both
+methods would pick anyway, which carry no signal. A duel asks about one disagreement at a time:
+among the top ``top`` songs of one method's ranking, the one the other method ranks lowest is that
+method's pick; the listener hears the seed and the two picks, blind.
 
-Two kinds of pick, mixed at random: - ``outlier`` (:func:`pick_duel`): among a method's top ``top``, the song
-the other method   ranks lowest. Often far from the seed: a messy, technical comparison. - ``top``
-(:func:`pick_top_duel`): a method's highest-ranked song that is not in the other   method's top ``depth``.
-Usually close to the seed for both: a preference comparison.
+Two kinds of pick, mixed at random:
+- ``outlier`` (:func:`pick_duel`): among a method's top ``top``, the song the other method
+  ranks lowest. Often far from the seed: a messy, technical comparison.
+- ``top`` (:func:`pick_top_duel`): a method's highest-ranked song that is not in the other
+  method's top ``depth``. Usually close to the seed for both: a preference comparison.
 """
 
 from __future__ import annotations

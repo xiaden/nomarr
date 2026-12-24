@@ -1,6 +1,7 @@
 """Songs play in the web UI.
 
-The browser's <audio> element cannot send the session header, so playback uses short-lived signed links.
+The browser's <audio> element cannot send the session header, so playback uses short-lived signed
+links.
 """
 
 from __future__ import annotations

@@ -1,6 +1,4 @@
-"""Song path and song alchemy: playlists made by moving through one backbone's sound space.
-
-"""
+"""Song path and song alchemy: playlists made by moving through one backbone's sound space."""
 
 from __future__ import annotations
 

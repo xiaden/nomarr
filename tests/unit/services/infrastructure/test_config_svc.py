@@ -152,8 +152,8 @@ _STORED_KEYS_SPEC = "20261222-034755-stored-configuration-holds-only-known-valid
 class TestStoredKeys:
     """Only settings this version knows are stored; the first admin password never is.
 
-    Values of settings that no longer exist must not stay stored: one of them was the first-start admin
-    password, in plain text, after it had been changed.
+    Values of settings that no longer exist must not stay stored: one of them was the first-start
+    admin password, in plain text, after it had been changed.
     """
 
     @pytest.mark.spec(_STORED_KEYS_SPEC)

@@ -2,7 +2,6 @@
 
 Spec: what a file was before conversion and why to re-acquire it are two song columns
 (``conversion_source``, ``reacquire_reason``), never tags; the baseline creates them.
-
 """
 
 from __future__ import annotations
@@ -55,9 +54,7 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     "There is no ceiling on how far a reason can be paged, so a reason of any size can be walked to its last song."
 )
 def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
-    """Spec: a reason of any size is walked page by page to its last song, and one reason can be asked for.
-
-    """
+    """Spec: a reason of any size is walked page by page to its last song, and one reason can be asked for."""
     *songs, other = seed_data["song_identities"][:3]
     for song in songs:
         db.library.set_conversion(song, source="mp3 128k", reacquire="lowpass")
@@ -80,9 +77,7 @@ def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
     "A search box above the list narrows it to the flagged songs that hold every typed word, matched as typed and without regard to case in the song's path, title, artist or album"
 )
 def test_reacquire_list_can_be_searched_by_words_in_the_path_or_the_shown_tags(db, seed_data) -> None:
-    """Spec: a search keeps the flagged songs holding every word, and totals and pages count only those.
-
-    """
+    """Spec: a search keeps the flagged songs holding every word, and totals and pages count only those."""
     first, second, unflagged = seed_data["song_identities"][:3]
     for song in (first, second):
         db.library.set_conversion(song, source="mp3 128k", reacquire="lowpass")

@@ -194,9 +194,7 @@ class TestFindSimilarTracksHappyPath:
     @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
     @pytest.mark.unit
     def test_spreads_out_an_artists_songs(self) -> None:
-        """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp).
-
-        """
+        """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp)."""
         paths = [f"songs/big{i}.mp3" for i in range(7)] + ["songs/other.mp3"]
         descriptor_map = {
             _sid(p): _descriptor(p, title=f"Song {i}", artist="Big" if "big" in p else "Other")

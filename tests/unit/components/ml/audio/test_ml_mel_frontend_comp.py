@@ -1,8 +1,8 @@
 """The shipped log-mel graph computes what compute_log_mel computes.
 
-Existing embeddings and calibration came from the CPU spectrogram, so the GPU graph must reproduce it. This
-runs the shipped graph on the CPU provider (no GPU needed) against compute_log_mel on real-shaped audio, and
-fails if the spectrogram settings change without the graph being rebuilt
+Existing embeddings and calibration came from the CPU spectrogram, so the GPU graph must reproduce
+it. This runs the shipped graph on the CPU provider (no GPU needed) against compute_log_mel on
+real-shaped audio, and fails if the spectrogram settings change without the graph being rebuilt
 (scripts/tools/build_mel_frontend.py).
 
 Runs only where Essentia is installed (the container images): the window and filterbank

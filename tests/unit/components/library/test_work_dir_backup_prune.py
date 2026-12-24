@@ -1,7 +1,7 @@
 """A finished tag write leaves the work folder as it found it, folders included.
 
-If every write leaves its backup's artist and album folders in .ignore/nomarr/bak, startup has to remove them
-one network call at a time (5.5 minutes for about 10,000 folders).
+If every write leaves its backup's artist and album folders in .ignore/nomarr/bak, startup has to
+remove them one network call at a time (5.5 minutes for about 10,000 folders).
 """
 
 from __future__ import annotations

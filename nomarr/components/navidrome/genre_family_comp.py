@@ -1,8 +1,8 @@
 """Group genre tags into broad families, so genre mixes are one per family, not one per tag.
 
-Without families, neighbouring genres each get a mix of their own (death metal, heavy metal, melodic death
-metal, metal, power metal and symphonic metal). The families are a fixed list in Settings; a tag joins the
-family named in it, otherwise the family its songs are most often also tagged with.
+Without families, neighbouring genres each get a mix of their own (death metal, heavy metal, melodic
+death metal, metal, power metal and symphonic metal). The families are a fixed list in Settings; a tag
+joins the family named in it, otherwise the family its songs are most often also tagged with.
 
 The list is the setting ``pp_genre_families``: ``Family: keyword, keyword | Family: ...``. A tag joins the
 FIRST family in list order that has a keyword starting one of the tag's words ("Melodic Death Metal" and

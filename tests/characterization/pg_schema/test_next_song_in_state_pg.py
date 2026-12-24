@@ -1,9 +1,10 @@
 """The next song to claim, in one query, is the song the old full scan picked.
 
-Loading every queued song, every errored song and every claim to keep the first cost ~590 ms per claim with 8k
-songs queued, and more as the queue grows. ``next_song_with_state`` does it in one query. The oracle below is
-that slow algorithm, unchanged; they must agree on which song comes next at every step, including byte-order
-library names (upper case before lower case), errored songs, and untyped and typed claims.
+Loading every queued song, every errored song and every claim to keep the first cost ~590 ms per
+claim with 8k songs queued, and more as the queue grows. ``next_song_with_state`` does it in one
+query. The oracle below is that slow algorithm, unchanged; they must agree on which song comes next
+at every step, including byte-order library names (upper case before lower case), errored songs, and
+untyped and typed claims.
 """
 
 from __future__ import annotations

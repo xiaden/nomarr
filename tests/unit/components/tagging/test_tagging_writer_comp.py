@@ -572,9 +572,7 @@ class TestWriterRealRoundTripPerContainer:
 
 
 class TestFileTagNamesRealWrite:
-    """A song's versioned database tag lands in the file as ``nom:{label}`` (real write, real fixtures).
-
-    """
+    """A song's versioned database tag lands in the file as ``nom:{label}`` (real write, real fixtures)."""
 
     _LONG = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
     _LONG_VORBIS = "NOM_HAPPY_MUSICNN_MOOD_HAPPY_MSD_MUSICNN_1"

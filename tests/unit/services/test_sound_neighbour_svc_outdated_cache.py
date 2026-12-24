@@ -1,6 +1,4 @@
-"""The sound neighbour service treats an old-format cache file as a rebuild, not an error.
-
-"""
+"""The sound neighbour service treats an old-format cache file as a rebuild, not an error."""
 
 from __future__ import annotations
 

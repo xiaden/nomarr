@@ -1,7 +1,7 @@
 """Research -> Moods API: shapes the UI relies on, and clear refusals.
 
-A duel carries its kind, its mood, the seed only when seeded, and playable songs; a vote is one answer or a
-skip; building the mood index leaves the section indexes alone.
+A duel carries its kind, its mood, the seed only when seeded, and playable songs; a vote is one
+answer or a skip; building the mood index leaves the section indexes alone.
 """
 
 from __future__ import annotations

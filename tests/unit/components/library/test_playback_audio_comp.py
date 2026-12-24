@@ -1,8 +1,8 @@
 """Songs a browser cannot play are served as a converted copy; the library is never changed.
 
-Chrome and Firefox cannot decode Apple Lossless (ALAC), which about one .m4a in seven of a measured library
-holds. An ALAC file is converted once to AAC and cached; other files are served as they are; the cache keeps
-the most recently played files up to its size.
+Chrome and Firefox cannot decode Apple Lossless (ALAC), which about one .m4a in seven of a measured
+library holds. An ALAC file is converted once to AAC and cached; other files are served as they are;
+the cache keeps the most recently played files up to its size.
 """
 
 from __future__ import annotations

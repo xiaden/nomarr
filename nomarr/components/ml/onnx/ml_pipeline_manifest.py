@@ -18,10 +18,10 @@ from pathlib import Path
 PIPELINE_DIR = "pipeline"
 MANIFEST_NAME = "pipeline.json"
 
-# A fused graph carries the Essentia models' weights, changed (fused, converted, and for musicnn FP16 with
-# rewritten convolutions), so it is an adaptation under CC BY-NC-SA 4.0: same licence, attribution, and a
-# statement of the changes. Written into each manifest and each graph's ONNX metadata by
-# scripts/tools/build_pipeline_models.py.
+# A fused graph carries the Essentia models' weights, changed (fused, converted, and for musicnn
+# FP16 with rewritten convolutions), so it is an adaptation under CC BY-NC-SA 4.0: same licence,
+# attribution, and a statement of the changes. Written into each manifest and each graph's ONNX
+# metadata by scripts/tools/build_pipeline_models.py.
 MODEL_LICENSE = "CC-BY-NC-SA-4.0"
 MODEL_LICENSE_URL = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 MODEL_ATTRIBUTION = (

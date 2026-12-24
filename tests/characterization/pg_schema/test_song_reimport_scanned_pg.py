@@ -1,7 +1,7 @@
 """A song replaced by a re-import is scanned from the start.
 
-A replacement row that starts as not_scanned stays so: every later scan skips the unchanged file, so nothing
-would ever mark it.
+A replacement row that starts as not_scanned stays so: every later scan skips the unchanged file, so
+nothing would ever mark it.
 """
 
 from __future__ import annotations

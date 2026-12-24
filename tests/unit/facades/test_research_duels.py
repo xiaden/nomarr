@@ -1,13 +1,15 @@
 """Blind head-to-head duels: what a duel contains, how it is answered, when the result shows.
 
-One disagreement between whole-song and section similarity at a time, judged by ear. Requirements proven here:
-- each duel holds the seed, the sections' pick and the whole-song pick, shown as A and B in   random order;
-which is which is stored with the duel and never shown; - both questions (closer, rather hear next) are
-answered A, B, both fit or neither fits, or   the duel is skipped; each is tallied by method on its own,
-overall and per kind of pick; - each duel's kind of pick (top, outlier) is chosen at random and stored with
-it; - the result stays hidden until the number of answered duels fixed at the start is reached,   or the
-experiment is revealed early, which ends it; a new experiment keeps it in history; - an open duel whose songs
-are gone is replaced.
+One disagreement between whole-song and section similarity at a time, judged by ear.
+Requirements proven here:
+- each duel holds the seed, the sections' pick and the whole-song pick, shown as A and B in
+  random order; which is which is stored with the duel and never shown;
+- both questions (closer, rather hear next) are answered A, B, both fit or neither fits, or
+  the duel is skipped; each is tallied by method on its own, overall and per kind of pick;
+- each duel's kind of pick (top, outlier) is chosen at random and stored with it;
+- the result stays hidden until the number of answered duels fixed at the start is reached,
+  or the experiment is revealed early, which ends it; a new experiment keeps it in history;
+- an open duel whose songs are gone is replaced.
 """
 
 from __future__ import annotations
@@ -158,7 +160,6 @@ def test_an_open_duel_whose_songs_are_gone_is_replaced() -> None:
 @pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
 def test_both_kinds_of_pick_are_used_and_stored_with_each_duel() -> None:
-    """See the record this names."""
     facade, store, _ = _facade()
     for _ in range(20):
         duel = facade.next_duel()

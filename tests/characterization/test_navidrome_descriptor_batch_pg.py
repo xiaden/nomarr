@@ -1,7 +1,7 @@
 """Resolving locator tokens to descriptors reads the library a fixed number of times.
 
-Reading the owning library once per token and hydrating one descriptor per locator costs a 200-track playlist
-600+ round trips.
+Reading the owning library once per token and hydrating one descriptor per locator costs a 200-track
+playlist 600+ round trips.
 """
 
 from __future__ import annotations

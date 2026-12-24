@@ -1,8 +1,8 @@
 """Every shipped fused graph states its licence, the attribution and the changes made.
 
-The fused graphs carry the Essentia models' weights, changed, so they are adaptations under CC BY-NC-SA 4.0:
-same licence, credit to the MTG, and an indication of the changes. The manifest and the graph's own ONNX
-metadata both say so, and they must match how the graph was built.
+The fused graphs carry the Essentia models' weights, changed, so they are adaptations under CC
+BY-NC-SA 4.0: same licence, credit to the MTG, and an indication of the changes. The manifest and
+the graph's own ONNX metadata both say so, and they must match how the graph was built.
 """
 
 from __future__ import annotations

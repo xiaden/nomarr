@@ -1,7 +1,7 @@
 """Cached indexes are memory-mapped, not read into RAM.
 
-The section index vectors (about 1.3 GB for effnet) are mapped out of the existing uncompressed .npz cache
-files instead of read into memory.
+The section index vectors (about 1.3 GB for effnet) are mapped out of the existing uncompressed .npz
+cache files instead of read into memory.
 
 | Requirement | Test |
 |---|---|

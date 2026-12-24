@@ -100,8 +100,8 @@ class TestLibraryCrudEndpoints:
         client: TestClient,
         mock_library_service: MagicMock,
     ) -> None:
-        """When a folder sits inside an existing library the user is told which library, not "Invalid library
-        configuration".
+        """When a folder sits inside an existing library the user is told which library, not
+        "Invalid library configuration".
         """
         from nomarr.helpers.exceptions import LibraryRootOverlapError
 

@@ -778,9 +778,9 @@ class LibraryPipelineService:
     def resume_owed_calibration(self) -> bool:
         """At startup, start calibration for analysed libraries that are not calibrated.
 
-        Calibration is otherwise only triggered when a worker sees a library's analysis finish, so a restart
-        during Apply (recovered to not calibrated) would leave it stranded. Returns whether calibration was
-        triggered.
+        Calibration is otherwise only triggered when a worker sees a library's analysis finish, so a
+        restart during Apply (recovered to not calibrated) would leave it stranded. Returns whether
+        calibration was triggered.
         """
         analysed = {lib.library_uuid for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE)}
         owed = [

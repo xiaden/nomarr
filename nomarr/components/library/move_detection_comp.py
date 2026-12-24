@@ -285,10 +285,10 @@ def store_new_file_fingerprints(
 ) -> int:
     """Keep the fingerprints the scan computed for move detection on the songs it just added.
 
-    The ML workers do not make fingerprints: the scan already fingerprints every new file to look for moves,
-    and fingerprinting it again in a worker costs a second decode (18 ms per song). ``songs`` and ``entries``
-    are in the same order (``upsert_scanned_files`` returns one locator per entry, in input order). Returns
-    how many were stored.
+    The ML workers do not make fingerprints: the scan already fingerprints every new file to look
+    for moves, and fingerprinting it again in a worker costs a second decode (18 ms per song).
+    ``songs`` and ``entries`` are in the same order (``upsert_scanned_files`` returns one locator
+    per entry, in input order). Returns how many were stored.
     """
     stored = 0
     for song, entry in zip(songs, entries, strict=True):

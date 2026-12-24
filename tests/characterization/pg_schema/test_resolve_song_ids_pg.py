@@ -1,9 +1,9 @@
 """Resolving many songs' ids is indexed: per library, ``normalized_path IN (...)`` in chunks.
 
 One ``library_id = ? AND normalized_path = ?`` OR branch per song cannot be answered from
-uq_songs_library_norm_path, and ran into Postgres' statement timeout on a 46,000-song library. This proves the
-lookup returns the right mapping (two libraries sharing a path, duplicates, unknown paths, more paths than one
-chunk) and resolves a library-sized batch well inside the timeout.
+uq_songs_library_norm_path, and ran into Postgres' statement timeout on a 46,000-song library. This
+proves the lookup returns the right mapping (two libraries sharing a path, duplicates, unknown
+paths, more paths than one chunk) and resolves a library-sized batch well inside the timeout.
 """
 
 from __future__ import annotations

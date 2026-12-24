@@ -1,10 +1,10 @@
 """Files a browser can play: Apple Lossless is converted once to AAC and cached.
 
-About one .m4a in seven of a measured library holds Apple Lossless (ALAC), which Chrome and Firefox cannot
-decode, so those songs failed with "no supported source". The library's files are never changed: an ALAC file
-is converted with ffmpeg to AAC (256 kbps, ``.m4a``) the first time it is asked for, kept in a playback cache,
-and served from there with seeking. The cache keeps the files used most recently, up to
-``PLAYBACK_CACHE_BYTES``.
+About one .m4a in seven of a measured library holds Apple Lossless (ALAC), which Chrome and Firefox
+cannot decode, so those songs failed with "no supported source". The library's files are never
+changed: an ALAC file is converted with ffmpeg to AAC (256 kbps, ``.m4a``) the first time it is
+asked for, kept in a playback cache, and served from there with seeking. The cache keeps the files
+used most recently, up to ``PLAYBACK_CACHE_BYTES``.
 """
 
 from __future__ import annotations

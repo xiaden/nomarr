@@ -387,8 +387,8 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
 @pytest.mark.mocked
 @pytest.mark.parametrize(("stored", "computed"), [("stored-fp", False), (None, True)])
 def test_the_worker_fingerprints_only_songs_without_a_stored_fingerprint(stored: str | None, computed: bool) -> None:
-    """The scan stores each new file's fingerprint; the worker computes one only when none is stored (a
-    changed file whose fingerprint the rescan cleared).
+    """The scan stores each new file's fingerprint; the worker computes one only when none is stored
+    (a changed file whose fingerprint the rescan cleared).
     """
     config, cache, db, library_path, embed_result = _skipping_setup()
     prefetched = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0))

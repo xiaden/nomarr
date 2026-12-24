@@ -147,8 +147,8 @@ def load_section_index(path: Path) -> tuple[SectionIndexInfo, list[SongIdentity]
             for lib, p in zip(data["song_library"], meta["song_paths"], strict=True)
         ]
         counts = data["counts"]
-    # The vectors (about 1.3 GB for effnet over 46k songs) are mapped, not read: the page cache holds them,
-    # and the process keeps no private copy.
+    # The vectors (about 1.3 GB for effnet over 46k songs) are mapped, not read: the page cache
+    # holds them, and the process keeps no private copy.
     index = SectionIndex.from_arrays(keys, npz_member(path, "vectors"), npz_member(path, "weights"), counts)
     info = SectionIndexInfo(
         backbone=meta["backbone"],

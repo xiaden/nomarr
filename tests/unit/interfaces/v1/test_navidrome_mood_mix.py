@@ -3,7 +3,6 @@
 Proves that POST /api/v1/navidrome/mood-mix is authenticated like similar-track, validates the mood (422),
 answers 404 for a seed that cannot be resolved or is not indexed, 503 with a clear detail while the mood mix
 index is not built, and otherwise returns similar-track-shaped results.
-
 """
 
 from __future__ import annotations
@@ -95,9 +94,7 @@ HISTORY_BODY = {
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
 def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClient, service: MagicMock) -> None:
-    """Requirement: a history-seeded mix answers with the chosen seed and window (plugin logs why a mix looks so).
-
-    """
+    """Requirement: a history-seeded mix answers with the chosen seed and window (plugin logs why a mix looks so)."""
     song = {
         "title": "Song A", "artist": "Artist A", "album": "", "album_artist": "", "duration_ms": None,
         "track_number": None, "disc_number": None, "year": None, "nomarr_file_key": "abc",

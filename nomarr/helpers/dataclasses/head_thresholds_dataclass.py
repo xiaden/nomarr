@@ -1,8 +1,8 @@
 """Per-classifier tier thresholds.
 
-Each classification head carries its own thresholds rather than one global set. The defaults are the original
-restrictive values, set from one collection; they are meant to be tuned per head as head streams are gathered
-from more libraries.
+Each classification head carries its own thresholds rather than one global set. The defaults are the
+original restrictive values, set from one collection; they are meant to be tuned per head as head
+streams are gathered from more libraries.
 """
 
 from __future__ import annotations

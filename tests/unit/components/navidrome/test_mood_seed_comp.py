@@ -1,8 +1,8 @@
 """Spec: a mood mix's seed comes from the user's recent listening in that mood.
 
-Each mood is seeded from recent listening: about 3 plays fill a window, widened up to 4 weeks; plays carry a
-fading weight; whole-year play counts are the fallback; the seed is the weighted medoid in the mood's
-subspace.
+Each mood is seeded from recent listening: about 3 plays fill a window, widened up to 4 weeks; plays
+carry a fading weight; whole-year play counts are the fallback; the seed is the weighted medoid in
+the mood's subspace.
 
 | Requirement | Test |
 |---|---|

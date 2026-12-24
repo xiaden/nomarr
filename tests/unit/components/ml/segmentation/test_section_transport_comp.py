@@ -1,7 +1,7 @@
 """Section similarity by optimal transport.
 
-The two songs' sections are weighted against each other (transport with capacities) so that a large portion of
-song A matching a small portion of song B gets no unfair advantage.
+The two songs' sections are weighted against each other (transport with capacities) so that a large
+portion of song A matching a small portion of song B gets no unfair advantage.
 """
 
 from __future__ import annotations

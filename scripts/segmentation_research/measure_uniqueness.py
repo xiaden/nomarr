@@ -1,8 +1,8 @@
 """Where does each measure of section uniqueness peak, as the segmentation threshold varies?
 
-The section threshold was set to hit ~9 sections per song (a guess). Measure how distinct the sections are
-instead, and report the threshold at which each measure peaks, within reason. Reads stored embedding streams
-only; runs no models.
+The section threshold was set to hit ~9 sections per song (a guess). Measure how distinct the
+sections are instead, and report the threshold at which each measure peaks, within reason. Reads
+stored embedding streams only; runs no models.
 
 Per backbone, on a seeded random sample of processed songs, for each threshold:
 

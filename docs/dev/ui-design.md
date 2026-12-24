@@ -66,9 +66,7 @@ Warm instrument: calm, dark by default with a light theme, generous space,
 the music in front, a friendly voice. Desktop-first; Home, pipeline status,
 Explore and Playlists also lay out properly on a phone.
 
-## Visual rules (2026-12-22 review)
-
-Decided by the maintainer after the UI review:
+## Visual rules
 
 - In Simple, a surface's Advanced layer shows as a collapsed "Advanced" row
   that owns its container; opening it is remembered. Every rebuild, clear,
@@ -101,12 +99,11 @@ Decided by the maintainer after the UI review:
   the activity dot, the theme button and the gear, so Settings and
   Simple/Expert stay reachable. The player bar rides above the bottom bar and
   page content gets bottom padding so nothing is hidden. The activity line
-  links to Home. Chosen by over a narrow rail or a
-  sidebar-only layout; the bottom bar came with the 2026-12-24 layout.
+  links to Home.
 
-## Visual direction: Warm Room (chosen 2026-12-22)
+## Visual direction: Warm Room
 
-Chosen by the maintainer: "it's just the current theme but better". Tokens live in
+Tokens live in
 `ui/src/styles.css`; `ui/src/lib/theme.test.ts` checks their contrast.
 
 | token | dark | light |

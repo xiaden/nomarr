@@ -1,8 +1,8 @@
 """Is the GPU log-mel a drop-in for the CPU one? Spectrograms, embeddings and timing. Writes nothing.
 
-Embeddings and calibration of existing libraries were computed from the CPU spectrogram, so the GPU one may
-replace it only if the embeddings it leads to differ from the CPU ones by no more than the backbone's own
-run-to-run noise on the GPU (the same spectrogram, run twice).
+Embeddings and calibration of existing libraries were computed from the CPU spectrogram, so the GPU
+one may replace it only if the embeddings it leads to differ from the CPU ones by no more than the
+backbone's own run-to-run noise on the GPU (the same spectrogram, run twice).
 
 Run in the app image with the GPU and the graph at /app/models/frontend:
     docker run --rm --device nvidia.com/gpu=all --entrypoint python3 -w /app \

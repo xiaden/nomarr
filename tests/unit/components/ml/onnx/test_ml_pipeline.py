@@ -1,10 +1,10 @@
 """The fused pipeline graph runs a song in blocks whose patches are exactly the song's patches.
 
-ONNXPipelineModel cuts a song into blocks of _BACKBONE_BATCH_SIZE patches and hands each block the waveform
-slice holding exactly those patches; with ``pad_last_block`` the last block is filled with silence to full
-size and the extra outputs dropped. Joined, the blocks must give one output per patch of the whole song, in
-order. The graph itself is replaced by a stand-in whose "embedding" of a patch is the sample index the patch
-starts at, so any misalignment shows.
+ONNXPipelineModel cuts a song into blocks of _BACKBONE_BATCH_SIZE patches and hands each block the
+waveform slice holding exactly those patches; with ``pad_last_block`` the last block is filled with
+silence to full size and the extra outputs dropped. Joined, the blocks must give one output per
+patch of the whole song, in order. The graph itself is replaced by a stand-in whose "embedding" of a
+patch is the sample index the patch starts at, so any misalignment shows.
 """
 
 from __future__ import annotations
