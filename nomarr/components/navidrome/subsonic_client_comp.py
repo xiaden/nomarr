@@ -89,45 +89,6 @@ class SubsonicClient:
             return False
         return True
 
-    def get_album_list2(self, type: str, size: int, offset: int) -> list[dict[str, Any]]:
-        """Get a list of albums using ID3 tags (``getAlbumList2``)."""
-        resp = self._request("getAlbumList2.view", {"type": type, "size": str(size), "offset": str(offset)})
-        album_list = resp.get("albumList2", {})
-        albums: list[dict[str, Any]] = album_list.get("album", [])
-        return albums
-
-    def get_album(self, album_id: str) -> dict[str, Any]:
-        """Get album details including songs via ``getAlbum``."""
-        resp = self._request("getAlbum.view", {"id": album_id})
-        album: dict[str, Any] = resp.get("album", {})
-        return album
-
-    def get_playlists(self) -> list[dict[str, Any]]:
-        """Get all playlists visible to the authenticated user."""
-        resp = self._request("getPlaylists.view")
-        playlists_container = resp.get("playlists", {})
-        playlists: list[dict[str, Any]] = playlists_container.get("playlist", [])
-        return playlists
-
-    def create_or_replace_playlist(
-        self,
-        name: str,
-        song_ids: list[str],
-        playlist_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Create a new playlist or replace an existing one.
-
-        Song IDs use Subsonic's repeated-parameter convention
-        (``songId=1&songId=2&songId=3``).
-        """
-        params: dict[str, str] = {"name": name}
-        if playlist_id:
-            params["playlistId"] = playlist_id
-
-        raw_params: list[tuple[str, str]] = [("songId", sid) for sid in song_ids]
-
-        return self._request("createPlaylist.view", params=params, raw_params=raw_params)
-
     def start_scan(self, full_scan: bool = False) -> dict[str, Any]:
         """Trigger a Navidrome library scan.
 

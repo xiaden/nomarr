@@ -166,31 +166,6 @@ def get_mood_value_counts(db: Database, library: Library | None = None) -> dict[
     return result
 
 
-def get_mood_coverage(db: Database, library: Library | None = None) -> dict[str, Any]:
-    """Compute mood tag coverage as percentage per tier.
-
-    Returns:
-        A dict with ``total_files`` and ``tiers`` containing ``tagged``
-        and ``percentage`` for each of strict, regular, and loose.
-
-    """
-    incidence = _mood_incidence(db, library)
-    return _coverage(incidence, incidence.matrix(), get_library_stats(db, library).get("total_files", 0))
-
-
-def get_mood_balance(db: Database, library: Library | None = None) -> dict[str, Any]:
-    """Get the value distribution (balance) for each mood tier.
-
-    Returns:
-        A dict with keys ``strict``, ``regular``, ``loose``, each
-        containing a list of ``{"mood": ..., "count": ...}`` dicts sorted by
-        descending count.  Compound mood values such as ``(happy,sad)`` are
-        split into separate entries.
-
-    """
-    return _balance(_mood_incidence(db, library))
-
-
 def compute_mood_analysis(
     db: Database,
     library: Library | None = None,

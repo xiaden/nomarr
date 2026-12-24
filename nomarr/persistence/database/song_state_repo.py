@@ -521,20 +521,6 @@ class SongStateRepository:
                         insert_one(_A, payload, session=self._session)
             self._session.commit()
 
-    def ensure_song_state(self, song_id: int, state: str) -> None:
-        """Assign *state* to a song only if it has no state assignment yet.
-
-        Used during song upsert to initialize newly created songs with their
-        default processing state.  Songs that already carry at least one state
-        assignment are left untouched.
-        """
-        with map_persistence_exceptions(self._session):
-            stmt = select(func.count()).select_from(_A).where(_A.c.song_id == song_id)
-            result = self._session.execute(stmt)
-            if (result.scalar() or 0) > 0:
-                return
-            self.assign_state(song_id, state)
-
     def truncate_assignments(self) -> None:
         """Delete all rows from ``song_state_assignments``."""
         with map_persistence_exceptions(self._session):

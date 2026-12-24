@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import logging
 from concurrent.futures import Future
 from pathlib import Path
@@ -205,8 +204,8 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     ):
         result = process_file_workflow("song.flac", config, cache, db, song=_song())
 
-    process_file_wf_module = importlib.import_module("nomarr.workflows.processing.process_file_wf")
-    assert not hasattr(process_file_wf_module, "bulk_delete_songs")
+    db.library.remove_song_by_path.assert_not_called()
+    db.library.remove_song.assert_not_called()
     assert result.head_results == {"_crash": {"status": "crash", "reason": "decoder unavailable"}}
     assert result.tags is None
 

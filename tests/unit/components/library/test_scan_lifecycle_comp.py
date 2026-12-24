@@ -12,7 +12,6 @@ from nomarr.components.library.library_scan_file_ops_comp import (
 )
 from nomarr.components.library.scan_lifecycle_comp import (
     check_interrupted_scan,
-    is_library_scanning,
     is_scan_stale,
     on_scan_complete_pipeline_hook,
     resolve_library_for_scan,
@@ -51,46 +50,6 @@ def _library(name: str = "Main", root_path: str = "/tmp") -> Library:
 
 class TestGetLibraryScanHistories:
     """Tests for get_library_scan_histories."""
-
-    @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("a scanning pipeline state reports scanning")
-    def test_returns_true_when_pipeline_state_is_scanning(self) -> None:
-        mock_db = MagicMock()
-        library = _library()
-        mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
-            scan_state=SCAN_IN_PROGRESS,
-            ml_state=ML_NOT_PROCESSED,
-            calibration_state=CAL_NOT_CALIBRATED,
-            tag_write_state=WRITE_NOT_WRITTEN,
-        )
-
-        result = is_library_scanning(mock_db, library)
-
-        assert result is True
-        mock_db.library.get_pipeline_state.assert_called_once_with(library)
-
-    @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves(
-        "Library scan status must use the persisted library pipeline state as the authoritative activity state"
-    )
-    def test_returns_false_when_pipeline_state_is_not_scanning(self) -> None:
-        mock_db = MagicMock()
-        library = _library()
-        mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
-            scan_state="scanned",
-            ml_state=ML_NOT_PROCESSED,
-            calibration_state=CAL_NOT_CALIBRATED,
-            tag_write_state=WRITE_NOT_WRITTEN,
-        )
-
-        result = is_library_scanning(mock_db, library)
-
-        assert result is False
-        mock_db.library.get_pipeline_state.assert_called_once_with(library)
 
 
 class TestScanStateHelpers:

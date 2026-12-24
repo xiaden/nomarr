@@ -29,27 +29,17 @@ class BackgroundTaskService:
         self._lock = threading.Lock()
 
     def _evict_old_results(self) -> None:
-        """Remove oldest completed/cancelled/errored results when over limit. Must hold lock."""
-        evicted = 0
-        while len(self._task_results) > MAX_TASK_RESULTS and self._task_order:
-            oldest_id = self._task_order[0]
-            result = self._task_results.get(oldest_id)
-            # Only evict terminal tasks, never running ones
-            if result and result["status"] in ("complete", "cancelled", "error"):
-                self._task_order.pop(0)
-                del self._task_results[oldest_id]
-                if oldest_id in self._tasks:
-                    del self._tasks[oldest_id]
-                evicted += 1
-            else:
-                # Running task - move to end of queue and continue checking
-                self._task_order.pop(0)
-                self._task_order.append(oldest_id)
-                # If we've cycled through all tasks without evicting, they're all running
-                if evicted == 0 and len(self._task_order) > MAX_TASK_RESULTS:
-                    running_count = sum(1 for r in self._task_results.values() if r["status"] == "running")
-                    logger.warning(f"Task overload: {running_count} tasks running, exceeds limit of {MAX_TASK_RESULTS}")
-                    break
+        """Drop the oldest finished tasks while over the limit; running ones stay. Must hold lock."""
+        excess = len(self._task_order) - MAX_TASK_RESULTS
+        finished = [task_id for task_id in self._task_order if self._task_results[task_id]["status"] != "running"]
+        for task_id in finished[: max(excess, 0)]:
+            self._task_order.remove(task_id)
+            del self._task_results[task_id]
+            self._tasks.pop(task_id, None)
+        if excess > len(finished):
+            logger.warning(
+                "%d background tasks are running, over the limit of %d", len(self._task_order), MAX_TASK_RESULTS
+            )
 
     def start_task(self, task: ManagedTask) -> str:
         """Start a background task and return task_id.
@@ -208,47 +198,3 @@ class BackgroundTaskService:
         """
         with self._lock:
             return self._task_results.get(task_id)
-
-    def list_tasks(self) -> list[str]:
-        """List all task IDs in order (oldest first).
-
-        Returns:
-            List of task identifiers
-
-        """
-        with self._lock:
-            return list(self._task_order)
-
-    def cleanup_completed_tasks(self, max_count: int = 10) -> int:
-        """Remove oldest completed/cancelled/errored tasks.
-
-        Args:
-            max_count: Maximum number of tasks to remove per call
-
-        Returns:
-            Number of tasks cleaned up
-
-        """
-        with self._lock:
-            removed = 0
-            rotated_without_removal = 0
-            while removed < max_count and self._task_order:
-                oldest_id = self._task_order[0]
-                result = self._task_results.get(oldest_id)
-                if result and result["status"] in ("complete", "cancelled", "error"):
-                    self._task_order.pop(0)
-                    del self._task_results[oldest_id]
-                    if oldest_id in self._tasks:
-                        del self._tasks[oldest_id]
-                    removed += 1
-                    rotated_without_removal = 0
-                else:
-                    # Running task - move to end and continue.
-                    self._task_order.pop(0)
-                    self._task_order.append(oldest_id)
-                    rotated_without_removal += 1
-                    # Avoid infinite loop if we have cycled through the remaining
-                    # queue without finding a removable task.
-                    if rotated_without_removal >= len(self._task_order):
-                        break
-            return removed

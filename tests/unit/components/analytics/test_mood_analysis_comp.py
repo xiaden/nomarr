@@ -9,9 +9,7 @@ import pytest
 
 from nomarr.components.analytics.mood_analysis_comp import (
     compute_mood_analysis,
-    get_mood_balance,
     get_mood_correlations,
-    get_mood_coverage,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
@@ -156,8 +154,8 @@ def test_mood_analysis_counts_only_the_incidence_it_is_given_for_the_library() -
     }
 
 
-class TestGetMoodCoverage:
-    """Tests for ``get_mood_coverage``."""
+class TestMoodCoverage:
+    """The coverage part of ``compute_mood_analysis``."""
 
     @pytest.mark.spec("20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t")
     @pytest.mark.unit
@@ -171,7 +169,7 @@ class TestGetMoodCoverage:
             "nomarr.components.analytics.mood_analysis_comp.get_library_stats",
             return_value={"total_files": 0},
         ) as get_library_stats_mock:
-            result = get_mood_coverage(mock_db)
+            result = compute_mood_analysis(mock_db)["coverage"]
 
         assert result == {
             "total_files": 0,
@@ -206,7 +204,7 @@ class TestGetMoodCoverage:
             "nomarr.components.analytics.mood_analysis_comp.get_library_stats",
             return_value={"total_files": 10},
         ) as get_library_stats_mock:
-            result = get_mood_coverage(mock_db)
+            result = compute_mood_analysis(mock_db)["coverage"]
 
         assert result == {
             "total_files": 10,
@@ -219,8 +217,16 @@ class TestGetMoodCoverage:
         get_library_stats_mock.assert_called_once_with(mock_db, None)
 
 
-class TestGetMoodBalance:
-    """Tests for ``get_mood_balance``."""
+def _balance(db: MagicMock, library: Library | None = None) -> object:
+    with patch(
+        "nomarr.components.analytics.mood_analysis_comp.get_library_stats",
+        return_value={"total_files": 0},
+    ):
+        return compute_mood_analysis(db, library)["balance"]
+
+
+class TestMoodBalance:
+    """The balance part of ``compute_mood_analysis``."""
 
     @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
     @pytest.mark.unit
@@ -228,7 +234,7 @@ class TestGetMoodBalance:
     @pytest.mark.proves("Mood analysis counts songs (not assignments) per mood in each tier")
     def test_counts_plain_mood_values(self) -> None:
         """Songs carrying a plain mood value are counted within their tier."""
-        result = get_mood_balance(_db(_incidence([(1, "nom:mood-strict", "happy"), (2, "nom:mood-strict", "happy")])))
+        result = _balance(_db(_incidence([(1, "nom:mood-strict", "happy"), (2, "nom:mood-strict", "happy")])))
 
         assert result == {
             "strict": [{"mood": "happy", "count": 2}],
@@ -242,7 +248,7 @@ class TestGetMoodBalance:
     @pytest.mark.proves("splits compound values such as (happy,sad)")
     def test_splits_parenthetical_compound_values(self) -> None:
         """Compound mood tuples should increment each cleaned mood separately."""
-        result = get_mood_balance(_db(_incidence([(1, "nom:mood-strict", "(happy,sad)")])))
+        result = _balance(_db(_incidence([(1, "nom:mood-strict", "(happy,sad)")])))
 
         assert result == {
             "strict": [
@@ -271,7 +277,7 @@ class TestGetMoodBalance:
             )
         )
 
-        result = get_mood_balance(db, library)
+        result = _balance(db, library)
 
         assert result["strict"] == [
             {"mood": "c", "count": 2},
