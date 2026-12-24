@@ -70,6 +70,10 @@ jobs:
               version="${tag#v}"
               release_kind="prerelease"
               aliases+=("${image}:${tag}" "${image}:${version}")
+              # Until 1.0.0 there is no stable release, so its candidates are the newest image there is.
+              if [[ "$version" == 1.0.0-* ]]; then
+                aliases+=("${image}:latest")
+              fi
             else
               echo "::error::Unsupported release tag '${tag}'"
               exit 1

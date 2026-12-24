@@ -38,7 +38,7 @@ All publication is driven by `.github/workflows/docker-publish.yml`. It publishe
 | Trigger | Tags published |
 |---|---|
 | push of tag `vX.Y.Z` (stable) | immutable `sha-<full commit sha>`, plus aliases `vX.Y.Z`, `X.Y.Z`, `X.Y`, `latest` |
-| push of tag `vX.Y.Z-<suffix>` (prerelease, for example `v1.0.0-rc.1`) | `sha-<full commit sha>`, plus `vX.Y.Z-<suffix>` and `X.Y.Z-<suffix>` (no `latest`) |
+| push of tag `vX.Y.Z-<suffix>` (prerelease, for example `v1.0.0-rc.1`) | `sha-<full commit sha>`, plus `vX.Y.Z-<suffix>` and `X.Y.Z-<suffix>` (no `latest`, except for the candidates of 1.0.0, before which there is no stable release) |
 | manual dispatch, channel `preview` or `develop` | `sha-<full commit sha>`, plus the moving alias `preview` or `develop` |
 | manual dispatch, channel `none` | `sha-<full commit sha>` only |
 
