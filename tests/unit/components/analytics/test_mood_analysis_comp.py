@@ -66,7 +66,6 @@ def _song(song_id: int, **overrides: object) -> Song:
         "duration_seconds": None,
         "chromaprint": None,
         "needs_tagging": False,
-        "is_valid": True,
         "tagged": False,
         "calibration_hash": None,
         "write_claimed_by": None,

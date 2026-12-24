@@ -68,7 +68,7 @@ Explore and Playlists also lay out properly on a phone.
 
 ## Visual rules (2026-12-22 review)
 
-Decided by the maintainer after the UI review (`ui-review/REPORT.md`):
+Decided by the maintainer after the UI review:
 
 - In Simple, a surface's Advanced layer shows as a collapsed "Advanced" row
   that owns its container; opening it is remembered. Every rebuild, clear,

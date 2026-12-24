@@ -6,7 +6,7 @@
 
 ## Before You Deploy
 
-- [ ] Nomarr is **alpha software** (breaking changes possible before 1.0). Read [SECURITY.md](../../SECURITY.md) first: don't expose it directly to the internet; put it behind a reverse proxy with TLS
+- [ ] Nomarr is **beta software**. Read [SECURITY.md](../../SECURITY.md) first: don't expose it directly to the internet; put it behind a reverse proxy with TLS
 - [ ] Database migrations auto-apply on startup (forward-only, no rollback)
 - [ ] Plan for regular backups
 - [ ] GPU strongly recommended for acceptable performance

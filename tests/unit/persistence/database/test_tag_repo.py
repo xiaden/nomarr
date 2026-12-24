@@ -39,7 +39,6 @@ def _create_library_and_song(session) -> tuple[int, int]:
             modified_time=1000,
             duration_seconds=180,
             needs_tagging=0,
-            is_valid=1,
             tagged=0,
             created_at=1000,
         )
@@ -456,7 +455,6 @@ class TestTagRepository:
                 "modified_time": 1000,
                 "duration_seconds": None,
                 "needs_tagging": 0,
-                "is_valid": 1,
                 "tagged": 0,
                 "created_at": 1000,
             }

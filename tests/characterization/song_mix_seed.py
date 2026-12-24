@@ -81,8 +81,8 @@ def seed_library(
             result = conn.execute(
                 text(
                     "INSERT INTO songs (library_id, path, normalized_path, file_size, modified_time, "
-                    "duration_seconds, needs_tagging, is_valid, tagged, created_at) "
-                    "SELECT :l, p, p, 1, 1, 180, 0, 1, 0, 1 FROM unnest(CAST(:ps AS text[])) AS p "
+                    "duration_seconds, needs_tagging, tagged, created_at) "
+                    "SELECT :l, p, p, 1, 1, 180, 0, 0, 1 FROM unnest(CAST(:ps AS text[])) AS p "
                     "RETURNING id, path"
                 ),
                 {"l": library_id, "ps": [r["p"] for r in rows]},

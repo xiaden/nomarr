@@ -37,7 +37,6 @@ def _song_row(**overrides: Any) -> dict[str, Any]:
         "duration_seconds": 120.5,
         "chromaprint": None,
         "needs_tagging": 1,
-        "is_valid": 1,
         "tagged": 1,
         "calibration_hash": None,
         "write_claimed_by": None,
@@ -67,7 +66,6 @@ class TestSongRowToDomain:
         assert song.normalized_path == "a.mp3"
         # Integer booleans are coerced to bool.
         assert song.needs_tagging is True
-        assert song.is_valid is True
         assert song.tagged is True
 
 

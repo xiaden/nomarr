@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nomarr.__version__ import __version__
 from nomarr.facades.analytics import AnalyticsFacade
@@ -39,6 +39,9 @@ from nomarr.services.config_svc import ConfigService
 from nomarr.services.health_monitor_svc import HealthMonitorService
 from nomarr.services.pipeline_svc import LibraryPipelineService
 from nomarr.services.worker_system_svc import WorkerSystemService
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -543,49 +546,41 @@ class Application:
         if not (self._running or self._starting):
             return
         logger.info("[Application] Shutting down...")
-        if "file_watcher" in self.services:
-            logger.info("[Application] Stopping file watchers...")
-            file_watcher = self.services["file_watcher"]
-            file_watcher.stop_all()
-            logger.info("[Application] File watchers stopped")
-        if "pipeline" in self.services:
+        services = self.services
+        steps: list[tuple[str, Callable[[], object]]] = []
+        if "file_watcher" in services:
+            steps.append(("file watchers", services["file_watcher"].stop_all))
+        if "pipeline" in services:
             # Format conversions, tag writes and calibration run in non-daemon threads: without this the
             # process waits for them until Docker kills it, and a restart cuts them off mid-file.
-            try:
-                self.services["pipeline"].stop_all_jobs(JOBS_STOP_TIMEOUT_S)
-            except Exception:
-                logger.warning("[Application] Background jobs did not all stop", exc_info=True)
-        if "tag_worker" in self.services:
-            logger.info("[Application] Stopping tag extraction worker...")
-            self.services["tag_worker"].stop()
-            self.services["tag_worker"].join(timeout=5)
-            logger.info("[Application] Tag extraction worker stopped")
-        if "text_search_service" in self.services:
+            steps.append(("background jobs", lambda: services["pipeline"].stop_all_jobs(JOBS_STOP_TIMEOUT_S)))
+        if "tag_worker" in services:
+            steps.append(("tag extraction worker", services["tag_worker"].stop))
+            steps.append(("tag extraction worker thread", lambda: services["tag_worker"].join(timeout=5)))
+        if "text_search_service" in services:
             # Told first without waiting, so the vibe backfill process ends while the workers are stopped: waiting
             # for it here, ahead of them, could use up docker's stop timeout.
-            self.services["text_search_service"].signal_stop()
+            steps.append(("text search signal", services["text_search_service"].signal_stop))
         if self.worker_system:
-            logger.info("[Application] Stopping worker processes...")
-            self.worker_system.stop_all_workers()
-            logger.info("[Application] Worker processes stopped")
-        if "text_search_service" in self.services:
+            steps.append(("worker processes", self.worker_system.stop_all_workers))
+        if "text_search_service" in services:
             # Waits (bounded) for the backfill process and its GPU memory promise; the database is still usable.
-            self.services["text_search_service"].stop()
-        if "lidarr_runtime" in self.services:
-            self.services["lidarr_runtime"].stop()
-        if "sound_neighbours" in self.services:
-            self.services["sound_neighbours"].stop()
-        if "library_map_builder" in self.services:
-            self.services["library_map_builder"].stop()
-        if "section_index" in self.services:
-            self.services["section_index"].stop()
-        if "info" in self.services:
-            logger.info("[Application] Stopping InfoService (GPU monitor)...")
-            self.services["info"].stop()
-            logger.info("[Application] InfoService stopped")
-        if hasattr(self, "health_monitor") and self.health_monitor:
-            logger.info("[Application] Stopping health monitor...")
-            self.health_monitor.stop()
+            steps.append(("text search", services["text_search_service"].stop))
+        steps += [
+            (name, services[name].stop)
+            for name in ("lidarr_runtime", "sound_neighbours", "library_map_builder", "section_index", "info")
+            if name in services
+        ]
+        health_monitor = getattr(self, "health_monitor", None)
+        if health_monitor:
+            steps.append(("health monitor", health_monitor.stop))
+        for name, stop in steps:
+            logger.info("[Application] Stopping %s...", name)
+            try:
+                stop()
+            except Exception:
+                # One part that will not stop must not leave the parts after it running.
+                logger.warning("[Application] Stopping %s failed", name, exc_info=True)
         try:
             self.db.app.update_health(
                 "app",

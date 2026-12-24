@@ -19,18 +19,5 @@
   },
   "docker-compose": {
     "managerFilePatterns": ["/^.*(?:compose|docker-compose).*\\.ya?ml$/"]
-  },
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Track uv's project minimum in pyproject.toml.",
-      "managerFilePatterns": ["/^pyproject\\.toml$/"],
-      "matchStrings": [
-        "required-version\\s*=\\s*\">=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
-      ],
-      "depNameTemplate": "uv",
-      "datasourceTemplate": "pypi",
-      "versioningTemplate": "pep440"
-    }
-  ]
+  }
 }

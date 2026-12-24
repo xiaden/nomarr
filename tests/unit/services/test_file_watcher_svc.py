@@ -240,6 +240,19 @@ class TestLibraryEventHandler:
         assert len(received_events) == 0
 
 
+class TestRelevantFiles:
+    """The watcher reacts to the music a scan would read, and to playlists and covers."""
+
+    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+    @pytest.mark.parametrize(
+        ("name", "relevant"),
+        [("a.opus", True), ("a.mp4", True), ("a.m3u", True), ("cover.jpg", True), ("a.wav", False), ("a.aac", False)],
+    )
+    def test_reacts_to_the_same_music_files_as_a_scan(self, temp_library, name: str, relevant: bool) -> None:
+        handler = LibraryEventHandler("Test Library", temp_library, lambda *_: None)
+        assert handler._is_relevant_file(temp_library / name) is relevant
+
+
 class TestThreadSafety:
     """Test thread-safe event handling."""
 

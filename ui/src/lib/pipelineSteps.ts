@@ -303,6 +303,9 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
       text: `Analysis results are written. ${n(edits)} ${edits === 1 ? "edit" : "edits"} from Curate ${edits === 1 ? "is" : "are"} not in your files yet.`,
       action: "write",
     };
+  } else if (!(analyse.state === "done" && calibrate.state === "done")) {
+    // Nothing waits yet because nothing has been analysed yet: that is not the same as done.
+    write = { key: "write", state: "waiting", text: "Waits for Calibrate." };
   } else {
     write = { key: "write", state: "done", text: "Up to date." };
   }

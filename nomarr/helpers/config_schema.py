@@ -260,7 +260,7 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
     },
     "format_convert_lossless": {
         "label": "Convert lossless files",
-        "description": "FLAC, ALAC, WAV and other lossless files are converted.",
+        "description": "FLAC and ALAC files are converted.",
         "ui_type": "boolean",
     },
     "format_convert_lossy": {

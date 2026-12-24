@@ -204,19 +204,11 @@ def source_label(source: SourceAudio, cutoff_hz: int | None) -> str:
 
 _CODEC_BY_EXTENSION = {
     ".mp3": "mp3",
-    ".mp2": "mp2",
-    ".aac": "aac",
     ".m4a": "aac",
     ".mp4": "aac",
-    ".m4b": "aac",
     ".flac": "flac",
     ".ogg": "vorbis",
     ".opus": "opus",
-    ".wav": "pcm_s16le",
-    ".aif": "pcm_s16be",
-    ".aiff": "pcm_s16be",
-    ".wv": "wavpack",
-    ".ape": "ape",
 }
 
 # Above this an .m4a is ALAC, not AAC (AAC tops out around 320 kbps).

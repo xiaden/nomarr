@@ -86,7 +86,6 @@ def _song(path: str, normalized_path: str, chromaprint: str | None, duration: fl
         duration_seconds=duration,
         chromaprint=chromaprint,
         needs_tagging=False,
-        is_valid=True,
         tagged=False,
         calibration_hash=None,
         write_claimed_by=None,

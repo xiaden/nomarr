@@ -60,7 +60,6 @@ def _row_to_dto(row: Row) -> SongRow:
         duration_seconds=m["duration_seconds"],
         chromaprint=m["chromaprint"],
         needs_tagging=bool(m["needs_tagging"]),
-        is_valid=bool(m["is_valid"]),
         tagged=bool(m["tagged"]),
         calibration_hash=m["calibration_hash"],
         write_claimed_by=m["write_claimed_by"],
@@ -441,7 +440,7 @@ class SongRepository:
             source_normalized_path: The row's current (source) normalized path;
                 the row is matched by this value.
             fields: Row columns to write (path, normalized_path, file_size,
-                modified_time, duration_seconds, is_valid, scanned_at).
+                modified_time, duration_seconds, scanned_at).
 
         Returns:
             ``True`` when an existing source-locator row was updated, ``False``

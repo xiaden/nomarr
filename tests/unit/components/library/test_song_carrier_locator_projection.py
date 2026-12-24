@@ -34,7 +34,6 @@ def song(path: str, *, title: str = "song") -> Song:
         duration_seconds=1.0,
         chromaprint=None,
         needs_tagging=False,
-        is_valid=True,
         tagged=True,
         calibration_hash=None,
         write_claimed_by=None,

@@ -944,7 +944,6 @@ class LibrarySongsDb:
             "file_size": scan.file_size,
             "modified_time": scan.modified_time,
             "duration_seconds": scan.duration_seconds,
-            "is_valid": 1 if scan.is_valid else 0,
             "scanned_at": scan.scanned_at if scan.scanned_at is not None else now_ms().value,
         }
         # One statement/transaction matching the source locator, never an integer

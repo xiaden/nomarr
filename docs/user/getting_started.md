@@ -4,11 +4,11 @@
 
 ---
 
-## Alpha Software
+## Beta software
 
-Nomarr is **alpha** software:
+Nomarr is **beta** software: in daily use, but new to the public.
 
-- Breaking changes are allowed before the 1.0 release
+- Breaking changes come only with a new major version, and the release notes say so
 - Database schema changes include forward-only migrations (auto-applied on startup)
 - No rollback support — backups recommended before major updates
 - GPU strongly recommended for acceptable ML inference performance
@@ -26,7 +26,7 @@ Nomarr is **alpha** software:
 
 ### GPU Requirements (Strongly Recommended)
 
-Nomarr uses ONNX Runtime for audio analysis. CPU-only inference works but is much slower than GPU.
+Nomarr uses ONNX Runtime for audio analysis. CPU-only inference works but is much slower than GPU: about 4.6 seconds per song on 8 cores, so 1,000 songs take a little over an hour.
 
 **Supported GPUs:**
 
@@ -237,7 +237,7 @@ Copy files into the library folder. With watching on, they are found and analyse
 
 ### Explore and Research
 
-**Explore** is for getting to know your library. **Map** shows it as a zoomable map where songs that sound alike sit close together (distances are approximate): colour it by genre family or by a mood, tap a song, or make a playlist from a box or a line you draw. **Find songs** searches by name, or by a description of the sound. **Charts** counts what you have. **Research** has blind experiments, score charts and the models.
+**Explore** is for getting to know your library. **Map** shows it as a zoomable map where songs that sound alike sit close together (distances are approximate): colour it by strongest mood, one mood or genre, tap a song, or make a playlist from a box or a line you draw. **Find songs** searches by name, or by a description of the sound. **Charts** counts what you have. **Research** has blind experiments, score charts and the models.
 
 ---
 

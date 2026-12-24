@@ -57,7 +57,6 @@ def _song(normalized_path: str, *, root_path: str = "/music", tagged: bool = Tru
         "duration_seconds": None,
         "chromaprint": None,
         "needs_tagging": False,
-        "is_valid": True,
         "tagged": tagged,
         "calibration_hash": None,
         "write_claimed_by": None,

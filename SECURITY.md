@@ -2,11 +2,11 @@
 
 ## Project Status
 
-**Nomarr is alpha software** under active development. Security features are still being implemented and hardened. **Do not use Nomarr in production environments or expose it directly to the internet.**
+**Nomarr is beta software** for a home network, under active development. **Do not expose it directly to the internet.**
 
 ## Supported Versions
 
-Only the latest commit on the `main` branch (and the newest published image built from it) is supported. Version numbers are provisional during alpha.
+Only the latest commit on the `main` branch (and the newest published image built from it) is supported.
 
  | Version | Supported |
  | ------- | ------------------ |
@@ -25,7 +25,7 @@ Only the latest commit on the `main` branch (and the newest published image buil
 - **Database Authentication** - PostgreSQL requires credentials
 - **Local ML** - Models ship in the image and run locally; no analysis data is sent anywhere
 
-### Known Limitations (Alpha)
+### Known Limitations
 
 - **No HTTPS by default** - Run behind a reverse proxy (nginx, Traefik) for TLS
 - **Rate limiting only on failed logins and enrolment codes** - every other route is unthrottled and can be abused if exposed to untrusted networks
@@ -42,7 +42,7 @@ Only the latest commit on the `main` branch (and the newest published image buil
 2. **Use a reverse proxy** - nginx or Traefik with TLS termination
 3. **Bind to localhost** - Publish the port as `127.0.0.1:8356:8356` (or publish none and share a Docker network) and proxy from the reverse proxy
 4. **Strong passwords** - Change auto-generated admin password immediately
-5. **Regular updates** - Pull latest images frequently during alpha
+5. **Regular updates** - Pull the newest release when it comes out
 6. **Filesystem permissions** - Nomarr writes tags into audio files by default (per-library write mode `full`/`minimal`/`none`). Mount the library read-only (`:ro`) only if you set the write mode to `none`; otherwise give it write access to the library and nothing else
 7. **Backup database** - PostgreSQL data should be backed up regularly
 
@@ -93,7 +93,7 @@ Use GitHub's private vulnerability reporting:
   - High: Patch within 2 weeks
   - Medium/Low: Included in next release
 
-**Note:** As an alpha project with a single maintainer, response times may vary. Critical vulnerabilities will be prioritized.
+**Note:** As a project with a single maintainer, response times may vary. Critical vulnerabilities will be prioritized.
 
 ## Security Best Practices for Users
 
@@ -150,7 +150,7 @@ We follow **coordinated disclosure** - vulnerabilities are not made public until
 - Social engineering attacks
 - Vulnerabilities in third-party dependencies (report to upstream projects)
 - Issues that require user to run untrusted code
-- DoS attacks (alpha has no DoS protection)
+- DoS attacks (Nomarr has no DoS protection)
 
 ## Dependencies
 

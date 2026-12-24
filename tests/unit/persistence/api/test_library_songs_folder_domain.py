@@ -66,7 +66,6 @@ def _song_row(**overrides: object) -> SongRow:
         "duration_seconds": 200.0,
         "chromaprint": None,
         "needs_tagging": True,
-        "is_valid": True,
         "tagged": False,
         "calibration_hash": None,
         "write_claimed_by": None,

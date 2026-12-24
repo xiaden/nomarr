@@ -1,10 +1,10 @@
 # Contributing to Nomarr
 
-Thank you for your interest in contributing to Nomarr! This document provides guidelines for contributing to this alpha project.
+Thank you for your interest in contributing to Nomarr! This document provides guidelines for contributing.
 
 ## Project Status
 
-**Nomarr is alpha software** and changes frequently. The architecture is actively being refined, and breaking changes are expected before 1.0. We welcome contributions but ask for patience as the codebase stabilizes.
+**Nomarr is beta software.** From 1.0.0 it follows Semantic Versioning ([docs/dev/versioning.md](docs/dev/versioning.md)): a breaking change needs a new major version, and a database change needs a migration.
 
 ## How to Contribute
 

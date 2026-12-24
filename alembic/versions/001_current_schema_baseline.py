@@ -86,7 +86,6 @@ def upgrade() -> None:
         sa.Column("duration_seconds", sa.Float(), nullable=True),
         sa.Column("chromaprint", sa.Text(), nullable=True),
         sa.Column("needs_tagging", sa.Integer(), nullable=False, server_default=sa.text("0")),
-        sa.Column("is_valid", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("tagged", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("calibration_hash", sa.String(length=255), nullable=True),
         sa.Column("conversion_source", sa.String(length=255), nullable=True),
@@ -112,7 +111,7 @@ def upgrade() -> None:
     op.create_index("ix_songs_chromaprint", "songs", ["chromaprint"], postgresql_using="hash")
     op.create_index("ix_songs_calibration_hash", "songs", ["calibration_hash"])
     op.create_index("ix_songs_write_claimed_by", "songs", ["write_claimed_by"])
-    op.create_index("ix_songs_needs_tagging_valid", "songs", ["needs_tagging", "is_valid"])
+    op.create_index("ix_songs_needs_tagging", "songs", ["needs_tagging"])
     op.create_index("ix_songs_library_tagged", "songs", ["library_id", "tagged"])
     op.create_index("ix_songs_reacquire_reason", "songs", ["reacquire_reason"])
     op.create_index("ix_songs_season_status", "songs", ["season", "season_status"])
@@ -592,7 +591,7 @@ def downgrade() -> None:
     op.drop_index("ix_songs_library_norm_path_prefix", table_name="songs")
     op.drop_index("ix_songs_reacquire_reason", table_name="songs")
     op.drop_index("ix_songs_library_tagged", table_name="songs")
-    op.drop_index("ix_songs_needs_tagging_valid", table_name="songs")
+    op.drop_index("ix_songs_needs_tagging", table_name="songs")
     op.drop_index("ix_songs_write_claimed_by", table_name="songs")
     op.drop_index("ix_songs_calibration_hash", table_name="songs")
     op.drop_index("ix_songs_chromaprint", table_name="songs")

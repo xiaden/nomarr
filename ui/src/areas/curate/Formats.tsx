@@ -89,7 +89,7 @@ const MAIN_FIELDS: PolicyField[] = [
   {
     key: "format_convert_lossless",
     label: "Convert lossless files",
-    help: "FLAC, ALAC, WAV and the like.",
+    help: "FLAC and ALAC.",
     kind: "boolean",
   },
   {

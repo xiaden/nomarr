@@ -83,7 +83,6 @@ def _song(root: Path, rel: str) -> Song:
         duration_seconds=8.0,
         chromaprint=None,
         needs_tagging=False,
-        is_valid=True,
         tagged=True,
         calibration_hash=None,
         write_claimed_by=None,

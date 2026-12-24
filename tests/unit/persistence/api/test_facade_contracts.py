@@ -163,7 +163,6 @@ class TestTypedResultsAndUoW:
                 "duration_seconds": None,
                 "chromaprint": None,
                 "needs_tagging": 1,
-                "is_valid": 1,
                 "tagged": 1,
                 "calibration_hash": None,
                 "write_claimed_by": None,

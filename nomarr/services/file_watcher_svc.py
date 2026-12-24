@@ -37,6 +37,7 @@ from watchdog.observers import Observer
 
 from nomarr.components.library import get_library_watch_config, list_watchable_libraries
 from nomarr.components.library.update_library_metadata_comp import UpdateLibraryMetadataComp
+from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.constants.file_watcher import WATCHER_CONFLICT_RETRY_SECONDS, WATCHER_RESYNC_SECONDS
 from nomarr.helpers.exceptions import (
     FilesystemError,
@@ -59,20 +60,7 @@ logger = logging.getLogger(__name__)
 class LibraryEventHandler(FileSystemEventHandler):
     """Handles file system events for a single library."""
 
-    # File extensions we care about
-    AUDIO_EXTENSIONS: ClassVar[set[str]] = {
-        ".mp3",
-        ".flac",
-        ".m4a",
-        ".ogg",
-        ".opus",
-        ".wav",
-        ".aac",
-        ".wv",
-        ".ape",
-        ".aiff",
-        ".aif",
-    }
+    # Files other than music whose changes matter
     PLAYLIST_EXTENSIONS: ClassVar[set[str]] = {".m3u", ".m3u8", ".pls"}
     IMAGE_EXTENSIONS: ClassVar[set[str]] = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 
@@ -117,7 +105,7 @@ class LibraryEventHandler(FileSystemEventHandler):
     def _is_relevant_file(self, path: Path) -> bool:
         """Check if file type is relevant for scanning."""
         suffix = path.suffix.lower()
-        return suffix in self.AUDIO_EXTENSIONS or suffix in self.PLAYLIST_EXTENSIONS or suffix in self.IMAGE_EXTENSIONS
+        return suffix in AUDIO_EXTENSIONS or suffix in self.PLAYLIST_EXTENSIONS or suffix in self.IMAGE_EXTENSIONS
 
     def _is_ignored_file(self, path: Path) -> bool:
         """Check if file should be ignored."""

@@ -23,8 +23,8 @@ MAX_GROUP_SONGS = 50
 #: Groups per page in Curate.
 GROUPS_PER_PAGE = 25
 
-#: Extensions of lossless containers, used only to suggest which copy to keep.
-LOSSLESS_EXTENSIONS = frozenset({"flac", "wav", "aiff", "aif", "alac", "ape", "wv"})
+#: Extensions that are always lossless, used only to suggest which copy to keep.
+LOSSLESS_EXTENSIONS = frozenset({"flac"})
 
 #: How long a finished duplicate scan answers further page requests before it is made again.
 SCAN_CACHE_SECONDS = 60.0

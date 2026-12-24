@@ -91,8 +91,7 @@ def relocate_song(
 
     The command carries the destination physical path plus the complete
     destination scan snapshot (normalized path, size, mtime, duration); the
-    default ``is_valid``/``scanned_at`` semantics are unchanged from the prior
-    move-application path. Persistence owns the single atomic in-place update, so
+    ``scanned_at`` is filled in by persistence. Persistence owns the single atomic in-place update, so
     the existing row and its tags/states/vectors/ML associations are preserved.
     A stale/missing source locator is a safe no-op miss (``False``).
     """

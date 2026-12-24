@@ -121,7 +121,6 @@ RUN PYTHONPATH=/app python3 /tmp/extract_mood_head_weights.py /app/models/musicn
     rm /tmp/extract_mood_head_weights.py
 COPY build_resources/config/ /app/config/
 COPY build_resources/scripts/ /app/scripts/
-COPY docs/ /app/docs/
 # Copy individual files in one layer
 COPY readme.md pyproject.toml alembic.ini LICENSE NOTICE /app/
 COPY alembic/ /app/alembic/

@@ -15,7 +15,7 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
 from nomarr.components.tagging.safe_write_comp import SafeWriteResult, safe_write_tags
-from nomarr.helpers.constants.audio_extensions import WRITABLE_EXTENSIONS
+from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.constants.file_tags import ITUNES_FREEFORM_PREFIX
 from nomarr.helpers.fs_contract import FsFact
 from nomarr.helpers.tag_key_mapping import vorbis_key
@@ -308,7 +308,7 @@ class TagWriter:
         extra: dict[str, Mapping[str, Sequence[str]]] = {"standard": standard} if standard else {}
         if ext == "mp3":
             self._mp3.write(path_str, tags, **extra)
-        elif ext in ("m4a", "mp4", "m4b"):
+        elif ext in ("m4a", "mp4"):
             self._mp4.write(path_str, tags, **extra)
         elif ext in ("flac", "ogg", "opus"):
             self._vorbis.write(path_str, tags, source_ext=source_ext, **extra)
@@ -348,7 +348,7 @@ class TagWriter:
         extra: dict[str, Mapping[str, Sequence[str]]] = {"standard": standard} if standard else {}
         if source_ext == "mp3":
             self._mp3.write(path.absolute, tags_dict, **extra)
-        elif source_ext in ("m4a", "mp4", "m4b"):
+        elif source_ext in ("m4a", "mp4"):
             self._mp4.write(path.absolute, tags_dict, **extra)
         elif source_ext in ("flac", "ogg", "opus"):
             self._vorbis.write(path.absolute, tags_dict, source_ext=source_ext, **extra)
@@ -380,7 +380,7 @@ class TagWriter:
 
         # Refuse a format Nomarr cannot write before the safe write copies the whole file
         # off the library's storage only to fail on the copy.
-        if f".{str(path.absolute).lower().rsplit('.', 1)[-1]}" not in WRITABLE_EXTENSIONS:
+        if f".{str(path.absolute).lower().rsplit('.', 1)[-1]}" not in AUDIO_EXTENSIONS:
             return SafeWriteResult(success=False, outcome="probe_unsupported")
 
         tags_dict = tags.to_dict() if tags is not None else {}

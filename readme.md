@@ -17,7 +17,7 @@
 
 Nomarr analyzes your music library with ML models and writes the results back into your files as tags. Not into some proprietary database that disappears when you switch tools. Your files. Your metadata. Portable forever.
 
-> **Alpha software** — breaking changes happen, forward-only migrations, back up before upgrading.
+> **Beta software** — it works and it is in daily use, but it is new to everyone else. Upgrades only go forward, so back up the database first.
 
 ---
 
@@ -25,9 +25,9 @@ Nomarr analyzes your music library with ML models and writes the results back in
 
 Most music analysis tools do one of two things: index your library into a database you can't take anywhere, or dump CSVs that require a data science degree to actually use.
 
-Nomarr writes directly into your audio files. Genre predictions, mood tags, BPM, key — it all lives in standard metadata fields your music player already knows how to read. Scan once, use everywhere. Rescan when you want. The tags stay with your library.
+Nomarr writes directly into your audio files. The moods it hears become tags inside the file itself, where other music software can read them. Scan once, use everywhere. Rescan when you want. The tags stay with your library.
 
-Supports all common audio formats except WMA.
+Nomarr supports MP3, M4A, FLAC, Ogg Vorbis and Opus files. It ignores every other file, including WAV, raw AAC, AIFF, WavPack, APE and WMA.
 
 ---
 
@@ -48,6 +48,7 @@ Real numbers, real hardware:
  | Library size | Setup | Time |
  | -------------- | ------- | ------ |
  | 30k songs | Nomarr, 2 workers, 2080 Ti | ~8 hours |
+ | 30k songs | Nomarr, CPU only, 8 cores | ~38 hours (4.6 seconds per song, measured on 130 songs) |
  | 30k songs | Audiomuse, CPU only (default) | 56+ hours |
 
 GPU inference isn't optional if you value your time.
@@ -116,7 +117,7 @@ Let's be honest about what you're getting into:
 
 - **Docker only.** That's the supported path. If you want to run it bare-metal, you're on your own (we use a custom Essentia build for audio loading, and there's a LOT of pinned dependencies).
 - **GPU strongly recommended.** CPU inference works, but you'll be waiting a while. CUDA (NVIDIA GPUs) makes this practical for large libraries.
-- **Alpha means alpha.** It works. It's useful. It will also change.
+- **Beta means beta.** It works. It's useful. You may be the first to hit something; please [report it](https://github.com/xiaden/nomarr/issues).
 
 ---
 

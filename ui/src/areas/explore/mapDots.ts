@@ -6,6 +6,15 @@ export function dotGrowth(zoom: number): number {
   return Math.min(3.5, 1 + Math.log2(Math.max(1, zoom)) * 0.35);
 }
 
+/** From this many songs on, dots have their base size; the sizes below were chosen on a library of 46,000. */
+const FULL_AT_SONGS = 20_000;
+const MAX_ROOM = 4;
+
+/** How much bigger dots may be in a small library, so that a hundred songs are not a hundred specks. */
+export function dotRoom(songs: number): number {
+  return Math.min(MAX_ROOM, Math.max(1, Math.sqrt(FULL_AT_SONGS / Math.max(1, songs))));
+}
+
 /** Zooming in by this factor makes every dot as solid as the strongest: there is room to see each one by then. */
 const SOLID_AT_ZOOM = 64;
 /** Strength of a dot whose colouring has none, such as a genre family. */
@@ -39,8 +48,12 @@ export function dotLooks(style: DotStyle): Float32Array {
   const palette = style.palette.map(rgb);
   const other = rgb(style.other);
   const freshColour = rgb(style.freshColour ?? style.other);
-  const growth = dotGrowth(zoom);
-  const solid = Math.min(1, Math.log2(Math.max(1, zoom)) / Math.log2(SOLID_AT_ZOOM));
+  const room = dotRoom(codes.length);
+  const growth = Math.max(room, dotGrowth(zoom));
+  const solid = Math.min(
+    1,
+    Math.max(Math.log2(Math.max(1, zoom)) / Math.log2(SOLID_AT_ZOOM), (0.6 * (room - 1)) / (MAX_ROOM - 1)),
+  );
   // On a light page the same opacity reads fainter.
   const gain = style.light ? 1.15 : 1;
   const out = new Float32Array(codes.length * LOOK_WIDTH);
@@ -56,7 +69,7 @@ export function dotLooks(style: DotStyle): Float32Array {
     if (fresh?.[i]) {
       colour = freshColour;
       alpha = 1;
-      size = 3.6;
+      size = 3.6 / Math.sqrt(growth);
     }
     out.set([colour[0]!, colour[1]!, colour[2]!, Math.min(1, alpha * gain), size * growth], i * LOOK_WIDTH);
   }

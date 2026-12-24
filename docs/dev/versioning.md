@@ -6,13 +6,10 @@ How Nomarr numbers releases, tags container images, and what CI does on release.
 
 ## Overview
 
-Nomarr is **alpha** software and uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) with relaxed rules before 1.0:
+Nomarr is **beta** software and uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`). 1.0.0 is the first public release.
 
-- Breaking changes are allowed in any release before 1.0.
-- There is one flat Alembic schema baseline, edited in place (see [migrations.md](migrations.md)).
-- Config format changes are possible; call them out in release notes.
-
-From 1.0.0, strict SemVer applies and schema changes need real migrations.
+- Until 1.0.0 is tagged there is one flat Alembic schema baseline, edited in place (see [migrations.md](migrations.md)).
+- From 1.0.0, strict SemVer applies and schema changes need real migrations.
 
 ## Where the version lives
 
@@ -57,7 +54,7 @@ The heavy dependencies (CUDA, Essentia, the locked Python set) live in a separat
 
 ```yaml
 image: ghcr.io/xiaden/nomarr:v1.0.0   # pin a release in production
-image: ghcr.io/xiaden/nomarr:latest   # newest stable tag; risky in alpha
+image: ghcr.io/xiaden/nomarr:latest   # newest stable tag; moves with every release
 ```
 
 ---

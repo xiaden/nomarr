@@ -11,6 +11,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES, standard_tag_changes
+from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.dataclasses.song_tag_dataclass import MOOD_TIER_NAMES
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
 from nomarr.helpers.tag_key_mapping import is_head_score
@@ -23,8 +24,6 @@ if TYPE_CHECKING:
     from nomarr.helpers.tag_key_mapping import FileTagNames
 
 logger = logging.getLogger(__name__)
-
-_READABLE_EXTENSIONS = frozenset({"mp3", "mp2", "aac", "m4a", "mp4", "m4p", "m4b", "flac", "ogg", "opus"})
 
 
 def nom_tags(assignments: Sequence[SongTagAssignment], names: FileTagNames) -> Tags | None:
@@ -89,7 +88,7 @@ def standard_changes(assignments: Sequence[SongTagAssignment], library_path: Lib
     from nomarr.components.library.metadata_extraction_comp import extract_metadata
     from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
 
-    if str(library_path.absolute).lower().rsplit(".", 1)[-1] not in _READABLE_EXTENSIONS:
+    if library_path.absolute.suffix.lower() not in AUDIO_EXTENSIONS:
         return {}
     db_values: dict[str, list[object]] = {}
     for assignment in assignments:

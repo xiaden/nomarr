@@ -1,6 +1,6 @@
 # Nomarr agent guide
 
-Nomarr is an alpha, Docker-deployed music-library analyzer: it scans a
+Nomarr is a Docker-deployed (beta) music-library analyzer: it scans a
 library, runs ONNX models on the GPU, calibrates their outputs, and writes
 portable `nom:` tags back into the audio files. Backend: Python / FastAPI /
 PostgreSQL + pgvector. Web UI: React + TypeScript + Tailwind (`ui/`, design in
@@ -74,6 +74,6 @@ point a test run at a real library: tag writes modify files.
 
 ## Safety
 
-Alpha software: never expose it to the public internet. Don't commit
+Beta software: never expose it to the public internet. Don't commit
 credentials. Treat the music library as user data. Every non-public route
 requires a session or API key (`tests/unit/interfaces/test_route_authentication.py`).

@@ -29,7 +29,7 @@ def test_discovery_makes_no_listing_beyond_the_walk_and_reports_per_file_facts(
     track.write_bytes(b"12345")
     os.utime(track, ns=(1_700_000_000_123_456_789, 1_700_000_000_123_456_789))
     (album / "cover.jpg").write_bytes(b"x")
-    (album / "cafe.wav").mkdir()  # a folder named like audio is a failed entry, as before
+    (album / "cafe.mp3").mkdir()  # a folder named like audio is a failed entry, as before
 
     listed: list[str] = []
     real_listdir = os.listdir
@@ -51,7 +51,7 @@ def test_discovery_makes_no_listing_beyond_the_walk_and_reports_per_file_facts(
     result = discover_library_folders(root, [root])
 
     assert listed == []
-    assert sorted(scanned) == sorted([str(root), str(root / "Artist"), str(album), str(album / "cafe.wav")])
+    assert sorted(scanned) == sorted([str(root), str(root / "Artist"), str(album), str(album / "cafe.mp3")])
     (folder,) = result.folders
     assert (folder.file_count, folder.failed_count) == (1, 1)
     assert folder.files == {"a.flac": (1_700_000_000_123, 5)}

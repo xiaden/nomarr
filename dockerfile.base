@@ -44,6 +44,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 #  libav*-dev libsamplerate0-dev: header files for essentia compilation
 #  apt-get upgrade: the CUDA base tag lags Ubuntu security updates
 #                   (Trivy 2026-12-20: 21 HIGH in openssl, libc, gnupg, apt, dbus, login).
+#  pebble: a service manager the Ubuntu image ships outside dpkg, so upgrades miss it. Nothing here starts it.
 # ----------------------------------------------------------------------
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
@@ -54,6 +55,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
         g++ pkg-config git python3-setuptools \
         libeigen3-dev libfftw3-dev \
         libavcodec-dev libavformat-dev libavutil-dev libswresample-dev \
+    && rm -f /usr/bin/pebble \
     && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # ----------------------------------------------------------------------

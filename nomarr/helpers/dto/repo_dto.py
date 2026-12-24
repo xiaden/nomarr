@@ -38,7 +38,6 @@ class SongRow(TypedDict):
     duration_seconds: float | None
     chromaprint: str | None
     needs_tagging: bool
-    is_valid: bool
     tagged: bool
     calibration_hash: str | None
     write_claimed_by: str | None

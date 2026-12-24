@@ -91,7 +91,6 @@ def _upsert_batch(db: Database, library: Library, file_docs: list[dict[str, Any]
                 file_size=int(doc.get("file_size", 0)),
                 modified_time=int(doc.get("modified_time", 0)),
                 duration_seconds=doc.get("duration_seconds"),
-                is_valid=bool(doc.get("is_valid", True)),
             ),
             last_tagged_at=doc.get("last_tagged_at"),
         )
